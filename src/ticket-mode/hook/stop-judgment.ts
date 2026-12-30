@@ -225,7 +225,7 @@ function decisionsRoundStop(call: RoundStopCall): Judgment | null {
   const { text } = call.read;
   const checked = checkOutcome(text);
   if ("problem" in checked) return null;
-  const judged = checked.outcome.kind === "reviewed" ? decisionsStop(ticketDirectory, `${said}\n${text}`, io) : null;
-  if (judged === null) return null;
+  const judged = checked.outcome.kind === "reviewed" ? decisionsStop(ticketDirectory, `${said}\n${text}`, io) : "stands";
+  if (judged === "stands") return null;
   return "ask" in judged ? judged : { verdict: { code: 0, say: [judged.say] } };
 }

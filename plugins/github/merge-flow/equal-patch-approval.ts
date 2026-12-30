@@ -40,7 +40,7 @@ export async function readEqualPatchApproval(url: string, head: string, { review
 }
 
 /** The approval `ask` finds through `gh` and `patchIdOf`; a read that failed is "could not ask" (null), and the board asks again on its next look. */
-async function readApprovalOrNull(ask: Ask, gh: AsyncGh, patchIdOf: PatchIdOf): Promise<Outcome> {
+async function readApprovalOrNull(ask: Ask, gh: AsyncGh, patchIdOf: PatchIdOf): Promise<Outcome | null> {
   try {
     return await approvalAmong(ask, gh, patchIdOf);
   } catch (error) {
@@ -50,7 +50,7 @@ async function readApprovalOrNull(ask: Ask, gh: AsyncGh, patchIdOf: PatchIdOf): 
 }
 
 /** The approval `ask` finds through `gh` and `patchIdOf`. THROWS for a read that fails. */
-async function approvalAmong(ask: Ask, gh: AsyncGh, patchIdOf: PatchIdOf): Promise<Outcome> {
+async function approvalAmong(ask: Ask, gh: AsyncGh, patchIdOf: PatchIdOf): Promise<Outcome | null> {
   const verdicts = await verdictsOf(ask, gh);
   if (verdicts === "none") return "none";
   const baseAnswer = await gh(["api", `repos/${ask.repository}/pulls/${ask.number}`, "--jq", ".base.ref"]);
@@ -71,23 +71,23 @@ async function verdictsOf(ask: Ask, gh: AsyncGh): Promise<ReadReview[] | "none">
 }
 
 /** The first of `verdicts` whose commit has the head's patch (`read`): its approval, or "none" for a block. One read per commit, as the door's `differing` list does: a commit whose patch differs is not read again for an older verdict at it. */
-async function firstEqualVerdict(verdicts: readonly ReadReview[], read: PatchRead): Promise<Outcome> {
+async function firstEqualVerdict(verdicts: readonly ReadReview[], read: PatchRead): Promise<Outcome | null> {
   const differing = new Set<string>();
   for (const verdict of verdicts) {
     const outcome = await outcomeAt(verdict, read, differing);
-    if (outcome !== undefined) return outcome;
+    if (outcome !== "search on") return outcome;
   }
   return "none";
 }
 
-/** What `verdict` settles, or undefined when the search goes on: its commit was read already, or its patch differs from the head's (`read`), which is noted in `differing`. */
-async function outcomeAt(verdict: ReadReview, read: PatchRead, differing: Set<string>): Promise<Outcome | undefined> {
-  if (differing.has(verdict.commit)) return undefined;
+/** What `verdict` settles, or "search on" when the search goes on: its commit was read already, or its patch differs from the head's (`read`), which is noted in `differing`. */
+async function outcomeAt(verdict: ReadReview, read: PatchRead, differing: Set<string>): Promise<Outcome | "search on" | null> {
+  if (differing.has(verdict.commit)) return "search on";
   const id = await read.idAt(verdict.commit);
   if (id === null) return null;
   if (id !== read.headId) {
     differing.add(verdict.commit);
-    return undefined;
+    return "search on";
   }
   return verdict.state === "APPROVED" ? { commit: verdict.commit, review: verdict.url, at: verdict.at } : "none";
 }

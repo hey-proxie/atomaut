@@ -1,8 +1,8 @@
 /** A person in the tracker: the id that tells two people with one name apart, and the name shown. */
 export type Person = Readonly<{ id: string; name: string }>;
 
-/** The signed-in person, as `/api/config` names them: null when the tracker could not say. */
-export type Viewer = Person | null;
+/** The signed-in person, as `/api/config` names them. */
+export type Viewer = Person;
 
 /** The part of a ticket this module reads: its key, and its assignee, absent for a ticket nobody has and from a source that reads none. */
 export type Owned = Readonly<{ key: string; assignee?: Person }>;
@@ -17,4 +17,4 @@ export type ScopeChip = Readonly<{ scope: string; text: string; count: number; p
 export type PersonCount = Readonly<{ name: string; count: number }>;
 
 /** What the chips of the Assignee row are made of: the signed-in person, what the instance counts as held, and the wider list. */
-export type ScopeOptions = Readonly<{ viewer: Viewer; held?: Held; universe?: readonly Owned[] }>;
+export type ScopeOptions = Readonly<{ viewer: Viewer | null; held?: Held; universe?: readonly Owned[] }>;

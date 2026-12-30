@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { isUnreadable } from "../../lib/unreadable.ts";
 import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
@@ -73,7 +74,8 @@ function unstartedReturn(entry: QueueReturn | undefined): UnstartedReturn {
 /** What the board `on` keeps of the pull request at its head. */
 async function kept(on: Board): Promise<QueueReturn | undefined> {
   const read = await keptReturn(on.context, URL, HEAD);
-  return present(read, "the kept return read from the queue").entry;
+  assert.ok(!isUnreadable(read), "the kept return read from the queue");
+  return read.entry;
 }
 
 /** Why `outcome` says the pull request is not put back. */

@@ -8,5 +8,5 @@ export type BareClosesDependencies = { rest: string[]; references: ClosesReferen
 /** The seams of the flag hint: the checkout's git reader and the project's code repositories. */
 export type FlagHintReads = { git: CommandRead; code?: readonly CodeRepository[]; };
 
-/** The bare-Closes check's verdict: its refusal and no note, or null when the rows name no bare reference. */
-export type BareClosesRefusal = { refusal: string; note: null; } | null;
+/** The bare-Closes check's verdict: its refusal and no note. */
+export type BareClosesRefusal = { refusal: string; note: null; };

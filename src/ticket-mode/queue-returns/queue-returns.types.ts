@@ -1,3 +1,4 @@
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { PullFeedback, PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
@@ -26,8 +27,8 @@ export type QueueReturns = Readonly<Record<string, QueueReturn>>;
 /** A change to one entry, undefined to leave the file as it is, and the clock (`now`) the other entries are aged by. */
 export type Change = Readonly<{ change: (kept: QueueReturn | undefined) => QueueReturn | undefined; now: number }>;
 
-/** What is kept of a pull request at a head, none when `entry` is absent; null when the record cannot be read. */
-export type Kept = Readonly<{ entry?: QueueReturn }> | null;
+/** What is kept of a pull request at a head, none when `entry` is absent, or why the record cannot be read. */
+export type Kept = Readonly<{ entry?: QueueReturn }> | Unreadable;
 
 /** A read of the run behind a removal: null when the code host could not say. */
 export type RunRead = Readonly<{ failure: QueueFailure | null }>;

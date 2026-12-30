@@ -27,7 +27,7 @@ export class ListModel<V extends string> {
   }
 
   /** Does what the key's `action` does. Typing and erasing edit the filter, which a plain list does not have: for it they do nothing. */
-  press(action: Exclude<KeyAction, "cancel" | "submit" | null>): void {
+  press(action: Exclude<KeyAction, "cancel" | "submit" | "nothing">): void {
     this.error = null;
     const shown = this.matches();
     const isEditsFilter = action === "erase" || typeof action === "object";

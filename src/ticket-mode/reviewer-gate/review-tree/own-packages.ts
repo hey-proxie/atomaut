@@ -49,7 +49,7 @@ export function ownPackagesEnvironment(path: string): Record<string, string> {
   return { npm_config_store_dir: ownStoreOf(path), pnpm_config_store_dir: ownStoreOf(path), XDG_RUNTIME_DIR: ownRuntimeDirectoryOf(path) };
 }
 /** The packages of the root of a tree, by `steps`: its own when it needs them ({@link isOwnPackagesNeeded}), else links to the clone. A file that cannot be read or removed on the way is a refusal. */
-export async function giveRootPackages(steps: PackageSteps): Promise<LinkResult> {
+export async function giveRootPackages(steps: PackageSteps): Promise<LinkResult | null> {
   try {
     return await ownPackagesOrLinks(steps);
   } catch (error) {
@@ -57,7 +57,7 @@ export async function giveRootPackages(steps: PackageSteps): Promise<LinkResult>
   }
 }
 
-async function ownPackagesOrLinks(steps: PackageSteps): Promise<LinkResult> {
+async function ownPackagesOrLinks(steps: PackageSteps): Promise<LinkResult | null> {
   const { path, linkFromClone } = steps;
   unlinkCaches(path);
   if (isOwnPackagesNeeded(steps)) return await installOwnPackages(steps);
@@ -89,7 +89,7 @@ function doesChangeUiLockfile({ path, repoRoot }: TreeAndClone): boolean {
 }
 
 /** Gives the tree of `steps` its own packages, and a workspace the clone's `.venv`. Every earlier package or link goes first: an install over a link would write into the clone. */
-async function installOwnPackages(steps: PackageSteps): Promise<LinkResult> {
+async function installOwnPackages(steps: PackageSteps): Promise<LinkResult | null> {
   const { path, repoRoot, install } = steps;
   await clearPackages(path);
   for (const directory of [ownStoreOf(path), ownRuntimeDirectoryOf(path)]) mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -119,7 +119,7 @@ async function installFailure(install: PackageSteps["install"], path: string, ar
  * What the tree of `steps` starts on when its own install failed with `failure`: the clone's packages, when the clone's checkout has the same lockfiles or no install can supply a package, once all the install left is removed. Any other
  * lockfile is refused, so a pull request is never reviewed on packages it does not pin; its store is kept, and the next try downloads only what is missing.
  */
-async function startAfterFailedInstall(steps: PackageSteps, failure: unknown): Promise<LinkResult> {
+async function startAfterFailedInstall(steps: PackageSteps, failure: unknown): Promise<LinkResult | null> {
   const { path, repoRoot, linkFromClone } = steps;
   const where = { path, repoRoot };
   if (isPinnedAsTheCloneDoes(where)) {
@@ -143,7 +143,7 @@ function declaredNames(path: string): string[] {
 }
 
 /** The answer `linked` of the tree at `path`, saying, before any note of its own, that the clone's packages may not be the pinned ones, whose install failed with `failure`. Unchanged when it was refused or the packages are the pinned ones after all. */
-function withCloneBehindNote(path: string, linked: LinkResult, failure: unknown): LinkResult {
+function withCloneBehindNote(path: string, linked: LinkResult | null, failure: unknown): LinkResult | null {
   if (typeof linked === "string" || contentOf(`${path}/${INSTALLED_LOCKFILE}`) === contentOf(`${path}/${LOCKFILE}`)) return linked;
   const note = `The packages in this checkout may not be the ones \`${LOCKFILE}\` pins: the host's clone, which they are linked from, was installed from another lockfile, and an install of this one failed (${herdrReason(failure)}). `
     + "Do not try to install. SAY SO in the verdict, and where a command fails for a package's version, judge it from the pull request's checks (`gh pr checks`).";

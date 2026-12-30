@@ -46,7 +46,7 @@ export async function watchStall(context: PoolContext, entry: Entry, seen: strin
   const at = now();
   const members = runMembers(context, entry);
   const judged = before === undefined ? null : judgedForRun(context, { name, note: before, members, at });
-  updateEach(context, members, (queue, member) => watchWorking(queue, member, { status: seen, now: at, stallMs, background, judged }));
+  updateEach(context, members, (queue, member) => watchWorking(queue, member, { status: seen, now: at, stallMs, judged, ...(background !== null && { background }) }));
   await sayStallNotes(context, { entry, before, note: workingNoteOf(context, entry), judged });
 }
 
@@ -94,7 +94,7 @@ function workingNoteOf(context: PoolContext, entry: Entry): WorkingNote | undefi
   return context.store.get().entries.find((each) => each.ticket.key === entry.ticket.key)?.working;
 }
 
-async function backgroundForStall(context: PoolContext, { entry, seen, before }: BackgroundInput): Promise<Background> {
+async function backgroundForStall(context: PoolContext, { entry, seen, before }: BackgroundInput): Promise<Background | null> {
   if (seen === "working" || before?.waits !== undefined) return null;
   return await runBackground(context, entry);
 }
@@ -162,7 +162,7 @@ function waitSeamsOf(context: PoolContext, entry: Entry, note: WorkingNote): Wai
 
 /**
  * The background work the run `entry` has, as the board's {@link Background}: what its transcript shows when it has one (`live`, or `over`), else what its pane shows,
- * read through `context`. A transcript is read first because the pane cannot say: a background agent alone leaves no count on the status line. Null when neither can be
+ * read through `context`. A transcript is read first because the pane cannot say: a background agent alone leaves no count on the status line. Unreadable when neither can be
  * read, so the thirty-minute rule decides alone. A declared wait ignores it, so `watchStall` does not ask.
  */
 async function runBackground(context: PoolContext, entry: Entry): Promise<Background> {
@@ -171,12 +171,12 @@ async function runBackground(context: PoolContext, entry: Entry): Promise<Backgr
 
 /**
  * The background work a run's pane shows: `live` when its status line counts a shell, a Monitor or background tasks, `none` when it counts none (a lone
- * agent included, which the pane cannot show), and null when herdr cannot read the pane.
+ * agent included, which the pane cannot show), and unreadable when herdr cannot read the pane.
  * @param context the pool
  * @param entry the run as the queue holds it
  */
 async function paneBackground(context: PoolContext, entry: Entry): Promise<Background> {
-  return entry.pane === undefined ? null : await paneBackgroundOf(context, entry.pane);
+  return entry.pane === undefined ? { unreadable: "the run has no pane" } : await paneBackgroundOf(context, entry.pane);
 }
 
 async function paneBackgroundOf(context: PoolContext, paneId: string): Promise<Background> {
@@ -185,6 +185,6 @@ async function paneBackgroundOf(context: PoolContext, paneId: string): Promise<B
     const pane = await herdrCall(["--session", settings.herdrSession, "pane", "read", paneId, "--source", "visible", "--lines", "6"], HERDR_READ_MS);
     return isBackgroundShown(pane) ? "live" : "none";
   } catch {
-    return null;
+    return { unreadable: "herdr cannot read the pane" };
   }
 }

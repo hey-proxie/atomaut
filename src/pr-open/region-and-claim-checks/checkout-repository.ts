@@ -15,7 +15,7 @@ import type { BareClosesDependencies, BareClosesRefusal, FlagHintReads } from ".
  * reference, or name one of this repository's.
  * @param dependencies the caller's arguments, the rows the body closes, and the readers the repository's name asks
  */
-export function bareClosesRefusal(dependencies: BareClosesDependencies): BareClosesRefusal {
+export function bareClosesRefusal(dependencies: BareClosesDependencies): BareClosesRefusal | null {
   const bareRepository = flagAfter(dependencies.rest, "--repo") ?? originRepositoryOf(dependencies.git, dependencies.code ?? homeProjectDeclaration().code) ?? REPO;
   const bare = bareRepository === REPO ? undefined : dependencies.references.find((reference) => reference.repo === null);
   if (bare) return { refusal: `pr-open: REFUSED -- \`Closes #${bare.number}\` names an issue of ${bareRepository}, not a row of ${REPO}. Write \`Closes ${REPO}#${bare.number}\`. Nothing was sent (#2995).`, note: null };

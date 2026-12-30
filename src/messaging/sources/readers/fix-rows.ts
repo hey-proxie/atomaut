@@ -34,7 +34,7 @@ const incidentLine = (key: string): RegExp => new RegExp(String.raw`^Incident:[ 
  * @param options.repo the repository the row is in
  * @param options.key the incident key
  */
-export async function readFixRow({ github, repo, key }: FixRowQuery): Promise<FixRowReading> {
+export async function readFixRow({ github, repo, key }: FixRowQuery): Promise<FixRowReading | null> {
   if (!FIX_ROW_KEY.test(key)) throw new TypeError(`readFixRow: ${JSON.stringify(key)} is not an incident key`);
   const issues = asArray(await github.api(`repos/${repo}/issues?labels=${INCIDENT_LABEL}&state=open&per_page=100`), "issues").filter(isIssueAnswer);
   const named = incidentLine(key);

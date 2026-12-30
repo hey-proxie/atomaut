@@ -71,7 +71,7 @@ test("HEY-487: a look of the instance's pressure guard removes what an over-size
 async function reviewersPlace(activation: Activation) {
   const root = temporaryDirectory("instance-memory-");
   const stateDirectory = socketStateDirectory();
-  const given: ReviewersPlace[] = [];
+  const given: (ReviewersPlace | undefined)[] = [];
   const seams = {
     activate: (async (_providers, _catalog, { deps }) => {
       given.push(deps.reviewing.board().memoryFolders);
@@ -124,7 +124,7 @@ for (const [name, activation] of ACTIVATIONS) {
   test(`HEY-553: ${name} reviewers are given what puts their pane in its scope`, async () => {
     const shell = 4000;
     const host = fakeHost({ [shell]: inHerdr() });
-    const given: ReviewerScoping[] = [];
+    const given: (ReviewerScoping | undefined)[] = [];
     const seams = {
       activate: (async (_providers, _catalog, { deps }) => {
         given.push((deps.reviewing.board() as ReviewersScoped).scopePane);

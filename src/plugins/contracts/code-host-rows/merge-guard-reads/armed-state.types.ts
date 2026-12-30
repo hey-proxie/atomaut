@@ -14,11 +14,11 @@ export interface RowsArmedState {
   /** PURE. Is the pull request armed, given the armed query's node: merged, auto-merging, or sitting in the merge queue?
    * @param node the armed query's node for the pull request
    */
-  armedFromApi(node: ArmedNode): boolean;
+  armedFromApi(node: ArmedNode | null): boolean;
   /** PURE. Which of the three armed states it is in, or `null` when nobody has armed it.
    * @param node the armed query's node for the pull request
    */
-  armedReason(node: ArmedNode): string | null;
+  armedReason(node: ArmedNode | null): string | null;
   /**
    * The armed query's node for one pull request. Throws when the read is refused.
    * @param request the pull request to read
@@ -26,7 +26,7 @@ export interface RowsArmedState {
    * @param request.repo the repository, as `owner/name`
    * @param request.run the runner the call is made with, when the caller keeps its own
    */
-  armedNodeOf(request: At<{ number: string | number; repo: string }>): ArmedNode;
+  armedNodeOf(request: At<{ number: string | number; repo: string }>): ArmedNode | null;
   /**
    * Why the pull request needs no arm, or `null` when nobody has armed it. Throws when the read is refused.
    * @param request the pull request to read

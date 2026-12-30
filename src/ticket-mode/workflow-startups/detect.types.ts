@@ -1,3 +1,4 @@
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import { type WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 
 /**
@@ -7,13 +8,13 @@ import { type WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 export type StuckWorkflow = Readonly<{ workflow: string; name: string; event: string; streak: number; first: WorkflowRunBrief; newest: WorkflowRunBrief }>;
 
 /**
- * What a workflow file declares, by its path: the events its `on:` names, `"missing"` when the file is gone from the default branch, or null when that could not be told (the read failed, or the text does not parse).
- * A path with no entry is one nobody asked about. Null and no entry are both "could not tell".
+ * What a workflow file declares, by its path: the events its `on:` names, `"missing"` when the file is gone from the default branch, or why that could not be told (the read failed, or the text does not parse).
+ * A path with no entry is one nobody asked about. Unreadable and no entry are both "could not tell".
  */
 export type DeclaredEvents = ReadonlyMap<string, DeclaredIn>;
 
-/** What one workflow file declares: its events, `"missing"` when it is gone, or null when that could not be told. */
-export type DeclaredIn = ReadonlySet<string> | "missing" | null;
+/** What one workflow file declares: its events, `"missing"` when it is gone, or why that could not be told. */
+export type DeclaredIn = ReadonlySet<string> | "missing" | Unreadable;
 
 /** Sets up a test's workflow. */
 export type WorkflowSetup = () => void;

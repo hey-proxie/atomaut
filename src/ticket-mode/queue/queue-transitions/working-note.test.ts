@@ -8,6 +8,7 @@ import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { BACKGROUND_GONE, BACKGROUND_GONE_MS, enqueue, type Queue } from "../queue-entries-and-outcomes.ts";
+import type { Background } from "../queue-entries-and-outcomes.types.ts";
 import { choice, ticket } from "../queue-fixture.ts";
 import { finish, markRunning, markStarting } from "../queue-transitions.ts";
 import { noteWorking, watchWorking } from "./working-note.ts";
@@ -22,10 +23,11 @@ const runningA = (): Queue => {
 /** Ticket A running on w1, with a working note, "the roll is still running", kept at 50 and set at 1000. */
 const workingA = () => noteWorking(runningA(), "A", { reason: "the roll is still running", at: 50, now: 1000 });
 
+const UNREAD: Background = { unreadable: "neither the transcript nor the pane can be read" };
 const firstEntry = (q: Queue) => q.entries[0];
 const note = (q: Queue) => q.entries[0].working;
 /** The run `A` of `q` as a watch of its idle clock with `background`, at `now`. */
-const watchNote = (q: Queue, now: number, background: "live" | "none" | null = "live") => watchWorking(q, "A", { status: "idle", now, judged: null, stallMs: 30 * MINUTE, background });
+const watchNote = (q: Queue, now: number, background: Background = "live") => watchWorking(q, "A", { status: "idle", now, judged: null, stallMs: 30 * MINUTE, background });
 
 test("A11-80: a working note keeps a running run running; only a newer one replaces it, and the outcome the run ends on drops it", () => {
   const running = runningA();
@@ -70,7 +72,7 @@ const waitingOnShell = () => noteWorking(runningA(), "A", { reason: "the check i
 
 const noteOfA = (q: Queue) => q.entries[0].working;
 
-const readA = (q: Queue, now: number, background: "live" | "none" | "over" | null) => watchWorking(q, "A", { status: "idle", now, judged: null, stallMs: 30 * 60_000, background });
+const readA = (q: Queue, now: number, background: Background) => watchWorking(q, "A", { status: "idle", now, judged: null, stallMs: 30 * 60_000, background });
 
 test("HEY-94: an undeclared wait is over once its transcript shows no background work for BACKGROUND_GONE_MS", () => {
   const first = readA(waitingOnShell(), 1000, "over");
@@ -93,9 +95,9 @@ test("HEY-94: a run stalled by its transcript stays stalled and is not woken lat
 });
 
 test("HEY-94: CONTROL: a pane read of none, or no read at all, keeps an undeclared wait waiting until its deadline", () => {
-  for (const pane of ["none", null] as const) {
+  for (const pane of ["none", UNREAD] as const) {
     const control = readA(readA(waitingOnShell(), 1000, pane), 1000 + BACKGROUND_GONE_MS * 5, pane);
-    assert.deepEqual([noteOfA(control)?.waiting, noteOfA(control)?.stalled], [true, undefined], `a pane read of ${pane}, as A11-236 has it`);
+    assert.deepEqual([noteOfA(control)?.waiting, noteOfA(control)?.stalled], [true, undefined], `a pane read of ${pane === UNREAD ? "none at all" : pane}, as A11-236 has it`);
   }
 });
 
@@ -107,7 +109,7 @@ test("A11-85: a shell or a Monitor on the pane clears the gone mark, and a pane 
   assert.equal(note(gone)?.stalled, true, "POSITIVE: the run is stalled before the live work is seen");
   const live = watchWorking(gone, "A", { status: "idle", now: 1000 + BACKGROUND_GONE_MS + 1, judged: null, stallMs: 30 * 60_000, background: "live" });
   assert.deepEqual(note(live), { reason: "the roll is still running", at: 50, idleSince: 1000, waiting: true }, "live work clears the stall, the gone clock and the resume, and the run is waiting on it");
-  const unread = watchWorking(noted, "A", { status: "idle", now: 1000 + BACKGROUND_GONE_MS * 5, judged: null, stallMs: 30 * 60_000, background: null });
+  const unread = watchWorking(noted, "A", { status: "idle", now: 1000 + BACKGROUND_GONE_MS * 5, judged: null, stallMs: 30 * 60_000, background: UNREAD });
   assert.deepEqual(note(unread), { reason: "the roll is still running", at: 50, idleSince: 1000 }, "a pane that cannot be read: the idle clock alone");
 });
 
@@ -132,7 +134,7 @@ test("A11-236: an idle run whose pane shows live background work is waiting, not
   const idle = (now: number) => note(watchWorking(noted, "A", { status: "idle", now, judged: null, stallMs: stall, background: "live" }));
   assert.deepEqual([idle(1000 + 31 * MINUTE)?.waiting, idle(1000 + 31 * MINUTE)?.stalled], [true, undefined], "31 minutes idle with shells: waiting, not stalled");
   assert.deepEqual([idle(1000 + 3 * HOUR - 1)?.waiting, idle(1000 + 3 * HOUR - 1)?.stalled], [true, undefined], "just inside three hours: still waiting");
-  const control = note(watchWorking(noted, "A", { status: "idle", now: 1000 + 31 * MINUTE, judged: null, stallMs: stall, background: null }));
+  const control = note(watchWorking(noted, "A", { status: "idle", now: 1000 + 31 * MINUTE, judged: null, stallMs: stall, background: UNREAD }));
   assert.deepEqual([control?.waiting, control?.stalled], [undefined, true], "CONTROL: the same idle time with an unreadable pane stalls, as it always did");
 });
 
@@ -152,7 +154,7 @@ test("A11-236: a note that names a job is waiting inside its bound even with a p
   assert.deepEqual([note(gone)?.waiting, note(gone)?.stalled, note(gone)?.resumed], [true, undefined, true], "waiting, not stalled, and resumed once");
   const hour = watchWorking(gone, "A", { status: "idle", now: 1000 + HOUR, judged: null, stallMs: 30 * MINUTE, background: "none" });
   assert.deepEqual([note(hour)?.waiting, note(hour)?.stalled], [true, undefined], "an hour in: the idle clock does not stall it");
-  const unread = note(watchWorking(noted, "A", { status: "idle", now: 1000 + HOUR, judged: null, stallMs: 30 * MINUTE, background: null }));
+  const unread = note(watchWorking(noted, "A", { status: "idle", now: 1000 + HOUR, judged: null, stallMs: 30 * MINUTE, background: UNREAD }));
   assert.deepEqual([unread?.waiting, unread?.stalled], [true, undefined], "an unreadable pane: the declared wait still counts");
 });
 
@@ -163,9 +165,9 @@ test("A11-236: past its until, a run that named a job is woken once and then sta
   assert.equal(watchNote(noted, until - 1).entries[0].working?.waiting, true, "inside until");
   const expired = watchNote(noted, until);
   assert.deepEqual([expired.entries[0].working?.stalled, expired.entries[0].working?.waiting, expired.entries[0].working?.woke], [undefined, undefined, { at: until, why: "late" }], "at until: woken, not stalled");
-  for (const background of ["live", null, "none"] as const) {
+  for (const background of ["live", UNREAD, "none"] as const) {
     const stalled = watchNote(watchNote(noted, until, background), until + 30 * MINUTE, background).entries[0].working;
-    assert.equal(stalled?.stallReason, "waited past 2026-10-24T23:00:00.000Z on the fleet capture on three boxes", `stalled after the grace with a pane that reads ${background}`);
+    assert.equal(stalled?.stallReason, "waited past 2026-10-24T23:00:00.000Z on the fleet capture on three boxes", `stalled after the grace with a pane that reads ${background === UNREAD ? "none at all" : background}`);
   }
 });
 

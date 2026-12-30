@@ -1,8 +1,8 @@
-/** The reviewer's verdict on a local diff: `convinced`, `not convinced`, or null when it gave none (it could not run, or its reply had no verdict line). */
-export type LocalVerdict = "convinced" | "not convinced" | null;
+/** The reviewer's verdict on a local diff: `convinced` or `not convinced`. */
+export type LocalVerdict = "convinced" | "not convinced";
 
-/** One review of one worktree's local diff: the commit and base it was of, the verdict, when it ran, where its text is, and why there is no verdict when there is none. */
-export type LocalReviewRecord = Readonly<{ head: string; base: string; verdict: LocalVerdict; at: string; review: string | null; problem?: string }>;
+/** One review of one worktree's local diff: the commit and base it was of, the verdict (null when the reviewer gave none), when it ran, where its text is, and why there is no verdict when there is none. */
+export type LocalReviewRecord = Readonly<{ head: string; base: string; verdict: LocalVerdict | null; at: string; review: string | null; problem?: string }>;
 
 /** The records beside the outcome file, by the worktree's top folder: a run that changes two repositories reviews each. */
 export type LocalReviewRecords = Readonly<Record<string, LocalReviewRecord>>;

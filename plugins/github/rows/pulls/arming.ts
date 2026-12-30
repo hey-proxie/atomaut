@@ -20,7 +20,7 @@ export function openBlockersOfRow({ repo, number, run }: RowOfRepositoryArgument
  * state counts as open, because "not known closed" is not "closed".
  * @param row the row as `gh issue view --json blockedBy` answered it
  */
-export function openBlockersOf(row: BlockedByRow): number[] | null {
+export function openBlockersOf(row: BlockedByRow | null): number[] | null {
   const nodes = row?.blockedBy?.nodes;
   if (!Array.isArray(nodes)) return null;
   const open = nodes.filter((node) => String(node?.state ?? "OPEN").toUpperCase() === "OPEN").map((node) => Number(node?.number));

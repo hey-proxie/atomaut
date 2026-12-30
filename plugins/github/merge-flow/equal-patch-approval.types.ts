@@ -16,8 +16,8 @@ export type EqualPatchReads = { reviewer: string; run: AsyncGh; patchIdOf: Patch
 /** What `readEqualPatchApproval` asks: the pull request `number` of `repository`, its `head` commit and the `reviewer` account. */
 export type Ask = { repository: string; number: number; head: string; reviewer: string };
 
-/** What the verdicts say: the approval, "none", or null for "could not ask". */
-export type Outcome = EqualPatchApproval | "none" | null;
+/** What the verdicts say, where they could be asked: the approval, or "none". */
+export type Outcome = EqualPatchApproval | "none";
 
 /** The head's patch id and the way to read the patch id of any commit of the pull request. */
 export type PatchRead = { headId: string; idAt: (commit: string) => Promise<string | null> };

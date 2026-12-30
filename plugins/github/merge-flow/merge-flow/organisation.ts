@@ -27,7 +27,7 @@ export function readOrganisationFlows(owner: string, run: Gh): readonly ListedRe
 }
 
 /** The listing `steps` come to, each page read through `run`. THROWS for a read that fails. */
-function listingOf(steps: PageSteps, run: Gh): Listing {
+function listingOf(steps: PageSteps, run: Gh): Listing | null {
   let next = steps.next();
   while (!next.done) next = steps.next(dataOf(run, next.value));
   return next.value;
@@ -53,7 +53,7 @@ function* readPage(owner: string, after: string | null, listed: ListedRepository
  * @param owner the organisation's login
  * @param data the answer's `data`, or null when there is none
  */
-function pageOf(owner: string, data: Record<string, unknown> | null): Page {
+function pageOf(owner: string, data: Record<string, unknown> | null): Page | null {
   if (data !== null && data.organization === null) return "not an organisation";
   const repositories = (data?.organization as OrganisationAnswer | undefined)?.repositories;
   if (!Array.isArray(repositories?.nodes)) return null;
@@ -78,7 +78,7 @@ export async function readOrganisationFlowsAsync(owner: string, run: AsyncGh): P
 }
 
 /** {@link listingOf} of `steps` through `run`, without holding the process still: the pages are read one after the other. */
-async function listingOfAsync(steps: PageSteps, run: AsyncGh): Promise<Listing> {
+async function listingOfAsync(steps: PageSteps, run: AsyncGh): Promise<Listing | null> {
   let next = steps.next();
   while (!next.done) next = steps.next(await dataOfAsync(run, next.value));
   return next.value;

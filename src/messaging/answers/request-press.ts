@@ -67,8 +67,8 @@ function stateText(name: string, read: RowFacts) {
  * @param press the parsed button data
  * @param comments the row's comments
  */
-function optionFor(press: ReturnType<typeof parseButtonData>, comments: RowComment[]): OptionChoice | null {
-  if (press === null) return null;
+function optionFor(press: ReturnType<typeof parseButtonData> | null, comments: RowComment[]): OptionChoice | null {
+  if (press === null || press.kind === "unknown") return null;
   if (press.kind === "option") return offeredOption(comments, press.id);
   return RESOLVING.has(press.name) ? { id: press.name, label: ACTION_LABELS[press.name] } : null;
 }

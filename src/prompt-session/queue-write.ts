@@ -1,5 +1,6 @@
 /** The write of one order to the handoff queue, and the refusals that come before it. */
 import { thrownFields } from "../lib/thrown.ts";
+import { isUnreadable } from "../lib/unreadable.ts";
 import { queueHandoff } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { EXIT } from "./exit-codes.ts";
 import { LIVE_SEATS } from "./live-seats.ts";
@@ -74,15 +75,15 @@ function writeQueued({ label, text, why, path, sender, decision, fyi }: WriteQue
  * typo, and queueing it would hold an order nobody is waiting for until `HANDOFF_STALE_MS` names it two
  * hours from now. An author who is still at the terminal can fix that in one second.
  *
- * Everything else may queue, INCLUDING a failed roster read. `agents === null` is "could not ask herdr",
+ * Everything else may queue, INCLUDING a failed roster read. An unreadable `agents` is "could not ask herdr",
  * not "no such session" -- the target may be perfectly fine and the next attempt can ask again, so the
  * order survives. Queueing on a refusal we could not classify errs toward the order existing somewhere,
  * which is this file's whole subject.
  *
  * @param label the seat the order is for
- * @param agents the roster read from herdr, or null when it could not be read
+ * @param agents the roster read from herdr, or why it could not be read
  */
 export function queueable(label: string, agents: RosterListing): boolean {
-  if (agents === null) return true;
+  if (isUnreadable(agents)) return true;
   return agents.some((a) => a.label === label);
 }

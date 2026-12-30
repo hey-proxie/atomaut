@@ -40,7 +40,7 @@ function guarded(context: PoolContext, entry: Entry, read: PlannerDecision): Pla
   if (standoff === undefined) return read;
   const pull = context.pullReads.get(standoff.url);
   const red = entry.pullHeads?.[standoff.url]?.red ?? [];
-  const checks = pull === undefined ? undefined : { head: pull.head, settled: pull.settled, red };
+  const checks = pull === undefined ? { unreadable: "the board has not read the pull request's checks" } : { head: pull.head, settled: pull.settled, red };
   const refusal = overrideRefusal({ texts: [standoff.review, standoff.reasons], head: standoff.head, checks });
   if (refusal === null) return read;
   log(`${entry.ticket.key}: the deciding agent's override of ${standoff.url} at ${standoff.head.slice(0, 8)} is refused and recorded as upheld: ${refusal}`);

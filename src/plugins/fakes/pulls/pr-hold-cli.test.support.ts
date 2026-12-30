@@ -71,7 +71,7 @@ function routedRows({ hosts, home, asked }: RoutedRowsInput): NonNullable<CodeHo
   return Object.fromEntries(Object.entries(homeHost.rows).map(([name, member]) => {
     if (typeof member !== "function" || name === "runnerWith") return [name, member];
     return [name, (...commandArguments: unknown[]) => {
-      const request = commandArguments[0] as RowRequest;
+      const request = commandArguments[0] as RowRequest | null;
       asked.push(noted(name, request));
       const target = hosts.get(typeof request?.repo === "string" ? request.repo : home) ?? homeHost;
       return (target.rows[name as keyof typeof target.rows] as RowOperation).apply(target.rows, commandArguments);
@@ -92,7 +92,7 @@ function afterOf(hosts: Map<string, FakeHost>): Record<string, HoldRepositoryAft
  * @param operation the name of the operation called
  * @param request the argument the operation was called with
  */
-const noted = (operation: string, request: RowRequest): string =>
+const noted = (operation: string, request: RowRequest | null): string =>
   `${[operation, request?.how, request?.label, request?.createdWith && `(made with ${JSON.stringify(request.createdWith)})`, request?.fields].filter(Boolean).join(" ")} ${request?.repo ?? "(own)"}#${request?.number ?? ""}`;
 
 /**

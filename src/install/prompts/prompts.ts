@@ -100,7 +100,7 @@ function onPickKey<V extends string>(session: Session<V>, string_: string | unde
   const action = actionOf(string_, key);
   if (action === "cancel") return finishPick(session, () => session.reject(new PromptCancelled()), `${question.message}  cancelled`);
   if (action === "submit") return answerOrRedraw(session);
-  if (action !== null) model.press(action);
+  if (action !== "nothing") model.press(action);
   session.show(model.frame(rows));
 }
 
@@ -140,7 +140,7 @@ function navKeyOf(name: string | undefined): KeyAction | undefined {
 
 function typedOf(string_: string | undefined, key: Key | undefined): KeyAction {
   const isPrintable = string_ !== undefined && string_.length === 1 && string_ >= " " && string_ !== DEL && !key?.ctrl && !key?.meta;
-  return isPrintable ? { typed: string_ } : null;
+  return isPrintable ? { typed: string_ } : "nothing";
 }
 
 /**

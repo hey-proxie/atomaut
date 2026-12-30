@@ -24,8 +24,8 @@ export type ReviewerGate = {
   identity: typeof projectIdentityModule; orders: typeof verdictOrdersModule; doorPath: typeof reviewerDoorPathModule; host: typeof hostConfigModule;
 };
 
-/** Whether the gate's modules loaded: the modules, or the refusal that keeps them from loading; null until the load has run. */
-export type GateState = { ok: true; modules: ReviewerGate } | { ok: false; refusal: unknown } | null;
+/** Whether the gate's modules loaded: the modules, or the refusal that keeps them from loading. */
+export type GateState = { ok: true; modules: ReviewerGate } | { ok: false; refusal: unknown };
 
 /** What `loadReviewerGate` found, held here: null until it has run. */
-export type GateHolder = { gate: GateState };
+export type GateHolder = { gate: GateState | null };

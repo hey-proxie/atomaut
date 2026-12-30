@@ -115,7 +115,7 @@ export const SUCCESS = "success";
  * @param runs the check runs of one head
  * @param name the check's name
  */
-export function newestConclusion(runs: CheckRollup, name: string): string | null {
+export function newestConclusion(runs: CheckRollup | null, name: string): string | null {
   const newest = newestRun(runs, name);
   return newest === null ? null : normaliseConclusion(newest.conclusion);
 }
@@ -128,7 +128,7 @@ export function newestConclusion(runs: CheckRollup, name: string): string | null
  * @param runs the check runs of one head
  * @param name the check's name
  */
-export function newestRun(runs: CheckRollup, name: string): NewestRun | null {
+export function newestRun(runs: CheckRollup | null, name: string): NewestRun | null {
   const matching = (runs ?? []).filter((run) => run?.name === name);
   if (matching.length === 0) return null;
   let best = matching[0];

@@ -26,7 +26,7 @@ export type DispatcherOperations = Pick<CodeHostRows, "openPullsForQueue" | "mer
 export type NothingLeftToArm = { armed: false; reason: string };
 
 /** The armed rule's node for a pull request of the world, with its number and whether it is a draft. */
-export type ArmedPullNode = NonNullable<ArmedNode> & { number: number; isDraft: boolean };
+export type ArmedPullNode = ArmedNode & { number: number; isDraft: boolean };
 
 /** How the state of a pull request is spelled for a caller: GraphQL's `OPEN`, or the REST pull's `open`. */
 export type StateSpelling = (state: string) => string;

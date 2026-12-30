@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 
+import { readOrNull } from "../../../lib/unreadable.ts";
 import { RECIPIENT } from "../../converse.ts";
 import type { QueuePort } from "../../converse.types.ts";
 import { entries, START } from "./queue-file.test.support.ts";
@@ -39,7 +40,7 @@ export const fakeQueue = {
    * @param order the order to deliver: the session's label, the text, the sender and the roster
    */
   promptOrQueue(order: PromptOrder): number {
-    const seat = order.agents?.find((agent) => agent.label === order.label);
+    const seat = readOrNull(order.agents)?.find((agent) => agent.label === order.label);
     if (seat && ["idle", "done"].includes(seat.status)) {
       delivered.push({ label: order.label, text: fakeQueue.attributed(order.text, order.sender) });
       return EXIT.OK;
@@ -51,7 +52,7 @@ export const fakeQueue = {
   handoffId: (session: string, prompt: string): string => `handoff/${session}/${createHash("sha256").update(prompt).digest("hex").slice(0, 8)}`,
   readHandoffs: (path: string) => entries(path),
   queueOrLose(order: QueueOrder): number {
-    if (!order.agents?.some((agent) => agent.label === order.label)) return refuseUnknownSession(order.label);
+    if (!readOrNull(order.agents)?.some((agent) => agent.label === order.label)) return refuseUnknownSession(order.label);
     if (order.label !== RECIPIENT) return refuseUndeliverable(order.label, order.text);
     const waiting = entries(order.path).filter((entry) => entry.session === order.label).length;
     if (waiting >= DEEP) return refuseDeepQueue(order.label, waiting, order.text);

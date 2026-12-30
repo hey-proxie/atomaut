@@ -226,7 +226,7 @@ export function parseClaimsGiven(text: string): HeldClaim[] | null {
 function claimsOf(parsed: unknown): HeldClaim[] | null {
   if (!Array.isArray(parsed)) return null;
   const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
-  const rows = parsed.map((row: ClaimRowCandidate) => (typeof row?.key === "string" && typeof row.state === "string" && isStrings(row.paths)
+  const rows = parsed.map((row: ClaimRowCandidate | null) => (typeof row?.key === "string" && typeof row.state === "string" && isStrings(row.paths)
     ? { key: row.key, state: row.state, paths: row.paths } : null));
   return rows.every((row) => row !== null) ? rows : null;
 }

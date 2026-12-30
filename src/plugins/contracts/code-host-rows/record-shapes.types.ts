@@ -157,10 +157,10 @@ export type { Page } from "./answer-shapes.types.ts";
 export type At<Request> = Request & { run?: RowsRun };
 
 /** A pull request node as the armed rule reads it: merged, auto-merge requested, or sitting in the merge queue. */
-export type ArmedNode = { merged?: boolean; autoMergeRequest?: unknown; mergeQueueEntry?: unknown } | null;
+export type ArmedNode = { merged?: boolean; autoMergeRequest?: unknown; mergeQueueEntry?: unknown };
 
 /** An open pull request as the sweep reads it: what the armed rule decides on, and whether it is a draft. */
-export type OpenPullNode = { number: number | string; isDraft?: boolean } & NonNullable<ArmedNode>;
+export type OpenPullNode = { number: number | string; isDraft?: boolean } & ArmedNode;
 
 /** Whether a pull request was ejected from the merge queue for a failed queue run with its head unmoved since, and when. */
 export type QueueEjection = { ejected: boolean; removedAt: string | null; holdEvents?: HoldEvents };

@@ -90,7 +90,7 @@ export function specBlocksOf(body: string): string[] {
  * @param spec the parsed block
  * @param dependencies the lint's three machine answers
  */
-export function lintSpec(spec: SpecValue, dependencies: LintDependencies): LintResult {
+export function lintSpec(spec: SpecValue | null, dependencies: LintDependencies): LintResult {
   const report: SpecLintReport = { findings: [], unchecked: [], deps: dependencies };
   if (!isMap(spec)) {
     report.findings.push(finding("spec", "unreadable", "the block is not a mapping of fields (`files:`, `tests:`, `run:`, `out_of_scope:`)"));

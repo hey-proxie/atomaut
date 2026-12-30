@@ -9,6 +9,7 @@
 import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { firstErrorLine } from "../../lib/text/first-error-line.ts";
+import { isUnreadable } from "../../lib/unreadable.ts";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { WorkflowStanding } from "../../plugins/contracts/code-host/ci.types.ts";
@@ -182,7 +183,7 @@ async function confirmed(read: RepositoryRead, workflows: Readonly<Record<string
 }
 
 /** Whether a workflow file, by the events it `declared`, can start no further scheduled run: it is gone, or names no `schedule`. A file that could not be told of is not. PURE. */
-const isUnscheduled = (declared: DeclaredIn | undefined): boolean => declared === "missing" || (declared !== undefined && declared !== null && !declared.has("schedule"));
+const isUnscheduled = (declared: DeclaredIn | undefined): boolean => declared === "missing" || (declared !== undefined && !isUnreadable(declared) && !declared.has("schedule"));
 
 /** The record of the workflow at `path`, `red` until now, by how it stands on the default branch of the repository of `read`: a pass of any run clears it. */
 async function checkedStanding(read: RepositoryRead, path: string, red: RedWorkflow): Promise<WorkflowRecord> {

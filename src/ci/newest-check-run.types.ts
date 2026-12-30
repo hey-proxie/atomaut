@@ -5,7 +5,7 @@ export type RunStamp = { completedAt?: string; startedAt?: string; detailsUrl?: 
 /** One check run as the newest-run readers take it. */
 export type CheckRunRead = RunStamp & { name?: string; conclusion?: string; };
 /** The check runs of one head as the newest-run readers take them. */
-export type CheckRollup = CheckRunRead[] | null;
+export type CheckRollup = CheckRunRead[];
 /** The run a check name resolves to: its conclusion, times and URL, as the newest-run reader returns it. */
 export type NewestRun = RunStamp & { conclusion?: string; };
 /** The times a check run is stamped with, for the ordering of runs that have no run id to compare. */

@@ -36,7 +36,7 @@ export async function withUnacquiredFacts(jobs: readonly CiJob[], ask: Unstarted
 }
 
 /** Whether `job`, listed as `listed`, is unacquired, as `read` answers of its annotations: undefined for a job that did not end cancelled or failed, or when it cannot be told. A job any step of which is listed is not one. */
-async function notAcquiredOf(job: CiJob, listed: ListedJob, read: AnnotationRead): Promise<boolean | undefined> {
+async function notAcquiredOf(job: CiJob, listed: ListedJob | null, read: AnnotationRead): Promise<boolean | undefined> {
   if (job.status !== "completed" || !ENDED_UNSTARTED.has(job.conclusion ?? "") || !Array.isArray(listed?.steps)) return undefined;
   if (listed.steps.length > 0) return false;
   return Number.isSafeInteger(listed.databaseId) ? read(listed.databaseId as number) : undefined;

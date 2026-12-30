@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { CurrentName } from "../../plugins/contracts/code-host/repository-access.types.ts";
 import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
@@ -22,7 +23,7 @@ async function callsWhenHostAnswers(answer?: CurrentName): Promise<string[]> {
 }
 
 /** What `doctor --fix` does on that project when the code host says `repo` is now called `answer` (`undefined`: it has no such operation). Each repository asked about is in `asked`. */
-async function cloneWhenHostAnswers(answer: CurrentName | undefined): Promise<CloneAnswerRun> {
+async function cloneWhenHostAnswers(answer: CurrentName | Unreadable | undefined): Promise<CloneAnswerRun> {
   const asked: string[] = [];
   const over = { ...DECLARES_WIDGETS, currentRepositoryName: async (repository: string) => { asked.push(repository); return answer; } };
   const { calls, lines } = await repairedOn(over);
@@ -168,7 +169,7 @@ test("HEY-247: a declared repository the code host now names differently is repo
 });
 
 test("HEY-247: a code host that does not answer clones nothing and says the next pass asks again", async () => {
-  const { calls, lines } = await cloneWhenHostAnswers(null);
+  const { calls, lines } = await cloneWhenHostAnswers({ unreadable: "the code host did not answer" });
   assert.deepEqual(calls, []);
   assert.match(lines.join("\n"), /the code host did not answer about a11ign\/widgets \(it may be unreachable, or closed to this account\), so it is not cloned on this pass and the next pass asks again/);
 });
@@ -196,7 +197,7 @@ test("HEY-75: doctor reads a name with the operation that says a rate limit, els
 
 test("HEY-247: a repository that already has a clone is never asked about", async () => {
   const asked: string[] = [];
-  await diagnose(dependencies({ currentRepositoryName: async (repository) => { asked.push(repository); return null; } }));
+  await diagnose(dependencies({ currentRepositoryName: async (repository) => { asked.push(repository); return repository; } }));
   assert.deepEqual(asked, []);
 });
 

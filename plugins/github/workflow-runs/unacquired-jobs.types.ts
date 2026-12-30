@@ -1,11 +1,11 @@
 /** A job as `gh run view --json jobs` lists it, as far as this reads it. */
-export type ListedJob = Readonly<{ databaseId?: unknown; steps?: unknown }> | null;
+export type ListedJob = Readonly<{ databaseId?: unknown; steps?: unknown }>;
 
 /** What a job was created with: when, and the labels it asked a runner to have. */
 export type CreatedJob = Readonly<{ createdAt?: string; labels: readonly string[] }>;
 
 /** The run whose jobs are read: its repository, id and the jobs as listed. */
-export type UnstartedAsk = Readonly<{ repository: string; runId: number; listed: readonly ListedJob[] }>;
+export type UnstartedAsk = Readonly<{ repository: string; runId: number; listed: readonly (ListedJob | null)[] }>;
 
 /** Reads whether a job's annotations say no runner took it: undefined when they cannot be read. */
 export type AnnotationRead = (jobId: number) => Promise<boolean | undefined>;

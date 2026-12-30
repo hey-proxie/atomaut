@@ -8,8 +8,8 @@ import type { StartKind } from "../reviewer-start-attempts.types.ts";
 /** What a start of the head of `state` of `url` is made with: the pool, the reviewer port, and what the start is (`kind`). */
 export type StartWithRequest = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState; kind: StartKind }>;
 
-/** What the port answered a start, or null when it started none. */
-export type PortStart = Awaited<ReturnType<ReviewerPort["start"]>> | null;
+/** What the port answered a start, or `adopted` when it was asked for none because herdr already lists one for the head. */
+export type PortStart = Awaited<ReturnType<ReviewerPort["start"]>> | "adopted";
 
 /** The `unclaimed` reason of a start, when its claim could not be made, and nothing otherwise. */
 export type UnclaimedPart = { unclaimed?: string };

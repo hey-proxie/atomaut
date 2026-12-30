@@ -44,8 +44,8 @@ export type StubAnswer = { when: (arguments_: string[]) => boolean; reply: strin
 export type NamedRefusal = [string, (arguments_: string[]) => string];
 
 
-/** Who did something, as GraphQL names them: `null` for a deleted account. */
-export type ActorNode = { login?: string } | null;
+/** Who did something, as GraphQL names them. */
+export type ActorNode = { login?: string };
 
 /** A node that names an issue or pull request, in its own repository or in the one that was asked. */
 export type ReferencedNode = { number?: number; repository?: { nameWithOwner?: string } };
@@ -53,8 +53,8 @@ export type ReferencedNode = { number?: number; repository?: { nameWithOwner?: s
 /** A project item of an issue, with the value of its `Status` field where the query asks for it, left out where it has none. */
 export type ProjectItemNode = { project?: { number?: number }; fieldValueByName?: { name?: unknown } };
 
-/** One node of an issue's timeline: a label added or removed, or a comment. */
-export type TimelineNode = { __typename?: string; createdAt?: string; label?: { name?: string }; body?: string } & { actor?: ActorNode; author?: ActorNode };
+/** One node of an issue's timeline: a label added or removed, or a comment. `actor` and `author` are `null` for a deleted account, and left out of an answer whose query or event has none. */
+export type TimelineNode = { __typename?: string; createdAt?: string; label?: { name?: string }; body?: string } & { actor: ActorNode | null; author: ActorNode | null };
 
 /** An issue as `ITEM_QUERY` and `OPEN_ITEMS_QUERY` answer it: each query asks for some of these fields. */
 export type IssueNode = {
@@ -69,7 +69,7 @@ export type IssueNode = {
   blockedBy?: { nodes?: (ReferencedNode & { state?: string })[] };
   closedByPullRequestsReferences?: { nodes?: ReferencedNode[] };
   timelineItems?: { nodes?: TimelineNode[] };
-  author?: ActorNode;
+  author: ActorNode | null;
   parent?: ReferencedNode;
 };
 

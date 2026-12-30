@@ -37,6 +37,7 @@ async function orderOwnerSeat(text: string) {
   const { EXIT } = await import("../../prompt-session/exit-codes.ts");
   const { handoffQueuePath, ledgerPathFrom } = await import("../../ticket-mode/seat-prompt/handoff-queue.ts");
   const { readAgents } = await import("../../agents/herdr-agents.ts");
-  const code = promptOrQueue({ run: defaultRun, label: OWNER_SEAT, text, agents: readAgents({ run: defaultRun }), path: handoffQueuePath(ledgerPathFrom(process.argv)), stance: STANCE.ORDER, sender: SENDER });
+  const { factOf } = await import("../../lib/unreadable.ts");
+  const code = promptOrQueue({ run: defaultRun, label: OWNER_SEAT, text, agents: factOf(readAgents({ run: defaultRun }), "herdr did not say which seats exist"), path: handoffQueuePath(ledgerPathFrom(process.argv)), stance: STANCE.ORDER, sender: SENDER });
   if (code !== EXIT.OK) throw new Error(`prompt:session refused the order to ${OWNER_SEAT} (exit ${code}); nothing holds it`);
 }

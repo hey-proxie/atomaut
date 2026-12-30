@@ -1,3 +1,4 @@
+import type { Unreadable } from "../lib/unreadable.types.ts";
 import type * as deliverOrQueueModule from "../prompt-session/deliver-or-queue.ts";
 import type * as stanceModule from "../prompt-session/stance-declaration.ts";
 import type { Chairman } from "./answers.types.ts";
@@ -19,8 +20,8 @@ export type Timing = { receivedAt: number; note: string | null; };
 /** One line of the agents roster: its label and its status. */
 export type AgentRow = { label: string; status: string; };
 
-/** The roster of herdr seats, or null when the roster cannot be read. */
-export type AgentRoster = AgentRow[] | null;
+/** The roster of herdr seats, or why it cannot be read. */
+export type AgentRoster = AgentRow[] | Unreadable;
 
 /** The ledger a converse writes its lines to. */
 export type ConverseLedger = Pick<LedgerHandle, "append">;

@@ -229,8 +229,8 @@ test("`claimCloneFor`: a keyed claim that makes a tree needs `clones.<key>` and 
   const none = claimCloneFor("lab", { branch: "b", worktree: "../wt-lab-1" }, { cloneOf }) as RefusalRecord;
   assert.match(none.refusal, /clones\.lab/);
   assert.match(none.refusal, /Nothing was written/);
-  assert.equal(claimCloneFor("", { branch: "b", worktree: "../wt-575" }, { cloneOf }), null, "the first tracker keeps the process's own checkout");
-  assert.equal(claimCloneFor("agent-org", {}, { cloneOf }), null, "a claim that creates no worktree has no clone to name");
+  assert.equal(claimCloneFor("", { branch: "b", worktree: "../wt-575" }, { cloneOf }), "own checkout", "the first tracker keeps the process's own checkout");
+  assert.equal(claimCloneFor("agent-org", {}, { cloneOf }), "own checkout", "a claim that creates no worktree has no clone to name");
 });
 
 test("a keyed claim that throws AFTER its labels landed is undone in the same call: the labels taken back, the tree and branch removed, and the error says so", () => {

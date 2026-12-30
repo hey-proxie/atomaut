@@ -45,7 +45,7 @@ function prepare({ mode, core }: RunRequest): Prepared {
 async function readRun(request: RunRequest, report: string): Promise<RunReadings> {
   rmSync(join(request.root, COUNTS), { force: true });
   const isInTime = await finishesInTime(startRunner(request, report), request.deadline);
-  return isInTime ? readingsOf(request, report) : null;
+  return isInTime ? readingsOf(request, report) : "ended at the deadline";
 }
 
 /** The runner of `files` in `root`, run as `mode` says, on `core` for the slow run, writing to `report`; in a process group of its own, so that ending it ends what it started. */

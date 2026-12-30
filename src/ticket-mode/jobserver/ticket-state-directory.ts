@@ -32,7 +32,7 @@ export function declaredStateDirectory(hostPath: string): string | undefined {
 }
 
 /** The `stateDir` value of the host file whose text is `text`. */
-const stateDirectoryIn = (text: string): unknown => (JSON.parse(text) as HostFileRecord)?.stateDir;
+const stateDirectoryIn = (text: string): unknown => (JSON.parse(text) as HostFileRecord | null)?.stateDir;
 
 /** The host file settings are read from: the one `$ATOMAUT_HOST` names in `environment`, or `.atomaut/host.json` under `home` when it is unset or empty. */
 export function hostFilePath(environment: Readonly<Record<string, string | undefined>> = process.env, home: string = homedir()): string {

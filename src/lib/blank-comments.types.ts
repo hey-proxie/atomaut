@@ -8,7 +8,7 @@ export type Step = Readonly<{ end: number; previous: string }>;
  * The elements open somewhere in a JSX element, the innermost first, each with the index of its `<`. `clean` says no `(` was open in the attempt when its tag was read: only then does an attempt
  * that starts at its `<`, with no `(` open, read what follows as this one did.
  */
-export type Open = Readonly<{ name: string; outer: Open; at: number; clean: boolean }> | null;
+export type Open = Readonly<{ name: string; outer: Open | null; at: number; clean: boolean }>;
 
 /**
  * THE SCAN IS ONE LOOP OVER A STACK OF FRAMES, NEVER A RECURSION (A11-690): a `${` or a `<a>{` 20,000 deep costs memory, not stack, and used to throw a RangeError at 3,000 to 5,000. Where a reader
@@ -36,7 +36,7 @@ export type CodeFrame = {
 
 export type TemplateFrame = { readonly kind: "template"; readonly jsx: boolean; end: number };
 
-export type ElementFrame = { readonly kind: "element"; readonly at: number; readonly commentsMark: number; readonly savedParentheses: boolean[]; open: Open; end: number };
+export type ElementFrame = { readonly kind: "element"; readonly at: number; readonly commentsMark: number; readonly savedParentheses: boolean[]; open: Open | null; end: number };
 
 export type TagFrame = { readonly kind: "tag"; readonly at: number; end: number; previous: string; waitingFor: "braces" | "types" | "value" | null };
 

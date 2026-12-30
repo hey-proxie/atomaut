@@ -13,6 +13,7 @@
 import { herdrRun, readAgents } from "../agents/herdr-agents.ts";
 import { herdrAgentName } from "../herdr-agents/agent-start.ts";
 import { attempt } from "../lib/attempt.ts";
+import { factOf, isUnreadable } from "../lib/unreadable.ts";
 import { RECIPIENT } from "../messaging/converse.ts";
 import { describeError } from "../messaging/ledger/ledger.ts";
 import { homeSeatSession } from "../seat/seat-session.ts";
@@ -46,7 +47,7 @@ export function interruptSession({ label, run = (arguments_) => herdrRun(argumen
   if (label !== RECIPIENT) return { outcome: "refused", error: `only the ${RECIPIENT} can be interrupted, not "${label}"` };
   const asked = attempt(() => {
     const seatSession = session ?? homeSeatSession();
-    const roster = agents ?? (() => readAgents({ run, session: seatSession }));
+    const roster = agents ?? (() => factOf(readAgents({ run, session: seatSession }), "herdr did not say which seats exist"));
     return escapeWorking(label, roster(), () => run(["--session", seatSession, "agent", "send-keys", herdrAgentName(label), "esc"]));
   });
   return asked.ok ? asked.value : { outcome: "failed", error: describeError(asked.error) };
@@ -54,7 +55,7 @@ export function interruptSession({ label, run = (arguments_) => herdrRun(argumen
 
 /** Does `sendEscape` when `roster` lists the seat `label` as working. */
 function escapeWorking(label: string, roster: Roster, sendEscape: EscapeSender): Interrupted {
-  if (roster === null) return { outcome: "failed", error: "herdr did not say which seats exist" };
+  if (isUnreadable(roster)) return { outcome: "failed", error: roster.unreadable };
   const seat = roster.find((agent) => agent.label === label);
   if (seat === undefined) return { outcome: "absent" };
   if (seat.status !== "working") return leftAlone(seat.status);

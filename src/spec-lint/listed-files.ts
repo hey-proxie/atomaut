@@ -60,7 +60,7 @@ export function listedFiles(spec: SpecMap, report: SpecLintReport): ListedFile[]
   return listed;
 }
 
-function listedFileEntries(files: SpecValue, report: SpecLintReport): ListedFile[] {
+function listedFileEntries(files: SpecValue | null, report: SpecLintReport): ListedFile[] {
   if (isBlank(files)) {
     report.findings.push(finding("files", "missing", "`files:` is required: list the exact paths the worker may change"));
     return [];
@@ -70,13 +70,13 @@ function listedFileEntries(files: SpecValue, report: SpecLintReport): ListedFile
   return [];
 }
 
-function listedEntries(files: SpecValue[], report: SpecLintReport): ListedFile[] {
+function listedEntries(files: (SpecValue | null)[], report: SpecLintReport): ListedFile[] {
   const listed: ListedFile[] = [];
   for (const [index, entry] of files.entries()) listed.push(...listedEntry(entry, index, report));
   return listed;
 }
 
-function listedEntry(entry: SpecValue, index: number, report: SpecLintReport): ListedFile[] {
+function listedEntry(entry: SpecValue | null, index: number, report: SpecLintReport): ListedFile[] {
   const field = `files[${index}]`;
   const one = listedFile(entry, field);
   if (one !== null) return [one];
@@ -84,7 +84,7 @@ function listedEntry(entry: SpecValue, index: number, report: SpecLintReport): L
   return [];
 }
 
-function listedFile(entry: SpecValue, field: string): ListedFile | null {
+function listedFile(entry: SpecValue | null, field: string): ListedFile | null {
   if (typeof entry === "string" && entry.trim() !== "") return { field, path: entry.trim(), isNew: false };
   if (isMap(entry) && typeof entry.path === "string" && entry.path.trim() !== "") return { field, path: entry.path.trim(), isNew: entry.new === true };
   return null;

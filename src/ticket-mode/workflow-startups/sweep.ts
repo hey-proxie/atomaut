@@ -128,15 +128,15 @@ const droppedLine = (repository: string, trigger: StuckWorkflow, declared: Decla
   `workflow startups: ${repository} ${trigger.workflow} ${declared.get(trigger.workflow) === "missing" ? "is gone from its default branch" : `no longer declares ${trigger.event} on its default branch`}, so it is no longer reported`;
 
 /**
- * What the workflow files of `stuck` declare at the default branch of `repository`, each path read once through `codeHost`'s `readRepoPath` (contract 4.5): `"missing"` for a file that is gone, its events for a text that parses, and null for
+ * What the workflow files of `stuck` declare at the default branch of `repository`, each path read once through `codeHost`'s `readRepoPath` (contract 4.5): `"missing"` for a file that is gone, its events for a text that parses, and unreadable for
  * everything else (a read that answered null or rejected, a file that is binary, too large or a directory, a text that does not parse). A code host without `readRepoPath` is asked nothing and answers for no path. A path no entry is
- * for, and a null, both keep a trigger stuck. Read at every sweep, not only for a trigger with no run in the window, because the failures a fixed workflow left stay in the window for about a day and would find it stuck again.
+ * for, and an unreadable one, both keep a trigger stuck. Read at every sweep, not only for a trigger with no run in the window, because the failures a fixed workflow left stay in the window for about a day and would find it stuck again.
  */
 export async function declaredBy(codeHost: Pick<CodeHost, "readRepoPath">, repository: string, stuck: readonly Pick<StuckWorkflow, "workflow">[]): Promise<DeclaredEvents> {
   const read = codeHost.readRepoPath?.bind(codeHost);
   if (read === undefined) return new Map();
   const paths = [...new Set(stuck.map(({ workflow }) => workflow))];
-  const answers = await Promise.all(paths.map(async (path) => [path, isWorkflowFile(path) ? declaredIn(await readOrNull(read, repository, path)) : null] as const));
+  const answers = await Promise.all(paths.map(async (path) => [path, isWorkflowFile(path) ? declaredIn(await readOrNull(read, repository, path)) : { unreadable: "not a workflow file of the repository" }] as const));
   return new Map(answers);
 }
 
@@ -152,10 +152,11 @@ async function readOrNull(read: NonNullable<CodeHost["readRepoPath"]>, repositor
   }
 }
 
-/** What a workflow file's `answer` declares: `"missing"` for the host's 404, the events of a text that parses, and null for every other answer (none, binary, a directory, too large) and for a text that does not parse. PURE. */
+/** What a workflow file's `answer` declares: `"missing"` for the host's 404, the events of a text that parses, and unreadable for every other answer (none, binary, a directory, too large) and for a text that does not parse. PURE. */
 function declaredIn(answer: RepositoryPathRead | null): DeclaredIn {
   if (answer?.kind === "missing") return "missing";
-  return answer?.kind === "file" ? declaredEvents(answer.text) : null;
+  if (answer?.kind !== "file") return { unreadable: "the code host gave no text for the file" };
+  return declaredEvents(answer.text) ?? { unreadable: "the text has no readable `on:`" };
 }
 
 /**

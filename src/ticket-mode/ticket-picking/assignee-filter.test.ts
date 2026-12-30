@@ -17,7 +17,7 @@ const TICKETS: Owned[] = [
   { key: "A-7" },
   { key: "A-8", assignee: ANA },
 ];
-const inChoice = (scope: string, viewer: Viewer = DAN) => TICKETS.filter((t) => isInScope(t, scope, viewer)).map((t) => t.key);
+const inChoice = (scope: string, viewer: Viewer | null = DAN) => TICKETS.filter((t) => isInScope(t, scope, viewer)).map((t) => t.key);
 
 test("A11-108: the list starts on the signed-in person when the setting says so and the person is known, else on Anyone", () => {
   assert.equal(defaultScope("you", DAN), YOU);

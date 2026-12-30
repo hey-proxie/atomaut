@@ -23,7 +23,7 @@ const SYNTHETIC_CHAIRMAN = Object.freeze({ userId: 1, chatId: 1 });
  * @param options.now returns the current time in ms
  * @param options.queue the queue port, the real one when left out
  * @param options.queuePath the queue file, the port's own default when left out
- * @param options.agents returns the seats' labels and statuses, or null when the roster cannot be read
+ * @param options.agents returns the seats' labels and statuses, or why the roster cannot be read
  * @param options.recorder the recording provider whose `send` is given to `converse`
  */
 export async function sendSelftest({ home = homedir(), env: environment = process.env, now = Date.now, queue, queuePath, agents, recorder = createRecorder() }: SelftestOptions = {}) {

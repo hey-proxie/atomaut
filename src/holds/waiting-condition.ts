@@ -75,7 +75,7 @@ export const notBeforeIso = (declared: string) =>
  *   a test moves time without a global stub. ONLY A TIMESTAMPED `Not-before:` READS IT; a date-only
  *   value is measured against `today`, so every caller that never had a clock is unchanged.
  */
-export function waitingOn(row: WaitingRowWithComments, today: string = todayIso(), nowMs: number = Date.now()): WaitingOn {
+export function waitingOn(row: WaitingRowWithComments, today: string = todayIso(), nowMs: number = Date.now()): WaitingOn | null {
   const open = (row?.blockedBy?.nodes ?? []).filter((n) => String(n?.state ?? "OPEN").toUpperCase() === "OPEN");
   if (open.length > 0) return { kind: "row", numbers: open.map((n) => Number(n.number)) };
   const date = declaredNotBefore(row);

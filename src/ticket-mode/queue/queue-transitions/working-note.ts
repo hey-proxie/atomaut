@@ -1,5 +1,6 @@
 // @ts-check
 /** The `working` note of a running run: what its worker says it waits on, and what the board marks on it while the agent sits idle. */
+import { isUnreadable } from "../../../lib/unreadable.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { declaredMark, repeatOf, undeclaredMark } from "../../wait-on/wait-note.ts";
 import type { Entry, Queue, WorkingNote } from "../queue-entries-and-outcomes.ts";
@@ -7,6 +8,9 @@ import { BACKGROUND_GONE, BACKGROUND_GONE_MS, replace } from "../queue-entries-a
 import type { Background } from "../queue-entries-and-outcomes.types.ts";
 import type { WatchedNow, WatchOptions, WatchTiming, WorkingNoteOptions, WorkingNoteWait } from "../queue-transitions.types.ts";
 import { withSlotMark } from "../waits/slot-free-wait.ts";
+
+/** The background work of a watch that was told of none read. */
+const UNREAD_BACKGROUND = { unreadable: "neither the transcript nor the pane was read" };
 
 /**
  * A running run's worker wrote a `working` outcome at `at`: record its reason, and the job or declared events and the time it gave in `wait`, as the run's latest note, with its agent idle since `now`, and keep
@@ -45,7 +49,7 @@ function workingNoteOf(entry: Entry, { reason, at, now, wait }: WorkingNoteWait)
  * What herdr says a running run with a working note is doing, at `now`. Working clears the idle clock and the stall: its background work woke it.
  * Idle or done starts the clock when it is not running already, and marks the run stalled once it has run for `stallMs`. Any other status, and a
  * run with no note, changes nothing. `background` is what the board reads of the run's background work, which an idle run with no work to wake it
- * reaches within {@link BACKGROUND_GONE_MS} (see {@link backgroundMark}); the default, null, is a run whose transcript and pane cannot be read.
+ * reaches within {@link BACKGROUND_GONE_MS} (see {@link backgroundMark}); the default is a run whose transcript and pane cannot be read.
  *
  * A run that waits on background work (live, or a job named in its note) is not on that clock: see {@link undeclaredMark}. A run whose transcript
  * shows its background work `over` is the exception, even with a job named: once {@link BACKGROUND_GONE_MS} has passed it is stalled, not waiting,
@@ -57,10 +61,10 @@ function workingNoteOf(entry: Entry, { reason, at, now, wait }: WorkingNoteWait)
  * @param options.status the status herdr reports for the agent
  * @param options.now the time of the reading
  * @param options.stallMs how long an idle run may run before it is marked stalled
- * @param options.background what the board reads of the run's background work, or null when neither its transcript nor its pane can be read
+ * @param options.background what the board reads of the run's background work, or why neither its transcript nor its pane can be read
  * @param options.judged the latest reading of the events the run's note declared, or null
  */
-export function watchWorking(queue: Queue, key: string, { status, now, stallMs, background = null, judged }: WatchOptions): Queue {
+export function watchWorking(queue: Queue, key: string, { status, now, stallMs, background = UNREAD_BACKGROUND, judged }: WatchOptions): Queue {
   return replace(queue, key, (entry) => withSlotMark(watchedEntry(entry, { status, now, stallMs, background, judged }), now));
 }
 
@@ -94,7 +98,7 @@ function idleWatchedEntry(entry: Entry, note: WorkingNote, { now, stallMs, backg
  * @param now the time of the reading
  */
 function backgroundMark(note: WorkingNote, background: Background, now: number): WorkingNote {
-  if (background === null) return note;
+  if (isUnreadable(background)) return note;
   const rest = withoutKeys(note, "noBackgroundSince", "stallReason", "stalled", "resumed");
   if (background === "live") return rest;
   const since = note.noBackgroundSince ?? now;

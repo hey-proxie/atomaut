@@ -122,7 +122,7 @@ export function uiStepFailed(step: UiStep, error: unknown): InstallNote {
  * @param given.declared the packages the tree declares
  * @param given.missing the declared packages the clone lacks
  */
-export function installFinished({ fs, path, repoRoot, declared, missing }: TreeInstallFacts): LinkResult {
+export function installFinished({ fs, path, repoRoot, declared, missing }: TreeInstallFacts): LinkResult | null {
   const absent = declared.filter((name) => !fs.existsSync(`${path}/node_modules/${name}`));
   return absent.length === 0 ? null : `\`pnpm install\` in ${path} finished without ${namedList(absent)}; ${lacksText({ fs, path, repoRoot, missing })}`;
 }
@@ -137,7 +137,7 @@ export function installFinished({ fs, path, repoRoot, declared, missing }: TreeI
  * @param given.missing the declared packages the clone lacks
  * @param error what `pnpm install` threw
  */
-export function installFailed({ fs, path, repoRoot, declared, missing }: TreeInstallFacts, error: unknown): LinkResult {
+export function installFailed({ fs, path, repoRoot, declared, missing }: TreeInstallFacts, error: unknown): LinkResult | null {
   const unpublished = unpublishedDeclared(error, declared);
   if (unpublished !== null) return startWithoutThem({ fs, path, repoRoot, unpublished });
   return `\`pnpm install\` in ${path} failed (${herdrReason(error)}); ${lacksText({ fs, path, repoRoot, missing })}`;

@@ -56,7 +56,7 @@ export const ORG_SIDE_BRANCH_PREFIX = "agent/";
  * Not built here, said so: the job's Dependabot wait for a body is moot (only `agent/*` by a declared identity is eligible) and its `History: full` deepen is moot in the host's full clone.
  */
 export const OUTSIDE_ACCEPTANCE_FLAG = "outside.acceptance";
-export const isOutsideAcceptanceOn = (switches: OutsideSwitches): boolean => switches?.[OUTSIDE_ACCEPTANCE_FLAG] === true;
+export const isOutsideAcceptanceOn = (switches: OutsideSwitches | null): boolean => switches?.[OUTSIDE_ACCEPTANCE_FLAG] === true;
 export { isOutsideAcceptanceOn as outsideAcceptanceOn };
 
 /**

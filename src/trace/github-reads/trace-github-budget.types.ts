@@ -27,7 +27,7 @@ export type RatePool = { remaining: number; resource: string; };
 export type MeteredFakeOptions = { start: number; resource?: string; };
 
 /** The calls a metered fake has seen, and the rate-limit pool of its last reply. */
-export type MeteredFakeCounts = { made: number; rate: RatePool | null; };
+export type MeteredFakeCounts = { made: number; rate: RatePool | undefined; };
 
 /** The options of a flaky fake: the rate-limit pool its replies report. */
 export type FlakyFakeOptions = { rate?: RatePool; };
@@ -39,4 +39,4 @@ export type FlakyFakeCounts = { made: number; rate: RatePool; };
 export type CodedError = { code: string; };
 
 /** A rate-limit pool a reply may or may not name: the calls left and the pool, which may be absent. */
-export type UnnamedPool = { remaining: number; resource: string | null; } | null;
+export type UnnamedPool = { remaining: number; resource: string | null; };

@@ -91,8 +91,8 @@ function ownAccounts(self: string, reviewers: readonly string[]): IsOwnAccount {
   return (login) => own.has(accountNameOf(login)) || isWorkersAuthor(login);
 }
 
-/** The newest review on the head of `record` that rules on it, by any account but `self`. */
-function verdictOnHead(record: PullRecord, self: string): Verdict {
+/** The newest review on the head of `record` that rules on it, by any account but `self`, or undefined for none. */
+function verdictOnHead(record: PullRecord, self: string): Verdict | undefined {
   return record.reviews.filter((review) => review.commit === record.head && RULINGS.has(review.state) && accountNameOf(review.author) !== accountNameOf(self))
     .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1);
 }
@@ -102,13 +102,13 @@ function askedAt({ cause, queuedAt }: Dropped, feedbackAt: number | null): numbe
   return cause === "feedback" && feedbackAt !== null ? feedbackAt : Math.max(feedbackAt ?? 0, queuedAt);
 }
 
-const isApprovedAfter = (verdict: Verdict, asked: number): boolean => verdict?.state === "APPROVED" && Date.parse(verdict.at) > asked;
+const isApprovedAfter = (verdict: Verdict | undefined, asked: number): boolean => verdict?.state === "APPROVED" && Date.parse(verdict.at) > asked;
 
 /**
  * Whether the watch queued the round for feedback that turns out to be a notice, by its `cause` and logged `reason`: the `verdict` requests no changes, and no feedback (`feedbackAt`) is left that the run had not already seen when it last
  * finished (`finishedAt`).
  */
-function isOnlyNotice({ cause, reason, finishedAt }: Dropped, verdict: Verdict, feedbackAt: number | null): boolean {
+function isOnlyNotice({ cause, reason, finishedAt }: Dropped, verdict: Verdict | undefined, feedbackAt: number | null): boolean {
   if (cause !== "feedback" || !reason?.startsWith(NEW_FEEDBACK) || verdict?.state === "CHANGES_REQUESTED") return false;
   return feedbackAt === null || (finishedAt !== null && feedbackAt <= finishedAt);
 }

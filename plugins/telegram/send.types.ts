@@ -17,8 +17,8 @@ export type DeadlineCall = { ms: number; controller: AbortController; };
 /** An action a test runs, which may reject. */
 export type AsyncAction = () => Promise<unknown>;
 
-/** What an action threw, kept in an object so that a thrown null still counts as a throw; null when it threw nothing. */
-export type ThrownBy = { error: unknown } | null;
+/** What an action threw, kept in an object so that a thrown null still counts as a throw. */
+export type ThrownBy = { error: unknown };
 
 /** The part of a fetch call's init the test fake reads: its JSON body and the signal that aborts it. */
 export type SendFetchInit = FakeFetchInit & { signal: AbortSignal; };

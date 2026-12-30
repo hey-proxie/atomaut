@@ -1,5 +1,7 @@
-/** The seats herdr lists, with their status, or null when herdr says nothing. */
-export type Roster = { label: string; status: string; }[] | null;
+import type { Unreadable } from "../lib/unreadable.types.ts";
+
+/** The seats herdr lists, with their status, or why herdr says nothing. */
+export type Roster = { label: string; status: string; }[] | Unreadable;
 /** What the interrupt takes in place of herdr: the sender, the roster and the session. */
 export type InterruptDependencies = {
   run?: (arguments_: string[]) => string; agents?: () => Roster;

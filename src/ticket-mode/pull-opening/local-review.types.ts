@@ -8,7 +8,7 @@ export type LocalReviewDependencies = Readonly<{
   /** Ask the reviewer, working in `cwd`, and return its last message (`codexReview`). Its sandbox is read-only with no network. */
   review: (options: { cwd: string; prompt: string; model: string; effort: string }) => Promise<string>;
   /** Read the verdict line of the reviewer's reply (`review/review-eval/reply-verdict.ts`'s `verdictOf`). */
-  verdictOf: (reply: string) => LocalVerdict;
+  verdictOf: (reply: string) => LocalVerdict | null;
   /** The reviewer's model and effort, as the eval runs it. */
   model: string;
   effort: string;

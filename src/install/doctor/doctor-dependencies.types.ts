@@ -1,3 +1,4 @@
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { LoadResult } from "../../plugins/activation/loader.types.ts";
 import type { CurrentName } from "../../plugins/contracts/code-host/repository-access.types.ts";
 import type { MessagingState } from "../../plugins/management/view.types.ts";
@@ -162,7 +163,7 @@ export type DoctorDependencies = Readonly<{
   /** The Chromium builds this machine has, read now: each build is a check, and `ticket:capture` needs both (A11-151). */
   chromium: () => ChromiumReport;
   /** Why the events tunnel the host asks for is not installed (HEY-340). Absent: doctor says nothing of it. A test injects one, so no host file is read. */
-  eventTunnel?: () => Promise<EventTunnelReading>;
+  eventTunnel?: () => Promise<EventTunnelReading | null>;
   /** Each plugin `tickets.plugins` names, as a session in `folder` gets it, and what is wrong with its contract (A11-140). A test injects one, so no install record, plugin file, version or `PATH` is read. */
   plugins: (input: { wanted: readonly string[]; folder: string; host: HostFacts }) => PluginProblems;
   /**
@@ -180,10 +181,10 @@ export type DoctorDependencies = Readonly<{
   /** What a row's repair runs on this machine (A11-500). Absent, no row carries a repair but one that names an escalation item: a reader of the rows (the board, onboard's last report) is given none to run. */
   repairs?: RepairSeams;
   /**
-   * The name (`owner/name`) the code host now knows a declared repository by (HEY-247): asked only for a declared repository that has no clone, so that a repository that has moved is not cloned again from its old name. `null`: the host
-   * did not answer, or a rate limit refused and it says until when. `undefined`: the code host has no such operation (contract 4.9 or older). Absent, no one is asked and a missing clone is cloned as ever (a test).
+   * The name (`owner/name`) the code host now knows a declared repository by (HEY-247): asked only for a declared repository that has no clone, so that a repository that has moved is not cloned again from its old name. Unreadable: the host
+   * did not answer. `rateLimitedUntil`: a rate limit refused, and it says until when. `undefined`: the code host has no such operation (contract 4.9 or older). Absent, no one is asked and a missing clone is cloned as ever (a test).
    */
-  currentRepositoryName?: (repository: string) => Promise<CurrentName | undefined>;
+  currentRepositoryName?: (repository: string) => Promise<CurrentName | Unreadable | undefined>;
 }>;
 
 /** A pull request's reviewer that herdr refused to start for `count` starts in a row, with herdr's reason for the last (A11-241). */

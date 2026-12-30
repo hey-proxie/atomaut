@@ -51,7 +51,7 @@ const isVerdictRun = (run: RunRow): run is RunRow & VerdictRun => run.status ===
  *
  * @param payload the `actions/workflows/<f>/runs` body
  */
-export function newestVerdictRun(payload: VerdictRunPayload): VerdictRun | null {
+export function newestVerdictRun(payload: VerdictRunPayload | null): VerdictRun | null {
   const runs = (payload?.workflow_runs ?? [])
     .filter(isVerdictRun)
     .toSorted((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
