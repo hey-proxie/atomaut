@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { buttonOrderText, converseFor, createConverse, provenanceText, spokenProvenanceText } from "../converse.ts";
+import { converseFor, createConverse } from "../converse.ts";
+import { buttonOrderText, provenanceText, spokenProvenanceText } from "../converse/order-text.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { listenerDependencies, wireListener } from "../listen-program.ts";

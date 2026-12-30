@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe } from "node:test";
 
-import { ACKNOWLEDGEMENT, buttonOrderText, CHAIRMAN_SENDER, provenanceText, RECIPIENT, SOURCE_LINE } from "../converse.ts";
+import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, RECIPIENT } from "../converse.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { acceptedIfAny, CHAIRMAN, chairmanUpdate, converseLineOf, fakeQueue, harness, kitFor, OTHER_CHAIRMAN, realQueue, ROSTER, scratch, skipReason, START } from "./converse-fixture.test.support.ts";
 import type { CaseKit } from "./converse-fixture.test.support.types.ts";
+import { buttonOrderText, provenanceText, SOURCE_LINE } from "./order-text.ts";
 
 /** A message the chairman wrote. */
 const SAID = { kind: "message", messageId: 7, updateId: 3, userId: 1, chatId: 1, replyToMessageId: null, text: "the words" } as const;
