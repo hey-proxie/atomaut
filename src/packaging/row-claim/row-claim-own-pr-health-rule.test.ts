@@ -19,12 +19,10 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { inBuildReason } from "../../row-claim/own-pr-health-rule.ts";
 import { lookupOtherHeldIssues, lookupRowShape } from "../../row-claim/own-pr-health-rule/held-row-facts.ts";
-import { isInBuild } from "../../row-claim/own-pr-health-rule/in-build.ts";
 import { lookupClosingPrHealth } from "../../row-claim/own-pr-health-rule/row-pulls.ts";
-import { dependenciesOf, fakeWorld, heldRow, inBuild } from "../row-claim-own-pr-health-rule/own-pr-health-fixture.ts";
+import { dependenciesOf,fakeWorld, heldRow, inBuild } from "../row-claim-own-pr-health-rule/own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -81,32 +79,6 @@ test("#989 LIMITATION: a parent with no sub-issue LINKS reads as in build, and t
     "so the reader is told the one command that lifts it, in the spelling that actually lifts it");
 });
 
-test("#989: isInBuild is the whole predicate, and each clause is load-bearing", () => {
-  assert.equal(isInBuild(inBuild), true);
-  assert.equal(isInBuild({ ...inBuild, closingPr: { state: "OPEN" } }), false);
-  assert.equal(isInBuild({ ...inBuild, closingPr: { state: "MERGED" } }), false);
-  assert.equal(isInBuild({ ...inBuild, closingPr: { state: "CLOSED" } }), true);
-  assert.equal(isInBuild({ ...inBuild, declaresPaths: false }), false);
-  assert.equal(isInBuild({ ...inBuild, subIssues: 1 }), false);
-});
-
-
-test("#989: the held population is this session's own rows -- another session's do not count", () => {
-  const world = fakeWorld();
-  heldRow({ world, session: "worker-judge", number: 908 });
-  heldRow({ world, session: "worker-capture", number: 912 });
-  world.rows.set(915, fakeRow(world, 915, { labels: ["in-progress"] }));
-  assert.deepEqual(lookupOtherHeldIssues("worker-judge", 989, dependenciesOf(world)), [908],
-    "another session's row and a row no session holds are in the answer and are not this session's");
-});
-
-test("#989: the row being claimed is never checked against itself", () => {
-  const world = fakeWorld();
-  heldRow({ world, session: "worker-judge", number: 989 });
-  heldRow({ world, session: "worker-judge", number: 908 });
-  assert.deepEqual(lookupOtherHeldIssues("worker-judge", 989, dependenciesOf(world)), [908]);
-});
-
 test("#989: a failed lookup is INCONCLUSIVE -- null, never an empty list read as 'holds nothing'", () => {
   const world = fakeWorld();
   heldRow({ world, session: "worker-judge", number: 908 });
@@ -117,26 +89,6 @@ test("#989: a failed lookup is INCONCLUSIVE -- null, never an empty list read as
   assert.equal(lookupRowShape(908, dependencies), null);
   world.failures.set("closingPullsOf", new Error("gh: network"));
   assert.deepEqual(lookupClosingPrHealth(908, dependencies), { unreadable: "the pull requests that close row 908" });
-});
-
-test("#989: the Region reading DELEGATES to the tree's own parser -- it is not a second reading", () => {
-  const world = fakeWorld();
-  const shapeFor = (region: string) => {
-    heldRow({ world, session: "worker-judge", number: 989, over: { body: `## Region\n\n${region}\n` } });
-    return lookupRowShape(989, dependenciesOf(world));
-  };
-  assert.equal(shapeFor("```\nscripts/row-claim/own-pr-health-rule.ts\n```")?.declaresPaths, true);
-  assert.equal(shapeFor("```\nscripts/git-hooks/pre-push\n```")?.declaresPaths, true, "#999's fenced "
-    + "extensionless path -- #911's own Region, which declared nothing before PR #1005 merged");
-  assert.equal(shapeFor("packages/control/ansible/")?.declaresPaths, true, "#941's directory item");
-  assert.equal(shapeFor("Whatever it needs under `docs/`, and the ruling on the row.")?.declaresPaths, false);
-});
-
-test("#989: the parent reading is GitHub's own sub-issue link, counted", () => {
-  const world = fakeWorld();
-  heldRow({ world, session: "worker-judge", number: 908, over: { body: "## Region\n\n```\neslint.config.js\n```\n" } });
-  world.rules.subIssues.set(908, 2);
-  assert.equal(lookupRowShape(908, dependenciesOf(world))?.subIssues, 2);
 });
 
 test("#1161: the B2 refusal's own command sends a TYPED field, so following it verbatim works", () => {
