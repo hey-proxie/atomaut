@@ -172,8 +172,8 @@ test("HEY-613: a database, queue file or host file that cannot be read says why 
 test("HEY-613: the program prints events on stdout, a refusal on stderr, and refuses an unknown flag", async () => {
   const { host } = board();
   const run = (commandArguments: string[]) => inProcess(asProgram(CLI, commandArguments, runCommand), { ATOMAUT_TICKET_HOST: host });
-  const found = await inProcess(asProgram(CLI, ["HEY-43", "--kind=finished"], () => import(CLI.href)), { ATOMAUT_TICKET_HOST: host });
-  assert.deepEqual([found.status, found.stdout, found.stderr], [0, `${LINE_FINISHED}\n`, ""]);
+  const found = await inProcess(asProgram(CLI, ["HEY-43"], () => import(CLI.href)), { ATOMAUT_TICKET_HOST: host });
+  assert.deepEqual([found.status, found.stdout, found.stderr], [0, `${LINE_QUEUED}\n${LINE_FINISHED}\n`, ""]);
   const none = await run(["HEY-999"]);
   assert.deepEqual([none.status, none.stdout, none.stderr], [1, "", "HEY-999: no run log on this board\n"]);
   const typo = await run(["HEY-43", "--jsn"]);
