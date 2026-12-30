@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { COMPLETION_FILE, writeCompletion } from "../../../lib/state-files/tick-completion.ts";
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { parsePlaceholders, readPlaceholders } from "../../placeholders.ts";
 import { scratch,TRACKER } from "../watch-list.test.support.ts";
 import type { PlaceholderReading } from "../watch-list.types.ts";
@@ -17,7 +18,7 @@ describe("(#3646) the listener's readers name the fleet-watch files and the gate
   const FACTS = "{{fleet.workers-up}} | {{fleet.workers-down}} | {{gate.last-tick.age}}";
 
   function fleetFiles() {
-    const directory = mkdtempSync(join(scratch, "fleet-"));
+    const directory = temporaryDirectory("fleet-", scratch);
     const wroteAt = NOW - 10 * MINUTE;
     const statePath = join(directory, "fleet-watch-state.json");
     const capturesPath = join(directory, "fleet-captures-state.json");
@@ -33,7 +34,7 @@ describe("(#3646) the listener's readers name the fleet-watch files and the gate
   }
 
   function gateRecord(): string {
-    const path = join(mkdtempSync(join(scratch, "gate-")), COMPLETION_FILE);
+    const path = join(temporaryDirectory("gate-", scratch), COMPLETION_FILE);
     writeCompletion(path, { at: NOW - 4 * MINUTE, exit: 0 });
     return path;
   }

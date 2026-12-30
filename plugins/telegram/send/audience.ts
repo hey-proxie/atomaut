@@ -1,7 +1,7 @@
 import type { ChannelFlag, MessageRouting } from "./audience.types.ts";
 
 /**
- * The two destinations of a message, as the messaging contract names them (`AUDIENCE` in `src/messaging/providers/provider-contract.ts`). They are written out here because
+ * The two destinations of a message, as the messaging contract names them (`AUDIENCE` in `src/messaging/providers/provider-contract/audience.ts`). They are written out here because
  * a plugin imports core's types only, and the contract suite sends to each audience and fails a provider that does not honour it, so the two cannot drift unseen.
  */
 export const AUDIENCE = Object.freeze({ ask: "ask", announcement: "announcement" });

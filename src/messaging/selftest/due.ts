@@ -11,7 +11,7 @@ import { RETRY_AFTER_MS } from "./selftest-state.ts";
  * 12 release intervals v0.46.1 to v0.49.2, it changed in 3 and the narrower four paths in 2 (the 3 share one), so it costs one extra seat turn in about twelve releases.
  * A PATTERN AND NOT A LIST OF FILE NAMES, because `converse.test.ts` scans this directory for any non-comment line that names the queue's modules, and this is data about a diff, not a path to a worker.
  */
-export const MESSAGING_PATH = /^src\/(messaging\/|(sessions\/prompt-session|agents\/herdr-agents|project\/project-roles)\.ts$)/;
+export const MESSAGING_PATH = /^src\/(messaging\/|herdr-agents\/|(sessions\/prompt-session|agents\/herdr-agents|project\/project-roles)\.ts$)/;
 
 const TEST_FILE = /\.test\.(mjs|ts)$/;
 
