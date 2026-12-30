@@ -29,7 +29,9 @@ import { feedbackPull, ghFor } from "../fixtures/pull-and-reviewer-fixture/descr
 import { agentIs, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
 import { PLANNER } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
 import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
-import { endWith, leaveOutcome, planTracker, sentBackWords, trackerOf, withBlockerOn, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { endWith, leaveOutcome, withBlockerOn, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { trackerOf } from "../fixtures/tracker-and-writer-fixture/board-trackers.test.support.ts";
+import { planTracker, sentBackWords } from "../fixtures/tracker-and-writer-fixture/planning-run.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 import type { PreflightExec } from "../preflight.types.ts";
 import type { AskedPulls, CommandAnswer, WrittenTicket } from "./sweep-preflight-and-start-waits.types.ts";

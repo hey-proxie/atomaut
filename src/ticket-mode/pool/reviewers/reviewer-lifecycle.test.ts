@@ -26,7 +26,8 @@ import { fakeReviewer, REVIEWING } from "../fixtures/pull-and-reviewer-fixture/r
 import { at, captureStderr, endedOn, setup } from "../fixtures/run-setup-fixture.test.support.ts";
 import type { World } from "../fixtures/run-setup-fixture.types.ts";
 import { approvedPr, SWEPT_OTHER_PR, SWEPT_REPO, sweptPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
-import { reviewerWith, reviewOn } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { reviewOn } from "../fixtures/tracker-and-writer-fixture/review-records.test.support.ts";
+import { reviewerWith } from "../fixtures/tracker-and-writer-fixture/reviewer-ports.test.support.ts";
 import type { CheckRunTiming, ReviewStatePull } from "./reviewer-lifecycle.types.ts";
 
 test("a reviewer is closed once its verdict on its head is posted, and is not started again for that head", async () => {

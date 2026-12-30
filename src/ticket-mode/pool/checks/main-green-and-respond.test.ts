@@ -31,7 +31,8 @@ import { fakeReviewer, REVIEWING } from "../fixtures/pull-and-reviewer-fixture/r
 import { captureStderr, setup, startedRun } from "../fixtures/run-setup-fixture.test.support.ts";
 import { closes } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";
 import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
-import { draftOfNbf1, FIRST_HEAD, withBlockerOn } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { draftOfNbf1, withBlockerOn } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { FIRST_HEAD } from "../fixtures/tracker-and-writer-fixture/review-records.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 
 const PR_2 = { repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/2" };

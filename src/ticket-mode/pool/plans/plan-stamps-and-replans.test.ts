@@ -30,7 +30,8 @@ import { ANNOUNCEMENT_PULL, attachStamped, blockedByMerged, clock, editedBehind,
 import { blocks, captureStderr, settled, setup, startedRun } from "../fixtures/run-setup-fixture.test.support.ts";
 import { PLANNER } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
 import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
-import { endWith, sentBackWords } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { sentBackWords } from "../fixtures/tracker-and-writer-fixture/planning-run.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 
 /**

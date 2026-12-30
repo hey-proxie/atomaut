@@ -29,7 +29,7 @@ import { source, ticket } from "./fixtures/run-setup-fixture/default-tracker.tes
 import { PLANNER } from "./fixtures/run-setup-fixture/planner-settings.test.support.ts";
 import { approvedPr } from "./fixtures/run-setup-fixture/pull-urls.test.support.ts";
 import { turnLine, writeTranscript } from "./fixtures/run-setup-fixture/transcript.test.support.ts";
-import { planTracker } from "./fixtures/tracker-and-writer-fixture.test.support.ts";
+import { planTracker } from "./fixtures/tracker-and-writer-fixture/planning-run.test.support.ts";
 import { herdrName, ticketDirectory, ticketFolder, worktreesIn } from "./pool.ts";
 
 test("a tick starts as many as `max` allows, each in ticket mode's own herdr session, prompt first and the tool list last", async () => {

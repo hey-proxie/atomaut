@@ -28,7 +28,7 @@ import { briefWithoutAdvice, finishRound, rerunThenRound, watchRound } from "../
 import { at, captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
 import type { World } from "../fixtures/run-setup-fixture.types.ts";
 import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
-import { approvalAt, FIRST_HEAD, replyAt } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { approvalAt, FIRST_HEAD, replyAt } from "../fixtures/tracker-and-writer-fixture/review-records.test.support.ts";
 import type { RunMaker } from "./red-check-rounds.types.ts";
 
 const BAD_GATEWAY = stamped(["Run gh api repos/x/y", "gh: HTTP 502: Server Error", "##[error]Process completed with exit code 1."]);

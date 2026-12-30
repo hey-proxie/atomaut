@@ -29,7 +29,8 @@ import { ANNOUNCEMENT_PULL, attachStamped, blockedByMerged, editedBehind, FINDIN
 import { blocks, captureStderr, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
 import type { World } from "../fixtures/run-setup-fixture.types.ts";
 import { BATCH, BATCH_PLANNER, PLANNER, put } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
-import { endWith, sentBackWords } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { sentBackWords } from "../fixtures/tracker-and-writer-fixture/planning-run.test.support.ts";
 import { batchDirectory, herdrName, ticketDirectory } from "../pool.ts";
 import type { GivenUrls } from "./blocker-findings-in-plans.types.ts";
 

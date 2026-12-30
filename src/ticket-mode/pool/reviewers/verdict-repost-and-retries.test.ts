@@ -24,7 +24,8 @@ import { feedbackPull, ghFor } from "../fixtures/pull-and-reviewer-fixture/descr
 import { roundStarted } from "../fixtures/pull-and-reviewer-fixture/feedback-rounds.test.support.ts";
 import { REVIEWING } from "../fixtures/pull-and-reviewer-fixture/reviewer-port-fakes.test.support.ts";
 import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
-import { reviewOn, unpostedReviewer, watched } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { reviewOn } from "../fixtures/tracker-and-writer-fixture/review-records.test.support.ts";
+import { unpostedReviewer, watched } from "../fixtures/tracker-and-writer-fixture/reviewer-ports.test.support.ts";
 import type { AtTime } from "./verdict-repost-and-retries.types.ts";
 
 /** The pool's view of the verdict NBF-1's pull request is missing, which is what each test below starts from: no review by the reviewer at `h1`. */

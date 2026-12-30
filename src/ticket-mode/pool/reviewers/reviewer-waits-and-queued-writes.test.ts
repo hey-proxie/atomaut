@@ -30,7 +30,10 @@ import { roundStarted } from "../fixtures/pull-and-reviewer-fixture/feedback-rou
 import { REVIEWING } from "../fixtures/pull-and-reviewer-fixture/reviewer-port-fakes.test.support.ts";
 import { agentIs } from "../fixtures/run-setup-fixture.test.support.ts";
 import { source } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
-import { filesThenEnds, filingTracker, leaveOutcome, recordFiled, recordOf, reviewOn, ticketOf, trackerOf, unpostedReviewer, workingRun, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { filesThenEnds, leaveOutcome, recordFiled, recordOf, workingRun, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { filingTracker, ticketOf, trackerOf } from "../fixtures/tracker-and-writer-fixture/board-trackers.test.support.ts";
+import { reviewOn } from "../fixtures/tracker-and-writer-fixture/review-records.test.support.ts";
+import { unpostedReviewer } from "../fixtures/tracker-and-writer-fixture/reviewer-ports.test.support.ts";
 import type { QueuedWritten } from "../pool-seams.types.ts";
 import type { NotQueuedNote, StillWanted, StopRun, WritingRequest } from "./reviewer-waits-and-queued-writes.types.ts";
 

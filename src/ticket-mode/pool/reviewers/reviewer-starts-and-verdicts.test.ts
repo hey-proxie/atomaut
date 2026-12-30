@@ -27,7 +27,7 @@ import { at, captureStderr, endedOn, settled, setup } from "../fixtures/run-setu
 import { closes } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";
 import { PLANNER } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
 import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
-import { doneRun, doneTracker } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { doneRun, doneTracker } from "../fixtures/tracker-and-writer-fixture/state-tracker.test.support.ts";
 import { herdrName, parseOutcome, ticketDirectory } from "../pool.ts";
 import type { ReasonedOutcome } from "./reviewer-starts-and-verdicts.types.ts";
 

@@ -38,7 +38,8 @@ import { FINISHED_WATCHED, PULL, stackedRunOverStandIn } from "../fixtures/pull-
 import { agentIs, startedRun } from "../fixtures/run-setup-fixture.test.support.ts";
 import { source } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
 import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
-import { approvalAt, draftOfNbf1, endWith, reviewOn } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { draftOfNbf1, endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { approvalAt, reviewOn } from "../fixtures/tracker-and-writer-fixture/review-records.test.support.ts";
 
 test("a person who talks to a finished draft's run resumes its own session, told a person is here", async () => {
   const { pool, fakeHerdr, entry, dir } = await draftOfNbf1();

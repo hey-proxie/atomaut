@@ -22,7 +22,8 @@ import { finishRound, roundStarted, watchRound } from "../fixtures/pull-and-revi
 import { REVIEWING } from "../fixtures/pull-and-reviewer-fixture/reviewer-port-fakes.test.support.ts";
 import { captureStderr, setup } from "../fixtures/run-setup-fixture.test.support.ts";
 import { approvedPr, sweptPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
-import { BLOCK, replyAt, rereviewer, reviewAt, reviewerWith, sweptClock, TWO_PART_TICKET } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { BLOCK, replyAt, reviewAt, TWO_PART_TICKET } from "../fixtures/tracker-and-writer-fixture/review-records.test.support.ts";
+import { rereviewer, reviewerWith, sweptClock } from "../fixtures/tracker-and-writer-fixture/reviewer-ports.test.support.ts";
 import { doorRefusedCopy } from "../standoff/pool-standoff-fixture.ts";
 import type { ReplyReadingHost } from "./re-review-replies-and-retire.types.ts";
 

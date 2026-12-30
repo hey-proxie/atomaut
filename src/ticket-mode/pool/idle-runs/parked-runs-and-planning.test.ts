@@ -28,7 +28,8 @@ import { source, ticket } from "../fixtures/run-setup-fixture/default-tracker.te
 import { closes } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";
 import { PLANNER } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
 import { spendFreshPlanner } from "../fixtures/run-setup-fixture/queue-store.test.support.ts";
-import { endWith, planTracker } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { planTracker } from "../fixtures/tracker-and-writer-fixture/planning-run.test.support.ts";
 import type { DenyRule, Release } from "../index.types.ts";
 import { herdrName, parseOutcome, ticketDirectory, ticketFolder } from "../pool.ts";
 import type { HeldAttachment } from "./parked-runs-and-planning.types.ts";

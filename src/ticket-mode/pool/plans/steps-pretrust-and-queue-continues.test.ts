@@ -38,7 +38,10 @@ import type { AsyncAct, World } from "../fixtures/run-setup-fixture.types.ts";
 import { source, ticket } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
 import { keysSent, promptsSent } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";
 import { SWEPT_REPO, sweptPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
-import { BLOCK, filingTracker, leaveOutcome, replyAt, rereviewer, sweptClock, TWO_PART_TICKET, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { leaveOutcome, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { filingTracker } from "../fixtures/tracker-and-writer-fixture/board-trackers.test.support.ts";
+import { BLOCK, replyAt, TWO_PART_TICKET } from "../fixtures/tracker-and-writer-fixture/review-records.test.support.ts";
+import { rereviewer, sweptClock } from "../fixtures/tracker-and-writer-fixture/reviewer-ports.test.support.ts";
 import { publishFolder, ticketDirectory, ticketFolder } from "../pool.ts";
 import type { ChecksState, Restore, SaidRun, TrustedRun } from "./steps-pretrust-and-queue-continues.types.ts";
 
