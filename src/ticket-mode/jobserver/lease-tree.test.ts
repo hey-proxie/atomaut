@@ -48,7 +48,7 @@ async function rig({ unit, stateDirectory = socketStateDirectory() }: RigOf) {
   const made = madeHost();
   const scopes: Record<string, number> = {};
   const logged: string[] = [];
-  const clock: Clock = { now: 0, ownUsec: 0 };
+  const clock: Clock = { now: 0 };
   const later = (ms: number): void => {
     clock.now += ms;
   };
@@ -73,7 +73,7 @@ function seamsOf(scopes: Record<string, number>, made: MadeHost, clock: Clock): 
   return {
     sliceDir: async () => "/slice",
     list: async () => Object.keys(scopes),
-    read: async (path) => sliceFile(scopes, clock, path),
+    read: async (path) => sliceFile(scopes, path),
     meminfo: async () => "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n",
     pressure: async () => PSI,
     load: () => 1,
@@ -85,9 +85,9 @@ function seamsOf(scopes: Record<string, number>, made: MadeHost, clock: Clock): 
   };
 }
 
-/** The text of the file `path` of the slice that holds `scopes`, each of which has used `ownUsec` of CPU time. */
-function sliceFile(scopes: Record<string, number>, { ownUsec }: Clock, path: string): string {
-  if (path.endsWith("cpu.stat")) return `usage_usec ${ownUsec}\n`;
+/** The text of the file `path` of the slice that holds `scopes`, none of which has used any CPU time. */
+function sliceFile(scopes: Record<string, number>, path: string): string {
+  if (path.endsWith("cpu.stat")) return "usage_usec 0\n";
   if (path.endsWith("memory.current")) return `${scopes[path.split("/", 3)[2]]}\n`;
   return path.endsWith("memory.stat") ? "anon 1\n" : "";
 }
