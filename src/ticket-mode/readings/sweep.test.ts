@@ -7,7 +7,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import { createFakeProvider } from "../../messaging/providers/fake-provider.ts";
-import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";
+import { AUDIENCE } from "../../messaging/providers/provider-contract/audience.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

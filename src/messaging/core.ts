@@ -1,14 +1,14 @@
 import { composeAnnouncementDigest, composeDigest, fit } from "./answers/digest-text.ts";
 import { inFormFor, spokenForm } from "./answers/spoken.ts";
-import { askFields, createAsks, firstLineOf, refusalFor } from "./asks/asks.ts";
+import { firstLineOf } from "./asks/ask-fold.ts";
+import { askFields, refusalFor } from "./asks/ask-row.ts";
+import { createAsks } from "./asks/asks.ts";
 import type { Attempted, ButtonCapability, ButtonsOf, Config, ConfigOverrides, Decision, DigestSend, Effects, EventRead, HeldEntry, HoldDown, LedgerExtraBound, LedgerWriterSite, LimiterSite, MessengerOptions, Observation, ObservationTest, OpenState, OutgoingSend, Plan, PlanSite, PlanTiming, ReminderSite, SendBound, SendPlan, SendResult, TextLimits } from "./core.types.ts";
-import type { GiveUp } from "./give-up.ts";
-import { giveUp, planAbandonment, RELEASE_GIVE_UP } from "./give-up.ts";
+import { type GiveUp, giveUp, planAbandonment, RELEASE_GIVE_UP } from "./give-up.ts";
 import { excerptOf, HALF, isAnnouncementAsking, refusalEventOf } from "./ledger/audit.ts";
-import type { createLedger } from "./ledger/ledger.ts";
-import { applyLine, deliveredTimestamps, deliveryLine, describeError, foldLedger, STATUS } from "./ledger/ledger.ts";
+import { applyLine, type createLedger, deliveredTimestamps, deliveryLine, describeError, foldLedger, STATUS } from "./ledger/ledger.ts";
 import type { KeyRecord, LedgerLine } from "./ledger/ledger.types.ts";
-import { AUDIENCE, AUDIENCES } from "./providers/provider-contract.ts";
+import { AUDIENCE, AUDIENCES } from "./providers/provider-contract/audience.ts";
 import { createRateLimiter, DEFAULT_RATE } from "./rate-limit.ts";
 import { normalizeEvent, stateFingerprint } from "./watch/event.ts";
 import type { MessagingEvent } from "./watch/event.types.ts";
@@ -369,7 +369,7 @@ async function sendMessage({ context, event, plan, told, audience }: SendBound):
 }
 
 /**
- * The fields a delivery line carries besides its key. The ledger keeps the text AS SENT: what the chairman was shown is the one thing a later reading must not have to rebuild. An ask also keeps its record (`asks.ts`): which ask, which row, and for a clearing the outcome it ended with.
+ * The fields a delivery line carries besides its key. The ledger keeps the text AS SENT: what the chairman was shown is the one thing a later reading must not have to rebuild. An ask also keeps its record (`asks/ask-row.ts`): which ask, which row, and for a clearing the outcome it ended with.
  * @param options the messenger's effects, the event, its plan, the spoken form, the text sent and whether it asks
  * @param options.context the messenger's effects
  * @param options.event the event as observed

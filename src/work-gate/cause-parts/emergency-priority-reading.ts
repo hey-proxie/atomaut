@@ -20,7 +20,7 @@ import type { EmergencyBlockReading, EmergencyPriorityOption, EmergencyReading, 
  */
 export const EMERGENCY_PRIORITY_LABEL = "priority:emergency";
 
-/** The label an incident item carries, as `messaging/sources/readers.ts` lists them (`readFixRow`). */
+/** The label an incident item carries, as `messaging/sources/readers/fix-rows.ts` lists them (`readFixRow`). */
 const INCIDENT_ITEM_LABEL = "incident";
 
 /**
@@ -30,7 +30,7 @@ export const EMERGENCY_SETTER_LOGINS = Object.freeze(["a11ign-managers[bot]", "a
 
 /**
  * The `Incident: <key>` keys that block the org, as the tracker carries them (measured 2026-10-11 against the open and closed `incident` items): `incident:trunk-red` (a red `main`, the shared CI
- * failure), `incident:gate-crash` (the gate blind) and `incident:ci-permission` (CI cannot run), which `messaging/sources/incidents.ts` emits; and the two org-health signals the chairman named,
+ * failure), `incident:gate-crash` (the gate blind) and `incident:ci-permission` (CI cannot run), which `messaging/sources/incidents/` emits; and the two org-health signals the chairman named,
  * a claim-refusal storm and a failed release, which are not `incident:` keys of their own and so are named `incident:<signal>` for the fix row that links them. Not here: `incident:fleet-down`
  * (the lab, not the org's work), `incident:fleet-build-mixed`. `emergencyPriority.incidentKeys` in the host declaration replaces the list.
  */

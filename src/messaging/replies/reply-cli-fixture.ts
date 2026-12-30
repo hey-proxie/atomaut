@@ -9,8 +9,9 @@ import { fakeRow, fakeRowPull, type FakeRowsWorld, messagingHost, noGh } from ".
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
+import { assertReadOnlySystemctl } from "./reply-cli/read-only-commands.ts";
 import type { ProjectOptions, RunOptions, WorldSeed } from "./reply-cli-fixture.types.ts";
-import { assertReadOnlySystemctl, main } from "./reply-cli-program.ts";
+import { main } from "./reply-cli-program.ts";
 
 export const NOW = Date.parse("2026-10-02T14:05:30Z");
 export const STAMP = "as of 14:05Z";

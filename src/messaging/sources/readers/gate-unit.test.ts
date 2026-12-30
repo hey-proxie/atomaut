@@ -3,80 +3,11 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
-import { present } from "../../../lib/present.ts";
 import { COMPLETION_FILE, writeCompletion } from "../../../lib/state-files/tick-completion.ts";
-import { ciPermissionEvents, observeIncidents } from "../incidents.ts";
-import { readCiRuns, readGateUnit, readLastTick, SYSTEMD_PROPERTIES } from "../readers.ts";
-import type { AskOptions } from "./gate-and-ci.types.ts";
-import { annotationsPath, CI_RUNS, DOWN, failingGithub, fakeGithub, freshDirectory, healthy, iso, jobsPath, MINUTE, NOW, observeHost, readersFor, REPO, seconds, systemdShow, trunkRun } from "./readers-fixture.test.support.ts";
-
-/** A failed `deploy` run, numbered `id`, last updated the given number of minutes before now. */
-const failedRun = (id: number) => ({ ...trunkRun({ id, name: "deploy", conclusion: "failure", updated_at: iso(NOW - id * MINUTE) }) });
-
-/**
- * The GitHub answers for a list of runs: the list, each run's jobs, and the annotations of the failed job.
- * @param runs the runs listed
- * @param message the annotation the failed job carries
- */
-const routes = (runs: ReturnType<typeof trunkRun>[], message: string = "Error: Resource not accessible by integration") => ({
-  [CI_RUNS]: { workflow_runs: runs },
-  ...Object.fromEntries(runs.map((run) => [jobsPath(run.id), { jobs: [{ id: 5001, conclusion: "success" }, { id: 5002, conclusion: "failure" }] }])),
-  [annotationsPath(5002)]: [{ message, annotation_level: "failure" }],
-});
-
-/**
- * How many permission incidents a failed run with one annotation raises.
- * @param message the annotation the failed job carries
- */
-async function permissionEventsRaisedBy(message: string) {
-  const answers = routes([failedRun(3)], message);
-  const runs = await readCiRuns({ github: fakeGithub(answers), repo: REPO, stateDir: freshDirectory() });
-  return ciPermissionEvents(runs, NOW).filter((event) => event.resolved === false).length;
-}
-
-describe("readCiRuns", () => {
-
-  test("gives every completed run its annotations, read only for a FAILED run and only from its FAILED jobs", async () => {
-    const github = fakeGithub(routes([failedRun(3), trunkRun({ id: 2, name: "auto-arm" })]));
-    const runs = await readCiRuns({ github, repo: REPO, stateDir: freshDirectory() });
-    assert.deepEqual(runs.map((run) => present(run.annotations, "the annotations of a run").map((note) => note.message)), [["Error: Resource not accessible by integration"], []]);
-    assert.deepEqual(github.calls.map((path) => path.replace(/^repos\/example\/project\//, "")), [
-      "actions/runs?status=completed&per_page=20", "actions/runs/3/jobs?per_page=100", "check-runs/5002/annotations?per_page=100",
-    ]);
-  });
-
-  test("through the source: a permission annotation is one incident:ci-permission event, and the same run with a different annotation is none", async () => {
-    const cases: [string, number][] = [["Error: Resource not accessible by integration", 1], ["Error: process exited with code 1", 0]];
-    for (const [message, expected] of cases) assert.equal(await permissionEventsRaisedBy(message), expected, message);
-  });
-
-  test("a completed run's annotations are read ONCE: the second pass costs the list and nothing else", async () => {
-    const stateDirectory = freshDirectory();
-    const first = fakeGithub(routes([failedRun(3)]));
-    await readCiRuns({ github: first, repo: REPO, stateDir: stateDirectory });
-    const second = fakeGithub(routes([failedRun(3)]));
-    const runs = await readCiRuns({ github: second, repo: REPO, stateDir: stateDirectory });
-    assert.equal(second.calls.length, 1);
-    assert.equal(present(runs[0].annotations, "the annotations of the run").length, 1, "the kept annotations are still handed to the source");
-  });
-
-  test("a backlog of failed runs is read six at a time, and a run not yet read THROWS rather than reading as clean", async () => {
-    const stateDirectory = freshDirectory();
-    const failures = Array.from({ length: 8 }, (_, index) => failedRun(10 + index));
-    const backlog = routes(failures);
-    await assert.rejects(readCiRuns({ github: fakeGithub(backlog), repo: REPO, stateDir: stateDirectory }), /2 failed run\(s\) have no annotations read yet/);
-    const next = fakeGithub(backlog);
-    const runs = await readCiRuns({ github: next, repo: REPO, stateDir: stateDirectory });
-    assert.equal(runs.length, 8);
-    assert.equal(next.calls.filter((path) => /\/jobs/.test(path)).length, 2, "the six already read are not read again");
-  });
-
-  test("a failing list or jobs call throws", async () => {
-    await assert.rejects(readCiRuns({ github: failingGithub(), repo: REPO, stateDir: freshDirectory() }), /502/);
-    const jobsDown = { ...routes([failedRun(3)]), [jobsPath(3)]: DOWN };
-    await assert.rejects(readCiRuns({ github: fakeGithub(jobsDown), repo: REPO, stateDir: freshDirectory() }), /502/);
-  });
-});
+import { observeIncidents } from "../incidents.ts";
+import type { AskOptions } from "./gate-unit.test.types.ts";
+import { readGateUnit, readLastTick, SYSTEMD_PROPERTIES } from "./gate-unit.ts";
+import { freshDirectory, healthy, MINUTE, NOW, observeHost, readersFor, seconds, systemdShow } from "./readers-fixture.test.support.ts";
 
 /**
  * A completion record that holds the given text, whatever it is; returns its path.

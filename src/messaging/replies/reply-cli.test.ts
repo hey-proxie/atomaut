@@ -1,7 +1,7 @@
 // @ts-check
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { join, posix } from "node:path";
 import { after, afterEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -11,9 +11,19 @@ import { type FakeRowsWorld, forgetActivation } from "../../plugins/fakes/messag
 import { asWritten, readLedgerLines } from "../ledger/ledger.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import type { CliRun, HostFileOptions } from "./reply-cli.types.ts";
+import { EXIT } from "./reply-cli/exit-codes.ts";
+import { assertReadOnlyGh, assertReadOnlySystemctl } from "./reply-cli/read-only-commands.ts";
 import { closedRowWorld, NOW, project, REPO, run, scratch, seedWorld, STAMP } from "./reply-cli-fixture.ts";
-import { assertReadOnlyGh, assertReadOnlySystemctl, EXIT } from "./reply-cli-program.ts";
 const SOURCE = fileURLToPath(new URL("reply-cli-program.ts", import.meta.url));
+const MODULES = fileURLToPath(new URL("reply-cli/", import.meta.url));
+
+/** The program and every module of it as one source, the modules' imports spelled as seen from the program's folder. */
+function commandSource(): string {
+  const modules = readdirSync(MODULES).filter((name) => name.endsWith(".ts") && !/\.(?:test|types)\.ts$/.test(name));
+  const rebased = modules.map((name) => readFileSync(join(MODULES, name), "utf8")
+    .replaceAll(/^(import .* from ")(\.[^"]+)";$/gm, (_line, head, specifier) => `${head}${/^\.\./.test(posix.join("reply-cli", specifier)) ? "" : "./"}${posix.join("reply-cli", specifier)}";`));
+  return [readFileSync(SOURCE, "utf8"), ...rebased].join("\n");
+}
 after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
 
@@ -300,7 +310,7 @@ describe("done-when 4: the command reaches no provider but the configured one, a
 
   function scanProblems(source: string): string[] {
     const imports = source.matchAll(/^import .* from "([^"]+)";$/gm).map((match) => match[1]).toArray();
-    const problems = imports.filter((specifier) => !ALLOWED_IMPORTS.has(specifier)).map((specifier) => `imports ${specifier}`);
+    const problems = imports.filter((specifier) => !ALLOWED_IMPORTS.has(specifier) && !specifier.startsWith("./reply-cli/")).map((specifier) => `imports ${specifier}`);
     const code = source.split("\n").filter((line) => !line.trimStart().startsWith("//") && !line.trimStart().startsWith("*") && !line.trimStart().startsWith("/**")).join("\n");
     for (const name of SHARED_HELPERS) {
       if (new RegExp(String.raw`\bfunction ${name}\b`).test(code)) problems.push(`defines ${name} itself, which state.ts owns`);
@@ -318,11 +328,11 @@ describe("done-when 4: the command reaches no provider but the configured one, a
   }
 
   test("the real file breaks no rule", () => {
-    assert.deepEqual(scanProblems(readFileSync(SOURCE, "utf8")), []);
+    assert.deepEqual(scanProblems(commandSource()), []);
   });
 
   test("positive control: a source that breaks each rule is found, by that rule", () => {
-    const real = readFileSync(SOURCE, "utf8");
+    const real = commandSource();
     const mutations: [string, string, RegExp][] = [
       ["another provider", `import { createFakeProvider } from "../providers/fake-provider.ts";\n${real}`, /imports \.\.\/providers\/fake-provider\.ts/],
       ["another reader", `import { createGhReader } from "../watch-program.ts";\n${real}`, /imports \.\.\/watch-program\.ts/],
