@@ -17,7 +17,7 @@ import { recordPullHeads } from "../../queue/queue-pull-heads.ts";
 import { approve, pauseQueue, queuePublish } from "../../queue/queue-transitions.ts";
 import type { ReviewerPort, ReviewerRef } from "../../reviewer-port/reviewer-port.ts";
 import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
-import { stackBaseFile, writeStackBase } from "../../stacked-pulls/stack-rebase.ts";
+import { stackBaseFile, writeStackBase } from "../../stacked-pulls/stack-rebase/stack-base-file.ts";
 import { worktreePath } from "../../worktree-ready/worktree.ts";
 import type { createPool } from "../pool.ts";
 import { herdrName, publishDirectory, ticketDirectory } from "../pool.ts";

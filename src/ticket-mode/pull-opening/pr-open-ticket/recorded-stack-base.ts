@@ -2,7 +2,7 @@
 /** The base `stack-base.json` records for a tree built on another branch, added to the run's context (HEY-567). */
 
 import type { TicketSettings } from "../../settings/index.types.ts";
-import { readStackBase, stackBaseFile } from "../../stacked-pulls/stack-rebase.ts";
+import { readStackBase, stackBaseFile } from "../../stacked-pulls/stack-rebase/stack-base-file.ts";
 import type { TicketContext } from "../pr-open-ticket.types.ts";
 import type { BranchPullsReader, StackedBaseField } from "../stacked-base-check.types.ts";
 

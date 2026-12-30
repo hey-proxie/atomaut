@@ -283,7 +283,7 @@
     "src/ticket-mode/settings-view/settings-read.ts": 2,
     "src/ticket-mode/settings/host-file-reading.ts": 1,
     "src/ticket-mode/settings/instance-identity.ts": 3,
-    "src/ticket-mode/stacked-pulls/stack-rebase.ts": 2,
+    "src/ticket-mode/stacked-pulls/stack-rebase/stack-base-file.ts": 2,
     "src/ticket-mode/ticket-picking/suggest-model.ts": 2,
     "src/ticket-mode/ticket-process/brief-section.ts": 2,
     "src/ticket-mode/ticket-process/output-log.ts": 4,

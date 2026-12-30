@@ -46,7 +46,7 @@ import type { RepositoryLessons } from "../retro/lessons-brief.types.ts";
 import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "../round-limits/cap-files.ts";
 import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../round-limits/cycle-files.ts";
 import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE } from "../round-limits/standoff-files.ts";
-import { keepingStackBase, STACK_BASE_FILE } from "../stacked-pulls/stack-rebase.ts";
+import { keepingStackBase, STACK_BASE_FILE } from "../stacked-pulls/stack-rebase/stack-base-file.ts";
 import { addProcessesSection } from "../ticket-process/brief-section.ts";
 import { readTicketComments } from "../ticket-source/ticket-comments.ts";
 import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";

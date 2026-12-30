@@ -8,7 +8,9 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
-import { afterConflictCleared, isMergeable, isMergedIn, readStackBase, releaseStack, stackBaseFile, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
+import { afterConflictCleared, isMergeable, releaseStack, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
+import { isMergedIn } from "../stacked-pulls/stack-rebase/merge-base-in.ts";
+import { readStackBase, stackBaseFile } from "../stacked-pulls/stack-rebase/stack-base-file.ts";
 import type { ClearHandMergedInput, ReleaseStackInput } from "./pool-stack-base.types.ts";
 
 /**

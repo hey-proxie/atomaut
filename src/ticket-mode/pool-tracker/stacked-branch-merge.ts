@@ -18,8 +18,9 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
 import { moveOutcomeHeads } from "../queue/queue-pull-heads.ts";
 import { MAX_FEEDBACK_ROUNDS, recordStackBase } from "../queue/queue-transitions.ts";
-import { afterMerge, conflictFeedback, isMergeable, isMergeDue, mergeBaseIn, protectStack, remoteHead, shouldMergeMovedBlocker, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
+import { afterMerge, conflictFeedback, isMergeable, isMergeDue, protectStack, remoteHead, shouldMergeMovedBlocker, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
 import type { MergeResult } from "../stacked-pulls/stack-rebase.types.ts";
+import { mergeBaseIn } from "../stacked-pulls/stack-rebase/merge-base-in.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";
 import type { KeepStackBaseInput, MergeIntoStackInput, MergeMovedInput, MergeOutcomeInput, RoundFeedback } from "./stacked-branch-merge.types.ts";
 
