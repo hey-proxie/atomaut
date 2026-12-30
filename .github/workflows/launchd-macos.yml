@@ -31,6 +31,8 @@ on:
       - src/bin.ts
       - src/bin-program.ts
       - .github/scripts/launchd-macos-check.ts
+      - .github/scripts/launchd-macos-check/real-dependencies.ts
+      - .github/scripts/launchd-macos-check/step-failed.ts
       - .github/workflows/launchd-macos.yml
 
 permissions:
