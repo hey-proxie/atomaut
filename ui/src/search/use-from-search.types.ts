@@ -12,11 +12,11 @@ export type HandoffDone = () => void;
  */
 export type Shown = Readonly<{ handoff: Handoff; isDrawn: boolean; project: string | null; moved: boolean; ticksBefore: readonly string[] }>;
 
-/** The banner's words and its Back to my tickets, or null while no ticket is shown from search. */
-export type FromSearch = Readonly<{ key: string; sentence: string; back: () => void }> | null;
+/** The banner's words and its Back to my tickets. */
+export type FromSearch = Readonly<{ key: string; sentence: string; back: () => void }>;
 
-/** The banner, and why a ticket handed over from search could not be read (or null). */
-export type FromSearchState = Readonly<{ banner: FromSearch; unreadable: string | null }>;
+/** The banner, (null while no ticket is shown from search), and why a ticket handed over from search could not be read (or null). */
+export type FromSearchState = Readonly<{ banner: FromSearch | null; unreadable: string | null }>;
 
 /** The page's values as the latest render saw them, read by the effects and the banner's Back through a ref. */
 export type Latest = Readonly<{ shell: ShellValue; selection: Selection; batch: BatchState }>;
