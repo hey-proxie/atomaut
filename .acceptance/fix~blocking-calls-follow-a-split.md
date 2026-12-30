@@ -6,7 +6,7 @@ A module of the board that is split keeps the synchronous calls it had, and no s
 - A variable that holds a synchronous function is another name for it, and each use of it counts.
 - No recorded count changes.
 
-What it does not hold: within one split module a call may be taken out and another put in, since only their total is held. That was so within one file before. A function handed to a module outside the split under another name is counted where it is handed on, and not where it is used, as before.
+What it does not hold (both were so before): within one split module a call may be taken out and another put in, since only their total is held. A function handed to a module outside the split under another name is counted where it is handed on, and not where it is used.
 
 Acceptance:
 
