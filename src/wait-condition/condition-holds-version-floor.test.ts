@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { conditionHolds, parseWaits, versionAtLeast } from "./wait-condition.ts";
+import { conditionHolds, versionAtLeast } from "./condition-holds.ts";
+import { parseWaits } from "./waiting-for-parsing.ts";
 
 const WORKER = "@a11ign/screenreader-worker";
 const facts = (latest: string) => ({ items: {}, releases: { [`npm:${WORKER}`]: { latest } } });

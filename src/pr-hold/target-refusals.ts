@@ -5,9 +5,11 @@
 import { closedRefsOf } from "../board-truth-audit/row-readings.ts";
 import { holdCycleOf, holdCycleText, refKey } from "../holds/hold-cycle.ts";
 import type { CycleParty } from "../holds/hold-cycle.types.ts";
-import { declaredWaitsOf, MANUAL_WAIT_HOURS, parseWaits, waitItemOf } from "../holds/wait-condition.ts";
+import { MANUAL_WAIT_HOURS, parseWaits } from "../holds/wait-condition.ts";
 import { holdTargetIdleReason } from "../pulls/pr-hold-state.ts";
 import type { PullRequestRef } from "../pulls/pr-hold-state.types.ts";
+import { declaredWaitsOf } from "../wait-condition/declared-waits.ts";
+import { waitItemOf } from "../wait-condition/wait-item.ts";
 import { mention, readPullRequest, readTargetFacts } from "./host-reads.ts";
 import type { HeldPr } from "./host-reads.types.ts";
 import type { CycleRefusal, TargetWithKey } from "./target-refusals.types.ts";

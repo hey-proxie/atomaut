@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join, normalize } from "node:path";
 
-import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
+import { decisionSwitchesPath, readSwitches } from "../decision-provider/project-files.ts";
 import { HOME_PROJECT, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 import type { HomeProject } from "../project/project-config.types.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";

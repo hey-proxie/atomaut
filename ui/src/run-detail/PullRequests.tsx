@@ -1,7 +1,8 @@
 import { PullMark } from "./icons.tsx";
 import type { PullRequestsProps } from "./PullRequests.types.ts";
-import { noPullsText } from "./run-detail-model.ts";
-import type { PullRow, RunBoard } from "./run-detail-model.types.ts";
+import type { RunBoard } from "./run-detail-model.types.ts";
+import { noPullsText } from "./run-detail-model/pull-rows.ts";
+import type { PullRow } from "./run-detail-model/pull-rows.types.ts";
 /**
  * "Pull requests": each as its label (a link to GitHub), what it says, and its state; a dashed panel says why there are none.
  * @param props what the section is drawn from

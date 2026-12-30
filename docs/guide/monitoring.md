@@ -102,6 +102,8 @@ A host that is down is said within 5 seconds: before each read through the door 
 
 At its first tracker refresh after each start, a board that reads through a door writes one line to its log: `monitoring: read the other host's store from <time> to <time>: … failed units, … error kinds, … error lines, … rows hidden, in … ms`, or one warning with the reason it could not.
 
+**Checked on the two hosts, 2026-12-29.** The board on `agents`, on v0.507.0, read the hour from 22:42:02.512Z to 23:42:02.512Z through the door: 1 failed unit, 4 error kinds, **4 error lines**, 0 rows hidden. The store on `ai-server`, asked for the same window with the query of the dashboard's "Top 20 repeated errors" panel, held 4 kinds with **4 error lines**, and 4 is also the count of every `level=error` line in the window, so the panel's limit of 20 cut nothing. It held the same 1 failed unit. Nothing was hidden, so neither side had rows to leave out. The read took 28 ms on the board and 16 ms in the door. The door, restarted a minute before, held 52 MiB and had peaked at 59 MiB of its 192 MiB.
+
 ## Stop the key from creating Unix sockets
 
 No option in `authorized_keys` stops a remote forward to a Unix socket path (`ssh -R /path/x.sock:...`), so the store's key can create a socket file as the shipper's user. Only the shipper's `sshd` settings stop that, and they are root's. The tunnel works without this step.

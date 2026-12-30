@@ -7,11 +7,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { decisionLogPathFrom, recordOutcome } from "../decision-provider/decision-log-writing.ts";
+import { decisionSwitchesPath } from "../decision-provider/project-files.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { freshState } from "../routes/triage-provider.ts";
-import { decide, decisionLogPathFrom, decisionSwitchesPath, MAX_STATE_BYTES, OUTCOME_ASKED, recordOutcome } from "./decision-provider.ts";
+import { decide, MAX_STATE_BYTES, OUTCOME_ASKED } from "./decision-provider.ts";
 import type { AnsweredDecision, DecisionDependencies, FetchCall, LoggedLine, ProviderReply, Question, RigOptions, SentInit } from "./decision-provider.types.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";

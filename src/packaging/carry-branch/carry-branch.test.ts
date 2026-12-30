@@ -22,7 +22,8 @@ import { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard"
 import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { branchCheckedOutLocally, carryBranch } from "../../worktree/carry-branch.ts";
+import { branchCheckedOutLocally } from "../../worktree/carry-branch.ts";
+import { carryBranch } from "../../worktree/carry-branch/detached-carry.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
 import type { CarriedDiffstat, CarryRefusal, CommitSpec, GitCall, GitOptions, RemovalLineWithDisk, StampCall } from "./carry-branch.types.ts";
 
