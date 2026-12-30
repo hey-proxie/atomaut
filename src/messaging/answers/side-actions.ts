@@ -7,7 +7,7 @@
  */
 
 import type { Answered, Press, PressDependencies } from "../answers.types.ts";
-import { FORME_STEP } from "../session-queue-program.ts";
+import { FORME_STEP } from "../session-queue/approval.ts";
 import { reply } from "./answer-reply.ts";
 import { FORME_ALREADY, FORME_QUEUED } from "./answer-texts.ts";
 import { ANSWER_DIRECTION } from "./answer-writes.ts";

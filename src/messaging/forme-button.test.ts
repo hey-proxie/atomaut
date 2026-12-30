@@ -12,7 +12,7 @@ import type { RecordingProvider, RowOptions, SentToChat, WatchedRun } from "./fo
 import { createInbound } from "./inbound.ts";
 import { actionData } from "./inbound/button-data.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
-import { FORME_STEP } from "./session-queue-program.ts";
+import { FORME_STEP } from "./session-queue/approval.ts";
 import { NEEDS_CHAIRMAN } from "./sources/requests.ts";
 import type { RequestRow } from "./sources/requests.types.ts";
 import { parseChairmanAct } from "./sources/requests/chairman-act.ts";
