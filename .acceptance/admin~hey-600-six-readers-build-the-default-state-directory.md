@@ -4,5 +4,5 @@ The block runs the real queue program (`chairman:queue list`) in a temporary hom
 
 Acceptance:
 ```bash
-bash .acceptance/hey-600-queue-follows-statedir.sh
+node --import ./src/test-host/test-host-setup.ts --test src/messaging/session-queue-statedir.e2e.test.ts
 ```
