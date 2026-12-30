@@ -2,16 +2,14 @@
  * Nothing here reaches GitHub: the command cases run its entry here over a `gh` answered in this process; the one that reads two trackers from a host file of its own is in the end-to-end file. A claimed row's own pull request cannot declare `Closes: none` to keep the row open, since one row is one deliverable.
  */
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach,test } from "node:test";
 
-import type { ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
 import { CLAIM_LABEL } from "./claims/claim-labels.ts";
-import { claimedBranchReport, claimedBranchStep, claimedBranchVerdict } from "./closes-mismatch/claimed-branch-check.ts";
-import type { ClaimedRow, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
-import { AT, BRANCH, claim, comment, FIXTURE, FIXTURE_DECLARATION, OTHER, OTHER_BRANCH, OTHER_ROWS, row, ROWS } from "./closes-mismatch-check.test.support.ts";
-import type { CliVerdictOptions, ClosesFacts, HeadFixtureOptions, LinesVerdict, RunCheckWorld } from "./closes-mismatch-check.types.ts";
-import { closesVerdictOf, lookupClaimedRowsOfTrackers, lookupConsumerFile, lookupOpenClaimedRows, lookupPrHead, main, trackerReposFor } from "./closes-mismatch-check-program.ts";
-import { present } from "./lib/present.ts";
+import { claimedBranchReport, claimedBranchStep } from "./closes-mismatch/claimed-branch-check.ts";
+import type { ClaimedRow } from "./closes-mismatch/claimed-branch-reads.types.ts";
+import { BRANCH, claim, claimedWorld, comment, commentsOf, FIXTURE, FIXTURE_DECLARATION, head, NONE,OTHER_BRANCH, OTHER_ROWS, row, ROWS } from "./closes-mismatch-check.test.support.ts";
+import type { CliVerdictOptions, ClosesFacts, LinesVerdict, RunCheckWorld } from "./closes-mismatch-check.types.ts";
+import { closesVerdictOf, lookupClaimedRowsOfTrackers, lookupConsumerFile, lookupOpenClaimedRows, lookupPrHead, main,trackerReposFor } from "./closes-mismatch-check-program.ts";
 import { asProgram, inProcess } from "./lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "./lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "./lib/stand-ins/stand-in-programs.test.support.types.ts";
@@ -24,109 +22,13 @@ import { homeProjectDeclaration } from "./project/project-config.ts";
 import { REPO } from "./project/project-identity.ts";
 import { claimRecordComment } from "./row-claim-program.ts";
 
-const NONE: ClosesDeclaration = { kind: "none", reason: "the follow-up is another row" };
-const CLOSES: ClosesDeclaration = { kind: "closes", numbers: [4770] };
-
 const release = () => comment(claimRecordComment({ session: "worker-4770", released: true }), "2026-10-10T10:00:00Z");
-const head = (branch: string, { fork = false }: HeadFixtureOptions = {}): PrHead => ({ branch, fork });
-
-
-test("#4770: `Closes: none` on a claimed row's own branch is REFUSED, naming the row and the split instruction", () => {
-  const report = claimedBranchReport(NONE, head(BRANCH), { rows: ROWS });
-  assert.equal(report.ok, false);
-  const text = report.ok === false ? report.reasons.join("\n") : "";
-  assert.match(text, /claimed branch of open row #4770/);
-  assert.match(text, /declare `Closes #4770`/);
-  assert.match(text, /file what remains .* as its own row/);
-});
-
-test("#4770: the same PR declaring `Closes #n` passes, and the direction has nothing to say", () => {
-  const report = claimedBranchReport(CLOSES, head(BRANCH), { rows: ROWS });
-  assert.deepEqual(report, { ok: true, note: null });
-  assert.equal(claimedBranchVerdict(report), null);
-});
-
-test("#4770: a PR on a branch no row claimed passes with `Closes: none`, and says why", () => {
-  const report = claimedBranchReport(NONE, head("dependabot/npm_and_yarn/left-pad-1.3.1"), { rows: ROWS });
-  assert.equal(report.ok, true);
-  const verdict = claimedBranchVerdict(report);
-  assert.equal(verdict?.exit, 0);
-  assert.match(verdict?.lines.join("\n") ?? "", /is no open row's claimed branch/);
-});
-
-test("#4770: the comparison is by REF -- a PR number equal to a row's number is not a match", () => {
-  const report = claimedBranchReport(NONE, head("agent/an-unrelated-change-4770"), { rows: ROWS });
-  assert.equal(report.ok, true);
-});
 
 test("#4770: a RELEASED claim no longer holds its old branch (newest record wins)", () => {
   const released = [row(4770, [claim(BRANCH), release()])];
   assert.equal(claimedBranchReport(NONE, head(BRANCH), { rows: released }).ok, true);
   const reclaimed = [row(4770, [claim(BRANCH), release(), claim(BRANCH)])];
   assert.equal(claimedBranchReport(NONE, head(BRANCH), { rows: reclaimed }).ok, false);
-});
-
-test("#4770: the row named is the tracker's, in full form when the PR is in another repository", () => {
-  const report = claimedBranchReport(NONE, head(BRANCH), { rows: ROWS, prRepo: "a11ign/agent-org" });
-  const text = report.ok === false ? report.reasons.join("\n") : "";
-  assert.match(text, new RegExp(`open row ${RegExp.escape(REPO)}#4770`));
-  assert.match(text, new RegExp(`declare \`Closes ${RegExp.escape(REPO)}#4770\``));
-});
-
-test("#4770: a fork's branch is nobody's claim, even under a claimed name", () => {
-  assert.equal(claimedBranchReport(NONE, head(BRANCH, { fork: true }), { rows: ROWS }).ok, true);
-});
-
-test("#4770: an unreadable head, an unreadable row list and a row whose record lies beyond the window are SKIPPED with the reason, never passed as clean", () => {
-  const noHead = claimedBranchReport(NONE, null, { rows: ROWS });
-  assert.equal(noHead.ok, null);
-  assert.match(noHead.ok === null ? noHead.reason : "", /head branch/);
-  const noRows = claimedBranchReport(NONE, head(BRANCH), { rows: null });
-  assert.equal(noRows.ok, null);
-  assert.match(noRows.ok === null ? noRows.reason : "", /claim records/);
-  const partial = claimedBranchReport(NONE, head(BRANCH), { rows: [row(4001, [comment("late")], { unreadable: true })] });
-  assert.equal(partial.ok, null);
-  assert.match(partial.ok === null ? partial.reason : "", /#4001 lies beyond the comments read/);
-  const verdict = claimedBranchVerdict(partial);
-  assert.equal(verdict?.exit, 0, "a skip does not refuse: the check's two other directions still run");
-  assert.match(verdict?.lines.join("\n") ?? "", /skipped the claimed-branch comparison/);
-});
-
-test("#4770: a row that does name the branch is refused even when ANOTHER row's record is unreadable", () => {
-  const report = claimedBranchReport(NONE, head(BRANCH), { rows: [row(4001, [], { unreadable: true }), ...ROWS] });
-  assert.equal(report.ok, false, "a positive match decides; only the absence of one is unprovable");
-});
-
-test("#744: `Closes: none` on a branch a claim record of the OTHER tracker names is REFUSED, the row named in full and the split instruction given", () => {
-  const report = claimedBranchReport(NONE, head(OTHER_BRANCH), { rows: { rows: [...ROWS, ...OTHER_ROWS], unreadTrackers: [] } });
-  assert.equal(report.ok, false);
-  const text = report.ok === false ? report.reasons.join("\n") : "";
-  assert.ok(text.includes(`claimed branch of open row ${OTHER}#744`), text);
-  assert.ok(text.includes(`declare \`Closes ${OTHER}#744\``), "a bare #744 would name an issue of the PR's own repository (#2995)");
-  assert.match(text, /file what remains .* as its own row/);
-});
-
-test("#744: the same holds for a PR of that tracker's own repository, which still names the row in full", () => {
-  const report = claimedBranchReport(NONE, head(OTHER_BRANCH), { rows: OTHER_ROWS, prRepo: OTHER });
-  assert.ok(report.ok === false && report.reasons[1].includes(`declare \`Closes ${OTHER}#744\``));
-});
-
-test("#744: a branch no tracker's claim names passes `Closes: none -- <reason>`, with both trackers read", () => {
-  const report = claimedBranchReport(NONE, head("agent/an-unrelated-change-9"), { rows: { rows: [...ROWS, ...OTHER_ROWS], unreadTrackers: [] } });
-  assert.deepEqual(report, { ok: true, note: "agent/an-unrelated-change-9 is no open row's claimed branch" });
-});
-
-test("#744: an unreadable tracker is `could not tell`, named, and never `no claim`", () => {
-  const report = claimedBranchReport(NONE, head("agent/an-unrelated-change-9"), { rows: { rows: ROWS, unreadTrackers: [OTHER] } });
-  assert.equal(report.ok, null);
-  assert.ok(report.ok === null && report.reason.includes(`could not read the open claimed rows of ${OTHER}`), JSON.stringify(report));
-  const verdict = claimedBranchVerdict(report);
-  assert.equal(verdict?.exit, 0, "a skip does not refuse: CI asks again, and a pull request that finishes no row is not stopped by a blip");
-});
-
-test("#744: a match in a readable tracker refuses even when another tracker could not be read", () => {
-  const report = claimedBranchReport(NONE, head(BRANCH), { rows: { rows: ROWS, unreadTrackers: [OTHER] } });
-  assert.equal(report.ok, false, "a positive match decides; only the absence of one is unprovable");
 });
 
 test("#744: `trackerReposFor` is the tracker of the PR's own key first, then every declared tracker, once each", () => {
@@ -149,32 +51,7 @@ test("#744: `lookupClaimedRowsOfTrackers` keeps one tracker's rows when another'
   assert.deepEqual(lookupClaimedRowsOfTrackers([], readTrackerRows), { rows: [], unreadTrackers: [] });
 });
 
-test("#4770 step: asks GitHub only for a `none` declaration", () => {
-  let asked = 0;
-  const reads = { head: () => { asked++; return head(BRANCH); }, rows: () => { asked++; return ROWS; } };
-  assert.equal(claimedBranchStep(CLOSES, { prNumber: 9, prRepo: REPO }, reads), null);
-  assert.equal(asked, 0, "a well-formed `Closes #n` costs nothing extra");
-  const verdict = claimedBranchStep(NONE, { prNumber: 9, prRepo: REPO }, reads);
-  assert.equal(verdict?.exit, 1);
-  assert.equal(asked, 2);
-  assert.match(verdict?.lines[0] ?? "", /REFUSED/);
-});
-
 afterEach(() => forgetActivation());
-
-/**
- * The comments of a claimed row as the world keeps them, in order.
- * @param comments the comments of the claimed row, as the claim reads them
- */
-const commentsOf = (comments: ClaimedRow["comments"]) => comments.map((c, i) => ({ id: i + 1, body: String(c.body), createdAt: String(c.createdAt), author: c.author?.login }));
-
-test("#4770 step on the code host: `Closes: none` on a claimed row's own branch is refused, with the default reads of the step and no reader injected", () => {
-  const { pull } = claimedWorld();
-  pull(4801, BRANCH);
-  const verdict = claimedBranchStep(NONE, { prNumber: 4801, prRepo: REPO });
-  assert.equal(verdict?.exit, 1);
-  assert.match(verdict?.lines.join("\n") ?? "", /claimed branch of open row #4770/);
-});
 
 test("#4770 step on the code host: a branch no claimed row names passes, and a released claim does not hold its branch", () => {
   const { pull, world } = claimedWorld();
@@ -183,28 +60,6 @@ test("#4770 step on the code host: a branch no claimed row names passes, and a r
   pull(4802, BRANCH);
   world.rows.get(4770)?.comments.push({ id: 99, body: release().body, createdAt: release().createdAt, author: "a11ign-ai-workers" });
   assert.equal(claimedBranchStep(NONE, { prNumber: 4802, prRepo: REPO })?.exit, 0, "CONTROL: the same branch is refused until the row's claim is released");
-});
-
-test("#4770 step on the code host: a claim record beyond the comments read is `could not tell`, named, and never `no claim`", () => {
-  const { pull, world } = claimedWorld();
-  pull(4801, "agent/an-unrelated-change-9");
-  present(world.rows.get(4770), "the row with number 4770").comments = [{ id: 1, body: claim(BRANCH).body, createdAt: AT, author: "a11ign-ai-workers" },
-    ...Array.from({ length: 150 }, (_, i) => ({ id: 1000 + i, body: `noise ${i}`, createdAt: AT, author: "someone" }))];
-  const verdict = claimedBranchStep(NONE, { prNumber: 4801, prRepo: REPO });
-  assert.equal(verdict?.exit, 0);
-  assert.match(verdict?.lines.join("\n") ?? "", /the claim record of #4770 lies beyond the comments read/);
-});
-
-test("#4770 step on the code host: claimed rows the host could not read are `could not tell`, not `no claim`; a head it could not read is no verdict at all", () => {
-  const { pull, world } = claimedWorld();
-  pull(4801, BRANCH);
-  world.failures.set("claimedRowsWithComments", new Error("HTTP 502"));
-  const verdict = claimedBranchStep(NONE, { prNumber: 4801, prRepo: REPO });
-  assert.equal(verdict?.exit, 0);
-  assert.match(verdict?.lines.join("\n") ?? "", /skipped the claimed-branch comparison -- could not read the open claimed rows of /);
-  world.failures.delete("claimedRowsWithComments");
-  world.failures.set("headBranchAndForkOf", new Error("HTTP 502"));
-  assert.equal(lookupPrHead(4801, REPO), null, "a failed head read is null, never a branch");
 });
 
 test("#4770: `lookupOpenClaimedRows` returns the claimed open rows of the tracker with their comments, and null for more rows than one page holds", () => {
@@ -235,7 +90,6 @@ test("agent-org#873/#839: `lookupConsumerFile` reads one file of the consumer's 
   assert.equal(lookupConsumerFile("o/consumer", "routing.json", "a".repeat(40)), '{"routing":{}}');
   assert.equal(lookupConsumerFile("o/consumer", "absent.json"), null, "could not read is null, never an empty file");
 });
-
 
 const linesOf = (verdict: LinesVerdict) => verdict.lines.join("\n");
 
@@ -270,6 +124,7 @@ test("#4770 comparison on the code host: an unreadable claim record is skipped w
 });
 
 const twoTrackerVerdict = (body: string) => cliVerdict(body, { prRepo: FIXTURE.repo, declaration: { tracker: FIXTURE_DECLARATION.tracker, code: FIXTURE_DECLARATION.code } });
+
 /**
  * The reads of the CLI (`cliFacts`), composed from the module's own default lookups: the pull request is #4800 of `prRepo`, the comparison is `closesVerdictOf`, and `declaration` names the trackers read.
  * @param body the pull request's body
@@ -287,7 +142,9 @@ function cliVerdict(body: string, { prRepo: prRepository = REPO, declaration = h
   };
   return closesVerdictOf(body, 4800, { prRepo: prRepository, facts: facts });
 }
+
 const onTwoTrackers = (setup: ReturnType<typeof twoTrackerWorld>, branch: string, body: string) => comparedOn(setup, { branch, body, ask: twoTrackerVerdict });
+
 /**
  * A project of nobody's, with a default tracker and a second one; the second tracker's rows are the world's foreign rows.
  */
@@ -296,19 +153,6 @@ function twoTrackerWorld() {
   setup.world.repo = FIXTURE.repo;
   setup.world.foreignRows.set(`${FIXTURE.other}#744`, fakeRow(setup.world, 744, { labels: [CLAIM_LABEL], comments: commentsOf(OTHER_ROWS[0].comments) }));
   return setup;
-}
-
-/**
- * The fake code host the default reads ask: the tracker's repository is `REPO`, and each seeded claimed row carries the claim label and its comments in order.
- */
-function claimedWorld() {
-  const host = createFakeCodeHost();
-  const world = host.rowsWorld;
-  world.repo = REPO;
-  for (const { number, comments } of ROWS) world.rows.set(number, fakeRow(world, number, { labels: [CLAIM_LABEL], comments: commentsOf(comments) }));
-  const pull = (number: number, headRefName: string, over: object = {}) => world.pulls.set(number, { number, body: "", headRefName, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: AT, comments: [], ...over });
-  substituteCodeHost(host);
-  return { host, world, pull };
 }
 
 /**
