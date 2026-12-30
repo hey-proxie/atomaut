@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import type { OfflineSetupConfig } from "./offline-fetch.types.ts";
 
-const REPO = fileURLToPath(new URL("../../", import.meta.url));
+const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const CONFIG_PATH = join(REPO, "scripts", "rstest", "rstest.config.ts");
 const loaded = existsSync(CONFIG_PATH) ? await import(pathToFileURL(CONFIG_PATH).href) : undefined;
 const config: OfflineSetupConfig | undefined = loaded?.default;

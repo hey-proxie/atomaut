@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import type { ChildRun } from "../../lib/stand-ins/canary-run-fixture.ts";
-import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
+import { PROJECT_TREE_ENV } from "../../test-host/test-host/test-host-project-tree.ts";
 import type { ServedCheckout, TemplateCache, UnderRunner } from "./named-project-tree.types.ts";
 
 export const REPO = fileURLToPath(new URL("../../../", import.meta.url));

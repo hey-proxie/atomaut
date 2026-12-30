@@ -5,9 +5,9 @@
  */
 import { syncBuiltinESMExports } from "node:module";
 
-import { offlineFetch } from "./offline-fetch.ts";
-import { offlineRequest } from "./offline-request.ts";
-import type { Request, Requester } from "./offline-request.types.ts";
+import { offlineFetch } from "./stand-ins/offline-fetch.ts";
+import { offlineRequest } from "./stand-ins/offline-request.ts";
+import type { Request, Requester } from "./stand-ins/offline-request.types.ts";
 
 Object.assign(globalThis, { fetch: offlineFetch(globalThis.fetch) });
 

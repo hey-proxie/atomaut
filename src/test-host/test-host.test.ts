@@ -14,10 +14,10 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { browsersPath } from "../lib/test-runs/playwright-browsers-path.ts";
 import { TEST_RUN_HOME_ENV } from "../lib/test-runs/test-run-state.ts";
 import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
+import { memoryTreeGit } from "./stand-ins/tree-git-memory.test.support.ts";
 import { layTestHost, preloadTestHost } from "./test-host.ts";
 import type { LaidHost } from "./test-host.types.ts";
 import { TEST_HOST_LAID_ENV } from "./test-host/run-variables.ts";
-import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 

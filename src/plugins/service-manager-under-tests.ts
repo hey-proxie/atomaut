@@ -9,7 +9,7 @@ import { tmpdir, userInfo } from "node:os";
 import { basename, delimiter, join, relative, sep } from "node:path";
 
 import { privateBase, RUN_ROOT_ENV, testFileOf } from "../test-host/private-temporary.ts";
-import { GH_GUARD_DIR_PREFIX, TEST_GH_GUARD_ENV } from "../test-host/test-run-markers.ts";
+import { GH_GUARD_DIR_PREFIX, TEST_GH_GUARD_ENV } from "../test-host/test-run-gh/test-run-markers.ts";
 import { accountMemoryBase } from "../ticket-mode/memory-folder/place.ts";
 import type { Call, Environment, ExemptCall, Grammar, SudoCommand } from "./service-manager-under-tests.types.ts";
 

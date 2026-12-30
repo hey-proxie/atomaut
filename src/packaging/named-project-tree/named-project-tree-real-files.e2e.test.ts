@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { type ChildRun, PRELOAD, runNode } from "../../lib/stand-ins/canary-run-fixture.ts";
-import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
+import { PROJECT_TREE_ENV } from "../../test-host/test-host/test-host-project-tree.ts";
 import { REPO, type Shell, shellNaming } from "./named-project-tree.test.support.ts";
 
 test("with a checkout named, both files' meta tests and the pin run and pass", () => {

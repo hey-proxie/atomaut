@@ -5,9 +5,9 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { PROJECT_TREE_ENV } from "../test-host-project-tree.ts";
 import { TEST_HOST_LAID_ENV } from "./run-variables.ts";
 import { watchLiveHost, watchNamedTree } from "./sentinel.ts";
+import { PROJECT_TREE_ENV } from "./test-host-project-tree.ts";
 
 const declarationIn = (root: string) => join(root, ".agent-org", "project.json");
 

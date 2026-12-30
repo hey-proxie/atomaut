@@ -7,14 +7,14 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 
-import { withEnvironment } from "../lib/stand-ins/environment-fixture.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { layTestHost } from "./test-host.ts";
-import type { LaidHost } from "./test-host.types.ts";
+import { withEnvironment } from "../../lib/stand-ins/environment-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { memoryTreeGit } from "../stand-ins/tree-git-memory.test.support.ts";
+import type { Checkout } from "../stand-ins/tree-git-memory.test.support.types.ts";
+import { layTestHost } from "../test-host.ts";
+import type { LaidHost } from "../test-host.types.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 import type { CheckoutTarget } from "./test-host-project-tree.types.ts";
-import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
-import type { Checkout } from "./tree-git-memory.test.support.types.ts";
 
 const HEAD = "a".repeat(40);
 

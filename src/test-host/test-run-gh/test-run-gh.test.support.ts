@@ -2,9 +2,9 @@
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { layRunGh } from "./test-run-gh.ts";
-import type { GuardBody, RecordingGh } from "./test-run-gh.types.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { layRunGh } from "../test-run-gh.ts";
+import type { GuardBody, RecordingGh } from "../test-run-gh.types.ts";
 
 export const SYSTEM_PATH = "/usr/bin:/bin";
 

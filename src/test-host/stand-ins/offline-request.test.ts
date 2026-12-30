@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { RequestOptions } from "node:http";
 import { test } from "node:test";
 
-import { hasFeatures } from "../plugins/has-features.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { offlineRequest } from "./offline-request.ts";
 import type { AnyRequest, Request } from "./offline-request.types.ts";
 

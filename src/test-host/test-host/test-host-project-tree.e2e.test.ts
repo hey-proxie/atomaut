@@ -7,12 +7,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { fixtureGit } from "../lib/git/git-fixture.ts";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { withEnvironment } from "../lib/stand-ins/environment-fixture.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { withEnvironment } from "../../lib/stand-ins/environment-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import { cloneProjectTree } from "./test-host-project-tree.ts";
 
 test("the clone holds the named checkout's committed HEAD, detached, and leaves the checkout as it was", () => {

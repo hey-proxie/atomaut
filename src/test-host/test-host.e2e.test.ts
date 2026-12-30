@@ -19,7 +19,7 @@ import { isRunRefused, markPathOf, SUMMARY_REPORT_ENV } from "./run-refusal.ts";
 import { layFixtureProject, layTestHost } from "./test-host.ts";
 import type { LaidHost, LaidProjects, ReviewerStateReport } from "./test-host.types.ts";
 import { TEST_HOST_LAID_ENV } from "./test-host/run-variables.ts";
-import { PROJECT_TREE_ENV } from "./test-host-project-tree.ts";
+import { PROJECT_TREE_ENV } from "./test-host/test-host-project-tree.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 

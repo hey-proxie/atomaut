@@ -6,10 +6,10 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { fixtureGit } from "../lib/git/git-fixture.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
-import { cloneProjectTree, ProjectTreeRefusal } from "./test-host-project-tree.ts";
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
+import { cloneProjectTree, ProjectTreeRefusal } from "../test-host/test-host-project-tree.ts";
 import type { World, WorldMaker } from "./tree-git.e2e.types.ts";
 import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
 

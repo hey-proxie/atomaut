@@ -34,7 +34,7 @@ import { shippedUnits } from "../../host-units/shipped-unit-texts-and-declaratio
 import { forgetActivation } from "../../plugins/active.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
+import { PROJECT_TREE_ENV } from "../../test-host/test-host/test-host-project-tree.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { NOT_A11IGN, SKIP_FIXTURE } from "./work-gate-readers-fixture.ts";
 beforeEach(() => forgetRefusedReads());
