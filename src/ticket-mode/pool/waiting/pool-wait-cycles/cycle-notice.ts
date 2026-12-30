@@ -3,8 +3,8 @@
  * The comment on a wait cycle: what the board released and lifted, and what is left of the cycle for the planner or a person.
  */
 
-import { cycleSentence } from "../../../board-view/wait-cycles.ts";
-import type { WaitCycle, WaitEdge } from "../../../board-view/wait-cycles.types.ts";
+import { cycleSentence } from "../../../board-view/waits/wait-cycles.ts";
+import type { WaitCycle, WaitEdge } from "../../../board-view/waits/wait-cycles.types.ts";
 import { waitersOn } from "../../../board-view/waits-on.ts";
 import { find } from "../../../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../../pool-context.types.ts";

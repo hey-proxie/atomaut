@@ -1,5 +1,5 @@
 import type { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
-import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
+import type { WaitCycle } from "../../board-view/waits/wait-cycles.types.ts";
 import type { Named } from "../../pool-settle/pool-settled-fixture.types.ts";
 
 /** A cycle that was told: when, and the key of the ticket the comment is on. */

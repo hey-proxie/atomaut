@@ -1,6 +1,6 @@
 // @ts-check
-import { waitCycles } from "../../board-view/wait-cycles.ts";
-import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
+import { waitCycles } from "../../board-view/waits/wait-cycles.ts";
+import type { WaitCycle } from "../../board-view/waits/wait-cycles.types.ts";
 import { isClosedOrGone } from "../../pool-start/pool-drain.ts";
 import type { Entry, WorkingNote } from "../../queue/queue-entries-and-outcomes.ts";
 import { find } from "../../queue/queue-entries-and-outcomes.ts";

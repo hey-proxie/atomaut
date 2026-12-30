@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { attemptAsync } from "../../../lib/attempt.ts";
-import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
+import type { WaitCycle } from "../../board-view/waits/wait-cycles.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { cycleDecided, cycleRoundStarted } from "../../queue/waits/queue-cycle.ts";
 import type { CycleDecision, CycleEdge } from "../../queue/waits/queue-cycle.types.ts";

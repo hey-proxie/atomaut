@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import * as boardView from "../queue-view/board-view.ts";
 import { apiBase, chosenConnection, connectionLabel, safeHref, terminalOpenHref } from "../queue-view/board-view.ts";
-import { isParked } from "./crashed-blockers.ts";
 import type { ViewPublish } from "./pull-status-and-notes/publish-state.types.ts";
 import { isWatched } from "./pull-status-and-notes/pull-watch.ts";
 import { hasEdit, runActions } from "./pull-status-and-notes/run-actions.ts";
@@ -14,7 +13,8 @@ import { reasonOf } from "./run-reason.ts";
 import { clockOf } from "./run-view/update-banner.ts";
 import { run, shipped } from "./view-entries-fixture.ts";
 import { CONCLUDED, HANDED_BACK, RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
-import { BACKGROUND_WAIT_MS } from "./wait-deadline.ts";
+import { isParked } from "./waits/crashed-blockers.ts";
+import { BACKGROUND_WAIT_MS } from "./waits/wait-deadline.ts";
 
 const workingRun = (working: NonNullable<ViewEntry["working"]>): ViewEntry => ({ ticket: { key: "NBF-1" }, phase: "running", workspace: "w1", working });
 

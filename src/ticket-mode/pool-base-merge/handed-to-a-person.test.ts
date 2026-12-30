@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { conflictNote } from "../board-view/pull-conflict.ts";
+import { conflictNote } from "../board-view/pull-requests/pull-conflict.ts";
 import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { handedAndWatched, heldConflict, reviewedHandedToAPerson, until, URL, world } from "../fixtures/pool-base-merge-fixture.ts";
 import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";

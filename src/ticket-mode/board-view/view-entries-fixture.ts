@@ -1,8 +1,8 @@
 /**
  * The board-view tests' shared builders: the ticket list, the run and blocker entries, and the pull request reads they hold.
  */
-import type { PullDeclared } from "./pull-declared.types.ts";
-import type { PullRead } from "./pull-review-state.types.ts";
+import type { PullDeclared } from "./pull-requests/pull-declared.types.ts";
+import type { PullRead } from "./pull-reviews/pull-review-state.types.ts";
 import type { TicketFixture } from "./view-entries-fixture.types.ts";
 import { type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
 import type { ViewTicket } from "./view-types-and-filters.types.ts";

@@ -1,9 +1,9 @@
 // @ts-check
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import type { Keywords } from "../../plugins/contracts/tracker-records.types.ts";
-import { isDeclarationUnread } from "../board-view/declaration-wait.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { partOfStepOf } from "../board-view/steps/plan-steps/declaration.ts";
+import { isDeclarationUnread } from "../board-view/waits/declaration-wait.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { DECLARATION_OVERDUE_MS, mergedSince, recordDeclarationUnread } from "../queue/merge/queue-declaration-unread.ts";

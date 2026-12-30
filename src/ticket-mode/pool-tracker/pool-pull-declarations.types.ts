@@ -1,4 +1,4 @@
-import type { PullDeclared } from "../board-view/pull-declared.types.ts";
+import type { PullDeclared } from "../board-view/pull-requests/pull-declared.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { DescriptionRead } from "./merged-description.types.ts";

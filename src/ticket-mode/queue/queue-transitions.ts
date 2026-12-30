@@ -1,12 +1,12 @@
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { isParked } from "../board-view/crashed-blockers.ts";
 import { overlapWait } from "../board-view/file-holds/overlap-hold.ts";
 import { reservedBy } from "../board-view/file-holds/overlap-reserve.ts";
-import { listedOpenPulls } from "../board-view/listed-pulls.ts";
-import { conflictingPulls } from "../board-view/pull-conflict.ts";
+import { listedOpenPulls } from "../board-view/pull-requests/listed-pulls.ts";
+import { conflictingPulls } from "../board-view/pull-requests/pull-conflict.ts";
 import { runActions } from "../board-view/pull-status-and-notes/run-actions.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import { conflictLine, conflictsIn } from "../worker-files/worker-files.ts";
 import { respondRefusal } from "./person-actions/queue-respond-refusal.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";

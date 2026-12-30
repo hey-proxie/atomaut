@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
+import type { WaitCycle } from "../../board-view/waits/wait-cycles.types.ts";
 import { blockerEdgesOf, seatOf } from "./pool-cycle.ts";
 
 test("A11-497: the round is seated on the cycle's smallest key, even when that key is in the cycle only through a files edge, and its relations are the blocker edges alone", () => {

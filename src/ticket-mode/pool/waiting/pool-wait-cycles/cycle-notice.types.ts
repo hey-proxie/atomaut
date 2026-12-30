@@ -1,4 +1,4 @@
-import type { WaitCycle, WaitEdge } from "../../../board-view/wait-cycles.types.ts";
+import type { WaitCycle, WaitEdge } from "../../../board-view/waits/wait-cycles.types.ts";
 
 /** What a release of a cycle's runs did to it: the released runs, and the runs still unfinished. */
 export type Outcome = Readonly<{ released: ReadonlySet<string>; remains: boolean }>;

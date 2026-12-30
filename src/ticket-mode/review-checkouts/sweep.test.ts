@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
-import type { PullRead } from "../board-view/pull-review-state.types.ts";
+import type { PullRead } from "../board-view/pull-reviews/pull-review-state.types.ts";
 import { reviewNewHeads } from "../pool-reviewers/pool-reviewers/new-head-sweep.ts";
 import { contextOf, HEAD, MINUTE, REPO, signalsOf, URL_1 } from "./sweep.test.support.ts";
 import { CHECKOUT_REFUSED_MS, syncReviewCheckouts } from "./sweep.ts";

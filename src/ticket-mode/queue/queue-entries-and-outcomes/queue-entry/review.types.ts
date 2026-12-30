@@ -1,6 +1,6 @@
 /** Part of a queue entry (`../queue-entry.types.ts`): what the board reads and posts on an open pull request: its files, verdict, stacking and heads. Types only. */
-import type { CancelledStop } from "../../../board-view/cancelled-rerun-words.types.ts";
 import type { FileRelease } from "../../../board-view/file-holds/file-release.types.ts";
+import type { CancelledStop } from "../../../board-view/pull-requests/cancelled-rerun-words.types.ts";
 import type { QueueHead } from "../../../board-view/queue-head.types.ts";
 import type { CheckHead, PullHead, StackBaseRecord } from "../../../board-view/view-types-and-filters.ts";
 import type { Entry } from "../queue-entry.types.ts";

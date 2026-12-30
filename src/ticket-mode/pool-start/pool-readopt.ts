@@ -1,7 +1,7 @@
 // @ts-check
 
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
-import { isParked } from "../board-view/crashed-blockers.ts";
+import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, publishPlace, runMembers, runPlace, update, updateEach, writerPlace } from "../pool/pool-state.ts";

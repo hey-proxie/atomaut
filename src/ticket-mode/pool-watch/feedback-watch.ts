@@ -2,8 +2,8 @@
 // @ts-check
 
 import { attemptAsync } from "../../lib/attempt.ts";
+import { blockRoundLine } from "../board-view/pull-reviews/stale-block.ts";
 import { doesMergeBase, doesResumeOnConflict, isWatched } from "../board-view/pull-status-and-notes/pull-watch.ts";
-import { blockRoundLine } from "../board-view/stale-block.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { takeTurn } from "../change-hints/watch-turns.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

@@ -3,10 +3,10 @@ import { test } from "node:test";
 
 import { heldClaims, overlapWait } from "../board-view/file-holds/overlap-hold.ts";
 import { holderClaimOf } from "../board-view/file-holds/overlap-hold/claims.ts";
-import { isWaitingOnPerson } from "../board-view/person-wait.ts";
 import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { isWaitingOnPerson } from "../board-view/waits/person-wait.ts";
 
 const REPO = "agent-org";
 const ASK = "check needs_attention hourly for the next 24 hours";

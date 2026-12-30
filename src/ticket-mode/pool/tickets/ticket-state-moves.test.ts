@@ -17,8 +17,8 @@ import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
-import { isParked } from "../../board-view/crashed-blockers.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import { isParked } from "../../board-view/waits/crashed-blockers.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "../../outcomes/outcome-record.ts";
 import { releasingAfter, untilOnly } from "../../pool-settle/pool-settled-fixture.ts";
 import { replace, retry } from "../../queue/queue-entries-and-outcomes.ts";

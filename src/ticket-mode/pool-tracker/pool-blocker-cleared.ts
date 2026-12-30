@@ -1,10 +1,10 @@
 // @ts-check
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { NamingPull } from "../../plugins/contracts/code-host/pull-reads.types.ts";
-import { isReleasable, namedBlockers } from "../board-view/blocker-cleared.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
+import { isReleasable, namedBlockers } from "../board-view/waits/blocker-cleared.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { close } from "../pool-settle/pool-settle.ts";

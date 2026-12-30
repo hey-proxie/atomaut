@@ -1,12 +1,12 @@
 /** The record a queue entry carries on the board: a run's fields as the board reads them, and the parts of it, each named for what it records. */
 import type { CrashRetry } from "../outside-calls/crash-retry.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes/queue-entry.types.ts";
-import type { CancelledStop } from "./cancelled-rerun-words.types.ts";
 import type { RerunRecord } from "./check-rerun-record.types.ts";
 import type { FileRelease } from "./file-holds/file-release.types.ts";
 import type { MovedPath, ReplanMove } from "./file-holds/moved-paths.types.ts";
 import type { OverlapStackRecord } from "./file-holds/overlap-stack.types.ts";
-import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "./pull-declared.types.ts";
+import type { CancelledStop } from "./pull-requests/cancelled-rerun-words.types.ts";
+import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "./pull-requests/pull-declared.types.ts";
 import type { QueueHead } from "./queue-head.types.ts";
 import type { CiView } from "./run-view/ci-note.types.ts";
 import type { MergedStep, PlanStep, StepBase } from "./steps/plan-steps.types.ts";

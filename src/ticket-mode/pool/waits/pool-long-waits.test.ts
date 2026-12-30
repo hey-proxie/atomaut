@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { longWaits, longWaitSentence } from "../../board-view/long-waits.ts";
+import { longWaits, longWaitSentence } from "../../board-view/waits/long-waits.ts";
 import { poolFixture } from "../pool-fixture.ts";
 
 const HOLDER = "NBF-1";

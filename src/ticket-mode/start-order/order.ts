@@ -5,7 +5,7 @@
  * THE QUEUE NEVER READ THE PRIORITY: it was walked in the order runs were added, so an urgent ticket waited behind every lower-priority run queued before it. A run that waits moves up one level for each full day, so a low
  * priority is not starved by a steady flow of higher ones.
  */
-import { isOnOpenPull } from "../board-view/open-pull-rounds.ts";
+import { isOnOpenPull } from "../board-view/pull-reviews/open-pull-rounds.ts";
 import { keysWithStackAbove } from "../board-view/steps/stack-wait.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf } from "../queue/queue-transitions.ts";

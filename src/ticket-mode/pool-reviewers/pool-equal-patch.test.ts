@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { present } from "../../lib/present.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import { isPullReadyToMerge } from "../board-view/pull-readiness.ts";
+import { isPullReadyToMerge } from "../board-view/pull-requests/pull-readiness.ts";
 import { writeHolds } from "../merge-holds/store.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { type Outcome } from "../queue/queue-entries-and-outcomes.ts";

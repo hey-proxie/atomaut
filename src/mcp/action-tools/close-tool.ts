@@ -1,5 +1,5 @@
 /** `close`: close the workspace a parked run still holds. */
-import { isParked } from "../../ticket-mode/board-view/crashed-blockers.ts";
+import { isParked } from "../../ticket-mode/board-view/waits/crashed-blockers.ts";
 import { queueToContinue } from "../../ticket-mode/queue/steps/queue-next-step.ts";
 import { readEntry } from "../board/board-reads.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";

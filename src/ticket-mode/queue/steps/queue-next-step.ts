@@ -1,6 +1,5 @@
 // @ts-check
-import { isParked } from "../../board-view/crashed-blockers.ts";
-import { settledByPulls } from "../../board-view/pull-settled.ts";
+import { settledByPulls } from "../../board-view/pull-requests/pull-settled.ts";
 import { stepBranchOf } from "../../board-view/steps/plan-steps.ts";
 import type { MergedStep, PlanStep, RunPass } from "../../board-view/steps/plan-steps.types.ts";
 import { afterDeclaredMerge, afterMergeOf, loopPullsOf, mergedPartOf, mergedUrlsOf, recordedBefore, stepAfterDeclaration } from "../../board-view/steps/plan-steps/after-merge.ts";
@@ -8,6 +7,7 @@ import { passOfRun } from "../../board-view/steps/plan-steps/card-lines.ts";
 import { rangeCounting, stepNamed } from "../../board-view/steps/plan-steps/declaration.ts";
 import type { ViewEntry } from "../../board-view/view-types-and-filters.ts";
 import { RESULT_KINDS } from "../../board-view/view-types-and-filters.ts";
+import { isParked } from "../../board-view/waits/crashed-blockers.ts";
 import type { Continues, Entry, Queue } from "../queue-entries-and-outcomes.ts";
 import { find, replace, SETTLED } from "../queue-entries-and-outcomes.ts";
 import { logEvent } from "../run-log.ts";

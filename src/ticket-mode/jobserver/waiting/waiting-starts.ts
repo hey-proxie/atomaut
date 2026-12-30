@@ -1,6 +1,6 @@
 // @ts-check
 /** The rounds on open pull requests that wait for CPU (HEY-526), which the desk calls cores back for. The cores each needs are admission's own figure, so the desk and the pool cannot disagree. PURE. */
-import { isOpenPullRound } from "../../board-view/open-pull-rounds.ts";
+import { isOpenPullRound } from "../../board-view/pull-reviews/open-pull-rounds.ts";
 import type { ViewEntry } from "../../board-view/view-types-and-filters.ts";
 import { needOf } from "../../host-pressure/admission.ts";
 import type { Peaks } from "../../host-pressure/resource-use/peaks.types.ts";

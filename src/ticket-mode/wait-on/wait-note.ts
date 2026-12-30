@@ -1,5 +1,5 @@
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { deadlineOf } from "../board-view/wait-deadline.ts";
+import { deadlineOf } from "../board-view/waits/wait-deadline.ts";
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { givenBy, isGivenTaken } from "./box-wait.ts";
 import type { Wait, Woke } from "./index.types.ts";
@@ -7,7 +7,7 @@ import type { StallCheck } from "./wait-note.types.ts";
 import { pendingText } from "./wait-text.ts";
 import { subjectOf, waitKey } from "./wait-types.ts";
 import type { Judged } from "./wait-verdict.types.ts";
-export { BACKGROUND_WAIT_MS, deadlineOf } from "../board-view/wait-deadline.ts";
+export { BACKGROUND_WAIT_MS, deadlineOf } from "../board-view/waits/wait-deadline.ts";
 
 /** The most times the board offers a wake prompt that herdr keeps refusing, before it marks the run stalled with the refusal. */
 export const MAX_WAKE_TRIES = 3;

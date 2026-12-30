@@ -1,11 +1,11 @@
 /**
  * The tickets the board says "has no run on the board" of (HEY-48), as the span record reads them at each pass. PURE.
  *
- * `holderMove` (`board-view/long-waits.ts`) draws that note, in one of four wordings (`idleWords`), for a ticket the queue holds no run of, whatever its phase. Three wordings are an action of the sweep on an idle blocker
+ * `holderMove` (`board-view/waits/long-waits.ts`) draws that note, in one of four wordings (`idleWords`), for a ticket the queue holds no run of, whatever its phase. Three wordings are an action of the sweep on an idle blocker
  * (`idleBlockers`): complete it, queue it, or read its pull requests first. The fourth is a ticket a queued run waits on that the sweep takes no action on, so a person decides. A span opens for each, and for no other case.
  */
-import { idleBlockers } from "../board-view/idle-blocker.ts";
-import { waitTarget } from "../board-view/long-waits.ts";
+import { idleBlockers } from "../board-view/waits/idle-blocker.ts";
+import { waitTarget } from "../board-view/waits/long-waits.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { NoRunInput, PersonDecision } from "./no-run.types.ts";
 import type { Holding } from "./record.types.ts";

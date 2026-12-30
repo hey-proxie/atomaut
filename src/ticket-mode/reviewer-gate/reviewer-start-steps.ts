@@ -6,7 +6,7 @@
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { isTokenRefreshNeeded } from "../../gh/app-token-cache.ts";
 import type { AppIdentity } from "../../host/host-config.ts";
-import { CHECKOUT_REFUSAL_PREFIX } from "../board-view/pull-review-state.ts";
+import { CHECKOUT_REFUSAL_PREFIX } from "../board-view/pull-reviews/pull-review-state.ts";
 import type { LinkResult } from "./index.types.ts";
 import { DEPENDENCIES_REFUSAL_PREFIX } from "./review-tree/dependencies-refusal.ts";
 import type { ReviewRefusal } from "./review-tree/review-checkout.types.ts";

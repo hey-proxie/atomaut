@@ -11,7 +11,7 @@ import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { releasedNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
-import { waitCycles } from "../../board-view/wait-cycles.ts";
+import { waitCycles } from "../../board-view/waits/wait-cycles.ts";
 import { refusingWrite } from "../../missing-tickets/refusing-fixture.ts";
 import { poolWorkSettled, untilOnly } from "../../pool-settle/pool-settled-fixture.ts";
 import { retry } from "../../queue/queue-entries-and-outcomes.ts";

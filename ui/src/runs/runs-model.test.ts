@@ -1,7 +1,7 @@
 import { present } from "../../../src/lib/present.ts";
 import { clockOf } from "../../../src/ticket-mode/board-view/run-view/update-banner.ts";
 import { RUN_STATUSES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
-import { BACKGROUND_WAIT_MS } from "../../../src/ticket-mode/board-view/wait-deadline.ts";
+import { BACKGROUND_WAIT_MS } from "../../../src/ticket-mode/board-view/waits/wait-deadline.ts";
 import { boardRuns, queuedRun, queueWith, working } from "../../test/runs/runs-stand.ts";
 import type { RunFields } from "../../test/runs/runs-stand.types.ts";
 import type { QueueView } from "../api/types.ts";

@@ -1,6 +1,6 @@
 /** Part of a queue entry (`../queue-entry.types.ts`): the run's pull requests and steps: their states, what they declare, what is left after the merge, and who completed the ticket. Types only. */
 import type { PullState } from "../../../../plugins/contracts/tracker-records.types.ts";
-import type { PartialOverruled, PullDeclared } from "../../../board-view/pull-declared.types.ts";
+import type { PartialOverruled, PullDeclared } from "../../../board-view/pull-requests/pull-declared.types.ts";
 import type { MergedStep, PlanStep, StepBase } from "../../../board-view/steps/plan-steps.types.ts";
 import type { AfterMergeLine } from "../../../board-view/view-types-and-filters.ts";
 import type { PlannedStep } from "../../../plan-claims/plan-step-sections.types.ts";

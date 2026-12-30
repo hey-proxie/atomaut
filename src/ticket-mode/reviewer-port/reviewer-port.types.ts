@@ -1,5 +1,5 @@
 import type { Review } from "../../plugins/contracts/code-host/review.types.ts";
-import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
+import type { ReviewWord } from "../board-view/pull-reviews/pull-review-state.types.ts";
 
 /** `git remote get-url origin` in the clone at `path`: its exit status, null when it did not start or was cut off, and what it printed. It never rejects. */
 export type OriginRun = (path: string) => Promise<Readonly<{ status: number | null; stdout: string }>>;

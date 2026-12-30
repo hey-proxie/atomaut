@@ -14,7 +14,7 @@
  * REDACTED BEFORE IT LEAVES. What was typed, the screen after and the choices a refusal lists carry the instance's leak patterns' replacements, in the answer, the board's log and the run's log alike.
  */
 import { herdrReason } from "../../agents/herdr-agents.ts";
-import { isParked } from "../board-view/crashed-blockers.ts";
+import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { agentTargetAsync, readScreen } from "../pool-resume/pool-resume.ts";

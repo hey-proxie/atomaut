@@ -3,9 +3,9 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { HostRepository } from "../../plugins/contracts/code-host/repository-picking.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { isParked } from "../board-view/crashed-blockers.ts";
 import { isBeingPublished } from "../board-view/pull-status-and-notes/publish-state.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import { heldPlanOf, retryHeldPlan } from "../held-plans/held-plans.ts";
 import type { Retried } from "../held-plans/held-plans.types.ts";
 import { heldWorkIn } from "../plan-stops/held-work.ts";

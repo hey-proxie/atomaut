@@ -6,9 +6,9 @@
  * a pull request no ticket holds has no run to do it, so it sat BLOCKED and out of the merge queue. THE CASE, THE QUIET-HEAD TEST AND THE BOUNDS ARE THE TICKET PATH'S, NOT A SECOND RULE: {@link cancelledGateRuns}, {@link isHeadBusy} and
  * {@link cancelledStep}. Only where the tries are kept differs (`rerun-tries.ts`).
  */
-import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
-import type { CancelledRerun } from "../board-view/cancelled-rerun-words.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
+import { cancelledRerunWords } from "../board-view/pull-requests/cancelled-rerun-words.ts";
+import type { CancelledRerun } from "../board-view/pull-requests/cancelled-rerun-words.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { cancelledGateRuns, checksOf, isHeadBusy } from "../pool-checks/pool-cancelled-gate.ts";

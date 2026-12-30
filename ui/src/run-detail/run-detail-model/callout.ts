@@ -5,7 +5,7 @@ import { waitNote } from "../../../../src/ticket-mode/board-view/pull-status-and
 import { promptNote, reasonOf } from "../../../../src/ticket-mode/board-view/run-reason.ts";
 import { clockOf } from "../../../../src/ticket-mode/board-view/run-view/update-banner.ts";
 import { openPulls, pullsOf } from "../../../../src/ticket-mode/board-view/view-types-and-filters.ts";
-import { cycleNote } from "../../../../src/ticket-mode/board-view/wait-cycles.ts";
+import { cycleNote } from "../../../../src/ticket-mode/board-view/waits/wait-cycles.ts";
 import { reviewLinesOf } from "../../../../src/ticket-mode/queue-view/board-view.ts";
 import type { QueueView } from "../../api/types.ts";
 import type { RunEntry } from "../../runs/index.types.ts";

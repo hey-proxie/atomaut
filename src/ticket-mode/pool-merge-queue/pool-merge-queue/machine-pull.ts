@@ -1,6 +1,6 @@
 // @ts-check
 /** A removed pull request as the queue's machine reads it: the host's read with what the board itself knows of it. */
-import { isPastNotMergingMinutes,NOT_ARMED_WHY } from "../../board-view/not-merging.ts";
+import { isPastNotMergingMinutes,NOT_ARMED_WHY } from "../../board-view/pull-requests/not-merging.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import type { QueuePull } from "../../pr-state-machine/merge-queue-types.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";

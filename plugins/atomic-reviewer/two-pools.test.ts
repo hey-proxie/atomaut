@@ -10,7 +10,7 @@ import { reviewerOver } from "../../src/plugins/fakes/reviewer.ts";
 import { createFakeTracker } from "../../src/plugins/fakes/tracker.ts";
 import { reviewingHelpers } from "../../src/plugins/handed-to-plugins/reviewing-helpers.ts";
 import { REPO } from "../../src/project/project-identity.ts";
-import { pullReviewText } from "../../src/ticket-mode/board-view/pull-review-state.ts";
+import { pullReviewText } from "../../src/ticket-mode/board-view/pull-reviews/pull-review-state.ts";
 import { programStandIns } from "../../src/ticket-mode/pool/fixtures/program-stand-ins.test.support.ts";
 import { newPoolContext } from "../../src/ticket-mode/pool/pool-context.ts";
 import type { PoolContext } from "../../src/ticket-mode/pool/pool-context.types.ts";

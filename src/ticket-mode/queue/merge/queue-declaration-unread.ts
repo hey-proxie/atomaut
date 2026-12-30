@@ -2,7 +2,7 @@
  * The board's record that the read of a merged run's declaration failed or is overdue (`declarationUnread`, HEY-408), which puts the run in the Needs-you lane. {@link recordDeclared} drops it once the bodies are read.
  */
 import type { MergedRunEvent } from "../../after-merge/due/installed.types.ts";
-import { hasOwnReason, isDeclarationUnread } from "../../board-view/declaration-wait.ts";
+import { hasOwnReason, isDeclarationUnread } from "../../board-view/waits/declaration-wait.ts";
 import { type Entry, find, type Queue, replace } from "../queue-entries-and-outcomes.ts";
 import { logEvent, logOf, shortReason } from "../run-log.ts";
 import type { UnreadRecord } from "./queue-declaration-unread.types.ts";

@@ -1,4 +1,4 @@
-import type { WaitTarget } from "../board-view/long-waits.types.ts";
+import type { WaitTarget } from "../board-view/waits/long-waits.types.ts";
 
 /**
  * One wait: the run `key` queued on the ticket `on`, from `since` (its `waitSince`) until `seen`, the last pass that saw it, to the minute. `pull` is the holder's pull request whose files hold the run, and `merged` whether

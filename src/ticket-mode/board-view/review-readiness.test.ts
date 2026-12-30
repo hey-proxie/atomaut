@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { reviewLinesOf, unlistedPulls } from "../queue-view/board-view.ts";
-import { isPullReadyToMerge, isReadyToMerge, mergeWaitLine } from "./pull-readiness.ts";
-import { claimWarning, pullReviewText } from "./pull-review-state.ts";
-import type { PullRead } from "./pull-review-state.types.ts";
+import { isPullReadyToMerge, isReadyToMerge, mergeWaitLine } from "./pull-requests/pull-readiness.ts";
+import { claimWarning, pullReviewText } from "./pull-reviews/pull-review-state.ts";
+import type { PullRead } from "./pull-reviews/pull-review-state.types.ts";
 import { isPublishable } from "./pull-status-and-notes/publish-offers.ts";
 import { isWatched } from "./pull-status-and-notes/pull-watch.ts";
 import { runActions } from "./pull-status-and-notes/run-actions.ts";

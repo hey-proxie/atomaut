@@ -2,9 +2,9 @@
 // @ts-check
 
 import { askBeforeNote } from "../../auto-answers/review-answer.ts";
-import { mergeNote } from "../../board-view/not-merging.ts";
-import { isReviewerDialogNote, reviewerDialogNote } from "../../board-view/reviewer-dialog-note.ts";
-import { isStaleBlockNote, staleBlockNote } from "../../board-view/stale-block.ts";
+import { mergeNote } from "../../board-view/pull-requests/not-merging.ts";
+import { isReviewerDialogNote, reviewerDialogNote } from "../../board-view/pull-reviews/reviewer-dialog-note.ts";
+import { isStaleBlockNote, staleBlockNote } from "../../board-view/pull-reviews/stale-block.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
 import { decisionNoteOf, isDecisionVerdictNote } from "../../decisions/decision-verdict.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";

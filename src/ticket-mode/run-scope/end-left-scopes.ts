@@ -30,7 +30,7 @@ import { readdirSync } from "node:fs";
 import { dirname,join } from "node:path";
 
 import { present } from "../../lib/present.ts";
-import { isParked } from "../board-view/crashed-blockers.ts";
+import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { batchDirectory } from "../pool/pool-paths.ts";
 import { log,messageOf, publishPlace, writerPlace } from "../pool/pool-state.ts";
