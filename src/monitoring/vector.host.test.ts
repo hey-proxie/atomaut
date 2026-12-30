@@ -11,7 +11,10 @@ import { parse, stringify } from "yaml";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { secretPatterns } from "./journal.ts";
-import { EVENT_CASES, MEMORY_KILLS, memoryKillLines, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "./line-cases.test.support.ts";
+import { NOT_ERRORS, STILL_ERRORS, WARNINGS } from "./line-cases.test.support.ts";
+import { EVENT_CASES } from "./line-cases/event-cases.test.support.ts";
+import { TERMINAL_FAILED, TERMINAL_RECOVERED } from "./line-cases/journal-messages.test.support.ts";
+import { MEMORY_KILLS, memoryKillLines } from "./line-cases/memory-kills.test.support.ts";
 import { vectorConfig } from "./render.ts";
 import { KEY_BLOCKS, lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, NAMED_SECRET_LINES, ORDINARY_LINES, SHORT_BODY_LINE } from "./secrets.test.support.ts";
 import type { ConsoleLine, GaugeLine, RenderedConfig, SourcedTransform } from "./vector.host.types.ts";
