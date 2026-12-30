@@ -33,6 +33,11 @@ of the two when a run of an earlier release replaced the link with a file after 
 If an old folder stands beside the new one with only what an earlier update or a live run wrote there after the move, it is set aside as `left-in-old-<time>` inside the new one. Any other pair is left alone, and each
 update says `are both there`: compare the two by hand, and move away the one you do not need.
 
+**On a host that declares a `stateDir`,** an earlier release still kept the messaging and voice files in `~/.local/state/atomaut`. The update moves each entry of its `messaging/` and `voice/` into the same folder of the
+`stateDir`, leaving a link at the old path. When an entry is at both paths, the one in the `stateDir` stays in use and the old one is kept as `<stateDir>/left-in-old-<time>-<folder>-<entry>`; the update's line names it.
+Nothing else in the default folder moves, and a socket is passed over. When the `stateDir` is on another filesystem nothing is copied: the update says the entry was not moved and links the new path to the old one.
+The messaging files follow the `stateDir` of the host file the installed `host:install` services name, when they name one, so that every process keeps one ledger.
+
 **A service that keeps restarting is named.** `atomaut update` samples how often the service manager has started herdr, the instance, the ui, the terminal and the listener, and says each that restarted more than 10 times in the last hour, with its last error line; `atomaut doctor` has a failing row for it. See "[A service keeps restarting](troubleshooting.md#a-service-keeps-restarting)".
 
 **A refused start is not restarted.** The instance, the ui and the listener are restarted ten seconds after a crash or a failure. A refusal is one a restart cannot mend, so the service stays stopped: for the instance and the ui, a host file the settings refuse or a port they cannot listen on; for the listener, what [its README](../../plugins/voice/README.md#running-it-on-macos-as-a-service) lists. The log says why. `atomaut update` does not start a stopped service, so fix the cause and run `atomaut start <service>`. On a Mac, an instance or ui registered by an earlier release gets this rule from the update that installs this release: it rewrites any unit whose text the release changes, and loads it again.

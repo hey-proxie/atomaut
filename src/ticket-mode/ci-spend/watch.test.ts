@@ -18,8 +18,8 @@ import { PUSH_ONCE_RULE } from "./rules.ts";
 import { runsOf } from "./store.ts";
 import { ciViewOf } from "./view.ts";
 import { board, BRANCH, job, KEY, MINUTE, REPOSITORY, run, T0 } from "./watch.test.support.ts";
-import { FINISHED_READ_MS } from "./watch.ts";
 import type { RequeuedEvent, RoundEvent } from "./watch.types.ts";
+import { FINISHED_READ_MS } from "./watch/read-schedule.ts";
 
 test("A11-261: the sweep reads the workflow runs of the ticket's branch in the clone's repository, even before a pull request exists, and keeps them on the queue", async () => {
   const rig = await board({ runs: [run(2, [job(["ubuntu-latest"], 3)], { status: "in_progress" }), run(1, [job(["macos-14"], 1), job(["ubuntu-latest"], 2)])] });

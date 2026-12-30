@@ -14,7 +14,7 @@ import type { Hold } from "../merge-holds/decide.types.ts";
 import { holdEndOf } from "../merge-holds/ends.ts";
 import type { PersonHoldRead } from "../merge-holds/person-read.types.ts";
 import { readHolds, writeHolds } from "../merge-holds/store.ts";
-import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
+import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import { readHeldPulls } from "../pull-opening/held-pulls.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { ErrorBody } from "./index.types.ts";

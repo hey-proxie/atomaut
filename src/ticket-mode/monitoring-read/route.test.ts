@@ -4,12 +4,14 @@ import { test } from "node:test";
 
 import { ago, figureStore, jsonLines, logStore, NOW, rig, standIn } from "../../monitoring/read-door/door.test.support.ts";
 import type { Asked, Reply, StoredLine, StoredMetric } from "../../monitoring/read-door/door.test.types.ts";
+import { turnsDuring } from "../../monitoring/read-door/turns.test.support.ts";
 import { lineWith, MADE_UP_SECRETS, ORDINARY_LINES } from "../../monitoring/secrets.test.support.ts";
 import { errorsRoute } from "../board-routes/errors-route.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { errorsText } from "../failure-alerts/errors.ts";
 import { mcpDependenciesOf } from "../server/route-dependencies.ts";
 import type { Answered, Board, Boards } from "./route.test.types.ts";
+import { scrubbed, scrubbedErrors } from "./scrub.ts";
 
 const HOUR = 3_600_000;
 const SINCE = String(NOW - HOUR);
@@ -202,4 +204,27 @@ test("HEY-592: a board's metrics address reaches its routes, so that a shipper's
   const board = { deps: { settings }, pool: {}, settings: { stateDir: "/nowhere" }, paths: {}, store: { get: () => ({}) }, now: Date.now };
   const dependencies = mcpDependenciesOf(board as unknown as Parameters<typeof mcpDependenciesOf>[0]);
   assert.deepEqual([dependencies.monitoringMetrics, dependencies.monitoringLogs], ["http://127.0.0.1:1", undefined]);
+});
+
+/** A stored line too long to judge, that holds no secret. */
+const TOO_LONG = `ghp ${"z ".repeat(33_000)}`;
+
+test("HEY-598: a stored line too long to judge is shown by neither board, and counted only where hidden lines are", async () => {
+  const boards = await bothBoards(logStore(stored([TOO_LONG, "a ghp line"])));
+  for (const board of [boards.direct, boards.door]) await assertLeftOut(board);
+});
+
+async function assertLeftOut(board: Board): Promise<void> {
+  const [logged, searched, failed] = await Promise.all([lines(board), search(board), errors(board)]);
+  assert.deepEqual([logged.body.lines?.map(({ text }) => text), logged.body.hidden], [["a ghp line"], 1]);
+  assert.deepEqual([searched.body.lines?.map(({ text }) => text), "hidden" in searched.body], [["a ghp line"], false]);
+  assert.deepEqual([failed.body.errors?.map(({ example }) => example), failed.body.hidden], [["a ghp line"], 1]);
+}
+
+test("HEY-598: the board gives its thread back between slices of the lines and errors it checks once more", async () => {
+  const long = Array.from({ length: 40 }, () => "y ".repeat(15_000));
+  const rows = long.map((text) => ({ time: ago(1), text }));
+  const failed = long.map((example) => ({ host: "agents", unit: "a.service", kind: "k", total: 1, example }));
+  assert.ok((await turnsDuring(() => scrubbed({ lines: rows }))) >= 20);
+  assert.ok((await turnsDuring(() => scrubbedErrors({ since: 0, failedUnits: [], errors: failed }))) >= 20);
 });

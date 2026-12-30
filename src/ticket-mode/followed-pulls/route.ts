@@ -6,7 +6,7 @@
  * (`BOARD_PULL_ROUTE_REFUSAL`).
  */
 import { commonRefusal } from "../board-routes/tracker-write-route/request-checks.ts";
-import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
+import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import type { PullRef } from "../pull-routes/index.types.ts";
 import type { PullRerunRequest } from "../pull-routes/pull-rerun-route.types.ts";
 import { resolved } from "../pull-routes/pull-route.ts";

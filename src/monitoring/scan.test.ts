@@ -31,6 +31,12 @@ test("a scan counts by unit and pattern, and its report never prints the text", 
   assert.ok(!report.includes(secret));
 });
 
+test("HEY-598: a scan counts a line too long for a pattern to be run on as one that would be dropped", () => {
+  const scan = new SecretScan(patterns);
+  scan.add(JSON.stringify({ _SYSTEMD_USER_UNIT: "a.service", MESSAGE: "ex".repeat(8 * 1024 * 1024) }));
+  assert.match(scan.report(), /^1 of 1 journal lines match/);
+});
+
 test("a line systemd wrote about a unit is that unit's, not the manager's", () => {
   assert.equal(unitOf({ USER_UNIT: "a.service", _SYSTEMD_UNIT: "user@1000.service" }), "a.service");
   assert.equal(unitOf({ UNIT: "b.service", _SYSTEMD_UNIT: "init.scope" }), "b.service");

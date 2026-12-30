@@ -1,9 +1,6 @@
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import type { poolFixture } from "../pool/pool-fixture.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { BudgetStepRecord } from "./store.types.ts";
 import type { board } from "./watch.test.support.ts";
 
 /**
@@ -40,25 +37,3 @@ export type RequeuedEvent = { why: string };
 
 /** A round the board's log records: what caused it. */
 export type RoundEvent = { cause: string };
-
-/** What a sweep holds of one run while it acts on the budget: the settings it read, and whether the run is advisory. */
-export type Spending = Readonly<{ entry: Entry; weighted: number; budget: number; advisory: boolean }>;
-
-export type ReadBranchCi = NonNullable<PoolContext["codeHost"]["readBranchCi"]>;
-
-export type HoldFacts = Readonly<{ key: string; reason: string; recorded: BudgetStepRecord }>;
-
-/** The repositories of one ticket as one read found them: the runs read, and whether every repository answered. */
-export type ReadOfRepositories = Readonly<{ read: BranchCiRun[]; readInFull: boolean }>;
-
-/** The time a sweep notes for a ticket, and the map it is kept in. */
-export type TimeNote = Readonly<{ times: WeakMap<PoolContext, Map<string, number>>; context: PoolContext; key: string; now: number }>;
-
-/** One repository of a ticket's run, as the read of its workflow runs needs it. */
-export type RepositoryRead = Readonly<{ context: PoolContext; entry: Entry; repository: string; readBranchCi: ReadBranchCi }>;
-
-/** The repositories a ticket's run works in, and the clone they are read from. */
-export type RepositoryNames = Readonly<{ repositories: NonNullable<PoolContext["codeHost"]["repositories"]>; clone: string }>;
-
-/** What a read of a branch's workflow runs in a repository answered. */
-export type RunsRead = Readonly<{ fullName: string; runs: readonly BranchCiRun[] | null }>;

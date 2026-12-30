@@ -52,7 +52,7 @@ async function orderThroughListener(capabilities: OrderOptions): Promise<string>
   const queue = recordingQueue();
   const config = { enabled: true, provider: "fake", tokenFile: null, chairmanFile: null, announcementsFile: null, summary: null, milestones: null, liveDelivery: [], plugin: {} } as const;
   const dependencies = listenerDependencies({
-    home: mkdtempSync(join(scratch, "home-")), now: () => 0, err: () => {}, github: { readRow: async () => null, comment: async () => {}, removeLabel: async () => {}, addLabel: async () => {} } as never, readers: {} as never,
+    home: mkdtempSync(join(scratch, "home-")), env: {}, now: () => 0, err: () => {}, github: { readRow: async () => null, comment: async () => {}, removeLabel: async () => {}, addLabel: async () => {} } as never, readers: {} as never,
     provider: createFakeProvider({ capabilities, identity: { from: "room" } }) as never,
     conversePorts: { queue: queue.port as never, queuePath: "/nowhere/queue.jsonl", agents: () => [{ label: "liaison", status: "idle" }] },
   });

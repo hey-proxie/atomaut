@@ -3,7 +3,7 @@
  */
 import type { FollowedProblem } from "../followed-pulls/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { rememberReviewers } from "../pool-reviewers/reviewer-start-attempts.ts";
+import { rememberReviewers } from "../pool-reviewers/reviewer-start-attempts/memory-file.ts";
 import type { Hold, HoldReading } from "./followed-hold.types.ts";
 import { isHeld } from "./holds.ts";
 import { missList, piecesWords } from "./list.ts";

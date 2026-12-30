@@ -2,15 +2,15 @@
 // @ts-check
 /**
  * module: `atomaut voice:enrol [--device <name>] [--state-dir <dir>] [--helper]` enrols the voice the voice listener hears when messaging.voiceprint is "on": it shows lines to read, records them
- * for a minute from the microphone (default: the one System Settings picks), and keeps the voiceprint made of them in the state directory (default: ~/.local/state/atomaut). The recording
+ * for a minute from the microphone (default: the one System Settings picks), and keeps the voiceprint made of them in the state directory (default: `$ATOMAUT_STATE_DIR`, which
+ * `atomaut voice:enrol` sets to the host's, since a plugin imports core's types only and reads no host file; run by hand with neither, it refuses). The recording
  * stays in memory and is never written; only the voiceprint is. The embedding model is downloaded once, from k2-fsa's release, and checked against its pinned digest. Stop the listener
  * first (`atomaut stop listener`), or its replies are recorded too. `--helper` records through the voice helper, as a listener with `capture: "helper"` hears: its echo
  * cancelling changes a voice, so a voiceprint made from the bare microphone scores that listener's person lower. It lives in the plugin (A11-160): it is all voice, and the command table (`src/commands.ts`) names it by its path.
  */
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { voiceHelperOf } from "../index.ts";
@@ -30,7 +30,8 @@ const SWITCHES = new Set(["--helper"]);
 async function runCommand(commandArguments: string[]): Promise<void> {
   const unknown = commandArguments.filter((argument, at) => argument.startsWith("-") && !FLAGS.has(argument) && !SWITCHES.has(argument) && !FLAGS.has(commandArguments[at - 1] ?? ""));
   if (unknown.length > 0) return refuse(`atomaut voice:enrol: ${unknown[0]} is not a flag this command reads`);
-  const stateDirectory = flagOf(commandArguments, "--state-dir") ?? join(homedir(), ".local", "state", "atomaut");
+  const stateDirectory = flagOf(commandArguments, "--state-dir") ?? process.env.ATOMAUT_STATE_DIR;
+  if (!stateDirectory) return refuse("atomaut voice:enrol: no state directory to keep the voiceprint in: give --state-dir <dir>, or set ATOMAUT_STATE_DIR");
   return enrolOrSayWhy({ source: enrolSourceOf(commandArguments, stateDirectory), stateDir: stateDirectory, recorders: RECORDERS });
 }
 

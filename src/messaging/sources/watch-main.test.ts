@@ -46,7 +46,7 @@ describe("main", () => {
     const code = await main({ root, home, env: {}, github: trap, providers: { telegram: () => { throw new Error("a provider was built"); } }, out: (line) => { sink.out.push(line); }, err: (line) => { sink.err.push(line); } });
     assert.equal(code, 0);
     assert.deepEqual(sink, { out: [], err: [] });
-    assert.throws(() => readFileSync(defaultLedgerPath(home)), /ENOENT/);
+    assert.throws(() => readFileSync(defaultLedgerPath(home, {})), /ENOENT/);
   });
 
   test("on, with a provider and a declared summary, it sends through the ledger under the home and exits 0", async () => {
@@ -57,7 +57,7 @@ describe("main", () => {
       now: () => Date.parse("2026-10-02T09:00:00Z"), out: (line) => { sink.out.push(line); }, err: (line) => { sink.err.push(line); } });
     assert.equal(code, 0, sink.err.join("\n"));
     assert.equal(provider.sent.length, 1);
-    assert.equal(readLedgerLines(defaultLedgerPath(home)).length, 1);
+    assert.equal(readLedgerLines(defaultLedgerPath(home, {})).length, 1);
     assert.deepEqual(sink.out, ["summary:2026-10-02: sent"]);
   });
 

@@ -145,7 +145,7 @@ stops: run `atomaut stop listener`, wait a minute, and `atomaut start listener`.
 With `"voiceprint": "on"`, the listener hears only your voice. A video, a TikTok or someone else in the room cannot wake it, send a message, stop a reply or talk over one.
 
 1. Stop the listener, so its replies are not recorded: `atomaut stop listener`.
-2. Run `atomaut voice:enrol --device "MacBook Pro Microphone"` (or `atomaut voice:enrol --helper` when `capture` is `"helper"`, so it hears you as the listener does) and read the lines it shows, for about a minute. It downloads the voice model once (27 MB), and keeps only your voiceprint, never the recording.
+2. Run `atomaut voice:enrol --device "MacBook Pro Microphone"` (or `atomaut voice:enrol --helper` when `capture` is `"helper"`, so it hears you as the listener does) and read the lines it shows, for about a minute. It downloads the voice model once (27 MB), and keeps only your voiceprint, never the recording. The voiceprint is kept in `voice/` of the host's state directory (its `stateDir`, else `~/.local/state/atomaut`); `--state-dir <dir>` names another.
 3. Set `"voiceprint": "on"` in `messaging`, and start the listener again.
 
 Each utterance is compared with your voiceprint on this machine. Your own voice scores about 0.5 to 0.9 and other voices under about 0.25, so anything under `voiceprintThreshold` (0.35) is ignored, and the listener log says so with its score. With a voiceprint on, talking over a reply cuts it after 0.7 seconds, not 0.3: that is how long it takes to tell a voice. It needs the optional dependency `sherpa-onnx-node`. It also keeps out what other apps play, which the helper does not turn down.

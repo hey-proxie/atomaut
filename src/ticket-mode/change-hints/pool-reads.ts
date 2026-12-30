@@ -11,7 +11,7 @@ import type { FollowedPull } from "../followed-pulls/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { runPlace } from "../pool/pool-state.ts";
 import { underWay } from "../pool/work-under-way.ts";
-import { startGreenReviewersOf } from "../pool-reviewers/pool-reviewers.ts";
+import { startGreenReviewersOf } from "../pool-reviewers/pool-reviewers/green-head-pass.ts";
 import { watchFeedback } from "../pool-watch/feedback-watch.ts";
 import { recordPullStandingNow } from "../pull-merges/sweep.ts";
 import { boardPullsOf } from "../pull-reading/kept-pulls.ts";
