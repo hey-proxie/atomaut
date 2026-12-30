@@ -3,6 +3,5 @@ A core that no caller named and that its lease has not used for 60 seconds is le
 Acceptance:
 
 ```bash
-set -euo pipefail
 node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/jobserver/desk-loans.test.ts src/ticket-mode/jobserver/desk-idle-cores.test.ts src/ticket-mode/jobserver/budget-command/show.test.ts src/break-check/held-cores-lent.test.ts src/ticket-mode/host-pressure/lease-trees.test.ts
 ```
