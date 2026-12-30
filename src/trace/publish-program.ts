@@ -4,15 +4,6 @@
  *
  *   node src/trace/publish.ts [--out <dir>] [--max-age-minutes <n>] [--recent <n>] [--row <n>]... [--calls <n>]
  *
- * `--row` names a row OR a pull request (`trace`'s own subject: a pull request draws the row it closes, so the page is titled by that row); one that closes SEVERAL rows is refused loudly, because
- * `trace` then writes a page per row at other paths and the one expected is not there.
- *
- * THE TRIGGER IS A TIMER THAT ASKS A QUESTION, NOT A CALL IN THE GATE'S TICK. The tick is a model-free script that must stay short (#3566 is cutting it down), the pages take
- * minutes the first time, and a timer fires on the clock whether or not a session is awake. So `trace-publish.timer` runs this every ten minutes and this DECIDES: it reads the head of
- * `main` in every code repository the project declares (one REST call each), compares them with the heads it stamped at its last publication, and regenerates only when one moved
- * or the stamp is older than `--max-age-minutes` (the "at least hourly otherwise"). A run that finds neither does nothing and says so, which is what keeps a ten-minute clock from
- * being a regeneration loop. A merge reaches the pages within one tick; a head that moved is any merge, because `main` is only reached by merging.
- *
  * WHAT IS DRAWN: the across-rows process map over the last seven days, and the swimlane of the most recently CLOSED rows of the tracker repository, closed in those seven days (`--recent`, plus any `--row`
  * named), because a swimlane is per row and the chairman looks at a row that has just finished. An `index.html` links them and says what the publication was read at.
  *
@@ -28,69 +19,22 @@
  * place, what failed is listed, the stamp is NOT written (so the next tick retries), and the process exits non-zero, so the unit shows FAILED. Nothing here catches a write error
  * and carries on: the one `catch` that does carry on collects a renderer's failure so the other pages still publish, and it rethrows them all at the end.
  */
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { rmSync } from "node:fs";
 
-import { stateEntryPath } from "../host/host-config.ts";
-import { isShaped } from "../lib/shaped.ts";
-import { conditionalReader, GH_MAX_BUFFER, ghAsk, headReader, readValidators, saveValidators } from "./github-reads/conditional-github-reads.ts";
+import { conditionalReader, ghAsk, headReader, readValidators, saveValidators } from "./github-reads/conditional-github-reads.ts";
 import { recentClosedRows } from "./github-reads/recent-closed-rows.ts";
 import type { WantedRow } from "./github-reads/recent-closed-rows.types.ts";
-import type { CodeRepository, DrawnRow, IndexPageInput, Page, PageHoldsInput, PageLink, PageRenderer, PageToRender, PlacePagesInput, PublishArguments, Published, PublishedRun, PublishInputs, Regeneration, RenderAllInput, RenderedPage, RendererOptions, RenderOutcome, RenderOutcomeInput, RowsToStampInput, RunInputs, SayOptions, Stamp, TextWrite, WantedRowsInput, WhyRunInput } from "./publish.types.ts";
+import type { CodeRepository, Published, PublishedRun, PublishInputs, Regeneration, RunInputs, SayOptions, WantedRowsInput } from "./publish.types.ts";
+import { parseArguments } from "./publish-program/arguments.ts";
+import { indexPage } from "./publish-program/index-page.ts";
+import { placePages, stagingIn, writeThenPlace } from "./publish-program/page-files.ts";
+import { refuseFailedPages, renderAll } from "./publish-program/render-pages.ts";
+import { readStamp, rowsToStamp, STAMP_FILE } from "./publish-program/stamp.ts";
+import { MAP_WINDOW_DAYS, traceRenderer } from "./publish-program/trace-renderer.ts";
+import { MIN_GAP_MS, pageStillHolds, whyRun } from "./publish-program/what-is-due.ts";
 import { leaseTrace } from "./reports/memory-share.ts";
 import type { Held } from "./reports/memory-share.types.ts";
-import { esc } from "./reports/swimlane.ts";
-export { conditionalReader, ghAsk, headReader, parseReply, readValidators, saveValidators, VALIDATORS_FILE } from "./github-reads/conditional-github-reads.ts";
-export { CLOSED_ROWS_MAX_PAGES, recentClosedRows } from "./github-reads/recent-closed-rows.ts";
-
-const MS_PER_MINUTE = 60 * 1000;
-const MS_PER_DAY = 24 * 60 * MS_PER_MINUTE;
-export const DEFAULT_MAX_AGE_MINUTES = 60;
-export const DEFAULT_RECENT_ROWS = 6;
-export const MAP_WINDOW_DAYS = 7;
-/** A fifth of `trace`'s own default: the pool is the whole org's, an unread row is counted on the page, and the next run continues where this one stopped. */
-const DEFAULT_MAP_CALLS = 300;
-const RENDER_TIMEOUT_MS = 30 * MS_PER_MINUTE;
-/** The least time between two publications that a moved head starts (A11-514): see `whyRun`. */
-export const MIN_GAP_MS = 60 * MS_PER_MINUTE;
-export const STAMP_FILE = ".published.json";
-/** How long a row's page is trusted on its issue's `updated_at` alone: what the stamp cannot see (the local store, the sliding seven-day window `trace` is given) is bounded by redrawing a day later. */
-export const ROW_PAGE_MAX_AGE_MS = MS_PER_DAY;
-export const MAP_PAGE = "map.html";
-const ROW_PAGE = /^row-(\d+)\.html$/;
-const TRACE = fileURLToPath(new URL("../commands/trace/trace-cli.ts", import.meta.url));
-
-/** The directory the host serves: in the state directory, beside the store's `trace/`. */
-export const defaultOut = () => stateEntryPath("trace-pages");
-
-/** A stamp's rows, or none: a stamp from before row pages were remembered has no `rows`, and none means every row is drawn again. */
-const stampedRows = (rows: unknown): Record<string, DrawnRow> => Object.fromEntries(Object.entries(rows ?? {}).filter((entry): entry is [string, DrawnRow] => isDrawnRow(entry[1])));
-
-const isDrawnRow = (row: unknown): row is DrawnRow => isShaped<DrawnRow>(row) && typeof row.input === "string" && Number.isFinite(row.at);
-
-/**
- * A page that is on disk and not empty: a renderer that exits 0 having written nothing is the empty directory this module exists to refuse.
- *
- * @param path the page's path
- */
-const written = (path: string) => existsSync(path) && statSync(path).size > 0;
-
-/**
- * Run `trace` for one page, as a child process: it is a command with its own ingest state, and a crash in it must not take the others down.
- *
- * @param options the run's inputs
- * @param options.calls the GitHub calls a process map may spend
- * @param options.now the time of the run, which the seven-day window ends at
- */
-export const traceRenderer = ({ calls, now }: RendererOptions) => ({ kind, row, out }: Page, share?: Held) => {
-  const since = new Date(now - MAP_WINDOW_DAYS * MS_PER_DAY).toISOString();
-  const arguments_ = kind === "map" ? ["--", "--map", "--out", out, "--since", since, "--calls", String(calls)] : ["--", String(row), "--html", "--out", out, "--since", since];
-  const ran = spawnSync(process.execPath, [TRACE, ...arguments_], { encoding: "utf8", timeout: RENDER_TIMEOUT_MS, maxBuffer: GH_MAX_BUFFER });
-  if (ran.signal === "SIGKILL") share?.killed(kind);
-  if (ran.status !== 0) throw new Error(`trace ${arguments_.slice(1, 2).join("")} exited ${ran.status ?? ran.signal}: ${(ran.stderr || ran.error?.message || "").trim().split("\n").pop()}`);
-};
+import { MS_PER_DAY, MS_PER_MINUTE } from "./trace-time.ts";
 
 const lease = () => leaseTrace("trace-publish");
 
@@ -200,11 +144,6 @@ function regenerate(run: Regeneration) {
   }
 }
 
-function stagingIn(out: string) {
-  mkdirSync(out, { recursive: true });
-  return mkdtempSync(join(out, ".staging-"));
-}
-
 function publishThrough(staging: string, { out, rows: wantedRows, render, now, heads, stamp, reason }: Regeneration) {
   const wanted = wantedRows();
   const held = new Set(wanted.filter((one) => pageStillHolds({ wanted: one, stamp, out, now })).map(({ row }) => row));
@@ -214,185 +153,4 @@ function publishThrough(staging: string, { out, rows: wantedRows, render, now, h
   refuseFailedPages(pages.length, failed);
   writeThenPlace({ staging, out, file: STAMP_FILE, text: JSON.stringify({ at: now, heads, rows: rowsToStamp({ wanted, pages, stamp, now }) }) });
   return { ran: true, reason, pages: pages.map(({ file }) => file), held: pages.filter(({ held: inPlace }) => inPlace).map(({ file }) => file) };
-}
-
-function placePages({ staging, out, pages }: PlacePagesInput) {
-  for (const { file, held } of pages) if (!held) renameSync(join(staging, file), join(out, file));
-  retire(out, pages.map(({ file }) => file));
-}
-
-function writeThenPlace({ staging, out, file, text }: TextWrite) {
-  const staged = join(staging, file);
-  writeFileSync(staged, text);
-  renameSync(staged, join(out, file));
-}
-
-function refuseFailedPages(published: number, failed: string[]) {
-  if (failed.length > 0) throw new Error(`${failed.length} of ${failed.length + published} pages were not regenerated (the others are published, no stamp is written so the next run retries):\n${failed.join("\n")}`);
-}
-
-/**
- * The rows a stamp remembers: each row page that is in place and has an input, with the time it was DRAWN (a held page keeps its old time, so the day's bound is on the drawing and not on the last look).
- *
- * @param options the stamp's inputs
- * @param options.wanted the row pages wanted this run
- * @param options.pages the pages of this run, and whether each one is still in place
- * @param options.stamp the stamp of the last complete publication
- * @param options.now the time of the run
- */
-function rowsToStamp({ wanted, pages, stamp, now }: RowsToStampInput): Record<string, DrawnRow> {
-  const placed = new Map(pages.map(({ file, held }) => [file, held]));
-  const kept = wanted.filter(({ row, input }) => input !== null && placed.has(`row-${row}.html`));
-  return Object.fromEntries(kept.map(({ row, input }) => [row, { input: input as string, at: placed.get(`row-${row}.html`) ? (stamp?.rows[row] as DrawnRow).at : now }]));
-}
-
-/**
- * Row pages in `out` that this publication no longer draws, so the directory does not grow without bound.
- *
- * @param out the directory the pages are in
- * @param keep the names of the pages this publication draws
- */
-function retire(out: string, keep: string[]) {
-  for (const name of readdirSync(out)) if (ROW_PAGE.test(name) && !keep.includes(name)) rmSync(join(out, name));
-}
-
-/**
- * Render every page into `staging`; what succeeded is returned, what failed is returned apart, and NOTHING is thrown here so one broken row does not hold back the others. A row in `held` is not
- * rendered: its page is already in place, and it is listed as `held` so it is neither moved nor retired.
- *
- * @param options the staging directory, the rows and the pages already in place, and the renderer
- * @param options.staging the staging directory
- * @param options.rows the rows whose swimlanes are wanted
- * @param options.held the rows whose pages are already in place
- * @param options.render renders one page into the staging directory
- */
-function renderAll({ staging, rows, held, render }: RenderAllInput) {
-  const pages: RenderedPage[] = [];
-  const failed: string[] = [];
-  for (const { file, label, page } of pagesToRender(staging, rows)) {
-    const outcome = renderOutcomeOf({ page, held, render });
-    if (outcome.failure === null) pages.push({ file, label, held: outcome.held });
-    else failed.push(`${file}: ${outcome.failure}`);
-  }
-  return { pages, failed };
-}
-
-function pagesToRender(staging: string, rows: number[]): PageToRender[] {
-  return [{ file: MAP_PAGE, label: "Process map: merged rows, last seven days", page: { kind: "map", out: join(staging, MAP_PAGE) } },
-    ...rows.map((row) => ({ file: `row-${row}.html`, label: `Swimlane: #${row}`, page: { kind: "row" as const, row, out: join(staging, `row-${row}.html`) } }))];
-}
-
-function renderOutcomeOf({ page, held, render }: RenderOutcomeInput): RenderOutcome {
-  if (page.row !== undefined && held.has(page.row)) return { held: true, failure: null };
-  return { held: false, failure: renderFailureOf(page, render) };
-}
-
-function renderFailureOf(page: Page, render: PageRenderer): string | null {
-  try {
-    renderWritten(page, render);
-    return null;
-  } catch (error) {
-    return String((error as Error).message).split("\n", 1)[0];
-  }
-}
-function renderWritten(page: Page, render: PageRenderer) {
-  render(page);
-  if (!written(page.out)) throw new Error("the renderer returned without writing the page");
-}
-
-/**
- * Whether the page already in `out` still says what a fresh render would: the SAME input as when it was drawn, drawn under a day ago, and on disk and not empty. Every doubt is a render.
- *
- * @param options the page's inputs
- * @param options.wanted the row the page is of, and the input it was drawn from (`null` when unknown)
- * @param options.wanted.row the row the page is of
- * @param options.wanted.input the input the page was drawn from, or `null` when unknown
- * @param options.stamp the stamp of the last complete publication
- * @param options.out the directory the pages are in
- * @param options.now the time of the run
- */
-export function pageStillHolds({ wanted: { row, input }, stamp, out, now }: PageHoldsInput) {
-  const drawn = stamp?.rows[row];
-  return input !== null && drawn !== undefined && drawn.input === input && drawn.at <= now && now < drawn.at + ROW_PAGE_MAX_AGE_MS && written(join(out, `row-${row}.html`));
-}
-
-const indexItem = ({ file, label }: PageLink) => `<li><a href="${esc(file)}">${esc(label)}</a></li>`;
-const indexHead = ([repository, sha]: [string, string]) => `<li>${esc(repository)} <code>${esc(sha.slice(0, 9))}</code></li>`;
-
-export function indexPage({ generatedAt, reason, heads, pages, failed }: IndexPageInput) {
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trace pages</title></head>
-<body><h1>Trace pages</h1>
-<p>Regenerated ${esc(new Date(generatedAt).toISOString())} because ${esc(reason)}.</p>
-<ul>${pages.map(indexItem).join("")}</ul>
-${failed.length > 0 ? `<h2>Not regenerated</h2><ul>${failed.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>` : ""}
-<h2>Read at</h2><ul>${Object.entries(heads).map(indexHead).join("")}</ul>
-</body></html>
-`;
-}
-
-/**
- * WHY a run must regenerate, or `null` when it must not. A moved head names the repository, so a log line says which merge started it.
- * A MOVED HEAD WAITS OUT `minGapMs` SINCE THE LAST PUBLICATION (A11-514). A regeneration then re-read the whole trace store (1.6 GB on 2026-12-05; it reads what a page prints since HEY-565), and with nine repositories merging all day
- * it ran 470 times in one day. The pages are read by a person, so a merge reaches them within the gap rather than within one tick.
- *
- * @param options the head of each repository, the stamp, and the times of the run
- * @param options.heads the head of each repository, by repository
- * @param options.stamp the stamp of the last complete publication, or `null` when there is none
- * @param options.now the time of the run
- * @param options.maxAgeMs the age a publication may reach before it is made again
- * @param options.minGapMs the least time between two publications that a moved head starts
- */
-export function whyRun({ heads, stamp, now, maxAgeMs, minGapMs = MIN_GAP_MS }: WhyRunInput): string | null {
-  if (stamp === null) return "no earlier publication is stamped";
-  const moved = Object.keys(heads).filter((repository) => stamp.heads[repository] !== heads[repository]);
-  if (moved.length > 0 && now - stamp.at >= minGapMs) return `main moved in ${moved.join(", ")}`;
-  if (now - stamp.at >= maxAgeMs) return `the last publication is ${Math.round((now - stamp.at) / MS_PER_MINUTE)} minutes old (at most ${Math.round(maxAgeMs / MS_PER_MINUTE)})`;
-  return null;
-}
-
-/**
- * The stamp of the last COMPLETE publication. Absent is `null`; unreadable is also `null`, on purpose: the safe direction of "I cannot tell" is to regenerate.
- *
- * @param out the directory the pages are published into
- */
-export function readStamp(out: string): Stamp | null {
-  const path = join(out, STAMP_FILE);
-  if (!existsSync(path)) return null;
-  return parseStamp(path);
-}
-
-function parseStamp(path: string): Stamp | null {
-  try {
-    const stamp = JSON.parse(readFileSync(path, "utf8"));
-    return Number.isFinite(stamp.at) && typeof stamp.heads === "object" && stamp.heads !== null ? { at: stamp.at, heads: stamp.heads, rows: stampedRows(stamp.rows) } : null;
-  } catch (error) {
-    console.error(`publish: ${path} is unreadable (${(error as Error).message}); regenerating`);
-    return null;
-  }
-}
-
-export function parseArguments(argv: string[]): PublishArguments {
-  const flags: Record<string, string[]> = {};
-  for (let index = 0; index < argv.length; index += 2) (flags[argv[index].replace(/^--/, "")] ??= []).push(argv[index + 1]);
-  refuseStrayFlags(flags);
-  return {
-    out: flags.out?.[0] ?? defaultOut(),
-    maxAgeMs: wholeFlag(flags, "max-age-minutes", DEFAULT_MAX_AGE_MINUTES) * MS_PER_MINUTE,
-    recent: wholeFlag(flags, "recent", DEFAULT_RECENT_ROWS),
-    rows: (flags.row ?? []).map(Number).filter((row) => Number.isSafeInteger(row) && row > 0),
-    calls: wholeFlag(flags, "calls", DEFAULT_MAP_CALLS),
-  };
-}
-
-function refuseStrayFlags(flags: Record<string, string[]>) {
-  const known = new Set(["out", "max-age-minutes", "recent", "row", "calls"]);
-  const stray = Object.keys(flags).filter((name) => !known.has(name));
-  if (stray.length > 0) throw new Error(`unknown flag --${stray[0]}. usage: publish [--out <dir>] [--max-age-minutes <n>] [--recent <n>] [--row <n>]... [--calls <n>]`);
-}
-
-function wholeFlag(flags: Record<string, string[]>, name: string, fallback: number): number {
-  const value = flags[name] === undefined ? fallback : Number(flags[name][0]);
-  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`--${name} must be a whole number (got ${flags[name]?.[0]})`);
-  return value;
 }

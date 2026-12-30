@@ -4,11 +4,17 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync as rmSyncOf, w
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { stateEntryPath } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { conditionalReader, parseReply, readValidators, saveValidators, VALIDATORS_FILE } from "./github-reads/conditional-github-reads.ts";
 import type { BodyReducer } from "./github-reads/conditional-github-reads.types.ts";
-import type { EtagBody, GhFixture, GhState, GoOptions, HoldsOverrides, IssuesAndServed, ListReply, LogEntry, NextNumber, Page, ReadingCounts, SinceCount, TestBody, TestIssue } from "./publish.types.ts";
-import { CLOSED_ROWS_MAX_PAGES, conditionalReader, DEFAULT_MAX_AGE_MINUTES, indexPage, MAP_PAGE, pageStillHolds, parseArguments, parseReply, publish, readStamp, readValidators, recentClosedRows, ROW_PAGE_MAX_AGE_MS, runPublisher, saveValidators, STAMP_FILE, VALIDATORS_FILE, whyRun } from "./publish-program.ts";
+import { CLOSED_ROWS_MAX_PAGES, recentClosedRows } from "./github-reads/recent-closed-rows.ts";
+import type { EtagBody, GhFixture, GhState, GoOptions, IssuesAndServed, ListReply, LogEntry, NextNumber, ReadingCounts, SinceCount, TestBody, TestIssue } from "./publish.types.ts";
+import { publish, runPublisher } from "./publish-program.ts";
+import { indexPage } from "./publish-program/index-page.ts";
+import { MAP_PAGE } from "./publish-program/page-files.ts";
+import type { Page } from "./publish-program/render-pages.types.ts";
+import { readStamp, STAMP_FILE } from "./publish-program/stamp.ts";
+import { ROW_PAGE_MAX_AGE_MS } from "./publish-program/what-is-due.ts";
 
 const MINUTE = 60 * 1000;
 const T0 = Date.parse("2026-10-05T12:00:00Z");
@@ -82,18 +88,6 @@ test("a run with no merge since the last one does nothing: no render, no write (
   const regenerated = await run(out, { render, now: T0 + 10 * MINUTE, readHead: heads("aaa111111", "ccc333333") });
   assert.equal(regenerated.ran, true, "POSITIVE CONTROL: a moved head in the SECOND repository does regenerate, so the case above is the stamp deciding");
   assert.deepEqual(calls, ["map"], "the map is drawn again, and the rows are not: nothing they were drawn from moved (#4077)");
-});
-
-test("the pages are regenerated at least hourly even when no merge moved a head, and not a minute before (#3515)", async () => {
-  const stamp = { at: T0, heads: { "a11ign/a11ign": "a", "a11ign/agent-org": "b" } };
-  const same = { "a11ign/a11ign": "a", "a11ign/agent-org": "b" };
-  assert.equal(whyRun({ heads: same, stamp, now: T0 + HOUR - 1, maxAgeMs: HOUR }), null);
-  assert.match(whyRun({ heads: same, stamp, now: T0 + HOUR, maxAgeMs: HOUR }), /60 minutes old \(at most 60\)/);
-  assert.match(whyRun({ heads: { ...same, "a11ign/agent-org": "z" }, stamp, now: T0 + 1, maxAgeMs: HOUR, minGapMs: 0 }), /main moved in a11ign\/agent-org/);
-  assert.equal(whyRun({ heads: { ...same, "a11ign/agent-org": "z" }, stamp, now: T0 + HOUR - 1, maxAgeMs: 2 * HOUR }), null, "a moved head waits out the gap since the last publication (A11-514)");
-  assert.match(whyRun({ heads: { ...same, "a11ign/agent-org": "z" }, stamp, now: T0 + HOUR, maxAgeMs: 2 * HOUR }), /main moved in a11ign\/agent-org/);
-  assert.match(whyRun({ heads: same, stamp: null, now: T0, maxAgeMs: HOUR }), /no earlier publication/);
-  assert.equal(DEFAULT_MAX_AGE_MINUTES, 60, "the default is the hour the row asks for");
 });
 
 test("a failure to write is an error, not an empty directory (#3515)", async () => {
@@ -384,37 +378,12 @@ test("the validators are written back when the publication fails, and an entry u
   assert.deepEqual(readValidators(out).keys().toArray().toSorted(byName), kept.keys().toArray().toSorted(byName), "the stale entry was dropped, the fresh ones kept");
 });
 
-test("pageStillHolds: the same input, a young page and a file on disk, and nothing less (#4077)", async () => {
-  const out = join(scratch(), "pages");
-  mkdirSync(out, { recursive: true });
-  writeFileSync(join(out, "row-7.html"), "<title>7</title>");
-  const stamp = { at: T0, heads: {}, rows: { 7: { input: "u1", at: T0 } } };
-  const holds = (over: HoldsOverrides) => pageStillHolds({ wanted: { row: 7, input: "u1" }, stamp, out, now: T0 + HOUR, ...over });
-  assert.equal(holds({}), true);
-  assert.equal(holds({ wanted: { row: 7, input: "u2" } }), false, "a moved input");
-  assert.equal(holds({ wanted: { row: 7, input: null } }), false, "an unknown input");
-  assert.equal(holds({ now: T0 + ROW_PAGE_MAX_AGE_MS }), false, "a day old");
-  assert.equal(pageStillHolds({ wanted: { row: 7, input: "u1" }, stamp: null, out, now: T0 + HOUR }), false, "no stamp");
-  assert.equal(holds({ wanted: { row: 8, input: "u1" } }), false, "a row never drawn");
-  writeFileSync(join(out, "row-7.html"), "");
-  assert.equal(holds({}), false, "an empty file is not a page");
-});
-
 test("parseReply reads the status line and not the exit code: a 200 with its ETag, a 304, and a failure (#4077)", async () => {
   const ok = parseReply({ stdout: 'HTTP/2.0 200 OK\r\nEtag: W/"abc"\r\nX-Ratelimit-Resource: core\r\n\r\n{"commit":{"sha":"d34db33f"}}', stderr: "", path: "repos/x/branches/main", sent: null });
   assert.deepEqual(ok, { status: 200, etag: 'W/"abc"', body: { commit: { sha: "d34db33f" } } });
   assert.deepEqual(parseReply({ stdout: 'HTTP/2.0 304 Not Modified\r\nX-Ratelimit-Resource: core\r\n\r\n', stderr: "gh: HTTP 304", path: "p", sent: 'W/"abc"' }), { status: 304, etag: 'W/"abc"', body: null });
   assert.throws(() => parseReply({ stdout: 'HTTP/2.0 404 Not Found\r\n\r\n{"message":"Not Found"}', stderr: "gh: Not Found (HTTP 404)", path: "repos/x/branches/main", sent: null }), /repos\/x\/branches\/main: gh: Not Found \(HTTP 404\)/);
   assert.throws(() => parseReply({ stdout: "", stderr: "dial tcp: lookup api.github.com", path: "p", sent: null }), /dial tcp/, "no reply at all is a failure, never a 304");
-});
-
-test("parseArgs: defaults, repeated --row, and an unknown flag refused (#3515)", async () => {
-  const given = parseArguments(["--out", "/srv/x", "--row", "3406", "--row", "3512", "--recent", "2", "--max-age-minutes", "30"]);
-  assert.deepEqual({ out: given.out, rows: given.rows, recent: given.recent, maxAgeMs: given.maxAgeMs }, { out: "/srv/x", rows: [3406, 3512], recent: 2, maxAgeMs: 30 * MINUTE });
-  assert.equal(parseArguments([]).maxAgeMs, HOUR);
-  assert.equal(parseArguments([]).out, stateEntryPath("trace-pages"));
-  assert.throws(() => parseArguments(["--recnet", "3"]), /unknown flag --recnet/);
-  assert.throws(() => parseArguments(["--recent", "-1"]), /whole number/);
 });
 
 test("HEY-249: a publication that is put off renders nothing, writes no stamp and says why; the next tick publishes", async () => {

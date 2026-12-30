@@ -5,7 +5,8 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { eventsOfCodexSession } from "../../ticket-mode/outcomes/codex-turns.ts";
-import { eventsForRow, readStore } from "../store.ts";
+import { readStore } from "../store.ts";
+import { eventsForRow } from "../store/subjects/events-for-row.ts";
 import { ingestTranscripts } from "../trace.ts";
 import type { CodexRecord, RequestCounts } from "./codex-turns.types.ts";
 

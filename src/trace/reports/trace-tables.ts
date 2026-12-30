@@ -2,7 +2,8 @@
  * The tables the trace commands print: the duplicate ids, the cost by group, the wake outcome split, and the tick-health footer.
  */
 import type { outcomeSplit } from "../store.ts";
-import { CLIENT_CACHE_READ_RATE, DEFINITIONS, type Duplicates, type OutcomeRow } from "../store.ts";
+import { DEFINITIONS, type Duplicates, type OutcomeRow } from "../store.ts";
+import { CLIENT_CACHE_READ_RATE } from "../store/spend/cost-report.ts";
 import { MAX_DUPLICATES_SHOWN } from "../trace-arguments.ts";
 import { COST_DECIMALS } from "./trace-row-report.ts";
 import type { CostReading, CostRows, CostTable, OutcomeSplitExtra } from "./trace-tables.types.ts";

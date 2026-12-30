@@ -1,5 +1,5 @@
 import type { TraceEvent } from "../store.ts";
-import { eventsForRow } from "../store.ts";
+import { eventsForRow } from "../store/subjects/events-for-row.ts";
 import type { ClockSubject, RowClock } from "./clock-feed.types.ts";
 
 /**

@@ -10,7 +10,8 @@ import { dirname } from "node:path";
 
 import { attempt } from "../../lib/attempt.ts";
 import type { Held } from "../reports/memory-share.types.ts";
-import { checkAndRaise, freshnessLine, ingestThenCheck } from "./freshness-program.ts";
+import { checkAndRaise, ingestThenCheck } from "./freshness-program/incident-check.ts";
+import { freshnessLine } from "./freshness-reading.ts";
 import type { Freshness } from "./freshness-reading.types.ts";
 import type { IngestCall, Ingested, Run, Said } from "./freshness-run.types.ts";
 
