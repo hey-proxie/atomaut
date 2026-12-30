@@ -3,41 +3,21 @@
  * A hold of the pressure watch (HEY-159): a stretch of looks at a host that is pressed on the disk or the CPU while a start waits. It keeps the looks' count of quiet ones, what each process of each run moved or used since the
  * hold began, and the cause named from that.
  *
- * A COMMAND THAT STARTS ONE CHILD AFTER ANOTHER (a loop, `xargs`, `make`) moves little itself (HEY-381): what an ended process added up to, with what its own ended children had, goes to its nearest living ancestor, which {@link Hold.choose}
- * reads. It is kept apart from the ancestor's own total, so a run's figure has it once.
- *
- * THE FIRST LOOK TAKES THE BASELINE and adds nothing: what a process had read before the hold is not the hold's. A process born later counts all it has done.
- *
- * AN ENDED CHILD IS OWED UNTIL IT IS REAPED (HEY-479): the kernel adds its bytes to its parent's figure when its process entry goes, not when it leaves `cgroup.procs`, so what the hold had read of it is taken off the parent only
- * once that entry has gone. What the figure has not grown by then is owed for one look more, as the child may have been reaped after the figure was read. That entry is the bound: a parent that never reaps is charged its own growth in
- * full, and one that ignores SIGCHLD, whose child goes at once and never adds its bytes, loses at most the two looks that settle it.
- * The hold reads nothing: who still stands is handed to {@link Hold.record} (`ended-children.ts`).
+ * The hold reads nothing: who still stands is handed to {@link Hold.record} (`ended-children.ts`). What ended children owe the living is kept by `hold/ended-accounting.ts`.
  *
  * AN UNREAD FIGURE IS UNKNOWN, NOT ZERO (HEY-460, `unread-processes.ts`): it adds nothing and leaves the last reading as it was, and the first reading of a process only ever seen unread is its baseline.
  */
 import { present } from "../../lib/present.ts";
-import { ticketKeyOf } from "../host-memory/words.ts";
 import { choiceOf } from "./command-choice.ts";
-import { CAUSE_SHARE, keyOf } from "./command-keys.ts";
-import type { AmountOf, Cause, Choice, Counting, Ended, Family, HoldResource, Look, Owed, Passed, ProcessIdentity, Tally } from "./hold.types.ts";
+import { keyOf } from "./command-keys.ts";
+import type { Cause, Choice, Counting, Ended, HoldResource, Look, Owed, ProcessIdentity, Tally } from "./hold.types.ts";
+import { causeOf, commandsOf } from "./hold/cause.ts";
+import { keepEnded, owedAt } from "./hold/ended-accounting.ts";
+import { guardedOf } from "./hold/guarded.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 import { hasStat, isUnknown, unreadAtWork, withKnownStarts } from "./unread-processes.ts";
 
-
 export { CAUSE_SHARE, keyOf } from "./command-keys.ts";
-
-/** The longest a command is kept in a message or an event. */
-const COMMAND_MAX = 160;
-
-/** `command` as it is kept in a message or an event. PURE. */
-export const clip = (command: string): string => (command.length > COMMAND_MAX ? command.slice(0, COMMAND_MAX) : command);
-
-/** What the run of `unit` is called: its ticket's key, else the unit. PURE. */
-export const nameOf = (unit: string): string => ticketKeyOf({ unit }) ?? unit;
-
-
-
-
 
 export class Hold {
   readonly #resource: HoldResource;
@@ -118,7 +98,7 @@ export class Hold {
     if (!this.#counting.reapedIntoParent) return [];
     const known = withKnownStarts(processes, this.#previous);
     const ended = this.#endedSince(new Map(known.map((process) => [keyOf(process), process])));
-    return this.#owedAt(ended, known).map(({ child }) => child);
+    return owedAt(this.#owed, ended, known).map(({ child }) => child);
   }
 
   /**
@@ -141,7 +121,7 @@ export class Hold {
     const ended = this.#endedSince(alive);
     const reaped = this.#takeReaped(ended, processes, standing);
     for (const process of processes) this.#take(process, guarded, reaped.get(keyOf(process)) ?? 0);
-    this.#keepEnded(ended, processes);
+    keepEnded(this.#tallies, ended, processes);
     this.#owe(endedBefore, alive);
     this.#previous = alive;
     this.#newestStart = Math.max(0, ...processes.map(({ started }) => started));
@@ -184,49 +164,10 @@ export class Hold {
     const reaped = new Map<string, number>();
     if (!this.#counting.reapedIntoParent) return reaped;
     const alive = new Set(processes.map(keyOf));
-    const owed = this.#owedAt(ended, processes).filter(({ child }) => !alive.has(keyOf(child)));
+    const owed = owedAt(this.#owed, ended, processes).filter(({ child }) => !alive.has(keyOf(child)));
     this.#owed = owed.filter(({ child }) => standing.has(keyOf(child)));
     for (const { child, heir, amount } of owed) if (!standing.has(keyOf(child))) reaped.set(heir, (reaped.get(heir) ?? 0) + amount);
     return reaped;
-  }
-
-  /** All that is owed to the living among `processes` once the `ended` of this look are gone from them: what was owed before, and what they owe. */
-  #owedAt(ended: readonly Ended[], processes: readonly RunProcess[]): Owed[] {
-    return [...this.#rehomed(ended, processes), ...this.#newlyOwed(ended, processes)];
-  }
-
-  /** What the `ended` of this look owe to the living among `processes`. */
-  #newlyOwed(ended: readonly Ended[], processes: readonly RunProcess[]): Owed[] {
-    const passed = passedUp(ended, processes, (tally) => (tally.last ?? 0) + tally.owed);
-    return passed.filter(({ amount }) => amount > 0).map(({ child, heir, amount }) => ({ child, heir, amount }));
-  }
-
-  /**
-   * What was owed before, each to a parent that still lives among `processes`. A parent that is among the `ended` may have reaped its child before it ended: the amount is then in its own figure, so it is owed to its living ancestor and
-   * waits for the parent to be reaped.
-   */
-  #rehomed(ended: readonly Ended[], processes: readonly RunProcess[]): Owed[] {
-    const family = familyOf(ended, processes);
-    const gone = new Map(ended.map((each) => [keyOf(each.process), each]));
-    return this.#owed.flatMap((owed) => {
-      const parent = gone.get(owed.heir);
-      if (parent === undefined) return owed;
-      const top = topmostEnded(parent, family.ended);
-      const heir = heirOf(top, family);
-      return heir === undefined ? [] : { child: top.process, heir, amount: owed.amount };
-    });
-  }
-
-  /** Keep, on the living ancestor among `processes` of each of the `ended`, what they added up to in the hold: the sum over its ended children, and the largest one. */
-  #keepEnded(ended: readonly Ended[], processes: readonly RunProcess[]): void {
-    const passed = passedUp(ended, processes, (tally) => tally.total + tally.endedSum);
-    for (const each of passed) this.#keepChild(each);
-  }
-
-  #keepChild({ heir, amount }: Passed): void {
-    const tally = present(this.#tallies.get(heir), "the tally of the living ancestor");
-    tally.endedSum += amount;
-    tally.endedMax = Math.max(tally.endedMax, amount);
   }
 
   #take(process: RunProcess, guarded: ReadonlySet<string>, reaped: number): void {
@@ -284,13 +225,7 @@ export class Hold {
   nameCause(processes: readonly RunProcess[], leftOut: ReadonlySet<string> = new Set()): void {
     const totals = new Map<string, number>();
     for (const { process, total } of this.#tallies.values()) if (!leftOut.has(process.unit)) totals.set(process.unit, (totals.get(process.unit) ?? 0) + total);
-    this.#cause = causeOf(totals, this.#commandsOf(withKnownStarts(processes, this.#previous)));
-  }
-
-  /** The tallies of those of `processes` that may be stopped, heaviest first. */
-  #commandsOf(processes: readonly RunProcess[]): Tally[] {
-    const alive = new Set(processes.map(keyOf));
-    return this.#tallies.values().filter((tally) => !tally.guarded && tally.total > 0 && alive.has(keyOf(tally.process))).toArray().toSorted((a, b) => b.total - a.total);
+    this.#cause = causeOf(totals, commandsOf(this.#tallies.values(), withKnownStarts(processes, this.#previous)));
   }
 
   /**
@@ -338,69 +273,4 @@ export class Hold {
     this.#unreadAtWork = [];
     for (const tally of this.#tallies.values()) Object.assign(tally, { total: 0, endedSum: 0, endedMax: 0, ticksFrom: tally.ticks });
   }
-}
-
-/**
- * What passes to the living from the `ended` processes: those that ended below one another are one child, the topmost, of its nearest ancestor among `processes`, and pass to none when it has none there. PURE.
- *
- * @param ended the processes that ended, as they were last seen, each with its tally
- * @param processes the processes that live
- * @param amountOf what of an ended process's tally passes
- */
-function passedUp(ended: readonly Ended[], processes: readonly RunProcess[], amountOf: AmountOf): Passed[] {
-  const family = familyOf(ended, processes);
-  const passed = new Map<Ended, Passed>();
-  const add = (each: Ended): void => {
-    const top = topmostEnded(each, family.ended);
-    const heir = heirOf(top, family);
-    if (heir !== undefined) passed.set(top, { child: top.process, heir, amount: (passed.get(top)?.amount ?? 0) + amountOf(each.tally) });
-  };
-  for (const each of ended) add(each);
-  return passed.values().toArray();
-}
-
-/** The `ended` processes and the living `processes`, each by pid. PURE. */
-function familyOf(ended: readonly Ended[], processes: readonly RunProcess[]): Family {
-  return { ended: new Map(ended.map((each) => [each.process.pid, each])), living: new Map(processes.map((process) => [process.pid, keyOf(process)])) };
-}
-
-/** The key of the living parent of `top` in `family`, or undefined. PURE. */
-const heirOf = (top: Ended, family: Family): string | undefined => family.living.get(top.process.ppid);
-
-/** The highest of `gone` and its ancestors that is among `ended`. PURE. */
-function topmostEnded(gone: Ended, ended: ReadonlyMap<number, Ended>): Ended {
-  let top = gone;
-  for (let parent = ended.get(top.process.ppid); parent !== undefined; parent = ended.get(top.process.ppid)) top = parent;
-  return top;
-}
-
-/**
- * The processes of each run that are never stopped: its pane's shell (a process of its own scopes, not a heavy command's, whose parent is outside them) and the agent (the shell's direct child). PURE.
- *
- * @param processes the processes of all runs
- */
-function guardedOf(processes: readonly RunProcess[]): Set<string> {
-  const own = processes.filter(({ budget }) => !budget);
-  const pids = new Set(own.map(({ unit, pid }) => `${unit}:${pid}`));
-  const shells = own.filter(({ unit, ppid }) => !pids.has(`${unit}:${ppid}`));
-  const shellPids = new Set(shells.map(({ unit, pid }) => `${unit}:${pid}`));
-  const agents = own.filter(({ unit, ppid }) => shellPids.has(`${unit}:${ppid}`));
-  return new Set([...shells, ...agents].map(keyOf));
-}
-
-/**
- * The cause of a hold, from what each run added up to (`totals`, by unit) and the `commands` that may be stopped, heaviest first. PURE.
- *
- * @param totals what each run's processes added up to, by its unit
- * @param commands the processes that may be stopped
- */
-function causeOf(totals: ReadonlyMap<string, number>, commands: readonly Tally[]): Cause | null {
-  const all = totals.values().reduce((sum, each) => sum + each, 0);
-  const [largest] = totals.entries().toArray().toSorted((a, b) => b[1] - a[1]);
-  if (largest === undefined || all === 0) return null;
-  const [unit, figure] = largest;
-  const share = figure / all;
-  const heaviest = commands.find((tally) => tally.process.unit === unit);
-  const command = share < CAUSE_SHARE || heaviest?.process.unread === true ? null : (heaviest ?? null);
-  return { unit, figure, share, command };
 }
