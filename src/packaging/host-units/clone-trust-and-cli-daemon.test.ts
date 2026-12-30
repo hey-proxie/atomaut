@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 
 import { homeHostConfig } from "../../host/host-config.ts";
 import { codexTrustDrift, codexTrustedProjects } from "../../host-units/host-drift-findings-and-notes/codex-trust-reading.ts";
-import { hostUnitDrift } from "../../host-units/installed-unit-drift.ts";
+import { hostUnitDrift } from "../../host-units/unit-drift/installed-unit-drift.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";

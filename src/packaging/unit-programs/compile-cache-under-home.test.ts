@@ -9,7 +9,7 @@ import { readdirSync } from "node:fs";
 import { basename } from "node:path";
 import { test } from "node:test";
 
-import { driftReport } from "../../host-units/host-check-report.ts";
+import { driftReport } from "../../host-units/host-check/host-check-report.ts";
 import { compileCacheDrift, compileCacheNotes, declaredCompileCache } from "../../host-units/host-drift-findings-and-notes/compile-cache-checks.ts";
 import { HOST_OPTIONAL_UNITS, OPTIONAL_UNITS, PROJECT_UNITS_DIR, SHIPPED_DIR, shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

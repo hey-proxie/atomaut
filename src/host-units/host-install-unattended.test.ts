@@ -35,10 +35,10 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { hostIdentityInstall } from "./gh-wrapper-and-notes/identity-install.ts";
 import type { ChildHandle, PendingFixtureOptions, ReceiverFixture } from "./host-install-unattended.types.ts";
-import { hostInstallPending } from "./installed-unit-drift.ts";
-import { missingUnitPrograms } from "./missing-program-findings.ts";
 import { SHIPPED_DIR, shippedScriptText, shippedUnitText } from "./shipped-unit-texts-and-declarations.ts";
-import { hostInstallUnattended, hostUnitsInstall, hostUnitsUpkeep } from "./unit-install-passes.ts";
+import { hostInstallPending } from "./unit-drift/installed-unit-drift.ts";
+import { missingUnitPrograms } from "./unit-drift/missing-program-findings.ts";
+import { hostInstallUnattended, hostUnitsInstall, hostUnitsUpkeep } from "./unit-install/unit-install-passes.ts";
 
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };
 const SERVICE = "a11ign-tmp-prune.service";

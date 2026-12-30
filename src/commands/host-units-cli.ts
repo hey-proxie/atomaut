@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { HOST_CHECK_HELP } from "../host-units/host-check-help.ts";
+import { HOST_CHECK_HELP } from "../host-units/host-check/host-check-help.ts";
 
 if (process.argv.slice(2).includes("--help")) process.stdout.write(HOST_CHECK_HELP);
 else {
