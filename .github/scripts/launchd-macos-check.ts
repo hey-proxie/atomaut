@@ -15,11 +15,13 @@
  * Usage: node .github/scripts/launchd-macos-check.ts, in a GitHub Actions job only: it replaces and then stops the real instance service of the user it runs as, so it refuses when GITHUB_ACTIONS is not `true`.
  */
 
-import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir, userInfo } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { mkdtempSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import type { CheckDependencies, RunResult } from "./launchd-macos-check/check-dependencies.types.ts";
+import { realDependencies } from "./launchd-macos-check/real-dependencies.ts";
 import { StepFailed } from "./launchd-macos-check/step-failed.ts";
 
 /** The launchd label of the `instance` service (`launchdUnit` in `src/install/service.ts`). */
@@ -30,34 +32,8 @@ const NOT_LOADED = new Set([3, 113]);
 /** `stopLaunchd` does not wait for the bootout, and launchd gives a job 20 s to exit: the label is read every 250 ms for 30 s. */
 export const UNLOAD_POLLS = 120;
 export const UNLOAD_POLL_MS = 250;
-const LAUNCHCTL_UNAVAILABLE = 127;
-/** `launchctl print gui/<uid>` can run long; the default 1 MiB buffer would read as "no gui domain". */
-const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 /** The check replaces and then disables the REAL instance service of the user it runs as, so it refuses to run anywhere but a hosted runner's job. */
 export const NOT_A_RUNNER = `${SAY_PREFIX}failed: this check registers and then stops the instance service of the user running it, so it runs only in a GitHub Actions job (GITHUB_ACTIONS=true); no registration was run`;
-
-export type RunResult = Readonly<{ status: number; stdout: string; stderr: string }>;
-
-/** What the check touches outside itself. `env` is added to the environment a child gets. */
-export type CheckDependencies = Readonly<{
-  run: (file: string, arguments_: readonly string[], environment?: Readonly<Record<string, string>>) => RunResult;
-  /** The node that runs `src/bin.ts`. */
-  node: string;
-  uid: number;
-  user: string;
-  /** The user's home: launchd reads `<home>/Library/LaunchAgents/<label>.plist`. */
-  home: string;
-  /** This checkout. */
-  root: string;
-  /** A scratch folder of this run's own. */
-  tempDir: string;
-  copyTree: (from: string, to: string) => void;
-  readFile: (path: string) => string | null;
-  writeFile: (path: string, text: string) => void;
-  say: (line: string) => void;
-  /** Waits `ms` milliseconds. */
-  pause: (ms: number) => void;
-}>;
 
 export function main(): void {
   if (process.env.GITHUB_ACTIONS !== "true") {
@@ -277,45 +253,6 @@ class LaunchdCheck {
   private launchctl(...arguments_: string[]): RunResult {
     return this.deps.run("launchctl", arguments_);
   }
-}
-
-function realDependencies(root: string, tempDir: string): CheckDependencies {
-  return {
-    run: runForReal, node: process.execPath, uid: userInfo().uid, user: userInfo().username, home: homedir(), root, tempDir,
-    copyTree: copyTreeForReal, readFile: readFileForReal, writeFile: writeFileForReal, say: (line) => console.log(line), pause: pauseForReal,
-  };
-}
-
-function runForReal(file: string, arguments_: readonly string[], environment: Readonly<Record<string, string>> = {}): RunResult {
-  const result = spawnSync(file, [...arguments_], { encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES, env: { ...process.env, ...environment } });
-  if (result.error !== undefined) return { status: LAUNCHCTL_UNAVAILABLE, stdout: "", stderr: result.error.message };
-  return { status: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
-}
-
-function pauseForReal(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
-function writeFileForReal(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, text);
-}
-
-function readFileForReal(path: string): string | null {
-  try {
-    return readFileSync(path, "utf8");
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The checkout, less its history and installed packages: the start of the instance service reads neither.
- * @param from The checkout to copy.
- * @param to The folder the copy is made in.
- */
-function copyTreeForReal(from: string, to: string): void {
-  cpSync(from, to, { recursive: true, filter: (source) => ![".git", "node_modules"].includes(basename(source)) });
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();
