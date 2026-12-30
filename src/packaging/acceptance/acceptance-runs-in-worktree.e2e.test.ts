@@ -18,7 +18,7 @@ import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 
 const SRC = new URL("../../", import.meta.url);
 const ACCEPTANCE_COMMANDS = new URL("acceptance-commands/suite-and-checkout-commands/acceptance-command-runner.ts", SRC).href;
-const ACCEPTANCE_CLOSURE = new URL("acceptance-commands/acceptance-report-and-closure.ts", SRC).href;
+const ACCEPTANCE_CLOSURE = new URL("acceptance-commands/acceptance-report-and-closure/command-line-checks.ts", SRC).href;
 const PR_OPEN = new URL("pulls/pr-open.ts", SRC).href;
 
 function initRepository(directory: string): void {

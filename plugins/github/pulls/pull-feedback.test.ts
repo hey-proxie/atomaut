@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MAX_FILE_PAGES, pullOf, readOwnLogin } from "./pull-feedback.ts";
 import type { AuthorSpec, RepositoryFlags, RollupPageSpec } from "./pull-feedback.types.ts";
+import { readOwnLogin } from "./pull-feedback/own-login.ts";
+import { pullOf } from "./pull-feedback/pull-address.ts";
 import { answering, approvedAt, armedFeedback, at, behindOf, blockedOf, bodyOf, cancelledRequiredOf, check, checkRunAt, failedJobRun, feedbackOfFiles, feedbackOfPull, feedbackWith, forkFeedback, gateRun, inProgress, jobCheck, jobPage, jobUrl, lastEditedFeedback, linkedRun, mergeableOf, ms, page, paged, pendingOf, pendingRun, pullWith, readPullFeedback, review, reviewAtHead, reviewDecisionOf, RUN_URL, URL, verdictFeedback } from "./pull-feedback-fixture.ts";
+import { MAX_FILE_PAGES } from "./pull-snapshot/queries.ts";
 import { snapshotsHolding, snapshotsOf } from "./pull-snapshot-fixture.ts";
 
 test("the newest review, conversation comment or inline comment by anyone but the workers' account is the feedback, its authors newest first", async () => {

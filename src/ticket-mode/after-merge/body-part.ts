@@ -6,7 +6,7 @@ import type { PlanStep } from "../board-view/plan-steps.types.ts";
 import { afterMergeLines } from "../brief-text/done-when.ts";
 import { FENCE, linesOf, sectionEnd, span } from "../decisions/ticket-decisions.ts";
 import type { Line } from "../decisions/ticket-decisions.types.ts";
-import { closingMentionsIn } from "../ticket-source/ticket-references.ts";
+import { closingMentionsIn } from "../ticket-source/ticket-references/reference-lines.ts";
 import type { AfterMergeRun, BodyOrRefusal, GivenHow, LineRange, MissingLine, NumberedRun, PartItem, TakenHows, TicketLineTest, UnnamedRead, UnquotedLine } from "./body-part.types.ts";
 import { doesNameLine, lineKey, namedOwner, runnerPhrase, UNPLANNED_RUNNER } from "./checks.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";

@@ -5,7 +5,8 @@ import { CLAIM_LABEL, DECLINED_FROM_READY_LABEL, READY_LABEL, STATE_LABELS, stat
 import { BACKLOG_LABEL, BLOCKED_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import type { LabelledIssue } from "./index.types.ts";
 import type { BothBoardLabelsRow, HandClaim, MutexViolation, StateLabelReport } from "./label-contradictions.types.ts";
-import { fetchOpenIssuesChecked, rowName } from "./tracker-walk.ts";
+import { fetchOpenIssuesChecked } from "./tracker-walk.ts";
+import { rowName } from "./tracker-walk/audit-scope.ts";
 
 /**
  * The labels that mean "not actually pickable" without `ready`, so a row carrying `ready` beside one of them is a contradiction.

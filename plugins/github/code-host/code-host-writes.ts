@@ -5,7 +5,7 @@ import { asyncGhRunner } from "../gh.ts";
 import { isPullRequestHeldAsync, isPullRequestReleasedAsync } from "../merge-flow/merge-queue.ts";
 import { updateBranchAsync } from "../merge-flow/update-branch.ts";
 import { closePullAsync, commentOnPullAsync } from "../pulls/close-pull.ts";
-import { pullOf as pullAt } from "../pulls/pull-feedback.ts";
+import { pullOf as pullAt } from "../pulls/pull-feedback/pull-address.ts";
 import { isNowDraftAsync, isNowUndraftedAsync } from "../pulls/set-draft.ts";
 import { readReviewClaims, writeReviewClaim } from "../reviews/review-claims.ts";
 import { requestStackMergeAsync } from "../stack/stack-merge.ts";

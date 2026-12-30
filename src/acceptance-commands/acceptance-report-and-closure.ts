@@ -1,28 +1,25 @@
+/**
+ * The body checks CI runs on a pull request, in their order, and the input they are handed: its body, diff, author, rows' labels and where its acceptance text
+ * comes from. Each check is in `acceptance-report-and-closure/`.
+ */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { defectClassReport } from "../failures/defect-class-line.ts";
 import { resolveAcceptanceSource, sectionsTextOf, sourceLine } from "../specs/acceptance-file.ts";
 import type { AcceptanceSource } from "../specs/acceptance-file.types.ts";
-import type { BodyReport, BodyReportInput, ClosedRow, CommandResult, CommandRunner, HandRunReportOptions, LineRunOptions, MissingOrDuplicateSection, ReportDependencies, RowLabelReader, SectionOccurrences, SectionReport, SectionRunOptions } from "./acceptance-report-and-closure.types.ts";
+import type { BodyReport, BodyReportInput, ClosedRow, RowLabelReader, SectionReport } from "./acceptance-report-and-closure.types.ts";
+import { acceptanceTextReport } from "./acceptance-report-and-closure/acceptance-text-report.ts";
 import { ciClosesReport, extractClosesDeclaration } from "./acceptance-report-and-closure/closes-declaration-reading.ts";
-import { classifyCommand, testFileArgumentsResolve } from "./acceptance-report-and-closure/command-line-checks.ts";
-import type { FileArgumentRefusal } from "./acceptance-report-and-closure/command-line-checks.types.ts";
 import { firstMergeFlowReport, measuredSectionReport, mutationRecordReport } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
 import type { RecordVerdict } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.types.ts";
 import { changedFilesOfThisPullRequest } from "./acceptance-report-and-closure/pull-request-changed-files.ts";
-import type { Classification, ClosesListDeclaration, ClosesReference, Section } from "./command-classes-and-declarations.ts";
-import { deriveClosureRequirements, doesNeedToken, handRunDeclaration, handRunEvidence, hasFullHistoryDeclaration, isFile, jobCapabilities } from "./command-classes-and-declarations.ts";
+import type { ClosesListDeclaration, ClosesReference } from "./command-classes-and-declarations.ts";
 import { runAcceptanceCommand } from "./suite-and-checkout-commands/acceptance-command-runner.ts";
-import { primaryCheckoutCdReason, tsxAcceptanceReason } from "./suite-and-checkout-commands/checkout-tsx-and-token-refusals.ts";
-import { extractAcceptanceSection, extractSection, stripTrailingCommentary } from "./suite-and-checkout-commands/pr-body-section-reading.ts";
-import { namedTestFiles, runsTheWholeSuite, testFilesRunBy } from "./suite-and-checkout-commands/suite-test-file-population.ts";
+
 export type { BodyReport, BodyReportInput } from "./acceptance-report-and-closure.types.ts";
 export { ciClosesReport, closesDeclarationReport, extractClosesDeclaration } from "./acceptance-report-and-closure/closes-declaration-reading.ts";
-export { classifyCommand, testFileArgumentsResolve, unmetCommandClosureRequirements } from "./acceptance-report-and-closure/command-line-checks.ts";
-export { extractMutationSection, FIRST_FLOW_FILE, FIRST_FLOW_FILES, firstMergeFlowReport, measuredSectionReport, mutationRecordReport, testFilesAmong } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
 export type { DiffReading } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.types.ts";
-export { changedFilesOfThisPullRequest } from "./acceptance-report-and-closure/pull-request-changed-files.ts";
 
 function acceptanceBodyReport(input: BodyReportInput): SectionReport {
   const source = acceptanceSourceOf(input);
@@ -30,278 +27,6 @@ function acceptanceBodyReport(input: BodyReportInput): SectionReport {
   const text = sectionsTextOf(source);
   if (text === null) return { ok: false, lines: [`ACCEPTANCE: DUPLICATE -- ${named}; a pull request adds ONE acceptance file`] };
   return acceptanceTextReport(named, text, input.run);
-}
-
-function acceptanceTextReport(named: string, text: string, run: CommandRunner): SectionReport {
-  const primary = primaryCheckoutCdReason(text, "ACCEPTANCE");
-  if (primary) return { ok: false, lines: [named, primary] };
-  const tsx = tsxAcceptanceReason(text, "ACCEPTANCE");
-  if (tsx) return { ok: false, lines: [named, tsx] };
-  const report = acceptanceReport(text, run);
-  const declared = extractAcceptanceSection(text);
-  const notes = declared.kind === "commands" ? wholeSuiteNote(declared.commands) : [];
-  return { ok: report.ok, lines: [named, ...report.lines, ...notes] };
-}
-
-/**
- * A NOTE, NEVER A REFUSAL, when a PR's Acceptance re-runs what `ts` is already running.
- *
- * `ci.yml`'s `ts` job runs every test the diff reaches, IN PARALLEL WITH THIS JOB, on the same tree. So a
- * suite-wide command here runs tests that are already running. Measured 2026-09-19 over four runs: `ts`
- * 154-176 s beside `acceptance` 186-193 s for one change -- roughly half the wall clock of landing
- * anything, and it was the chairman's own habit in every PR written that day.
- *
- * IT IS A NOTE AND NOT A REFUSAL ON PURPOSE. A suite-wide command is genuinely right for a runner
- * upgrade, a dependency bump, or a config change with no single owner, and nothing here can tell those
- * from a habit. Guessing at intent is the defect this file warns about elsewhere, so it states the cost
- * and leaves the judgment with the author -- the way `no-magic-numbers` is a warning in this repo rather
- * than an error.
- *
- * @param commands the Acceptance commands as declared
- * @returns zero or one note line
- */
-export function wholeSuiteNote(commands: string[]): string[] {
-  const offenders = commands.filter((command) => doesDuplicateTheTsJob(command));
-  if (offenders.length === 0) return [];
-  return [`NOTE: Acceptance re-runs a suite ci.yml's \`ts\` job is already running in parallel on this `
-    + `same tree (${offenders.join("; ")}) -- about 190s paid twice. Name what proves THIS row instead, `
-    + "unless the row's claim really is \"the whole suite still passes\" (a runner or dependency "
-    + "change), in which case say so on the row."];
-}
-
-/**
- * Does this command re-run a suite that `ci.yml`'s `ts` job is already running?
- *
- * NOT `runsTheWholeSuite`, AND THE DIFFERENCE IS THE POINT -- the first version of this reused it and
- * silently missed the case it was written for. That predicate asks "what population does this command
- * execute", to decide which CAPABILITIES it needs, and its own comment explains why it deliberately
- * excludes `test:python`: a pytest tree is not the `.test.ts` glob its callers walk. This asks a
- * different question -- "is this work `ts` has already done" -- and `test:org` and `test:all` answer yes
- * to it while answering no to the other. Two questions, two predicates; widening the capability one to
- * serve this would break the gate it exists for.
- * @param command the Acceptance command line
- */
-function doesDuplicateTheTsJob(command: string) {
-  return /(?:^|&&|\|\||;)\s*p?npm\s+(?:run\s+)?(?:test|test:ts|test:org|test:all)(?![:\w-])/
-    .test(command.trim());
-}
-
-/**
- * Refutation is optional, so its absence means there is nothing more to run, never a failure. A duplicate of either fails like a missing one, since an ambiguous body is not one to guess at.
- * `handRun` and `handRunEvidence` are read from the body and never taken from `dependencies`: a caller that could pass them could report a run as evidenced by text no body carries.
- * @param body the pull request's body text, or null when it was not read
- * @param run runs one acceptance command and returns its exit code; it is never asked to interpret one
- * @param dependencies forwarded to `classifyCommand`
- * @param dependencies.commandExists whether a token is an executable, defaulting to the real `$PATH` check
- * @param dependencies.capabilities the job's capabilities, defaulting to `jobCapabilities(body)`
- */
-export function acceptanceReport(body: string | null, run: CommandRunner, dependencies: ReportDependencies = {}): SectionReport {
-  const resolvedDependencies = resolvedDependenciesOf(body, dependencies);
-  const section = extractAcceptanceSection(body);
-  if (section.kind === "missing" || section.kind === "duplicate") return acceptanceSectionProblem(section);
-  const acceptance = section.kind === "none"
-    ? { ok: true, lines: [`ACCEPTANCE: NONE -> ${section.reason}`] }
-    : runSectionCommands(section.commands, run, { prefix: "ACCEPTANCE", isPass: (code) => code === 0, ...resolvedDependencies });
-  const refutation = extractRefutationSection(body);
-  const refuted = refutationReport(refutation, run, resolvedDependencies);
-  const lines = [...acceptance.lines, ...refuted.lines, ...historyWarningOf(body, section, refutation)];
-  return { ok: acceptance.ok && refuted.ok, lines };
-}
-
-function resolvedDependenciesOf(body: string | null, dependencies: ReportDependencies) {
-  return { capabilities: jobCapabilities(body), ...dependencies, handRun: handRunDeclaration(body) ?? undefined, handRunEvidence: handRunEvidence(body) ?? undefined };
-}
-
-function acceptanceSectionProblem(section: MissingOrDuplicateSection): SectionReport {
-  if (section.kind === "missing") return { ok: false, lines: ["ACCEPTANCE: MISSING"] };
-  return { ok: false, lines: [duplicateSectionLine("ACCEPTANCE", section)] };
-}
-
-function historyWarningOf(body: string | null, section: Section, refutation: Section): string[] {
-  if (!hasFullHistoryDeclaration(body)) return [];
-  const allCommands = [
-    ...(section.kind === "commands" ? section.commands : []),
-    ...(refutation.kind === "commands" ? refutation.commands : []),
-  ];
-  if (doesAnyCommandUseHistory(allCommands)) return [];
-  return ["WARNING: `History: full` is declared, but no named test file "
-    + "asks about its history -- this checkout is being deepened for nothing this PR uses."];
-}
-
-function refutationReport(refutation: ReturnType<typeof extractRefutationSection>, run: CommandRunner,
-  dependencies: Omit<Parameters<typeof runSectionCommands>[2], "prefix" | "isPass">): SectionReport {
-  if (refutation.kind === "duplicate") return { ok: false, lines: [duplicateSectionLine("REFUTATION", refutation)] };
-  if (refutation.kind === "none") return { ok: true, lines: [`REFUTATION: NONE -> ${refutation.reason}`] };
-  if (refutation.kind !== "commands") return { ok: true, lines: [] };
-  return runSectionCommands(refutation.commands, run, { prefix: "REFUTATION", isPass: (code) => code !== 0, ...dependencies });
-}
-
-/**
- * Runs every command in a `{ kind: "commands" }` section and reports each line, folding failures into `ok`.
- * It is split out of `acceptanceReport` to keep that function within the lint complexity budget.
- * A `History: full` with no historical fixture gets a warning, never a refusal, since the cost is only time: the one thing it must not become is a flag that turns a red check green.
- * A declared hand-run never silences a refusal beside it, or the declaration would become the line that turns a red check green.
- * A hand-run is the one positive claim here, so its `ok` stays true only when its run is pasted into the body: nothing else required the pasted run to exist.
- * A section that executed nothing is not a section that passed, and a refused line passes only beside a line that ran.
- * The check applies to Acceptance only: a Refutation may declare `pnpm run mutate`, which the classifier refuses by design, because its exit 0 means the guard bites.
- * @param commands the command lines of the section
- * @param run runs one command and returns its exit code
- * @param options the section's prefix and pass test, the job's capabilities, and the hand-run declarations
- * @param options.prefix which section the lines belong to
- * @param options.isPass whether an exit code counts as a pass
- * @param options.commandExists whether a token is an executable
- * @param options.capabilities the job's capabilities
- * @param options.handRun the body's `Hand-run:` declaration, or null
- * @param options.handRunEvidence the body's pasted hand-run output, or null
- */
-function runSectionCommands(commands: string[], run: CommandRunner, options: SectionRunOptions): SectionReport {
-  const results = commands.map((command) => runOneCommand(command, run, options));
-  const lines = results.map((result) => result.line);
-  const ran = results.filter((result) => result.executed).length;
-  const handRun = results.filter((result) => result.handRun).length;
-  const ok = results.every((result) => result.ok);
-  const isAllHandRun = options.prefix === "ACCEPTANCE" && commands.length > 0 && ran === 0 && handRun === commands.length;
-  if (isAllHandRun) return allHandRunReport({ lines, ok }, options);
-  if (ran === 0 && options.prefix === "ACCEPTANCE" && commands.length > 0) return { lines: [...lines, executedNothingLine(options.prefix)], ok: false };
-  return { lines, ok };
-}
-
-function executedNothingLine(prefix: "ACCEPTANCE" | "REFUTATION"): string {
-  return `${prefix}: EXECUTED NOTHING -- every command above was refused, so this job `
-    + "verified nothing and must not report success. Declare at least one command this job can "
-    + "actually run: it has no token, no fleet and no corpus, and it runs commands taken from a PR "
-    + "body. A refusal beside a command that RAN is a partial answer; a refusal beside no command at "
-    + "all is the absence of one.";
-}
-
-function allHandRunReport({ lines, ok }: SectionReport,
-  { prefix, handRunEvidence }: HandRunReportOptions): SectionReport {
-  const loud = [...lines, `${prefix}: NOTHING RAN HERE -- every command above is a declared hand-run, so `
-    + "this job verified NOTHING and is not claiming otherwise. The verdict is the output pasted into "
-    + "the PR body by whoever holds the credential, read by a human; this line is not a pass."];
-  if (handRunEvidence) return { lines: loud, ok };
-  return { lines: [...loud, missingHandRunOutputLine(prefix)], ok: false };
-}
-
-/**
- * Runs one command and produces its report line and pass/fail, shared by `Acceptance:` (success is exit 0) and `Refutation:` (success is any non-zero exit), so the classification and the file-argument check cannot drift between the two.
- * The truncated `executable` is used only for classification and execution, so the report keeps the text the author wrote.
- * A declared hand-run is its own line shape: REFUSED reads as nobody's problem, while this line says a human owes a run. It counts only under `Acceptance:`, since the declaration is a claim about those commands alone; honouring it under `Refutation:` would turn an unrelated refutation into a human's claimed run.
- * A whole-suite command names no file, so refusing it means the PR declared no acceptance this job can act on; reporting that as a pass would make "verified" mean "unexamined". The message names the fix, since a refusal a reader cannot follow gets routed around.
- * A `prose` line is a failure, not a refusal: it was never a command, and that fault needs a different fix.
- * The file arguments are checked before running, since a glob that matches nothing has an exit code that cannot be trusted. A glob matching nothing counts as executed: it is a failure of the line, not a capability this job lacks.
- * An unparseable line was never attempted, so it is REFUSED and not RAN; `ok` stays true because this check cannot tell whether the line is good.
- * A `Refutation:` command that exits 0 is the failure that matters, since the guard was never shown to bite.
- * @param command the command line as the PR body wrote it
- * @param run runs one command and returns its exit code
- * @param options the section's prefix and pass test, the job's capabilities, and the hand-run declaration
- * @param options.prefix which section the line belongs to
- * @param options.isPass whether an exit code counts as a pass
- * @param options.commandExists whether a token is an executable
- * @param options.capabilities the job's capabilities
- * @param options.handRun the body's `Hand-run:` declaration for the section, or null
- */
-function runOneCommand(command: string, run: CommandRunner, options: LineRunOptions): CommandResult {
-  const executable = stripTrailingCommentary(command);
-  const classification = classifyCommand(executable, { commandExists: options.commandExists, capabilities: options.capabilities, section: options.prefix });
-  if (options.handRun && isRefusedHandRun(options, executable, classification)) return refusedHandRunResult(options.prefix, command, options.handRun);
-  if (classification.verdict === "refused") return runsTheWholeSuite(executable) ? wholeSuiteRefusal(options.prefix, command, classification.reason) : refusedLine(options.prefix, command, classification.reason);
-  if (classification.verdict === "prose") return { executed: false, line: `${options.prefix}: "${command}" ${classification.reason}`, ok: false };
-  return runAllowedCommand(command, run, options);
-}
-
-function isRefusedHandRun(options: LineRunOptions, executable: string, classification: Classification): boolean {
-  return options.prefix === "ACCEPTANCE" && classification.verdict === "refused" && !options.capabilities?.token && doesNeedToken(executable);
-}
-
-function refusedHandRunResult(prefix: "ACCEPTANCE" | "REFUTATION", command: string, handRun: string): CommandResult {
-  return { executed: false, handRun: true, ok: true,
-    line: `${prefix}: NOT RUN ${command} -> declared hand-run: ${handRun}. This job has no credential `
-      + "and did not attempt it; nothing here verified this command. Paste the run into the PR body "
-      + "under a `## Hand-run output` heading -- #2118: a body that declares a hand-run and pastes "
-      + "nothing is now REFUSED, because the declaration alone is a claim with no evidence behind it." };
-}
-
-function wholeSuiteRefusal(prefix: "ACCEPTANCE" | "REFUTATION", command: string, reason: string): CommandResult {
-  return { executed: false, line: `${prefix}: REFUSED ${command} -> ${reason}\n`
-    + "  Name the files this change is verified by. This job has no token and no corpus, and it runs "
-    + "commands taken from a PR body, so it cannot run the whole suite -- a PR whose author cannot "
-    + "name a file that verifies it has no acceptance.", ok: false };
-}
-
-function refusedLine(prefix: "ACCEPTANCE" | "REFUTATION", command: string, reason: string): CommandResult {
-  return { executed: false, line: `${prefix}: REFUSED ${command} -> ${reason}`, ok: true };
-}
-
-/** Said beside a failed test only, since a test that calls `gh` for real fails here with an error that does not name this job as the cause. */
-const NO_LOGIN_HINT = ". If the output above says `gh` needs a login: this job has none, on purpose, because it runs commands taken from a pull request. Give the test a `gh` of its own, first on PATH.";
-
-function runAllowedCommand(command: string, run: CommandRunner, options: LineRunOptions): CommandResult {
-  const executable = stripTrailingCommentary(command);
-  const fileCheck = testFileArgumentsResolve(executable);
-  if (!fileCheck.ok) return unresolvedFileResult(options.prefix, command, fileCheck);
-  const code = run(executable);
-  const passed = options.isPass(code);
-  const verb = options.prefix === "ACCEPTANCE" ? (passed ? "pass" : "fail") : (passed ? "refused" : "fail (did not refuse)");
-  const hint = passed || options.capabilities?.token !== false || testFilesRunBy(executable).length === 0 ? "" : NO_LOGIN_HINT;
-  return { executed: true, line: `${options.prefix}: RAN ${command} -> ${verb} (exit ${code})${hint}`, ok: passed };
-}
-
-function unresolvedFileResult(prefix: "ACCEPTANCE" | "REFUTATION", command: string, fileCheck: FileArgumentRefusal): CommandResult {
-  if ("unparseable" in fileCheck) {
-    return { executed: false, ok: true,
-      line: `${prefix}: REFUSED ${command} -> cannot check this line: it contains ${fileCheck.unparseable}, `
-        + "so the arguments to `tsx --test` are not this command's argv" };
-  }
-  return { executed: true, line: `${prefix}: RAN ${command} -> fail (matched no file: ${fileCheck.missing.join(", ")})`, ok: false };
-}
-
-/**
- * The refusal for a hand-run with no pasted output. It says what it checked and what it did not, since a reader who takes only the first sentence must not think more was verified. It names the heading to add, since a refusal whose remedy must be inferred gets routed around, by deleting the `Hand-run:` line that made the row honest.
- * @param prefix the section the line belongs to
- */
-function missingHandRunOutputLine(prefix: "ACCEPTANCE" | "REFUTATION"): string {
-  return `${prefix}: NO HAND-RUN OUTPUT -- every command above is a declared hand-run and this body `
-    + "pastes no output, so the only thing asserting the run happened is the line declaring that it "
-    + "should. Add a `## Hand-run output` heading (or a `**Hand-run output:**` line) and paste under it "
-    + "what you ran and what it printed.\n"
-    + "  WHAT THIS CHECKED: that such a section exists and is not empty -- that a human wrote something "
-    + "there. WHAT IT DID NOT CHECK: whether that text is this command's output. Nothing in this job "
-    + "holds the credential, so nothing here can re-run the command and compare; a human reads it.";
-}
-
-/**
- * The report line for a duplicate section, with every occurrence's line number and raw text, so an author can consolidate them without re-reading the body. It is shared by `Acceptance:` and `Refutation:`, so the wording cannot drift between the two.
- * @param prefix the section the line belongs to
- * @param section the duplicated section and where each occurrence sits
- * @param section.occurrences each occurrence, with its line number and raw text
- */
-function duplicateSectionLine(prefix: "ACCEPTANCE" | "REFUTATION", section: SectionOccurrences): string {
-  const named = section.occurrences.map((o) => `line ${o.line}: "${o.text}"`).join(", ");
-  return `${prefix}: DUPLICATE -- ${section.occurrences.length} sections found (${named}) -- consolidate `
-    + "into one; this parser refuses to guess whether you meant to run every one of them (see this file's "
-    + "own header comment for why #540 is not #527's remedy)";
-}
-
-/**
- * A guard can only be shown to bite by a command whose success is a non-zero exit, so a refusal demonstration is read that way. It is optional, unlike `Acceptance:`, since most PRs never refuse anything.
- * @param body the pull request's body text, or null when it was not read
- */
-export function extractRefutationSection(body: string | null): Section {
-  return extractSection("Refutation", body);
-}
-
-/**
- * Whether any real test file named across `commands` asks about the checkout's history, whether or not the job has it.
- * @param commands the command lines the section runs
- */
-function doesAnyCommandUseHistory(commands: string[]): boolean {
-  return commands.some((command) => {
-    return namedTestFiles(command).some((fileArgument) => {
-      if (/[*?[{]/.test(fileArgument) || !isFile(fileArgument)) return false;
-      return deriveClosureRequirements(fileArgument).some((hit) => hit.requirement === "history");
-    });
-  });
 }
 
 /**

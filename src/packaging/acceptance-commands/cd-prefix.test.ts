@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { classifyCommand, testFileArgumentsResolve, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { classifyCommand, testFileArgumentsResolve, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure/command-line-checks.ts";
 import { deriveClosureRequirements, unmetClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { ASKS_HISTORY, BOARD_STYLE_FIXTURE, NO_CAPABILITIES, SKIP_FIXTURE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 

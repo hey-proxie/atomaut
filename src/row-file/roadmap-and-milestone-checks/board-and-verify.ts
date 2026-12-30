@@ -3,8 +3,9 @@
  */
 import { attempt } from "../../lib/attempt.ts";
 import { rows } from "../../plugins/rows.ts";
-import type { defaultRun } from "../issue-body-and-region-checks.ts";
-import { homeTracker, unverifiedFilingFields } from "../title-kind-and-label-refusals.ts";
+import type { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
+import { unverifiedFilingFields } from "../title-kind-and-label-refusals/filing-read-back.ts";
+import { homeTracker } from "../title-kind-and-label-refusals/tracker-choice.ts";
 import type { BoardAddFacts, BoardedRow, BoardingFiling, BoardingSteps, BoardResult } from "./board-and-verify.types.ts";
 
 /**

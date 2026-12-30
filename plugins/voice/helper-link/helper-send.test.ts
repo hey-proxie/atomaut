@@ -14,7 +14,7 @@ import { fakeServers } from "../fakes/fake-servers.ts";
 import { createVoiceProvider } from "../index.ts";
 import type { Condition, TextCarrier } from "../index.types.ts";
 import { FRAME_MS, VAD } from "../listening/levels.ts";
-import { BARGE_IN_MS } from "../listening/listen.ts";
+import { BARGE_IN_MS } from "../listening/listen/limits.ts";
 import { realSleep } from "../seams.ts";
 import { voiceSettings } from "../settings.ts";
 import { LEAD_IN_MS } from "../speech/tts.ts";

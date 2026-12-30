@@ -6,8 +6,11 @@ import { test } from "node:test";
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import { present } from "../../src/lib/present.ts";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
-import { appRolesOf, appsOfSettings, createWrapper, inputsOfSettings, wrapperIdentity, wrapperRoles } from "./wrapper.ts";
+import { createWrapper } from "./wrapper.ts";
 import type { CalledCommand, Exec, RefusalExtras, WrapperWithOptions } from "./wrapper.types.ts";
+import { appsOfSettings, inputsOfSettings } from "./wrapper/identity-settings.ts";
+import { appRolesOf } from "./wrapper/render.ts";
+import { wrapperIdentity, wrapperRoles } from "./wrapper/rendered-text.ts";
 
 const PLACE: WrapperInputs["place"] = { binDir: "/opt/host/bin", tool: "/opt/agent-org", checkout: "/opt/project", stateEntry: (name: string) => `/opt/state/${name}` };
 const app = (role: string) => ({ mode: "github-apps" as const, appId: `id-${role}`, keyPath: `/opt/keys/${role}.pem`, ...(role === "workers" && { installationId: "777", slug: "acme-workers" }) });

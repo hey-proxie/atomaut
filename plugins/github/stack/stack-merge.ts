@@ -2,7 +2,7 @@ import type { StackMergeFacts, StackMergeRequest } from "../../../src/plugins/co
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import { presentFields } from "../present-fields.ts";
-import { pullOf } from "../pulls/pull-feedback.ts";
+import { pullOf } from "../pulls/pull-feedback/pull-address.ts";
 import { armedNodeOf, armedQueryArguments } from "../rows/pulls/armed-state.ts";
 import type { ArmedNode } from "../rows/pulls/armed-state.types.ts";
 import type { PullAddress } from "./index.types.ts";

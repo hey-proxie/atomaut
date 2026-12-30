@@ -1,5 +1,5 @@
 import type { PluginCheck, PluginDependencies, PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.types.ts";
-import { rateLimitedUntilIn } from "../app-token-program.ts";
+import { rateLimitedUntilIn } from "../app-token/rate-limit.ts";
 import { asyncAccountRunner } from "../gh.ts";
 import { ensured } from "../onboard.ts";
 import { githubRepositoryOf, installCommand, isStackRequired, STACK_EXTENSION, stackExtensionIn, stacksOf, workerAccount } from "../stack/stack-extension.ts";

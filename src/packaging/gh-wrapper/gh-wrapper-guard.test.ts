@@ -10,7 +10,8 @@ import { userInfo } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { createWrapper, wrapperRoles } from "../../../plugins/github/wrapper.ts";
+import { createWrapper } from "../../../plugins/github/wrapper.ts";
+import { wrapperRoles } from "../../../plugins/github/wrapper/rendered-text.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
 import * as core from "../../host-units/gh-wrapper-and-notes.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";

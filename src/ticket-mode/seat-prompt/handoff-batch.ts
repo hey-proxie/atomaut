@@ -1,5 +1,6 @@
 /**
- * What of the handoff queue rides in one wake: which FYIs go with a real order, and the orders batched into one delivery that fits an argument.
+ * What of the handoff queue rides in one wake: the orders for each target, batched into one delivery whose text says what it carries. Which FYIs go with a real order is `handoff-batch/fyi-fold.ts`'s,
+ * and how many orders fit in an argument is `handoff-batch/fitting.ts`'s.
  *
  * This file imports no row-mode module, so the liaison's early delivery (`seat-drain.ts`) reaches none.
  *
@@ -8,43 +9,9 @@
 
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
 import { CONTEXT_PLACEHOLDER } from "./delivered-text.ts";
-import type { BatchableHandoff, BatchBudget, BatchedEntry, BatchedPromptArguments, DecisionDeclared, FitBatchOptions, FittableOrder, FittedBatch, FittingArguments, FoldedFyis, FoldedHandoff, FoldFyisOptions, FyiFacts, HandoffBatch, HandoffBatchOptions, HandoffOrderInput, LeadTest, OrderCharge, OrderHeading, QueuedAt, SessionKeyed } from "./handoff-batch.types.ts";
-import { declaresDecision, FYI_STALE_MS, isLeadSeat, waitedFor } from "./handoff-queue.ts";
-
-/**
- * Splits the queue into what this tick may deliver, what stays held, and what has expired.
- *
- * An FYI is luggage on a real order: delivered alone, it would wake its seat to say nothing was asked, so the seats with a real order this tick take their FYIs in the same batch. The gate's own orders carry theirs through `ridingGateOrders`, and every other FYI is held; one past `FYI_STALE_MS` is expired, dropped by the caller with a line and never delivered late.
- *
- * @param handoffs the queued orders for every target
- * @param options the clock and the lead-seat test
- * @param options.now the time, which ages each FYI
- * @param options.isLead tells whether a label is a lead seat
- */
-export function foldFyis<T extends FoldedHandoff>(handoffs: readonly T[], { now = Date.now(), isLead = isLeadSeat }: FoldFyisOptions = {}): FoldedFyis<T> {
-  const fyis = handoffs.filter((h) => holdsAsFyi(h, isLead));
-  const real = handoffs.filter((h) => !fyis.includes(h));
-  const expired = fyis.filter((h) => now - Number(h.queuedAt ?? 0) >= FYI_STALE_MS);
-  const live = fyis.filter((h) => !expired.includes(h));
-  const waking = new Set(real.map((h) => h.session));
-  return { deliver: [...real, ...live.filter((h) => waking.has(h.session))], held: live.filter((h) => !waking.has(h.session)), expired };
-}
-
-/**
- * Whether a queued order is an FYI that must not wake its seat: `prompt:session` held it at write time (`fyi`), it declares no decision, it is addressed to a lead seat, and it is not a re-send of an order a restart killed (`resume`).
- *
- * An undeclared order reads as an FYI, so the flag is read here and never re-derived from a missing decision: an order the chairman queued as a real one, or one written before the field existed, is never held.
- *
- * @param handoff the queued order
- * @param handoff.session the label of the seat it is for
- * @param handoff.decision whether its sender declared it an ask for an answer
- * @param handoff.fyi whether `prompt:session` held it as an FYI
- * @param handoff.resume whether it re-sends an order a restart killed
- * @param isLead tells whether a label is a lead seat
- */
-export function holdsAsFyi(handoff: FyiFacts, isLead: LeadTest = isLeadSeat) {
-  return handoff.fyi === true && !declaresDecision(handoff) && handoff.resume !== true && isLead(handoff.session);
-}
+import type { BatchableHandoff, BatchBudget, BatchedEntry, BatchedPromptArguments, DecisionDeclared, HandoffBatch, HandoffBatchOptions, HandoffOrderInput,SessionKeyed } from "./handoff-batch.types.ts";
+import { fitBatch, orderHeading,targetLabelBytes } from "./handoff-batch/fitting.ts";
+import { declaresDecision,waitedFor } from "./handoff-queue.ts";
 
 /**
  * How many bytes one delivery carries, measured on what reaches `execFileSync`, not on what the senders wrote.
@@ -179,123 +146,4 @@ export function handoffOrder(handoff: HandoffOrderInput, now: number = Date.now(
       + "this when it was written, because you were mid-turn, so the gate held it until you were between "
       + "tasks. Re-read anything it names -- a head may have moved since.)",
   };
-}
-
-/**
- * The widest name `route` could substitute into this target's batch.
- *
- * It is exact for a named session and worst-case for the pool, because the batch is built before the routing decision and its charge must hold for every label that decision could produce. An empty roster charges the placeholder, since `deliver` then refuses the batch and no argv is built.
- *
- * @param session the target's session label, `engineers` for the pool
- * @param roster the labels of the engineers pool
- */
-export function targetLabelBytes(session: string, roster: readonly string[] = []): number {
-  if (session !== "engineers") return Buffer.byteLength(session, "utf8");
-  const widths = roster.map((label) => Buffer.byteLength(label, "utf8"));
-  return widths.length === 0 ? YOU_PLACEHOLDER_BYTES : Math.max(...widths);
-}
-
-/**
- * What rides on top of the orders, reserved before the first one is charged: the batch header plus `addressed`'s prefix and footer.
- *
- * The reserve is about double the 2,076 bytes measured on a rendered batch, because that prose will be edited, and prose that outgrows the reserve must fail a test rather than an `execFileSync`.
- */
-export const BATCH_WRAPPER_BYTES = 4 * 1024;
-
-const oldestFirst = (a: QueuedAt, b: QueuedAt) => Number(a.queuedAt ?? 0) - Number(b.queuedAt ?? 0);
-
-/** The blank line `batchedOrder` joins consecutive orders with -- charged like everything else. */
-const ORDER_SEPARATOR_BYTES = 2;
-
-/**
- * The placeholder `addressed` expands to the target's name, so the authored text is not what is rendered.
- *
- * A budget that charged `<you>` at its own width let a prompt repeating it render far past the budget and the kernel's ceiling.
- */
-const YOU_PLACEHOLDER = "<you>";
-
-const YOU_PLACEHOLDER_BYTES = Buffer.byteLength(YOU_PLACEHOLDER, "utf8");
-
-/**
- * The orders for one target that fit in one delivery, oldest first.
- *
- * Oldest first, so that no order starves behind newer ones. The first order is taken whatever its size, since skipping it is that starvation; if it exceeds the kernel's ceiling too, herdr refuses it and the refusal is printed. The budget is spent before the loop, and each order is charged its rendered size, because budgeting the authored text alone let many small orders render an argv the kernel refuses.
- *
- * @param handoffs the queued orders for one target
- * @param budget the byte budget the batch is filled within
- * @param options the batch's clock, and the width of the name its `<you>` carries
- * @param options.now the time, for the "queued ... ago" each order's heading states
- * @param options.labelBytes the width of the name `addressed` puts in this batch's `<you>`; the default charges no expansion, for a caller with no target
- */
-export function fitBatch<T extends FittableOrder>(handoffs: readonly T[], budget: number, options: FitBatchOptions = {}): FittedBatch<T> {
-  const { now = Date.now(), labelBytes = YOU_PLACEHOLDER_BYTES } = options;
-  const queue = [...handoffs].toSorted(oldestFirst);
-  const take = queue.slice(0, fittingCount({ queue, budget, now, labelBytes }));
-  return { take, held: queue.slice(take.length) };
-}
-
-function fittingCount<T extends FittableOrder>({ queue, budget, now, labelBytes }: FittingArguments<T>): number {
-  let used = BATCH_WRAPPER_BYTES;
-  for (const [index, order] of queue.entries()) {
-    if (index > 0 && used + chargeFor({ order, queued: queue.length, now, labelBytes }) > budget) return index;
-    used += chargeFor({ order, queued: queue.length, now, labelBytes });
-  }
-  return queue.length;
-}
-
-/**
- * What one order adds to the rendered delivery: its own bytes as rendered, its heading and its separator.
- *
- * The heading is charged at its widest position, since over-charging costs a long batch its last entry at worst, while under-charging costs the delivery. `labelBytes` has no default here, since a default that charged no expansion would under-charge; `fitBatch`'s default is safe only because the path to `execFileSync` always supplies the real width.
- *
- * @param charge the order and the batch it is charged in
- * @param charge.order the queued order
- * @param charge.order.prompt the order's authored text
- * @param charge.order.queuedAt when it was queued, in milliseconds
- * @param charge.order.decision whether its sender declared it an ask for an answer
- * @param charge.queued how many orders the batch being filled holds
- * @param charge.now the time, for the waiting its heading states
- * @param charge.labelBytes the width of the name `addressed` puts in `<you>`
- */
-function chargeFor(charge: OrderCharge) {
-  const { order, queued, now, labelBytes } = charge;
-  return Buffer.byteLength(order.prompt, "utf8")
-    + expansionBytes(order.prompt, labelBytes)
-    + Buffer.byteLength(orderHeading({ order, index: queued - 1, total: queued, now }), "utf8")
-    + ORDER_SEPARATOR_BYTES;
-}
-
-/**
- * One order's heading inside a batch, written by `batchedOrder` and charged by `fitBatch` from this one function, so the two cannot disagree about what an order costs.
- *
- * A budget counts the rendered argv, not the authored text, since the heading and wrapper ride on top of it and an argv past the kernel's ceiling is refused whole. A declared decision is tagged here as well as listed in the header, so a reader who reaches the order without the list still sees it.
- *
- * @param heading the order and its place in the batch
- * @param heading.order the queued order
- * @param heading.order.prompt the order's authored text
- * @param heading.order.queuedAt when it was queued, in milliseconds
- * @param heading.order.decision whether its sender declared it an ask for an answer
- * @param heading.index the order's place in its batch, from zero
- * @param heading.total how many orders the batch holds
- * @param heading.now the time, for the waiting it states
- */
-function orderHeading(heading: OrderHeading) {
-  const { order, index, total, now } = heading;
-  const tag = declaresDecision(order) ? " (DECISION)" : "";
-  return `--- ORDER ${index + 1} of ${total}${tag}, queued `
-    + `${waitedFor(now - Number(order.queuedAt ?? now))} ago ---\n`;
-}
-
-/**
- * What an order gains when `addressed` substitutes a name of `labelBytes` for each `<you>`.
- *
- * It is zero, never negative, when the name is no wider than the placeholder: a shorter name renders a shorter argv, which under-spends the budget safely, while only growth can reach the kernel's ceiling.
- *
- * @param prompt the order's authored text
- * @param labelBytes the width of the name that replaces each `<you>`
- */
-function expansionBytes(prompt: string, labelBytes: number): number {
-  const grown = labelBytes - YOU_PLACEHOLDER_BYTES;
-  if (grown <= 0) return 0;
-  return (prompt.split(YOU_PLACEHOLDER).length - 1) * grown;
 }

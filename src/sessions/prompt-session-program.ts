@@ -15,7 +15,8 @@ import { deliveredText, PROMPT_REFUSED_PREFIX, promptWithContext, typePrompt } f
 import { repointedForReviewer } from "../reviewer/reviewer-gate-sync.ts";
 import { homeSeatSession, SeatSessionRefusal } from "../seat/seat-session.ts";
 import { CONTEXT_ACTION } from "../ticket-mode/seat-prompt/context-window.ts";
-import { FYI_STALE_MS, handoffQueuePath, isLeadSeat, ledgerPathFrom, queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { FYI_STALE_MS, handoffQueuePath, ledgerPathFrom, queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { isLeadSeat } from "../ticket-mode/seat-prompt/handoff-queue/lead-seats.ts";
 import { orderClockIn } from "../ticket-mode/seat-prompt/order-clock.ts";
 import { allowanceRefusal, pausedNow, unavailableReason } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 import { promptable } from "../ticket-mode/seat-prompt/seat-delivery.ts";

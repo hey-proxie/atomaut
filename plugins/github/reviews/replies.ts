@@ -1,7 +1,7 @@
 import type { RepliesRequest, Reply } from "../../../src/plugins/contracts/code-host/review.types.ts";
 import { isWrittenByNamed } from "../account-match.ts";
 import type { PullAddressParts } from "../index.types.ts";
-import { pullOf } from "../pulls/pull-feedback.ts";
+import { pullOf } from "../pulls/pull-feedback/pull-address.ts";
 import type { PullNode, PullSnapshots } from "../pulls/pull-snapshot.types.ts";
 import type { ReplyNode } from "./replies.types.ts";
 

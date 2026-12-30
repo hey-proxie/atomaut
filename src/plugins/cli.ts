@@ -12,8 +12,9 @@ import { stateDirectoryOfHostFile } from "../ticket-mode/jobserver/ticket-state-
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
-import { previewEdit, saveEdit, SettingsEditRefusal } from "../ticket-mode/settings-view/settings-edit.ts";
+import { previewEdit, saveEdit } from "../ticket-mode/settings-view/settings-edit.ts";
 import type { Change, ChangeShown, EditFile } from "../ticket-mode/settings-view/settings-edit.types.ts";
+import { SettingsEditRefusal } from "../ticket-mode/settings-view/settings-edit/file-reading.ts";
 import { realPluginDependencies } from "./active.ts";
 import type { ChangeInput, Consent, Invocation, MachineNamed, Outgoing, OutgoingMachine, PlanWrite, PluginCliDependencies, Release, ReleaseStep, SaveOrRestoreInput, WriteOptions, Written } from "./cli.types.ts";
 import { configLines, planConfig, planDisable, planEnable, planInstall, planUninstall, PluginCommandRefusal } from "./manage.ts";

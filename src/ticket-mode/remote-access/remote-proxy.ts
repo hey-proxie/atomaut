@@ -9,7 +9,8 @@ import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import type { Connections } from "./connections.ts";
 import { via } from "./connections.ts";
 import type { Connection, Target } from "./connections.types.ts";
-import { redact, Unreachable } from "./remote.ts";
+import { Unreachable } from "./remote.ts";
+import { redact } from "./remote/reason-redaction.ts";
 import type { AnsweredBy, AnswerHandler, Call, FailHandler, Forward, ForwardRequest, ProxyOptions, ResponseHandler, TerminalShape } from "./remote-proxy.types.ts";
 export type { ForwardAnswer, ForwardRequest } from "./remote-proxy.types.ts";
 

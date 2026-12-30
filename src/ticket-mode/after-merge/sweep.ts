@@ -21,7 +21,7 @@ import { currentPlanText } from "../pool-ticket-text/pool-ticket-text.ts";
 import { fileCapabilityRequests, fileFollowUps, queueCheckRuns } from "../pool-tracker/pool-check-runs.ts";
 import { syncCheckWork } from "../pool-tracker/pool-check-work.ts";
 import { readAnswered, readMissed, readsOf } from "../repeated-reads/board-reads.ts";
-import { reviewOnHead } from "../wait-on/wait-read.ts";
+import { reviewOnHead } from "../wait-on/wait-read/pull-request.ts";
 import { adoptChecks } from "./adopted.ts";
 import { routeParked } from "./capability.ts";
 import type { CheckRunner } from "./capability.types.ts";

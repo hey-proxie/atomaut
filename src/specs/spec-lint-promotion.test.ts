@@ -31,8 +31,8 @@ import { promoteRefusalReason, readSpecLintFlag, recordSpecLintRefusals, specLin
 import type { SpecLintAtPromotion } from "../row-file/roadmap-and-milestone-checks/promotion-gate.types.ts";
 import { promoteRow } from "../row-file/roadmap-and-milestone-checks/promotion-write.ts";
 import { promoteAndReviewRow, reviewPromotedSpec } from "../row-file/roadmap-and-milestone-checks/spec-review.ts";
-import { SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE } from "./spec-lint.ts";
-import type { LintDependencies } from "./spec-lint.types.ts";
+import type { LintDependencies } from "../spec-lint/machine-answers.types.ts";
+import { SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE } from "../spec-lint/spec-review.ts";
 import type { FakeRowOptions, FetchCall, FetchInit, RecordedFinding, RigOptions, ShadowStateRestore, StderrAction, StderrCapture, StderrRedirect, SyncAction } from "./spec-lint-promotion.types.ts";
 
 afterEach(() => forgetActivation());

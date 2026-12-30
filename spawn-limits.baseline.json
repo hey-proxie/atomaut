@@ -31,7 +31,6 @@
     "src/remedies-say-pnpm.test.ts": 2,
     "src/run-eval/local-review.test.ts": 3,
     "src/specs/spec-lint-promotion.test.ts": 1,
-    "src/specs/spec-lint.test.ts": 3,
     "src/ticket-mode/pair-command.test.ts": 4,
     "src/ticket-mode/run-environment/legacy-temporary.test.ts": 1
   }

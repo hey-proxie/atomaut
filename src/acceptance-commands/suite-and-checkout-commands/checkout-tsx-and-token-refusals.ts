@@ -6,7 +6,8 @@ import { readOrNull } from "../../lib/unreadable.ts";
 import type { Unreadable } from "../../lib/unreadable.types.ts";
 import { doesNeedToken, handRunDeclaration } from "../command-classes-and-declarations.ts";
 import type { CheckoutDependencies } from "./checkout-tsx-and-token-refusals.types.ts";
-import { extractAcceptanceSection, stripTrailingCommentary } from "./pr-body-section-reading.ts";
+import { extractAcceptanceSection } from "./pr-body-section-reading.ts";
+import { stripTrailingCommentary } from "./pr-body-section-reading/command-text.ts";
 
 /**
  * `cd <dir>` at a command's own position: the start of the line, after `&&` `||` `;` `|` `(`, or opening a

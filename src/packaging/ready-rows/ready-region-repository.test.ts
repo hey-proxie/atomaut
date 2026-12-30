@@ -18,7 +18,7 @@ const HOST_FIXTURE = fileURLToPath(new URL("../fixtures/host-units/host.json", i
 const host = JSON.parse(readFileSync(HOST_FIXTURE, "utf8"));
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ ...host, projects: [{ id: "fixture", checkout: FIXTURE }] }));
 process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
-const { absentRegionTopDirectoryReason } = await import("../../row-file/issue-body-and-region-checks.ts");
+const { absentRegionTopDirectoryReason } = await import("../../row-file/issue-body-and-region-checks/region-repository-refusals.ts");
 
 const CODE = [
   { key: "", repo: "a11ign/agent-org" },

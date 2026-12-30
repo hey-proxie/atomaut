@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { declaredRegionFiles, regionPathTokens, standInTrackedListing, unreadRegionItems, unrecognisedRegionPaths } from "../specs/region-paths.ts";
+import { declaredRegionFiles, standInTrackedListing, unreadRegionItems, unrecognisedRegionPaths } from "../specs/region-paths.ts";
 import { quotedSection } from "./quoted-paths.ts";
+import { regionPathTokens } from "./region-entries.ts";
 
 standInTrackedListing(() => "src/a.ts\ndocs/a.md\n");
 
