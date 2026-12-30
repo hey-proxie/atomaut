@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
+import { retargetStacked } from "../pool-tracker/pool-tracker/retarget-stacked.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { FinishedOptions } from "./overlap-stack-fixtures.types.ts";
 

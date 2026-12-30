@@ -36,7 +36,7 @@ import { recordedHolds } from "../merge-holds/store.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import { cancelledGateRuns } from "../pool-checks/pool-cancelled-gate.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { isReviewerAuthor, isReviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";

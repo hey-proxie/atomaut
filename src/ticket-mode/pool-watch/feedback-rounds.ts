@@ -8,7 +8,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
 import { standingFindings } from "../pool/standoff/pool-feedback-round-end.ts";
-import { didStartStandoffRound } from "../pool/standoff/pool-standoff.ts";
+import { didStartStandoffRound } from "../pool/standoff/pool-standoff/standoff-routing.ts";
 import { rerunCancelledGate } from "../pool-checks/pool-cancelled-gate.ts";
 import type { CheckAnswer } from "../pool-checks/pool-checks.types.ts";
 import { conflictLines } from "../pool-settle/pool-outcome.ts";

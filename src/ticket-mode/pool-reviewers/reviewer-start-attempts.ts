@@ -22,7 +22,7 @@ import { claimWaitsHeardBy, NEXT_TRY_WORDS } from "../outside-calls/claim-retry.
 import { isStaleHold, paperworkHold } from "../paperwork/gate.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Look, ReviewerMemory } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";

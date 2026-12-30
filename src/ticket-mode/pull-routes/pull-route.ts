@@ -8,7 +8,7 @@ import { commonRefusal, whoOf } from "../board-routes/tracker-write-route/reques
 import { checkFailuresOf, EXCERPT_CHARS, FULL_EXCERPT_CHARS } from "../check-failures/read-failures.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { paperworkHoldsNow } from "../paperwork/held-now.ts";
-import { ANSWER_CHARS } from "../pool/pool-answer.ts";
+import { ANSWER_CHARS } from "../pool/pool-answer/answer-refusals.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { reviewGateWords } from "../pull-reading/check-verdict.ts";
 import { recordsOfPull } from "../unacquired-jobs/pull.ts";
