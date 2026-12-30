@@ -53,7 +53,7 @@ const closingPull = (number: number, row: number, mergedAt: string) => ({ repo: 
  * A budgeted `gh` whose replies name no pool: the budget refuses them.
  * @param rate the rate-limit pool the replies report, or none
  */
-const unnamedPool = (rate: UnnamedPool | null) => budgetedGh({ gh: Object.assign(() => ({}), { rate }), budget: 5 });
+const unnamedPool = (rate?: UnnamedPool) => budgetedGh({ gh: Object.assign(() => ({}), { rate }), budget: 5 });
 
 test("BUDGET: the (budget+1)th call is refused BEFORE it is made, every call is counted, and the refusal says why", () => {
   const underlying = listingGh();
@@ -144,7 +144,7 @@ test("BUDGET: a failure that is not the budget is not swallowed, and a pull requ
  * @param options.resource the rate-limit pool the replies name
  */
 function meteredFake({ start, resource = "core" }: MeteredFakeOptions) {
-  const state = { made: 0, rate: null as RatePool | null };
+  const state = { made: 0, rate: undefined as RatePool | undefined };
   const gh = () => {
     state.made += 1;
     state.rate = { remaining: start - state.made, resource };
@@ -316,7 +316,7 @@ test("FLOOR (#3644): at the floor the listings are an ERROR that says so, and a 
   assert.throws(() => readListings({ repos: ["a11ign/a11ign"], rowRepo: "a11ign/a11ign", window, gh: empty, budget: 50 }), /stopped at the floor: X-Ratelimit-Remaining is 3, under the floor of 10 to list the merged pull requests \(0 made\).*wait for the pool to refill/);
   const pulls = ["2026-09-29T11:00:00Z", "2026-09-29T12:00:00Z"].map((mergedAt, index) => ({ repo: "a11ign/a11ign", number: 20 + index, createdAt: "2026-09-29T09:00:00Z", mergedAt, body: `Closes a11ign/a11ign#${2 + index}` }));
   const reads = listingGh();
-  const falling = Object.assign((arguments_: string[]) => { const reply = reads(arguments_); falling.rate = { remaining: 12 - reads.seen.length, resource: "core" }; return reply; }, { rate: null as RatePool | null });
+  const falling = Object.assign((arguments_: string[]) => { const reply = reads(arguments_); falling.rate = { remaining: 12 - reads.seen.length, resource: "core" }; return reply; }, { rate: undefined as RatePool | undefined });
   const gh = budgetedGh({ gh: falling, budget: 100, floor: 10 });
   const { unreadRows } = githubEventsOfMerged({ pulls, rowRepo: "a11ign/a11ign", held: [], gh });
   assert.equal(gh.calls, 3, "the reply that left 10 (AT the floor) is allowed its next call; the one that left 9 (under it) is not");
@@ -332,7 +332,7 @@ test("POOL (#3644): a reply from any pool but core is refused, so a search that 
 
 test("POOL (#3644): a reply that names NO pool is refused too: a pool that is not named cannot be known not to be the search API", () => {
   assert.throws(() => unnamedPool({ remaining: 4000, resource: null })(["x"]), /no named pool \(X-Ratelimit-Resource is absent\), not "core"/, "the remaining header came back and the resource header did not");
-  assert.throws(() => unnamedPool(null)(["x"]), /no named pool/, "no rate-limit header at all");
+  assert.throws(() => unnamedPool()(["x"]), /no named pool/, "no rate-limit header at all");
   assert.throws(() => budgetedGh({ gh: () => ({}), budget: 5 })(["x"]), /no named pool/, "a gh that reports no rate at all");
   for (const head of ["x-ratelimit-remaining: 4000\n", ""]) {
     const { rate } = splitHttp(`HTTP/2.0 200 OK\n${head}\n{}`);
@@ -344,7 +344,7 @@ test("POOL (#3644): a reply that names NO pool is refused too: a pool that is no
 test("RATE HEADERS (#3644): `gh api -i` is split into its rate limit and its body; an absent header is NO reading, never a reading of zero", () => {
   const text = "HTTP/2.0 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nX-Ratelimit-Limit: 5000\r\nX-Ratelimit-Remaining: 1749\r\nX-Ratelimit-Resource: core\r\n\r\n[{\"a\":1}]";
   assert.deepEqual(splitHttp(text), { rate: { remaining: 1749, resource: "core" }, body: '[{"a":1}]' });
-  assert.deepEqual(splitHttp("HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n{}"), { rate: null, body: "{}" });
+  assert.deepEqual(splitHttp("HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n{}"), { rate: undefined, body: "{}" });
   assert.deepEqual(splitHttp("HTTP/2.0 200 OK\nx-ratelimit-remaining: 0\nx-ratelimit-resource: search\n\n{\"x\":\"a\\n\\nb\"}").rate, { remaining: 0, resource: "search" }, "lower case, bare newlines, and a zero that is a zero");
 });
 

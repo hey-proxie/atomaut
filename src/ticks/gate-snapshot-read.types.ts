@@ -40,7 +40,7 @@ export type PathAndRepository = { path: string; repo: string; };
 export type KeptReadsFile = { kept: KeptRepositories | null; };
 
 /** The reads kept for each repository, by name. */
-export type KeptRepositories = Readonly<Partial<Record<string, KeptRepository | null>>>;
+export type KeptRepositories = Readonly<Record<string, KeptRepository | null>>;
 
 /** What is kept for one repository: its open rows, when the gate has read them whole. */
 export type KeptRepository = { rows?: KeptOpenRows };

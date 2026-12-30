@@ -82,7 +82,7 @@ export function meteredGhApi({ held = new Map(), now = Date.now(), run = runGhAp
     metered.first ??= rate;
   };
   const reader = conditionalReader({ held, ask: askConditionally({ run, answered304, keep }), now });
-  const metered = Object.assign((commandArguments: string[]) => replyOf(commandArguments, { reader, run, keep }), { rate: null as RateReading | null, first: null as RateReading | null, validators: { unchanged: (path: string) => answered304.has(path), forget: (path: string) => { held.delete(path); } } });
+  const metered = Object.assign((commandArguments: string[]) => replyOf(commandArguments, { reader, run, keep }), { rate: undefined as RateReading | undefined, first: undefined as RateReading | undefined, validators: { unchanged: (path: string) => answered304.has(path), forget: (path: string) => { held.delete(path); } } });
   return metered;
 }
 
@@ -135,7 +135,7 @@ export function splitHttp(text: string) {
   const [head, ...rest] = text.split(/\r?\n\r?\n/);
   const header = (name: string) => new RegExp(String.raw`^${name}:\s*(.+?)\s*$`, "im").exec(head)?.[1];
   const remaining = Number(header("x-ratelimit-remaining"));
-  return { rate: Number.isNaN(remaining) ? null : { remaining, resource: header("x-ratelimit-resource") ?? null }, body: rest.join("\n\n") };
+  return { rate: Number.isNaN(remaining) ? undefined : { remaining, resource: header("x-ratelimit-resource") ?? null }, body: rest.join("\n\n") };
 }
 
 /**

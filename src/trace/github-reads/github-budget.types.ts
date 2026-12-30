@@ -9,13 +9,13 @@ export type RateReading = { remaining: number; resource: string | null; };
 export type GhRunner = (commandArguments: string[]) => string;
 
 /** Keeps the rate reading of a reply. */
-export type KeepRate = (rate: RateReading | null) => void;
+export type KeepRate = (rate: RateReading | undefined) => void;
 
 /** The options of a metered `gh api`: the kept validators, the clock, and the runner. */
 export type MeteredOptions = { held?: Validators; now?: number; run?: GhRunner; };
 
 /** A metered `gh api`: called with the arguments, it answers with the reply, and keeps what it read of the rate limit and the validators. */
-export type MeteredGh = Gh & { rate: RateReading | null; first: RateReading | null; validators: { unchanged: (path: string) => boolean; forget: (path: string) => void; }; };
+export type MeteredGh = Gh & { rate: RateReading | undefined; first: RateReading | undefined; validators: { unchanged: (path: string) => boolean; forget: (path: string) => void; }; };
 
 /** The inputs of one reply: the conditional reader, the runner, and the keeper of the rate reading. */
 export type ReplyOptions = { reader: ReturnType<typeof conditionalReader>; run: GhRunner; keep: KeepRate; };
@@ -27,7 +27,7 @@ export type AskOptions = { run: GhRunner; answered304: Set<string>; keep: KeepRa
 export type FailedCall = { stdout?: string; stderr?: string; message?: string; code?: string; };
 
 /** A `gh` that also says the rate limit of its last reply. */
-export type RatedGh = Gh & Partial<Pick<MeteredGh, "rate">>;
+export type RatedGh = Gh & { rate?: RateReading; };
 
 /** A budgeted `gh`: the counts of its calls, and the stop that ended it, if one did. */
 export type BudgetedGhCounters = { calls: number; stopped: BudgetStop | null; };
