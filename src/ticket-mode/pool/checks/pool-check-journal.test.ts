@@ -136,3 +136,13 @@ test("a verifier run's cannot-run-here before the store was ever read leaves a j
   await board.answers({ kind: "cannot-run-here", needs: "agents-journal", evidence: "the search could not answer" });
   assert.deepEqual([board.check().state, board.check().needs?.routedTo], ["open", "this host's verifier run"]);
 });
+
+test("HEY-602: a journal check on its last try whose run cannot answer is closed with its follow-up at the next sweep", async () => {
+  const logs = await storeOf(["agents"]);
+  const board = await swept(logs.url);
+  await board.answers({ kind: "cannot-run-here", needs: "agents-journal", evidence: "the window has a gap" });
+  await board.sweep();
+  assert.deepEqual([board.check().state, board.check().noResult], ["failed", true]);
+  const followUps = board.writers().filter(({ mode }) => mode === "quick");
+  assert.deepEqual(followUps.map(({ request }) => request.split("\n", 1)[0]), ["Follow-up to HEY-535: its after-merge check got no result."]);
+});
