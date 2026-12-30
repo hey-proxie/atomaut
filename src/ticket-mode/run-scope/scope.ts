@@ -2,6 +2,7 @@
 /**
  * A run's pane is moved into a systemd scope of its own (HEY-141), so the board can count what the run takes and freeze it alone. ONLY A REVIEW'S SCOPE HAS A MEMORY CAP (HEY-610): its commands get no
  * scope of their own, so it starts capped and `review-cap/` keeps the cap. No other scope has one (HEY-143): the jobserver shares the host and the pressure guard freezes, and a scope an earlier release capped has its cap lifted.
+ * A scope that is no review's gets a group for its bare commands, which alone has a limit (HEY-612, `commands-limit.ts`).
  *
  * THE SHELL IS MOVED, THE AGENT COMMAND IS NOT WRAPPED, because herdr's `agent start --kind claude` runs a fixed executable. A process born after the move is born in the scope and inherits
  * its scope and its score. One born before it is moved by itself, each before its children are listed, so no child can slip past between the listing and the move.
@@ -10,6 +11,7 @@ import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { RUNS_SLICE } from "../../install/service/service-memory.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { isReviewScope, REVIEW_BASE_BYTES } from "../review-cap/review-scope.ts";
+import { AGENT_GROUP, makeCommandsGroup, scopeCgroupOf, unitNameOfCgroup } from "./commands-limit.ts";
 import type { Move, PidTake, ReadOnce, RunShell, ScopeSeams, ScopeStop } from "./scope.types.ts";
 
 /** The variable a pane's shell carries with its run's unit name, which `atomaut budget run` names a heavy command's scope after. */
@@ -43,19 +45,20 @@ export const runUnitName = (runId: string): string => `agent-org-run-${runId.rep
  */
 export async function scopeShell(seams: ScopeSeams, run: RunShell): Promise<string | null> {
   const from = cgroupOf(seams, run.shellPid);
-  if (from !== null && isRunScope(from)) return finishScope(seams, from, run.shellPid);
+  if (from !== null && isRunScope(scopeCgroupOf(from))) return finishScope(seams, from, run.shellPid);
   return fillScope({ seams, scope: `${run.unit}-${run.at}.scope`, isLeft: (cgroup) => cgroup === from }, run.shellPid);
 }
 
 /**
  * The shell `shellPid` is in the run's scope of `cgroup` already. An earlier release may have capped that scope, so its caps are lifted, over `seams`; a review's keeps its cap. A scoping that was cut short (the instance stopped, or the
- * shell moved late) left processes in herdr's cgroup: they are moved into the scope.
+ * shell moved late) left processes in herdr's cgroup: they are moved into the scope. A scope an earlier release made gets its groups here.
  */
 async function finishScope(seams: ScopeSeams, cgroup: string, shellPid: number): Promise<string | null> {
-  const move = { seams, scope: cgroup.slice(cgroup.lastIndexOf("/") + 1), isLeft: (at: string | null) => at?.endsWith(`/${HERDR_UNIT.systemd}`) === true };
+  const move = { seams, scope: unitNameOfCgroup(cgroup), isLeft: (at: string | null) => at?.endsWith(`/${HERDR_UNIT.systemd}`) === true };
   const stillCapped = isReviewScope(move.scope) ? null : await liftCaps(move);
-  const stayed = await takeInto(move, shellPid);
-  return stillCapped ?? stayed;
+  const uncapped = await holdCommands(move, scopeCgroupOf(cgroup));
+  const stayed = await takeInto(uncapped === null ? intoAgentGroup(move) : move, shellPid);
+  return stillCapped ?? stayed ?? uncapped;
 }
 
 /** Lift, over the `seams` of the move, the memory caps of its `scope`. Returns why one may still stand, or null: none stands on a scope that is gone. */
@@ -85,12 +88,36 @@ export function cpuQuotaArguments(scope: string, cores: number | null): string[]
   return [...MANAGER, "SetUnitProperties", "sba(sv)", scope, "true", "1", "CPUQuotaPerSecUSec", "t", perSecond];
 }
 
+/** Whether the `scope` of a move over `seams` gets a group for its commands: every run's but a review's, on a host whose seams make one. */
+const hasGroups = ({ seams, scope }: Move): boolean => !isReviewScope(scope) && seams.makeGroup !== undefined;
+
+/** Give the scope of `move`, at `cgroup`, its groups. Returns what says that the run's bare commands have no limit, or null: a scope that is gone has none to give. */
+async function holdCommands(move: Move, cgroup: string | null): Promise<string | null> {
+  return cgroup === null || !hasGroups(move) ? null : uncappedReason(move, cgroup);
+}
+
+/** Make the groups of the scope of `move` at `cgroup`. Returns what says that they could not be made, or null. */
+async function uncappedReason(move: Move, cgroup: string): Promise<string | null> {
+  try {
+    await makeCommandsGroup(move.seams, cgroup);
+    return null;
+  } catch (error) {
+    if (await isScopeGone(move.seams, move.scope)) return null;
+    return `the run's bare commands have no memory limit (${reasonOf(error)})`;
+  }
+}
+
+/** `move` with its processes attached to the scope's `agent` group, where the scope has one: a scope with groups holds no process of its own. */
+const intoAgentGroup = (move: Move): Move => (hasGroups(move) ? { ...move, group: `/${AGENT_GROUP}` } : move);
+
 /** Make `move`'s scope around `shellPid` and take what runs under the shell with it. Returns what stayed out of a scope, or null. */
 async function fillScope(move: Move, shellPid: number): Promise<string | null> {
   const refused = await makeScope(move, shellPid);
   if (refused !== null) return leftOutside(move.seams, shellPid, refused);
   raiseScore(move.seams, shellPid);
-  return takeInto(move, shellPid);
+  const stayed = await takeInto(move, shellPid);
+  const at = cgroupOf(move.seams, shellPid);
+  return stayed ?? (await holdCommands(move, at === null ? null : scopeCgroupOf(at)));
 }
 
 /** Whether the scope was `refused` because the shell `shellPid` had ended. Both must hold: `seams` reads no cgroup for a live shell on a host with no `/proc`, and a live one can be refused for another reason. */
@@ -200,8 +227,8 @@ async function attachOrReason(move: Move, pid: number): Promise<string | null> {
   }
 }
 
-/** Ask the manager to attach `pid` to the scope of `move`. */
-const attach = (move: Move, pid: number): Promise<void> => move.seams.busctl([...MANAGER, "AttachProcessesToUnit", "ssau", move.scope, "", "1", String(pid)]);
+/** Ask the manager to attach `pid` to the scope of `move`, or to its group. */
+const attach = (move: Move, pid: number): Promise<void> => move.seams.busctl([...MANAGER, "AttachProcessesToUnit", "ssau", move.scope, move.group ?? "", "1", String(pid)]);
 
 /** The processes `seams` reads as `pid`'s children, of any of its threads. */
 function childrenOf(seams: ScopeSeams, pid: number): number[] {

@@ -182,3 +182,25 @@ function shell(): MadeHost {
   host.process(11, { ppid: 10, cgroup: SHELL, anon: 2 * MB, swap: MB });
   return host;
 }
+
+test("HEY-612: a lease whose holder sits in its run's `commands` group is never charged with another command's memory, though it was alone there before", async () => {
+  const commands = `${RUN}/commands`;
+  const host = madeHost();
+  host.process(10, { ppid: 1, cgroup: commands, anon: 40 * MB });
+  host.cgroup(commands, { current: 500 * MB });
+  const trees = leaseTrees(host.procs);
+  const alone = await trees([lease()]);
+  assert.deepEqual([holderOf(alone), outsideOf(alone)], [40 * MB, 0], "its own processes, not the group");
+  host.process(99, { ppid: 1, cgroup: commands, anon: 3000 * MB });
+  const beside = await trees([lease()]);
+  assert.deepEqual([holderOf(beside), outsideOf(beside)], [40 * MB, 0]);
+});
+
+test("HEY-612: the `commands` group of a lease's run is the run's: a lease with no scope counts none of it as what it uses", async () => {
+  const commands = `${RUN}/commands`;
+  const host = madeHost();
+  host.process(10, { ppid: 1, cgroup: commands, anon: 40 * MB });
+  host.cgroup(commands, { current: 500 * MB });
+  const uses = await leaseTrees(host.procs)([lease({ unit: "agent-org-run-HEY_1" })]);
+  assert.deepEqual(uses.l1 && "isRunOnly" in uses.l1 ? [uses.l1.isRunOnly, uses.l1.inRun] : uses.l1, [true, { bytes: 40 * MB, swapBytes: 0 }]);
+});

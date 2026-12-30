@@ -36,6 +36,7 @@ import { batchDirectory } from "../pool/pool-paths.ts";
 import { log, messageOf, publishPlace, writerPlace } from "../pool/pool-state.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { isPaneGone, shellOf } from "./cap-pane.ts";
+import { unitNameOfCgroup } from "./commands-limit.ts";
 import type { Board, ListScopes, Memory, OpenPanes, PaneShell, PhasedRun, ScopeName } from "./end-left-scopes.types.ts";
 import { endScope } from "./end-scope.ts";
 import { forgetFailedScopes } from "./forget-failed-scopes.ts";
@@ -165,7 +166,7 @@ async function paneShell(context: PoolContext, seams: ScopeSeams, pane: string):
   const shellPid = await shellOf(context, pane);
   const cgroup = cgroupOf(seams, shellPid);
   if (cgroup === null) throw new Error(`the cgroup of pane ${pane}'s shell (${shellPid}) cannot be read`);
-  const name = cgroup.slice(cgroup.lastIndexOf("/") + 1);
+  const name = unitNameOfCgroup(cgroup);
   return nameOf(name) === null ? { scope: null, units: unitOfEnvironment(seams, shellPid) } : { scope: name, units: [] };
 }
 

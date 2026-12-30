@@ -29,6 +29,7 @@ import type { DroppedKey } from "../host-pressure/shell-peaks.types.ts";
 import { pressureState } from "../host-pressure/state.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
+import { unitNameOfCgroup } from "../run-scope/commands-limit.ts";
 import { keysOfLease } from "./booking.ts";
 import { gigabytes } from "./budget.ts";
 import { CouldHoldWatch } from "./could-hold.ts";
@@ -284,10 +285,10 @@ export function unitOfProcess(pid: number, read: ReadFile = readText): string | 
   return RUN_SCOPE.exec(cgroupNameOf(pid, read))?.[1] ?? null;
 }
 
-/** The name of the cgroup the process `pid` is in, as `read` reads `/proc`, or "" when it cannot be read. */
+/** The name of the unit of the cgroup the process `pid` is in, as `read` reads `/proc`, or "" when it cannot be read. */
 function cgroupNameOf(pid: number, read: ReadFile): string {
   const cgroup = attempt(() => /^0::(.*)$/m.exec(read(`/proc/${pid}/cgroup`))?.[1] ?? "");
-  return cgroup.ok ? cgroup.value.slice(cgroup.value.lastIndexOf("/") + 1) : "";
+  return cgroup.ok ? unitNameOfCgroup(cgroup.value) : "";
 }
 
 /** The board's own services, which no lease is matched to: each holds far more than what a lease from it reserves, and herdr's holds people's shells. */

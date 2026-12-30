@@ -19,6 +19,11 @@ export const BOTH_SHELLS_LINE = "Claude Code checks each command as bash, and th
 const HEAVY_COMMANDS_LINE = "**Heavy parallel commands** (readings, browser pools, test matrices, builds, anything that starts many processes): run `atomaut budget` first and size the pool from its answer, never from a fixed number. Run the command as `atomaut budget run --name=<what it is> -- <command>`, which waits until the host can take it, gives it `$ATOMAUT_BUDGET_JOBS` and `$ATOMAUT_BUDGET_MEMORY`, and returns its share when it ends. Pass `--jobs` when you know it, start no more than `$ATOMAUT_BUDGET_JOBS` (the board cuts the jobs you declare to what the host's memory and free cores hold, and says the number it allows on stderr; pass `--min-jobs=<n>` for a command that needs at least that many), and leave `--memory` out unless you know it: the board learns what a command takes by its repository and words, whatever `--name` you give it. Pass `--single` for a command that runs one process at a time, such as `python3 -m unittest` or `pnpm install`: it then holds one core, and the others stay free for other runs. Pass `--wide` for a test suite that a script or a shell starts: it starts all its workers, and gets more cores as they come free (a test run you name on the command line does so by itself). A command that grows well past the memory it was given is stopped, with the reason on stderr; run it again without `--memory`, since the next try is given more. Between batches, ask again and resize. A long command that works through many independent items can grow when the host turns calm: run it with `atomaut budget run --elastic`, have it run `atomaut budget share --running=<items under way> --jobs=<items not finished, at least 1>` when an item ends, at most once every 5 seconds, and start items only while fewer than the number it last printed are under way, even where that is above `$ATOMAUT_BUDGET_JOBS`. Under memory pressure the board may freeze your run until the host is calm. That is not a failure: carry on when it thaws.";
 
 /**
+ * What a run under the worker settings is told of the limit its bare commands share (HEY-612, `run-scope/commands-limit.ts`). A reviewer's brief has no such line: its whole scope is capped (HEY-610).
+ */
+export const BARE_COMMANDS_LINE = "**Bare commands share 4 GiB**: all the commands you and your subagents start without `atomaut budget run` share 4 GiB of memory, apart from your own. Exit code 137 or `Killed` means one outgrew it: start such a command under `atomaut budget run --name=<what it is> --memory=<size, such as 8G> -- <command>`, which gives it memory of its own.";
+
+/**
  * Where a worker searches (HEY-159): one run's `ugrep -rli` over the folder that holds every clone read gigabytes of captured pages for four minutes and held every other start. The data folders carry an `.ignore` that `rg` and Claude
  * Code's Grep read (`search-ignore.ts`); `ugrep` and `grep -r` read none, so the line asks for the worktree and the budget.
  */
@@ -32,6 +37,9 @@ const TICKET_PROCESSES_LINE = "**A server or other process that must outlive thi
 
 /** What an unattended run does with a command Claude Code would stop to ask a person about (A11-174, A11-209): the pool answers that prompt No, whether the main agent or one of its subagents raised it, so the command is written to raise none. */
 export const STALLING_COMMANDS = "## Commands that stall an unattended run\n\nClaude Code still asks a person before some commands even with permissions bypassed, for example an `rm` on a path built from a variable that could be empty. Nobody answers on an unattended run. Always guard variable paths: `rm -rf \"${DIR:?}/x\"`, never `rm -rf $DIR/x`. The subagents you start inherit these rules, so tell them. Every delete names an explicit path guarded with `${VAR:?}`, never a bare `*` after `cd`. " + BOTH_SHELLS_LINE + "\n\n" + HEAVY_COMMANDS_LINE + "\n\n" + TICKET_PROCESSES_LINE + "\n\n" + MONITORING_LINE + "\n\n" + SEARCHES_LINE;
+
+/** {@link STALLING_COMMANDS} for a run under the worker settings, whose bare commands share a limit. */
+export const WORKER_STALLING_COMMANDS = `${STALLING_COMMANDS}\n\n${BARE_COMMANDS_LINE}`;
 
 /**
  * The connectors section of the brief, or nothing when the machine's `connectors` allow none. It names the tools of the `renamed` table they let through.

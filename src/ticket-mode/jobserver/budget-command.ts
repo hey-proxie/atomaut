@@ -22,6 +22,7 @@ import { reasonOfWait } from "../../suite-slots/suite-slot-wait-report.ts";
 import { unleasedHolderWords } from "../../suite-slots/unleased-holders.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { cappedCommandOf, reviewCapOf, uncappedInReviewWords } from "../review-cap/capped-command.ts";
+import { unitNameOfCgroup } from "../run-scope/commands-limit.ts";
 import { REVIEWER_UNIT } from "../run-scope/cut-off-sandboxes.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { BYTES_PER_GB, gigabytes } from "./budget.ts";
@@ -315,7 +316,7 @@ function outerRun(environment: NodeJS.ProcessEnv): string | null {
 function runUnitOf({ env, cgroup }: CommandDependencies): string | null {
   const named = env[RUN_UNIT_ENV];
   if (named !== undefined) return named || null;
-  return RUN_SCOPE.exec(cgroup()?.split("/").at(-1) ?? "")?.[1] ?? null;
+  return RUN_SCOPE.exec(unitNameOfCgroup(cgroup() ?? ""))?.[1] ?? null;
 }
 
 /**

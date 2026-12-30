@@ -6,7 +6,7 @@
 
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { BREAK_CHECK_RULE } from "../brief-text/break-check-rule.ts";
-import { connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
+import { connectorsText, MISSING_SKILL, WORKER_STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-text/brief-scope.ts";
 import { lostText, openedText, readLine } from "../brief-text/brief-ticket-text.ts";
@@ -175,7 +175,7 @@ Never mark a pull request ready, request a review, merge, force-push, run a work
 
 ${MISSING_SKILL}
 
-${STALLING_COMMANDS}
+${WORKER_STALLING_COMMANDS}
 
 ${ONE_CALL_LINE}
 ${connectorsText(connectors)}${notes?.trim() ? `\n## On this machine\n\n${notes.trim()}\n` : ""}

@@ -341,6 +341,8 @@ test("HEY-294: a run whose pane names no unit is known by its cgroup, and an emp
   const found = await ranOn({ env: bare, cgroup });
   assert.ok(found.argv.includes("--unit=agent-org-run-reviewer_7-cmd-771.scope"), found.argv.join(" "));
   assert.equal(found.env[BUS], "disabled:");
+  const grouped = await ranOn({ env: bare, cgroup: `${cgroup}/commands` });
+  assert.ok(grouped.argv.includes("--unit=agent-org-run-reviewer_7-cmd-771.scope"), "HEY-612: from a group of the run's scope");
   for (const over of [{ env: bare, cgroup: "/user.slice/app.slice/app-term.scope" }, { env: bare }, { env: { [RUN_UNIT_ENV]: "" }, cgroup }]) {
     const { argv } = await ranOn(over);
     assert.deepEqual(argv, ["make"]);

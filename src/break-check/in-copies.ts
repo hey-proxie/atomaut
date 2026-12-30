@@ -11,6 +11,7 @@ import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import { verbatimArguments } from "../ticket-mode/jobserver/command-cap.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
+import { scopeCgroupOf } from "../ticket-mode/run-scope/commands-limit.ts";
 import { RUN_UNIT_ENV } from "../ticket-mode/run-scope/scope.ts";
 import { makeCopy, makeRunDirectory, treeOfCopy } from "./copies.ts";
 import { CopyUse, readCopyUnder } from "./copy-use.ts";
@@ -168,7 +169,8 @@ function readerOf({ dependencies, scopeName }: CopyTrial): ReadCopy | null {
   if (scopeName === null) return null;
   const own = dependencies.cgroup?.();
   if (!own) return null;
-  return dependencies.shares?.read ?? readCopyUnder(join(CGROUPS, dirname(own)));
+  const beside = dirname(scopeCgroupOf(own));
+  return dependencies.shares?.read ?? readCopyUnder(join(CGROUPS, beside));
 }
 
 /** What the journal of the `plan`, whose tree the copy `first` holds, leaves to be tried; `dependencies` says where the journal is. */

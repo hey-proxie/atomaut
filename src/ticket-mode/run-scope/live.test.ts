@@ -52,3 +52,9 @@ const unreachable = async (): Promise<string> => {
 test("HEY-484: a unit whose load state cannot be asked is neither loaded nor not: the call rejects", async () => {
   await assert.rejects(isUnitLoaded("a.scope", unreachable), /Failed to connect to bus/);
 });
+
+test("HEY-612: a scope's processes are those of its `agent` and `commands` groups too", () => {
+  const files: Record<string, string> = { "/sys/fs/cgroup/s/a.scope/cgroup.procs": "", "/sys/fs/cgroup/s/a.scope/agent/cgroup.procs": "10\n", "/sys/fs/cgroup/s/a.scope/commands/cgroup.procs": "11\n", "/proc/10/comm": "claude\n", "/proc/11/comm": "node\n" };
+  const [scope] = scopesOf("Id=a.scope\nControlGroup=/s/a.scope\n", (path) => files[path] ?? read(path + ".absent"));
+  assert.deepEqual([scope.processes, scope.commands], [2, ["claude", "node"]]);
+});

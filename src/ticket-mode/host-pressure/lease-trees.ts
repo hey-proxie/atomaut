@@ -4,7 +4,8 @@
  * command that starts its work in a scope of its own (`systemd-run --user --scope`) is otherwise read as the little its own scope holds.
  *
  * A CGROUP IS THE LEASE'S WHOLE when every process in it and below it is of the tree, and it stays so while it lives, since a helper whose parent has ended is adopted elsewhere. In a shared one, and one with no memory controller,
- * only the private memory (`RssAnon`) and swap of the lease's own processes count, which leaves out shared and tmpfs pages: it can read low and never charges the lease with somebody else's memory.
+ * only the private memory (`RssAnon`) and swap of the lease's own processes count, which leaves out shared and tmpfs pages: it can read low and never charges the lease with somebody else's memory. The `agent` and
+ * `commands` groups of a run's scope are always shared (HEY-612).
  *
  * GONE IS NOT UNREAD: a process or cgroup that ends during the look is left out. Anything else that cannot be read makes the lease's use unread for this look, never 0.
  */
@@ -13,6 +14,7 @@ import { basename, dirname, join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { isOfLease } from "../jobserver/lease-parts.ts";
+import { isScopeSubGroup, unitNameOfCgroup } from "../run-scope/commands-limit.ts";
 import type { CgroupCpu, CgroupUse, Counting, LeaseUse, LeaseUses, Parent, PlacedProcess, Processes, Reader, ReadTrees, Tree, TreeCgroups, TreeFigures, TreeLease, TreeLook } from "./lease-trees.types.ts";
 import { parseStat } from "./run-processes.ts";
 import type { ProcSeams } from "./run-processes.types.ts";
@@ -145,7 +147,7 @@ async function useOf(look: TreeLook): Promise<LeaseUse | null> {
  * lease uses, and they are added to what it is learnt at, which is else a part of it.
  */
 async function inRunOf({ procs, tree, leases }: TreeLook, { byCgroup }: TreeCgroups): Promise<TreeFigures | null> {
-  const isOfRun = (cgroup: string): boolean => isRunScope(tree.lease, basename(cgroup)) && leases.every((lease) => !isOfLease(basename(cgroup), lease.scope));
+  const isOfRun = (cgroup: string): boolean => isRunScope(tree.lease, unitNameOfCgroup(cgroup)) && leases.every((lease) => !isOfLease(unitNameOfCgroup(cgroup), lease.scope));
   const pids = [...byCgroup].filter(([cgroup]) => isOfRun(cgroup)).flatMap(([, own]) => own);
   return pids.length === 0 ? null : privateUse(procs, pids);
 }
@@ -194,7 +196,7 @@ async function count({ counted, whole }: Counting, read: Promise<CgroupUse | nul
  */
 function isCountedElsewhere({ tree, leases }: TreeLook, cgroup: string, holders: string | null): boolean {
   const { scope, unit } = tree.lease;
-  const name = basename(cgroup);
+  const name = unitNameOfCgroup(cgroup);
   if (leases.some((lease) => isOfLease(name, lease.scope))) return true;
   return scope === undefined ? isRunScope({ scope, unit }, name) : cgroup === holders;
 }
@@ -230,14 +232,14 @@ async function cgroupUse(look: TreeLook, cgroup: string, own: readonly number[])
   return { ...(await privateUse(look.procs, own)), cgroup, usec: null, isWhole: false };
 }
 
-/** Whether every process in `cgroup` is of the tree of `look`, or it was seen so before; null when it is gone. */
+/** Whether every process in `cgroup` is of the tree of `look`, or it was seen so before; null when it is gone. A group of a run's scope never is: it lives as long as the run and holds other commands later (HEY-612). */
 async function wholeness(look: TreeLook, cgroup: string): Promise<boolean | null> {
   const pids = await pidsIn(look.procs, cgroup);
   if (pids === null) {
     look.seen.delete(cgroup);
     return null;
   }
-  const isWhole = look.seen.has(cgroup) || (await areAllOfTree(look, pids));
+  const isWhole = !isScopeSubGroup(cgroup) && (look.seen.has(cgroup) || (await areAllOfTree(look, pids)));
   if (isWhole) look.seen.add(cgroup);
   return isWhole;
 }
