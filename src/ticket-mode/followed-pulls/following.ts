@@ -4,7 +4,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import { HandReviewRefusal, requireReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
 import type { HandReview } from "../pool-reviewers/pool-review-by-hand.types.ts";
 import { isHandedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";

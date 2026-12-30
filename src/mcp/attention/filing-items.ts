@@ -6,6 +6,7 @@
 import { whyWords } from "../../ticket-mode/board-filing/held-words.ts";
 import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
+import type { AttentionLane } from "./lanes.types.ts";
 
 /**
  * `items` with the held filings of `filings` in place of the board's `filing-held` signals: one item for each group. The signals stay when the held filings could not be read (null), a board older than them or a failed read. PURE.
@@ -22,9 +23,18 @@ export function withGroupedFilings(items: readonly AttentionItem[], filings: Fil
  * @param group the held filings that say one thing
  */
 const itemOf = (group: FilingGroupView): AttentionItem => ({
-  kind: "filing-held", key: null, target: group.id, since: group.since, lane: group.why === "escalation" ? "needs-you" : "findings-waiting",
+  kind: "filing-held", key: null, target: group.id, since: group.since, lane: laneOfGroup(group),
   reason: `${whyWords(group.why, group.escalation)}: would file "${group.title}"${moreWords(group)}`, act: actOf(group),
 });
+
+/**
+ * The lane of a group of held filings. PURE.
+ * @param group the held filings that say one thing
+ */
+function laneOfGroup(group: FilingGroupView): AttentionLane {
+  if (group.why === "escalation") return "needs-you";
+  return group.why === "gathered" ? "gathered" : "findings-waiting";
+}
 
 /**
  * The runs of the group's other members, as "; 3 more like it from HEY-110, HEY-128, HEY-130", or nothing for a group of one. PURE.
@@ -42,6 +52,7 @@ function moreWords(group: FilingGroupView): string {
  */
 function actOf(group: FilingGroupView): string {
   const dismiss = `filing_dismiss(id: "${group.id}", reason: "…", confirm: true) drops it`;
+  if (group.why === "gathered") return `filing_merge(ids: ["${group.id}", …], into: "<ticket key>") settles it with others under one ticket for the rule; filing_release(id: "${group.id}", confirm: true) files it now; ${dismiss}`;
   if (group.why === "writer") return `no board action: the board hands it to the ticket writer once that has room; ${dismiss}`;
   return group.why === "moved" ? dismiss : `filing_release(id: "${group.id}", confirm: true) files it now; ${dismiss}`;
 }

@@ -6,7 +6,7 @@ import type { BoardSignal } from "../board-signals/store.types.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import { splitHeadKey } from "../reviewer-port/reviewer-port.ts";
 import { isReported } from "./decide.ts";
 import { readStalls, stallsPath } from "./record.ts";

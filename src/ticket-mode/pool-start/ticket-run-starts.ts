@@ -1,44 +1,38 @@
 /**
  * Starting a queued ticket run, a batch of them, and a talk session on a finished run: the tracker steps, the round the run starts as, its workspace and its settling.
  */
+
 import { existsSync, rmSync, statSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { isParked } from "../board-view/crashed-blockers.ts";
-import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { lostLine } from "../outside-calls/outage-lines.ts";
-import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { isPlanning, log, messageOf, phaseOf, runChoice, runPlace, update, updateEach } from "../pool/pool-state.ts";
+import { isPlanning, log, messageOf, phaseOf, runPlace, update, updateEach } from "../pool/pool-state.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
-import { current, prepare, prepareBatch, talkSession, writeRunFiles } from "../pool-prepare/pool-prepare.ts";
+import { prepare, prepareBatch, writeRunFiles } from "../pool-prepare/pool-prepare.ts";
+import { talkSession } from "../pool-prepare/pool-prepare/session-resume.ts";
 import { endCrashed } from "../pool-resume/pool-crash-retry.ts";
 import { markOutcomeStale } from "../pool-settle/pool-outcome.ts";
 import { withoutSettled } from "../pool-settle/pool-settled-drop.ts";
-import { plannedStepsOf } from "../pool-ticket-text/pool-plan-steps.ts";
-import { replanStale } from "../pool-ticket-text/pool-ticket-text.ts";
 import { writeUnderWay } from "../pull-merges/outcome-file.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { leaveBatch } from "../queue/queue-entries-and-outcomes.ts";
 import { recordToolPin } from "../queue/queue-pins.ts";
-import { recordPlannedSteps } from "../queue/queue-run-detail.ts";
 import type { RunWorker } from "../queue/queue-run-detail.types.ts";
-import { finish, markRunning, markStarting, planDone } from "../queue/queue-transitions.ts";
+import { markRunning, markStarting, planDone } from "../queue/queue-transitions.ts";
 import { shortReason } from "../queue/run-log.ts";
 import { talk, talkFailed } from "../queue/talk.ts";
-import { runEnvironmentOf } from "../run-environment/run-environment.ts";
-import { withRunTemporaryMade } from "../run-environment/run-isolation.ts";
-import { firstPrompt, OUTCOME_FILE, reviewPrompt, STALE_OUTCOME_FILE, STOP_COUNT_FILE, talkPrompt, workerFlags } from "../worker-files/worker-files.ts";
-import { startAgent } from "./agent-pane-start.ts";
-import type { OpenedPane } from "./index.types.ts";
+import { OUTCOME_FILE, STALE_OUTCOME_FILE, STOP_COUNT_FILE } from "../worker-files/worker-files.ts";
 import { noteRunStarted } from "./pool-figures.ts";
-import { heldMergeOnce, mergeBeforeRound, NO_MERGE, withConflict } from "./stacked-round-merge.ts";
 import { settleStart } from "./start-dialogs.ts";
 import { isShutToStarts, unlessRebootHeld } from "./start-holds.ts";
-import type { MissingRunFiles, OpenRun, PoolClock, RoundToStart, RunStartOptions, TalkBatchStart, TalkPlace } from "./ticket-run-starts.types.ts";
+import type { MissingRunFiles, PoolClock, TalkBatchStart, TalkPlace } from "./ticket-run-starts.types.ts";
+import { didOpenRun, start, wasStoppedWhileStarting } from "./ticket-run-starts/open-run.ts";
+import { isPlanReached, recordPlan } from "./ticket-run-starts/plan-record.ts";
+import { roundToStart } from "./ticket-run-starts/round-to-start.ts";
 import { claimTicket, takeTicket } from "./tracker-start-writes.ts";
 
 /**
@@ -47,7 +41,6 @@ import { claimTicket, takeTicket } from "./tracker-start-writes.ts";
  * @param given.settings the ticket settings, with this instance's name
  */
 const workerOf = ({ settings }: PoolContext): RunWorker => ({ instance: settings.instance, host: hostname() });
-
 
 /**
  * Every queued talk session of the batch starts with the one that is let start: the run is one, in one slot, and a member left behind would open a second pane.
@@ -152,7 +145,6 @@ export function talkTo(context: PoolContext, key: string): void {
   if (talkSession(context, entry) === undefined) throw new Error(`${key} has no saved session to resume: its transcript is gone`);
   update(context, (queue) => talk(queue, key, now()));
 }
-
 
 /**
  * Start one planning run for the tickets of a batch that are ready, in queue order. A ticket whose plan reached it since it was queued is
@@ -266,129 +258,4 @@ async function startRoundOf(context: PoolContext, entry: Entry): Promise<void> {
   if (!(await didOpenRun({ ctx: context, entry: round, folder, dir, resume }))) return;
   await takeTicket(context, queuedRun);
   await settleStart(context, runPlace(context, queuedRun));
-}
-
-/**
- * Pick the round a queued run starts as, after its stacked base is merged in: a work run no longer waits for a person to settle an open decision, its planner settled it and a worker decides the rest. A review round may wait on its stacked base instead.
- * Only a work run reads the tracker here, so a planning run or a review round starts as it did before. A work run whose plan was stamped with a description the ticket no longer has, or that a blocker's findings reached after the plan was written, plans again before it starts.
- * @param context the pool
- * @param entry the queued run
- */
-async function roundToStart(context: PoolContext, entry: Entry): Promise<RoundToStart | null> {
-  const queuedRun = await replannedRun(context, entry);
-  const merge = queuedRun.review === undefined || queuedRun.stackBase === undefined ? NO_MERGE : await mergeBeforeRound(context, queuedRun);
-  const held = merge.held;
-  const feedback = held === null ? merge.feedback : heldMergeOnce(context, queuedRun, held);
-  if (held !== null && feedback === null) return needsHuman(context, entry, held);
-  const round = feedback === null ? queuedRun : withConflict(queuedRun, feedback);
-  return { round, queuedRun };
-}
-
-async function replannedRun(context: PoolContext, entry: Entry): Promise<Entry> {
-  const isWork = !isPlanning(context, entry) && entry.review === undefined;
-  const fresh = isWork ? await current(context, entry.ticket) : undefined;
-  return fresh === undefined ? entry : await replanStale(context, entry, fresh);
-}
-
-function needsHuman(context: PoolContext, entry: Entry, reason: string): null {
-  update(context, (queue) => finish(queue, entry.ticket.key, { outcome: { kind: "needs-human", reason }, now: context.now() }));
-  return null;
-}
-
-/**
- * Whether the ticket has a plan of its own in the tracker now.
- * @param context the pool
- * @param queued the ticket to check
- */
-async function isPlanReached(context: PoolContext, queued: Ticket): Promise<boolean> {
-  const { settings, source } = context;
-  const fresh = await source.read(queued.key);
-  return fresh !== null && settings.plan !== null && hasPlan(fresh, new RegExp(settings.plan));
-}
-
-/**
- * Record the numbered steps of the plan each of `keys` starts with, read from the plan files the run was queued with, before its brief is written (A11-219). A planning run has no plan yet and records none. Throws when a plan file cannot be read, so the run does not start as if it had no plan.
- * @param context the pool
- * @param keys the ticket keys of the runs starting
- */
-function recordPlan(context: PoolContext, keys: readonly string[]): void {
-  for (const key of keys) {
-    const steps = plannedStepsOf(context, key);
-    update(context, (queue) => recordPlannedSteps(queue, key, steps));
-  }
-}
-
-/**
- * Open the run's workspace and start its agent there, and record the run as running: every one of `members`, the tickets that share the one pane (`entry` alone, unless it is
- * a batch's talk session). False when a person stopped it while it started. The one line that says a run started is what `board_log`'s `start` kind reads, and every work, planning, review and batch run is marked running here.
- * @param given the pool, the run being opened and where it opens
- * @param given.ctx the pool
- * @param given.entry the run being opened
- * @param given.folder the folder the run's workspace opens in
- * @param given.dir the run's directory
- * @param given.resume the Claude session to resume, when the run has one
- * @param given.members the runs that share the one pane
- */
-async function didOpenRun({ ctx: context, entry, folder, dir, resume, members = [entry] }: OpenRun): Promise<boolean> {
-  const { workspace, pane } = await start(context, entry, { folder, dir, resume });
-  if (wasStoppedWhileStarting(context, entry.ticket.key, workspace)) return false;
-  updateEach(context, members, (queue, key) => markRunning(queue, key, { workspace, pane }));
-  log(`start: ${members.map(({ ticket }) => ticket.key).join(", ")} started in ${workspace}`);
-  return true;
-}
-
-/**
- * Open the workspace and start Claude in it. Returns the workspace and its pane, or throws with herdr's reason after closing anything it opened. `first` is the prompt Claude starts with when the run's own first
- * prompt is not the one: the resume prompt of a run started again where it was (A11-279). The worker's shell carries its ticket, its branch and the host file, which `ticket:worktree` reads; a batch's run has no one ticket, and makes no worktree.
- * @param context the pool
- * @param entry the run being started
- * @param options where the run's workspace opens and what Claude is started with
- * @param options.folder the folder the workspace opens in
- * @param options.dir the run's directory
- * @param options.resume the Claude session to resume, when the run has one
- * @param options.first the prompt Claude starts with, when it is not the run's first prompt
- */
-export async function start(context: PoolContext, entry: Entry, options: RunStartOptions): Promise<OpenedPane> {
-  const { folder, dir, resume, first } = options;
-  const runId = entry.batch ?? entry.ticket.key;
-  const environment = withRunTemporaryMade(context, runEnvironmentOf(context, entry), runId);
-  const { model, effort } = runChoice(context, entry);
-  const cause = causeOf(entry);
-  const prompt = first ?? promptFor(entry, dir, cause);
-  return startAgent(context, { ...runPlace(context, entry), folder, dir, runId }, { env: environment, tail: [prompt, ...workerFlags({ name: runId, model, effort, addDirs: [dir], resume, hostFile: context.hostFile })], what: runId });
-}
-
-/**
- * Why a run starts, as the review prompt says it: asked, sent back with feedback, given new decisions, or approved.
- * @param entry the run being started
- */
-function causeOf(entry: Entry): Parameters<typeof reviewPrompt>[1] {
-  if (entry.asked) return "asked";
-  if (entry.feedback !== undefined) return "feedback";
-  return entry.decisions ? "decisions" : "approved";
-}
-
-/**
- * The prompt a run starts with when it has none of its own: the talk prompt of a talk session, else the first prompt of a run or the review prompt of a round. Built only when it is asked for.
- * @param entry the run being started
- * @param directory the run's directory
- * @param cause why a review round starts, as the review prompt says it
- */
-function promptFor(entry: Entry, directory: string, cause: Parameters<typeof reviewPrompt>[1]): string {
-  if (entry.talk) return talkPrompt(directory);
-  return entry.review === undefined ? firstPrompt(directory) : reviewPrompt(directory, cause);
-}
-
-
-/**
- * Whether the run `key` is in was stopped while it was starting. The stop is the person's last word, so the workspace its start raced is closed
- * and the run stays stopped.
- * @param context the pool
- * @param key the ticket key of the run
- * @param workspace the workspace its start raced
- */
-function wasStoppedWhileStarting(context: PoolContext, key: string, workspace: string): boolean {
-  if (phaseOf(context, key) === "starting") return false;
-  closeWorkspaceLater(context, workspace);
-  return true;
 }

@@ -10,7 +10,7 @@ import { afterMergeLines } from "../brief-text/done-when.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
-import { withMoves } from "../pool-ticket-text/after-merge-move.ts";
+import { withMoves } from "../pool-ticket-text/after-merge-move/ticket-rewrite.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { batchPlanBriefText, planBriefText } from "../worker-files/worker-files.ts";

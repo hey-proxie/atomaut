@@ -71,8 +71,8 @@ test("HEY-160: another route, and a method that is not the route's, are not thes
   assert.equal(board.call("GET", "/api/filings/release"), undefined);
 });
 
-test("HEY-160: a state that is not one of the four is a 400", () => {
-  assert.deepEqual(boardOf().call("GET", "/api/filings?state=filed"), [400, { error: "state must be one of held, released, dismissed, all" }]);
+test("HEY-160: a state that is not one of them is a 400", () => {
+  assert.deepEqual(boardOf().call("GET", "/api/filings?state=filed"), [400, { error: "state must be one of held, released, dismissed, all, gathered" }]);
 });
 
 test("HEY-160: release marks the id released and the others of its group merged into it, answers the group, and files nothing", () => {

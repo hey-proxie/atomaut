@@ -13,7 +13,7 @@ import type { ToldPull } from "../../ticket-mode/pull-routes/unqueued-route.type
 import { agoWords, clockOf, fitLines, oneLine } from "../cap.ts";
 import { loadLine, versionLine } from "../logs/host-lines.ts";
 import type { LanedItem } from "../needs-attention.types.ts";
-import { unreadWords } from "../read-tools/needs-attention-tool.ts";
+import { gatheredWords, unreadWords } from "../read-tools/needs-attention-tool.ts";
 import { movedWords, reasonWords, startChecksWords } from "../tickets/queue-words.ts";
 import { autoAnswersPart } from "./check-in-auto-answers.ts";
 import type { Part } from "./check-in-reads.types.ts";
@@ -45,7 +45,7 @@ function lanesPart({ record, reads, now }: Said): string[] {
   const { attention } = record;
   if (attention === null) return [...unread("Lanes", reads.queue), ...unread("Lanes", reads.asks)].slice(0, 1);
   const { counts, items } = attention;
-  const head = `needs you: ${counts["needs-you"]} · watching: ${counts.watching} · health: ${counts.health} · held filings: ${counts["findings-waiting"]}`;
+  const head = `needs you: ${counts["needs-you"]} · watching: ${counts.watching} · health: ${counts.health} · held filings: ${counts["findings-waiting"]}${gatheredWords(counts.gathered)}`;
   const blocks = items.filter(({ lane }) => lane === "needs-you").map((item) => itemBlock(item, now));
   return [`${head}${unreadWords(reads.health.failure, reads.signals.failure, reads.filings.failure)}`, ...blocks];
 }

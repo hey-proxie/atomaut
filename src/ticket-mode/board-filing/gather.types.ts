@@ -14,6 +14,9 @@ export type Read = Readonly<{ run: Run; found: Finding; finding: PendingFinding;
 /** The repository a finding is about, whose it is, and why the connections file was refused, or null. */
 export type Named = Readonly<{ repository: string; owner: RepositoryOwner; refusal: string | null }>;
 
+/** The rule that gathers a finding, and the repositories it was matched by (HEY-609). */
+export type Match = Readonly<{ rule: string; repositories: readonly string[]; moved?: true }>;
+
 /** A dropped finding that a person has released, with its run. */
 export type ReleasedDrop = Readonly<{ id: string; runKey: string }>;
 
