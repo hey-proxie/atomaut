@@ -10,7 +10,7 @@ import { declaredIdentities, reviewTrustOf } from "../../review/review-trust.ts"
 import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
-import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
+import { cancelledRerunWords } from "../board-view/pull-requests/cancelled-rerun-words.ts";
 import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { MAX_CANCELLED_RERUNS, MAX_REFUSALS } from "../pr-state-machine/cancelled-run-transitions.ts";

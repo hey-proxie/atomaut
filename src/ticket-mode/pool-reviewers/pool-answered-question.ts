@@ -2,7 +2,7 @@
  * module: the standing `needs a decision` of a head, judged from what the pool knows now (HEY-466): `standingOfQuestion` with its facts read from the pool, and the head's look keeping when a person's answer was first seen.
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { PullRead } from "../board-view/pull-review-state.types.ts";
+import type { PullRead } from "../board-view/pull-reviews/pull-review-state.types.ts";
 import { openPulls, type ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { isStartedAfter, standingOfQuestion } from "../decisions/answered-question.ts";
 import type { Question, QuestionStanding } from "../decisions/answered-question.types.ts";

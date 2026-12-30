@@ -5,7 +5,7 @@
 
 import { rootPaneOf } from "../../../agents/herdr-agents.ts";
 import { publishBoardFigures } from "../../board-figures/publish.ts";
-import { isParked } from "../../board-view/crashed-blockers.ts";
+import { isParked } from "../../board-view/waits/crashed-blockers.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { publishPlace, runPlace, writerPlace } from "../../pool/pool-state.ts";
 import { isLive } from "../../queue/queue-entries-and-outcomes.ts";

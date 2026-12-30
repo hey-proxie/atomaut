@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { parse } from "yaml";
 
-import { scopeNameOf } from "../../break-check/scope-name.ts";
+import { scopeNameOf } from "../../break-check/one-run/scope-name.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { NOT_ERRORS, STILL_ERRORS, WARNINGS } from "../line-cases.test.support.ts";

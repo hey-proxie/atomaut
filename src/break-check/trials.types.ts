@@ -1,7 +1,7 @@
 /** The shapes of the trials: what the faults are tried with, a fault under trial, the further jobs, and what the trials came to. */
-import type { Choice } from "./choice.types.ts";
-import type { RunWait } from "./copy-watch.types.ts";
-import type { GaveWay } from "./give-way.types.ts";
+import type { RunWait } from "./copies/copy-watch.types.ts";
+import type { Choice } from "./faults/choice.types.ts";
+import type { GaveWay } from "./host-share/give-way.types.ts";
 import type { Clock, Fault, OnSettled, Outcome, Run, RunEnd, Selection, Tried } from "./index.types.ts";
 import type { Observed, Verdict } from "./index/verdict.types.ts";
 

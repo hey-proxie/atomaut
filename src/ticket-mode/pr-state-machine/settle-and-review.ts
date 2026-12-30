@@ -4,7 +4,7 @@
  */
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
-import { settledByPulls } from "../board-view/pull-settled.ts";
+import { settledByPulls } from "../board-view/pull-requests/pull-settled.ts";
 import type { PullHead, ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { SettleStep } from "./settle-and-review.types.ts";

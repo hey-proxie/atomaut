@@ -14,9 +14,9 @@ import type { CommandDependencies } from "../ticket-mode/jobserver/index.types.t
 import { listening, written } from "./break-check.e2e.test.support.ts";
 import type { Beside, Inside } from "./break-check-grows.e2e.test.types.ts";
 import { breakCheck } from "./command.ts";
-import { askerOver } from "./held-cores.ts";
+import { askerOver } from "./host-share/held-cores.ts";
+import { budgetArguments } from "./host-share/share.ts";
 import { bareRepository, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
-import { budgetArguments } from "./share.ts";
 
 const BASE = { "app/check.mjs": `import { isSmall } from "./size.ts";\nif (!isSmall(1) || isSmall(9)) process.exit(1);\n`, "app/size.ts": "export const isSmall = (n: number): boolean => true;\n" };
 const CHANGED = { "app/size.ts": "export const isSmall = (n: number): boolean => n < 5;\n" };

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { present } from "../../lib/present.ts";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import type { PullRead } from "../board-view/pull-review-state.types.ts";
+import type { PullRead } from "../board-view/pull-reviews/pull-review-state.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { pullReviewsOf } from "../pool-reviewers/pool-reviewers/board-lines.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

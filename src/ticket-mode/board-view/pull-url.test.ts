@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { settledByPulls } from "./pull-settled.ts";
+import { settledByPulls } from "./pull-requests/pull-settled.ts";
 import { canonicalPull, isSamePull } from "./pull-url.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 

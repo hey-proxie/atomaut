@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { written } from "./break-check.e2e.test.support.ts";
-import { canSandbox } from "./isolation.ts";
+import { canSandbox } from "./one-run/isolation.ts";
 import { assertLines, bareRepository, checked, faultsFile } from "./own-forms.e2e.test.support.ts";
 
 const CHECK = `import assert from "node:assert/strict";

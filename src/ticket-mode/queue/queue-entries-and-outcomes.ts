@@ -1,8 +1,8 @@
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { StateMove, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { isParked } from "../board-view/crashed-blockers.ts";
 import { isBeingPublished } from "../board-view/pull-status-and-notes/publish-state.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import { retryRefusal } from "./person-actions/queue-retry-refusal.ts";
 import type { EnqueueOptions, EntryChange, PlanFirst, RetryOptions } from "./queue-entries-and-outcomes.types.ts";
 import { carriedFields } from "./queue-entries-and-outcomes/carried-fields.ts";

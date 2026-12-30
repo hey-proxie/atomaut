@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isCompletedWithPartialOpen } from "./pull-settled.ts";
+import { isCompletedWithPartialOpen } from "./pull-requests/pull-settled.ts";
 import { batchChoice, batchNote, batchOverride, isDefaultBatch, queueLabel, workersLabel } from "./pull-status-and-notes/pick-and-queue-labels.ts";
 import { runActions } from "./pull-status-and-notes/run-actions.ts";
 import { runsShown, statusCounts } from "./pull-status-and-notes/shown-status.ts";

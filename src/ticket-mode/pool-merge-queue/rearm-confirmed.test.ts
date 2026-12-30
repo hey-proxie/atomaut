@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { NOT_ARMED_WHY } from "../board-view/not-merging.ts";
+import { NOT_ARMED_WHY } from "../board-view/pull-requests/not-merging.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

@@ -1,0 +1,8 @@
+Files of `src/ticket-mode/board-view` move into folders named for what they do. Only paths change, and with them the order of import lines, which the linter sorts by path. No re-export is left at an old path. This is the second of two. The list of modules the pull-request state machine may import names the new paths; no entry is added or removed. No file that moves is started by path from outside the repository. No test is removed or renamed.
+
+Acceptance:
+
+```bash
+set -euo pipefail
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/board-view/pull-requests/not-merging-watch.test.ts src/ticket-mode/board-view/pull-requests/not-merging.test.ts src/ticket-mode/board-view/pull-requests/out-of-queue.test.ts src/ticket-mode/board-view/pull-requests/pull-answer.test.ts src/ticket-mode/board-view/pull-reviews/open-pull-rounds.test.ts src/ticket-mode/board-view/pull-reviews/rereviewing.test.ts src/ticket-mode/board-view/pull-reviews/reviewer-dialog-note.test.ts src/ticket-mode/board-view/pull-reviews/round-pulls.test.ts src/ticket-mode/board-view/pull-reviews/stale-block-contested.test.ts src/ticket-mode/board-view/pull-reviews/stale-block.test.ts src/ticket-mode/board-view/waits/blocker-cleared.test.ts src/ticket-mode/board-view/waits/crashed-blockers.test.ts src/ticket-mode/board-view/waits/critical-path.test.ts src/ticket-mode/board-view/waits/idle-blocker.test.ts src/ticket-mode/board-view/waits/long-waits.test.ts src/ticket-mode/board-view/waits/wait-cycles.test.ts src/ticket-mode/board-view/waits/wait-deadline.test.ts src/ticket-mode/board-view/waits/wait-state.test.ts
+```

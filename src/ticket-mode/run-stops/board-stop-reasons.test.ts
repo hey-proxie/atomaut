@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
+import { isStaleBlockNote, staleBlockNote } from "../board-view/pull-reviews/stale-block.ts";
 import { promptNote, reasonOf } from "../board-view/run-reason.ts";
-import { isStaleBlockNote, staleBlockNote } from "../board-view/stale-block.ts";
 import { decisionVerdictNote, isDecisionVerdictNote } from "../decisions/decision-verdict.ts";
 import { boardStopReason, ESCALATION_ITEMS, OFF_LIST_PREFIX } from "../decisions/escalation.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";

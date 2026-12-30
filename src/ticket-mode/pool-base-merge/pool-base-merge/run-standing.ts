@@ -1,7 +1,7 @@
 // @ts-check
 /** Where a run stands for the base merge: whether it holds a workspace, is still looked at, and may take a conflict round. */
-import { isParked } from "../../board-view/crashed-blockers.ts";
 import { CONCLUDED, openPulls } from "../../board-view/view-types-and-filters.ts";
+import { isParked } from "../../board-view/waits/crashed-blockers.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../../queue/queue-entries-and-outcomes.ts";
 

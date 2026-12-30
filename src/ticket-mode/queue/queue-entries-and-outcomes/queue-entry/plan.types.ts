@@ -1,6 +1,6 @@
 /** Part of a queue entry (`../queue-entry.types.ts`): the ticket, the model it runs on, and what its plan is, was planned against and says of its project. Types only. */
 import type { Ticket } from "../../../../plugins/contracts/tracker-records.types.ts";
-import type { BlockerPullDeclared } from "../../../board-view/pull-declared.types.ts";
+import type { BlockerPullDeclared } from "../../../board-view/pull-requests/pull-declared.types.ts";
 import type { PlanHeld } from "../../../held-plans/held-plans.types.ts";
 import type { TicketRead } from "../../../ticket-source/ticket-read.types.ts";
 import type { Learned, PlannedAgainst, TicketChange } from "../../ticket-reads/queue-ticket-text.types.ts";

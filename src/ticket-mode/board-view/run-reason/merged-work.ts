@@ -2,15 +2,15 @@
 /**
  * What a card says of the pull requests of a run that merged: what completed it, what they declare, and a plan's steps.
  */
-import { blockerClearedLine } from "../blocker-cleared.ts";
-import { hasOwnReason, isDeclarationUnread } from "../declaration-wait.ts";
 import { pullLabel } from "../pull-label.ts";
-import { isCompletedEarly, settledByPulls } from "../pull-settled.ts";
+import { isCompletedEarly, settledByPulls } from "../pull-requests/pull-settled.ts";
 import { runStatus } from "../pull-status-and-notes/status-and-holds.ts";
 import { repeatedAfterMerge, stalledAfterMerge } from "../steps/plan-steps/after-merge.ts";
 import { partLine, passLine, stepQueuedLine, stepRunningLine } from "../steps/plan-steps/card-lines.ts";
 import { stackDepthLine, stepPausedLine } from "../steps/step-stack.ts";
 import { openPulls, pullsOf, type ViewEntry } from "../view-types-and-filters.ts";
+import { blockerClearedLine } from "../waits/blocker-cleared.ts";
+import { hasOwnReason, isDeclarationUnread } from "../waits/declaration-wait.ts";
 import { namingItsStop } from "./stop-naming.ts";
 
 /** How many characters of a worker's words, or of a declaration, one card line quotes. */

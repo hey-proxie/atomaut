@@ -21,7 +21,7 @@ import type { DeclaredProject } from "../../plugins/manifest/doctor.types.ts";
 import { messagingChecksOfFile, messagingStateOfFile } from "../../plugins/messaging-state.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { loadSignals } from "../../ticket-mode/board-signals/store.ts";
-import { longWaits } from "../../ticket-mode/board-view/long-waits.ts";
+import { longWaits } from "../../ticket-mode/board-view/waits/long-waits.ts";
 import type { HealthFigures } from "../../ticket-mode/instance-health/health-figures.types.ts";
 import { viewOfFile, watchdogPath } from "../../ticket-mode/instance-health/watchdog-record.ts";
 import { pluginProblems } from "../../ticket-mode/plugin-settings/plugins.ts";

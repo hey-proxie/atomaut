@@ -3,7 +3,7 @@
  * The edge rules here are the one set shared by the overlap hold and the queue's hold of a stopped run.
  * Like the rest of `board-view/`, this file is sent to the browser as one script with its relative imports dropped.
  */
-import { isRoundOnOpenPull } from "./round-pulls.ts";
+import { isRoundOnOpenPull } from "./pull-reviews/round-pulls.ts";
 import { openPulls, pullsOf, type ViewBlocker, type ViewEntry } from "./view-types-and-filters.ts";
 import type { Board } from "./waits-on.types.ts";
 

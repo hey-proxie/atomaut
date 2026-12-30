@@ -8,7 +8,7 @@ import { listening, written } from "./break-check.e2e.test.support.ts";
 import type { Files } from "./break-check.e2e.test.types.ts";
 import { breakCheck } from "./command.ts";
 import type { BreakCheckDependencies } from "./index/command.types.ts";
-import { canSandbox } from "./isolation.ts";
+import { canSandbox } from "./one-run/isolation.ts";
 
 /** A repository whose committed files are `base`, with `changed` written over them and not committed. */
 export function bareRepository(base: Files, changed: Files = {}): string {

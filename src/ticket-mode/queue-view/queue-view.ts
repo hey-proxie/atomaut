@@ -2,7 +2,7 @@
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { afterMergeQueueView, afterMergeTicketView } from "../after-merge/route.ts";
 import { ENDED_TICKETS } from "../board-view/file-holds/overlap-hold/holding-runs.ts";
-import { rereviewedBlocks } from "../board-view/rereviewing.ts";
+import { rereviewedBlocks } from "../board-view/pull-reviews/rereviewing.ts";
 import type { CiView } from "../board-view/run-view/ci-note.types.ts";
 import type { StartPlace } from "../board-view/view-types-and-filters.ts";
 import { doesWaitEndIn } from "../board-view/waits-on.ts";

@@ -1,7 +1,7 @@
 // @ts-check
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
+import { isStaleBlockNote } from "../../board-view/pull-reviews/stale-block.ts";
 import { WAITS_ON_REVIEW, workStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
-import { isStaleBlockNote } from "../../board-view/stale-block.ts";
 import { type Entry, find, type Queue, replace } from "../queue-entries-and-outcomes.ts";
 import { logEvent, logOf, shortReason } from "../run-log.ts";
 import type { HandedBackNoteAt, NoteAt, NoteWrite, OutcomeHeadsMove, PullHeadsAt, VerdictEvent } from "./queue-pull-heads.types.ts";

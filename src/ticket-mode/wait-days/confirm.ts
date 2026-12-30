@@ -5,7 +5,7 @@
  * AN ORDINARY MERGE IS NOT ONE: the board reads it and releases the hold within minutes, so a pull request counts only when the host says merged twice, {@link CONFIRM_MS} apart, while a run still waits on it.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { LONG_WAIT_MS } from "../board-view/long-waits.ts";
+import { LONG_WAIT_MS } from "../board-view/waits/long-waits.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import type { Asked } from "./confirm.types.ts";

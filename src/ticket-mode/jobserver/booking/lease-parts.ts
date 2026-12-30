@@ -2,7 +2,7 @@
 /**
  * The scopes that are parts of a lease's own (HEY-501): a command that makes scopes of its own, as break-check does for its copies, names each after its lease's scope, so that what they use, cores and memory, is its lease's. PURE.
  *
- * A PART'S NAME is the lease's scope name without `.scope`, then digits, then `-break-check.scope` (`break-check/scope-name.ts`).
+ * A PART'S NAME is the lease's scope name without `.scope`, then digits, then `-break-check.scope` (`break-check/one-run/scope-name.ts`).
  */
 /** The `--name` break-check gives the lease it takes for itself. */
 export const BREAK_CHECK_LEASE = "break-check";

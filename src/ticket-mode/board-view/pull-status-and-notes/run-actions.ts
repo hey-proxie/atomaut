@@ -1,7 +1,7 @@
 /** The actions a person can take on a run from the board, and the tooltips each action shows. */
-import { isParked } from "../crashed-blockers.ts";
-import { isCompletedWithPartialOpen } from "../pull-settled.ts";
+import { isCompletedWithPartialOpen } from "../pull-requests/pull-settled.ts";
 import { CONCLUDED, openPulls, RESULT_KINDS, type ViewEntry } from "../view-types-and-filters.ts";
+import { isParked } from "../waits/crashed-blockers.ts";
 import { isBeingPublished } from "./publish-state.ts";
 import type { ViewPublish } from "./publish-state.types.ts";
 import type { RunAction } from "./run-actions.types.ts";

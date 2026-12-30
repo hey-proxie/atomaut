@@ -1,7 +1,6 @@
 // @ts-check
-import { crashedHoldsNote, isParked } from "../board-view/crashed-blockers.ts";
 import { cutListNote } from "../board-view/file-holds/overlap-hold.ts";
-import { conflictNote } from "../board-view/pull-conflict.ts";
+import { conflictNote } from "../board-view/pull-requests/pull-conflict.ts";
 import { overrideNote, retargetNote, verdictNote, workingNote } from "../board-view/pull-status-and-notes/run-notes.ts";
 import { rebaseNote, stackNote } from "../board-view/pull-status-and-notes/stack-notes.ts";
 import { runStatus, stackedOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
@@ -14,7 +13,8 @@ import { learnsLine } from "../board-view/run-view/ticket-change.ts";
 import { stackedOnItNote, stackWaitNote } from "../board-view/steps/stack-wait.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { RunStatus } from "../board-view/view-types-and-filters.types.ts";
-import { cycleNote } from "../board-view/wait-cycles.ts";
+import { crashedHoldsNote, isParked } from "../board-view/waits/crashed-blockers.ts";
+import { cycleNote } from "../board-view/waits/wait-cycles.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";

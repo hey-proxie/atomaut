@@ -1,7 +1,7 @@
 /** The shapes of running the tests in a copy: of `runner.ts`. */
 import type { UnitControl } from "../../ticket-mode/jobserver/index.types.ts";
-import type { ScopeWatch } from "../copy-watch.types.ts";
-import type { CopyKind, CopyPart, TakePart } from "../held-cores.types.ts";
+import type { ScopeWatch } from "../copies/copy-watch.types.ts";
+import type { CopyKind, CopyPart, TakePart } from "../host-share/held-cores.types.ts";
 import type { RunEnd, Selection } from "../index.types.ts";
 import type { LimitedEnd } from "./limited-run.types.ts";
 

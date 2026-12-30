@@ -17,10 +17,10 @@ import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { isParked } from "../../board-view/crashed-blockers.ts";
 import { hasUnread } from "../../board-view/pull-status-and-notes/blocker-facts.ts";
 import { terminalLink } from "../../board-view/pull-status-and-notes/terminal-links.ts";
 import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
+import { isParked } from "../../board-view/waits/crashed-blockers.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue } from "../../queue/queue-transitions.ts";

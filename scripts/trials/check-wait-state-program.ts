@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 
 import type { ViewEntry } from "../../src/ticket-mode/board-view/view-types-and-filters.ts";
-import { waitStateProblems } from "../../src/ticket-mode/board-view/wait-state.ts";
+import { waitStateProblems } from "../../src/ticket-mode/board-view/waits/wait-state.ts";
 import { isInDatabase } from "../../src/ticket-mode/queue-store/outside-file.ts";
 import { readQueueAt } from "../../src/ticket-mode/queue-store/read.ts";
 import type { TextReader, WaitStateInput } from "./check-wait-state.types.ts";

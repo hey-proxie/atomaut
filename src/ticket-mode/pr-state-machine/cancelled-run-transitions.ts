@@ -2,7 +2,7 @@
 /**
  * The transition of the cancelled runs that block a head (A11-342, A11-403): whether to rerun, wait, stop or leave them. PURE: it reads no file, network or clock.
  */
-import { MAX_CANCELLED_RUNS } from "../board-view/cancelled-rerun-words.ts";
+import { MAX_CANCELLED_RUNS } from "../board-view/pull-requests/cancelled-rerun-words.ts";
 import type { CancelledStep, CancelledTries } from "./cancelled-run-transitions.types.ts";
 
 /** The most reruns the board makes of the cancelled runs that block a head: the first run is cancelled once before any rerun, so {@link MAX_CANCELLED_RUNS} cancelled runs are the first and the reruns. */

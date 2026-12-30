@@ -5,7 +5,7 @@
  * A HOST NOBODY HAS LOOKED AT HOLDS NOTHING BACK: a pool given no `hostView`, as in every test that names none, starts as before.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { PullRead } from "../board-view/pull-review-state.types.ts";
+import type { PullRead } from "../board-view/pull-reviews/pull-review-state.types.ts";
 import { filledRunsOf } from "../filled-tickets/filled.ts";
 import { giveWayReading, hasPendingFleetJob, isNewFilledStart, placeCheckOf } from "../filled-tickets/give-way.ts";
 import type { Asked, IsFilled, LineOf } from "../filled-tickets/give-way.types.ts";

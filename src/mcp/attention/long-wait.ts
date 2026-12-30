@@ -3,8 +3,8 @@
  * `needs_attention`'s long-wait item (HEY-114): a running run, idle in the wait, whose `working` outcome declared an `until` more than {@link LONG_WAIT_MINUTES} minutes ahead. On 2026-12-15 a worker declared a 6-hour wait for a measurement
  * that was clear after a third of it, and the card read `waiting`: the stall rule only reads the pane. This is a question for a person or the owner, not a stall: the board lists the wait and cuts none. PURE.
  */
-import { isWaitingOnPerson } from "../../ticket-mode/board-view/person-wait.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
+import { isWaitingOnPerson } from "../../ticket-mode/board-view/waits/person-wait.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
 
 /** How far ahead a declared `until` may be before the wait is listed: an hour. */

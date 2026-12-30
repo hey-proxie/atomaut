@@ -1,5 +1,5 @@
 import type { ReplanMove } from "../../board-view/file-holds/moved-paths.types.ts";
-import type { BlockerPullDeclared } from "../../board-view/pull-declared.types.ts";
+import type { BlockerPullDeclared } from "../../board-view/pull-requests/pull-declared.types.ts";
 import type { PlanStamp } from "../../plan-claims/plan-stamp.types.ts";
 import type { TicketRead } from "../../ticket-source/ticket-read.types.ts";
 import type { RunChoice } from "../queue-entries-and-outcomes.ts";

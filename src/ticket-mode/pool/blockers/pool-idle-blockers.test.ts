@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { holderMove } from "../../board-view/long-waits.ts";
+import { holderMove } from "../../board-view/waits/long-waits.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../../queue/run-log.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";

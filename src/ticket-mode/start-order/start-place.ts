@@ -4,7 +4,7 @@
  *
  * THE PLACES COME FROM THE WALK THE POOL STARTS RUNS BY (`walkStarts`), with no limit on slots, so the status cannot disagree with the pool. They are worked out as the queue is served, and never stored.
  */
-import { isOnOpenPull } from "../board-view/open-pull-rounds.ts";
+import { isOnOpenPull } from "../board-view/pull-reviews/open-pull-rounds.ts";
 import type { StartPlace } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";

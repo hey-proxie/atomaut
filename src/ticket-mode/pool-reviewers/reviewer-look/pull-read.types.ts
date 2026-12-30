@@ -1,5 +1,5 @@
 // @ts-check
-import type { PullRead } from "../../board-view/pull-review-state.types.ts";
+import type { PullRead } from "../../board-view/pull-reviews/pull-review-state.types.ts";
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import type { StartAnswer } from "../reviewer-start-attempts.types.ts";
 

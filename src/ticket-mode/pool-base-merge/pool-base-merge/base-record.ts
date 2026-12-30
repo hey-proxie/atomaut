@@ -1,6 +1,6 @@
 // @ts-check
 /** Records what the board did about a pull request's base, and says it on the card and in the log once for a head. */
-import { baseMergeWords } from "../../board-view/base-merge-words.ts";
+import { baseMergeWords } from "../../board-view/pull-requests/base-merge-words.ts";
 import { log, update } from "../../pool/pool-state.ts";
 import type { BaseMerge } from "../../pool-settle/pool-outcome.types.ts";
 import { logEvent } from "../../queue/run-log.ts";

@@ -6,7 +6,7 @@
  * holds the pull request gets this note as its `handedBack`, so the board reads Needs you with both readings in its reason. The person answers with `add_decision` on the ticket, and the note goes once they have, or once the head moves or a newer
  * verdict stands.
  */
-import type { PullRead } from "../board-view/pull-review-state.types.ts";
+import type { PullRead } from "../board-view/pull-reviews/pull-review-state.types.ts";
 import { openPulls, type ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { ANSWERED_WAIT_MS } from "./answered-question.ts";
 import type { Late } from "./answered-question.types.ts";

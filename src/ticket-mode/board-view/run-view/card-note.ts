@@ -6,12 +6,10 @@
  */
 import { reviewLinesOf } from "../../queue-view/board-view.ts";
 import type { QueueListEntry } from "../../queue-view/queue-view.ts";
-import { crashedHoldsNote, crashedRunOf, isCrashedBlocker, isParked } from "../crashed-blockers.ts";
-import { criticalPathNote } from "../critical-path.ts";
 import { gaveUpLine } from "../file-holds/file-release.ts";
 import { movedLine } from "../file-holds/moved-paths.ts";
 import { cutListNote } from "../file-holds/overlap-hold.ts";
-import { conflictNote } from "../pull-conflict.ts";
+import { conflictNote } from "../pull-requests/pull-conflict.ts";
 import { overrideNote, retargetNote, verdictNote, workingNote } from "../pull-status-and-notes/run-notes.ts";
 import { rebaseNote, stackNote } from "../pull-status-and-notes/stack-notes.ts";
 import { stackedOn, waitsOn } from "../pull-status-and-notes/status-and-holds.ts";
@@ -20,7 +18,9 @@ import { checkNote, promptNote, queueNote, reasonOf } from "../run-reason.ts";
 import { updateLines } from "../run-reason/update-lines.ts";
 import { stackedOnItNote, stackWaitNote } from "../steps/stack-wait.ts";
 import type { ViewEntry } from "../view-types-and-filters.ts";
-import { cycleNote } from "../wait-cycles.ts";
+import { crashedHoldsNote, crashedRunOf, isCrashedBlocker, isParked } from "../waits/crashed-blockers.ts";
+import { criticalPathNote } from "../waits/critical-path.ts";
+import { cycleNote } from "../waits/wait-cycles.ts";
 import type { CardNoteContext } from "./card-note.types.ts";
 import { publishingOffLine } from "./publishing-off.ts";
 import { readoptNote } from "./readopt-note.ts";

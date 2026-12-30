@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BACKGROUND_WAIT_MS } from "../../board-view/wait-deadline.ts";
+import { BACKGROUND_WAIT_MS } from "../../board-view/waits/wait-deadline.ts";
 import { transcriptLiveUntil } from "./run-waiting.ts";
 
 test("HEY-126: a transcript's live work counts until the note's `until`, else BACKGROUND_WAIT_MS after the note, else after the idle clock, and is unbounded before there is a clock", () => {

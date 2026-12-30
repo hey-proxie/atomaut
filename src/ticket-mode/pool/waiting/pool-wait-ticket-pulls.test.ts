@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { present } from "../../../lib/present.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { releasedNote, waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
-import { waitStateProblems } from "../../board-view/wait-state.ts";
+import { waitStateProblems } from "../../board-view/waits/wait-state.ts";
 import { releaseWait } from "../../queue/waits/queue-blocker-wait.ts";
 import { startAnywayRefusal } from "../../queue/waits/start-anyway-refusal.ts";
 import { releasedWaitText } from "../../worker-files/brief-sections.ts";

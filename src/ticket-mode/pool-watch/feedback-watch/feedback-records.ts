@@ -3,8 +3,8 @@
 
 import { readOrNull } from "../../../lib/unreadable.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
-import { markedHeads } from "../../board-view/not-merging.ts";
-import { stampedBlocks } from "../../board-view/stale-block.ts";
+import { markedHeads } from "../../board-view/pull-requests/not-merging.ts";
+import { stampedBlocks } from "../../board-view/pull-reviews/stale-block.ts";
 import type { PullHead } from "../../board-view/view-types-and-filters.ts";
 import { isPersonHeld } from "../../merge-holds/person.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";

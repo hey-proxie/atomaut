@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 
 import { attempt } from "../../lib/attempt.ts";
 import { IdleReason } from "../background-work/idle-reason.ts";
-import type { PullRead } from "../board-view/pull-review-state.types.ts";
+import type { PullRead } from "../board-view/pull-reviews/pull-review-state.types.ts";
 import { newClaudeLoginState } from "../claude-account/claude-login-hold.ts";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { looksOf } from "../herdr-events/looks.ts";

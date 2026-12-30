@@ -1,7 +1,7 @@
 // @ts-check
-import { isParked } from "../../board-view/crashed-blockers.ts";
-import { isCompletedWithPartialOpen } from "../../board-view/pull-settled.ts";
+import { isCompletedWithPartialOpen } from "../../board-view/pull-requests/pull-settled.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
+import { isParked } from "../../board-view/waits/crashed-blockers.ts";
 import type { TicketRead } from "../../ticket-source/ticket-read.types.ts";
 import { respondRefusal } from "../person-actions/queue-respond-refusal.ts";
 import { type Entry, find, type Queue, replace } from "../queue-entries-and-outcomes.ts";

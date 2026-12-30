@@ -1,6 +1,6 @@
 // @ts-check
 /** Why a person's Respond cannot act on a run. Pure: it does no I/O. */
-import { isCompletedWithPartialOpen } from "../../board-view/pull-settled.ts";
+import { isCompletedWithPartialOpen } from "../../board-view/pull-requests/pull-settled.ts";
 import { CONCLUDED, openPulls, type ViewEntry } from "../../board-view/view-types-and-filters.ts";
 import { type PullRequest, SETTLED } from "../queue-entries-and-outcomes.ts";
 import { queueToContinue } from "../steps/queue-next-step.ts";

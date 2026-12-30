@@ -1,6 +1,6 @@
-import { longWaits, longWaitSentence } from "../../../../src/ticket-mode/board-view/long-waits.ts";
-import { reviewerBanner } from "../../../../src/ticket-mode/board-view/pull-review-state.ts";
-import { cycleSentence, waitCycles } from "../../../../src/ticket-mode/board-view/wait-cycles.ts";
+import { reviewerBanner } from "../../../../src/ticket-mode/board-view/pull-reviews/pull-review-state.ts";
+import { longWaits, longWaitSentence } from "../../../../src/ticket-mode/board-view/waits/long-waits.ts";
+import { cycleSentence, waitCycles } from "../../../../src/ticket-mode/board-view/waits/wait-cycles.ts";
 import { HeldBanner, StatusBanner } from "../../tickets/page-states/Banners.tsx";
 import type { RunsNoticesProps, WaitBannersProps } from "./RunsNotices.types.ts";
 

@@ -1,9 +1,9 @@
 /** The items for the open pull requests of finished runs: in conflict, red, or approved and not merging. */
-import { mergeNote, notMergingLine } from "../../ticket-mode/board-view/not-merging.ts";
-import { outOfQueuePulls, outOfQueueWords } from "../../ticket-mode/board-view/out-of-queue.ts";
-import type { OutOfQueuePull } from "../../ticket-mode/board-view/out-of-queue.types.ts";
-import { conflictingPulls, conflictNote } from "../../ticket-mode/board-view/pull-conflict.ts";
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
+import { mergeNote, notMergingLine } from "../../ticket-mode/board-view/pull-requests/not-merging.ts";
+import { outOfQueuePulls, outOfQueueWords } from "../../ticket-mode/board-view/pull-requests/out-of-queue.ts";
+import type { OutOfQueuePull } from "../../ticket-mode/board-view/pull-requests/out-of-queue.types.ts";
+import { conflictingPulls, conflictNote } from "../../ticket-mode/board-view/pull-requests/pull-conflict.ts";
 import { cancelledStopNote } from "../../ticket-mode/board-view/run-reason.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { openPulls } from "../../ticket-mode/board-view/view-types-and-filters.ts";

@@ -1,5 +1,5 @@
 // @ts-check
-import { isParked } from "../../board-view/crashed-blockers.ts";
+import { isParked } from "../../board-view/waits/crashed-blockers.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { type Entry, find, type Queue, replace, SETTLED } from "../queue-entries-and-outcomes.ts";
 import { logEvent } from "../run-log.ts";

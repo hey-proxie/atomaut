@@ -6,8 +6,8 @@ import { test } from "node:test";
 
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { holderMove } from "../board-view/long-waits.ts";
 import { verdictNote } from "../board-view/pull-status-and-notes/run-notes.ts";
+import { holderMove } from "../board-view/waits/long-waits.ts";
 import { enqueue, type Entry, type Queue, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { blockedLine } from "../review-blocks/block.ts";

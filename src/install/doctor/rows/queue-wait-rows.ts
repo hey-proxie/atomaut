@@ -3,8 +3,8 @@
  * REPORT THE RUNS THAT WAIT.
  */
 
-import { longWaitSentence } from "../../../ticket-mode/board-view/long-waits.ts";
-import type { LongWait } from "../../../ticket-mode/board-view/long-waits.types.ts";
+import { longWaitSentence } from "../../../ticket-mode/board-view/waits/long-waits.ts";
+import type { LongWait } from "../../../ticket-mode/board-view/waits/long-waits.types.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { spanRows } from "../doctor-spans.ts";
 import { waitDayRows } from "../doctor-wait-days.ts";

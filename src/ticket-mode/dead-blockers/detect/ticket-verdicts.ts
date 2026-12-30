@@ -1,11 +1,11 @@
 // @ts-check
 /** Where a ticket stands: alive, unknown, followed on through its waits, or dead for a reason. */
 import type { Blocker, Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
-import { crashedRunOf, isParked } from "../../board-view/crashed-blockers.ts";
-import { isAwaitingDeclaration } from "../../board-view/declaration-wait.ts";
 import { waitsOn } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { isAwaitingNextPass } from "../../board-view/steps/plan-steps/after-merge.ts";
 import { CONCLUDED, openPulls, pullsOf,RESULT_KINDS } from "../../board-view/view-types-and-filters.ts";
+import { crashedRunOf, isParked } from "../../board-view/waits/crashed-blockers.ts";
+import { isAwaitingDeclaration } from "../../board-view/waits/declaration-wait.ts";
 import { doesWaitEndIn } from "../../board-view/waits-on.ts";
 import { DO_NOT_QUEUE, isOpenBlocker } from "../../idle-fill/detect.ts";
 import { isStoppedWithNoWorktree } from "../../plan-stops/stopped-at-plan.ts";

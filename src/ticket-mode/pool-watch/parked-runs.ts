@@ -6,7 +6,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { isParked } from "../board-view/crashed-blockers.ts";
+import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { herdrRefusal } from "../pool/pool-herdr.ts";

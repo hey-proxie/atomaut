@@ -8,8 +8,8 @@
  */
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { UpdateBranchResult } from "../../plugins/contracts/code-host/pull-writes.types.ts";
-import { baseMergeWords, unheldConflictWords } from "../board-view/base-merge-words.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
+import { baseMergeWords, unheldConflictWords } from "../board-view/pull-requests/base-merge-words.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, runPlace } from "../pool/pool-state.ts";

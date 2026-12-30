@@ -1,14 +1,13 @@
 // @ts-check
-import { blockerClearedLine, liftedBlockLine } from "./blocker-cleared.ts";
-import { notMergingLine } from "./not-merging.ts";
-import { pullAnswer } from "./pull-answer.ts";
-import type { PullAnswer } from "./pull-answer.types.ts";
-import { mergeWaitLine } from "./pull-readiness.ts";
-import { isCompletedEarly, settledByPulls } from "./pull-settled.ts";
+import { notMergingLine } from "./pull-requests/not-merging.ts";
+import { pullAnswer } from "./pull-requests/pull-answer.ts";
+import type { PullAnswer } from "./pull-requests/pull-answer.types.ts";
+import { mergeWaitLine } from "./pull-requests/pull-readiness.ts";
+import { isCompletedEarly, settledByPulls } from "./pull-requests/pull-settled.ts";
+import { rereviewingLine } from "./pull-reviews/rereviewing.ts";
 import { retargetNote, verdictNote } from "./pull-status-and-notes/run-notes.ts";
 import { rebaseNote } from "./pull-status-and-notes/stack-notes.ts";
 import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";
-import { rereviewingLine } from "./rereviewing.ts";
 import type { NeedsYouLine, ReasonFrame, ReasonResult } from "./run-reason.types.ts";
 import { completedLine, declarationLine, stepNote } from "./run-reason/merged-work.ts";
 import { namingItsStop } from "./run-reason/stop-naming.ts";
@@ -16,6 +15,7 @@ import { askedReason } from "./run-reason/worker-words.ts";
 import { ticketChangeLine } from "./run-view/ticket-change.ts";
 import { isAwaitingNextPass } from "./steps/plan-steps/after-merge.ts";
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
+import { blockerClearedLine, liftedBlockLine } from "./waits/blocker-cleared.ts";
 
 /** The words a card's reason line says for an answered run, in place of its question. */
 const ANSWER_LINE: Readonly<Record<Exclude<PullAnswer, "cleared">, string>> = { approved: "Approved", answered: "Answered: awaiting review" };

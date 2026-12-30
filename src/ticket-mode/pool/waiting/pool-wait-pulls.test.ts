@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
-import { listedOpenPulls } from "../../board-view/listed-pulls.ts";
+import { listedOpenPulls } from "../../board-view/pull-requests/listed-pulls.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { openPulls, pullsOf } from "../../board-view/view-types-and-filters.ts";
 import { replacedLine } from "../../outside-calls/fallback-once.ts";

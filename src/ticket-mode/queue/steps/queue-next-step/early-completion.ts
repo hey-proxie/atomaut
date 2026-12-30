@@ -2,7 +2,7 @@
 /** A ticket the tracker completed while its work was partial: the board puts it back, says so, and records what a person decided instead. */
 import { withoutKeys } from "../../../../lib/values/without-keys.ts";
 import { pullLabel } from "../../../board-view/pull-label.ts";
-import { isCompletedEarly, settledByPulls } from "../../../board-view/pull-settled.ts";
+import { isCompletedEarly, settledByPulls } from "../../../board-view/pull-requests/pull-settled.ts";
 import type { MergedStep } from "../../../board-view/steps/plan-steps.types.ts";
 import { afterDeclaredMerge, mergedPartOf } from "../../../board-view/steps/plan-steps/after-merge.ts";
 import { stepNamed } from "../../../board-view/steps/plan-steps/declaration.ts";

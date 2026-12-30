@@ -3,7 +3,7 @@ import type { MergeFlow } from "../../plugins/contracts/code-host/merge-queue.ty
 import type { Publisher } from "../../plugins/contracts/publisher.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { IdleReason } from "../background-work/idle-reason.ts";
-import type { PullRead } from "../board-view/pull-review-state.types.ts";
+import type { PullRead } from "../board-view/pull-reviews/pull-review-state.types.ts";
 import type { ClaudeLoginState } from "../claude-account/claude-login-hold.types.ts";
 import type { Looks } from "../herdr-events/looks.ts";
 import type { FitState } from "../host-pressure/pool-fit.types.ts";

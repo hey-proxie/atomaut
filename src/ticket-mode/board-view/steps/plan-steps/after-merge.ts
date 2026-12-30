@@ -2,9 +2,9 @@
 /**
  * What follows the merged partial pull requests of a run (HEY-106): the step that remains, or why nothing is queued.
  */
-import { isParked } from "../../crashed-blockers.ts";
-import { settledByPulls } from "../../pull-settled.ts";
+import { settledByPulls } from "../../pull-requests/pull-settled.ts";
 import { pullsOf, RESULT_KINDS, type ViewEntry } from "../../view-types-and-filters.ts";
+import { isParked } from "../../waits/crashed-blockers.ts";
 import type { AfterMerge, BeyondPlanFacts, FinishedStepFacts, MergedDeclaration, PlanStep, RecordedStep } from "../plan-steps.types.ts";
 import { finishedStepOf, isNamingImpossibleStep, planSizeOf, rangeCounting, repeatingStepOf, STEP_WORDS, stepNamed, stepNumberNamed } from "./declaration.ts";
 

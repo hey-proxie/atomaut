@@ -4,7 +4,7 @@
  *
  * THE STALE-BLOCK NOTE'S RULES (A11-213), FOR A DECISION A PERSON OWES: the note is the run's `handedBack`, which reads Needs you.
  */
-import { isStaleBlockNote } from "../../board-view/stale-block.ts";
+import { isStaleBlockNote } from "../../board-view/pull-reviews/stale-block.ts";
 import { isDecisionVerdictNote } from "../../decisions/decision-verdict.ts";
 import { type Queue } from "../queue-entries-and-outcomes.ts";
 import type { Noted } from "./queue-decision-verdict.types.ts";

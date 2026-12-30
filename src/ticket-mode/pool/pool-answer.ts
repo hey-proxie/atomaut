@@ -3,7 +3,7 @@
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { AUTOMATIC_WHO } from "../auto-answers/entry.ts";
-import { isParked } from "../board-view/crashed-blockers.ts";
+import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import { RELAY_DECISION } from "../brief-text/brief-decisions.ts";
 import { UNNAMED, withAnswer } from "../decisions/answer-decision.ts";
 import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";

@@ -1,6 +1,6 @@
 /** Which finished runs the board watches for feedback, brings up to date with their base, or leaves alone. */
-import { isParked } from "../crashed-blockers.ts";
 import { CONCLUDED, openPulls, RESULT_KINDS, type ViewEntry } from "../view-types-and-filters.ts";
+import { isParked } from "../waits/crashed-blockers.ts";
 import { workStatus } from "./status-and-holds.ts";
 
 /**

@@ -1,6 +1,6 @@
 // @ts-check
 /** module: whether a walk of the start order passes a run over: it does not fit the host (HEY-143), or room is kept for a round on an open pull request that did not (HEY-450). */
-import { isOpenPullRound, isRunHeldForRounds } from "../board-view/open-pull-rounds.ts";
+import { isOpenPullRound, isRunHeldForRounds } from "../board-view/pull-reviews/open-pull-rounds.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 import type { FitCheck, Offer } from "./queue.types.ts";
