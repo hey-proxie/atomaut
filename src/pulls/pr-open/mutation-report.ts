@@ -5,7 +5,7 @@ import type { CommandRunner, LineWriter, MutationReport, MutationVerdict } from 
 const MUTATE_COMMAND = /^p?npm run mutate(?:\s|$)/;
 
 /**
- * #2307's mutation report, printed for a body that will be SENT. 
+ * #2307's mutation report, printed for a body that will be SENT.
  * @param body the pull request body
  * @param runMutation runs one `Mutation:` command and returns its exit code
  * @param out prints one line
