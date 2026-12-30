@@ -221,5 +221,6 @@ test("HEY-446: an elastic run booked at its peak raises its cap by what each job
 test("HEY-616: the command of an elastic lease whose --jobs are atomaut's own is told to say so at each share", async () => {
   const { deps, ran } = await command();
   await main(["run", "--elastic", "--own-jobs", "--jobs=8", "--name=break-check", "--", "check"], deps);
-  assert.equal(JSON.parse(present(ran[0].env[SHARE_ENV], "the share variable")).ownJobs, true);
+  await main(["run", "--elastic", "--jobs=2", "--name=replay", "--", "check"], deps);
+  assert.deepEqual(ran.map(({ env }) => JSON.parse(present(env[SHARE_ENV], "the share variable")).ownJobs), [true, undefined]);
 });

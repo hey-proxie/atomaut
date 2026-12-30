@@ -245,8 +245,9 @@ test("HEY-616: a lease of one process's memory lends nothing", () => {
 });
 
 test("HEY-616: a lease with cores on loan that could hold more is not named too small", () => {
-  const made = lentSuite();
+  const made = started({ name: "check", jobs: 8, ownJobs: true, scope: SCOPE }, 2);
   looks(made, 15 * WINDOW_LOOKS);
+  assert.ok((leaseOf(made).lent ?? 0) > 0);
   assert.deepEqual(made.desk.small(), []);
 });
 
@@ -263,4 +264,22 @@ test("HEY-616: a wide lender of a host short of memory is cut as any wide lease,
   made.world.sample = { ...(made.world.sample as HostSample), availableBytes: GB / 4 };
   looks(made, 1);
   assert.equal(leaseOf(made).lent, undefined);
+});
+
+test("HEY-616: another scope held by its quota does not make a lender busy", () => {
+  const made = lentSuite();
+  const quiet = scopeSample({ unit: UNIT_A, scope: SCOPE, bytes: GB, cores: 2 });
+  const held = scopeSample({ unit: UNIT_A, scope: "agent-org-run-HEY_1-cmd-9.scope", bytes: GB, cores: 2, throttledShare: 0.5 });
+  Object.assign(made.world, { sample: hostSample({ inUse: 0.1, scopes: [quiet, held] }) });
+  looks(made, 1);
+  assert.deepEqual(bookedAndLent(made), [3, 5]);
+});
+
+test("HEY-616: a lender that needs more over a window, without being busy, is booked no more than is free", () => {
+  const made = lentSuite();
+  const other = granted(asked(made.desk, { pid: 2, name: "sample", jobs: 10, scope: "agent-org-run-HEY_2-cmd-2.scope" }));
+  assert.equal(other.jobs, 10);
+  uses(made.world, { cores: 2.4 });
+  looks(made, WINDOW_LOOKS);
+  assert.deepEqual(bookedAndLent(made), [3, 5]);
 });
