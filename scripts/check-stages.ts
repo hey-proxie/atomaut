@@ -1,41 +1,21 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { appendFileSync, closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { mkdtempSync, readFileSync,rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout } from "node:timers/promises";
-import { format } from "node:util";
 
-import { numberIn } from "../src/lib/values/number-in.ts";
-import type { ChildStage, Ending, InlineRun, InlineStage, LineWriter, OutputOf, RestoreConsole, RunRecord, Stage, StagedRun, StageResult, StatusHandler, Work } from "./check-stages.types.ts";
-export type { Stage } from "./check-stages.types.ts";
+import type { ChildStage, Ending, InlineRun, InlineStage, OutputOf, Stage, StagedRun, StageResult } from "./check-stages.types.ts";
+import { startChild } from "./check-stages/child-stage.ts";
+import { runInline,skipInline } from "./check-stages/inline-stage.ts";
+import type { Work } from "./check-stages/inline-stage.types.ts";
+import { seconds } from "./check-stages/outcome.ts";
 
-/** What a run that was told to end lists among what failed: it has not passed, whatever its stages say. */
-const ENDED = "ended by SIGTERM";
 /** Long enough for the event loop to turn once through its poll phase, where a signal is read. */
 const SIGNAL_DELIVERY_MS = 10;
 
-/**
- * The names of the stages of `run` that failed, in the order the stages were given, and {@link ENDED} last for a run that was told to end.
- * @param run how the stages ended
- * @returns what failed
- */
-export const failedStages = (run: StagedRun): string[] => [...run.stages.filter((stage) => stage.status !== 0).map((stage) => stage.name), ...(run.isEnded === true ? [ENDED] : [])];
-
 const isChild = (stage: Stage): stage is ChildStage => stage.kind === "child";
-const isInline = (stage: Stage): stage is InlineStage => stage.kind === "inline";
 
-/**
- * The program a child stage runs under: it starts the stage's command, and writes how long that took to file descriptor 3. The run cannot read the time off the child's exit, because its event loop
- * is blocked by an inline stage while the child ends.
- */
-const TIMER_PROGRAM = [
-  'const { spawn } = require("node:child_process"); const { writeSync } = require("node:fs");',
-  "const started = process.hrtime.bigint();",
-  'const child = spawn(process.argv[1], process.argv.slice(2), { stdio: ["ignore", "inherit", "inherit"] });',
-  'child.on("error", (cause) => { console.error(cause.message); process.exit(127); });',
-  'child.on("close", (code, signal) => { writeSync(3, String(Number(process.hrtime.bigint() - started) / 1e6)); process.exit(code ?? (signal === null ? 1 : 128)); });',
-].join(" ");
+const isInline = (stage: Stage): stage is InlineStage => stage.kind === "inline";
 
 /**
  * Run `stages`, every one whatever another does, print each one's output under `== <name> == (<seconds> s)` once all have ended, and answer how each ended.
@@ -156,117 +136,6 @@ async function inTurn(stage: InlineStage, { children, outputOf, ending }: Inline
 }
 
 /**
- * The result of `stage`, which is not run, saying so in `output`.
- * @param stage the inline stage
- * @param output the file its output goes to
- * @returns a failed result
- */
-function skipInline(stage: InlineStage, output: string): StageResult {
-  writeFileSync(output, "not run: this run was told to end (SIGTERM)\n");
-  return { name: stage.name, status: 1, ms: 0 };
-}
-
-/**
- * Start `stage` writing to `output`.
- * @param stage the child stage
- * @param output the file its output goes to
- * @param scratch the directory for the file that holds its time
- * @returns how it ended
- */
-function startChild(stage: ChildStage, output: string, scratch: string): Promise<StageResult> {
-  const timeFile = join(scratch, `${stage.name}.time`);
-  const [out, time] = [openSync(output, "w"), openSync(timeFile, "w")];
-  const started = performance.now();
-  const child = spawn(process.execPath, ["-e", TIMER_PROGRAM, stage.command, ...stage.args], { cwd: stage.cwd, env: stage.env ?? process.env, stdio: ["ignore", out, out, time] });
-  closeSync(out);
-  closeSync(time);
-  return new Promise((resolve) => settleChild(child, (status) => resolve({ name: stage.name, status, ms: timeOf(timeFile) ?? performance.now() - started })));
-}
-
-/**
- * Call `done` once with how `child` ended: its exit status, 1 when it was killed, or 1 when it could not start.
- * @param child the child process
- * @param done what to call with the status
- */
-function settleChild(child: ChildProcess, done: StatusHandler): void {
-  let isSettled = false;
-  const settle = (status: number): void => {
-    if (!isSettled) done(status);
-    isSettled = true;
-  };
-  child.on("error", () => settle(1));
-  child.on("close", (code) => settle(code ?? 1));
-}
-
-/**
- * The milliseconds the timer program wrote to `file`.
- * @param file the file descriptor 3 of the timer program wrote to
- * @returns the milliseconds, or null when it wrote none
- */
-function timeOf(file: string): number | null {
-  const ms = numberIn(readFileSync(file, "utf8"));
-  return Number.isFinite(ms) ? ms : null;
-}
-
-/**
- * Run `stage` here, its output going to `output`.
- * @param stage the inline stage
- * @param output the file its output goes to
- * @returns how it ended
- */
-function runInline(stage: InlineStage, output: string): StageResult {
-  const out = openSync(output, "w");
-  const started = performance.now();
-  try {
-    return { name: stage.name, status: inlineStatus(stage, out), ms: performance.now() - started };
-  } finally {
-    closeSync(out);
-  }
-}
-
-/**
- * The exit status of `stage`, which has failed, and says why in its output, when it throws.
- * @param stage the inline stage
- * @param out the file descriptor of its output
- * @returns the exit status
- */
-function inlineStatus(stage: InlineStage, out: number): number {
-  try {
-    return withConsoleTo(out, () => stage.run(out));
-  } catch (error) {
-    writeSync(out, `${(error as Error).stack ?? String(error)}\n`);
-    return 1;
-  }
-}
-
-/**
- * Run `run` with what it prints through `console` going to the file `out`.
- * @param out the file descriptor to write to
- * @param run what to run
- * @returns what `run` answers
- */
-function withConsoleTo<T>(out: number, run: Work<T>): T {
-  const restore = redirectConsole(out);
-  try {
-    return run();
-  } finally {
-    restore();
-  }
-}
-
-/**
- * Send what `console` prints to the file `out`.
- * @param out the file descriptor to write to
- * @returns the function that puts `console` back
- */
-function redirectConsole(out: number): RestoreConsole {
-  const kept = { log: console.log, info: console.info, warn: console.warn, error: console.error };
-  const toFile = (...arguments_: unknown[]): void => void writeSync(out, `${format(...arguments_)}\n`);
-  Object.assign(console, { log: toFile, info: toFile, warn: toFile, error: toFile });
-  return () => void Object.assign(console, kept);
-}
-
-/**
  * Print the heading of the stage that ended as `result`, and then what it wrote to `output`.
  * @param result how the stage ended
  * @param output the file its output is in
@@ -276,57 +145,4 @@ function printStage(result: StageResult, output: string): void {
   process.stdout.write(readFileSync(output));
 }
 
-const seconds = (ms: number, digits: number): string => (ms / 1000).toFixed(digits);
-
-/**
- * The last line of a run: whether it passed, how long it took, and how long each stage did.
- * @param run how the stages ended
- * @returns the line
- */
-export function describeRun(run: StagedRun): string {
-  const failed = failedStages(run);
-  const times = run.stages.map((stage) => `${stage.name} ${seconds(stage.ms, 0)} s`).join(", ");
-  const how = failed.length === 0 ? "passed" : `FAILED: ${failed.join(", ")}`;
-  return `check:changed: ${how} in ${seconds(run.wallMs, 0)} s (${times})`;
-}
-
-/** The file in the suite-slot directory that gets one line for each `check:changed` run. */
-export const CHECK_LOG = "check-changed.log";
-
-const RECORDED_STAGES = ["lint", "typecheck", "tests"] as const;
-
-/**
- * Append the line for `record` to {@link CHECK_LOG} in `directory`: its time, label, wall milliseconds, the milliseconds of lint, typecheck and tests, the test files that ran, `fallback` or `selected`, and
- * `passed` or `failed`, separated by tabs. A `directory` that does not exist is a machine with no suite slots, and nothing is written. A line that cannot be written is said on `write`, and the run goes on.
- * @param directory the suite-slot directory
- * @param record the run
- * @param write where to say a line could not be written
- */
-export function recordRun(directory: string, record: RunRecord, write: LineWriter = (text) => process.stderr.write(text)): void {
-  if (existsSync(directory)) appendLine(join(directory, CHECK_LOG), recordLine(record), write);
-}
-
-/**
- * The tab-separated line for `record`.
- * @param record the run
- * @returns the line, with its newline
- */
-function recordLine(record: RunRecord): string {
-  const stageMs = RECORDED_STAGES.map((name) => Math.round(record.run.stages.find((stage) => stage.name === name)?.ms ?? 0));
-  const outcome = failedStages(record.run).length === 0 ? "passed" : "failed";
-  return `${[new Date(record.at).toISOString(), record.label, Math.round(record.run.wallMs), ...stageMs, record.testFiles, record.mode, outcome].join("\t")}\n`;
-}
-
-/**
- * Append `line` to `file`, or say on `write` why it could not be.
- * @param file the log
- * @param line the line to add
- * @param write where to say it could not be added
- */
-function appendLine(file: string, line: string, write: LineWriter): void {
-  try {
-    appendFileSync(file, line);
-  } catch (error) {
-    write(`check:changed: could not record this run in ${file}: ${(error as Error).message}\n`);
-  }
-}
+export type { Stage } from "./check-stages.types.ts";

@@ -9,8 +9,13 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type { Health, Throwaway } from "../../../scripts/loop-load.types.ts";
-import { BOARD_THREAD_ROUTES, HOLD_LOG, ROUTES, startThrowawayInstance, timedRead, waitFor } from "../../../scripts/loop-load-program.ts";
+import { HOLD_LOG } from "../../../scripts/loop-load-program.ts";
+import { startThrowawayInstance } from "../../../scripts/loop-load-program/instance.ts";
+import type { Throwaway } from "../../../scripts/loop-load-program/instance.types.ts";
+import { timedRead } from "../../../scripts/loop-load-program/reads.ts";
+import type { Health } from "../../../scripts/loop-load-program/reads.types.ts";
+import { BOARD_THREAD_ROUTES, ROUTES } from "../../../scripts/loop-load-program/routes.ts";
+import { waitFor } from "../../../scripts/loop-load-program/wait.ts";
 import { isRunning } from "../../lib/processes/stop-child.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { RequestHealthView } from "../health-route.types.ts";

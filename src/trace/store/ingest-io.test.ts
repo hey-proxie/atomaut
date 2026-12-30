@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { appendToStore, openStore, rewriteStore } from "../store.ts";
-import { ingestTranscripts } from "../trace.ts";
+import { ingestTranscripts } from "../trace/ingest-run.ts";
 import type { TraceEvent } from "./event-types.ts";
 import type { CountedWork } from "./ingest-io.types.ts";
 

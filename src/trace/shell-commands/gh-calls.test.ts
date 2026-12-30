@@ -7,11 +7,14 @@ import { parseLedger } from "../../gh-ledger/parse-ledger.ts";
 import { topCallers } from "../../gh-ledger/top-callers.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { emptyState } from "../ingest/ingest-state.ts";
-import { heldTotalsOf } from "../reports/trace-row-report.ts";
+import { heldTotalsOf } from "../reports/trace-row-report/held-totals.ts";
 import type { TraceEvent } from "../store.ts";
 import { openTraceIndex, readStore } from "../store.ts";
-import { callsOfLedgerText, ghCallLines, ghIngestLines, ingestGhCalls, keyed, summarize } from "./gh-calls.ts";
+import { ingestGhCalls, keyed } from "./gh-calls.ts";
 import type { FindFields, LineFields, TurnFields } from "./gh-calls.types.ts";
+import { summarize } from "./gh-calls/call-totals.ts";
+import { callsOfLedgerText } from "./gh-calls/ledger-read.ts";
+import { ghCallLines, ghIngestLines } from "./gh-calls/report-lines.ts";
 
 const at = (iso: string): number => Date.parse(iso);
 /** Every ledger is a file this test writes: nothing here reads a real ledger, the home directory or GitHub. */

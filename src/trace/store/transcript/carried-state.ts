@@ -3,7 +3,7 @@
  */
 import type { Rec } from "../../../ticket-mode/outcomes/jsonl-records.types.ts";
 import type { Carry } from "../../ingest/ingest-state.types.ts";
-import { doesHoldToolResult } from "../turn-reading.ts";
+import { doesHoldToolResult } from "../turn-reading/message-records.ts";
 
 /** How long a consumed ledger line is remembered: it must exceed wakes-per-row's `LEDGER_LEAD_MS` (10 min), the window in which a later wake could claim it again. */
 export const LEDGER_MEMORY_MS = 60 * 60 * 1000;

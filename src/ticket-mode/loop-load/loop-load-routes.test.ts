@@ -5,7 +5,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { portApartFrom, readRounds, ROUTES } from "../../../scripts/loop-load-program.ts";
+import { portApartFrom } from "../../../scripts/loop-load-program/ports.ts";
+import { readRounds } from "../../../scripts/loop-load-program/reads.ts";
+import { ROUTES } from "../../../scripts/loop-load-program/routes.ts";
 import type { ListeningPort } from "./loop-load-routes.types.ts";
 
 const TICKET_MODE = dirname(dirname(fileURLToPath(import.meta.url)));

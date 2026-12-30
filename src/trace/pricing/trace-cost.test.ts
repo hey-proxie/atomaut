@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { heldTotalsOf } from "../reports/trace-row-report.ts";
+import { heldTotalsOf } from "../reports/trace-row-report/held-totals.ts";
 import { costOf, PRICES, tokensOf, touchesOf, type TraceEvent } from "../store.ts";
 import { repriceEvents } from "../store/spend/reprice.ts";
 import { storedFormOf } from "../store/stored-form.ts";

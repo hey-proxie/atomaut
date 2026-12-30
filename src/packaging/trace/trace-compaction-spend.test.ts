@@ -14,7 +14,7 @@ import { measureCompactions, SUMMARY_MATCH_MS, withCompactionUsage } from "../..
 import type { SummaryRequest } from "../../trace/store/spend/compaction-usage.types.ts";
 import { repriceEvents } from "../../trace/store/spend/reprice.ts";
 import { storedFormOf } from "../../trace/store/stored-form.ts";
-import { ingestTranscripts } from "../../trace/trace.ts";
+import { ingestTranscripts } from "../../trace/trace/ingest-run.ts";
 import type { AggregateEventsOptions, CompactionEventOptions, TurnEventOptions, TurnUsageCounts } from "./trace-compaction-spend.types.ts";
 
 const ROW_REPO = "a11ign/a11ign";

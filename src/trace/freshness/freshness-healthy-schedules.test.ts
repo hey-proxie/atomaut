@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { stateFileFor } from "../ingest/ingest-state.ts";
-import { ingestTranscripts } from "../trace.ts";
+import { ingestTranscripts } from "../trace/ingest-run.ts";
 import type { Line, Schedule, Writing } from "./freshness-healthy-schedules.types.ts";
 import { storeFreshness } from "./freshness-program/store-freshness.ts";
 import { freshnessLine } from "./freshness-reading.ts";

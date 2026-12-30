@@ -18,13 +18,13 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { lookupClaimedRegions } from "../../row-claim/file-overlap-rule.ts";
-import { readClosedRows } from "../../trace/reports/haiku-tier-report-program.ts";
+import { readClosedRows } from "../../trace/reports/haiku-tier-report-program/closed-rows.ts";
 import type { AskedRead, HeldRow, MergedRecorder } from "./no-search-reads.types.ts";
 
 const TRACKER = "a11ign/a11ign";
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** A module's text, and for a module that a move left beside its folder (`src/dora/` stayed at `src/` when `dora.ts` moved), that folder's text too. */
-const SIBLING_FOLDERS: Record<string, string> = { "readings/dora.ts": "dora", "queue/ready-label-audit.ts": "ready-label-audit", "readings/sweep-window.ts": "readings/sweep-window", "decisions/provider-low-confidence.ts": "decisions/provider-low-confidence-program" };
+const SIBLING_FOLDERS: Record<string, string> = { "readings/dora.ts": "dora", "queue/ready-label-audit.ts": "ready-label-audit", "readings/sweep-window.ts": "readings/sweep-window", "decisions/provider-low-confidence.ts": "decisions/provider-low-confidence-program", "trace/reports/haiku-tier-report.ts": "trace/reports/haiku-tier-report-program" };
 const sourceOf = (file: string): string => {
   const folder = SIBLING_FOLDERS[file];
   if (folder === undefined) return moduleSource(file);

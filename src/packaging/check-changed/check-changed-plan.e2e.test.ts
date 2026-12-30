@@ -6,7 +6,8 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { main, planInChild } from "../../../scripts/check-changed-program.ts";
+import { planInChild } from "../../../scripts/check-changed/plan-child.ts";
+import { main } from "../../../scripts/check-changed-program.ts";
 import { mergeBaseOf, planWithReuse, readTree } from "../../../scripts/check-plan-program.ts";
 import { hashFiles, RECORD_FORMAT, writeRecord } from "../../../scripts/test-reuse.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";

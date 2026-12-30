@@ -3,7 +3,9 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { describePlan, needsSlot, parseArguments, spawnLimitEnvironment, suiteEnvironment } from "../../../scripts/check-changed-program.ts";
+import { needsSlot, parseArguments } from "../../../scripts/check-changed/arguments.ts";
+import { describePlan } from "../../../scripts/check-changed/describe-plan.ts";
+import { spawnLimitEnvironment, suiteEnvironment } from "../../../scripts/check-changed/stages.ts";
 import { changedSince, mergeBaseOf } from "../../../scripts/check-plan-program.ts";
 import type { PlanGit } from "../../../scripts/plan-git.ts";
 import { buildImporterMap, loadSources, readImportsOf } from "../../../scripts/rstest/import-graph.ts";

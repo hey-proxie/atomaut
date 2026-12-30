@@ -80,9 +80,9 @@ export const environment = (directory: string): NodeJS.ProcessEnv => ({ ...proce
 
 export const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
 
-/** Wait until `isSatisfied`, and fail naming `what` when it has not after {@link LIMIT_MS}. */
-export const until = async (what: string, isSatisfied: Condition): Promise<void> => {
-  const stop = Date.now() + LIMIT_MS;
+/** Wait until `isSatisfied`, and fail naming `what` when it has not after `limitMs`. */
+export const until = async (what: string, isSatisfied: Condition, limitMs: number = LIMIT_MS): Promise<void> => {
+  const stop = Date.now() + limitMs;
   while (!isSatisfied()) {
     assert.ok(Date.now() < stop, `timed out waiting for ${what}`);
     await pause(10);

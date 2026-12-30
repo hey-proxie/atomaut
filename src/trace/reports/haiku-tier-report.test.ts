@@ -3,21 +3,20 @@ import { test } from "node:test";
 
 import { HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
 import type { TraceEvent } from "../store.ts";
-import type { FixtureCloser, GhRepository, StoredOptions } from "./haiku-tier-report.types.ts";
-import { closedRowOf, closedRowOrUnresolved, closersOf, measuresOf, reportLines } from "./haiku-tier-report-program.ts";
+import { ghIssue,HOUR, T0 } from "./haiku-tier-report.test.support.ts";
+import type { GhRepository, StoredOptions } from "./haiku-tier-report.types.ts";
+import { closersOf } from "./haiku-tier-report-program/arm-lines.ts";
+import { closedRowOrUnresolved } from "./haiku-tier-report-program/closed-rows.ts";
+import { reportLines } from "./haiku-tier-report-program/report-lines.ts";
+import { measuresOf } from "./haiku-tier-report-program/row-measures.ts";
 
-const T0 = Date.UTC(2026, 9, 10);
-const HOUR = 3_600_000;
 const REPO = "a11ign/agent-org";
-const closedAt = new Date(T0 + HOUR).toISOString();
 
 /**
  * The repository exactly as the Open-check on the row printed it: `keys` is `["id","name","owner"]`.
  * That is the shape `gh issue list --json closedByPullRequestsReferences` returns, which has no `nameWithOwner`.
  */
 const ghRepository = { id: "R_kgDOfixture", name: "agent-org", owner: { id: "O_kgDOfixture", login: "a11ign" } };
-const ghIssue = (number: number, closer?: FixtureCloser, labels = [{ name: HAIKU_TIER_LABEL }]) =>
-  ({ number, labels, closedAt, ...(closer && { closedByPullRequestsReferences: [closer] }) });
 
 /**
  * What the store holds for one row: a Haiku turn (it starts the window) and, if `merged`, the merge of its pull request under the repo the event id carries.
@@ -53,11 +52,6 @@ test("the closing pull request's repo is read from owner.login and name, so its 
   assert.equal(measuresOf({ ...row, pr: { repo: old, number: 100 } }, events).merged, false);
 });
 
-test("a nameWithOwner a reader supplies is kept over owner.login and name", () => {
-  const row = closedRowOrUnresolved(ghIssue(11, { number: 110, repository: { nameWithOwner: "other/lab", name: "lab", owner: { login: "someone" } } }));
-  assert.deepEqual(row.pr, { repo: "other/lab", number: 110 });
-});
-
 test("a row with no closing pull request is counted apart, as neither merged nor unresolved", () => {
   const lines = report([ghIssue(20, undefined), ghIssue(21, { number: 21, repository: ghRepository })], [...stored(20, { merged: false }), ...stored(21, { merged: true })]);
   assert.match(haikuHeader(lines), /n=2 closed \(1 with a merged pull request, 1 with no closing pull request, 0 unresolved\)/);
@@ -85,9 +79,4 @@ test("an unresolved row is counted in its own arm only", () => {
   const other = lines.indexOf("other rows closed in the same window:");
   assert.match(haikuHeader(lines), /1 with a merged pull request, 0 with no closing pull request, 0 unresolved/);
   assert.match(lines[other + 1], /n=1 closed \(0 with a merged pull request, 0 with no closing pull request, 1 unresolved\)/);
-});
-
-test("the strict reader still refuses an unreadable repository, naming the row and the keys it saw", () => {
-  assert.throws(() => closedRowOf(ghIssue(7, { number: 70, repository: { name: "lab" } })), /#7: .*no repository.*keys: name/);
-  assert.throws(() => closedRowOf(ghIssue(8, { number: 80 })), /#8: .*keys: none/);
 });

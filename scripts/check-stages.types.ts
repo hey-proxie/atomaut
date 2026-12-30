@@ -41,27 +41,6 @@ export interface StagedRun {
   isEnded?: boolean;
 }
 
-/** What one run leaves in the check log: when it started, the label that names its ticket, how its stages ended, the test files it ran, and whether the selection fell back to the whole suite. */
-export interface RunRecord {
-  at: number;
-  label: string;
-  run: StagedRun;
-  testFiles: number;
-  mode: "fallback" | "selected";
-}
-
-/** Receives the exit status of a child process once it has ended. */
-export type StatusHandler = (status: number) => void;
-
-/** A piece of work that answers a value, run in this process. */
-export type Work<T> = () => T;
-
-/** Puts back what the console printed to before it was sent to a file. */
-export type RestoreConsole = () => void;
-
-/** Writes one line of text somewhere it can be read later. */
-export type LineWriter = (text: string) => void;
-
 /** Whether a run has been told to end: set by its `SIGTERM` handler while the stages run. */
 export type Ending = { isEnded: boolean };
 

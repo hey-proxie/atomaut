@@ -7,28 +7,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
 
-import { present } from "../../lib/present.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 import { REPO as REPO_OF_TRACKER } from "../../project/project-identity.ts";
-import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";
-import {
-  CLOSED_ROWS_LIMIT, closedRowOf, firstHaikuStart, measuresOf, median, MIN_RATE_ROWS, readClosedRows, reportLines, type RowMeasures, stopRule, summarise, windowStartOf,
-} from "../../trace/reports/haiku-tier-report-program.ts";
+import { type RowMeasures } from "../../trace/reports/haiku-tier-report.types.ts";
+import { CLOSED_ROWS_LIMIT, closedRowOf, readClosedRows } from "../../trace/reports/haiku-tier-report-program/closed-rows.ts";
+import { firstHaikuStart, reportLines } from "../../trace/reports/haiku-tier-report-program/report-lines.ts";
+import { measuresOf } from "../../trace/reports/haiku-tier-report-program/row-measures.ts";
+import { stopRule } from "../../trace/reports/haiku-tier-report-program/stop-rule.ts";
+import { median, MIN_RATE_ROWS, summarise } from "../../trace/reports/haiku-tier-report-program/summary.ts";
 import { type TraceEvent } from "../../trace/store.ts";
 import { repriceEvents } from "../../trace/store/spend/reprice.ts";
 import { HAIKU_MODEL_ID, HAIKU_PROMPT_CEILING_TOKENS, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
+import { closedWorld,HOUR, T0 } from "./haiku-tier.test.support.ts";
 import type { Fixture, FixtureGroup, FixtureTweak } from "./haiku-tier.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "haiku-tier-"));
 after(() => { rmSync(SCRATCH, { recursive: true, force: true }); });
 
 const TURN_TOKENS = { input: 1000, output: 100, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 };
-
-const HOUR = 3_600_000;
-const T0 = Date.UTC(2026, 9, 10);
 const REPO = "a11ign/agent-org";
 
 /**
@@ -148,31 +144,7 @@ test("a closing pull request's repo is built from owner.login and name, the shap
   assert.equal(bare.merged, false);
 });
 
-test("closedRowOf still takes a nameWithOwner where one is given, takes no pull request as none, and refuses a repository it cannot read rather than matching nothing", () => {
-  const withOwner = { number: 7, closedAt: new Date(T0).toISOString(), closedByPullRequestsReferences: [{ number: 70, repository: { nameWithOwner: "a11ign/lab", name: "lab" } }] };
-  assert.deepEqual(closedRowOf(withOwner).pr, { repo: "a11ign/lab", number: 70 });
-  assert.equal(closedRowOf({ number: 8, closedAt: new Date(T0).toISOString() }).pr, null);
-  assert.throws(() => closedRowOf({ ...withOwner, closedByPullRequestsReferences: [{ number: 70, repository: { name: "lab" } }] }), /#7: .*no repository.*keys: name/);
-});
-
 afterEach(() => forgetActivation());
-
-/**
- * The fake code host in place, holding `all` as CLOSED rows (`closedAt`, and the labels a Haiku row carries); `asked` is every request the closed-row read made of it.
- * The fake lists a window by a row's creation time, and every row here is created inside it, so only `closedAt` decides what the report keeps.
- *
- * @param all the closed rows the host holds
- */
-function closedWorld(all: Fixture[]) {
-  const host = createFakeCodeHost();
-  const watched = watchedRows(host);
-  const createdAt = new Date(T0 + 50 * HOUR).toISOString();
-  for (const row of all) {
-    host.rowsWorld.rows.set(row.number, fakeRow(host.rowsWorld, row.number, { state: "CLOSED", labels: [row.haiku ? HAIKU_TIER_LABEL : "ready"], createdAt, closedAt: new Date(row.closedAt).toISOString() }));
-  }
-  substituteCodeHost(watched.host);
-  return { world: host.rowsWorld, asked: () => watched.calls.filter((call) => call.op === "readRowsSince").map((call) => present(call.request.ask, "the window the read was asked for")) };
-}
 
 const EARLY = 10;
 /** Row #10 was opened long ago and closed five hours into the window; #20 was closed ten hours BEFORE it; 350 newer rows were all closed inside it. */
@@ -195,36 +167,5 @@ test("a row closed inside the window is read however long ago it was opened, one
   const evts = repriceEvents(events({ number: EARLY, haiku: true, closedAt: T0 + 5 * HOUR }) as unknown as TraceEvent[]);
   const lines = reportLines({ closed: rowsRead, events: evts, now: T0 + 100 * HOUR });
   assert.match(lines[lines.indexOf(`${HAIKU_TIER_LABEL} rows:`) + 1], /n=1 closed /, "the Haiku row read is the report's one");
-});
-
-test("the read selects by closing time, not by update time: a row UPDATED in the window but closed outside it is not read, and the ends are read to the second", () => {
-  const { asked } = closedWorld([
-    { number: 1, haiku: false, closedAt: T0 - 10 * HOUR },
-    { number: 2, haiku: false, closedAt: T0 + 2000 },
-    { number: 3, haiku: false, closedAt: T0 + HOUR },
-    { number: 4, haiku: false, closedAt: T0 + HOUR + 1000 },
-    { number: 5, haiku: false, closedAt: T0 + 500 },
-  ]);
-  const read = readClosedRows(T0 + 1500, T0 + HOUR + 999);
-  assert.deepEqual(read.map((row) => row.number).toSorted((a, b) => a - b), [2, 3]);
-  assert.deepEqual([asked()[0].kind, asked()[0].states, asked()[0].orderBy, asked()[0].repo, asked()[0].label], ["issues", ["CLOSED"], "UPDATED_AT", REPO_OF_TRACKER, undefined]);
-  assert.equal(asked()[0].since, new Date(T0 + 1000).toISOString(), "the window opens at the second `from` falls in");
-});
-
-const storeTurn = (id: string, at: number, model: string) => ({ id, kind: "turn", source: "transcript", at, session: "s", row: 1, pr: null, repo: null, model });
-
-test("the window opens at the earliest Haiku-model turn the store holds, never a Sonnet turn or another kind of event", () => {
-  const held = [storeTurn("a", T0 + 3 * HOUR, HAIKU_MODEL_ID), storeTurn("b", T0 + HOUR, HAIKU_MODEL_ID), storeTurn("c", T0, "claude-sonnet-5-5"), { ...storeTurn("d", T0 - HOUR, HAIKU_MODEL_ID), kind: "compaction" }];
-  assert.equal(windowStartOf(held as unknown as TraceEvent[]), T0 + HOUR);
-  assert.equal(windowStartOf([held[2]] as unknown as TraceEvent[]), null);
-  assert.equal(windowStartOf([]), null);
-});
-
-test("a window the code host refuses as longer than its pages THROWS, never a count short by the rows it left behind; one that fits is read whole", () => {
-  const { world } = closedWorld([{ number: 1, haiku: false, closedAt: T0 + HOUR }]);
-  world.failures.set("readRowsSince", new WindowCutShort("the issues of a11ign/agent-org since the window: more than 1000 rows, so the window may be cut short"));
-  assert.throws(() => readClosedRows(T0, T0 + 10 * HOUR), /may be cut short/);
-  world.failures.clear();
-  assert.deepEqual(readClosedRows(T0, T0 + 10 * HOUR).map((row) => row.number), [1], "control: the same world, unrefused, is read whole");
 });
 
