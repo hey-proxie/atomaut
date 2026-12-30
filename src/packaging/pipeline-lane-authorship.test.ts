@@ -16,7 +16,7 @@ import { fakePull } from "../plugins/fakes/pulls/code-host-pulls.ts";
 import { deliberateMarker, EXIT, runArmPr } from "../pulls/arm-pr-program.ts";
 import { mergeSafetyVerdict } from "../pulls/merge-guard.ts";
 import { EXIT_NOTHING_SENT, loginThrough, main } from "../pulls/pr-open.ts";
-import { laneLabelsFor } from "../row-file/title-kind-and-label-refusals.ts";
+import { laneLabelsFor } from "../row-file/region-lane-labels.ts";
 import type { ArmedControl, CannotSayVerdict, FakeHostHolder, LoginReader, LoginReadingCase } from "./pipeline-lane-authorship.types.ts";
 
 /** The fake code host the current test answers from; a new one is made before each test. */

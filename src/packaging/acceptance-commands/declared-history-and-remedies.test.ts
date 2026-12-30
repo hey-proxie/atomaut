@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure/command-line-checks.ts";
 import { hasFullHistoryDeclaration, jobCapabilities } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
 import { REAL_FILE, startFixtureProject } from "./acceptance-commands-fixture.ts";

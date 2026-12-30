@@ -2,19 +2,15 @@
  * The lint checks content, not the presence of sections, because Haiku's runs failed on missing detail more often than Sonnet's.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { testEach } from "../lib/test-each.ts";
+import { MAX_FILES, subsystemOf } from "../spec-lint/listed-files.ts";
+import type { LintDependencies } from "../spec-lint/machine-answers.types.ts";
+import { parseSpec } from "../spec-lint/spec-block-parser.ts";
 import type { SpecValue } from "../spec-lint/spec-block-parser.types.ts";
-import {
-  bashParses, executablesOf, isExecutableOnPath, isSpecLintFlagOn, lintRowBody, lintSpec, machineDependencies, MAX_FILES, parseSpec, reviewSpec, SPEC_LINT_FLAG, SPEC_REVIEW_LABEL,
-  SPEC_REVIEW_THRESHOLD, SPEC_REVIEW_WAKE, specBlocksOf, specLintRefusalReason, specReviewQuestion, specReviewVerdict, subsystemOf,
-} from "./spec-lint.ts";
-import type { FieldFindings, LintDependencies, RuleFindings } from "./spec-lint.types.ts";
+import { isSpecLintFlagOn, lintRowBody, lintSpec, SPEC_LINT_FLAG, specBlocksOf, specLintRefusalReason } from "./spec-lint.ts";
+import type { FieldFindings, RuleFindings } from "./spec-lint.types.ts";
 
 const GOOD = [
   "files:",
@@ -182,12 +178,6 @@ test("`run:` is ONE command: a second line is refused", () => {
   assert.deepEqual(rulesOf(result), ["run-not-executable"]);
 });
 
-test("the executables of a command line: segments, `VAR=` prefixes, builtins skipped, and the inside of `bash -c`", () => {
-  assert.deepEqual(executablesOf("cd ~/x && A=1 B=2 npx rstest run f.ts | tee out.txt"), ["npx", "tee"]);
-  assert.deepEqual(executablesOf("bash -c 'cd ~/x && pnpm test; node -e \"1\"'"), ["bash", "pnpm", "node"]);
-  assert.deepEqual(executablesOf("echo 'a && b' && node x.js"), ["node"], "an operator inside a quote does not split");
-});
-
 test("TBD, etc., as appropriate and handle edge cases are refused WITHOUT a list, naming the field that says them", () => {
   for (const [text, phrase] of [["TBD", "TBD"], ["the callers, etc.", "etc."], ["escape as appropriate", "as appropriate"], ["handle edge cases", "handle edge cases"]] as const) {
     assertVagueRefused(text, phrase);
@@ -281,74 +271,4 @@ test("`rows.specLint` is on only when exactly `true`: absent, false, a string, a
   assert.equal(SPEC_LINT_FLAG, "rows.specLint");
   assert.equal(isSpecLintFlagOn('{"rows":{"specLint":true}}'), true);
   for (const text of ['{}', '{"rows":{}}', '{"rows":{"specLint":false}}', '{"rows":{"specLint":"true"}}', "not json", ""]) assert.equal(isSpecLintFlagOn(text), false, text);
-});
-
-const MACHINE_ANSWERS = [
-  { name: "bash -n parses a valid line", answer: () => bashParses("echo ok && true"), expected: true },
-  { name: "bash -n refuses a line that does not parse", answer: () => bashParses("if then fi ("), expected: false },
-  { name: "PATH finds node", answer: () => isExecutableOnPath("node"), expected: true },
-  { name: "PATH does not find a ghost program", answer: () => isExecutableOnPath("definitely-not-a-program-5117"), expected: false },
-];
-
-testEach("the machine's answers: `bash -n` parses without running, PATH finds node and not a ghost", MACHINE_ANSWERS, (c) => {
-  assert.equal(c.answer(), c.expected);
-});
-
-test("the checkout's answers: a file under a declared root exists, a missing one does not, a prefix with no root is `null`", () => {
-  const directory = mkdtempSync(join(tmpdir(), "spec-lint-"));
-  try {
-    assertCheckoutAnswers(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-function assertCheckoutAnswers(directory: string) {
-  mkdirSync(join(directory, "src"));
-  writeFileSync(join(directory, "src", "x.ts"), "");
-  const real = machineDependencies({ "": directory, other: directory });
-  assert.equal(real.fileExists("src/x.ts"), true);
-  assert.equal(real.fileExists("other:src/x.ts"), true);
-  assert.equal(real.fileExists("src/gone.ts"), false);
-  assert.equal(real.fileExists("unknown-repo:src/x.ts"), null, "no checkout declared for the prefix: could not tell, which is not absent");
-}
-
-test("below the threshold the verdict warns: it labels `spec:review` and wakes product-manager", () => {
-  assert.equal(SPEC_REVIEW_THRESHOLD, 3);
-  for (const score of [1, 2]) {
-    const verdict = specReviewVerdict({ value: score, fellBack: false });
-    assert.ok(verdict.warn && verdict.label === SPEC_REVIEW_LABEL && verdict.wake === SPEC_REVIEW_WAKE && verdict.score === score);
-  }
-  assert.equal(SPEC_REVIEW_LABEL, "spec:review");
-  assert.equal(SPEC_REVIEW_WAKE, "product-manager");
-});
-
-test("at or above the threshold, on a fallback, on no answer and on a value that is no score, there is NO warning (the twins)", () => {
-  for (const score of [3, 4, 5]) assert.equal(specReviewVerdict({ value: score, fellBack: false }).warn, false, String(score));
-  assert.equal(specReviewVerdict({ value: 1, fellBack: true }).warn, false, "a fallback is no reading, whatever number it carries");
-  assert.equal(specReviewVerdict(null).warn, false);
-  for (const value of ["low", 0, 6, NaN]) assert.equal(specReviewVerdict({ value, fellBack: false }).warn, false, String(value));
-});
-
-test("the question is the row's sentence over five levels, and its fallback is not a warning", () => {
-  const question = specReviewQuestion();
-  assert.equal(question.type, "score");
-  assert.equal(question.levels.length, 5);
-  assert.match(question.instructions, /Could an engineer who has never seen this repo build this from the spec alone, with no questions\?/);
-  assert.ok(question.fallback >= SPEC_REVIEW_THRESHOLD);
-});
-
-test("`reviewSpec` asks once with the question and the spec, returns the verdict, and a throwing provider is no warning and no throw", async () => {
-  const seen: string[] = [];
-  const low = await reviewSpec("the spec", async (question, text) => {
-    seen.push(question.type, text);
-    return { value: 2, fellBack: false };
-  });
-  assert.deepEqual(seen, ["score", "the spec"]);
-  assert.ok(low.warn);
-  const down = await reviewSpec("the spec", async () => {
-    throw new Error("503 from the provider\nstack");
-  });
-  assert.equal(down.warn, false);
-  assert.match(down.reason, /could not be asked \(503 from the provider\)/);
 });

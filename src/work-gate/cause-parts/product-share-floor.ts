@@ -3,7 +3,7 @@
  * prints when the shelf is empty. `rows-offer.ts` orders the rows and re-exports these names.
  */
 import { toolRepositoryIn } from "../../project/project-config.ts";
-import { regionCovers, splitRegionEntry } from "../../specs/region-paths.ts";
+import { regionCovers, splitRegionEntry } from "../../region-paths/region-entries.ts";
 import type { ProductDeclaration, RegionPaths, RowKind } from "./product-share-floor.types.ts";
 
 /**

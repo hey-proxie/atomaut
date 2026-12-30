@@ -1,13 +1,15 @@
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import type { PluginCheck, PluginSettings } from "../../../src/plugins/manifest.types.ts";
-import { rateLimitedUntilIn } from "../app-token-program.ts";
+import { rateLimitedUntilIn } from "../app-token/rate-limit.ts";
 import { githubRepositoriesOfAsync } from "../checks/checks.ts";
 import { couldNotCheck } from "../checks/doctor-gh.ts";
 import { asyncGhRunner, GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
-import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, readOrganisationFlowsAsync, readRepositoryFlowsAsync } from "./merge-flow.ts";
-import type { RepositoryFlow } from "./merge-flow.types.ts";
+import { readRepositoryFlowsAsync } from "./merge-flow/listed-repositories.ts";
+import type { RepositoryFlow } from "./merge-flow/listed-repositories.types.ts";
+import { readOrganisationFlowsAsync } from "./merge-flow/organisation.ts";
+import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH } from "./merge-flow/workflow-files.ts";
 import type { RateLimitNoting, Readings, Shortfall } from "./merge-flow-checks.types.ts";
 
 const NAME = "merge flow";

@@ -38,19 +38,6 @@ export type Schedule = (function_: () => void, ms: number) => Action;
 /** A started tunnel: how it ends, and how to stop it. */
 export type Tunnel = ReturnType<Runner["start"]>;
 
-/** Where one remote's tunnel is: not yet opened, opening, open, or down until a retry. */
-export type State =
-  | { kind: "idle" }
-  | { kind: "connecting"; pending: Promise<Link> }
-  | { kind: "up"; link: Link; tunnel: Tunnel }
-  | { kind: "down"; reason: string; due: number; cancel: Action };
-
-/** A remote whose tunnel is down, waiting for its retry. */
-export type DownState = Extract<State, { kind: "down" }>;
-
-/** What opening one tunnel is given: the runner, the time it has to open, the tunnels still running, whether the service is closing, and the kept info. */
-export type OpenOptions = Readonly<{ runner: Runner; upMs: number; live: Set<Tunnel>; closing: () => boolean; kept: RemoteInfo | undefined }>;
-
 /** What every remote's tunnel shares: how processes are run and time is kept, the log, the tunnels still running, and whether `close` has run (the service is closing). */
 export type Shared = Readonly<{
   runner: Runner;
@@ -68,15 +55,6 @@ export type OpenedTunnel = Readonly<{ link: Link; tunnel: Tunnel }>;
 
 /** The local and remote ports of a terminal service forward. */
 export type TerminalForward = Readonly<{ local: number; remote: number }>;
-
-/** The exit a tunnel ended with, or null while it is still running. */
-export type TunnelEnd = { exit: Exit | null };
-
-/** The sockets and ports a tunnel's ssh argv forwards. */
-export type TunnelArgvOptions = Readonly<{ socket: string; remote: number; terminal: TerminalForward | null }>;
-
-/** What `awaitListening` is given: the runner, the socket, the info read, the terminal's local port, the tunnel, how it ended and the time it has to open. */
-export type Awaiting = Readonly<{ runner: Runner; socketPath: string; info: RemoteInfo; terminalLocal: number | null; tunnel: Tunnel; ended: TunnelEnd; upMs: number }>;
 
 /** A tunnel the fake runner starts: its argv, whether it was stopped, and how to drop it. */
 export type FakeTunnel = { argv: readonly string[]; stopped: boolean; drop: DropTunnel };

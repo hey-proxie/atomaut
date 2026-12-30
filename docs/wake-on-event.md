@@ -94,4 +94,4 @@ A11-85's rule (3 minutes with no background work marks the run Stalled and promp
 
 ## Where it lives
 
-`src/ticket-mode/wait-on/`: `wait-parse.ts` (the shape check), `wait-read.ts` (one reader per kind, over injected seams), `fleet-reads.ts` (the shared limit and retry of the fleet reads), `wait-verdict.ts` (pending, finished or failed, and each item's words), `wait-text.ts` (the card's line), `wait-note.ts` (what a waiting note looks like at a moment), `wait-watch.ts` (the polling), `wait-prompt.ts` (the prompt's words and its sending). The tick calls them from `watchStall` in `pool-watch.ts`.
+`src/ticket-mode/wait-on/`: `wait-parse.ts` (the shape check), `wait-read.ts` and `wait-read/` (one reader per kind, over injected seams), `fleet-reads.ts` (the shared limit and retry of the fleet reads), `wait-verdict.ts` (pending, finished or failed, and each item's words), `wait-text.ts` (the card's line), `wait-note.ts` (what a waiting note looks like at a moment), `wait-watch.ts` (the polling), `wait-prompt.ts` (the prompt's words and its sending). The tick calls them from `watchStall` in `pool-watch.ts`.

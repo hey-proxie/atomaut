@@ -7,7 +7,9 @@ import type { RecordedCase } from "../../src/review/review-eval.types.ts";
 import { contractOf } from "../../src/ticket-mode/brief-text/done-when.ts";
 import { decisionsOf } from "../../src/ticket-mode/decisions/ticket-decisions.ts";
 import { CHOSEN_SET_RULE, DECLARED_GAP_FINDING, DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
-import { NO_TICKET_LINE, PLAN_DECISION_RULE, rereviewWords, reviewWords } from "./prompt.ts";
+import { rereviewWords, reviewWords } from "./prompt.ts";
+import { NO_TICKET_LINE } from "./prompt/contract.ts";
+import { PLAN_DECISION_RULE } from "./prompt/decisions.ts";
 
 const GATE = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head.";
 

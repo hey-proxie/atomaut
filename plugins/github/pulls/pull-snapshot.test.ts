@@ -7,8 +7,12 @@ import { corePolicy } from "../../../src/plugins/policy.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
-import { createPullSnapshots, FAILURE_TTL_MS, MAX_PAGES, rollupOf, SNAPSHOT_TTL_MS, STALE_TTL_MS, TERMINAL_TTL_MS } from "./pull-snapshot.ts";
+import { createPullSnapshots } from "./pull-snapshot.ts";
 import type { PullSnapshots, ScriptedAnswer } from "./pull-snapshot.types.ts";
+import { FAILURE_TTL_MS, SNAPSHOT_TTL_MS, STALE_TTL_MS, TERMINAL_TTL_MS } from "./pull-snapshot/lifetimes.ts";
+import { MAX_PAGES } from "./pull-snapshot/reads.ts";
+import { rollupOf } from "./pull-snapshot/required-checks.ts";
+import { clock } from "./pull-snapshot-fixture.ts";
 import { MAX_ROLLUP_PAGES } from "./rollup-pages.ts";
 
 const HEAD = "a".repeat(40);
@@ -129,12 +133,6 @@ function openPullsAnswer(held: Repository, head: Record<string, unknown>, after:
   const pages = held.pages ?? [held.pulls];
   const index = after === undefined ? 0 : Number(after);
   return JSON.stringify({ data: { repository: { ...head, pullRequests: { pageInfo: { hasNextPage: index + 1 < pages.length, endCursor: String(index + 1) }, nodes: pages[index] } } } });
-}
-
-/** A clock the test moves. */
-function clock() {
-  let now = Date.parse("2026-10-28T10:00:00Z");
-  return { now: () => now, advance: (ms: number) => { now += ms; } };
 }
 
 test("A11-365: with 10 open pull requests across 3 repositories, a sweep of every reader makes 3 GitHub calls for pull-request state: one per repository", async () => {

@@ -9,7 +9,8 @@ import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { acceptanceReport, classifyCommand, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure/body-sections-report.ts";
+import { classifyCommand, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure/command-line-checks.ts";
 import { closureRequirementMessage, deriveClosureRequirements, unmetClosureRequirements, unmetScriptRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { singleNodeInvocation } from "../../acceptance-commands/suite-and-checkout-commands/script-entries-and-command-table.ts";
 import { BOARD_STYLE_FIXTURE, spawnLineOf, spell, startFixtureProject, syntheticBoardDocument, WITH_TOKEN } from "./acceptance-commands-fixture.ts";

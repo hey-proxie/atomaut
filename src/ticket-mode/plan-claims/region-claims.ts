@@ -8,7 +8,7 @@ const REGION_HEADING = /^#{1,6}\s*Region\s*$/i;
 /** Any heading: it ends the section. */
 const ANY_HEADING = /^#{1,6}\s/;
 
-/** A Region path token, keyed or bare (`REGION_PATH_TOKEN` in `region-paths.ts`): a `/` somewhere in it, with a whitespace, backtick, quote or paren before it. */
+/** A Region path token, keyed or bare (`REGION_PATH_TOKEN` in `region-entries.ts`): a `/` somewhere in it, with a whitespace, backtick, quote or paren before it. */
 const PATH_TOKEN = /(?:^|[\s`"'(])((?:[a-z0-9][a-z0-9-]*:)?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)/g;
 
 /** A `<key>:` prefix on a token, when what follows it holds a `/` or a `.`. */

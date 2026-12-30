@@ -19,7 +19,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { extractRefutationSection } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { extractRefutationSection } from "../../acceptance-commands/acceptance-report-and-closure/body-sections-report.ts";
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
 
 /**

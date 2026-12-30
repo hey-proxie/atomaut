@@ -10,7 +10,8 @@ import { createIntentHandler } from "../../../src/messaging/intent.ts";
 import { createLedger } from "../../../src/messaging/ledger/ledger.ts";
 import type { TextCarrier } from "../index.types.ts";
 import { FRAME_MS } from "./levels.ts";
-import { ASLEEP_MAX_UTTERANCE_MS, BARGE_IN_MS, ECHO_TAIL_MS, isPastAsleepCap, SHORT_UTTERANCE_MS, TALKED_OVER } from "./listen.ts";
+import { TALKED_OVER } from "./listen/forwarding.ts";
+import { ASLEEP_MAX_UTTERANCE_MS, BARGE_IN_MS, ECHO_TAIL_MS, isPastAsleepCap, SHORT_UTTERANCE_MS } from "./listen/limits.ts";
 import { listen, withFront } from "./room.test.support.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-listen-"));

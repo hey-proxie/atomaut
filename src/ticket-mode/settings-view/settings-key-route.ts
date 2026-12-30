@@ -3,8 +3,10 @@ import { WHO_CHARS } from "../decisions/answer-decision.ts";
 import { recordDecision } from "../decisions/decision-route.ts";
 import { isBadName } from "../pool/pool-answer.ts";
 import type { PathExists } from "./index.types.ts";
-import { describedEntry, previewEdit, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
+import { previewEdit, saveEdit } from "./settings-edit.ts";
 import type { ChangeShown, EditFile, EditOptions, Preview } from "./settings-edit.types.ts";
+import { SettingsEditRefusal } from "./settings-edit/file-reading.ts";
+import { describedEntry } from "./settings-edit/key-entry.ts";
 import type { Answer, Body, DecisionRecord, DecisionTextRequest, ErrorBody, KeyAnswer, KeyRow, KeySet, KeysRead, RecordThenSaveRequest, SaveAfterDecisionRequest, SettingChange, SettingsKeyDependencies, SettingsKeyRequest } from "./settings-key-route.types.ts";
 import type { Row, View } from "./settings-view.types.ts";
 

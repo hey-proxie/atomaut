@@ -5,7 +5,8 @@ import { test } from "node:test";
 import type { WrapperInputs } from "../../../src/plugins/contracts/code-host.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import type { CodeHostPolicy, HostPlaceReading, PluginDependencies } from "../../../src/plugins/manifest.types.ts";
-import { createWrapper, inputsOfSettings } from "../wrapper.ts";
+import { createWrapper } from "../wrapper.ts";
+import { inputsOfSettings } from "../wrapper/identity-settings.ts";
 import { wrapperChecks } from "./identity-checks.ts";
 import type { ClaimDependenciesAsk, CommandCall, Minter } from "./identity-checks.types.ts";
 

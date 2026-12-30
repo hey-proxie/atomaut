@@ -10,7 +10,7 @@ import { oncePerInput } from "../../src/lib/git/once-per-input.test.support.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../src/lib/temporary-fixture.ts";
 import { HOUR, textFor } from "./app-token.test.support.ts";
 import type { GhHostRoot } from "./app-token.types.ts";
-import { REFRESH_MARGIN_SECONDS } from "./app-token-program.ts";
+import { REFRESH_MARGIN_SECONDS } from "./app-token/token-cache.ts";
 
 /**
  * The wrapper is rendered by the plugin, so the table the minter is handed is the one the installed wrapper would carry.

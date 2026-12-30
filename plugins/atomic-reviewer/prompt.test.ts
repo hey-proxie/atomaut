@@ -4,7 +4,18 @@ import { test } from "node:test";
 
 import { CI_COST_RULE } from "./ci-rule.ts";
 import { DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
-import { BLOCKED_RULE, closedWorkWords, CLOSING_DEFERS, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, SEND_BACK_RULE, standingBlockCommit, unrequiredRedWords, UNSUPPORTED_RULE, WHOLE_TICKET_REGION } from "./prompt.ts";
+import { rereviewWords, reviewWords } from "./prompt.ts";
+import { IMPOSSIBLE_BEFORE_MERGE_RULE, POST_MERGE_RULE } from "./prompt/after-merge-rules.ts";
+import { BLOCKED_RULE, INSTALL_LINE_RULE } from "./prompt/checkout-rules.ts";
+import { closedWorkWords } from "./prompt/closed-work.ts";
+import { NO_TICKET_LINE } from "./prompt/contract.ts";
+import { DECISION_RULE, decisionWords, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, UNSUPPORTED_RULE } from "./prompt/decisions.ts";
+import { REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, WHOLE_TICKET_REGION } from "./prompt/own-diff.ts";
+import { NO_SECTION_LINE, RATCHET_RULE } from "./prompt/plan-step.ts";
+import { unrequiredRedWords } from "./prompt/red-checks.ts";
+import { standingBlockCommit } from "./prompt/standing-block.ts";
+import { CLOSING_DEFERS, closingWords } from "./prompt/ticket-naming.ts";
+import { EQUAL_PATCH_RULE, SEND_BACK_RULE } from "./prompt/verdict-rules.ts";
 import { SEARCH_RULE } from "./search-rule.ts";
 import { TESTS_KEPT_RULE } from "./tests-kept-rule.ts";
 import { WHOLE_CHECK_RULE } from "./whole-check-rule.ts";
@@ -468,24 +479,6 @@ test("HEY-146: a re-review after a rebase that keeps the patch names the block a
   assert.ok(words.includes("Corrects review: Review of #7 at `b10c4ed0`"), words);
   assert.ok(!words.includes("Corrects review: Review of #7 at `a1b2c3d4`"), "the head's commit is not the block's");
   assert.ok(words.includes("re-review of #7 (u) at `a1b2c3d4`"), "the prompt still says which head it reads");
-});
-
-const review = (state: string, commit: string, at: number) => ({ author: "a11ign-reviewer", state, commit, at });
-const opening = (commit: string) => ({ body: `**Review of #7 at \`${commit}\`**` });
-const block = (author: string, commit: string, at: number) => ({ author, state: "CHANGES_REQUESTED", commit, at, body: `**Review of #7 at \`${commit}\`**` });
-const isBareAppLogin = (login: string): boolean => login.replace(/\[bot\]$/, "") === "a11ign-reviewer";
-
-test("HEY-146: the block a re-review names is the newest of the reviewer's own verdict-shaped blocks, and none when there is none", () => {
-  assert.equal(standingBlockCommit([{ ...review("CHANGES_REQUESTED", "old", 1), ...opening("old") }, { ...review("CHANGES_REQUESTED", "new", 2), ...opening("new") }], isReviewer), "new");
-  assert.equal(standingBlockCommit([{ ...review("CHANGES_REQUESTED", "hand", 3), body: "please change this" }, { ...review("APPROVED", "ok", 4), ...opening("ok") }], isReviewer), undefined, "a hand-written block and an approval are no verdict block");
-  assert.equal(standingBlockCommit([review("CHANGES_REQUESTED", "bare", 1)], isReviewer), undefined, "a review with no body read is not known to be a verdict");
-  assert.equal(standingBlockCommit([], isReviewer), undefined);
-});
-
-test("HEY-146: another account's newer verdict-shaped block is not the standing block, in either spelling of the App's account", () => {
-  assert.equal(standingBlockCommit([block("a11ign-reviewer", "mine", 1), block("someone-else", "theirs", 9)], isReviewer), "mine", "the foreign block is newer and is passed over");
-  assert.equal(standingBlockCommit([block("someone-else", "theirs", 9)], isReviewer), undefined);
-  assert.equal(standingBlockCommit([block("a11ign-reviewer[bot]", "mine", 1), block("someone-else", "theirs", 9)], isBareAppLogin), "mine");
 });
 
 test("HEY-375: a first review and a re-review ask a verdict that asks for changes to say whether it is paperwork or code, and keep their other rules", () => {

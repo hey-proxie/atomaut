@@ -11,7 +11,7 @@ import { cloneOfDeclared, repositoryOfClone } from "../../../project/declared-cl
 import type { DeclaredRepository } from "../../../project/declared-clone.types.ts";
 import { reviewerInstance, reviewerSeat } from "../../../review/review-attribution.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
-import { isRateLimited } from "../../../ticket-mode/worktree-ready/org-repos.ts";
+import { isRateLimited } from "../../../ticket-mode/worktree-ready/org-repos/organisation-answers.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import type { RepairSeams } from "../doctor-repair.types.ts";
 import { messageOf } from "../doctor-repair/repair-makers.ts";
