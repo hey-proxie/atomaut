@@ -37,7 +37,7 @@ const REFUSED = "suite-slots: the budget gave this run no lease, so it goes on w
 
 export const isInsideBudget = (environment: NodeJS.ProcessEnv): boolean => environment[RUN_ENV] !== undefined || environment[JOBS_ENV] !== undefined;
 
-/** Have an `rstest run` that is a suite (`named-files.ts`), which `argv` is, start again under a lease and end this process with its status; any other run goes on. */
+/** Have a one-shot rstest run that is a suite (`named-files.ts`), with the word `run` or without, which `argv` is, start again under a lease and end this process with its status; any other run goes on. */
 export async function leaseSuiteRun(argv: readonly string[] = process.argv): Promise<void> {
   if (!isRstestRun(argv) || isNamedFilesRun(argv)) return;
   const status = await startLeased({ name: "suite" });
