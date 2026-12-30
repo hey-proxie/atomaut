@@ -149,3 +149,17 @@ test("HEY-598: a cookie header that follows one with a very long name is not pas
   const value = `sid=${MADE_UP_VALUE}`, second = `cookie: ${"y".repeat(300)}`;
   for (const before of [`${long}cookie: `, `${long},cookie: `, `${long}cookie:\n`, `${long}${second}cookie:\n`, `${long} ${second}`]) assertHiddenWhole(`${before}${value}`, MADE_UP_VALUE);
 });
+
+/** Runs of 16 MB with no break: on each, a pattern of the list overflows the stack of the regular expression engine. */
+const UNJUDGEABLE = ["ex", "a"].map((unit) => unit.repeat((16 * 1024 * 1024) / unit.length));
+
+function assertHiddenUnjudged(text: string): void {
+  assert.equal(hasSecret(text), true);
+  assert.equal(replaced(text), "<hidden>");
+  assert.equal(firstSecretStart(text), 0);
+  assert.deepEqual(withoutSecretLines(`before\n${text}`), { text: "before", left: 1 });
+}
+
+test("HEY-598: a text too long for a pattern to be run on is hidden whole, and nothing throws", () => {
+  for (const text of UNJUDGEABLE) assertHiddenUnjudged(text);
+});
