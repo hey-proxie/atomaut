@@ -1,5 +1,5 @@
 import type { Answer } from "./answer.types.ts";
-import { send } from "./request.ts";
+import { sendRequest } from "./request.ts";
 import type { Target } from "./request.types.ts";
 
 /**
@@ -10,5 +10,5 @@ import type { Target } from "./request.types.ts";
  * @param body the JSON sent with the POST, when there is one
  */
 export function mutate<T>(target: Target, path: string, body?: unknown): Promise<Answer<T>> {
-  return send<T>(target, { method: "POST", path, body });
+  return sendRequest<T>(target, { method: "POST", path, body });
 }

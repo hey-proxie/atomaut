@@ -26,7 +26,7 @@ import { filingsRoute } from "../route.ts";
 import type { FilingsView } from "../route.types.ts";
 import { syncBoardFiling } from "../sweep.ts";
 import type { BoardGiven, Filing, Guide, Written } from "./gathered.test.types.ts";
-import { ruleFor } from "./gathered.ts";
+import { gatherRuleFor } from "./gathered.ts";
 import { A11IGN_RULE, FILED_AS_TODAY, TEN } from "./gathered-titles.test.support.ts";
 import type { TenFinding } from "./gathered-titles.test.support.types.ts";
 
@@ -259,7 +259,7 @@ test("HEY-609: the guide's example is a11ign's rule, and it gathers the seven an
   const settings = parseTicketSettings({ clones: { r: "/r" }, ...(JSON.parse(example) as Guide) });
   const rules = present(settings.filing.gather, "the example's rules");
   assert.deepEqual(rules, [A11IGN_RULE]);
-  const gathered = TEN.filter((each) => ruleFor(rules, { ...each, repositories: [each.repository] }, (name) => name) !== undefined);
+  const gathered = TEN.filter((each) => gatherRuleFor(rules, { ...each, repositories: [each.repository] }, (name) => name) !== undefined);
   assert.deepEqual(gathered, SEVEN);
 });
 
@@ -275,13 +275,13 @@ testEach("HEY-609: a rule matches by its repository, and by its title or its des
   { name: "another repository", finding: about({ title: "page 12", repositories: ["acme/other"] }), isMatch: false },
   { name: "neither pattern", finding: about({}), isMatch: false },
 ], ({ finding, isMatch }) => {
-  assert.equal(ruleFor([RULE], finding, named)?.name, isMatch ? "n" : undefined);
+  assert.equal(gatherRuleFor([RULE], finding, named)?.name, isMatch ? "n" : undefined);
 });
 
 test("HEY-609: a rule with one pattern matches by that one alone, and a repository that names none matches nothing", () => {
   const titled = { name: "t", repository: "acme/shop", title: "page" };
-  assert.equal(ruleFor([titled], about({ description: "page" }), named), undefined);
-  assert.equal(ruleFor([titled], about({ title: "page" }), () => undefined), undefined);
+  assert.equal(gatherRuleFor([titled], about({ description: "page" }), named), undefined);
+  assert.equal(gatherRuleFor([titled], about({ title: "page" }), () => undefined), undefined);
 });
 
 const TRANSFER = { kind: "transfer", reason: "moved", since: NOW, configured: "a11ign/announcement-emulator", movedTo: "acme/emulator" };

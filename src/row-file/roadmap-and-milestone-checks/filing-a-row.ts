@@ -6,7 +6,7 @@ import { sessionFromArgv } from "../issue-body-and-region-checks/filing-argument
 import type { CreateIssueSeams } from "./filing-a-row.types.ts";
 import { fileIssue } from "./filing-a-row/file-planned-row.ts";
 import { checkFilingArguments, planIssue } from "./filing-a-row/filing-plan.ts";
-import { mergeIssueDependencies } from "./filing-a-row/filing-seams.ts";
+import { filingSeamsOf } from "./filing-a-row/filing-seams.ts";
 import { trackerForFiling } from "./filing-a-row/filing-tracker.ts";
 import { printRefusal } from "./refusal-printing.ts";
 
@@ -40,8 +40,8 @@ import { printRefusal } from "./refusal-printing.ts";
  * @param dependencies.roadmapField the roadmapField
  * @returns the process exit code
  */
-export function createIssue(argv: string[], dependencies: CreateIssueSeams = {}): number {
-  const context = mergeIssueDependencies(dependencies);
+export function createIssueForRow(argv: string[], dependencies: CreateIssueSeams = {}): number {
+  const context = filingSeamsOf(dependencies);
   const checked = checkFilingArguments(argv, sessionFromArgv(argv));
   if ("refusal" in checked) return printRefusal(checked.refusal);
   const chosen = trackerForFiling(argv, checked.body, context.declaration);

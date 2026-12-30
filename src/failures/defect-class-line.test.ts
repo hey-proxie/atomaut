@@ -12,7 +12,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { EXIT_NOTHING_SENT, main as prOpen } from "../pulls/pr-open.ts";
-import { createIssue } from "../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { createIssueForRow } from "../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { kindRefusal } from "../row-file/title-kind-and-label-refusals.ts";
 import { withKindLabel } from "../row-file/title-kind-and-label-refusals/kind-label.ts";
 import { classLinesIn, DEFECT_LABEL, defectClassReport } from "./defect-class-line.ts";
@@ -190,7 +190,7 @@ const FILING_BODY = "## Region\n\nscripts/foo.ts\n\n## Acceptance\n\n```\nnpx ts
 const FILED_URL = "https://github.com/a11ign/a11ign/issues/900";
 
 /**
- * `createIssue` with every seam a fake, returning what reached `gh issue create` and what was made.
+ * `createIssueForRow` with every seam a fake, returning what reached `gh issue create` and what was made.
  * A filing lands in the tracker its Region names, so the row is set as #900 in every repository the test may file into.
  * Only the labels made before `gh issue create` count, since the board and lane labels come after it.
  * @param extra the flags added to the filing
@@ -205,7 +205,7 @@ function fileWith(extra: string[], { labelsOnRow = null as string[] | null } = {
   const restoreOutput = arrangeFiling(said);
   try {
     const argv = ["--title", "a defect", "--body", FILING_BODY, "--session=worker-1", "--milestone", "CI reset", ...extra];
-    return { code: createIssue(argv, {
+    return { code: createIssueForRow(argv, {
       spawnGh: (a) => { created.push(...a); return FILED_URL; },
       run: (_command, arguments_) => (readsRowsByLabel(arguments_) === null ? "" : connectionOf([])),
       fetchBoardStatus: () => "Backlog",

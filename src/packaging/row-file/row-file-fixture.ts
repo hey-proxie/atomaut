@@ -7,7 +7,7 @@ import { fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE } from "../../project/project-vocabulary.ts";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
-import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { createIssueForRow } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import type { BoardItemAdd, CapturedWrites, FilingFailure, FilingRunGiven, ReadBackOverrides, RunBody, WriteHandler } from "./row-file-fixture.types.ts";
 
@@ -41,7 +41,7 @@ export function filingReportingStderr(overrides: Record<string, unknown> = {}, f
   const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   const dependencies = happyDependencies("worker-contracts", "backlog", overrides);
   if (failure !== undefined) filed.current.world.failures.set(failure.operation, new Error(failure.message));
-  const { result: code, text: stderr } = capturingWrites("stderr", () => createIssue(argv, { ...dependencies, ...overrides }));
+  const { result: code, text: stderr } = capturingWrites("stderr", () => createIssueForRow(argv, { ...dependencies, ...overrides }));
   return { code, stderr };
 }
 
@@ -179,7 +179,7 @@ function redirectWrites<T>(stream: "stdout" | "stderr", onWrite: WriteHandler, r
 export function fileCapturingStderr(body: string, labels: string[]) {
   const argv = ["--title", "a real row", "--body", body, "--session=worker-contracts", ...RELEASE];
   const ensured: string[][] = [];
-  const { result: code, text: stderr } = capturingWrites("stderr", () => createIssue(argv, {
+  const { result: code, text: stderr } = capturingWrites("stderr", () => createIssueForRow(argv, {
     ...happyDependencies("worker-contracts", "backlog", {
       fetchLabels: () => ({ number: 900, title: "a real row", labels }),
     }),
@@ -216,7 +216,7 @@ export function fileWatching(argv: string[], overrides: Record<string, unknown> 
  */
 export function fileWith(argv: string[], overrides: Record<string, unknown> = {}) {
   let created: string[] | null = null;
-  const code = createIssue(argv, {
+  const code = createIssueForRow(argv, {
     ...happyDependencies("worker-contracts", "backlog", overrides),
     spawnGh: (a: string[]) => { created = a; return FILED_URL; },
     ...overrides,

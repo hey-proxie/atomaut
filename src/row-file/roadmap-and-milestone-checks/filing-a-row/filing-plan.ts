@@ -21,7 +21,7 @@ import type { TrackerDeclaration } from "../index.types.ts";
 import { printRefusal } from "../refusal-printing.ts";
 import { roadmapPlan, roadmapWithoutParentRefusal } from "../roadmap-value.ts";
 import type { BlastCheck, CheckedFiling, FilingFacts, LabelledFiling, PlanParts } from "./filing-plan.types.ts";
-import type { mergeIssueDependencies } from "./filing-seams.ts";
+import type { filingSeamsOf } from "./filing-seams.ts";
 
 /**
  * Puts the out-of-release argument on the create call only for a tracker that uses milestones.
@@ -58,13 +58,13 @@ export function checkFilingArguments(argv: string[], session: string | null): Ch
  * The refusals after the tracker is chosen, and the plan the filing is made from. Nothing is filed here, so a refusal leaves nothing behind. The warnings are printed before anything is filed, while the author still has the body in front of them, and none of them stops the filing.
  * The sweep check is here because only this filing path can read both the session and the sweep. A filer's own board or lane label is dropped from the create call, because a `ready` label with no Status is refused, and the labels are applied after the Status move.
  * @param argv the filing's arguments
- * @param context the seams `mergeIssueDependencies` made
+ * @param context the seams `filingSeamsOf` made
  * @param filing the body, session and tracker chosen so far
  * @param filing.body the row's body
  * @param filing.session the session filing the row
  * @param filing.tracker the tracker the row is filed into
  */
-export function planIssue(argv: string[], context: ReturnType<typeof mergeIssueDependencies>, filing: FilingFacts) {
+export function planIssue(argv: string[], context: ReturnType<typeof filingSeamsOf>, filing: FilingFacts) {
   const checked = checkBeforeLanes(argv, context, filing);
   if ("refusal" in checked) return printRefusal(checked.refusal);
   const lanes = laneLabelsOrRefusal(filing.body, context.loadLanesConfig, argv);
@@ -74,7 +74,7 @@ export function planIssue(argv: string[], context: ReturnType<typeof mergeIssueD
   return planRoadmapAndArgv(argv, context, { ...filing, blast: checked.blast, laneLabels: lanes.laneLabels });
 }
 
-function checkBeforeLanes(argv: string[], context: ReturnType<typeof mergeIssueDependencies>, filing: FilingFacts): BlastCheck {
+function checkBeforeLanes(argv: string[], context: ReturnType<typeof filingSeamsOf>, filing: FilingFacts): BlastCheck {
   const umbrella = umbrellaRefusalOf(argv, context.run, filing);
   if (umbrella) return { refusal: umbrella };
   const blast = blastRadiusOf(filing.body, context.run, context.declaration);
@@ -91,7 +91,7 @@ function umbrellaRefusalOf(argv: string[], run: typeof defaultRun, { body, track
     ?? unsplitDoneWhenRefusal(body, { declared: { blockedBy: blockedByNumbers(argv), labels: labelValuesFromArgv(argv) } });
 }
 
-function refusalAfterLanes(argv: string[], context: ReturnType<typeof mergeIssueDependencies>, filing: FilingFacts): string | null {
+function refusalAfterLanes(argv: string[], context: ReturnType<typeof filingSeamsOf>, filing: FilingFacts): string | null {
   const { body, session, tracker } = filing;
   const releaseRefusal = releaseRefusalOf(argv, context, filing);
   if (releaseRefusal) return releaseRefusal;
@@ -100,14 +100,14 @@ function refusalAfterLanes(argv: string[], context: ReturnType<typeof mergeIssue
   return sweepFilingAtFiling({ session, body, reads: { run: rows().argumentsRunOf(context.run), repo: tracker.repo, repos: context.declaration.code } });
 }
 
-function releaseRefusalOf(argv: string[], context: ReturnType<typeof mergeIssueDependencies>, { body, tracker }: FilingFacts): string | null {
+function releaseRefusalOf(argv: string[], context: ReturnType<typeof filingSeamsOf>, { body, tracker }: FilingFacts): string | null {
   const { run, milestones, primaryMilestones, declaration } = context;
   return declaresRelease(argv)
     ? primaryMilestoneRefusal(argv, body, { tracker, declaration, primaryMilestones, run })
     : undeclaredReleaseRefusal(tracker, declaration, { run, milestones });
 }
 
-function planRoadmapAndArgv(argv: string[], context: ReturnType<typeof mergeIssueDependencies>, parts: PlanParts) {
+function planRoadmapAndArgv(argv: string[], context: ReturnType<typeof filingSeamsOf>, parts: PlanParts) {
   const { session, tracker, blast, laneLabels } = parts;
   const roadmap = roadmapPlan(argv, tracker, { run: context.run, roadmapItems: context.roadmapItems, roadmapField: context.roadmapField });
   if ("refusal" in roadmap) return printRefusal(roadmap.refusal);

@@ -9,9 +9,9 @@ import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { endedChildrenOf, liveProcessReads } from "../host-readings/run-processes.ts";
 import type { RunProcess } from "../host-readings/run-processes.types.ts";
 import { GB } from "../samples.test.support.ts";
-import { recordLook } from "./ended-children.ts";
 import { Hold } from "./hold.ts";
 import type { MadeUpHost, Moving } from "./late-reap.types.ts";
+import { recordLook } from "./record-look.ts";
 import { end, FIRST, IO_FULL, MB, MINUTE_LOOKS, move, pane, proc, reap, rig, SECOND, whileFrozen } from "./watch.test.support.ts";
 
 const HEAVY = 500 * GB;

@@ -33,7 +33,7 @@ const isActable = (entry: Entry): boolean => entry.phase === "running" && entry.
  * Act on the budget for the run of ticket `key`, from the runs `context`'s queue holds now, with this sweep's `settings`.
  * @param context the pool whose queue, settings and herdr the run is on
  */
-export async function act(context: PoolContext, key: string, settings: CiSettings): Promise<void> {
+export async function actOnBudget(context: PoolContext, key: string, settings: CiSettings): Promise<void> {
   const spending = await spendingOf(context, key, settings);
   if (spending === null) return;
   const step = budgetStep(spending.weighted, spending.budget, context.store.get().ciSpend?.[key]);

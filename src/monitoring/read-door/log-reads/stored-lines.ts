@@ -2,10 +2,10 @@
 import { answered, storeFailure } from "../answers.ts";
 import { iso } from "../asked.ts";
 import type { CutWindow, LinesAsk, NewestLines, Page, ReadAnswer, Row, Search, SearchFor, SearchSoFar, StoreInput } from "../door.types.ts";
-import { fitted } from "../fit.ts";
+import { fitted } from "../fitted.ts";
 import { cleanRows, judged, shortenedCut } from "../hidden.ts";
 import { MAX_LINES } from "../limits.ts";
-import { wholeRows } from "./log-store.ts";
+import { wholeRows } from "./whole-rows.ts";
 
 /** The answer of the log store of `input` to `ask` over the window `floored` names. It reads no floor: the door gives it a floored window, and the store's own host its asked one. */
 export async function storedLines(input: StoreInput, ask: LinesAsk, floored: CutWindow): Promise<ReadAnswer> {

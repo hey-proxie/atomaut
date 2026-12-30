@@ -2,7 +2,7 @@
 import { answered, refusal, storeFailure } from "../answers.ts";
 import { countOf, windowOf } from "../asked.ts";
 import type { CutWindow, FiguresAsk, FoundSeries, MatrixAnswer, ReadAnswer, Refused, ShownSeries, StoreAnswer, StoredSeries, StoreInput, Window } from "../door.types.ts";
-import { fitted } from "../fit.ts";
+import { fitted } from "../fitted.ts";
 import { hasSecretIn } from "../hidden.ts";
 import { MAX_EXPRESSION_CHARS, MAX_POINTS, MAX_SERIES } from "../limits.ts";
 import { postedToStore } from "../store.ts";

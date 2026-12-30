@@ -5,8 +5,8 @@ import type { RefFact } from "../../holds/wait-condition.types.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import type { GhRun } from "../index.types.ts";
-import { defaultRun } from "../reads/read-memo-and-exit/gh-runs.ts";
-import { epochOrNull } from "./tick-read-scope.ts";
+import { defaultGhRun } from "../reads/read-memo-and-exit/gh-runs.ts";
+import { epochOrNull } from "./epoch.ts";
 import type { RawRef,WaitRefLocation } from "./wait-reads-and-hold-lifts.types.ts";
 
 /**
@@ -16,7 +16,7 @@ import type { RawRef,WaitRefLocation } from "./wait-reads-and-hold-lifts.types.t
  * @param ref.number the item's number
  * @param run runs a `gh` command
  */
-export function readWaitRef(ref: WaitRefLocation, run: GhRun = defaultRun) {
+export function readWaitRef(ref: WaitRefLocation, run: GhRun = defaultGhRun) {
   try {
     return refFactOf(rows().waitRefOf({ repo: ref.repo ?? REPO, number: ref.number, run }));
   } catch {

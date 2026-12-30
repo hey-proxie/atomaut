@@ -9,7 +9,7 @@ import type { TraceEvent } from "../store.ts";
 import { repriceEvents } from "../store/spend/reprice.ts";
 import { buildMap, processMap } from "./map.ts";
 import type { DrawnEdge, EventBase, MapFilter, PrEventOptions, PullOptions, TurnOptions } from "./map.types.ts";
-import type { MapModel } from "./map/across-rows.types.ts";
+import type { MapModel } from "./map/model.types.ts";
 import { MAP_DEFINITIONS, renderMap } from "./map/page.ts";
 import { LOOPS, PHASES } from "./map/phases.ts";
 

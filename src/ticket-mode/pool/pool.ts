@@ -35,7 +35,7 @@ import { releaseReviewers } from "../pool-reviewers/pool-reviewers/release.ts";
 import { close } from "../pool-settle/pool-settle.ts";
 import { rereadBlockers } from "../pool-start/link-reread.ts";
 import { noteStopping, poolFigures } from "../pool-start/pool-figures.ts";
-import { reconcile } from "../pool-start/pool-readopt.ts";
+import { readoptRuns } from "../pool-start/pool-readopt.ts";
 import { keepRunsCapped } from "../pool-start/pool-readopt/run-caps.ts";
 import { ensureSession, talkTo } from "../pool-start/pool-start.ts";
 import { startReadsSettled } from "../pool-start/pool-start-reads.ts";
@@ -43,7 +43,7 @@ import { refreshAfterMergedEnd, serialRefresh } from "../pool-tracker/merged-end
 import { rebaseStacked, refreshTracker } from "../pool-tracker/pool-tracker.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker/retarget-stacked.ts";
 import { watchFeedback } from "../pool-watch/feedback-watch.ts";
-import { tick } from "../pool-watch/pass-loop.ts";
+import { runPass } from "../pool-watch/pass-loop.ts";
 import { quickWatch } from "../pool-watch/quick-look.ts";
 import { transcriptActivity } from "../pool-watch/run-activity.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -154,10 +154,10 @@ function reviewActions(context: PoolContext) {
 
 function watchActions(context: PoolContext) {
   return {
-    tick: () => tick(context),
+    tick: () => runPass(context),
     watchFeedback: () => restackThenWatch(context),
     keptWatchDone: () => context.keptSweep.settled(),
-    reconcile: () => reconcile(context),
+    reconcile: () => readoptRuns(context),
     keepRunsCapped: () => keepRunsCapped(context),
     recoverStalledReviewers: () => recoverStalledReviewers(context),
   };
@@ -257,7 +257,7 @@ function wakePass(context: PoolContext): void {
  * @param done what runs once the pass has ended
  */
 async function endedPass(context: PoolContext, done: PassDone): Promise<void> {
-  const attempt = await attemptAsync(() => tick(context));
+  const attempt = await attemptAsync(() => runPass(context));
   if (!attempt.ok) log(`the pass after a run was queued failed: ${messageOf(attempt.error).split("\n", 1)[0]}`);
   done();
 }
@@ -285,7 +285,7 @@ async function restackThenWatch(context: PoolContext): Promise<void> {
  * @param context the board
  */
 async function tickIfKeptQueued(context: PoolContext): Promise<void> {
-  if (await watchKeptPulls(context)) void tick(context);
+  if (await watchKeptPulls(context)) void runPass(context);
 }
 
 export type Pool = ReturnType<typeof createPool>;

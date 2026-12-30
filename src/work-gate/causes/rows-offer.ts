@@ -2,7 +2,7 @@ import type { RawWaitRow } from "../../holds/wait-condition.types.ts";
 import { thrownFields } from "../../lib/thrown.ts";
 import { newestLabeller } from "../cause-parts/emergency-priority-reading.ts";
 import type { GhRun } from "../index.types.ts";
-import { defaultRun } from "../reads/read-memo-and-exit/gh-runs.ts";
+import { defaultGhRun } from "../reads/read-memo-and-exit/gh-runs.ts";
 import type { ChairmanIgnored, ChairmanLabeller, ChairmanReading } from "../rows-offer.types.ts";
 import { CHAIRMAN_LOGINS, CHAIRMAN_PRIORITY_LABEL, labelsOf } from "../vocabulary.ts";
 
@@ -18,7 +18,7 @@ export { productRegionsOf, rowKind } from "../cause-parts/product-share-floor.ts
  * @param rows the Ready rows
  * @param run runs a tracker command and returns its text
  */
-export function readChairmanPriority(rows: RawWaitRow[], run: GhRun = defaultRun): ChairmanReading {
+export function readChairmanPriority(rows: RawWaitRow[], run: GhRun = defaultGhRun): ChairmanReading {
   const chairmanRows = new Set<number>();
   const ignored: ChairmanIgnored[] = [];
   const unread: number[] = [];

@@ -3,4 +3,4 @@
  *
  * @param line the line to write
  */
-export const defaultSay = (line: string) => process.stderr.write(`${line}\n`);
+export const sayOnStderr = (line: string) => process.stderr.write(`${line}\n`);

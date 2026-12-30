@@ -13,7 +13,7 @@ import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import type { ParentTicket } from "../../worker-files/worker-files.ts";
 import { clearedRunFolder } from "./run-folder.ts";
 import { sessionToResume } from "./session-resume.ts";
-import { current } from "./ticket-now.ts";
+import { ticketNow } from "./ticket-now.ts";
 
 /**
  * The text this brief is written from, and the findings of the blockers' merged pull requests the run has learned from (A11-167). The work pull requests
@@ -24,7 +24,7 @@ import { current } from "./ticket-now.ts";
  * @param entry The run's queue entry.
  */
 export async function gatherRun(context: PoolContext, entry: Entry) {
-  const ticket = await current(context, entry.ticket);
+  const ticket = await ticketNow(context, entry.ticket);
   const read = ticketReadOf(ticket, context.now());
   const findings = findingsOf(entry);
   const { dir: directory, folder, closed: isClosed } = await clearedRunFolder(context, ticket);

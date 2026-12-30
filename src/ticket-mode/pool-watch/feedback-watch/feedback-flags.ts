@@ -1,7 +1,7 @@
 /** The notes a feedback watch flags on a finished run's card: a stale block, a merge note, a reviewer dialog, and a decision the reviewer asks. */
 // @ts-check
 
-import { askBeforeNote } from "../../auto-answers/review-answer.ts";
+import { askBeforeNote } from "../../auto-answers/ask-before-note.ts";
 import { mergeNote } from "../../board-view/pull-requests/not-merging.ts";
 import { isReviewerDialogNote, reviewerDialogNote } from "../../board-view/pull-reviews/reviewer-dialog-note.ts";
 import { isStaleBlockNote, staleBlockNote } from "../../board-view/pull-reviews/stale-block.ts";

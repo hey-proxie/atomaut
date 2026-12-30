@@ -1,7 +1,7 @@
 /** What break-check prints: Markdown that can be pasted into a pull request body. PURE. */
 import { gigabytes } from "../ticket-mode/jobserver/budget.ts";
 import type { RunWait } from "./copies/copy-watch.types.ts";
-import type { Choice } from "./faults/choice.types.ts";
+import type { Choice } from "./faults/chosen-faults.types.ts";
 import type { Fault, Outcome, Tried } from "./index.types.ts";
 import type { ResultOf, ResultWords, Skipping, StoppedAt } from "./index/table.types.ts";
 import type { Broken, TrialResults } from "./trials.types.ts";

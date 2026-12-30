@@ -37,7 +37,7 @@ const QUOTED_LINE_LIMIT = 80;
 /**
  * Every warning a filing carries, in the order they print. Warnings, never refusals -- the author sees them
  * while they still have the body in front of them, which is the only moment each is cheap to act on. Pulled
- * out of `createIssue` so a seventh is one line here and not another branch there.
+ * out of `createIssueForRow` so a seventh is one line here and not another branch there.
  * @param body the row's body
  * @param argv the filing command's arguments
  */

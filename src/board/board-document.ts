@@ -8,7 +8,7 @@ import { document } from "../board-document/edition-document.ts";
 import { publishDiscussion, stampedForPublishing } from "../board-document/edition-publishing.ts";
 import { requireLateEditionPermitted } from "../board-document/late-edition-gate.ts";
 import { renderPdfEdition } from "../board-document/pdf/pdf-edition.ts";
-import { refuseIfTheWorldMoved } from "../board-document/stale-achievements.ts";
+import { refuseStaleAchievements } from "../board-document/stale-achievements.ts";
 import { previewSummary, requirePublishedSummary } from "../board-document/summary-requirements.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { collect, HOURS_MS } from "./board-data.ts";
@@ -57,7 +57,7 @@ function editionMarkdownFor(argv: string[]) {
   const summary = isWantsPublishedSummary ? requirePublishedSummary() : previewSummary();
   const lateAt = isLate ? requireLateEditionPermitted(summary) : undefined;
   const editionFacts = collect(flagValueOf(argv, "--since") ?? new Date(Date.now() - 24 * HOURS_MS).toISOString());
-  refuseIfTheWorldMoved(editionFacts.achievements);
+  refuseStaleAchievements(editionFacts.achievements);
   const md = document(editionFacts, summary ?? undefined, { lateAt });
   requireBodyWithinCap(editionFacts, md);
   return md;

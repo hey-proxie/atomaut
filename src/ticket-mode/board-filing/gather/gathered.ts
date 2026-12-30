@@ -9,7 +9,7 @@ import type { Gatherable, RepositoryName } from "./gathered.types.ts";
  * @param finding what the finding says and the repositories it is about
  * @param nameOf the current `owner/name` of a repository or clone key, lower-cased
  */
-export function ruleFor(rules: readonly GatherRule[], finding: Gatherable, nameOf: RepositoryName): GatherRule | undefined {
+export function gatherRuleFor(rules: readonly GatherRule[], finding: Gatherable, nameOf: RepositoryName): GatherRule | undefined {
   const about = new Set(finding.repositories.map(nameOf).filter((name) => name !== undefined));
   return rules.find((rule) => {
     const repository = nameOf(rule.repository);

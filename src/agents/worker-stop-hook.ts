@@ -5,8 +5,8 @@
 import { readFileSync } from "node:fs";
 
 import { thrownFields } from "../lib/thrown.ts";
-import { lastDeliveredTo } from "../worker-state/declaration-reading.ts";
 import { readDeclarations, WORKER_STATE_DIR } from "../worker-state/declaration-store.ts";
+import { lastDeliveredTo } from "../worker-state/last-delivery.ts";
 import { isWorkerSession } from "../worker-state/tell-blocked.ts";
 import { claimedRowOf, rowWord } from "../worker-stop-hook/claim.ts";
 import { liveSeams } from "../worker-stop-hook/live-seams.ts";

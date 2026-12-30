@@ -7,4 +7,4 @@ import { rows } from "../../plugins/rows.ts";
  */
 const CALL_MS = 10 * 60_000;
 
-export const defaultRun: RowsRun = (commandArguments) => rows().gateRun({ timeoutMs: CALL_MS, capture: false })(commandArguments);
+export const defaultReadRun: RowsRun = (commandArguments) => rows().gateRun({ timeoutMs: CALL_MS, capture: false })(commandArguments);

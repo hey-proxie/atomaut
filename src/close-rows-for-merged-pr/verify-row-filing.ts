@@ -1,5 +1,5 @@
 import { rows } from "../plugins/rows.ts";
-import { gh } from "./code-host-call.ts";
+import { gh } from "./gh.ts";
 import { prName } from "./row-names.ts";
 import { fileLeftoverVerifyRow, fileVerifyRow } from "./verify-row.ts";
 import type { BuildRow, DeclinedItem, VerifyOutcome } from "./verify-row.types.ts";

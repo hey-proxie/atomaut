@@ -30,7 +30,7 @@ import { watch } from "./running-watch.ts";
 /** One pass: watch the live runs, then fill free slots. Passes never overlap; a call during a pass runs one more pass after it.
  * @param context the pool
  */
-export async function tick(context: PoolContext): Promise<void> {
+export async function runPass(context: PoolContext): Promise<void> {
   const pass = context.tickState;
   if (pass.busy) {
     pass.again = true;
@@ -110,7 +110,7 @@ async function fillPass(context: PoolContext): Promise<void> {
   settleHolds(context);
   retryCrashed(context);
   recoverCrashed(context);
-  if (!isBoardStopping()) refreshStartReads(context, () => tick(context));
+  if (!isBoardStopping()) refreshStartReads(context, () => runPass(context));
   await fill(context);
   noteWaits(context);
 }

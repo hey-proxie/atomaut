@@ -1,8 +1,8 @@
 /**
  * a11ign/a11ign#3737: A `gh` THAT NEVER RETURNS IS CUT AT A BOUND, NAMED, AND REFUSES ITS OWN LANE ONLY.
  *
- * `defaultRun` ran `gh` through `execFileSync` with no `timeout`, so one hung `gh` held the gate until `TimeoutStartSec=600` killed the whole tick,
- * every lane's reads with it. `ghWithin` is the runner `defaultRun` is made of, taking the bound as an argument so a test can use a short one:
+ * `defaultGhRun` ran `gh` through `execFileSync` with no `timeout`, so one hung `gh` held the gate until `TimeoutStartSec=600` killed the whole tick,
+ * every lane's reads with it. `ghWithin` is the runner `defaultGhRun` is made of, taking the bound as an argument so a test can use a short one:
  *   (1) THE CONTROL, shown first: a `gh` that sleeps for a minute ends at the bound, throws the `ETIMEDOUT` refusal a reader turns into `null`, and
  *       names the subcommand in one line. Without the bound the same call is still sleeping when the test gives up on it.
  *   (2) the other lanes' reads are intact: a reader whose `gh` hung answers `null`, and the next call, to a `gh` that answers, is read as ever.

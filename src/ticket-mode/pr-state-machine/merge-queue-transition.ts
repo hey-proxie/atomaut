@@ -4,7 +4,7 @@
  */
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
-import { atHead } from "./merge-queue-removals.ts";
+import { removalAtHead } from "./merge-queue-removals.ts";
 import { answer, hasStartedRound, sayingFirst } from "./merge-queue-removals/head-records.ts";
 import { afterHold, holdStep } from "./merge-queue-removals/hold.ts";
 import { removedNote } from "./merge-queue-removals/removal-reading.ts";
@@ -59,8 +59,8 @@ function onLaterEvent(pull: QueuePull, event: LaterEvent): QueueStep {
 function onQueueWatch(pull: QueuePull, known: QueueHead | undefined): QueueStep {
   const { head, queue } = pull.read;
   if (head === null || queue === undefined) return answer(known);
-  if (known === undefined || known.head === head) return atHead(pull, known);
-  return known.step === "held" ? { do: "release", record: known } : atHead(pull, undefined);
+  if (known === undefined || known.head === head) return removalAtHead(pull, known);
+  return known.step === "held" ? { do: "release", record: known } : removalAtHead(pull, undefined);
 }
 
 /**
@@ -71,7 +71,7 @@ function onQueueWatch(pull: QueuePull, known: QueueHead | undefined): QueueStep 
  * @param event.why why the hold could not be lifted, or null when it was
  */
 function onReleased(pull: QueuePull, { record, why }: On<"released">): QueueStep {
-  if (why === null) return sayingFirst([`${pull.url} has a new head, so the hold from the merge queue is lifted`], atHead(pull, undefined));
+  if (why === null) return sayingFirst([`${pull.url} has a new head, so the hold from the merge queue is lifted`], removalAtHead(pull, undefined));
   const stuck: QueueHead = { ...record, note: removedNote(record.removals, record.jobs ?? [], `the hold could not be lifted after the push (${why})`) };
   return answer(stuck, [`${pull.url} has a new head, but the hold from the merge queue could not be lifted (${why}); the next watch asks again`]);
 }

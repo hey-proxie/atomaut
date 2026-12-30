@@ -20,7 +20,7 @@ import type { QueuePull, QueueStep } from "./merge-queue-types.types.ts";
  * @param pull the pull request, as the watch read it
  * @param known the record the entry holds for the head, if any
  */
-export function atHead(pull: QueuePull, known: QueueHead | undefined): QueueStep {
+export function removalAtHead(pull: QueuePull, known: QueueHead | undefined): QueueStep {
   const queue = queueOf(pull);
   const newest = queue.removals.at(-1);
   const requeued = queue.queued && (known?.step === "rearmed" || known?.step === "retrying");

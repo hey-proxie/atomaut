@@ -20,7 +20,7 @@ import type { BatchBriefGiven, ReadBatchTicket } from "../pool-prepare.types.ts"
 import { notesFile,parentOf } from "./gather-run.ts";
 import { writeClaimsGiven,writeFindingsGiven } from "./plan-given.ts";
 import { batchBrief } from "./planner-brief.ts";
-import { current } from "./ticket-now.ts";
+import { ticketNow } from "./ticket-now.ts";
 
 export async function batchTickets(context: PoolContext, members: readonly Entry[]): Promise<ReadBatchTicket[]> {
   const tickets: ReadBatchTicket[] = [];
@@ -32,7 +32,7 @@ export async function batchTickets(context: PoolContext, members: readonly Entry
 
 async function batchTicketOf(context: PoolContext, member: Entry): Promise<ReadBatchTicket> {
   const { settings, source } = context;
-  const ticket = await current(context, member.ticket);
+  const ticket = await ticketNow(context, member.ticket);
   const own = ticketDirectory(settings, ticket.key);
   mkdirSync(own, { recursive: true });
   const attachments = await source.download(ticket, own);

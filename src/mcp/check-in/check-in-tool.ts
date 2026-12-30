@@ -18,7 +18,7 @@ export {PART_MS} from "./check-in-reads.ts";
 import { checkInOf } from "./check-in-record.ts";
 import type { CheckIn } from "./check-in-record.types.ts";
 import { checkInText } from "./check-in-text.ts";
-import { parkedPart } from "./person-checks.ts";
+import { parkedPart } from "./parked-checks.ts";
 import { postponedPart } from "./postponed-checks.ts";
 
 

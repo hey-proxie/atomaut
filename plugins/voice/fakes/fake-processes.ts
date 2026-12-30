@@ -3,19 +3,19 @@
  * module: programs that exist only in memory, for the voice plugin's tests (HEY-70)
  */
 import type { Processes } from "../seams.types.ts";
-import { Started } from "./fake-child.ts";
+import { StartedChild } from "./fake-child.ts";
 import type { FakeOptions } from "./fake-processes.types.ts";
 
 /** A player reads its input, plays for `playMs`, and exits 0. `open` exits 0 at once, as it does once LaunchServices has the app. */
 export class FakeProcesses implements Processes {
-  readonly started: Started[] = [];
+  readonly started: StartedChild[] = [];
   readonly signals: [number, string][] = [];
-  readonly #alive = new Map<number, Started>();
+  readonly #alive = new Map<number, StartedChild>();
   readonly #options: FakeOptions;
 
-  spawn = (file: string, commandArguments: readonly string[]): Started => {
+  spawn = (file: string, commandArguments: readonly string[]): StartedChild => {
     const program = file.split("/").at(-1) ?? file;
-    const child = new Started(program, commandArguments, (pid) => this.#alive.delete(pid));
+    const child = new StartedChild(program, commandArguments, (pid) => this.#alive.delete(pid));
     this.started.push(child);
     this.#options.onStart?.(child);
     if (this.#options.missing?.includes(program) === true) child.failToStart();
@@ -34,14 +34,14 @@ export class FakeProcesses implements Processes {
     this.#options = options;
   }
 
-  #run(child: Started): void {
+  #run(child: StartedChild): void {
     this.#alive.set(child.pid, child);
     if (child.program === "afplay") this.#play(child);
     else if (child.program === "ffplay") child.stdin.once("finish", () => this.#play(child));
     else if (child.program === "open") setTimeout(() => child.end(0), 1);
   }
 
-  #play(child: Started): void {
+  #play(child: StartedChild): void {
     const length = this.#options.playMs?.(child) ?? 5;
     if (length !== Infinity) setTimeout(() => child.end(0), length);
   }

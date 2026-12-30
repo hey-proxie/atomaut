@@ -24,7 +24,7 @@ import { type FakeRow, fakeRow as worldRow } from "../../plugins/fakes/code-host
 import { REPO } from "../../project/project-identity.ts";
 import { boardArgvRefusal, boardFromArgv } from "../../row-file/roadmap-and-milestone-checks/board-existing.ts";
 import { ensureLabelsOn, moveTrackerStatus } from "../../row-file/roadmap-and-milestone-checks/board-writes.ts";
-import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { createIssueForRow } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { boardRow } from "../../row-file/row-file.ts";
 import { unverifiedFilingFields } from "../../row-file/title-kind-and-label-refusals/filing-read-back.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
@@ -255,7 +255,7 @@ function assertFilesToHomeBoard(region: string) {
 }
 
 /**
- * `createIssue` with stdout and stderr captured.
+ * `createIssueForRow` with stdout and stderr captured.
  * @param options the filing's inputs
  * @param options.argv the command line's arguments
  * @param options.declaration the trackers the filing may name
@@ -263,7 +263,7 @@ function assertFilesToHomeBoard(region: string) {
  * @param options.extra the injected readers and writers that replace the fake's own
  */
 function fileRow({ argv, declaration, github = fakeGitHub(), extra = {} }: { argv: string[]; declaration: typeof TWO_TRACKERS | typeof ONE_TRACKER; github?: ReturnType<typeof fakeGitHub>; extra?: Record<string, unknown>; }) {
-  const { code, out, err } = captured(() => createIssue(argv, { ...github.deps(extra), declaration } as never));
+  const { code, out, err } = captured(() => createIssueForRow(argv, { ...github.deps(extra), declaration } as never));
   return { code, out, err, ...github };
 }
 
@@ -272,7 +272,7 @@ const repositoryOfUrl = (url: string) => /github\.com\/([^/]+\/[^/]+)\//.exec(ur
 
 /**
  * The fake code host seen as a small state machine, so each assertion reads what the filing WROTE: adding the issue to a board puts it on the board that names it, setting a Status sets that board's Status, label creates and
- * edits are recorded per repository, and the row `spawnGh` files is the row in the world of the repository it names. What the filing asks of the code host is recorded in `gh` by the operations it makes; `createIssue`
+ * edits are recorded per repository, and the row `spawnGh` files is the row in the world of the repository it names. What the filing asks of the code host is recorded in `gh` by the operations it makes; `createIssueForRow`
  * is given the DEFAULT `moveStatus` of a non-home tracker, `ensureLabels` of a non-home repository and `fetchBoardStatus`, so what runs is the code a real filing runs. The home repository's labels and Status are the claim's
  * (`row-claim.ts`), so they are injected here. `reposNamedByWrites` counts only the writes, since the blast-radius check also reads every tracker's rows and every code repository's pull requests.
  * The home tracker's move is `moveProjectStatus`, whose board snapshot reads GitHub; another tracker's runs the REAL `moveTrackerStatus`.

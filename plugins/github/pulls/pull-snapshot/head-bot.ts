@@ -1,7 +1,7 @@
 import type { AsyncGh } from "../../index.types.ts";
 import { hasHeadMergeBotAsync } from "../../merge-flow/merge-flow/merge-bot.ts";
 import type { Clock, PullSnapshots } from "../pull-snapshot.types.ts";
-import { remember } from "./bounded-map.ts";
+import { setInBoundedMap } from "./bounded-map.ts";
 import type { HeadBotReading } from "./head-bot.types.ts";
 import { SNAPSHOT_TTL_MS } from "./lifetimes.ts";
 
@@ -17,7 +17,7 @@ export function headBotReader(gh: AsyncGh, now: Clock): PullSnapshots["headHolds
     const kept = heads.get(key);
     if (kept !== undefined && now() < kept.until) return kept.holds;
     const holdsBot = await hasHeadMergeBotAsync(repository, number, gh);
-    remember(heads, key, { holds: holdsBot, until: holdsBot ? Infinity : now() + SNAPSHOT_TTL_MS });
+    setInBoundedMap(heads, key, { holds: holdsBot, until: holdsBot ? Infinity : now() + SNAPSHOT_TTL_MS });
     return holdsBot;
   };
 }

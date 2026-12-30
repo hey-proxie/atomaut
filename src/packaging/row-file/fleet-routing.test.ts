@@ -348,7 +348,7 @@ test("#2175: an INVOCATION under a No still routes -- the declaration outranks o
 test("#2175: a disagreement between the declaration and the patterns is NAMED, whichever way it resolved", () => {
   assert.equal(untrimmedFleetMention(row2174(DECLARES_NO)), null,
     "under a declared No the DECLARATION decided; the bullet/disclaimer reader must not also speak, and if it did "
-    + "it would name the wrong trim -- a numbered clause is not a bullet. (`createIssue` masks this by printing "
+    + "it would name the wrong trim -- a numbered clause is not a bullet. (`createIssueForRow` masks this by printing "
     + "the disagreement first, so only a direct call sees it)");
   assert.equal(untrimmedFleetMention(row2174(null)), null, "and without a declaration a numbered clause routes, so there is nothing to warn about");
   assert.deepEqual(declarationDisagreement(row2174(DECLARES_NO)),

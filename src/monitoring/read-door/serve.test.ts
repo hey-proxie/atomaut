@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { awaitDoor } from "./install/probe.ts";
+import { awaitDoor } from "./install/await-door.ts";
 import { HOST_STORES, serveReadDoor, SOCKET_FILE } from "./serve.ts";
 
 const opened: Server[] = [];

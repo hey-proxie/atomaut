@@ -4,7 +4,7 @@
  */
 
 import { readMergedPullRequests } from "../ticket-port/rows-since.ts";
-import { gh } from "./code-host-call.ts";
+import { gh } from "./gh.ts";
 import type { FailedAttempt, MergedPr, Pause, ReadAttempt } from "./merged-pull-window.types.ts";
 
 /** The merged-PR read is tried this many times in all when GitHub answers a transient 5xx, since one 502 on it once failed the job. */

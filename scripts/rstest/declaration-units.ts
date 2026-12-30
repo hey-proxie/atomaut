@@ -13,7 +13,7 @@ import ts from "typescript";
 import { isJsxFile } from "../../src/lib/blank-comments.ts";
 import type { NamedDeclaration, VariableBinding } from "./declaration-units.types.ts";
 import type { FileUnits, Unit } from "./index.types.ts";
-import { collect } from "./unit-references.ts";
+import { collectReferences } from "./unit-references.ts";
 
 /** The unit of a statement that runs only when the file is the script being run. */
 export const MAIN_GUARD = "<main>";
@@ -148,6 +148,6 @@ function unitOf(name: string | null, node: ts.Node): Unit {
   const value = ts.isVariableDeclaration(node) ? node.initializer : undefined;
   const isCallsAtLoad = value !== undefined && isCall(value);
   const unit: Unit = { name, refs: new Set(), dynamic: [], paths: [], built: [], words: [], start: node.getStart(), end: node.end, node, callsAtLoad: isCallsAtLoad };
-  if (!ts.isImportDeclaration(node)) collect(node, unit);
+  if (!ts.isImportDeclaration(node)) collectReferences(node, unit);
   return unit;
 }

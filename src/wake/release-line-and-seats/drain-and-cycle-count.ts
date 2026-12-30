@@ -4,8 +4,8 @@
 import { readFileSync } from "node:fs";
 
 import { sessionsFile } from "../../ticket-mode/seat-prompt/handoff-queue/lead-seats.ts";
-import type { SpareCycle } from "../fyi-delivery-and-limits.types.ts";
 import { readSpareCycles } from "../session-endings.ts";
+import type { SpareCycle } from "../spare-registry.types.ts";
 import type { DrainPaths, RosterDrain } from "./drain-and-cycle-count.types.ts";
 /**
  * The roles the drain holds back RIGHT NOW: the file's drained roles while {@link drainInForce}, none once a

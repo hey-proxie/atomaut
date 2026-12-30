@@ -8,7 +8,7 @@ import type { FilingOptions, UnfinishableItem } from "./unsplit-done-when.types.
 import { isAlreadyData } from "./unsplit-done-when/already-data.ts";
 import { doneWhenItems } from "./unsplit-done-when/done-when-items.ts";
 import { postMergeActEvidence } from "./unsplit-done-when/post-merge-act.ts";
-import { classify } from "./unsplit-done-when/unfinishable-waits.ts";
+import { classifyWait } from "./unsplit-done-when/unfinishable-waits.ts";
 
 /**
  * THE REFUSAL, with the split offered: for each item, the exact second row's Done-when and the data it carries. `null` means proceed.
@@ -69,6 +69,6 @@ export function unfinishableItems(body: string, { now = new Date(), declared = {
 
 function unfinishableItem(text: string, body: string, options: Required<FilingOptions>): UnfinishableItem | null {
   const act = postMergeActEvidence(text);
-  const found = classify(text, options.now) ?? (act === null ? null : { kind: "post-merge-act" as const, evidence: act, rows: [] });
+  const found = classifyWait(text, options.now) ?? (act === null ? null : { kind: "post-merge-act" as const, evidence: act, rows: [] });
   return found && !isAlreadyData(found, { body, declared: options.declared }) ? { text, ...found } : null;
 }

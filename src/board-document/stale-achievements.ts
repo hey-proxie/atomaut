@@ -17,7 +17,7 @@ import type { RecordedAchievement } from "../board-data/recorded-entries.types.t
  * It compares when an issue closed as well as whether it did, because the moment it moved is part of the question.
  * @param achievements the achievements the edition cites
  */
-export function refuseIfTheWorldMoved(achievements: RecordedAchievement[]) {
+export function refuseStaleAchievements(achievements: RecordedAchievement[]) {
   const moved = movedAchievements(achievements);
   if (moved.length === 0) return;
   reportMoved(moved);

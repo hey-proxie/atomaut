@@ -21,12 +21,12 @@ import type { RunProcess } from "../host-readings/run-processes.types.ts";
 import type { HostSample, Sample } from "../sample.types.ts";
 import { isMemoryPressed } from "../state.ts";
 import type { SetAside } from "../state.types.ts";
-import { recordLook } from "./ended-children.ts";
-import type { LookReads } from "./ended-children.types.ts";
 import { Hold, keyOf } from "./hold.ts";
 import type { Cause } from "./hold.types.ts";
 import { nameOf } from "./hold/message-words.ts";
 import type { Finding, NoticeOptions, NoticeSeams, Stretch } from "./read-notice.types.ts";
+import { recordLook } from "./record-look.ts";
+import type { LookReads } from "./record-look.types.ts";
 
 /** How long the disk is pressed before the run that reads most is told. */
 export const NOTICE_AFTER_MS = 20_000;

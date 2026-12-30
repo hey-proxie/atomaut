@@ -2,7 +2,7 @@
  * The delivery ledger: the lines that record each wake's delivery, the reads that say which causes still count, and the escalation and run marks written beside them.
  */
 import { thrownFields } from "../lib/thrown.ts";
-import type { ReadText } from "./delivery-ledger.types.ts";
+import type { ReadText } from "./read-text-if-present.types.ts";
 
 /**
  * The file's text, or `null` when the file is absent, which every reader here takes as an empty ledger. Any other read error is thrown.

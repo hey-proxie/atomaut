@@ -6,7 +6,7 @@ import { underWay } from "../pool/work-under-way.ts";
 import { liveCiSettings } from "./live-settings.ts";
 import { readTicket } from "./watch/branch-reads.ts";
 import type { ReadBranchCi } from "./watch/branch-reads.types.ts";
-import { act } from "./watch/budget-actions.ts";
+import { actOnBudget } from "./watch/budget-actions.ts";
 import { firstReadsLimited, isBudgeted, isDueToRead, isReadForClosing } from "./watch/read-schedule.ts";
 import { sayOnce } from "./watch/said-once.ts";
 
@@ -44,5 +44,5 @@ async function countCi(context: PoolContext, readBranchCi: ReadBranchCi): Promis
   const due = runs.filter((each) => isDueToRead(context, each));
   for (const entry of firstReadsLimited(context, due)) await readTicket(context, entry, readBranchCi);
   const budgetedRuns = runs.filter(isBudgeted);
-  for (const entry of budgetedRuns) await act(context, entry.ticket.key, settings);
+  for (const entry of budgetedRuns) await actOnBudget(context, entry.ticket.key, settings);
 }

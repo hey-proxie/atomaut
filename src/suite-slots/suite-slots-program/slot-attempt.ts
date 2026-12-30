@@ -39,7 +39,7 @@ exec "$nice" -n "$level" "$ionice" -c "$class" "$@"`;
  * its `output`, the `onStart` callback, the `interrupts`, where the run's words are `write`n and what `start`s the holder's shell
  * @returns how the try ended
  */
-export function tryOnce(options: TryOnceOptions): Promise<TryOutcome> {
+export function trySlotOnce(options: TryOnceOptions): Promise<TryOutcome> {
   const { index, tools, dir, command, args, label, since, env, cwd, output, onStart, interrupts, write, start } = options;
   const lockFile = lockFileOf(dir, index);
   return new Promise((settle, fail) => holdSlot({

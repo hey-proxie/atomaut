@@ -4,7 +4,7 @@ import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import type { ClosingPr, ParsedJson, RunOption } from "../claim-provenance.types.ts";
-import { defaultRun } from "./read-runner.ts";
+import { defaultReadRun } from "./read-runner.ts";
 
 /**
  * One row's closing pull request, read one row at a time. The batched timeline narrows each row's history to a budget shared across the request and reports a totalCount within that window,
@@ -14,7 +14,7 @@ import { defaultRun } from "./read-runner.ts";
  * @param deps the read's options, optional
  * @param deps.run the runner the read goes through
  */
-export function fetchClosingPullRequest(number: number, { run = defaultRun }: RunOption = {}): ClosingPr | null {
+export function fetchClosingPullRequest(number: number, { run = defaultReadRun }: RunOption = {}): ClosingPr | null {
   return closingPrFromResponse(closingTimelineText(number, run), number);
 }
 

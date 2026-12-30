@@ -86,7 +86,7 @@ export function primaryHost(root: string): Record<string, unknown> {
 /** The gate's modules, by their place under `src/`: the ones `reviewer-port/gate-modules.ts` loads. */
 export const GATE_FILES = ["ticket-mode/reviewer-gate/reviewer-start-async.ts", "ticket-mode/reviewer-gate/reviewer-environment.ts", "ticket-mode/reviewer-gate/reviewer-workspaces.ts",
   "ticket-mode/reviewer-gate/reviewer-start-async/real-programs.ts", "ticket-mode/reviewer-gate/reviewer-start-async/checkout.ts", "ticket-mode/reviewer-gate/reviewer-start-async/tree-dependencies.ts", "ticket-mode/reviewer-gate/reviewer-start-async/diff.ts", "ticket-mode/reviewer-gate/reviewer-start-async/removal.ts", "ticket-mode/reviewer-gate/reviewer-start-async/token.ts",
-  "ticket-mode/reviewer-gate/verdict-orders.ts", "ticket-mode/reviewer-gate/gate-declarations.ts", "review/review-trust.ts", "project/project-config.ts", "project/project-identity.ts"];
+  "ticket-mode/reviewer-gate/verdict-orders.ts", "ticket-mode/reviewer-gate/refuse-unreadable-roles.ts", "review/review-trust.ts", "project/project-config.ts", "project/project-identity.ts"];
 
 /**
  * A module loaded before the entry, which writes each gate module it resolves to `loads.txt` under `root`. The module itself is not changed: the

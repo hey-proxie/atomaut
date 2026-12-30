@@ -24,8 +24,8 @@ import { recordAnswer, recordAutoAnswer } from "../queue/ticket-reads/queue-answ
 import { decisionVerdict } from "../reviewer-port/reviewer-port.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { answerQuestion } from "./answer-question.ts";
+import type { Accepted, Answering, Ask, Askable, Asked, Attempt, Eligible, Found, HeldBack, Memory, NoteFrom, Parking, Reads } from "./ask-before-note.types.ts";
 import { AUTOMATIC_WHO, automaticAnswersIn } from "./entry.ts";
-import type { Accepted, Answering, Ask, Askable, Asked, Attempt, Eligible, Found, HeldBack, Memory, NoteFrom, Parking, Reads } from "./review-answer.types.ts";
 import { compared, isAccepting, isTicketDecision, planDecisionIn, reviewQuestion } from "./review-gate.ts";
 import type { Verdict } from "./review-gate.types.ts";
 import { readVerdictForAnswer } from "./verdict.ts";

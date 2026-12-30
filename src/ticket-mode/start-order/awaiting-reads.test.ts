@@ -20,7 +20,7 @@ import { keptSlots } from "../queue-store/queue/held-back.ts";
 import { nextStarts } from "../queue-store/queue/starts.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import type { Gate } from "./kept-slot.types.ts";
+import type { Gate } from "./awaiting-reads.types.ts";
 import { startPlaces } from "./start-place.ts";
 
 const START = Date.UTC(2026, 11, 22, 15, 3);

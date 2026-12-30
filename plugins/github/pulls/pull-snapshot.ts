@@ -1,9 +1,9 @@
 import type { PullNode, PullRead, PullSnapshotDependencies, PullSnapshots, RepositorySnapshot, SnapshotEntry, SnapshotState, SnapshotStateOptions, UnlistedPullRequest } from "./pull-snapshot.types.ts";
-import { remember } from "./pull-snapshot/bounded-map.ts";
+import { setInBoundedMap } from "./pull-snapshot/bounded-map.ts";
 import { headBotReader } from "./pull-snapshot/head-bot.ts";
 import { FAILURE_TTL_MS, SNAPSHOT_TTL_MS, STALE_TTL_MS, TERMINAL_TTL_MS } from "./pull-snapshot/lifetimes.ts";
 import { readsOf } from "./pull-snapshot/reads.ts";
-import { once } from "./pull-snapshot/shared-read.ts";
+import { sharedRead } from "./pull-snapshot/shared-read.ts";
 
 /**
  * The snapshot of each repository's open pull requests, read once a sweep and kept: every reader of the plugin asks here. `pull-snapshot/` holds the queries, the reads of GitHub, the required checks and the merge bot's readings.
@@ -53,7 +53,7 @@ async function entryOf(state: SnapshotState, repository: string): Promise<Snapsh
   const until = state.failedUntil.get(repository);
   if (until !== undefined && state.now() < until) return staleOf(state, repository, kept);
   state.failedUntil.delete(repository);
-  return once(state.loading, repository, () => load(state, repository, kept));
+  return sharedRead(state.loading, repository, () => load(state, repository, kept));
 }
 
 function staleOf(state: SnapshotState, repository: string, kept: SnapshotEntry | undefined): SnapshotEntry | null {
@@ -92,12 +92,12 @@ async function readUnlisted(state: SnapshotState, { repository, number, entry }:
   const isOvertaken = state.forgotten.get(key) !== forgottenBefore;
   if (read === null || isOvertaken) return read;
   if (read.node.state === "OPEN") entry.opened.set(number, read.node);
-  else remember(state.notOpen, key, { read, until: state.now() + TERMINAL_TTL_MS });
+  else setInBoundedMap(state.notOpen, key, { read, until: state.now() + TERMINAL_TTL_MS });
   return read;
 }
 
 function oneOf(state: SnapshotState, repository: string, number: number): Promise<PullRead | null> {
-  return once(state.oneLoading, `${repository}#${number}`, () => state.reads.one(repository, number));
+  return sharedRead(state.oneLoading, `${repository}#${number}`, () => state.reads.one(repository, number));
 }
 
 function invalidateSnapshot(state: SnapshotState, repository: string): void {
@@ -112,5 +112,5 @@ function forgetPull(state: SnapshotState, repository: string, number: number): v
   const key = `${repository}#${number}`;
   state.notOpen.delete(key);
   state.oneLoading.delete(key);
-  remember(state.forgotten, key, (state.forgotten.get(key) ?? 0) + 1);
+  setInBoundedMap(state.forgotten, key, (state.forgotten.get(key) ?? 0) + 1);
 }

@@ -53,7 +53,7 @@ const { readSweepWindows } = await import("./sweep-window/claimed-sweeps.ts");
 const { reportSweepWindows } = await import("./sweep-window/window-reports.ts");
 const { sweepFilingReason, sweepFreezeReason } = await import("./sweep-window/verdicts.ts");
 const { reportB4, sessionEligibilityReason } = await import("../row-claim/row-claim-program.ts");
-const { createIssue } = await import("../row-file/roadmap-and-milestone-checks/filing-a-row.ts");
+const { createIssueForRow } = await import("../row-file/roadmap-and-milestone-checks/filing-a-row.ts");
 const { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND } = await import("../failures/failure-ledger.ts");
 
 const MIN = 60_000;
@@ -219,7 +219,7 @@ function fileThroughCreateIssue({ session, region, prMinutesAgo }: FileThroughIn
   const { result: code, stderr } = runCapturingStderr(() => {
     const body = FILING_BODY(region);
     filingWorld(prMinutesAgo, `${body}\nFiled-by: ${session}\n`);
-    return createIssue(["--title", "a follow-up", "--body", body, `--session=${session}`, "--milestone", "CI reset"], {
+    return createIssueForRow(["--title", "a follow-up", "--body", body, `--session=${session}`, "--milestone", "CI reset"], {
       spawnGh: (argv) => { created.push(argv); return "https://github.com/a11ign/a11ign/issues/900"; },
       run: noProgram, loadLanesConfig: () => ({ lanes: [] }),
       ensureLabels: () => {}, fetchBoardStatus: () => "Backlog", fetchLabels: () => ({ number: 900, title: "", labels: ["backlog", "lane:any"] }),

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Started } from "../fakes/fake-child.ts";
+import type { StartedChild } from "../fakes/fake-child.ts";
 import { FakeProcesses } from "../fakes/fake-processes.ts";
 import type { RefusalError } from "../index.types.ts";
 import { captureArguments, captureFrames, NO_SOUND_DEVICE, RESTART_AFTER_MS, SILENT_FRAMES, SILENT_RETRY_MS } from "./capture.ts";
@@ -38,7 +38,7 @@ function capture({ missing = [], extra = {} }: CaptureOptions = {}) {
   return { processes, controller, logged, slept, frames, done };
 }
 
-const running = async (started: Started[], count: number) => {
+const running = async (started: StartedChild[], count: number) => {
   while (started.length < count) await settle();
   return started[count - 1];
 };

@@ -6,7 +6,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
-import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { createIssueForRow } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { primaryMilestoneRefusal, primaryMilestoneTitles } from "../../row-file/roadmap-and-milestone-checks/filing-refusals.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { adopterRowKind, isAdopterFacingDeclared } from "../../work-gate/org-health/milestone-clock-rows.ts";
@@ -107,7 +107,7 @@ function filing(argv: string[], declaration: never, { titles = [PRIMARY] as stri
     loadLanesConfig: () => ({ lanes: [] }), ensureLabels: () => {}, fetchBoardStatus: () => "Backlog",
     fetchLabels: () => ({ number: 0, title: "", labels: ["backlog", "lane:any", ...(filed.milestone === "Out of release" ? ["out-of-release"] : [])] }), moveStatus: () => ({ moved: true as const }),
   };
-  const captured = captureStderr(() => createIssue(argv, dependencies as never));
+  const captured = captureStderr(() => createIssueForRow(argv, dependencies as never));
   return { code: captured.result, stderr: captured.stderr, creates };
 }
 

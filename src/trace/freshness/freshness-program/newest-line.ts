@@ -6,7 +6,7 @@ import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { attempt } from "../../../lib/attempt.ts";
 import { isShaped } from "../../../lib/shaped.ts";
 import type { TranscriptRecord } from "../../../ticket-mode/outcomes/jsonl-records.types.ts";
-import type { TimedRecord, Wanted } from "./transcript-tail.types.ts";
+import type { TimedRecord, Wanted } from "./newest-line.types.ts";
 
 /** The tail of a transcript read first for its newest message, and the most it grows to when that tail holds none (a last line of one huge tool result). */
 const TRANSCRIPT_TAIL_FIRST_BYTES = 256 * 1024;

@@ -12,7 +12,7 @@ import { isCyclePlanner } from "../../queue/waits/queue-cycle.ts";
 import { isPathsUnread, startReadHold } from "../../queue/waits/start-reads.ts";
 import { heldRepositoryOf } from "../../repo-holds/holds.ts";
 import { hasPriority } from "../../self-queued/after-priority.ts";
-import { isAwaitingReadsAfterPlanning } from "../../start-order/kept-slot.ts";
+import { isAwaitingReadsAfterPlanning } from "../../start-order/awaiting-reads.ts";
 import { isAllowanceHolding } from "./allowance-hold.ts";
 
 /** Whether the queued run `entry` of `queue` has a priority and waits at `now` for nothing but the board's own reads of its blockers and plan, none of which has failed. PURE. */

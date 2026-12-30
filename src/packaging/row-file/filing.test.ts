@@ -10,7 +10,7 @@ import { afterEach, test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
-import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { createIssueForRow } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { afterRun, capturingWrites, COMPLETE_BODY, DOCS_LANE, filed, FILED_URL, filingReportingStderr, happyDependencies, PIPELINE_LANE, RELEASE } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
@@ -21,7 +21,7 @@ test("ACCEPTANCE: a complete body with --session= files -- spawnGh receives the 
   + "creation time (see #844's own header for why)", () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   let called: string[] | null = null;
-  const code = createIssue(argv, {
+  const code = createIssueForRow(argv, {
     ...happyDependencies("worker-contracts", "backlog"),
     spawnGh: (a) => { called = a; return FILED_URL; },
   });
@@ -37,7 +37,7 @@ test("#844 ACCEPTANCE, MUTATION TARGET: the board label is added via a SEPARATE 
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE, "--ready"];
   const dependencies = happyDependencies("worker-contracts", "ready");
   const order = filed.current.log.order;
-  const code = createIssue(argv, {
+  const code = createIssueForRow(argv, {
     ...dependencies,
     moveStatus: (n: number, s: string) => { order.push(`status:${s}`); return { moved: true as const }; },
   });
@@ -50,7 +50,7 @@ test("ACCEPTANCE: the issue is added to Project 2 and its Status is moved to mat
   + "AFTER a successful gh issue create", () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   const moveCalls: [number, string][] = [];
-  const code = createIssue(argv, {
+  const code = createIssueForRow(argv, {
     ...happyDependencies("worker-contracts", "backlog"),
     moveStatus: (n: number, s: string) => { moveCalls.push([n, s]); return { moved: true }; },
   });
@@ -62,7 +62,7 @@ test("ACCEPTANCE: the issue is added to Project 2 and its Status is moved to mat
 test("ACCEPTANCE, MUTATION TARGET: the issue number and https URL are read back and printed only after "
   + "every check confirms -- prints exactly the issue's own URL", () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
-  const { result: code, text: printed } = capturingWrites("stdout", () => createIssue(argv, happyDependencies("worker-contracts", "backlog")));
+  const { result: code, text: printed } = capturingWrites("stdout", () => createIssueForRow(argv, happyDependencies("worker-contracts", "backlog")));
   assert.equal(code, 0);
   assert.equal(printed, `${FILED_URL}\n`);
 });
@@ -74,7 +74,7 @@ test("#883 ACCEPTANCE: a MULTI-LANE Region derives and applies BOTH lane labels 
   const wideLane = { ...PIPELINE_LANE, lane: "wide", owner: "worker-a", paths: ["packages/lab/"] };
   const narrowLane = { ...DOCS_LANE, lane: "narrow", owner: "worker-b", paths: ["packages/lab/src/packaging/"] };
   const ensured: string[][] = [];
-  const code = createIssue(argv, {
+  const code = createIssueForRow(argv, {
     ...happyDependencies("worker-contracts", "backlog", {
       fetchLabels: () => ({ number: 900, title: "a real row",
         labels: ["backlog", "lane:worker-a", "lane:worker-b"] }),
@@ -94,7 +94,7 @@ test("#883 ACCEPTANCE, MUTATION TARGET: an unreadable/malformed docs/lane-owners
   + "gh issue create runs -- CANNOT_ASK, never \"nothing has a lane\"", () => {
   const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   let isCalled = false;
-  const code = createIssue(argv, {
+  const code = createIssueForRow(argv, {
     spawnGh: () => { isCalled = true; return FILED_URL; },
     run: () => { throw new Error("gh exited 4: not logged in"); },
     loadLanesConfig: () => null,
@@ -106,7 +106,7 @@ test("#883 ACCEPTANCE, MUTATION TARGET: an unreadable/malformed docs/lane-owners
 test("ACCEPTANCE: no --session= at all refuses -- spawnGh is NEVER called, even with a complete body", () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY];
   let isCalled = false;
-  const code = createIssue(argv, { spawnGh: () => { isCalled = true; return FILED_URL; } });
+  const code = createIssueForRow(argv, { spawnGh: () => { isCalled = true; return FILED_URL; } });
   assert.equal(code, 1);
   assert.equal(isCalled, false);
 });
@@ -114,14 +114,14 @@ test("ACCEPTANCE: no --session= at all refuses -- spawnGh is NEVER called, even 
 test("ACCEPTANCE: an incomplete body still refuses even with --session= present -- spawnGh is NEVER called", () => {
   const argv = ["--title", "a real row", "--body", "no sections at all", "--session=worker-contracts", ...RELEASE];
   let isCalled = false;
-  const code = createIssue(argv, { spawnGh: () => { isCalled = true; return FILED_URL; } });
+  const code = createIssueForRow(argv, { spawnGh: () => { isCalled = true; return FILED_URL; } });
   assert.equal(code, 1);
   assert.equal(isCalled, false, "gh issue create must never run when the body is incomplete");
 });
 
 test("a gh failure (non-zero exit) is surfaced as this tool's own exit code, not swallowed as success", () => {
   const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
-  const code = createIssue(argv, {
+  const code = createIssueForRow(argv, {
     spawnGh: () => { throw Object.assign(new Error("gh failed"), { status: 7 }); },
     run: afterRun(""),
   });
@@ -131,7 +131,7 @@ test("a gh failure (non-zero exit) is surfaced as this tool's own exit code, not
 test("#844 ACCEPTANCE: gh issue create succeeding but printing something that is not a real issue URL "
   + "is refused distinctly -- filed, but unboardable and unverifiable", () => {
   const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
-  const code = createIssue(argv, { spawnGh: () => "not a url at all", run: afterRun("") });
+  const code = createIssueForRow(argv, { spawnGh: () => "not a url at all", run: afterRun("") });
   assert.equal(code, 2);
 });
 
@@ -147,7 +147,7 @@ test("#844 ACCEPTANCE: a failure adding the issue to Project 2 is refused distin
 test("#844 ACCEPTANCE, MUTATION TARGET: a Status move that does not succeed is refused distinctly "
   + "(exit 2), never reported as filed cleanly", () => {
   const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
-  const code = createIssue(argv, {
+  const code = createIssueForRow(argv, {
     ...happyDependencies("worker-contracts", "backlog"),
     moveStatus: () => ({ moved: false, reason: "gh: rate limited", notOnBoard: false }),
   });

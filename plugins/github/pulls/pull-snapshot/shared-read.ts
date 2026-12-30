@@ -6,7 +6,7 @@ import type { ReadStarter, SettleOptions } from "./shared-read.types.ts";
  * @param key the key the read is shared under
  * @param load starts the read
  */
-export function once<T>(running: Map<string, Promise<T>>, key: string, load: ReadStarter<T>): Promise<T> {
+export function sharedRead<T>(running: Map<string, Promise<T>>, key: string, load: ReadStarter<T>): Promise<T> {
   const held = running.get(key);
   if (held !== undefined) return held;
   const reading: Promise<T> = settleAndForget({ running, key, load, currentRead: () => reading });

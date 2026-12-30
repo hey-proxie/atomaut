@@ -10,7 +10,7 @@ import type { BuildRow } from "../close-rows-for-merged-pr/verify-row.types.ts";
 import { rows } from "../plugins/rows.ts";
 import type { ClosesNoneSweepFacts, OwnRowPlan, PlannedPr } from "./closing-plan.types.ts";
 import type { ClosingRead } from "./closing-read.types.ts";
-import { gh } from "./code-host-call.ts";
+import { gh } from "./gh.ts";
 
 export function planOfMergedPr(number: number, repository: string, read: ClosingRead): PlannedPr | null {
   const { issues, builds, prMergedAt, headRefName, prBody } = read;

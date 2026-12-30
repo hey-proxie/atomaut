@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { transcriptFiles } from "../../accounts/token-audit.ts";
 import { claudeTurns, sessionOf } from "../../accounts/token-audit/transcript-turns.ts";
-import { statMtime } from "../../claims/pane-and-restart-reads.ts";
+import { statMtime } from "../../claims/stat-mtime.ts";
 import { persistentRoles } from "../../project/project-roles.ts";
 import { familyMember } from "../../pulls/arm-pr-program.ts";
 import { reviewerInstance } from "../../review/review-attribution/reviewer-instance.ts";

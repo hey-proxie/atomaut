@@ -2,8 +2,8 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { EXCERPT_CHARS, FULL_EXCERPT_CHARS, jobFailuresOf } from "../check-failures/read-failures.ts";
-import { withoutRollUp } from "./queue-jobs.ts";
 import type { QueueRun, QueueRunAnswer, QueueRunAsk } from "./queue-run.types.ts";
+import { withoutRollUp } from "./without-roll-up.ts";
 
 /**
  * The `queueRun` field of a record's answer (HEY-396), asked with `queue=1`: for an open pull request the queue last removed for a failed check, the run it was removed by, or null when that run could not be read, never an empty list.

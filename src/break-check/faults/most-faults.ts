@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
-import type { Manifest } from "./choice.types.ts";
+import type { Manifest } from "./chosen-faults.types.ts";
 
 const DEFAULT_MOST = 60;
 const BYTE_ORDER_MARK = "\u{FEFF}";

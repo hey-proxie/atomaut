@@ -3,7 +3,7 @@
  * A hold of the pressure watch (HEY-159): a stretch of looks at a host that is pressed on the disk or the CPU while a start waits. It keeps the looks' count of quiet ones, what each process of each run moved or used since the
  * hold began, and the cause named from that.
  *
- * The hold reads nothing: who still stands is handed to {@link Hold.record} (`ended-children.ts`). What ended children owe the living is kept by `hold/ended-accounting.ts`.
+ * The hold reads nothing: who still stands is handed to {@link Hold.record} (`record-look.ts`). What ended children owe the living is kept by `hold/ended-accounting.ts`.
  *
  * AN UNREAD FIGURE IS UNKNOWN, NOT ZERO (HEY-460, `unread-processes.ts`): it adds nothing and leaves the last reading as it was, and the first reading of a process only ever seen unread is its baseline.
  */

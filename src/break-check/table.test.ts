@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Choice } from "./faults/choice.types.ts";
+import type { Choice } from "./faults/chosen-faults.types.ts";
 import type { Outcome, Tried } from "./index.types.ts";
 import { progressWords, reportOf, resultWords, stoppedWords } from "./table.ts";
 

@@ -4,7 +4,7 @@ import { time } from "../pull-check-reading.ts";
 import type { CommentEntryNode } from "../pull-node.types.ts";
 import type { PullNode } from "../pull-snapshot.types.ts";
 import type { CommentReviewFeedback, ForcePush } from "./comment-review.types.ts";
-import { latestOf } from "./newest.ts";
+import { latestOf } from "./latest.ts";
 
 /**
  * A bot's login as GraphQL gives it (`ci-bot`) and as REST and the web give it (`ci-bot[bot]`): one account either way.

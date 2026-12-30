@@ -3,7 +3,7 @@
  */
 import { doneWhenItems,QUOTED_SPAN, WITHIN } from "./done-when-items.ts";
 import type { LiveCheckItem, LiveCheckOptions } from "./live-checks.types.ts";
-import { classify } from "./unfinishable-waits.ts";
+import { classifyWait } from "./unfinishable-waits.ts";
 
 const ROW_QUOTED_ON = String.raw`(?:on|in|to)\s+(?:the\s+)?(?:row\s+|issue\s+)?(?:[\w.-]+/[\w.-]+)?#(\d+)`;
 /**
@@ -32,7 +32,7 @@ const LIVE_CHECK: readonly RegExp[] = [
 export function liveCheckItems(body: string, { now = new Date(), self }: LiveCheckOptions = {}): LiveCheckItem[] {
   const items: LiveCheckItem[] = [];
   for (const text of doneWhenItems(body)) {
-    const evidence = classify(text, now) === null ? liveCheckEvidence(text, self) : null;
+    const evidence = classifyWait(text, now) === null ? liveCheckEvidence(text, self) : null;
     if (evidence !== null) items.push({ text, kind: "live-check", evidence, rows: [] });
   }
   return items;

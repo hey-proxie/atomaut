@@ -5,7 +5,7 @@ import { REPO } from "../../project/project-identity.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import type { ClosedRowEvents, ClosedRowListingEntry, ClosedRowReadOptions, LabelEvent, OpenIssue, ParsedJson } from "../claim-provenance.types.ts";
 import { labelEventsByIssue, parseEventLines } from "./claim-windows.ts";
-import { defaultRun } from "./read-runner.ts";
+import { defaultReadRun } from "./read-runner.ts";
 
 /**
  * The most closed rows the listing asks for: a listing of exactly this many is refused, since a truncated one looks the same.
@@ -21,7 +21,7 @@ const CLOSED_ROW_LIMIT = 1000;
  * @param deps.run the runner the reads go through
  * @param deps.openIssues the open rows, with their labels, which the log is checked against
  */
-export function fetchClosedRowEvents({ run = defaultRun, openIssues }: ClosedRowReadOptions = {}): ClosedRowEvents[] {
+export function fetchClosedRowEvents({ run = defaultReadRun, openIssues }: ClosedRowReadOptions = {}): ClosedRowEvents[] {
   const closed = parseClosedRows(closedRowListingText(run), CLOSED_ROW_LIMIT);
   const byNumber = labelEventsByIssue(parseEventLines(labelEventLogText(run)));
   if (openIssues) refuseShortLog(openIssues, byNumber);

@@ -10,7 +10,7 @@ import { personRow } from "./run-timeline-model/person-rows.ts";
 import { processRow } from "./run-timeline-model/process-row.ts";
 import { queuedRow } from "./run-timeline-model/queue-rows.ts";
 import { agoOf } from "./run-timeline-model/row-words.ts";
-import { scopedRow } from "./run-timeline-model/run-rows.ts";
+import { scopedRow } from "./run-timeline-model/scoped-row.ts";
 import { stateRow } from "./run-timeline-model/state-rows.ts";
 import { verdictRow } from "./run-timeline-model/verdict-rows.ts";
 
