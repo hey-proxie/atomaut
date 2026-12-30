@@ -10,6 +10,7 @@ import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
@@ -47,7 +48,7 @@ function boardOf(given: BoardGiven = {}) {
   const runs = [...new Set(findings.map(({ run }) => run))];
   const tracker = createFakeTracker([...runs, "A11-900"].map((key) => fakeTicket(key, { team: "A11", title: `The ticket ${key}` })));
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
-  const queue = { entries: runs.map((key) => ({ ticket: { key }, phase: "finished", repos: ["emulator"] } as unknown as Entry)) };
+  const queue = { repoHolds: {} as Record<string, unknown>, entries: runs.map((key) => ({ ticket: { key }, phase: "finished", repos: ["emulator"] } as unknown as Entry)) };
   const clones = { emulator: cloneOf(EMULATOR), worker: cloneOf("a11ign/screenreader-worker") };
   const filing = { afterHours: 6, dailyCap, ...(rules.length > 0 && { gather: rules as GatherRule[] }), ...(staleDays !== undefined && { staleDays }) };
   const settings = { stateDir: stateDirectory, filing, clones };
@@ -65,9 +66,12 @@ function boardOf(given: BoardGiven = {}) {
     stateDir: stateDirectory, tracker, settings, route, filedIds,
     pass: () => syncBoardFiling(context, () => {}, owning),
     later: (ms: number) => { now += ms; },
+    removeRules: () => { delete (settings.filing as Filing).gather; },
     leave: () => { queue.entries = []; },
+    hold: (repositoryHolds: Record<string, unknown>) => { queue.repoHolds = repositoryHolds; },
     release: (id: string) => { saveMarks(stateDirectory, withReleased(loadMarks(stateDirectory), id, now)); },
     gathered: () => loadHeld(stateDirectory).filter(({ why }) => why === "gathered").map(({ id }) => id).toSorted((a, b) => a.localeCompare(b)),
+    reasons: () => loadSignals(stateDirectory).filter(({ kind }) => kind === "filing-held").map(({ reason }) => reason),
     whys: () => loadHeld(stateDirectory).map(({ why }) => why),
     description: (key = "FAKE-1") => tracker.ticketOf(key)?.description ?? "",
   };
@@ -164,7 +168,7 @@ test("HEY-609: it stays gathered once its run has left the queue, and is filed o
   board.leave();
   await board.pass();
   assert.deepEqual(board.gathered(), [idOf(ONE)]);
-  delete (board.settings.filing as Filing).gather;
+  board.removeRules();
   await board.pass();
   assert.deepEqual(board.filedIds(), [idOf(ONE)]);
 });
@@ -231,6 +235,9 @@ test("HEY-609: a finding whose send to another board is unconfirmed is not gathe
   assert.deepEqual(board.gathered(), []);
 });
 
+/** The board a test drives. */
+type Board = ReturnType<typeof boardOf>;
+
 const LINE = /^Found 3 days ago, on 2026-12-27: check first that it still happens\.\n\n/;
 
 testEach("HEY-609: a finding's ticket says its age once it is older than staleDays", [
@@ -274,4 +281,23 @@ test("HEY-609: a rule with one pattern matches by that one alone, and a reposito
   const titled = { name: "t", repository: "acme/shop", title: "page" };
   assert.equal(ruleFor([titled], about({ description: "page" }), named), undefined);
   assert.equal(ruleFor([titled], about({ title: "page" }), () => undefined), undefined);
+});
+
+const TRANSFER = { kind: "transfer", reason: "moved", since: NOW, configured: "a11ign/announcement-emulator", movedTo: "acme/emulator" };
+
+testEach("HEY-609: a gathered finding of a moved repository is not filed here once its run has left the queue", [
+  { name: "released", let: (board: Board) => { board.release(idOf(ONE)); } },
+  { name: "the rule removed", let: (board: Board) => { board.removeRules(); } },
+], async ({ let: change }) => {
+  const board = boardOf({ findings: [UNNAMED] });
+  board.hold({ emulator: TRANSFER });
+  await board.pass();
+  assert.deepEqual(board.gathered(), [idOf(ONE)]);
+  board.leave();
+  await board.pass();
+  change(board);
+  await board.pass();
+  assert.deepEqual(board.whys(), ["moved"]);
+  assert.match(board.reasons().join(','), /^for another board/);
+  assert.deepEqual(board.filedIds(), []);
 });

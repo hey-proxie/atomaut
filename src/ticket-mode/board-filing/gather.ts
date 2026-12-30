@@ -6,12 +6,9 @@
  */
 import { join } from "node:path";
 
-import { repositorySlugOf } from "../board-view/pull-url.ts";
-import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { reposOfEntry } from "../repo-holds/holds.ts";
 import { movedRepositoryOf, ownerWanted } from "../repo-holds/owning-board.ts";
-import { currentRepositoryOf, namedRepositories, repositoryOwner } from "../repo-holds/repository-owner.ts";
+import { namedRepositories, repositoryOwner } from "../repo-holds/repository-owner.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { declinedIn } from "./descent/declined.ts";
@@ -22,12 +19,12 @@ import type { Candidate } from "./detectors.types.ts";
 import { sendElsewhere } from "./elsewhere.ts";
 import { findingHash, FOUND_FILE, readFindings, writtenAt } from "./found.ts";
 import type { Finding, Single } from "./found.types.ts";
-import type { Match, Named, NameOf, Read, ReleasedDrop, Run, RunFiles, Settle } from "./gather.types.ts";
-import { ruleFor } from "./gathered.ts";
-import { happenedWords } from "./happened-step.ts";
+import type { Named, NameOf, Read, ReleasedDrop, Run, RunFiles, Settle } from "./gather.types.ts";
+import { didDropIfHappened, lastHeldAs } from "./gather-reads.ts";
+import { didGather } from "./gather-rules.ts";
 import type { HeldEntry, HeldMeta } from "./held.types.ts";
 import { whyWords } from "./held-words.ts";
-import { firstSeen, FOUND_PREFIX, withDropped, WRITER_REQUEST_PREFIX } from "./ledger.ts";
+import { firstSeen, FOUND_PREFIX, WRITER_REQUEST_PREFIX } from "./ledger.ts";
 import { didFileMovedItem, holdUnconfirmed, movedMeta } from "./moved.ts";
 import type { Bound } from "./moved.types.ts";
 import type { PassState } from "./pass-state.ts";
@@ -134,13 +131,6 @@ const releasedDrops = (state: PassState): readonly ReleasedDrop[] =>
 const isOpen = (state: PassState, run: Run, id: string): boolean => !state.isDone(id) && (run.entry !== undefined || lastHeldAs(state, id) !== undefined || releasedDrops(state).some((each) => each.id === id));
 
 /**
- * The entry of `id` in the last pass's held filings, if it was held.
- * @param state the pass
- * @param id the filing's id
- */
-const lastHeldAs = (state: PassState, id: string): HeldEntry | undefined => state.marked.lastHeld.find((entry) => entry.id === id);
-
-/**
  * Since when the filing `id` has waited: as the last pass held it, else since its run wrote the file, else now.
  * @param state the pass
  * @param id the filing's id
@@ -194,7 +184,8 @@ function holdUnread(state: PassState, run: Run, prefix: string): void {
  */
 function holdAgain(state: PassState, entry: HeldEntry, act: string): void {
   const { id, since, ...meta } = entry;
-  const last = state.signals.find(({ kind, target }) => kind === "filing-held" && target === id);
+  const isNewlyMoved = meta.why === "moved" && lastHeldAs(state, id)?.why !== "moved";
+  const last = isNewlyMoved ? undefined : state.signals.find(({ kind, target }) => kind === "filing-held" && target === id);
   state.holdAside(id, { key: null, since, reason: last?.reason ?? `${whyWords(meta.why, meta.escalation)}: ${meta.title}`, act }, meta);
 }
 
@@ -258,57 +249,6 @@ function didHoldEscalated(state: PassState, finding: PendingFinding, escalation:
   const act = "a person decides whether it is filed: filing_release(id, confirm: true) files it, filing_dismiss(id, reason, confirm: true) drops it; or remove the finding from found-on-path.json in the run's folder";
   const meta: HeldMeta = { title, runKey, why: "escalation", escalation, ...severityField(severity) };
   state.holdAside(id, { key: null, since, reason: `${runKey}'s worker found "${title}" in the escalation list's ${escalation} area: a person decides`, act }, meta);
-  return true;
-}
-
-/**
- * Settle the finding `read` when a rule gathers it, answering whether one does.
- * @param state the pass
- * @param read the finding
- */
-async function didGather(state: PassState, read: Read): Promise<boolean> {
-  const match = await gatheredMatch(state, read);
-  return match !== undefined && didSettleGathered(state, read, match);
-}
-
-/**
- * The rule that gathers the finding `read`, with the repositories it was matched by, or undefined. One a person released, one that names a ticket and one whose send to another board is unconfirmed are not gathered. The repository the
- * finding names decides which it is about, else any its run worked in; a run off the queue no longer says them all, so what the last pass gathered keeps its own.
- * @param state the pass
- * @param read the finding
- */
-async function gatheredMatch(state: PassState, read: Read): Promise<Match | undefined> {
-  const { run, found, finding } = read;
-  const { filing, clones } = state.ctx.settings;
-  if (filing.gather === undefined || isBeyondRules(state, read)) return undefined;
-  const kept = run.entry === undefined ? (lastHeldAs(state, finding.id)?.repositories ?? []) : [];
-  const repositories = found.repository === undefined ? [...new Set([...reposOf(state, run), ...kept])] : [found.repository];
-  const ownership = { queue: state.ctx.store.get(), clones, origins: await warmOrigins(clones, state.ctx.deps.originRun) };
-  const rule = ruleFor(filing.gather, { title: found.title, description: found.description, repositories }, (repository) => currentRepositoryOf(repository, ownership));
-  return rule === undefined ? undefined : { rule: rule.name, repositories };
-}
-
-/**
- * Whether no rule may gather the finding `read`: a person released it, it names a ticket, or its send to another board is unconfirmed.
- * @param state the pass
- * @param read the finding
- * @param read.found the finding as its run wrote it
- * @param read.finding the finding as the pass would file it
- */
-const isBeyondRules = (state: PassState, { found, finding }: Read): boolean => finding.released === true || found.existing !== null || state.ledger.unconfirmed?.[finding.id] !== undefined;
-
-/**
- * Settle the finding `read`, which a rule gathers: dropped once the step it asks for has happened, else held, never to be filed by the pass. Always true.
- * @param state the pass
- * @param read the finding
- * @param match the rule, and the repositories it was matched by
- */
-async function didSettleGathered(state: PassState, read: Read, match: Match): Promise<true> {
-  if (await didDropIfHappened(state, read)) return true;
-  const { id, title, runKey, since, severity } = read.finding;
-  const act = "one ticket for the rule settles several: filing_merge(ids, into: \"<ticket key>\"); filing_release(id, confirm: true) files it, filing_dismiss(id, reason, confirm: true) drops it";
-  const meta: HeldMeta = { title, runKey, why: "gathered", escalation: null, ...severityField(severity), ...match };
-  state.holdAside(id, { key: null, since, reason: `${runKey}'s worker found "${title}": ${whyWords("gathered", null)} (${match.rule})`, act }, meta);
   return true;
 }
 
@@ -408,10 +348,23 @@ function holdUnowned(state: PassState, finding: PendingFinding, named: Named): v
  */
 function isKeptMoved(state: PassState, finding: PendingFinding): boolean {
   const last = lastHeldAs(state, finding.id);
-  if (last?.why !== "moved") return false;
-  holdAgain(state, { ...last, since: finding.since }, "its run has left the queue, so the board does not send it: file it by hand on the board that owns the repository, then dismiss it here with filing_dismiss");
+  if (last === undefined || !isForAnotherBoard(last)) return false;
+  holdAgain(state, { ...movedOnly(last, finding), since: finding.since }, "its run has left the queue, so the board does not send it: file it by hand on the board that owns the repository, then dismiss it here with filing_dismiss");
   return true;
 }
+
+/**
+ * Whether what the last pass held as `last` is another board's: held as moved, or gathered from a run that worked in a moved repository.
+ * @param last what the last pass held
+ */
+const isForAnotherBoard = (last: HeldEntry): boolean => last.why === "moved" || last.moved === true;
+
+/**
+ * `last` as held for another board: one that was gathered is held anew as moved, with nothing of its rule.
+ * @param last what the last pass held
+ * @param finding what the pass would file
+ */
+const movedOnly = (last: HeldEntry, finding: PendingFinding): HeldEntry => (last.why === "moved" ? last : { ...movedMeta(finding), id: last.id, since: last.since });
 
 /**
  * Hold `filing`, which the pass leaves alone for a while after a try that failed.
@@ -422,33 +375,6 @@ function didHoldResting(state: PassState, filing: PendingFinding | PendingReques
   const { id, title, runKey, since, severity } = filing;
   state.holdForRetry({ id, title, runKey, since, reason: `not filed at the last try, and tried again within 30 min: ${title} (from ${runKey})`, ...severityField(severity) });
   return true;
-}
-
-/**
- * Drop the finding `read` when the step it asks for has happened, recording why, and answer whether it did.
- * @param state the pass
- * @param read the finding
- */
-async function didDropIfHappened(state: PassState, read: Read): Promise<boolean> {
-  const { run, found, finding } = read;
-  const runLog = state.ctx.store.get().runLog ?? {};
-  const reads = { runLog, codeHost: state.ctx.codeHost, toolRoot: () => toolPinOf(state.ctx).toolRoot };
-  const reason = await happenedWords(reads, found, reposOf(state, run));
-  if (reason === null) return false;
-  state.record((ledger) => withDropped(ledger, finding.id, { at: state.at, reason, title: found.title, runKey: run.key }));
-  state.say(`board filing: dropped ${finding.id}: ${reason}`);
-  return true;
-}
-
-/**
- * The repositories `run` worked in: what its entry says, and those of the pull requests its log holds, which are left once it is off the queue.
- * @param state the pass
- * @param run a run on the queue, or one that left it with something held
- */
-function reposOf(state: PassState, run: Run): string[] {
-  const pulls = (state.ctx.store.get().runLog?.[run.key] ?? []).flatMap((event) => (event.kind === "pr-opened" || event.kind === "merged" ? [repositorySlugOf(event.url) ?? ""] : []));
-  const named = run.entry === undefined ? [] : reposOfEntry({ ...run.entry, repos: run.entry.repos ?? [] });
-  return [...named, ...pulls].filter((repository) => repository !== "");
 }
 
 /**

@@ -140,8 +140,8 @@ const isEntry = (value: unknown): value is HeldEntry => isPlainObject(value) && 
   && HELD_WHYS.includes(value.why as HeldWhy) && (value.escalation === null || typeof value.escalation === "string") && (value.since === null || typeof value.since === "number") && (value.severity === undefined || isSeverity(value.severity))
   && isGatheredPart(value);
 
-/** Whether what only a gathered entry holds, its `rule` and its `repositories`, is as {@link saveHeld} writes it, or absent. */
-const isGatheredPart = ({ rule, repositories }: Record<string, unknown>): boolean => (rule === undefined || typeof rule === "string")
+/** Whether what only a gathered entry holds, its `rule`, its `repositories` and `moved`, is as {@link saveHeld} writes it, or absent. */
+const isGatheredPart = ({ rule, repositories, moved }: Record<string, unknown>): boolean => (rule === undefined || typeof rule === "string") && (moved === undefined || moved === true)
   && (repositories === undefined || (Array.isArray(repositories) && repositories.every((repository) => typeof repository === "string")));
 
 /**
