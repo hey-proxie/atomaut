@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { hasSecretIn } from "./read-door/hidden.ts";
 import { firstSecretStart, hasSecret, secretLines, withoutSecretLines, withSecretsReplaced } from "./secret-text.ts";
-import { KEY_BLOCKS, KEY_BODY, MADE_UP_VALUE, NAMED_SECRET_LINES, ORDINARY_LINES, SHORT_BODY_LINE } from "./secrets.test.support.ts";
+import { KEY_BLOCKS, KEY_BODY, lineWith, MADE_UP_SECRETS, MADE_UP_VALUE, NAMED_SECRET_LINES, ORDINARY_LINES, SHORT_BODY_LINE } from "./secrets.test.support.ts";
 
 const replaced = (text: string): string => withSecretsReplaced(text, ({ kept }) => `${kept}<hidden>`);
 
@@ -92,4 +93,73 @@ test("a secret named on one line does not take the next line's first word", () =
 test("two secrets that only touch are replaced one by one", () => {
   const [begin, end] = [KEY_BLOCKS[0]?.[0] ?? "", KEY_BLOCKS[0]?.at(-1) ?? ""];
   assert.equal(replaced(`${end}${begin}`), "<hidden><hidden>");
+});
+
+/** About 256 KB of words that are no secret. */
+const WORDS = "an ordinary word ".repeat(15_000);
+const JWT = MADE_UP_SECRETS["json-web-token"] ?? "";
+const TOKEN = MADE_UP_SECRETS["github-token"] ?? "";
+
+/** Each long text with the `secret` made for the pattern `name` holds one, and shows none of it once replaced. */
+function assertFoundAnywhere(name: string, secret: string): void {
+  for (const [at, text] of longTexts(name, secret).entries()) assertFound(text, secret, `${name} ${at}`);
+}
+
+/** Texts of about 256 KB with `secret`, made for the pattern `name`, at the start, the middle and the end: inside one line, or as a line of its own for a key's body. */
+function longTexts(name: string, secret: string): string[] {
+  const isWholeLine = lineWith(name, secret) === secret;
+  const between = isWholeLine ? "\n" : " ";
+  const words = isWholeLine ? `${"an ordinary line\n".repeat(7000)}an ordinary line` : WORDS;
+  return [[secret, words], [words, secret, words], [words, secret]].map((parts) => parts.join(between));
+}
+
+function assertFound(text: string, secret: string, where: string): void {
+  assert.ok(hasSecretIn([text]), where);
+  assert.ok(!replaced(text).includes(secret), where);
+}
+
+test("HEY-598: a secret of each pattern at the start, the middle and the end of a long text is found and replaced", () => {
+  for (const [name, secret] of Object.entries(MADE_UP_SECRETS)) assertFoundAnywhere(name, secret);
+});
+
+test("HEY-598: a token written after other token characters is hidden, and no part of it or of what came before is shown", () => {
+  for (const before of ["abc", "eyJ-makes-no-token_", "eye", "eyeyJ", TOKEN]) assert.equal(replaced(`x ${before}${JWT} y`), "x <hidden> y", before);
+});
+
+function assertHiddenWhole(line: string, value: string): void {
+  assert.ok(hasSecret(line), line);
+  assert.ok(!replaced(line).includes(value.slice(0, 8)), line);
+}
+
+test("HEY-598: a cookie with a name of 255, 256 or 300 characters is hidden, and so are 256 characters with no = after cookie:", () => {
+  const value = MADE_UP_VALUE.repeat(2);
+  for (const length of [255, 256, 300]) assertHiddenWhole(`Cookie: ${"n".repeat(length)}=${value}`, value);
+  assert.equal(replaced(`Cookie: ${"v".repeat(256)} then\nafter`), "<hidden>");
+  assert.equal(hasSecret(`Cookie: ${"v".repeat(255)} then`), false);
+});
+
+test("HEY-598: an empty line is no secret by itself, and is hidden inside a key block", () => {
+  const [begin, end] = [KEY_BLOCKS[0]?.[0] ?? "", KEY_BLOCKS[0]?.at(-1) ?? ""];
+  assert.equal(hasSecret(""), false);
+  assert.deepEqual(secretLines(["", begin, "", end, ""]), [false, true, true, true, false]);
+});
+
+test("HEY-598: a cookie header that follows one with a very long name is not passed over, so its value is not shown", () => {
+  const long = `cookie:${"x".repeat(256)}`;
+  const value = `sid=${MADE_UP_VALUE}`, second = `cookie: ${"y".repeat(300)}`;
+  for (const before of [`${long}cookie: `, `${long},cookie: `, `${long}cookie:\n`, `${long}${second}cookie:\n`, `${long} ${second}`]) assertHiddenWhole(`${before}${value}`, MADE_UP_VALUE);
+});
+
+/** Runs of 16 MB with no break: on each, a pattern of the list overflows the stack of the regular expression engine. */
+const UNJUDGEABLE = ["ex", "a"].map((unit) => unit.repeat((16 * 1024 * 1024) / unit.length));
+
+function assertHiddenUnjudged(text: string): void {
+  assert.equal(hasSecret(text), true);
+  assert.equal(replaced(text), "<hidden>");
+  assert.equal(firstSecretStart(text), 0);
+  assert.deepEqual(withoutSecretLines(`before\n${text}`), { text: "before", left: 1 });
+}
+
+test("HEY-598: a text too long for a pattern to be run on is hidden whole, and nothing throws", () => {
+  for (const text of UNJUDGEABLE) assertHiddenUnjudged(text);
 });
