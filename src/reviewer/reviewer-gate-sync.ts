@@ -1,10 +1,8 @@
 /**
- * The synchronous forms of the reviewer gate's steps (HEY-91): the reviewer's token, its tree, the tree's dependencies, re-pointing and removal.
+ * The synchronous forms of the reviewer gate's steps (HEY-91).
  *
  * `ReviewerGate` (`plugins/manifest.ts`) declares these. The reviewer port makes no synchronous spawn: it calls the async forms of
  * `ticket-mode/reviewer-gate/`. They are here, and not in that folder, because a synchronous spawn or herdr call is refused under `src/ticket-mode/` (A11-433).
- *
- * What touches the disk or runs a program is here. The steps that only drive what they are handed, and starting a reviewer in its pane, are in `reviewer-gate-sync/`.
  *
  * @module
  */
@@ -13,28 +11,27 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { firstLine } from "../agents/herdr-agents.ts";
+import { firstLine, herdrRun } from "../agents/herdr-agents.ts";
+import { closedNote } from "../herdr-agents/close-workspace.ts";
+import { openPane } from "../herdr-agents/open-pane.ts";
 import type { AppIdentity } from "../host/host-config.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { reviewerInstance } from "../review/review-attribution/reviewer-instance.ts";
-import { INSIDE } from "../review/review-trust.ts";
+import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
 import type { LinkResult, TreeAndClone } from "../ticket-mode/reviewer-gate/index.types.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
-import { reviewRepositoryRootOf, reviewTreeLocation } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+import { reviewRefsOf, reviewRepositoryRootOf, reviewTreeLocation } from "../ticket-mode/reviewer-gate/review-checkout.ts";
 import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
-import type { TreeInstall } from "../ticket-mode/reviewer-gate/review-install.types.ts";
+import { clearedBeforeInstall, installArguments, installFailed, installFinished } from "../ticket-mode/reviewer-gate/review-install.ts";
+import type { TreeInstall, TreeInstallFacts } from "../ticket-mode/reviewer-gate/review-install.types.ts";
 import { keyedPlan, linkCloneEntries, linkReviewDependencies, REAL_LINK_FS, reviewDependencyStep, unlinkModules, withOwnSources } from "../ticket-mode/reviewer-gate/review-links.ts";
 import { APP_TOKEN_MINT_TIMEOUT_MS, APP_TOKEN_SCRIPT, REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, reviewerTokenDirectory } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
 import type { ReviewerApp } from "../ticket-mode/reviewer-gate/reviewer-environment.types.ts";
-import { checkoutRefusal, GIT_TIMEOUT_MS, isTokenStale, mintEnvironment, mintRefusal, tokenCacheRefusal, TREE_INSTALL_TIMEOUT_MS, UNCOMMITTED_STATUS, uncommittedPathsIn } from "../ticket-mode/reviewer-gate/reviewer-start-steps.ts";
+import { paneEnvironment, reviewerToStart, startInvocation, startRefusal } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { checkoutMismatch, checkoutRefusal, GIT_TIMEOUT_MS, isTokenStale, linkedCheckout, mintedRefusal, mintEnvironment, mintRefusal, OUTSIDE_CHECKOUT_NOTE, removalLine, REVIEW_GIT, tokenCacheRefusal, TREE_INSTALL_TIMEOUT_MS, UNCOMMITTED_STATUS, uncommittedPathsIn } from "../ticket-mode/reviewer-gate/reviewer-start-steps.ts";
 import { recordRemoval } from "../worktree/worktree-removal-log.ts";
-import type { GitRunner, InstanceRef, KeyedLinkInputs, MintRequest, PrepareCheckoutInputs, PromptText, RemoveCheckoutInputs, ReviewerDelivery, ScratchMintRequest, TokenMinter, TokenOptions, TokenRequest, TreeSource } from "./reviewer-gate-sync.types.ts";
-import { prepareCheckout } from "./reviewer-gate-sync/checkout-steps.ts";
-import type { CheckoutFacts, CheckoutOutcome, RefusalOutcome } from "./reviewer-gate-sync/checkout-steps.types.ts";
-import { removeTreeAndRefs } from "./reviewer-gate-sync/removal-steps.ts";
-import type { RemoveFacts } from "./reviewer-gate-sync/removal-steps.types.ts";
-import { installIntoTree } from "./reviewer-gate-sync/tree-install.ts";
+import type { AgentSeat, CheckoutFacts, CheckoutOutcome, GitRunner, InstallIntoTreeInputs, InstanceRef, KeyedLinkInputs, LoggedRemoval, MintForOrderInputs, MintRequest, OpenAndStartInputs, PrepareCheckoutInputs, PromptText, RefusalOutcome, RemoveCheckoutInputs, RemoveFacts, ReviewerDelivery, RunInvocationInputs, ScratchMintRequest, SpawnOrder, SpawnOutcome, SpawnReviewerOptions, StartInPaneInputs, TokenMinter, TokenOptions, TokenRequest, TreeInstallOutcome, TreeRemoval, TreeSource } from "./reviewer-gate-sync.types.ts";
 
 /**
  * The mint for a reviewer's token in `tree`: {@link ensureReviewerToken}, or the reason it cannot be asked when the app is unknown.
@@ -128,6 +125,43 @@ function removeOrRefuse(facts: RemoveFacts): string | null {
     return removeTreeAndRefs(facts);
   } catch (error) {
     return `could not remove ${facts.path} (${firstLine(error)})`;
+  }
+}
+
+function removeTreeAndRefs({ path, session, pr, key, git, exists, repoRoot, record }: RemoveFacts): string | null {
+  if (exists(path)) removeLoggedCheckout({ path, session, git, repoRoot, record });
+  if (exists(path)) return `${path} is still there after \`git worktree remove\``;
+  for (const ref of reviewRefsOf(pr, key)) git("git", ["-C", repoRoot, ...REVIEW_GIT.dropRef(ref)]);
+  return null;
+}
+
+/**
+ * #2827: {@link removeReviewCheckout}'s one `git worktree remove`, WITH its line -- `removing` BEFORE the delete, `removed` or
+ * `failed` after, in the log #2782 introduced -- so a later session can read who removed a tree. A line that cannot be
+ * written is a removal that does not happen (it throws, and the caller reports it): a delete nobody can see is the defect.
+ *
+ * NO `claimRefusal`, on purpose: a review checkout lives under {@link REVIEW_CHECKOUT_ROOT} and is named for a `reviewer-<n>`
+ * instance, which no row claims, so it is never a claimed row's tree and the row's `session:` label has nothing to say here.
+ * @param options the tree being removed, and the git and log it is removed with
+ * @param options.path the tree being removed
+ * @param options.session the reviewer instance whose tree it is
+ * @param options.git runs the git command, and throws when it fails
+ * @param options.repoRoot the repository the tree is a worktree of
+ * @param options.record writes a line to the removal log
+ */
+function removeLoggedCheckout({ path, session, git, repoRoot, record }: LoggedRemoval) {
+  const line = removalLine(path, session);
+  record({ ...line, event: "removing" });
+  removeTreeOrRecord({ path, repoRoot, git, record, line });
+  record({ ...line, event: "removed" });
+}
+
+function removeTreeOrRecord({ path, repoRoot, git, record, line }: TreeRemoval) {
+  try {
+    git("git", ["-C", repoRoot, ...REVIEW_GIT.remove(path)]);
+  } catch (error) {
+    record({ ...line, event: "failed", detail: firstLine(error) });
+    throw error;
   }
 }
 
@@ -226,6 +260,29 @@ function checkoutOrRefuse(facts: CheckoutFacts): CheckoutOutcome {
   }
 }
 
+function prepareCheckout(facts: CheckoutFacts): CheckoutOutcome {
+  const head = fetchPullHead(facts);
+  placeTreeAt(facts, head);
+  const moved = checkoutMismatch({ pr: facts.pr, path: facts.path, head, at: currentHead(facts), present: () => facts.exists(facts.path) });
+  if (moved !== null) return moved;
+  if (facts.trust === OUTSIDE) return { path: facts.path, head, note: OUTSIDE_CHECKOUT_NOTE };
+  return linkedCheckout({ pr: facts.pr, path: facts.path, head }, facts.linkDependencies({ path: facts.path, repoRoot: facts.repoRoot }));
+}
+
+function fetchPullHead({ pr, repoRoot, ref, git }: CheckoutFacts): string {
+  git("git", ["-C", repoRoot, ...REVIEW_GIT.fetch(pr, ref)]);
+  return git("git", ["-C", repoRoot, ...REVIEW_GIT.head(ref)]).trim();
+}
+
+function placeTreeAt({ path, repoRoot, exists, git }: CheckoutFacts, head: string): void {
+  if (exists(path)) git("git", ["-C", path, ...REVIEW_GIT.detach(head)]);
+  else git("git", ["-C", repoRoot, ...REVIEW_GIT.add(path, head)]);
+}
+
+function currentHead({ path, git }: CheckoutFacts): string {
+  return git("git", ["-C", path, ...REVIEW_GIT.at()]).trim();
+}
+
 /**
  * WHERE `session`'s tree comes from and how it is made ready: the repository root (an explicit one wins, as it always did), the private
  * ref a pull request's head is fetched into (keyed for a keyed instance), and the dependency step, which follows the tree's shape and
@@ -270,6 +327,102 @@ export function linkKeyedDependencies({ path, repoRoot, fs = REAL_LINK_FS, insta
   return linkCloneEntries({ fs, path, modules: plan.modules });
 }
 
+/**
+ * SUPPLY WHAT THE CLONE LACKS FROM THE TREE: install the tree's own declared packages into the TREE's `node_modules` and report `null`, or a
+ * refusal naming the first line of why it could not, with the hand remedy `review-install.ts` words. The tree is private to one review and is
+ * removed with it (`git worktree remove --force`), so nothing a reviewer shares is written and the clone is left as it was. Not a silent
+ * link of a partial tree: after the install every declared package must be at `<tree>/node_modules/<name>`.
+ * @param options the tree, its repository, the packages it declares and lacks, and the file system and install step
+ * @param options.fs the file system the install is checked with
+ * @param options.path the tree the packages are installed into
+ * @param options.repoRoot the repository the tree is a worktree of
+ * @param options.declared the packages the tree declares
+ * @param options.missing the declared packages the clone lacks
+ * @param options.install runs the install in the tree
+ */
+function installIntoTree({ fs, path, repoRoot, declared, missing, install }: InstallIntoTreeInputs): LinkResult {
+  const facts = { fs, path, repoRoot, declared, missing };
+  const cleared = clearedBeforeInstall(fs, path);
+  if (cleared !== null) return cleared;
+  const outcome = runTreeInstall(facts, install);
+  if (outcome.failed) return installFailed(facts, outcome.error);
+  return installFinished(facts);
+}
+
+function runTreeInstall(facts: TreeInstallFacts, install: TreeInstall): TreeInstallOutcome {
+  try {
+    install({ cwd: facts.path, args: installArguments(facts.fs, facts.path) });
+    return { failed: false };
+  } catch (error) {
+    return { failed: true, error };
+  }
+}
+
+/**
+ * Start a reviewer instance for `order.session` -- a workspace labelled with that name, opened IN its checkout, and
+ * a codex started in it with the profile of the order's cause -- and return the address it answers to. Its own
+ * path beside row mode's `spawnWorker`: no role, no drain, no claim precheck, because a reviewer holds no row.
+ *
+ * THE ENVIRONMENT IS ALWAYS what `reviewerEnvironment` answers, with `env` laid over it key by key (#2498): a caller's `env` used to REPLACE it,
+ * so a caller that named one variable started a pane with no session name and its verdicts posted UNSIGNED.
+ *
+ *
+ * A11-303: A REVIEWER IS GIVEN A PRIVATE `TMPDIR` WHEN THE BOARD GIVES IT A BASE (`tmpBase`, `openPane`). Its acceptance and mutation runs wrote into the host's `/tmp` (884 entries in two hours); the directory is
+ * `<tmpBase>/run-t-<session>`, which the board's sweep removes once herdr no longer lists the reviewer. The sandbox lets a codex reviewer write to the directory its `TMPDIR` names, so no `writable_roots` entry is needed.
+ *
+ * A11-1348: THE TOKEN IS IN THE TREE BEFORE THE PANE OPENS, so the reviewer reads it and never the key. An outside reviewer has no app.
+ *
+ * @param order the reviewer's order: its session, its cause, and the review's depth and trust
+ * @param order.session the reviewer's session, the workspace labelled with that name
+ * @param order.cause the order's cause, whose profile the codex is started with
+ * @param order.causeKey the order's cause's key
+ * @param order.reviewDepth the depth that sets the reviewer's effort; absent, the cause's own profile is what it was
+ * @param order.trust whether the reviewer's pull request is inside the org; an outside one has no app
+ * @param agents the seats, each with its label and live status
+ * @param deps `cwd` is the verified checkout
+ * @param deps.run how herdr commands run, defaulted to the real run
+ * @param deps.env variables laid over the reviewer environment key by key (#2498)
+ * @param deps.cwd the verified checkout the pane is opened in
+ * @param deps.registry the reviewer entries the start is resolved against
+ * @param deps.codexConfig reads the codex config, for the start refusal's trust note
+ * @param deps.token mints the reviewer's token into the tree before the pane opens
+ * @param deps.tmpBase the board's base for the reviewer's private `TMPDIR`
+ */
+export function spawnReviewer(order: SpawnOrder, agents: AgentSeat[], { run = defaultRun, env, cwd, registry, codexConfig, token, tmpBase }: SpawnReviewerOptions): SpawnOutcome {
+  const start = reviewerToStart(order, agents, registry);
+  if ("refusal" in start) return start;
+  const minted = mintForOrder({ trust: order.trust, token, cwd });
+  if (minted !== null) return mintedRefusal(start.session, minted);
+  return openAndStart({ order, session: start.session, run, env, cwd, tmpBase, codexConfig });
+}
+
+function mintForOrder({ trust, token, cwd }: MintForOrderInputs): string | null {
+  return trust === OUTSIDE || token === undefined ? null : token(cwd);
+}
+
+function openAndStart({ order, session, run, env, cwd, tmpBase, codexConfig }: OpenAndStartInputs): SpawnOutcome {
+  const pane = openPane(run, session, { env: paneEnvironment(session, order.trust, { env, cwd, tmpBase }), cwd: cwd, tmpBase });
+  if ("refusal" in pane) return pane;
+  return startInPane({ order, run, codexConfig, session, paneId: pane.pane, workspace: pane.workspace });
+}
+
+function startInPane({ order, run, codexConfig, session, paneId, workspace }: StartInPaneInputs): SpawnOutcome {
+  const invocation = startInvocation(order, session, paneId);
+  if ("refusal" in invocation) return { refusal: `${invocation.refusal}${closedNote(run, workspace)}` };
+  const refusal = runInvocation({ run, args: invocation.args, session, codexConfig, workspace });
+  if (refusal !== null) return { refusal };
+  return { label: session, workspace, profile: invocation.profile };
+}
+
+function runInvocation({ run, args, session, codexConfig, workspace }: RunInvocationInputs): string | null {
+  try {
+    run(args);
+    return null;
+  } catch (error) {
+    return `${startRefusal(session, error, codexConfig)}${closedNote(run, workspace)}`;
+  }
+}
+
 export const defaultGit: GitRunner = (command, arguments_, options) =>
   execFileSync(command, arguments_, { encoding: "utf8", timeout: GIT_TIMEOUT_MS, ...options, env: sandboxGitEnvironment() });
 
@@ -282,3 +435,5 @@ export const defaultGit: GitRunner = (command, arguments_, options) =>
 export function uncommittedPathsOf(path: string, git: GitRunner = defaultGit): string[] {
   return uncommittedPathsIn(git("git", ["-C", path, ...UNCOMMITTED_STATUS]));
 }
+
+export const defaultRun = (arguments_: string[]) => herdrRun(arguments_);

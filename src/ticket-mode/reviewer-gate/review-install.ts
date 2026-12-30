@@ -31,7 +31,7 @@ function namedList(names: string[]): string {
 
 /**
  * THE COMMAND THAT SUPPLIES A KEYED CLONE'S MISSING PACKAGES BY HAND, spelled for what the clone has -- the refusal's remedy for when
- * `installIntoTree` (`reviewer-gate-sync/tree-install.ts`) could not. With a manifest it is `pnpm install` in the clone, which reads the versions it declares and writes no
+ * `installIntoTree` (`reviewer-gate-sync.ts`) could not. With a manifest it is `pnpm install` in the clone, which reads the versions it declares and writes no
  * lockfile. WITHOUT ONE -- a repository whose FIRST pull request adds the root `package.json`, and the clone sits on `main` -- that command
  * answers `ERR_PNPM_NO_PKG_MANIFEST` (#3264, found on `screenreader-worker#2`), so the install is made in the TREE, whose manifest exists, and what
  * it makes REPLACES the clone's `node_modules`. NOT `mv` over it: a clone from before a dependency was added already HAS a `node_modules`, and `mv`

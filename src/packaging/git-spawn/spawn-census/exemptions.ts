@@ -52,10 +52,6 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
  * none of them spawns `git` directly.
  */
 export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
-  "src/reviewer/reviewer-gate-sync/checkout-steps.ts":
-    "`git` is handed to it by `src/reviewer/reviewer-gate-sync.ts`, whose default `defaultGit` spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn",
-  "src/reviewer/reviewer-gate-sync/removal-steps.ts":
-    "`git` is handed to it by `src/reviewer/reviewer-gate-sync.ts`, whose default `defaultGit` spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn",
   "src/prune-worktrees/worktree-git-cli.ts":
     "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/lib/git/worktree-git.ts`, which spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn (the one file of the prune that asks git)",
   "src/worktree/carry-branch.ts":

@@ -5,7 +5,6 @@ import type * as projectIdentityModule from "../../project/project-identity.ts";
 import type * as reviewTrustModule from "../../review/review-trust.ts";
 import type * as reviewerDoorPathModule from "../../reviewer/reviewer-door-path.ts";
 import type * as reviewerGateSyncModule from "../../reviewer/reviewer-gate-sync.ts";
-import type * as reviewerStartModule from "../../reviewer/reviewer-gate-sync/reviewer-start.ts";
 import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
 import type * as reviewerEnvironmentModule from "../reviewer-gate/reviewer-environment.ts";
 import type * as reviewerStartAsyncModule from "../reviewer-gate/reviewer-start-async.ts";
@@ -18,7 +17,7 @@ import type * as verdictOrdersModule from "../reviewer-gate/verdict-orders.ts";
  * (`plugins/manifest.ts`), the part of each it calls, with a signature of its own; `reviewing-helpers.ts` is where the two are held to each other.
  */
 export type ReviewerGate = {
-  wake: typeof reviewerGateSyncModule & typeof reviewerStartModule & typeof reviewerStartAsyncModule & typeof reviewerEnvironmentModule & typeof reviewerWorkspacesModule;
+  wake: typeof reviewerGateSyncModule & typeof reviewerStartAsyncModule & typeof reviewerEnvironmentModule & typeof reviewerWorkspacesModule;
   trust: typeof reviewTrustModule & Pick<typeof reviewerStartAsyncModule, "runDoorAsync">; config: typeof projectConfigModule;
   identity: typeof projectIdentityModule; orders: typeof verdictOrdersModule; doorPath: typeof reviewerDoorPathModule; host: typeof hostConfigModule;
 };

@@ -35,7 +35,6 @@ const NOT_RUNTIME = /\.test\.|(?:^|\/)(?:fixtures|fakes)\/|-fixture\.ts$|(?:^|\/
 const GATE_DIRECTORY = "src/ticket-mode/reviewer-gate/";
 const GATE_PORT = "src/ticket-mode/reviewer-port/reviewer-port.ts";
 const GATE_SYNC = "src/reviewer/reviewer-gate-sync.ts";
-const GATE_SYNC_STEPS = "src/reviewer/reviewer-gate-sync/";
 /** Row mode's `rows` contract, and the directory of its claim readings. */
 const ROWS_FILES = ["src/claim-stall/", "src/plugins/rows.ts"] as const;
 
@@ -64,7 +63,7 @@ function chainsFrom(graph: Forward, entries: readonly string[], isFunnel: IsFunn
 
 const under = (...prefixes: readonly string[]) => (path: string): boolean => prefixes.some((prefix) => path.startsWith(prefix));
 const runtimeFilesUnder = (prefix: string): string[] => forward.keys().filter((path) => path.startsWith(prefix) && !NOT_RUNTIME.test(path)).toArray();
-const isGate = (path: string): boolean => path === GATE_PORT || path === GATE_SYNC || path.startsWith(GATE_DIRECTORY) || path.startsWith(GATE_SYNC_STEPS);
+const isGate = (path: string): boolean => path === GATE_PORT || path === GATE_SYNC || path.startsWith(GATE_DIRECTORY);
 const isHelperSource = (path: string): boolean => path === "src/ticket-mode/brief-text/publish-protocol.ts" || path === "src/ticket-mode/ticket-source/outcome.ts" || path.startsWith("src/ticket-mode/ticket-source/outcome/") || path.startsWith("src/messaging/");
 const isContractOrFake = (path: string): boolean => (path.startsWith("src/plugins/contracts/") && path !== "src/plugins/contracts/versions.ts") || path === "src/plugins/fakes/tracker.ts";
 
@@ -83,7 +82,7 @@ test("the plugins' deps and their fake reach no module of the reviewer gate", ()
 });
 
 test("the reviewer gate reaches no module of row mode's `rows` or claim readings", () => {
-  const entries = [...runtimeFilesUnder(GATE_DIRECTORY), GATE_SYNC, ...runtimeFilesUnder(GATE_SYNC_STEPS)];
+  const entries = [...runtimeFilesUnder(GATE_DIRECTORY), GATE_SYNC];
   assert.ok(entries.length > 1 && entries.every((entry) => forward.has(entry)), "the gate's files are in the graph");
   const chains = chainsFrom(forward, entries, under(...ROWS_FILES));
   assert.deepEqual(chains, [], `these chains bring row mode into the reviewer gate:\n${chains.join("\n")}`);

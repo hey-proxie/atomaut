@@ -4,7 +4,7 @@
  *
  * THE ATOMIC REVIEWER IS A PLUGIN (`plugins/atomic-reviewer`, A11-161). Its port -- `start` a reviewer for one pull request at one head, `live`, `close`, `retire` and the rest, which
  * start the gate's codex reviewer in the tickets' herdr session -- moved there with its seats, claims and verdict files. What stays here is what the org's own reviewer shares with it and the
- * pool needs whichever reviewer runs: THE GATE (`reviewer-gate/`, `reviewer-gate-sync.ts` and its folder, `review-trust.ts`, `project-config.ts`, the door path and `host-config.ts`), loaded once and handed to the
+ * pool needs whichever reviewer runs: THE GATE (`reviewer-gate/`, `reviewer-gate-sync.ts`, `review-trust.ts`, `project-config.ts`, the door path and `host-config.ts`), loaded once and handed to the
  * plugin through `deps.reviewing` (`src/plugins/reviewing-helpers.ts`); the pool's own memory of its reviewers (`readReviewerMemory`, `writeReviewerMemory`, in `reviewer-port/reviewer-memory-file.ts`); and the readers of a reviewer's
  * reviews, which the pool and the board's lines use. The reviewer posts as the reviewer App the host declares (`a11ign-reviewer` when it declares none), and its verdict is what the pool reads back to decide whether the worker goes round again.
  */
@@ -70,18 +70,12 @@ async function importReviewerGate(): Promise<ReviewerGate> {
 /** The modules of a reviewer's start and end, which `ReviewerGate.wake` is made of. */
 function importSteps() {
   return Promise.all([
-    importSyncSteps(),
+    import("../../reviewer/reviewer-gate-sync.ts"),
     import("../reviewer-gate/reviewer-start-async.ts"),
     import("../reviewer-gate/reviewer-environment.ts"),
     import("../reviewer-gate/reviewer-workspaces.ts"),
     import("../reviewer-gate/search-hook-start.ts"),
   ]);
-}
-
-/** The synchronous steps and the synchronous start, held together as the gate has them. */
-async function importSyncSteps() {
-  const [steps, start] = await Promise.all([import("../../reviewer/reviewer-gate-sync.ts"), import("../../reviewer/reviewer-gate-sync/reviewer-start.ts")]);
-  return { ...steps, ...start };
 }
 
 /** The `spawnReviewerAsync` of the async start, with each reviewer given the hook `searchHook` makes for it (HEY-482). */
