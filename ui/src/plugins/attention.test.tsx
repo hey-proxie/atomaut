@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { MIN_BACKOFF_MS } from "../../../src/ticket-mode/board-view/reconnect.ts";
-import { HERE, PERSONAL } from "../../test/fixtures.ts";
+import { PERSONAL } from "../../test/fixtures.ts";
 import type { Stand } from "../../test/fixtures.types.ts";
+import { HERE } from "../../test/fixtures/stand-defaults.ts";
 import { answerOf, claudePlugin, failing, pluginsFetch, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import type { Page } from "../shell/routes.types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";

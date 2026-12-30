@@ -18,9 +18,13 @@ import { test } from "node:test";
 import { present } from "../../../lib/present.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { BACKGROUND_GONE_MS, retry } from "../../queue/queue-entries-and-outcomes.ts";
-import { batchTracker, finishRunning } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { agentIs, BATCH, BATCH_PLANNER, captureStderr, closes, endedOn, plannedBatch, PLANNER, put, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
-import { doneRun, doneTracker, endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { finishRunning } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { batchTracker } from "../fixtures/plan-and-ci-fixture/batch-with-questions.test.support.ts";
+import { agentIs, captureStderr, endedOn, plannedBatch, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { closes } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";
+import { BATCH, BATCH_PLANNER, PLANNER, put } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
+import { endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { doneRun, doneTracker } from "../fixtures/tracker-and-writer-fixture/state-tracker.test.support.ts";
 import { batchDirectory, herdrName, parseOutcome, ticketDirectory } from "../pool.ts";
 import type { CallsOf, IdleWorkOptions, KindAndReason } from "./edits-dismiss-and-stalls.types.ts";
 

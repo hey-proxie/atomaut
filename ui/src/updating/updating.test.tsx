@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
-import { HERE, PERSONAL, queueingConfig, queueOf, standFetch } from "../../test/fixtures.ts";
+import { PERSONAL, queueingConfig, standFetch } from "../../test/fixtures.ts";
 import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
+import { HERE, queueOf } from "../../test/fixtures/stand-defaults.ts";
 import { boardRuns, queueWith } from "../../test/runs/runs-stand.ts";
 import type { QueueView } from "../api/types.ts";
 import { RunsApp } from "../runs/RunsApp.tsx";

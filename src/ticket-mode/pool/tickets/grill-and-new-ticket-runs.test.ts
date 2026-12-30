@@ -25,8 +25,11 @@ import { queueWriter } from "../../queue-store/queue.ts";
 import { CREATED_FILE } from "../../run-filing/writer.ts";
 import { writerFolder } from "../../ticket-source/ticket-paths.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
-import { agentIs, closes, setup, source } from "../fixtures/run-setup-fixture.test.support.ts";
-import { filesThenEnds, leaveOutcome, recordFiled, recordOf, ticketOf, trackerOf, workingRun, WRITER, WRITER_REQUEST, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { agentIs, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { source } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
+import { closes } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";
+import { filesThenEnds, leaveOutcome, recordFiled, recordOf, workingRun, WRITER, WRITER_REQUEST, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { ticketOf, trackerOf } from "../fixtures/tracker-and-writer-fixture/board-trackers.test.support.ts";
 import type { DenyRule } from "../index.types.ts";
 import type { FlakyTracker, LocalSettings, ModelSettings, SessionHooks } from "./grill-and-new-ticket-runs.types.ts";
 

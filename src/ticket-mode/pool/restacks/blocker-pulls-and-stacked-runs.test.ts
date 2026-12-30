@@ -22,11 +22,15 @@ import { rebaseNote } from "../../board-view/pull-status-and-notes/stack-notes.t
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import { type Outcome } from "../../queue/queue-entries-and-outcomes.ts";
-import { PLAN_BODY, PLAN_NAME } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { FINISHED_WATCHED, PULL, stackedRunOverStandIn } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { closes, PLANNER, settled, setup, source } from "../fixtures/run-setup-fixture.test.support.ts";
+import { PLAN_BODY, PLAN_NAME } from "../fixtures/plan-and-ci-fixture/followed-tracker.test.support.ts";
+import { FINISHED_WATCHED, PULL, stackedRunOverStandIn } from "../fixtures/pull-and-reviewer-fixture/stacked-repositories.test.support.ts";
+import { settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { source } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
+import { closes } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";
+import { PLANNER } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
 import { stackedRepositoryStandIn } from "../fixtures/stacked-repository-stand-in.test.support.ts";
-import { endWith, planTracker } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { planTracker } from "../fixtures/tracker-and-writer-fixture/planning-run.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 
 test("HEY-529: a run whose blocker has an open pull request in its planned repository starts at the next pass, told to build on its branch; one with no planned repository waits for the merge", async () => {

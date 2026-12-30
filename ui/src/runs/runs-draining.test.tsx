@@ -1,7 +1,8 @@
 import { act } from "@testing-library/react";
 
-import { HERE, queueingConfig } from "../../test/fixtures.ts";
+import { queueingConfig } from "../../test/fixtures.ts";
 import type { Stand } from "../../test/fixtures.types.ts";
+import { HERE } from "../../test/fixtures/stand-defaults.ts";
 import { queuedRun, queueWith, runsStand, working } from "../../test/runs/runs-stand.ts";
 import type { RunFields } from "../../test/runs/runs-stand.types.ts";
 import type { QueueView } from "../api/types.ts";

@@ -4,8 +4,14 @@ import { describe } from "node:test";
 import { present } from "../../lib/present.ts";
 import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, notReached, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT } from "../converse.ts";
 import { asWritten } from "../ledger/ledger.ts";
-import { CEO_FREE, chairmanUpdate, converseLineOf, DEEP, fakeQueue, fillQueue, harness, kitFor, plain, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
-import type { CaseKit, PromptOrder } from "./converse-fixture.test.support.types.ts";
+import { converseLineOf, harness, kitFor } from "./converse-fixture.test.support.ts";
+import type { CaseKit } from "./converse-fixture.test.support.types.ts";
+import { CEO_FREE, chairmanUpdate, ROSTER, WITHOUT_LIAISON } from "./converse-fixture/chairman-and-seats.test.support.ts";
+import { plain } from "./converse-fixture/chairman-words.test.support.ts";
+import { fillQueue } from "./converse-fixture/queue-file.test.support.ts";
+import { DEEP, fakeQueue, realQueue } from "./converse-fixture/queue-ports.test.support.ts";
+import type { PromptOrder } from "./converse-fixture/queue-ports.test.support.types.ts";
+import { skipReason } from "./converse-fixture/real-queue-modules.test.support.ts";
 import { SOURCE_LINE } from "./order-text.ts";
 
 /**

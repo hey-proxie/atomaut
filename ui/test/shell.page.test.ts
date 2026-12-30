@@ -4,8 +4,9 @@ import type { BrowserContext, Locator, Page } from "playwright-core";
 
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import { pngSize } from "../../src/ticket-mode/ui-server/capture.ts";
-import { boardSizedStand, config, HERE, OTHER, PERSONAL, queueOf, ticket } from "./fixtures.ts";
+import { boardSizedStand, OTHER, PERSONAL, ticket } from "./fixtures.ts";
 import type { Stand } from "./fixtures.types.ts";
+import { config, HERE, queueOf } from "./fixtures/stand-defaults.ts";
 import { serveInstance } from "./instance-routes.ts";
 import type { Serving } from "./instance-routes.types.ts";
 import { captureScreens, look, SCREENS, SCREENSHOT_DIR } from "./screenshots.ts";

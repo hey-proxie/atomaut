@@ -24,9 +24,14 @@ import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue } from "../../queue/queue-transitions.ts";
-import { answerNbf3, batchToTalkTo, batchTracker, batchWithQuestions, followed, PLAN_BODY, PLAN_NAME, talkLeftover } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { BATCH, BATCH_PLANNER, blocks, captureStderr, closes, endedOn, ORDERED, plannedBatch, PLANNER, settled, setup, ticket } from "../fixtures/run-setup-fixture.test.support.ts";
+import { talkLeftover } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { answerNbf3, batchToTalkTo, batchTracker, batchWithQuestions } from "../fixtures/plan-and-ci-fixture/batch-with-questions.test.support.ts";
+import { followed, PLAN_BODY, PLAN_NAME } from "../fixtures/plan-and-ci-fixture/followed-tracker.test.support.ts";
+import { blocks, captureStderr, endedOn, plannedBatch, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
 import type { World } from "../fixtures/run-setup-fixture.types.ts";
+import { ticket } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
+import { closes } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";
+import { BATCH, BATCH_PLANNER, ORDERED, PLANNER } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
 import { draftOfNbf1, endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 

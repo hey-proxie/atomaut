@@ -23,7 +23,10 @@ import { logOf } from "../../queue/run-log.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { parseTicketSettings } from "../../settings/settings-parse.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
-import { approvedPr, promptsSent, setup, source, TRUST } from "../fixtures/run-setup-fixture.test.support.ts";
+import { setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { source } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
+import { promptsSent, TRUST } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";
+import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
 import { findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, ticketDirectory, ticketFolder } from "../pool.ts";
 import type { SessionStart } from "./run-sessions-and-dialogs.types.ts";
 

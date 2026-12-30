@@ -1,6 +1,6 @@
 import type { Fetch } from "../src/api/request.types.ts";
 import type { ConfigView, FilingsView, People, PickView, ProjectView, QueueView, SuggestionView, Ticket, TicketCheck, TicketsPageView, TicketView, ViewConnection, WritersView } from "../src/api/types.ts";
-import type { VIEWER } from "./fixtures.ts";
+import type { VIEWER } from "./fixtures/stand-defaults.ts";
 
 /** The fields a fixture ticket takes: its key and project, who has it, its Goal labels, and any other field of a ticket. */
 export type TicketFields = Readonly<{ key: string; project?: string; assignee?: typeof VIEWER; goals?: readonly string[] }> & Partial<Omit<TicketView, "key" | "project" | "assignee" | "labels">> & Readonly<{ labels?: readonly Readonly<{ name: string; group: string | null }>[] }>;

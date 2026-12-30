@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
-import { OTHER, queueingConfig, queueOf, ticket, unassignedTicket } from "../../test/fixtures.ts";
+import { OTHER, queueingConfig, ticket, unassignedTicket } from "../../test/fixtures.ts";
+import { queueOf } from "../../test/fixtures/stand-defaults.ts";
 import type { QueueView } from "../api/types.ts";
 import { answers, BACKLOG, bar, keysShown, openPage, pageOn, rowOf, standOf, textOf, tick } from "./tickets-harness.tsx";
 

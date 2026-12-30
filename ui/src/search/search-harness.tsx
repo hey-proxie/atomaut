@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-import { HERE, OTHER, queueingConfig, standFetch, ticket, unassignedTicket } from "../../test/fixtures.ts";
+import { OTHER, queueingConfig, standFetch, ticket, unassignedTicket } from "../../test/fixtures.ts";
 import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
+import { HERE } from "../../test/fixtures/stand-defaults.ts";
 import { ready } from "../../test/runs/runs-stand.ts";
 import type { RunFields } from "../../test/runs/runs-stand.types.ts";
 import type { QueueView } from "../api/types.ts";

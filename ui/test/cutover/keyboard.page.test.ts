@@ -1,7 +1,8 @@
 import type { BrowserContext, Page } from "playwright-core";
 
-import { boardSizedStand, HERE, ticketsBoardStand } from "../fixtures.ts";
+import { boardSizedStand, ticketsBoardStand } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
+import { HERE } from "../fixtures/stand-defaults.ts";
 import { serveInstance } from "../instance-routes.ts";
 import type { Serving } from "../instance-routes.types.ts";
 import { withWriter, writingStand } from "../new-ticket/new-ticket-stand.ts";

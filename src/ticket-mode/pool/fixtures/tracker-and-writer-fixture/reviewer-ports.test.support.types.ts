@@ -1,0 +1,33 @@
+/** The shapes of the fake reviewer ports. */
+
+import type { ReviewBrief } from "../../../../plugins/contracts/reviewer.types.ts";
+import type { RepostAnswer, ReviewerRef, ReviewerSettled } from "../../../reviewer-port/reviewer-port.ts";
+
+/** Options for a reviewer port: the answers to its closes, retires and listed pull requests. */
+export type ReviewerWithGiven = {
+  closeAnswers?: ("busy" | "closed")[];
+  retire?: (pr: string) => { retired: true; report: string | null } | { refusal: string };
+  listedPulls?: () => string[];
+};
+
+/** What a reviewer port is made of: its log, its answers, and whether its reviewer is open. */
+export type ReviewerLife = {
+  log: { starts: ReviewerRef[]; closes: ReviewerRef[]; retired: string[] }; answers: ("busy" | "closed")[];
+  retire: (pr: string) => { retired: true; report: string | null } | { refusal: string }; listedPulls: () => string[];
+  isOpen: () => boolean; setOpen: (isOpenNow: boolean) => void;
+};
+
+/** A reviewer start the re-review tests record: the reviewer and the brief it was given. */
+export type ReviewerStart = { ref: ReviewerRef; brief: ReviewBrief | undefined };
+
+/** The controls of a re-review port: whether its reviewer is open, its turn, and the next refusal and verdict file. */
+export type RereviewControl = { open: boolean; turn: ReviewerSettled; refuse: string | null; file: string | null };
+
+/** A verdict the pool reposted: the reviewer it was posted for, and the file it was read from. */
+export type PostedVerdict = { ref: ReviewerRef; file: string };
+
+/** The answers of an unposted reviewer: what it posted, what it was prompted with, and the verdict file it has. */
+export type UnpostedAnswers = { posts: PostedVerdict[]; prompts: ReviewerRef[]; answers: RepostAnswer[]; file: string | null; settled: ReviewerSettled };
+
+/** A pool that can be asked to watch its pull requests. */
+export type WatchedRun = { pool: { watchFeedback(): Promise<unknown> } };

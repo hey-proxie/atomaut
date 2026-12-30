@@ -1,6 +1,7 @@
 import type { QueueView, SettingsView } from "../../src/api/types.ts";
-import { boardSizedStand, HERE, PERSONAL, queueingConfig, ticket } from "../fixtures.ts";
+import { boardSizedStand, PERSONAL, queueingConfig, ticket } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
+import { HERE } from "../fixtures/stand-defaults.ts";
 import { boardRuns, queueWith } from "../runs/runs-stand.ts";
 import type { RunFields } from "../runs/runs-stand.types.ts";
 import { viewOf } from "../settings/settings-stand.ts";

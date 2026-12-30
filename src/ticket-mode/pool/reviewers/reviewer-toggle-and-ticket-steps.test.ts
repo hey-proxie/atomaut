@@ -29,8 +29,13 @@ import { parseTicketSettings } from "../../settings/settings-parse.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { finishedOn, mergedWith, STEP_1_PR, STEP_2_PR, stepsTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
-import { feedbackPull, ghFor, readRatherReady, readyRun, REVIEWING } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { approvedPr, PLANNER, settled, setup, source, SWEPT_OTHER_PR, SWEPT_REPO, sweptPr, withStderrCaptured } from "../fixtures/run-setup-fixture.test.support.ts";
+import { readRatherReady, readyRun } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { feedbackPull, ghFor } from "../fixtures/pull-and-reviewer-fixture/described-pulls.test.support.ts";
+import { REVIEWING } from "../fixtures/pull-and-reviewer-fixture/reviewer-port-fakes.test.support.ts";
+import { settled, setup, withStderrCaptured } from "../fixtures/run-setup-fixture.test.support.ts";
+import { source } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
+import { PLANNER } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
+import { approvedPr, SWEPT_OTHER_PR, SWEPT_REPO, sweptPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 
 const SWEPT_STARTED_PR = `https://github.com/${SWEPT_REPO}/pull/3`;

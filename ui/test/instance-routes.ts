@@ -3,8 +3,8 @@ import { join } from "node:path";
 import type { BrowserContext, Page, Response, Route } from "playwright-core";
 
 import { locate } from "../../src/ticket-mode/ui-server/ui-build.ts";
-import { answerFor } from "./fixtures.ts";
 import type { Request } from "./fixtures.types.ts";
+import { answerFor } from "./fixtures/stand-routes.ts";
 import type { Act, Asked, InstanceCallInputs, Serving } from "./instance-routes.types.ts";
 import { UI_ROOT } from "./site.ts";
 

@@ -8,7 +8,12 @@ import { fileURLToPath } from "node:url";
 
 import { CHAIRMAN_SENDER, createConverse, FALLBACK_RECIPIENT, inHostSession, RECIPIENT } from "./converse.ts";
 import type { HerdrOrder, TestBody } from "./converse.types.ts";
-import { CHAIRMAN, chairmanUpdate, entries, fakeQueue, harness, real, realModules, ROSTER, scratch, skipReason, START } from "./converse/converse-fixture.test.support.ts";
+import { harness } from "./converse/converse-fixture.test.support.ts";
+import { CHAIRMAN, chairmanUpdate, ROSTER } from "./converse/converse-fixture/chairman-and-seats.test.support.ts";
+import { entries, START } from "./converse/converse-fixture/queue-file.test.support.ts";
+import { fakeQueue } from "./converse/converse-fixture/queue-ports.test.support.ts";
+import { real, realModules, skipReason } from "./converse/converse-fixture/real-queue-modules.test.support.ts";
+import { scratch } from "./converse/converse-fixture/scratch.test.support.ts";
 import { createLedger } from "./ledger/ledger.ts";
 
 describe("the queue file, when the listener names none", () => {

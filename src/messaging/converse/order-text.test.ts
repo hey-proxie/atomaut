@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { ACKNOWLEDGED_LINE, SPOKEN_PERSONA } from "../answers/spoken.ts";
-import { fakeQueue, kitFor, realQueue, skipReason, START } from "./converse-fixture.test.support.ts";
+import { kitFor } from "./converse-fixture.test.support.ts";
 import type { CaseKit } from "./converse-fixture.test.support.types.ts";
+import { START } from "./converse-fixture/queue-file.test.support.ts";
+import { fakeQueue, realQueue } from "./converse-fixture/queue-ports.test.support.ts";
+import { skipReason } from "./converse-fixture/real-queue-modules.test.support.ts";
 import { provenanceText, SOURCE_LINE, spokenProvenanceText } from "./order-text.ts";
 
 const WORDS = "what is ready";

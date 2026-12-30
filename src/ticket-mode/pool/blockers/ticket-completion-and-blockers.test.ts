@@ -26,7 +26,9 @@ import { emptyQueue } from "../../queue-store/queue.ts";
 import { parseTicketSettings } from "../../settings/settings-parse.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
-import { blocks, completing, MERGED_PR, setup, source, ticket } from "../fixtures/run-setup-fixture.test.support.ts";
+import { blocks, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { completing, MERGED_PR } from "../fixtures/run-setup-fixture/completing-run.test.support.ts";
+import { source, ticket } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
 import { parseOutcome, ticketDirectory } from "../pool.ts";
 
 test("A11-92: a worker's outcome keeps its partial declaration when it wrote a non-empty one, and a blank one is none", () => {

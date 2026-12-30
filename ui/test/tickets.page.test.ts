@@ -4,8 +4,9 @@ import { join } from "node:path";
 import type { BrowserContext, Page } from "playwright-core";
 
 import { captureName } from "../../src/ticket-mode/ui-server/capture.ts";
-import { HERE, OTHER, queueingConfig, queueOf, ticket, ticketsBoardStand } from "./fixtures.ts";
+import { OTHER, queueingConfig, ticket, ticketsBoardStand } from "./fixtures.ts";
 import type { Stand } from "./fixtures.types.ts";
+import { HERE, queueOf } from "./fixtures/stand-defaults.ts";
 import { serveInstance } from "./instance-routes.ts";
 import type { Serving } from "./instance-routes.types.ts";
 import { withWriter } from "./new-ticket/new-ticket-stand.ts";
