@@ -22,7 +22,7 @@ export /** A pull request's hand-off in progress: its id in the ledger, what was
 type Act = Readonly<{ id: string; read: HandOffRead; found: HandOffCase; since: number }>;
 
 export /** What a search of the tracker for a hand-off line comes to: the key of a ticket that names it, none, or (said) that the tracker could not be asked. */
-type Named = string | "none" | "unknown";
+type Named = Readonly<{ key: string }> | "none" | "unknown";
 
 /** A board stub for the hand-off sweep tests: its context and its state directory. */
 export type TestBoard = { ctx: PoolContext; stateDir: string };

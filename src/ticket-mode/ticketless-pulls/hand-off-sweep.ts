@@ -117,7 +117,7 @@ export class HandOffs {
     if (held !== null) return failure(act, held);
     const named = await namedBy(this.ctx.source, handOffLine(act.read.url, act.found.head));
     if (named === "unknown") return "unknown";
-    return named === "none" ? this.file(act) : this.keep(act, named);
+    return named === "none" ? this.file(act) : this.keep(act, named.key);
   }
 
   /** Why the board may not file a ticket now, as the start of a card's act, null when it may, or unknown (said) when its own filing records cannot be read. */
@@ -216,7 +216,8 @@ async function namedBy(source: TicketSource, line: string): Promise<Named> {
 async function searchFor(source: Offering<TicketSource, "search">, line: string): Promise<Named> {
   try {
     const found = await source.search(line);
-    return found.find(({ title, description }) => isNamingLine(`${title}\n${description}`, line))?.key ?? "none";
+    const ticket = found.find(({ title, description }) => isNamingLine(`${title}\n${description}`, line));
+    return ticket === undefined ? "none" : { key: ticket.key };
   } catch (error) {
     log(`ticketless: the tracker could not be searched for ${JSON.stringify(line)}, so nothing is filed for it this sweep: ${messageOf(error)}`);
     return "unknown";
