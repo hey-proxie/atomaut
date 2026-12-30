@@ -52,7 +52,7 @@ import { leaseMemory } from "./lease-memory.ts";
 import type { LeaseMemory } from "./lease-memory.types.ts";
 import { holderOf, isWide, loansReturned } from "./ledger.ts";
 import { capFigure, givingBack, restartedWhenGrown, returnedMemory, returnKept, unusedWhenShort } from "./memory-return.ts";
-import { MemoryWaitLog } from "./memory-wait-log.ts";
+import { endingOf, MemoryWaitLog } from "./memory-wait-log.ts";
 import type { WaitEnding } from "./memory-wait-log.types.ts";
 import { answeredAsSettled, bookResumed, isParked, parkedShare, Parking, resumingWaiter } from "./parking.ts";
 import { waitingReason } from "./queue-words.ts";
@@ -196,7 +196,7 @@ export class Desk {
   #noteMemoryWaits(): void {
     for (const waiter of this.#waiters) {
       const wanted = () => wantedNow(this.#judging, waiter);
-      this.#memoryWaits.looked({ waiter, shortage: () => this.#shortage(waiter, wanted()), neededBytes: () => wanted().memoryBytes, look: () => this.#look() });
+      this.#memoryWaits.looked({ waiter, shortage: () => this.#shortage(waiter, wanted()), isShort: () => isShortOfMemoryFor(this.#judging, waiter), neededBytes: () => wanted().memoryBytes, look: () => this.#look() });
     }
   }
 
@@ -490,11 +490,11 @@ export class Desk {
   /** Give `waiter` its lease when it now fits and no cores it would take are kept for another. */
   #serveOne(waiter: Waiter): void {
     for (const marked of markedResumed(waiter, this.#look())) this.#put(marked);
-    if (answeredAsSettled(waiter, this.#ledger)) return this.#leave(waiter, "over with its lease");
+    if (answeredAsSettled(waiter, this.#ledger)) return this.#leave(waiter, endingOf(waiter, this.#ledger));
     const wanted = wantedNow(this.#judging, waiter);
     if (this.#shortage(waiter, wanted) !== null || this.#heldBack(waiter) !== null) return;
     const kept = this.#reservation();
-    this.#leave(waiter, "granted");
+    this.#leave(waiter, endingOf(waiter, this.#ledger));
     this.#grant(waiter, wanted, kept === null || kept.waiter === waiter ? {} : PASSED);
   }
 }

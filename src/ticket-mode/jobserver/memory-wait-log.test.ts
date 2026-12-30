@@ -21,13 +21,13 @@ test("HEY-615: a wait for memory logs one line at its start and one, with its mi
   const made = waitingFor5();
   made.desk.sweep();
   made.desk.sweep();
-  assert.deepEqual(waitLines(made), ['jobserver: "five" (agent-org-run-HEY_1) waits for memory: needs about 5.0 GB, 1.5 GB free; it needs 5.0 GB, 1.5 GB may be leased of 8.0 GB available: floor 4.0 GB, 1.0 GB booked by running leases and not used, 0.0 GB held for a booking to grow back, 0.0 GB for services outside runs, 1.5 GB for short work']);
+  assert.deepEqual(waitLines(made), ['jobserver: "five" (agent-org-run-HEY_1) waits for memory: needs about 5.0 GB, 1.5 GB free, 1.5 GB may be leased of 8.0 GB available: floor 4.0 GB, 1.0 GB booked by running leases and not used, 0.0 GB held for a booking to grow back, 0.0 GB for services outside runs, 1.5 GB for short work']);
   made.world.now += 3 * 60_000;
   made.world.sample = hostSample();
   made.desk.sweep();
   made.desk.sweep();
   assert.equal(made.answers.at(-1)?.ok, true);
-  assert.deepEqual(waitLines(made).slice(1), ['jobserver: "five" (agent-org-run-HEY_1) waited for memory for 3 min: granted']);
+  assert.deepEqual(waitLines(made).slice(1), ['jobserver: "five" (agent-org-run-HEY_1) waited 3 min since it was first short of memory: granted']);
 });
 
 test("HEY-615: a wait that is given up is said to be, once", () => {
@@ -35,7 +35,7 @@ test("HEY-615: a wait that is given up is said to be, once", () => {
   made.withdraw();
   made.withdraw();
   made.desk.sweep();
-  assert.deepEqual(waitLines(made).slice(1), ['jobserver: "five" (agent-org-run-HEY_1) waited for memory for 0 min: given up']);
+  assert.deepEqual(waitLines(made).slice(1), ['jobserver: "five" (agent-org-run-HEY_1) waited 0 min since it was first short of memory: given up']);
 });
 
 test("HEY-615: what running leases booked and do not use is said", () => {
@@ -74,4 +74,46 @@ test("HEY-615: a suite that waits for memory is said too", () => {
   made.world.sample = hostSample({ availableBytes: FLOOR - GB });
   made.desk.suite({ pid: 1, by: {} }, () => {});
   assert.match(waitLines(made)[0] ?? "", /"run" \(agent-org-run-HEY_1\) waits for memory: the host has 3\.0 GB available/);
+});
+
+test("HEY-615: an ask short of cores and of memory at once is said to wait for memory", () => {
+  const made = madeUpDesk();
+  made.world.sample = hostSample({ cores: 4, availableBytes: FLOOR + 4 * GB });
+  asked(made.desk, { pid: 1, name: "held", jobs: 1, memoryBytes: GB });
+  asked(made.desk, { pid: 1, name: "both", jobs: 1, memoryBytes: 5 * GB, wait: true });
+  assert.match(waitLines(made)[0] ?? "", /"both" \(agent-org-run-HEY_1\) waits for CPU: .*, and for memory; it needs 5\.0 GB, /);
+});
+
+test("HEY-615: a wait whose words say what it needs is given no second figure", () => {
+  const made = madeUpDesk();
+  made.world.sample = hostSample({ availableBytes: FLOOR + 4 * GB });
+  asked(made.desk, { pid: 2, name: "held", jobs: 1, memoryBytes: GB });
+  asked(made.desk, { pid: 1, name: "least", jobs: 8, minJobs: 4, memoryBytes: 8 * GB, wait: true });
+  assert.match(waitLines(made)[0] ?? "", /needs about 4\.0 GB/);
+  assert.doesNotMatch(waitLines(made)[0] ?? "", /it needs/);
+});
+
+test("HEY-615: a suite beside one that runs books nothing, so no need is said, and its lease ending is how its wait ends", () => {
+  const made = madeUpDesk();
+  asked(made.desk, { pid: 1, name: "run" });
+  made.desk.suite({ pid: 1, by: {} }, () => {});
+  made.world.sample = hostSample({ availableBytes: FLOOR - GB });
+  made.desk.suite({ pid: 1, by: {} }, () => {});
+  assert.doesNotMatch(waitLines(made)[0] ?? "", /it needs/);
+  made.desk.release("lease-1");
+  made.world.sample = hostSample();
+  made.desk.sweep();
+  assert.match(waitLines(made)[1] ?? "", /: over with its lease$/);
+});
+
+test("HEY-615: a resume that waits for memory and is booked again by another way ends as granted", () => {
+  const made = madeUpDesk();
+  const by = {};
+  asked(made.desk, { pid: 1, name: "run", jobs: 1, memoryBytes: 5 * GB });
+  made.desk.park(1, by);
+  made.world.sample = hostSample({ availableBytes: FLOOR - GB });
+  made.desk.resume(1, () => {});
+  made.desk.unpark(1, by);
+  made.desk.sweep();
+  assert.match(waitLines(made)[1] ?? "", /: granted$/);
 });
