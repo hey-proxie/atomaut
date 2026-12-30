@@ -223,3 +223,9 @@ test("HEY-612: groups that cannot be made for a scope that is gone are not said"
   const host = fakeHost({ 10: { cgroup: GROUP, score: 500, children: [] } }, { hasGroups: true, refuseWrite: noMemory, isLoaded: async () => false });
   assert.equal(await scopeShell(host.seams, RUN), null);
 });
+
+test("HEY-612: a process that stays outside the scope is said, and the scope still gets its groups", async () => {
+  const host = fakeHost({ 10: inHerdr(11), 11: inHerdr() }, { hasGroups: true, refuse: (commandArguments) => (commandArguments.includes("AttachProcessesToUnit") ? "Access denied" : undefined) });
+  assert.equal(await scopeShell(host.seams, RUN), "a process of the run stayed outside its run scope (Access denied), so it is not in a scope");
+  assert.deepEqual([...host.files], LIMITS);
+});

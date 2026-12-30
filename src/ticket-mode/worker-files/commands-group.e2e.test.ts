@@ -26,6 +26,10 @@ function testsIn(shell: string, skip: string | false): void {
     }
   });
 
+  test(`HEY-612: a ${shell} shell that refuses to overwrite a file with \`>\` moves all the same`, { skip }, () => {
+    assert.equal(ran({ shell, isNoClobber: true }).moved, true);
+  });
+
   test(`HEY-612: a ${shell} command still runs, unchanged, when its shell cannot move`, { skip }, () => {
     const asBefore = { status: 0, stderr: "", options: "", leftOver: "unset" };
     assert.deepEqual(ran({ hasGroups: false, shell }), { ...asBefore, moved: null }, "a scope with no groups");
@@ -38,15 +42,17 @@ function testsIn(shell: string, skip: string | false): void {
   });
 }
 
-/** What a command sees after the script, run by `shell` with `nodeOptions` in a shell whose cgroup file says `cgroup`, over a tree whose scope has a `commands` group when `hasGroups`. */
-function ran({ cgroup = `${SCOPE}/agent`, hasGroups = true, nodeOptions = "", shell = "bash" }: GroupRun = {}) {
+/** What a command sees after the script, run by `shell` with `nodeOptions` in a shell whose cgroup file says `cgroup`, over a tree whose scope has a `commands` group when `hasGroups`; `isNoClobber` sets `noclobber` first. */
+function ran({ cgroup = `${SCOPE}/agent`, hasGroups = true, nodeOptions = "", shell = "bash", isNoClobber = false }: GroupRun = {}) {
   const directory = temporaryDirectory("commands-group-");
   const group = join(directory, "root", SCOPE, "commands");
   if (hasGroups) mkdirSync(group, { recursive: true });
   writeFileSync(join(directory, "cgroup"), `0::${cgroup}\n`);
+  if (isNoClobber) writeFileSync(join(group, "cgroup.procs"), "");
   const environment = { ...sandboxGitEnvironment(), ATOMAUT_CGROUP_ROOT: join(directory, "root"), ATOMAUT_CGROUP_OF_SHELL: join(directory, "cgroup"), NODE_OPTIONS: nodeOptions };
   const command = String.raw`printf '%s\n%s\n%s' "$$" "$NODE_OPTIONS" "${"$"}{atomaut_scope-unset}"`;
-  const { status, stdout, stderr } = spawnSync(shell, ["-c", '. "$1"; eval "$2"', shell, SCRIPT, command], { env: environment, encoding: "utf8" });
+  const run = `${isNoClobber ? "set -o noclobber; " : ""}. "$1"; eval "$2"`;
+  const { status, stdout, stderr } = spawnSync(shell, ["-c", run, shell, SCRIPT, command], { env: environment, encoding: "utf8" });
   const [pid, options, leftOver] = stdout.split("\n", 3);
   const moved = existsSync(join(group, "cgroup.procs")) ? readFileSync(join(group, "cgroup.procs"), "utf8").trim() : null;
   return { status, stderr, options, leftOver, moved: moved === null ? null : moved === pid };

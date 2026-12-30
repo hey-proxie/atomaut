@@ -9,7 +9,7 @@ atomaut_scope=${atomaut_scope%/agent}
 atomaut_scope=${atomaut_scope%/commands}
 case $atomaut_scope in
   */agent-org-run-*.scope)
-    if { echo $$ > "${ATOMAUT_CGROUP_ROOT:-/sys/fs/cgroup}$atomaut_scope/commands/cgroup.procs"; } 2>/dev/null; then
+    if { echo $$ >| "${ATOMAUT_CGROUP_ROOT:-/sys/fs/cgroup}$atomaut_scope/commands/cgroup.procs"; } 2>/dev/null; then
       # Under a memory limit Node takes a heap of about 2 GB, and `tsc --noEmit` aborts. A heap size the caller named is kept.
       case ${NODE_OPTIONS:-} in
         *--max?old?space?size* | *--max?heap?size*) ;;

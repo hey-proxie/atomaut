@@ -117,7 +117,8 @@ async function fillScope(move: Move, shellPid: number): Promise<string | null> {
   raiseScore(move.seams, shellPid);
   const stayed = await takeInto(move, shellPid);
   const at = cgroupOf(move.seams, shellPid);
-  return stayed ?? (await holdCommands(move, at === null ? null : scopeCgroupOf(at)));
+  const uncapped = await holdCommands(move, at === null ? null : scopeCgroupOf(at));
+  return stayed ?? uncapped;
 }
 
 /** Whether the scope was `refused` because the shell `shellPid` had ended. Both must hold: `seams` reads no cgroup for a live shell on a host with no `/proc`, and a live one can be refused for another reason. */

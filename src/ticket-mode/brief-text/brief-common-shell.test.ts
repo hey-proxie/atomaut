@@ -61,6 +61,7 @@ test("HEY-326: the searches line, one line of the worker brief, keeps a search t
 
 test("HEY-612: a worker's, a planner's, a writer's and a publish run's brief say the bare commands share 4 GiB, what exit code 137 means and how to start a larger one; a reviewer's does not", () => {
   assert.match(BARE_COMMANDS_LINE, /share 4 GiB of memory, apart from your own\. Exit code 137 or `Killed` means one outgrew it: start such a command under `atomaut budget run --name=<what it is> --memory=<size, such as 8G> -- <command>`/);
+  assert.match(BARE_COMMANDS_LINE, /A typecheck or typed lint of a whole program, or a check that runs both, can outgrow the 4 GiB: run it that way\.$/);
   const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
   const plan = planBriefText({ ticket, ticketDir: "/d", planDir: "/d/plan", attachments: [], clones: { a: "/a" }, run: "plan {key} into {dir}" });
   const publish = publishBriefText({ dir: "/d", prs: [], run: "r" });

@@ -21,7 +21,7 @@ const HEAVY_COMMANDS_LINE = "**Heavy parallel commands** (readings, browser pool
 /**
  * What a run under the worker settings is told of the limit its bare commands share (HEY-612, `run-scope/commands-limit.ts`). A reviewer's brief has no such line: its whole scope is capped (HEY-610).
  */
-export const BARE_COMMANDS_LINE = "**Bare commands share 4 GiB**: all the commands you and your subagents start without `atomaut budget run` share 4 GiB of memory, apart from your own. Exit code 137 or `Killed` means one outgrew it: start such a command under `atomaut budget run --name=<what it is> --memory=<size, such as 8G> -- <command>`, which gives it memory of its own.";
+export const BARE_COMMANDS_LINE = "**Bare commands share 4 GiB**: all the commands you and your subagents start without `atomaut budget run` share 4 GiB of memory, apart from your own. Exit code 137 or `Killed` means one outgrew it: start such a command under `atomaut budget run --name=<what it is> --memory=<size, such as 8G> -- <command>`, which gives it memory of its own. A typecheck or typed lint of a whole program, or a check that runs both, can outgrow the 4 GiB: run it that way.";
 
 /**
  * Where a worker searches (HEY-159): one run's `ugrep -rli` over the folder that holds every clone read gigabytes of captured pages for four minutes and held every other start. The data folders carry an `.ignore` that `rg` and Claude
