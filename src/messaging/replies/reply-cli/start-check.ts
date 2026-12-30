@@ -19,7 +19,7 @@ export function checkStart(message: CommandMessage, dependencies: CommandDepende
   const config = hostMessagingConfig({ ...commandSite(dependencies), home });
   if (!config.enabled) return { refusal: offRefusal(dependencies) };
   if (!isAccountDeclared(env)) return { refusal: "chairman:reply: no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)" };
-  if (!isKnownInbound(message.replyTo, defaultLedgerPath(home))) {
+  if (!isKnownInbound(message.replyTo, defaultLedgerPath(home, env))) {
     return { refusal: `chairman:reply: REFUSED --to ${message.replyTo}: no message from the chairman with that ref is in the ledger, so the reply would answer nothing; nothing was sent` };
   }
   return { config };

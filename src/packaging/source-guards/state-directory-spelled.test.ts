@@ -32,7 +32,6 @@ const SPELLING = /\.cache\/(?:a11ign|atomaut)|["']\.cache["'],\s*["'](?:a11ign|a
 /** The files that may spell it, each with why. An entry that no longer spells it fails below, so the list cannot outlive its reasons. */
 const ALLOWED: Record<string, string> = {
   "src/host/default-state-directory.ts": "`defaultStateDirectory`, the one spelling of the default",
-  "plugins/voice/enrolment/enrol-command.ts": "the voiceprint's default folder: a plugin imports core's types only, so it cannot import the leaf",
   "src/test-host/private-temporary.ts": "the base of the temporary files, not state: #3849's tmpfiles rule ages it out by this name",
   "src/test-host/test-host.ts": "`KEPT_UNDER_MACHINE_HOME`, which keeps that temporary base under the machine's home in a test run",
   "src/ticket-mode/config-schema/config-schema.ts": "the text the settings page shows for `stateDir`",

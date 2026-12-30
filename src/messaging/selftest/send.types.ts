@@ -8,7 +8,7 @@ export type SeatStatus = { label: string; status: string; };
 export type SeatRoster = () => SeatStatus[] | null;
 
 /** The options a self-test send is given, each optional. */
-export type SelftestOptions = { home?: string; now?: () => number; queue?: QueuePort; queuePath?: string; agents?: SeatRoster; recorder?: ReturnType<typeof createRecorder>; };
+export type SelftestOptions = { env?: Readonly<Record<string, string | undefined>>; home?: string; now?: () => number; queue?: QueuePort; queuePath?: string; agents?: SeatRoster; recorder?: ReturnType<typeof createRecorder>; };
 
 /** A message the recording provider took, with the ref it was given. */
 export type RecordedMessage = { messageRef: string; text: string; replyTo?: string; };

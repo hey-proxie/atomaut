@@ -55,14 +55,15 @@ const after = (seconds: number | null, verb: string, none: string): string => (s
  * @param argv the arguments after the script: `--window=<n>h`
  * @param deps what the run reads from and writes to
  * @param deps.home the home directory the ledger is read under
+ * @param deps.env the environment, which may name the host file
  * @param deps.now the clock, in milliseconds
  * @param deps.out where each reading line is written
  * @param deps.err where a refusal is written
  * @returns the exit code: 0 a reading was printed (an empty window is one), 2 for an argument it cannot read
  */
-export function main(argv: string[], { home = homedir(), now = Date.now, out = console.log, err: writeError = console.error }: MeasureOptions = {}): number {
+export function main(argv: string[], { home = homedir(), env: environment = process.env, now = Date.now, out = console.log, err: writeError = console.error }: MeasureOptions = {}): number {
   try {
-    return printReading(argv, { home, now, out, err: writeError });
+    return printReading(argv, { home, env: environment, now, out, err: writeError });
   } catch (error) {
     writeError(`messaging:measure: ${describeError(error)}`);
     return EXIT.refused;
@@ -76,7 +77,7 @@ function printReading(argv: string[], host: ReadingHost): number {
   if (hours === null) return refuseWindow(values.window, host.err);
   const until = host.now();
   const window = { since: until - hours * MS_PER_HOUR, until };
-  const ledger = readLedgerLines(defaultLedgerPath(host.home));
+  const ledger = readLedgerLines(defaultLedgerPath(host.home, host.env));
   const lines = formatReport(measure(ledger, window), window);
   for (const line of lines) host.out(line);
   return EXIT.ok;

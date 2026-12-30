@@ -117,7 +117,7 @@ describe("main with the registry it SHIPS (no `providers` argument)", () => {
     for (const url of telegram.requests) assert.match(url, /\/sendMessage$/);
     assert.ok(telegram.requests[0].includes(`/bot${TOKEN}/`), "the token is in the URL by Telegram's design, and so it is the only place");
     assert.doesNotMatch(result.lines, new RegExp(TOKEN.split(":", 2)[1]), "no line carries the token");
-    assert.ok(readLedgerLines(defaultLedgerPath(world.home)).length > 0, "the delivery was recorded");
+    assert.ok(readLedgerLines(defaultLedgerPath(world.home, {})).length > 0, "the delivery was recorded");
   });
 
   test("a token file at mode 0644 is refused with a line naming the file, exit 1, nothing fetched, the token in no line", async () => {
@@ -167,7 +167,7 @@ describe("main with the registry it SHIPS sends an announcement to the channel w
  * @param home the home directory the ledger is in
  */
 function summaryKeys(home: string): string[] {
-  return readLedgerLines(defaultLedgerPath(home)).map((line) => String(line.key)).filter((key) => key.startsWith("summary:"));
+  return readLedgerLines(defaultLedgerPath(home, {})).map((line) => String(line.key)).filter((key) => key.startsWith("summary:"));
 }
 
 describe("the daily summary is opt-in: absent means off (#3410, chairman 2026-10-04)", () => {

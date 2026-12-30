@@ -174,7 +174,7 @@ export async function main(dependencies: MainDependencies = {}): Promise<number>
   const started = await providerToStart({ config: configured.config, env, github, providers, fetch: fetchImpl, err });
   if ("exit" in started) return started.exit;
   const { reader, refuses } = readerAndRefuses({ github, refusesAskingAnnouncements, err });
-  const result = await runWatch(await watchArguments({ refuses, reader, provider: started.provider, root, config: configured.config, github, readers, watchReaders, now, home, err }));
+  const result = await runWatch(await watchArguments({ refuses, reader, provider: started.provider, root, config: configured.config, github, readers, watchReaders, now, home, env, err }));
   for (const { key, action } of result.decisions) if (!IDLE_ACTIONS.has(action)) out(`${key}: ${action}`);
   return exitCodeOf(result);
 }
@@ -236,16 +236,17 @@ function readerAndRefuses({ github, refusesAskingAnnouncements, err }: ReaderAnd
  * @param need.watchReaders the injected watch readers, if any
  * @param need.now the clock
  * @param need.home the home whose ledger the pass writes
+ * @param need.env the environment, which may name the host file
  * @param need.err says a line
  * @returns the arguments `runWatch` takes
  */
-async function watchArguments({ refuses, reader, provider, root, config, github, readers, watchReaders, now, home, err }: WatchArgumentsInput): Promise<WatchNeeds> {
+async function watchArguments({ refuses, reader, provider, root, config, github, readers, watchReaders, now, home, env, err }: WatchArgumentsInput): Promise<WatchNeeds> {
   return {
     refusesAskingAnnouncements: refuses, failureLogPath: refuses ? stateEntryPath(FAILURE_LEDGER_FILE) : null,
     github: reader, provider, repo: trackerRepository(root), summary: config.summary, releaseRepos: github === undefined ? declaredCodeRepos(root) : [], milestonesPath: config.milestones,
-    readers: readers ?? (github === undefined ? hostReaders({ root, home, err, github: reader }) : undefined),
+    readers: readers ?? (github === undefined ? hostReaders({ root, home, env, err, github: reader }) : undefined),
     watchReaders: watchReaders ?? (github === undefined ? createWatchReaders(trackerRepository(root), { now, files: await hostFiles({ root, err: (line) => err(`messaging:watch: ${line}`) }) }) : undefined),
-    ledger: createLedger({ path: defaultLedgerPath(home), now }), now, log: err,
+    ledger: createLedger({ path: defaultLedgerPath(home, env), now }), now, log: err,
   };
 }
 

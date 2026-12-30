@@ -10,7 +10,7 @@ import type { SeatRoster } from "./send.types.ts";
 export type TickOutcome = { lines: string[]; report: string | null; };
 
 /** The options a tick decides whether to run with: the release, the clock and the ports. */
-export type TickOptions = { home?: string; now?: () => number; current: string | null; changedFiles?: ChangedFilesSeam; queue?: QueuePort; queuePath?: string; agents?: SeatRoster; recorder?: ReturnType<typeof createRecorder>; };
+export type TickOptions = { env?: Readonly<Record<string, string | undefined>>; home?: string; now?: () => number; current: string | null; changedFiles?: ChangedFilesSeam; queue?: QueuePort; queuePath?: string; agents?: SeatRoster; recorder?: ReturnType<typeof createRecorder>; };
 
 /** What the tick knows when it skips a run. */
 export type SkipRunInput = { path: string; state: SelftestState; current: string | null; due: ReturnType<typeof selftestDue>; };
