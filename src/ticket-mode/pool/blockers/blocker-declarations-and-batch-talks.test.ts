@@ -238,7 +238,7 @@ test("a queued talk session or round never closes a parked run's pane: it waits,
   const finishedNbf2 = { ...entry("NBF-2"), phase: "finished" as const, outcome: { kind: "needs-human", reason: "q" } as Outcome, session: "session-t-nbf-1", finishedAt: 5 };
   store.set({ ...store.get(), max: 2, entries: store.get().entries.map((storeEntry) => (storeEntry.ticket.key === "NBF-2" ? finishedNbf2 : storeEntry)) });
   pool.talk("NBF-2");
-  fakeHerdr.extra.push(talkLeftover("idle", { workspace_id: "w9", label: "claude", name: null }));
+  fakeHerdr.extra.push(talkLeftover("idle", { workspace_id: "w9", label: "claude", without: ["name"] }));
   fakeHerdr.calls.length = 0;
   await pool.tick();
   assert.equal(closes(fakeHerdr, "w9"), 1, "an idle duplicate that is nobody's parked pane is still a leftover, and is closed");

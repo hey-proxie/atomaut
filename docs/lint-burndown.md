@@ -11,7 +11,7 @@ The rules that are off are named in `lint-rules-to-adopt.json`. A pull request t
 | `clean-code/max-files-per-directory` | 29 folders | The files of each folder are grouped into folders of their own. |
 | `clean-code/filename-matches-module` | 21 files | Done with the folders, since both move files. |
 
-`max-lines` is on at 500 lines, not the package's 200 (`LONGEST_FILE` in `eslint.config.ts`). 1,213 files are between the two. The limit comes down once they are split.
+`max-lines` is on at 500 lines for every file (`LONGEST_FILE` in `eslint.config.ts`). The package allows 300, and 500 in a test file. The setting goes once the last program files over 300 lines are split.
 
 To see a rule's reports: `npx eslint --rule '{"clean-code/filename-matches-module": "error"}' src scripts plugins ui`.
 
