@@ -30,7 +30,7 @@ import type { Bound } from "./moved.types.ts";
 import type { PassState } from "./pass-state.ts";
 import { severityField } from "./pending.ts";
 import type { Filing, Pending, PendingDetector, PendingFinding, PendingRequest } from "./pending.types.ts";
-import { relateOrRetry } from "./settle-group.ts";
+import { relateOrRetry } from "./settle-group/relating.ts";
 import { readWriterRequests, requestTitle, WRITER_REQUEST_FILE, writerRequestId } from "./writer-requests.ts";
 import type { Asked } from "./writer-requests.types.ts";
 
