@@ -1,4 +1,4 @@
-import type { OutPath } from "../board-view/file-release.types.ts";
+import type { OutPath } from "../board-view/file-holds/file-release.types.ts";
 import type { AskAnswer } from "../session-asks/session-answers.types.ts";
 import type { Woke } from "./index.types.ts";
 import type { Verdict } from "./wait-verdict.types.ts";

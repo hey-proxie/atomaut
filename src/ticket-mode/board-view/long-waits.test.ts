@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { holderMove, LONG_WAIT_MS, longWaits, longWaitSentence, waitedWords, waitTarget } from "./long-waits.ts";
 import { dayOf } from "./run-reason/worker-words.ts";
-import { clockOf } from "./update-banner.ts";
+import { clockOf } from "./run-view/update-banner.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 const HOUR = 60 * 60_000;

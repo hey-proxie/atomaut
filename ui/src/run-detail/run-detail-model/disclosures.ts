@@ -1,4 +1,4 @@
-import { diffLines, learnsFrom, ticketChangeOf } from "../../../../src/ticket-mode/board-view/ticket-change.ts";
+import { diffLines, learnsFrom, ticketChangeOf } from "../../../../src/ticket-mode/board-view/run-view/ticket-change.ts";
 import type { NoteContext, RunEntry } from "../../runs/index.types.ts";
 import { noteLines } from "../../runs/runs-model.ts";
 import type { Disclosures, Proposal, TicketChange } from "./disclosures.types.ts";

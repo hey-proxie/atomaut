@@ -1,6 +1,6 @@
 // @ts-check
 
-import { currentStepOf } from "../../board-view/plan-steps.ts";
+import { currentStepOf } from "../../board-view/steps/plan-steps.ts";
 import type { PlannedStep } from "../../plan-claims/plan-step-sections.types.ts";
 import { find, isLive, type Queue, replace } from "../queue-entries-and-outcomes.ts";
 

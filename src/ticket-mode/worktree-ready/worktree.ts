@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 
 import { realLocation } from "../../lib/git/real-location.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { isStepBranch } from "../board-view/plan-steps.ts";
+import { isStepBranch } from "../board-view/steps/plan-steps.ts";
 import type { Git } from "./index.types.ts";
 import type { AdvanceSpec, ExcludeOptions, Prepared, ReattachSpec, Registered, WorktreeSpec } from "./worktree.types.ts";
 

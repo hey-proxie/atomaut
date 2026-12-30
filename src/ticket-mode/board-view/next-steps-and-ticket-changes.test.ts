@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { runActions } from "./pull-status-and-notes/run-actions.ts";
 import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "./run-reason.ts";
-import { diffLines, learnsFrom, learnsLine, REPLANNING_LINE, STALE_PLAN_LINE, ticketChangeOf } from "./ticket-change.ts";
+import { diffLines, learnsFrom, learnsLine, REPLANNING_LINE, STALE_PLAN_LINE, ticketChangeOf } from "./run-view/ticket-change.ts";
 import { PLUGIN_PR, READ, run, STEP_PR } from "./view-entries-fixture.ts";
 import { type ViewEntry } from "./view-types-and-filters.ts";
 

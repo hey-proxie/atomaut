@@ -2,7 +2,7 @@
 // @ts-check
 
 import { levelLine } from "../../../lib/text/level-line.ts";
-import type { OutPath } from "../../board-view/file-release.types.ts";
+import type { OutPath } from "../../board-view/file-holds/file-release.types.ts";
 import { ciSinceOf } from "../../ci-spend/view.ts";
 import { takeBackFiles } from "../../file-release/take-back.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";

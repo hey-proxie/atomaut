@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { stepNamed } from "../board-view/plan-steps/declaration.ts";
+import { stepNamed } from "../board-view/steps/plan-steps/declaration.ts";
 import { closingWordOf } from "./closing-word.ts";
 
 const PULL_IN_A = "https://github.com/a11ign/a/pull/1";

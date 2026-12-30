@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
-import { stalledAfterMerge } from "../../board-view/plan-steps/after-merge.ts";
+import { stalledAfterMerge } from "../../board-view/steps/plan-steps/after-merge.ts";
 import { finishedWith, ticketOf } from "../../pull-reading/kept-pulls-fixture.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { enqueue, type Entry, find, type Queue, replace } from "../queue-entries-and-outcomes.ts";

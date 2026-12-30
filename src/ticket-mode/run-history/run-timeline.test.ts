@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { runTimeline } from "../board-view/run-timeline.ts";
+import { runTimeline } from "../board-view/run-view/run-timeline.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import type { StartedRunEvent } from "./run-timeline.types.ts";

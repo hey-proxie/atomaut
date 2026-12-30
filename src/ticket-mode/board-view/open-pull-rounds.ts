@@ -8,7 +8,7 @@
  * It imports only what is itself sent to the browser ({@link openPulls}, {@link isStepPaused}) and types, because `ui/` bundles it with the card's wait note.
  */
 import type { PrioritisedTicket } from "./open-pull-rounds.types.ts";
-import { isStepPaused } from "./step-stack.ts";
+import { isStepPaused } from "./steps/step-stack.ts";
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
 
 /** The tracker's number for an urgent ticket. */

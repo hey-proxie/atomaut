@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
-import type { StepBase } from "../board-view/plan-steps.types.ts";
+import type { StepBase } from "../board-view/steps/plan-steps.types.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { briefWith, clones, PR_REVIEW, READ, reviewed, ticket } from "./brief-fixture.ts";

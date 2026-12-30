@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { boardLogOf } from "../board-log/board-log-capture.ts";
-import { cardNoteLines } from "../board-view/card-note.ts";
+import { cardNoteLines } from "../board-view/run-view/card-note.ts";
 import { withBoardRecord } from "../decisions/board-records.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { APP_LOGIN, clock, HEAD, MINUTE, REPO, settled, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";

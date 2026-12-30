@@ -8,9 +8,9 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { dirname, join } from "node:path";
 
 import { attempt, messageOf } from "../../lib/attempt.ts";
+import { claimOf, holderClaimOf } from "../board-view/file-holds/overlap-hold/claims.ts";
+import { sharedPaths } from "../board-view/file-holds/overlap-hold/path-overlap.ts";
 import { waitTarget } from "../board-view/long-waits.ts";
-import { claimOf, holderClaimOf } from "../board-view/overlap-hold/claims.ts";
-import { sharedPaths } from "../board-view/overlap-hold/path-overlap.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { type Entry, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";

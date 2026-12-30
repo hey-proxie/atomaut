@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { cardNoteLines } from "../board-view/card-note.ts";
+import { cardNoteLines } from "../board-view/run-view/card-note.ts";
 import { parseStamp, stampedPlan } from "../plan-claims/plan-stamp.ts";
 import { FIT, followed, PLAN_NAME, T09 } from "../pool/fixtures/plan-and-ci-fixture/followed-tracker.test.support.ts";
 import { settled, setup } from "../pool/fixtures/run-setup-fixture.test.support.ts";

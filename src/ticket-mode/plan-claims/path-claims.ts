@@ -2,8 +2,8 @@
 /** Texts in, texts out: no file is read here. */
 
 import { SCAFFOLD_DIRS } from "../../host/scaffold-directories.ts";
-import { otherTicketFolder } from "../board-view/other-ticket-folder.ts";
-import type { OtherTicketFolder } from "../board-view/other-ticket-folder.types.ts";
+import { otherTicketFolder } from "../board-view/file-holds/other-ticket-folder.ts";
+import type { OtherTicketFolder } from "../board-view/file-holds/other-ticket-folder.types.ts";
 import type { Order } from "./batch-order.types.ts";
 import { parsePaths } from "./overlap.ts";
 import type { ClaimHolder, ClaimRowCandidate, ClaimsMiss, FolderClaimMiss, HeldClaim, PlannedPaths } from "./path-claims.types.ts";

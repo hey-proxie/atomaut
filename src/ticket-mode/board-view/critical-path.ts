@@ -3,7 +3,7 @@
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Graph, KeyLength } from "./critical-path.types.ts";
 import { blockersHolding, runStatus, stackedOn } from "./pull-status-and-notes/status-and-holds.ts";
-import { stackWaitNote } from "./stack-wait.ts";
+import { stackWaitNote } from "./steps/stack-wait.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 /** The statuses of a run with nothing left to do: it holds up no other run. Checked found nothing to change. */

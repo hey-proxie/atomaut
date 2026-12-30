@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { heldClaims } from "../board-view/overlap-hold.ts";
+import { heldClaims } from "../board-view/file-holds/overlap-hold.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { parseOrder } from "./batch-order.ts";
 import { claimsRetryAsk, claimsText, folderClaimAsk, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, parseClaimsGiven, planClaimPaths, siblingClaims } from "./path-claims.ts";

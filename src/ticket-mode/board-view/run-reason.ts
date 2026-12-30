@@ -1,7 +1,6 @@
 // @ts-check
 import { blockerClearedLine, liftedBlockLine } from "./blocker-cleared.ts";
 import { notMergingLine } from "./not-merging.ts";
-import { isAwaitingNextPass } from "./plan-steps/after-merge.ts";
 import { pullAnswer } from "./pull-answer.ts";
 import type { PullAnswer } from "./pull-answer.types.ts";
 import { mergeWaitLine } from "./pull-readiness.ts";
@@ -14,7 +13,8 @@ import type { NeedsYouLine, ReasonFrame, ReasonResult } from "./run-reason.types
 import { completedLine, declarationLine, stepNote } from "./run-reason/merged-work.ts";
 import { namingItsStop } from "./run-reason/stop-naming.ts";
 import { askedReason } from "./run-reason/worker-words.ts";
-import { ticketChangeLine } from "./ticket-change.ts";
+import { ticketChangeLine } from "./run-view/ticket-change.ts";
+import { isAwaitingNextPass } from "./steps/plan-steps/after-merge.ts";
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
 
 /** The words a card's reason line says for an answered run, in place of its question. */

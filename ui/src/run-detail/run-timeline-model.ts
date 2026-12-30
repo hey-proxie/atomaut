@@ -1,6 +1,6 @@
 /** Each event is worded from its own fields, never from an example line on a board: the examples only illustrate the wording. */
-import { runTimeline } from "../../../src/ticket-mode/board-view/run-timeline.ts";
-import type { TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.types.ts";
+import { runTimeline } from "../../../src/ticket-mode/board-view/run-view/run-timeline.ts";
+import type { TimelineEvent } from "../../../src/ticket-mode/board-view/run-view/run-timeline.types.ts";
 import type { RunEvent } from "../../../src/ticket-mode/queue/run-log.ts";
 import type { RunEntry } from "../runs/index.types.ts";
 import type { Context, TimelineRow } from "./run-timeline-model.types.ts";

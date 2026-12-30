@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { heldClaims, overlapHolders, overlapWait } from "../board-view/overlap-hold.ts";
-import { claimOf, holderClaimOf } from "../board-view/overlap-hold/claims.ts";
+import { heldClaims, overlapHolders, overlapWait } from "../board-view/file-holds/overlap-hold.ts";
+import { claimOf, holderClaimOf } from "../board-view/file-holds/overlap-hold/claims.ts";
 import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";

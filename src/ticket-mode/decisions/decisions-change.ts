@@ -1,5 +1,5 @@
 // @ts-check
-import { diffLines } from "../board-view/ticket-change.ts";
+import { diffLines } from "../board-view/run-view/ticket-change.ts";
 import { diffText } from "../brief-text/brief-ticket-text.ts";
 import type { ChangedLines, DecisionsChange } from "./decisions-change.types.ts";
 import { decisionsOf } from "./ticket-decisions.ts";

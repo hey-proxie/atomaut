@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
-import { holderClaimOf } from "../../board-view/overlap-hold/claims.ts";
+import { holderClaimOf } from "../../board-view/file-holds/overlap-hold/claims.ts";
 import { readCommittedFiles, takeWorktreesToRead } from "../../pool-start/pool-overlap.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, resumeQueue } from "../../queue/queue-transitions.ts";

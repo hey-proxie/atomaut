@@ -1,12 +1,12 @@
 /** The line the board shows for a run that waits: on its blockers, its plan, a path another run holds, or a blocker that was released. */
 import { blockersFailureNote, retryTime } from "../../queue/waits/start-reads.ts";
-import { pushStepWait, stackDepthWait } from "../chained-step.ts";
 import { crashedWait, isCrashedBlocker } from "../crashed-blockers.ts";
-import { stillHeldWhy } from "../file-release.ts";
+import { stillHeldWhy } from "../file-holds/file-release.ts";
+import { overlapWait } from "../file-holds/overlap-hold.ts";
+import type { OverlapWait } from "../file-holds/overlap-hold.types.ts";
+import { holdsNote, reservationNote, reservedBy } from "../file-holds/overlap-reserve.ts";
 import { roundKeptFor } from "../open-pull-rounds.ts";
-import { overlapWait } from "../overlap-hold.ts";
-import type { OverlapWait } from "../overlap-hold.types.ts";
-import { holdsNote, reservationNote, reservedBy } from "../overlap-reserve.ts";
+import { pushStepWait, stackDepthWait } from "../steps/chained-step.ts";
 import type { ViewBlocker, ViewEntry } from "../view-types-and-filters.ts";
 import { doesNeverFinish, isStoppedFor, repositoryOf, sequencedBlockers } from "../waits-on.ts";
 import { brokenAt, isWaitingToMerge } from "./blocker-facts.ts";

@@ -1,8 +1,8 @@
 // @ts-check
 import type { AfterMergeNaming } from "../../plugins/contracts/after-merge-naming.types.ts";
 import type { Keywords } from "../../plugins/contracts/tracker-records.types.ts";
-import type { PlanStep } from "../board-view/plan-steps.types.ts";
-import { partialStepOf } from "../board-view/plan-steps/declaration.ts";
+import type { PlanStep } from "../board-view/steps/plan-steps.types.ts";
+import { partialStepOf } from "../board-view/steps/plan-steps/declaration.ts";
 import { afterMergeLines } from "../brief-text/ticket-lines/done-when.ts";
 import { FENCE, linesOf, sectionEnd, span } from "../decisions/ticket-decisions.ts";
 import type { Line } from "../decisions/ticket-decisions.types.ts";

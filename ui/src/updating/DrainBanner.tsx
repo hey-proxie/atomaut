@@ -1,4 +1,4 @@
-import { updateBanner } from "../../../src/ticket-mode/board-view/update-banner.ts";
+import { updateBanner } from "../../../src/ticket-mode/board-view/run-view/update-banner.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 
 /**

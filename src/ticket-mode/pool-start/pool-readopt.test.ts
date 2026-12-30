@@ -6,8 +6,8 @@ import { test } from "node:test";
 
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { readoptNote } from "../board-view/readopt-note.ts";
-import { clockOf } from "../board-view/update-banner.ts";
+import { readoptNote } from "../board-view/run-view/readopt-note.ts";
+import { clockOf } from "../board-view/run-view/update-banner.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { type Entry, replace } from "../queue/queue-entries-and-outcomes.ts";

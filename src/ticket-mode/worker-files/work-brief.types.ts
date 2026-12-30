@@ -1,7 +1,7 @@
 import type { Blocker, Keywords, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
-import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
+import type { OverlapStackRecord } from "../board-view/file-holds/overlap-stack.types.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes/blocker-stacking.types.ts";
+import type { MergedStep, StepBase } from "../board-view/steps/plan-steps.types.ts";
 import type { Finding, OpenedPull } from "../brief-text/brief-ticket-text.types.ts";
 import type { KeptClosedWork } from "../brief-text/closed-work-account.types.ts";
 import { type Continues } from "../queue/queue-entries-and-outcomes.ts";

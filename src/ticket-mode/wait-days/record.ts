@@ -4,10 +4,10 @@
  * `Entry.waitSince` holds only the wait a queued run is in now, so once a wait ends nothing else says it happened. `file.ts` keeps this record in `wait-days.json`, and `atomaut doctor` reads the week from it.
  */
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { Claim } from "../board-view/file-holds/overlap-hold.types.ts";
+import { claimOf, isLive } from "../board-view/file-holds/overlap-hold/claims.ts";
+import { doesPathsOverlap } from "../board-view/file-holds/overlap-hold/path-overlap.ts";
 import { LONG_WAIT_MS, waitTarget } from "../board-view/long-waits.ts";
-import type { Claim } from "../board-view/overlap-hold.types.ts";
-import { claimOf, isLive } from "../board-view/overlap-hold/claims.ts";
-import { doesPathsOverlap } from "../board-view/overlap-hold/path-overlap.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

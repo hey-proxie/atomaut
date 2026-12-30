@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { heldClaims, overlapHits } from "../board-view/overlap-hold.ts";
-import { holdsNote, narrowReservationOf } from "../board-view/overlap-reserve.ts";
+import { heldClaims, overlapHits } from "../board-view/file-holds/overlap-hold.ts";
+import { holdsNote, narrowReservationOf } from "../board-view/file-holds/overlap-reserve.ts";
 import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { holdersOf } from "../idle-fill/detect.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";

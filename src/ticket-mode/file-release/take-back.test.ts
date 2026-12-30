@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { test } from "node:test";
 
-import { overlapWait } from "../board-view/overlap-hold.ts";
-import { holderClaimOf } from "../board-view/overlap-hold/claims.ts";
+import { overlapWait } from "../board-view/file-holds/overlap-hold.ts";
+import { holderClaimOf } from "../board-view/file-holds/overlap-hold/claims.ts";
 import { nextStarts } from "../queue-store/queue/starts.ts";
 import { wakePrompt } from "../wait-on/wait-prompt.ts";
 import { holderOfFile } from "./holder.ts";

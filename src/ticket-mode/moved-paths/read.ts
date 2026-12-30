@@ -5,12 +5,12 @@
  */
 import { withinTime } from "../../install/time-limit.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { moveKey } from "../board-view/moved-paths.ts";
-import type { MovedPath, ReplanMove } from "../board-view/moved-paths.types.ts";
-import { namedRegionPaths } from "../board-view/overlap-hold/claims.ts";
-import { repositoryPath } from "../board-view/overlap-hold/counted-paths.ts";
-import { ENDED_TICKETS } from "../board-view/overlap-hold/holding-runs.ts";
-import { currentStepPaths } from "../board-view/plan-steps.ts";
+import { moveKey } from "../board-view/file-holds/moved-paths.ts";
+import type { MovedPath, ReplanMove } from "../board-view/file-holds/moved-paths.types.ts";
+import { namedRegionPaths } from "../board-view/file-holds/overlap-hold/claims.ts";
+import { repositoryPath } from "../board-view/file-holds/overlap-hold/counted-paths.ts";
+import { ENDED_TICKETS } from "../board-view/file-holds/overlap-hold/holding-runs.ts";
+import { currentStepPaths } from "../board-view/steps/plan-steps.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { defaultRef } from "../generated-files/read.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

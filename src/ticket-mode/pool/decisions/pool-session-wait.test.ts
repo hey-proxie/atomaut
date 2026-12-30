@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
-import { clockOf } from "../../board-view/update-banner.ts";
+import { clockOf } from "../../board-view/run-view/update-banner.ts";
 import { deadlineOf } from "../../board-view/wait-deadline.ts";
 import { withAsks } from "../../merge-holds/ask.ts";
 import type { Holds } from "../../merge-holds/decide.types.ts";
