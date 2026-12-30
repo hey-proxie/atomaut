@@ -3,7 +3,7 @@ import type { ReviewerReply } from "../../plugins/contracts/reviewer.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
-import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerPort,ReviewState } from "../reviewer-port/reviewer-port.ts";
 import type { AnsweredBy, ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
 
 /** How a re-review of a run's head stands to the round cap: whether the run may be asked, whether a spent cap stops it, and what the run keeps of a started one (HEY-100). */
@@ -33,20 +33,5 @@ export type ReviewsToAnswer = Readonly<{ block: Review | null; answered: Review 
 /** A re-review that was started, with the run that holds it, its allowance, the answer it answers and what the start answered. */
 export type RereviewRecord = Readonly<{ held: Entry | undefined; allowance: Allowance; answer: AnswerWords; started: StartAnswer }>;
 
-/** The review an answer is judged against: the review, the look of its head, the standing block, and the session's answers since when. */
-export type AnswerAgainst = Readonly<{ answered: Review; look: Look | undefined; block: Review | null; sessionSince?: number }>;
-
-/** The review an edit is judged against: the review and the look of its head. */
-export type EditAgainst = Readonly<{ answered: Review; look: Look | undefined }>;
-
-/** A query for a pull request's replies since a time, through the pool. */
-export type RepliesAfterQuery = Readonly<{ ctx: PoolContext; url: string; key: string; since: number }>;
-
-/** A query about a pull request's replies, through the pool, by its key. */
-export type ReplyQuery = Readonly<{ ctx: PoolContext; url: string; key: string }>;
-
 /** A query that asks whether a head of a pull request may be re-reviewed, with its look. */
 export type RereviewQuery = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState; look: Look | undefined }>;
-
-/** A look made at a head, which is told whether it waited for the look before it. */
-export type LookMaker<T> = (didWait: boolean) => Promise<T>;

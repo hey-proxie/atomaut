@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { readLedgerLines } from "../../messaging/ledger/ledger.ts";
 import { defaultLedgerPath } from "../../messaging/ledger/state.ts";
 import { createFakeProvider } from "../../messaging/providers/fake-provider.ts";
-import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";
+import { AUDIENCE } from "../../messaging/providers/provider-contract/audience.ts";
 import { SecretFileRefusal } from "../../messaging/providers/secret.ts";
 import { announceReadings, NOTHING_ASKED, READING_CONFIG, renderAnnouncement, titleOf } from "./announce.ts";
 import type { AnnounceSeams, HostOptions } from "./announce.types.ts";
@@ -40,10 +40,10 @@ function host({ declaration = DECLARED, channel }: HostOptions = {}) {
   const said: string[] = [];
   const built: unknown[] = [];
   const seams: AnnounceSeams = {
-    checkout, home, now: () => NOW, say: (line) => { said.push(line); }, said: new Set(),
+    checkout, home, env: {}, now: () => NOW, say: (line) => { said.push(line); }, said: new Set(),
     providerFor: async (config) => { built.push(config); return provider as never; },
   };
-  return { home, checkout, provider, said, built, seams, ledger: () => readLedgerLines(defaultLedgerPath(home)) };
+  return { home, checkout, provider, said, built, seams, ledger: () => readLedgerLines(defaultLedgerPath(home, {})) };
 }
 
 test("A11-548: a reading goes once to the announcement destination, silent, and a second read of the same period sends nothing", async () => {
@@ -129,7 +129,7 @@ test("A11-548: no readings is no read of the declaration, no provider and no led
   const { seams, built, home } = host({ declaration: "none" });
   await announceReadings([], seams);
   assert.deepEqual(built, []);
-  assert.throws(() => readFileSync(defaultLedgerPath(home)), /ENOENT/);
+  assert.throws(() => readFileSync(defaultLedgerPath(home, {})), /ENOENT/);
 });
 
 test("HEY-463: a reading the hourly cap holds is not told until its digest has gone, and then it arrives whole", async () => {

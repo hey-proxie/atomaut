@@ -11,7 +11,7 @@ import type { MessagingOff, MessagingOn } from "./messaging/config.types.ts";
 import { createMessenger } from "./messaging/core.ts";
 import { createLedger } from "./messaging/ledger/ledger.ts";
 import type * as pluginModule from "./messaging/providers/plugin.ts";
-import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
+import { AUDIENCE } from "./messaging/providers/provider-contract/audience.ts";
 import type * as secretModule from "./messaging/providers/secret.ts";
 import { rows } from "./plugins/rows.ts";
 
@@ -116,7 +116,7 @@ async function messengerDelivery({ config, now }: MessengerDeliveryInput): Promi
   const { defaultLedgerPath } = await import("./messaging/ledger/state.ts");
   const plugin = await import("./messaging/providers/plugin.ts");
   const provider = await providerOrRefuse(plugin, secret, config);
-  return { via: "messenger", provider, ledger: createLedger({ path: defaultLedgerPath(homedir()), now: () => now }) };
+  return { via: "messenger", provider, ledger: createLedger({ path: defaultLedgerPath(homedir(), process.env), now: () => now }) };
 }
 
 async function providerOrRefuse(plugin: typeof pluginModule, secret: typeof secretModule, config: MessagingOn) {

@@ -59,7 +59,8 @@ import type { MessagingProvider } from "./providers/provider-contract.types.ts";
 import { SecretFileRefusal } from "./providers/secret.ts";
 import { createGithubWriter } from "./replies/github-writer.ts";
 import { listenUntilReplaced, loadedRoot } from "./watch/release-watch.ts";
-import { createWatchReaders, hostFiles } from "./watch/watch-list-program.ts";
+import { hostFiles } from "./watch/watch-list/host-files.ts";
+import { createWatchReaders } from "./watch/watch-list/real-readers.ts";
 export { NOTICE_MAX_AGE_MS, NOTICE_MAX_TRIES, NOTICE_RETRY_EVERY_MS, retryUndeliveredNotices, startNoticeRetries, undeliveredNotices } from "./listen/notice-retries.ts";
 export { acquireLock, ListenerLockHeld, processStart } from "./listener-lock.ts";
 
@@ -105,10 +106,10 @@ const DEFAULT_DEPS = () => ({
 async function listen(dependencies: Parameters<typeof main>[0], config: MessagingOn): Promise<void> {
   const resolved = { ...DEFAULT_DEPS(), ...dependencies };
   const paired = config.chairmanFile === null ? null : readChairman(config.chairmanFile);
-  const lock = acquireLock(join(stateDirectory(resolved.home), LOCK_FILE));
+  const lock = acquireLock(join(stateDirectory(resolved.home, resolved.env), LOCK_FILE));
   let stopRetries: StopFunction = noRetries;
   try {
-    await pollForMessages({ config, paired, state: stateDirectory(resolved.home), keepStop: (stop) => (stopRetries = stop) }, resolved);
+    await pollForMessages({ config, paired, state: stateDirectory(resolved.home, resolved.env), keepStop: (stop) => (stopRetries = stop) }, resolved);
   } finally {
     await stopRetries();
     lock.release();
@@ -211,7 +212,7 @@ function endingWaits(ending: AbortController, stop: StopFunction): StopFunction 
  */
 export async function wireListener({ config, paired }: ListenerWiringSite, dependencies: ListenerDependencies) {
   const ending = new AbortController();
-  const ledger = createLedger({ path: defaultLedgerPath(dependencies.home), now: dependencies.now });
+  const ledger = createLedger({ path: defaultLedgerPath(dependencies.home, dependencies.env), now: dependencies.now });
   const provider = dependencies.provider ?? await messagingListener(config, { fetch: dependencies.fetch, sleep: dependencies.sleep, log: dependencies.err });
   const chairman = paired ?? roomChairman(config, provider);
   const inbound = createInbound({ ledger, chairman, identity: provider.identity });
@@ -381,9 +382,10 @@ function stoppableBy(given: AbortSignal | undefined): AbortSignal {
 /**
  * Where the listener keeps its lock and offset: beside the ledger it shares with the watcher.
  * @param home the home directory the ledger is in
+ * @param environment the environment, which may name the host file
  */
-export function stateDirectory(home: string): string {
-  return dirname(defaultLedgerPath(home));
+export function stateDirectory(home: string, environment: Readonly<Record<string, string | undefined>>): string {
+  return dirname(defaultLedgerPath(home, environment));
 }
 
 /**

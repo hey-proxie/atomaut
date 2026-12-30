@@ -165,3 +165,9 @@ test("a child that could not be started at all, with no streams, is refused with
   child.emit("error", new Error("spawn EMFILE"));
   await assert.rejects(ended, { message: "spawn EMFILE" });
 });
+
+test("HEY-598: a line too long for a pattern to be run on appears nowhere, and the tally goes on", () => {
+  const unjudgeable = "ex".repeat(8 * 1024 * 1024);
+  const read = tallyOf([said("a.service", unjudgeable, { PRIORITY: "3" }), said("b.service", "it broke", { PRIORITY: "3" })]);
+  assert.deepEqual(read.errors.map(({ unit }) => unit), ["b.service"]);
+});

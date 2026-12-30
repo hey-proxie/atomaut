@@ -11,8 +11,8 @@ import type { OverlongCheck, Overrun, RerunRecord } from "../board-view/check-re
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { MAX_REFUSALS } from "../pr-state-machine/cancelled-run-transitions.ts";
 import { runIdOf } from "../pr-state-machine/merge-queue-reruns.ts";
-import { checkNames, shortHead } from "../pr-state-machine/red-check-transitions.ts";
 import type { CheckStep } from "../pr-state-machine/red-check-transitions.types.ts";
+import { checkNames, shortHead } from "../pr-state-machine/red-check-transitions/head-records.ts";
 import type { HeldHead, OverrunFound, OverrunHead, StopRead, StopStep } from "./overrun-step.types.ts";
 
 const MINUTE_MS = 60_000;

@@ -14,7 +14,8 @@ import { pullReviewText } from "../../src/ticket-mode/board-view/pull-review-sta
 import { programStandIns } from "../../src/ticket-mode/pool/fixtures/program-stand-ins.test.support.ts";
 import { newPoolContext } from "../../src/ticket-mode/pool/pool-context.ts";
 import type { PoolContext } from "../../src/ticket-mode/pool/pool-context.types.ts";
-import { claimWarningOf, reviewNewHeads } from "../../src/ticket-mode/pool-reviewers/pool-reviewers.ts";
+import { claimWarningOf } from "../../src/ticket-mode/pool-reviewers/pool-reviewers/board-lines.ts";
+import { reviewNewHeads } from "../../src/ticket-mode/pool-reviewers/pool-reviewers/new-head-sweep.ts";
 import { emptyQueue } from "../../src/ticket-mode/queue-store/queue.ts";
 import { reviewOnDemand } from "../../src/ticket-mode/review-command.ts";
 import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";

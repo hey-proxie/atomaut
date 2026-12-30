@@ -13,7 +13,7 @@ import { HOST_SOURCES, runWatch } from "../../watch-program.ts";
 import { observeIncidents } from "../incidents.ts";
 import { createReaders } from "../readers.ts";
 import { unreadGithub } from "../requests-fixture.ts";
-import type { FleetFilePaths, HealthyAnswers, NextNumber, ReadersForOptions } from "./readers-fixture.test.support.types.ts";
+import type { FleetFilePaths, HealthyAnswers, LedgerLineInput, NextNumber, ReadersForOptions } from "./readers-fixture.test.support.types.ts";
 
 /**
  * A failing call must throw, since the source turns that throw into `cannot-ask`.
@@ -160,3 +160,25 @@ export function mirrorOf(differences: [string, string, string | null, string][],
     differences: differences.map(([box, field, has, wants]) => ({ box, field, has, wants, carried: false })), ...record } };
 }
 
+/** The event key the ledger lines of a test are written under. */
+export const KEY = "incident:trunk-red";
+
+/**
+ * A delivery ledger holding the lines, in a directory of its own.
+ * @param lines the lines, oldest first
+ */
+export const ledgerOf = (...lines: Record<string, unknown>[]) => {
+  const path = join(freshDirectory(), "ledger.jsonl");
+  writeFileSync(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+  return path;
+};
+
+/**
+ * One line of the delivery ledger.
+ * @param input what the line says
+ * @param input.ts when it was written
+ * @param input.kind the kind of message
+ * @param input.status whether it was sent
+ * @param input.key the event it is about
+ */
+export const line = ({ ts, kind, status = "sent", key = KEY }: LedgerLineInput) => ({ key, kind, status, ts });

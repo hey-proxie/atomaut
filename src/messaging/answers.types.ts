@@ -1,7 +1,7 @@
 import type { Accepted } from "./inbound.types.ts";
 import type { LedgerHandle, LedgerLine } from "./ledger/ledger.types.ts";
 import type { Readers } from "./placeholders.types.ts";
-import type { Walk } from "./sources/requests.types.ts";
+import type { Walk } from "./sources/requests/steps.types.ts";
 import type { createWalk } from "./watch/walk.ts";
 
 export type RowRef = { repo: string; number: number };

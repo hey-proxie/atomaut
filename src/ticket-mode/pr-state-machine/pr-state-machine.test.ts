@@ -11,8 +11,9 @@ import { cancelledStep, MAX_CANCELLED_RERUNS } from "./cancelled-run-transitions
 import type { CancelledTries } from "./cancelled-run-transitions.types.ts";
 import type { Random, Restore } from "./index.types.ts";
 import type { Check } from "./pr-state-machine.types.ts";
-import { checkStep, RED_RERUNS_PER_HEAD, takenRerun } from "./red-check-transitions.ts";
+import { checkStep, takenRerun } from "./red-check-transitions.ts";
 import type { CheckStep, ReadCheck } from "./red-check-transitions.types.ts";
+import { RED_RERUNS_PER_HEAD } from "./red-check-transitions/head-records.ts";
 
 const MINUTE = 60_000;
 const TICKET_MODE = fileURLToPath(new URL("../", import.meta.url));
@@ -378,7 +379,7 @@ test("A11-437: the transition functions read no file, network or clock: the modu
 const TRANSITION_IMPORTS = ["../lib/present.ts", "../plugins/contracts/code-host.ts", "./board-view/view-types-and-filters.ts", "./board-view/check-rerun-record.types.ts", "./board-view/queue-head.types.ts", "./board-view/not-merging.ts", "./board-view/cancelled-rerun-words.ts", "./check-failures/job-failure.types.ts", "./pool-checks/pool-checks.ts", "./board-view/pull-settled.ts", "../plugins/contracts/tracker-records.types.ts", "../lib/values/without-keys.ts", "../lib/text/level-line.ts"];
 
 function transitionFiles(): string[] {
-  return readdirSync(MODULE_FOLDER).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).toSorted(compareCodeUnits).map((name) => join(MODULE_FOLDER, name));
+  return readdirSync(MODULE_FOLDER, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).toSorted(compareCodeUnits).map((name) => join(MODULE_FOLDER, name));
 }
 
 function importedFromTicketMode(file: string): string[] {

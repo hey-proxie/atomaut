@@ -38,8 +38,8 @@ export type CommandDependencies = ShareSeams & UnitControl & CheckoutReads & Rea
   unleasedHolders?: () => readonly UnleasedHolder[];
   /** The text of the `memory.events` of the slice this process is in, or null when it cannot be read; left out, it cannot. */
   sliceMemoryEvents?: () => string | null;
-  /** Run `argv` with `env`, and answer how it ended. */
-  run: (argv: readonly string[], environment: NodeJS.ProcessEnv) => Promise<number>;
+  /** Run `argv` with `env`, and answer how it ended. An interrupt ends all it started, and then `stopRest`. */
+  run: (argv: readonly string[], environment: NodeJS.ProcessEnv, stopRest?: () => Promise<unknown>) => Promise<number>;
   pid: number;
   now: () => number;
 }>;

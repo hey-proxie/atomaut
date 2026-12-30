@@ -55,7 +55,7 @@ async function messengerDelivery({ config, now, defaultLedgerPath }: MessengerDe
   const { messagingProvider } = await import("../../messaging/providers/plugin.ts");
   try {
     const provider = await messagingProvider(config, { log: (line: string) => process.stderr.write(`${line}\n`) });
-    return { via: "messenger", provider, ledger: createLedger({ path: defaultLedgerPath(homedir()), now: () => now }) };
+    return { via: "messenger", provider, ledger: createLedger({ path: defaultLedgerPath(homedir(), process.env), now: () => now }) };
   } catch (error) {
     if (error instanceof SecretFileRefusal) return cannot(error.message);
     throw error;

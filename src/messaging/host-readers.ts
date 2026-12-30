@@ -30,12 +30,13 @@ const FLEET_DRIFT_MIRROR = join("runs", "fleet-drift-mirror.json");
  * @param need what the readers are built from
  * @param need.root the checkout being watched
  * @param need.home the home whose ledger is written
+ * @param need.env the environment, which may name the host file
  * @param need.err says a line
  * @param need.github the GitHub reader, if one is injected
  */
-export function hostReaders({ root, home, err: sayLine, github }: HostReadersNeed): ReturnType<typeof createReaders> {
+export function hostReaders({ root, home, env: environment, err: sayLine, github }: HostReadersNeed): ReturnType<typeof createReaders> {
   return createReaders({
-    github, repo: trackerRepository(root), stateDir: dirname(defaultLedgerPath(home)), fleetStatePath: join(root, FLEET_WATCH_STATE), fleetDriftPath: join(root, FLEET_DRIFT_MIRROR),
+    github, repo: trackerRepository(root), stateDir: dirname(defaultLedgerPath(home, environment)), fleetStatePath: join(root, FLEET_WATCH_STATE), fleetDriftPath: join(root, FLEET_DRIFT_MIRROR),
     unit: workTickUnit(root, sayLine), systemctl: runSystemctl,
     completionPath: completionPath(stateEntryPath("wake-ledger")),
   });

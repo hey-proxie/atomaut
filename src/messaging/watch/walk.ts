@@ -1,8 +1,8 @@
 import type { LedgerLine } from "../ledger/ledger.types.ts";
 import { prepareReply } from "../replies/reply.ts";
 import type { Prepared } from "../replies/reply.types.ts";
-import { stepLine } from "../sources/requests.ts";
-import type { Step, Verify } from "../sources/requests.types.ts";
+import { stepLine } from "../sources/requests/step-line.ts";
+import type { Step, Verify } from "../sources/requests/steps.types.ts";
 import type { AdvancedInput, FinishInput, LedgerFields, NotSeenInput, Press, Progress, ReadDependencies, RecordSent, ShownStep, StaleStepInput, StepMessage, Verdict, VerdictStep, WalkDependencies, WalkReply } from "./walk.types.ts";
 
 /**

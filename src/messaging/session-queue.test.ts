@@ -49,12 +49,12 @@ function freshQueue({ press }: FreshQueueOptions = {}) {
   const home = join(scratch, `case-${caseCounter.count += 1}`);
   let clock = START;
   const now = () => clock;
-  const ledger = createLedger({ path: defaultLedgerPath(home), now });
+  const ledger = createLedger({ path: defaultLedgerPath(home, {}), now });
   ledger.append({ direction: "in", updateId: 1, verdict: "forward", reason: null, kind: "message", sha256: WORDS_SHA256 });
   ledger.append({ direction: "in", origin: "converse", updateId: 1, messageRef: MESSAGE, verdict: "queued" });
   if (press !== undefined) ledger.append({ direction: "answer", request: "request:a11ign/a11ign#3333", messageRef: press, step: FORME_STEP, via: "button" });
   let issued = 0;
-  const path = defaultQueuePath(home);
+  const path = defaultQueuePath(home, {});
   const queue = createSessionQueue({ path, ledger, now, newId: () => `q-${issued += 1}` });
   return { home, path, ledger, queue, tick: (minutes: number) => { clock += minutes * 60_000; } };
 }
@@ -277,7 +277,7 @@ function place({ messaging = true }: PlaceOptions = {}): CommandPlace {
   mkdirSync(join(root, ".agent-org"), { recursive: true });
   const key = { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" };
   writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: "a11ign/a11ign" }], ...(messaging && { messaging: key }) }));
-  const ledger = createLedger({ path: defaultLedgerPath(home), now: () => START });
+  const ledger = createLedger({ path: defaultLedgerPath(home, {}), now: () => START });
   ledger.append({ direction: "in", updateId: 1, verdict: "forward", reason: null, kind: "message", sha256: WORDS_SHA256 });
   ledger.append({ direction: "in", origin: "converse", updateId: 1, messageRef: MESSAGE, verdict: "queued" });
   return { home, root };
@@ -294,7 +294,7 @@ function place({ messaging = true }: PlaceOptions = {}): CommandPlace {
 async function run({ home, root }: CommandPlace, argv: string[], stdin: string = "") {
   const out: string[] = [];
   const error: string[] = [];
-  const code = await main(argv, { root, home, now: () => START, stdin: async () => stdin, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
+  const code = await main(argv, { root, home, env: {}, now: () => START, stdin: async () => stdin, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
   return { code, out, err: error };
 }
 
@@ -330,7 +330,7 @@ describe("chairman:queue as a command", () => {
     assert.equal(unknownVerb.code, EXIT.refused);
     const messagingOff = await run(place({ messaging: false }), add, WORDS);
     assert.equal(messagingOff.code, EXIT.refused);
-    assert.deepEqual(readAsks(defaultQueuePath(where.home)), []);
+    assert.deepEqual(readAsks(defaultQueuePath(where.home, {})), []);
     const control = await run(where, add, WORDS);
     assert.equal(control.code, EXIT.ok, "positive control: the same command with his words is queued");
   });

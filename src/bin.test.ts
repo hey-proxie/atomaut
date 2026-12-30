@@ -22,3 +22,10 @@ test("HEY-267: state:path is handed the host file and no gh account", () => {
   assert.deepEqual(programEnvironment("ticket:serve", given, { hostFile: () => "/h.json", ghConfigDir: account }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json", GH_CONFIG_DIR: "/gh/workers" });
   assert.deepEqual(programEnvironment("doctor", given, { hostFile: () => "/h.json", ghConfigDir: account }), given);
 });
+
+test("HEY-600: voice:enrol alone is handed the state directory, which its plugin's program may not read a host file for", () => {
+  const given = { PATH: "/usr/bin", ATOMAUT_STATE_DIR: "/stale" };
+  const options = { hostFile: () => "/unused.json", stateDir: () => "/srv/state" };
+  assert.deepEqual(programEnvironment("voice:enrol", given, options), { PATH: "/usr/bin", ATOMAUT_STATE_DIR: "/srv/state" });
+  assert.deepEqual(programEnvironment("doctor", { PATH: "/usr/bin" }, options), { PATH: "/usr/bin" });
+});

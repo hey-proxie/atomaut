@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import type { SpawnSyncReturns } from "node:child_process";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
@@ -13,12 +13,15 @@ import type { QueuePort } from "../converse.types.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
 import type { LedgerLine } from "../ledger/ledger.types.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
+import { judge, judgeWaiting } from "./judge.ts";
 import { measure } from "./measure-program.ts";
 import { attributed, DEEP, entries, EXIT, fillQueue, freshHome, handoffId, IDLE, NOT_QUEUED_PREFIX, scratch, START, take, WORKING } from "./selftest.test.support.ts";
-import { createRecorder, isMessagingChange, judge, judgeWaiting, main, readState, RETRY_AFTER_MS, selftestDue, selftestPaths, sendSelftest, TAKEN_WITHIN_MS, tickSelftest, worthAChild } from "./selftest.ts";
+import { main } from "./selftest.ts";
 import type { FakePortOptions, QueueLoad, SeatLabel, TypedLine } from "./selftest.types.ts";
+import { readState, RETRY_AFTER_MS, selftestPaths, TAKEN_WITHIN_MS, worthAChild } from "./selftest-state.ts";
+import { createRecorder, sendSelftest } from "./send.ts";
+import { tickSelftest } from "./tick.ts";
 
-after(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** A fresh harness built with `options`, the self-test sent through it, and the verdict once the seat has had its wait. */
 export async function judgeHarness(options?: Parameters<typeof harness>[0]) {
@@ -35,8 +38,8 @@ export function harness({ roster = WORKING, port = fakePort(), recorder = create
   const clock = { at: START };
   const now = () => clock.at;
   const sleep = async (ms: number) =>{ clock.at += ms; };
-  const dependencies = { home, now, queue: port.port, queuePath, agents: () => roster, recorder };
-  return { home, queuePath, clock, now, sleep, deps: dependencies, port, recorder, ledgerLines: () => readLedgerLines(selftestPaths(home).ledger) };
+  const dependencies = { home, env: {}, now, queue: port.port, queuePath, agents: () => roster, recorder };
+  return { home, queuePath, clock, now, sleep, deps: dependencies, port, recorder, ledgerLines: () => readLedgerLines(selftestPaths(home, {}).ledger) };
 }
 
 /**
@@ -208,19 +211,20 @@ describe("done-when 3: it never reaches the chat, and its line is not a message"
     const trap = tripwire();
     const rig = harness({ roster: IDLE });
     await tickSelftest({ ...rig.deps, ...trap.deps, current: "v1.0.0", recorder: undefined });
-    await main([], { home: rig.home, now: rig.now, queue: rig.port.port, agents: () => IDLE, out: () => {}, ...trap.deps });
+    await main([], { home: rig.home, env: {}, now: rig.now, queue: rig.port.port, agents: () => IDLE, out: () => {}, ...trap.deps });
     assert.deepEqual(trap.calls, []);
   });
 
   test("the source imports no provider and never calls fetch (the positive control is that it DOES import the converse module it drives)", () => {
-    const source = readFileSync(fileURLToPath(new URL("selftest.ts", import.meta.url)), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
+    const modules = ["selftest.ts", "send.ts", "judge.ts", "format-reading.ts", "due.ts", "tick.ts", "run-record.ts"];
+    const source = modules.map((file) => readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8")).join("\n").split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
     assert.match(source, /from "\.\.\/converse\.ts"/);
     assert.doesNotMatch(source, /providers\/|\bfetch\s*\(|telegram/i);
   });
 
   test("the synthetic line is absent from measure.ts's count for a window containing it, and would not be if it had landed in the chairman's ledger", async () => {
     const rig = harness({ roster: IDLE });
-    const chairmanPath = defaultLedgerPath(rig.home);
+    const chairmanPath = defaultLedgerPath(rig.home, {});
     mkdirSync(dirname(chairmanPath), { recursive: true });
     const real = [
       { direction: "in", updateId: 500, verdict: "forward", kind: "message", ts: new Date(START).toISOString() },
@@ -230,46 +234,10 @@ describe("done-when 3: it never reaches the chat, and its line is not a message"
     await sendSelftest(rig.deps);
     const window = { since: START - 60_000, until: START + 60_000 };
     const counted = (lines: LedgerLine[]) => { const report = measure(lines, window); return report.empty ? 0 : report.messages.length; };
-    assert.notEqual(selftestPaths(rig.home).ledger, chairmanPath);
+    assert.notEqual(selftestPaths(rig.home, {}).ledger, chairmanPath);
     assert.equal(counted(readLedgerLines(chairmanPath)), 1, "only the chairman's own message is counted");
     assert.equal(counted(rig.ledgerLines()), 1, "POSITIVE CONTROL: the synthetic line IS countable, so its absence above is the file it is in and not a blind measure");
     assert.deepEqual(readLedgerLines(chairmanPath), real, "the chairman's ledger was not written to");
-  });
-});
-
-describe("done-when 4: the trigger is a pure function", () => {
-  const base = { lastPassed: "v0.49.1", current: "v0.49.2", changedFiles: ([]), pending: false, lastAttemptAt: (null), now: START };
-
-  test("tag unchanged: no run", () => {
-    assert.equal(selftestDue({ ...base, current: "v0.49.1", changedFiles: ["src/messaging/converse.ts"] }).run, false);
-  });
-  test("tag moved with a messaging change: run", () => {
-    for (const file of ["src/messaging/converse.ts", "src/sessions/prompt-session.ts", "src/agents/herdr-agents.ts", "src/herdr-agents/open-pane.ts", "src/project/project-roles.ts"]) assert.equal(selftestDue({ ...base, changedFiles: [file, "README.md"] }).run, true, file);
-  });
-  test("tag moved with none, or with only a messaging TEST: no run", () => {
-    assert.equal(selftestDue({ ...base, changedFiles: ["src/work-gate.ts", "README.md"] }).run, false);
-    assert.equal(selftestDue({ ...base, changedFiles: ["src/messaging/converse.test.ts", "src/messaging/providers/fake-provider.ts"] }).run, true, "fake-provider.ts is a .ts under messaging/ and is a shipped path");
-    assert.equal(selftestDue({ ...base, changedFiles: ["src/messaging/converse.test.ts"] }).run, false);
-  });
-  test("first ever run (no recorded version): run, whatever changed", () => {
-    assert.deepEqual(selftestDue({ ...base, lastPassed: null, changedFiles: null }), { run: true, settled: false, reason: "no run is recorded as passed, so v0.49.2 is checked" });
-  });
-  test("a change that could not be read is a reason to run, never a reason not to", () => {
-    assert.equal(selftestDue({ ...base, changedFiles: null }).run, true);
-  });
-  test("no release tag at HEAD: no run; a run still waiting for the seat: no second run", () => {
-    assert.equal(selftestDue({ ...base, current: null, lastPassed: null }).run, false);
-    assert.equal(selftestDue({ ...base, lastPassed: null, pending: true }).run, false);
-  });
-  test("a failed run is not a pass, and is retried once the back-off has passed", () => {
-    const failed = { ...base, changedFiles: ["src/messaging/converse.ts"], lastAttemptAt: START };
-    assert.equal(selftestDue({ ...failed, now: START + RETRY_AFTER_MS - 1 }).run, false);
-    assert.equal(selftestDue({ ...failed, now: START + RETRY_AFTER_MS }).run, true);
-  });
-  test("the path list: positive control for the matcher, and what it deliberately leaves out", () => {
-    assert.ok(isMessagingChange(["src/messaging/listen.ts"]));
-    assert.ok(!isMessagingChange(["src/work-gate.ts", "docs/messaging.md", "src/messaging/listen.test.ts"]));
-    assert.ok(!isMessagingChange(["src/messaging", "src/sessions/prompt-session.ts.bak", "lib/src/sessions/prompt-session.ts", "src/sessions/prompt-session.mts"]), "the pattern is anchored: a near miss is not a messaging path");
   });
 });
 
@@ -282,7 +250,7 @@ describe("the tick's call: records a PASS only, retries a red, settles a queued 
     const first = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: changed });
     assert.match(first.lines[0], /PASS for v1\.0\.0/);
     assert.equal(first.report, null);
-    assert.equal(readState(selftestPaths(rig.home).state).lastPassed, "v1.0.0");
+    assert.equal(readState(selftestPaths(rig.home, {}).state).lastPassed, "v1.0.0");
     const second = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: changed });
     assert.deepEqual(second, { lines: ["messaging selftest: not run, v1.0.0 already passed"], report: null });
     assert.equal(rig.port.typed.length, 1, "the seat was not asked twice");
@@ -295,7 +263,7 @@ describe("the tick's call: records a PASS only, retries a red, settles a queued 
     assert.match(red.lines[0], /RED at queue/);
     assert.match(String(red.report), /RED at the queue stage/);
     assert.match(String(red.report), /sent nothing and has not been told/);
-    assert.equal(readState(selftestPaths(rig.home).state).lastPassed, null);
+    assert.equal(readState(selftestPaths(rig.home, {}).state).lastPassed, null);
     rig.clock.at += 60_000;
     const waiting = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: changed });
     assert.match(waiting.lines[0], /back-off has not passed/);
@@ -310,14 +278,14 @@ describe("the tick's call: records a PASS only, retries a red, settles a queued 
     const taken = harness();
     const sent = await tickSelftest({ ...taken.deps, current: "v1.0.0", changedFiles: changed });
     assert.match(sent.lines[0], /waiting for liaison to take handoff\/liaison\//);
-    const { pending } = readState(selftestPaths(taken.home).state);
+    const { pending } = readState(selftestPaths(taken.home, {}).state);
     taken.clock.at += 30_000;
     const stillWaiting = await tickSelftest({ ...taken.deps, current: "v1.0.0" });
     assert.match(stillWaiting.lines[0], /still waiting/);
     take(taken.queuePath, pending?.handoff);
     const passed = await tickSelftest({ ...taken.deps, current: "v1.0.0" });
     assert.match(passed.lines[0], /PASS for v1\.0\.0/);
-    assert.equal(readState(selftestPaths(taken.home).state).lastPassed, "v1.0.0");
+    assert.equal(readState(selftestPaths(taken.home, {}).state).lastPassed, "v1.0.0");
 
     const stuck = harness();
     await tickSelftest({ ...stuck.deps, current: "v1.0.0", changedFiles: changed });
@@ -325,7 +293,7 @@ describe("the tick's call: records a PASS only, retries a red, settles a queued 
     const red = await tickSelftest({ ...stuck.deps, current: "v1.0.0" });
     assert.match(red.lines[0], /RED at seat/);
     assert.match(String(red.report), /RED at the seat stage/);
-    assert.equal(readState(selftestPaths(stuck.home).state).lastPassed, null);
+    assert.equal(readState(selftestPaths(stuck.home, {}).state).lastPassed, null);
   });
 
   test("an absent liaison is recorded as passed-but-degraded and ceo is told it was degraded, once", async () => {
@@ -333,14 +301,14 @@ describe("the tick's call: records a PASS only, retries a red, settles a queued 
     const run = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: changed });
     assert.match(run.lines[0], /DEGRADED for v1\.0\.0/);
     assert.match(String(run.report), /DEGRADED, not green/);
-    assert.equal(readState(selftestPaths(rig.home).state).lastPassed, "v1.0.0");
+    assert.equal(readState(selftestPaths(rig.home, {}).state).lastPassed, "v1.0.0");
   });
 });
 
 const run = async (options: Parameters<typeof harness>[0]) => {
   const rig = harness(options);
   const out: string[] = ([]);
-  const code = await main([], { home: rig.home, now: rig.now, sleep: rig.sleep, queue: rig.port.port, agents: () => (options?.roster ?? WORKING), out: (text) => { out.push(text); }, err: (text) => { out.push(text); } });
+  const code = await main([], { home: rig.home, env: {}, now: rig.now, sleep: rig.sleep, queue: rig.port.port, agents: () => (options?.roster ?? WORKING), out: (text) => { out.push(text); }, err: (text) => { out.push(text); } });
   return { code, out };
 };
 
@@ -360,7 +328,7 @@ describe("the command", () => {
   test("a flag it does not read is refused and nothing is sent", async () => {
     const rig = harness({ roster: IDLE });
     const messages = ([]);
-    const code = await main(["--send-to-chat"], { home: rig.home, now: rig.now, queue: rig.port.port, agents: () => IDLE, err: (text) => { messages.push(text); } });
+    const code = await main(["--send-to-chat"], { home: rig.home, env: {}, now: rig.now, queue: rig.port.port, agents: () => IDLE, err: (text) => { messages.push(text); } });
     assert.equal(code, 2);
     assert.deepEqual(rig.port.typed, []);
   });
@@ -391,7 +359,7 @@ describe("a quiet tick starts no process and asks no model", () => {
     await tickSelftest({ ...rig.deps, current: "v0.9.0", changedFiles: () => ["src/messaging/converse.ts"] });
     const quiet = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: () => ["README.md"] });
     assert.match(quiet.lines[0], /touches no messaging path/);
-    const state = readState(selftestPaths(rig.home).state);
+    const state = readState(selftestPaths(rig.home, {}).state);
     assert.equal(state.decidedFor, "v1.0.0");
     assert.equal(worthAChild({ state, current: "v1.0.0", now: rig.now() }).spawn, false);
     assert.equal(worthAChild({ state, current: "v1.0.1", now: rig.now() }).spawn, true, "the next release asks again");
@@ -400,22 +368,25 @@ describe("a quiet tick starts no process and asks no model", () => {
 
 /** Reads the project's declaration at import, so it loads only where `ATOMAUT_HOST` finds one. */
 let queue: QueueLoad;
+
 try {
   queue = { module: await import("../../sessions/prompt-session-program.ts") };
 } catch (error) {
   queue = { reason: String((error as Error).message).split("\n", 1)[0] };
 }
+
 /** Where the queue does not load, the case below that needs its queue skips with the refusal as the reason. */
 const skipUnlessLoaded = "reason" in queue ? `the queue cannot load here: ${queue.reason}` : false;
 
 /** The entry is run as a process here; the cases above inject a queue, so they skip `realQueue()` and its `import()`. The run starts from a state that already holds a pending run, so it queues no order. */
 const ENTRY = fileURLToPath(new URL("../../commands/messaging/selftest/selftest-cli.ts", import.meta.url));
+
 /** Node exits 13 when a top-level await closes an import cycle on a module still waiting. */
 const UNSETTLED_TOP_LEVEL_AWAIT = 13;
 
 function runTick(): SpawnSyncReturns<string> {
   const home = freshHome("entry-home");
-  const { state } = selftestPaths(home);
+  const { state } = selftestPaths(home, {});
   mkdirSync(dirname(state), { recursive: true });
   const pending = { version: "v0.0.1", handoff: "handoff/liaison/00000000", taker: "liaison", queuedAt: START, updateId: 1, degraded: false };
   writeFileSync(state, `${JSON.stringify({ lastPassed: null, decidedFor: null, lastAttemptAt: null, lastRed: null, lastReported: null, pending })}\n`);
@@ -439,4 +410,3 @@ describe("the entry run as a process", () => {
     assert.match(child.stderr, /^messaging:selftest: /);
   });
 });
-

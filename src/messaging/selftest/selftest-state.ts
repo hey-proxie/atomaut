@@ -1,6 +1,6 @@
 /**
  * What a caller asks about the chairman's path BEFORE it starts `messaging:selftest`: the self-test's state file, and whether a child is worth spawning.
- * A LEAF, `node:` IMPORTS AND `ledger-path.ts` ONLY. It is kept apart from `selftest.ts`, which drives the whole inbound path (HEY-80). `selftest.ts` re-exports these names.
+ * A LEAF, `node:` IMPORTS AND `ledger-path.ts` (with its light host-file readers) ONLY. It is kept apart from `selftest.ts`, which drives the whole inbound path (HEY-80).
  *
  * @module
  */
@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { defaultLedgerPath } from "../ledger/ledger-path.ts";
 import type { BackoffInput, SelftestPaths, SelftestSpawn, SelftestState, WorthAChildInput } from "./selftest-state.types.ts";
 
-/** How long a queued entry may wait for its seat to take it; the measurement behind the number is in `selftest.ts`'s header. */
+/** How long a queued entry may wait for its seat to take it; the measurement behind the number is at `judgeWaiting` in `judge.ts`. */
 export const TAKEN_WITHIN_MS = 10 * 60_000;
 /** After a red run the next is not started sooner than the bound: a stuck seat must not be handed one more order per two-minute tick. */
 export const RETRY_AFTER_MS = TAKEN_WITHIN_MS;
@@ -62,8 +62,9 @@ export function readState(path: string): SelftestState {
  * Where the self-test keeps its own ledger and state, beside the messaging ledger of the account at `home`.
  *
  * @param home the account's home directory
+ * @param environment the environment, which may name the host file
  */
-export function selftestPaths(home: string): SelftestPaths {
-  const directory = dirname(defaultLedgerPath(home));
+export function selftestPaths(home: string, environment: Readonly<Record<string, string | undefined>>): SelftestPaths {
+  const directory = dirname(defaultLedgerPath(home, environment));
   return { ledger: join(directory, SELFTEST_LEDGER_FILE), state: join(directory, SELFTEST_STATE_FILE) };
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ConformanceError } from "../../messaging/providers/provider-contract.ts";
+import { ConformanceError } from "../../messaging/providers/conformance-error.ts";
 import { runMessagingConformance } from "../conformance/messaging.ts";
 import { createFakeMessaging } from "./messaging.ts";
 

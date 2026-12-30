@@ -93,7 +93,7 @@ export async function messagingChecksOfFile(hostPath: string, context: Messaging
   const config = await configOfHostFile(hostPath, host, context.home);
   if (!config.enabled) return [];
   const { module } = await loadMessagingModule(config.provider);
-  return module.doctorChecks(pluginSettingsOf(config), messagingPluginDependencies(context));
+  return module.doctorChecks(pluginSettingsOf(config), messagingPluginDependencies({ ...context, hostPath }));
 }
 
 /** What the messaging key of the machine says: for the parsed host file `host` at `hostPath`, a ticket-only host's `tickets.messaging`, or the primary project's `messaging`, and off for a machine that declares no project; `home` anchors the secret directory. */

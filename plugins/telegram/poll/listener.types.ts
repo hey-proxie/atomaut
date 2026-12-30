@@ -1,4 +1,4 @@
-import type { ListenOptions } from "../../../src/messaging/providers/provider-contract.ts";
+import type { ListenOptions } from "../../../src/messaging/providers/provider-contract.types.ts";
 import type { LinePrinter } from "../index.types.ts";
 import type { PollingProvider } from "../poll.types.ts";
 import type { Chairman, ForwardHook, HandlerParts } from "./handle-batch.types.ts";

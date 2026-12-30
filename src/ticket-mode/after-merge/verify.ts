@@ -5,7 +5,7 @@ import { oneLine } from "../wait-on/wait-types.ts";
 import { CAPABILITY_CHARS, capabilityOf } from "./capability.ts";
 import { type CheckRecord, type ChecksFile, closeCheck, evidenceRefusal, isUnmigrated } from "./checks.ts";
 import type { PlannedCheck } from "./checks.types.ts";
-import { OBSERVE_FORMS } from "./observe/spec-parsing.ts";
+import { OBSERVE_FORMS } from "./observe/spec-parsing/observe-forms.ts";
 import { PLANNED_EVIDENCE_CHARS, plannedFrom, VERIFIER_RECORD_RULE } from "./plan-section.ts";
 import { MAX_READS_AGAIN } from "./read-again.ts";
 import type { MigrationEntry, VerifyOutcome } from "./verify.types.ts";

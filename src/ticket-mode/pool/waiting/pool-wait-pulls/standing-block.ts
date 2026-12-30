@@ -5,7 +5,7 @@
 
 import { pullLabel } from "../../../board-view/pull-label.ts";
 import { escalationReason } from "../../../decisions/escalation.ts";
-import { replyingAccounts } from "../../../pool-checks/pool-checks.ts";
+import { replyingAccounts } from "../../../pool-checks/pool-checks/unrelated-reply.ts";
 import { freshAgentOnce } from "../../../pool-resume/pool-fresh-agent.ts";
 import { utcClock } from "../../../pool-resume/resume-prompt.ts";
 import { end } from "../../../pool-settle/pool-settle.ts";

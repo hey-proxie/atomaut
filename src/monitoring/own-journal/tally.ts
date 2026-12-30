@@ -4,7 +4,7 @@
  */
 import { ERRORS_SHOWN, FAILED_UNITS_SHOWN } from "../../ticket-mode/failure-alerts/errors.ts";
 import type { ErrorsAsk, ErrorsRead, FailedUnit, RepeatedError } from "../../ticket-mode/failure-alerts/errors.types.ts";
-import { secretPatterns, UNIT_FIELDS } from "../journal.ts";
+import { isSecretMatch, secretPatterns, UNIT_FIELDS } from "../journal.ts";
 import { compiledPatterns, messageOf } from "../scan-program.ts";
 import { KILL_WINDOW_MS, kindOf, memoryKillOf, shapeOf, terminalEventOf } from "./rules.ts";
 import type { MemoryKill, TerminalEvent } from "./rules.types.ts";
@@ -46,7 +46,7 @@ export class JournalTally {
   add(json: string): void {
     const entry = entryOf(json);
     const message = messageOf(entry.MESSAGE);
-    if (this.secrets.some(([, secret]) => secret.test(message))) return;
+    if (this.secrets.some(([, secret]) => isSecretMatch(secret, message))) return;
     const shaped = shapeOf(entry, message);
     const host = typeof entry._HOSTNAME === "string" ? entry._HOSTNAME : this.host;
     if (!this.isAsked(shaped.unit, host)) return;
