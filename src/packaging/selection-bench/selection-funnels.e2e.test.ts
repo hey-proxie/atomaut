@@ -43,7 +43,7 @@ const QUEUE_FILES: ReadonlySet<string> = new Set(["src/ticket-mode/queue/queue-e
 
 /** One edge that must be there, as `[imported, importer]`: with none, a graph that read nothing would pass every case. */
 const CONTROL_EDGES = [["src/worktree/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree/worktree-removal.ts"],
-  ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/ticket-source/outcome.ts"], ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"],
+  ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/ticket-source/outcome/pull-requests.ts"], ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"],
   ["src/commands.ts", "src/bin-program.ts"], ["src/plugins/contracts/versions.ts", "src/plugins/built-in.ts"], ["src/plugins/fakes/tickets/tracker-writing.ts", "src/plugins/built-in.ts"],
   ["src/plugins/fakes/tickets/tracker-writing.ts", "src/plugins/fakes/tracker.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-removal-log.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-owner-program.ts"],
   ["src/messaging/providers/plugin-helpers.ts", "src/plugins/active.ts"], ["src/plugins/publishing-helpers.ts", "src/plugins/active.ts"]] as const;
@@ -64,7 +64,7 @@ function chainsFrom(graph: Forward, entries: readonly string[], isFunnel: IsFunn
 const under = (...prefixes: readonly string[]) => (path: string): boolean => prefixes.some((prefix) => path.startsWith(prefix));
 const runtimeFilesUnder = (prefix: string): string[] => forward.keys().filter((path) => path.startsWith(prefix) && !NOT_RUNTIME.test(path)).toArray();
 const isGate = (path: string): boolean => path === GATE_PORT || path === GATE_SYNC || path.startsWith(GATE_DIRECTORY);
-const isHelperSource = (path: string): boolean => path === "src/ticket-mode/brief-text/publish-protocol.ts" || path === "src/ticket-mode/ticket-source/outcome.ts" || path.startsWith("src/messaging/");
+const isHelperSource = (path: string): boolean => path === "src/ticket-mode/brief-text/publish-protocol.ts" || path === "src/ticket-mode/ticket-source/outcome.ts" || path.startsWith("src/ticket-mode/ticket-source/outcome/") || path.startsWith("src/messaging/");
 const isContractOrFake = (path: string): boolean => (path.startsWith("src/plugins/contracts/") && path !== "src/plugins/contracts/versions.ts") || path === "src/plugins/fakes/tracker.ts";
 
 test("the graph holds the edges these guards rest on", () => {
@@ -89,7 +89,9 @@ test("the reviewer gate reaches no module of row mode's `rows` or claim readings
 });
 
 test("the outcome file and ticket references reach neither the queue's entry module nor its run log", () => {
-  const chains = chainsFrom(forward, ["src/ticket-mode/ticket-source/outcome.ts", "src/ticket-mode/ticket-source/ticket-references.ts"], (path) => QUEUE_FILES.has(path));
+  const parts = [...runtimeFilesUnder("src/ticket-mode/ticket-source/outcome/"), ...runtimeFilesUnder("src/ticket-mode/ticket-source/ticket-references/")];
+  assert.ok(parts.length > 1, "the parts of the two files are in the graph");
+  const chains = chainsFrom(forward, ["src/ticket-mode/ticket-source/outcome.ts", "src/ticket-mode/ticket-source/ticket-references.ts", ...parts], (path) => QUEUE_FILES.has(path));
   assert.deepEqual(chains, [], `these chains bring the queue into every test of the outcome file:\n${chains.join("\n")}`);
 });
 
@@ -100,6 +102,10 @@ test("the command table reaches no file: its plugin programs are named by `plugi
 test("the code host slot and the plugin fake reach neither the publish protocol, the outcome file nor the messaging files", () => {
   const chains = chainsFrom(forward, ["src/plugins/code-host-slot.ts", "src/plugins/fakes/dependencies.ts"], isHelperSource);
   assert.deepEqual(chains, [], `these chains bring the helpers' modules into every plugin's test:\n${chains.join("\n")}`);
+});
+
+test("a module of the outcome file's folder counts as the outcome file", () => {
+  assert.ok(isHelperSource("src/ticket-mode/ticket-source/outcome/verdicts.ts"));
 });
 
 test("the registry reaches no contract file but the versions, and not the fake tracker", () => {
