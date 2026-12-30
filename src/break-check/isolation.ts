@@ -12,7 +12,8 @@ import { delimiter, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { attemptAsync } from "../lib/attempt.ts";
-import type { Fault, Isolated } from "./index.types.ts";
+import type { Fault } from "./index.types.ts";
+import type { Isolated } from "./index/copies.types.ts";
 
 const WAYS_OUT = ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "SSH_AUTH_SOCK"];
 const TOOL_PREFIX = /^(ATOMAUT|AGENT_ORG)_/;

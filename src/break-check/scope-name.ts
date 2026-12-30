@@ -1,5 +1,5 @@
 /** The names of the scopes a faulty run is held in. The monitoring rules tell them by these names, and count nothing of theirs as an error (HEY-439). PURE. */
-import type { ScopeNaming } from "./index.types.ts";
+import type { ScopeNaming } from "./index/limited-run.types.ts";
 
 /** The scope `budget run` gives a command: the run's unit and its digits. */
 const COMMAND_SCOPE = /^(.+-cmd-\d+)\.scope$/;

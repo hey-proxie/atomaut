@@ -1,7 +1,9 @@
 /** Each fault against the tests that reach its file, the change's own first and then nearest first, until one fails or the time of the whole run ends. It runs nothing itself: `Trials.run` does. */
 import { attemptAsync } from "../lib/attempt.ts";
-import type { Attempt, BatchRun, Broken, Crowded, Fault, Helpers, Ordering, Outcome, Passing, ReachingTest, RunEnd, Settled, SharedTrials, Skipping, TrialResults, Trials, Tried, Turn, Unbroken, Unmade, Verdict, Waiting } from "./index.types.ts";
-import type { Batch, Further, LiveJobs, Working } from "./trials.types.ts";
+import type { Fault, Outcome, ReachingTest, RunEnd, Tried } from "./index.types.ts";
+import type { Skipping } from "./index/table.types.ts";
+import type { Verdict } from "./index/verdict.types.ts";
+import type { Attempt, Batch, BatchRun, Broken, Crowded, Further, Helpers, LiveJobs, Ordering, Passing, Settled, SharedTrials, TrialResults, Trials, Turn, Unbroken, Unmade, Waiting, Working } from "./trials.types.ts";
 import { observedOf, verdictOf } from "./verdict.ts";
 
 /** The most test files of one run: the first in order are tried before the rest are loaded. */

@@ -4,7 +4,7 @@ import { chmodSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
 import { written } from "./break-check.e2e.test.support.ts";
-import type { SandboxProbe } from "./index.types.ts";
+import type { SandboxProbe } from "./index/command.types.ts";
 import { assertLines, bareRepository, checked, faultsFile, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
 
 export const VERSION = "99.0.0";

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../lib/present.ts";
-import type { CommandEnd } from "./index.types.ts";
+import type { CommandEnd } from "./index/verdict.types.ts";
 import { hasRanLine, reportOfExit } from "./output-verdict.ts";
 
 const statusesOf = (end: CommandEnd): string[] => present(reportOfExit(end).tests, "the test list of the exit report").map(({ status }) => status);

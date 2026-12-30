@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { emittedOf, faultsOf, withFault } from "./faults.ts";
-import type { Hunk } from "./index.types.ts";
+import type { Hunk } from "./index/fault-making.types.ts";
 
 /** A diff that added every line of `source`. */
 const added = (source: string): Hunk[] => [{ from: 1, to: source.split("\n").length, removed: "" }];

@@ -1,5 +1,6 @@
 /** The shapes of what makes the copies of further jobs. */
-import type { Plan, Say } from "./index.types.ts";
+import type { Say } from "./index.types.ts";
+import type { Plan } from "./index/command.types.ts";
 
 /** The `tree` of the first copy, the `copies` and `isolations` by job that a further one is added to, and what makes its isolation; whether one is still wanted, and who is told when none can be made. */
 export type FurtherSetup = Readonly<{

@@ -7,7 +7,7 @@ import { CopyUse } from "./copy-use.ts";
 import type { Reading } from "./copy-use.types.ts";
 import { CopyWatch } from "./copy-watch.ts";
 import type { Cover } from "./held-cores.types.ts";
-import type { Team } from "./index.types.ts";
+import type { Team } from "./trials.types.ts";
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;

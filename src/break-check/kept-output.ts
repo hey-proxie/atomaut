@@ -3,7 +3,7 @@ import type { ChildProcess } from "node:child_process";
 import type { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import type { Kept, KeptOutput } from "./index.types.ts";
+import type { Kept, KeptOutput } from "./index/limited-run.types.ts";
 
 const MOST_KEPT = 1024 * 1024;
 /** How long the output of an ended command is waited for: a process that left its group may hold it open for ever. */

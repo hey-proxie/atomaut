@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 
 import { attemptAsync } from "../lib/attempt.ts";
-import type { HostProcess } from "./index.types.ts";
+import type { HostProcess } from "./index/limited-run.types.ts";
 
 const KILOBYTE = 1024;
 const MOST_LISTING = 16 * KILOBYTE * KILOBYTE;

@@ -13,7 +13,7 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import type { Files } from "./break-check.e2e.test.types.ts";
 import { breakCheck } from "./command.ts";
-import type { CanScope } from "./index.types.ts";
+import type { CanScope } from "./index/command.types.ts";
 import { canSandbox } from "./isolation.ts";
 
 /** The selector of the made-up repository: every file is reached by the one check, which its runner imports. */
@@ -21,7 +21,6 @@ const SELECTOR = `const files = process.argv.slice(3);
 console.log(JSON.stringify({ command: [process.execPath, "runner.mjs"], bailArguments: [], reportName: "REPORT",
   files: Object.fromEntries(files.map((file) => [file, [{ test: "check.mjs", distance: 1 }]])) }));`;
 const RUNNER = `import { writeFileSync } from "node:fs";
-import { setTimeout as sleep } from "node:timers/promises";
 const tests = [];
 for (const file of process.argv.slice(2)) {
   const { check } = await import("./" + file);

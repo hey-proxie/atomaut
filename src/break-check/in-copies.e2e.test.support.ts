@@ -5,7 +5,7 @@ import { delimiter, join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { listening, written } from "./break-check.e2e.test.support.ts";
 import { breakCheck } from "./command.ts";
-import type { BreakCheckDependencies } from "./index.types.ts";
+import type { BreakCheckDependencies } from "./index/command.types.ts";
 import { bareRepository } from "./own-forms.e2e.test.support.ts";
 
 const MB = 1024 ** 2;

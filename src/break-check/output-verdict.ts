@@ -1,7 +1,8 @@
 /**
  * What a command without a report says of its tests: a report of one test, the command itself, from its exit code and output. A run in which no test ran has none, so that it is never a catch (HEY-439). PURE.
  */
-import type { CommandEnd, TestReport } from "./index.types.ts";
+import type { TestReport } from "./index.types.ts";
+import type { CommandEnd } from "./index/verdict.types.ts";
 
 /** The one entry that stands for the whole command, where a test file's name would be. */
 export const WHOLE_COMMAND = "the test command";
