@@ -101,7 +101,7 @@ test("HEY-523: a marked finding whose step has happened is dropped, not held", a
 test("HEY-523: a single that is neither page nor reading is said and read as not given", () => {
   const read = parseFindings(JSON.stringify([finding({ single: "twice" })]), "X-1");
   assert.equal(read.findings[0]?.single, undefined);
-  assert.deepEqual(read.skipped, ["finding 1 of X-1 has a single that is not page or reading: read as not marked"]);
+  assert.deepEqual(read.skipped, ["finding 1 of X-1 has a single that is not page or reading: read as not marked level=info"]);
 });
 
 test("HEY-523: a held finding keeps its severity", async () => {

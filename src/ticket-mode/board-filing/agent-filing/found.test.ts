@@ -20,8 +20,8 @@ test("HEY-265: a bad severity or step is said, and the finding is read as not ma
   const { findings, skipped } = read({ severity: "urgent", step: { after: "#7", needs: "merged" } });
   assert.deepEqual(findings, [{ title: "a defect", description: "d", existing: null, escalation: null }]);
   assert.equal(skipped.length, 2);
-  assert.match(skipped[0], /^finding 1 of HEY-1 has a severity that is not one of defect, silent-failure, follow-up, docs: read as not marked$/);
-  assert.match(skipped[1], /has a step that is not/);
+  assert.match(skipped[0], /^finding 1 of HEY-1 has a severity that is not one of defect, silent-failure, follow-up, docs: read as not marked level=info$/);
+  assert.match(skipped[1], /has a step that is not .*: read as not marked level=info$/);
 });
 
 test("HEY-318: the repository a finding is about is read as owner/name or clone key, and any other shape is said and read as not given", () => {
@@ -29,5 +29,12 @@ test("HEY-318: the repository a finding is about is read as owner/name or clone 
   assert.equal(read({ repository: "agent-org" }).findings[0].repository, "agent-org");
   const { findings, skipped } = read({ repository: "https://github.com/hey-proxie/atomaut" });
   assert.deepEqual(findings, [{ title: "a defect", description: "d", existing: null, escalation: null }]);
-  assert.deepEqual(skipped, ["finding 1 of HEY-1 has a repository that is not an owner/name or a clone key: read as not marked"]);
+  assert.deepEqual(skipped, ["finding 1 of HEY-1 has a repository that is not an owner/name or a clone key: read as not marked level=info"]);
+});
+
+test("a dropped finding's line states no level, so it is still counted as an error", () => {
+  const { findings, skipped } = read({ description: "" });
+  assert.deepEqual(findings, []);
+  assert.equal(skipped.length, 1);
+  assert.match(skipped[0], /: dropped$/);
 });
