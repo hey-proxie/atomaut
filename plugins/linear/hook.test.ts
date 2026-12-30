@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { main, toolVerdict, writerGrants } from "../../src/ticket-mode/hook.ts";
-import { CREATED_FILE } from "../../src/ticket-mode/run-filing/writer.ts";
+import { CREATED_FILE } from "../../src/ticket-mode/run-filing/writer/created-tickets.ts";
 import type { WriterMark } from "./hook.test.types.ts";
 
 const bash = (command: string) => toolVerdict("Bash", { command }).code;

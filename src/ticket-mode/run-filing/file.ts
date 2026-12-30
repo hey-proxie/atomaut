@@ -20,7 +20,7 @@ import type { RefusedByTicket } from "./archived.types.ts";
 import type { Creation, Creator, Filed, FiledKeysByRef, Filing, FilingPlan, IdsByRef, KeyAndName, KeyedRelations, ReadyTicket, WithIds } from "./file.types.ts";
 import { ATTACH_DIR, attachmentProblem, isExistingKey } from "./tickets.ts";
 import type { WrittenTicket } from "./tickets.types.ts";
-import { CREATED_FILE, createdLine, readCreatedKeys } from "./writer.ts";
+import { CREATED_FILE, createdLine, readCreatedKeys } from "./writer/created-tickets.ts";
 
 /** The board's record of the ids it files a run's tickets under, beside the outcome. Only the board writes it. */
 export const FILING_FILE = "filing.json";

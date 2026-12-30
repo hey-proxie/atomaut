@@ -17,7 +17,7 @@ import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { MAX_WRITER_RUNS } from "../queue/queue-entries-and-outcomes.ts";
 import { dismissWriter, queueWriter, writerEnded } from "../queue-store/queue.ts";
-import { CREATED_FILE } from "../run-filing/writer.ts";
+import { CREATED_FILE } from "../run-filing/writer/created-tickets.ts";
 import { ticketDirectory, writerDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Heard, WorldGiven } from "./pool-check-work.types.ts";
 

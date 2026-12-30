@@ -10,7 +10,7 @@ import { escalationNote } from "../../routes/engineer-escalation.ts";
 import { haikuBriefTail } from "../../sessions/haiku-brief.ts";
 import { briefRoleSentence, engineerBriefSentence } from "../../sessions/spawn-role-brief.ts";
 import { ARM, armOf, CALM_FINISH_PARAGRAPH, ROUND_TRIPS_PARAGRAPH, TRIPS_ARM, tripsArmOf } from "../../worker-profile/arms.ts";
-import { isReviewerOrder } from "../reviewer-gate/reviewer-invocation.ts";
+import { isReviewerOrder } from "../reviewer-gate/reviewer-invocation/may-start.ts";
 import { CONTEXT_ACTION, isPerRowInstance } from "./context-window.ts";
 import type { AddressedOptions, AddressedOrder, ClaimedRow, ClosedPullRequestWorktree, FollowUpFields, LaunchFacts, OrderCause, OrderPromptArguments, OrderTitle, RowRef } from "./delivered-text.types.ts";
 import type { RosterFile } from "./handoff-queue.types.ts";

@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { temporaryDirectory } from "../../../../lib/temporary-fixture.ts";
 import { copiedRepository } from "../../../../lib/test-runs/copied-repository-fixture.ts";
-import { stackBaseFile, writeStackBase } from "../../../stacked-pulls/stack-rebase.ts";
+import { stackBaseFile, writeStackBase } from "../../../stacked-pulls/stack-rebase/stack-base-file.ts";
 import { worktreePath } from "../../../worktree-ready/worktree.ts";
 import { gitIn } from "../real-git.test.support.ts";
 import { identity, setup } from "../run-setup-fixture.test.support.ts";

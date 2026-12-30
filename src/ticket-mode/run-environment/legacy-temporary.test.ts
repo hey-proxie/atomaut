@@ -14,8 +14,10 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { Budget } from "./bounded-removal.ts";
-import { DOOMED_PREFIX, isLegacy, LEGACY_EXAMINED_PER_PASS, LEGACY_MIN_AGE_MS, LEGACY_TMP_ROOT_ENV, legacyRootOf, newLegacySweepState, openEntriesOf, sweepLegacyTemporary } from "./legacy-temporary.ts";
+import { LEGACY_EXAMINED_PER_PASS, LEGACY_TMP_ROOT_ENV, legacyRootOf, newLegacySweepState, sweepLegacyTemporary } from "./legacy-temporary.ts";
 import type { InfoOverrides, LegacyTemporary, LockedTree, ModeStep, PoolLegacyDependencies } from "./legacy-temporary.types.ts";
+import { openEntriesOf } from "./legacy-temporary/open-entries.ts";
+import { DOOMED_PREFIX, isLegacy, LEGACY_MIN_AGE_MS } from "./legacy-temporary/takeable-entries.ts";
 import { MAX_REMOVALS_PER_PASS, sweepRunTemporary } from "./run-isolation.ts";
 
 const NOW = Date.UTC(2026, 9, 26, 21, 0, 0);

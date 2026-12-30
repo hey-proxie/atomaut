@@ -4,7 +4,7 @@
  */
 import { movedRepositoryOf, ownerWanted } from "../../repo-holds/owning-board.ts";
 import { namedRepositories, repositoryOwner } from "../../repo-holds/repository-owner.ts";
-import { warmOrigins } from "../../reviewer-port/reviewer-port.ts";
+import { warmOrigins } from "../../reviewer-port/reviewer-port/clone-repositories.ts";
 import type { Finding } from "../found.types.ts";
 import type { Named, Read, Settle } from "../gather.types.ts";
 import { didDropIfHappened, lastHeldAs } from "../gather-reads.ts";

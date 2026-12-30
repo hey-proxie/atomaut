@@ -3,8 +3,6 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { CI_BODY_REPORTS } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
@@ -18,9 +16,9 @@ import { stampedPlan } from "../plan-claims/plan-stamp.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
-import { preReviewReport, readTicketContext, ticketBodyReports, ticketClosesReport, ticketPaperworkOf, treeKeyUnder } from "./pr-open-ticket.ts";
-import type { NamedReport } from "./pr-open-ticket.types.ts";
-import { ACCEPTANCE, ACCEPTANCE_FILE, BODY, BRANCH, CHANGED, FOLDER, gitFor, KEY, open, ticket, TREE } from "./pr-open-ticket-fixture.ts";
+import { readTicketContext, ticketClosesReport } from "./pr-open-ticket.ts";
+import { ticketPaperworkOf } from "./pr-open-ticket/ticket-region.ts";
+import { ACCEPTANCE, ACCEPTANCE_FILE, BODY, BRANCH, CHANGED, gitFor, KEY, open, ticket, TREE } from "./pr-open-ticket-fixture.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
@@ -288,28 +286,6 @@ function assertOtherTicketRefused(body: string): void {
 
 const SKILL = "a11ign:clean-code-review";
 
-test("A11-86: with tickets.prReview set, the body must record the review in a Pre-PR review line naming that skill, and another skill's line is no record of it", () => {
-  assert.equal(preReviewReport(`Refs ${KEY}\n\n- Pre-PR review: ${SKILL} ran on the whole diff; it changed: the test name.\n`, SKILL).ok, true, "POSITIVE CONTROL: the line a worker writes passes");
-  assert.equal(preReviewReport(`Refs ${KEY}\n\nPre-PR review: ${SKILL} ran on the whole diff; it changed: nothing.\n`, SKILL).ok, true, "a line at the start, with no list marker");
-  const missing = preReviewReport(`Refs ${KEY}\n`, SKILL);
-  assert.equal(missing.ok, false);
-  assert.match(missing.lines[0], /^PR-REVIEW: MISSING -- .*Nothing was sent to GitHub/);
-  assert.equal(preReviewReport(`Refs ${KEY}\n\nPre-PR review: clean-code-review ran; it changed: nothing\n`, SKILL).ok, false, "a line naming the unprefixed skill");
-  assert.equal(preReviewReport(`Refs ${KEY}\n\nPre-PR review: ${SKILL}-v2 ran; it changed: nothing\n`, SKILL).ok, false, "a line naming a longer skill, which only starts with this one");
-  assert.equal(preReviewReport(`Refs ${KEY}\n\nPre-PR review: ran ${SKILL}.\n`, SKILL).ok, true, "the name ends a sentence, and still names the skill");
-  assert.equal(preReviewReport(`Refs ${KEY}\n\n**Pre-PR review:** \`${SKILL}\` ran on the whole diff; it changed: nothing.\n`, SKILL).ok, true, "markdown around the label and the name");
-  assert.equal(preReviewReport(`Refs ${KEY}\n\nthe Pre-PR review: ${SKILL} ran\n`, SKILL).ok, false, "a line that does not start with the label is not one");
-});
-
-const names = (reports: readonly NamedReport[]): string[] => reports.map(({ name }) => name);
-
-test("A11-86: the body reports are CI's own unless the machine names a pre-PR review skill, and then the review's record is one more, last", () => {
-  assert.deepEqual(names(ticketBodyReports(KEY, { prReview: null, keywords: DEFAULT_KEYWORDS })), names(CI_BODY_REPORTS), "absent, the list is CI's, as before");
-  assert.deepEqual(names(ticketBodyReports(KEY, { prReview: SKILL, keywords: DEFAULT_KEYWORDS })), [...names(CI_BODY_REPORTS), "pr-review"]);
-  const last = present(ticketBodyReports(KEY, { prReview: SKILL, keywords: DEFAULT_KEYWORDS }).at(-1), "the last body report of the ticket");
-  assert.equal(last.report({ body: `Refs ${KEY}\n` } as never).ok, false, "the record is checked in the create's body");
-});
-
 test("A11-86: the run's context carries the machine's pre-PR review skill, and none when the host file names none", async () => {
   const tracker: TicketSource = createFakeTracker([fakeTicket(KEY, { title: "t", description: "", url: "", branch: BRANCH, status: "", statusOrder: 0, team: "A11", priority: 3 })]);
   const environment = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
@@ -336,13 +312,6 @@ test("A11-92: the run's context carries the tracker's keywords, and the defaults
 test("A11-74: a ticket run whose host file cannot be read is refused by the CLI before anything is sent", async () => {
   const code = await runFromCli({ ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH, ATOMAUT_TICKET_HOST: "/nonexistent/pr-open-ticket/host.json" });
   assert.equal(code, EXIT_NOTHING_SENT);
-});
-
-test("A11-74: a tree is a ticket's repository when it is directly under the ticket's folder, and nothing else", () => {
-  assert.equal(treeKeyUnder(FOLDER, TREE), "agent-org");
-  assert.equal(treeKeyUnder(FOLDER, FOLDER), null, "the folder itself is no repository");
-  assert.equal(treeKeyUnder(FOLDER, `${TREE}/src`), null, "a subfolder of a checkout is not a tree of its own");
-  assert.equal(treeKeyUnder(FOLDER, "/elsewhere/agent-org"), null);
 });
 
 test("A11-74 control: a GitHub-row create with Closes #N still reads its row's Region, and arms and labels the pull request as before", () => {

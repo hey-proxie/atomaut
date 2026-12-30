@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { runDoorAsync } from "./reviewer-start-async.ts";
+import { runDoorAsync } from "./reviewer-start-async/real-programs.ts";
 
 afterEach(() => { delete process.env.A11Y_SECRET_OF_THE_BOARD; });
 

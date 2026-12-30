@@ -22,7 +22,7 @@ import { liveRunCount } from "../../queue/live-runs.ts";
 import { writerStatus } from "../../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue } from "../../queue/queue-transitions.ts";
 import { queueWriter } from "../../queue-store/queue.ts";
-import { CREATED_FILE } from "../../run-filing/writer.ts";
+import { CREATED_FILE } from "../../run-filing/writer/created-tickets.ts";
 import { writerFolder } from "../../ticket-source/ticket-paths.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { agentIs, setup } from "../fixtures/run-setup-fixture.test.support.ts";

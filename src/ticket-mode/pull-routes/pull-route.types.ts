@@ -1,39 +1,13 @@
-import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { ClosedWork } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
-import type { Offering } from "../../plugins/has-features.types.ts";
-import type { Body, PullRef, PullRouteDependencies } from "./index.types.ts";
+import type { Body, PullRef } from "./index.types.ts";
 
 /** The request the pull request routes are given: its path, its body, and its query string. */
 export type PullRouteRequest = { path: string; body: Body; query: URLSearchParams };
 
-/** A code host that can close a pull request: it reads the pull request and what its branch holds, and closes it. */
-export type ClosingHost = Offering<CodeHost, "readPullRecord" | "readOpenWork" | "closePull">;
-
-/** {@link PullRouteDependencies} whose code host can close a pull request. */
-export type ClosingDependencies = PullRouteDependencies & Readonly<{ codeHost: ClosingHost }>;
-
-/** A close as it goes through its steps: the routes' dependencies, the request's body and ticket key, the pull request, and its successor when there is one. */
-export type CloseInput = Readonly<{ deps: ClosingDependencies; body: Body; key: string; pull: PullRef; successor: PullRef | null }>;
-
-/** What the carry-over was recorded under: its heading in the ticket's Decisions, and the work only the branch held. */
-export type CarryOverResult = Readonly<{ work: ClosedWork; heading: string }>;
-
-/** The heading a recorded decision answers with. */
-export type RecordedHeading = { heading: string };
-
-/** How many commits and files a carry-over text still lists. */
-export type ShownCounts = Readonly<{ commits: number; files: number }>;
-
 /** What a pull request's close comment is written from: the ticket's key, the decision line, the heading of the carry-over, the work, and the successor pull request when there is one. */
 export type CloseSaid = Readonly<{ key: string; decision: string; heading: string; work: ClosedWork; successor: PullRef | null }>;
-
-/** A ticket's description as the tracker holds it. */
-export type DescriptionRead = Readonly<{ description: string }>;
-
-/** The work only an open pull request's branch holds. */
-export type OpenWork = Readonly<{ work: ClosedWork }>;
 
 /** The `waitsForRunner` field of a record's answer. */
 export type WaitsForRunnerField = Readonly<{ waitsForRunner?: string }>;

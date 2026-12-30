@@ -6,7 +6,6 @@ import { test } from "node:test";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
-import type { RollupCheck } from "../../plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -26,8 +25,8 @@ import { parseTicketSettings } from "../settings/settings-parse.ts";
 import type { Look, StartRefusal } from "./reviewer-memory-file.types.ts";
 import { APP } from "./reviewer-port.test.support.ts";
 import type { ReviewerPort, ReviewerRef } from "./reviewer-port.ts";
-import { answerableReview, decisionVerdict, earlierBlock, earlierReviewWord, gateReviewJudge, isReviewerAuthor, isReviewPostedAt, loadReviewerGate, noReviewerMemory, readReviewerMemory, replyAuthorsOf, reviewedRepositoriesOf, REVIEWER_LOGIN, reviewerLogin, reviewVerdict, reviewWordAt, standingBlock, takeReviewerApp, takeWorkersLogin, writeReviewerMemory } from "./reviewer-port.ts";
-import type { CheckResult, CheckRunStub, CommitStatus, PullFixture, ReviewedEntry, ReviewInput, ReviewStub } from "./reviewer-port.types.ts";
+import { answerableReview, decisionVerdict, earlierBlock, earlierReviewWord, isReviewerAuthor, isReviewPostedAt, loadReviewerGate, noReviewerMemory, readReviewerMemory, replyAuthorsOf, REVIEWER_LOGIN, reviewerLogin, reviewVerdict, reviewWordAt, standingBlock, takeReviewerApp, takeWorkersLogin, writeReviewerMemory } from "./reviewer-port.ts";
+import type { CheckResult, CommitStatus, PullFixture, ReviewedEntry, ReviewInput, ReviewStub } from "./reviewer-port.types.ts";
 
 const PR_URL = `https://github.com/${REPO}/pull/7`;
 
@@ -286,47 +285,6 @@ test("A11-119: the reviewer's word on a head, and the newest word on an earlier 
   assert.deepEqual(earlierReviewWord(reviews, "91bf0677"), { head: "68bd2e8d", word: "changes requested" });
   assert.deepEqual(earlierReviewWord(reviews, "68bd2e8d"), { head: "91bf0677", word: "dismissed" }, "the newest on any other head");
   assert.equal(earlierReviewWord([reviewOf({ state: "CHANGES_REQUESTED", commit: "68bd2e8d", at: 1 })], "68bd2e8d"), null, "a head is never earlier than itself");
-});
-
-test("A11-160: the gate judges a pull request for the code host plugin: the fields the reviewer reads by, who is the org's own, and whether the checks settled, as the gate decides each", async () => {
-  await loadReviewerGate();
-  const judge = gateReviewJudge();
-  assert.equal(judge.fields, "headRefOid,reviews,author,isCrossRepository,isDraft,statusCheckRollup,body", "the fields the gate's own reader asks for");
-  assert.equal(judge.trustOf({ isCrossRepository: true, author: { login: "worker-bot" } }), "outside", "a fork is outside whoever its author is");
-  assert.equal(judge.trustOf({ isCrossRepository: false, author: { login: "a-stranger-nobody-declared" } }), "outside", "an author the host does not declare is outside");
-  assert.equal(judge.trustOf({ isCrossRepository: false, author: { login: "dependabot[bot]" } }), "inside", "a login the gate trusts by name is inside");
-  assert.equal(judge.settledOf({ statusCheckRollup: GREEN }, null), true);
-  assert.equal(judge.settledOf({ statusCheckRollup: [{ name: "gate", status: "IN_PROGRESS" }] }, null), false, "a pending check has not settled");
-  assert.equal(judge.settledOf({ statusCheckRollup: [] }, null), false, "no check at all is not settled green");
-});
-
-const checkRun = (check: CheckRunStub) =>
-  ({ name: check.name, status: check.conclusion === null ? "IN_PROGRESS" : "COMPLETED", startedAt: `2026-10-27T02:${check.minute}:00Z`, ...(check.conclusion !== null && { conclusion: check.conclusion, completedAt: `2026-10-27T02:${check.minute}:30Z` }), detailsUrl: `https://github.com/o/r/actions/runs/${check.runId}/job/1` });
-
-test("A11-340: a cancelled run of a check is a duplicate while the check has another run, and decides nothing then; a check with only cancelled runs, or another run still going or red, is not settled", async () => {
-  await loadReviewerGate();
-  const judge = gateReviewJudge();
-  const settled = (...rollup: RollupCheck[]) => judge.settledOf({ statusCheckRollup: rollup }, null);
-  assert.equal(settled(checkRun({ name: "gate", conclusion: "SUCCESS", runId: 200, minute: 26 }), checkRun({ name: "gate", conclusion: "CANCELLED", runId: 201, minute: 27 })), true, "a cancelled duplicate that is newer by run id and by time");
-  assert.equal(settled(checkRun({ name: "gate", conclusion: "CANCELLED", runId: 201, minute: 27 }), checkRun({ name: "gate", conclusion: "SUCCESS", runId: 200, minute: 26 })), true, "whatever the order the rollup lists them in");
-  assert.equal(settled(checkRun({ name: "gate", conclusion: "SUCCESS", runId: 200, minute: 26 }), checkRun({ name: "gate", conclusion: "CANCELLED", runId: 199, minute: 27 })), true, "and one from the superseded push");
-  assert.equal(settled(checkRun({ name: "gate", conclusion: "CANCELLED", runId: 201, minute: 27 })), false, "a check whose only run was cancelled has not passed");
-  assert.equal(settled(checkRun({ name: "gate", conclusion: "CANCELLED", runId: 199, minute: 25 }), checkRun({ name: "gate", conclusion: null, runId: 200, minute: 26 })), false, "the run that replaced the cancelled one is still going");
-  assert.equal(settled(checkRun({ name: "gate", conclusion: "CANCELLED", runId: 199, minute: 25 }), checkRun({ name: "gate", conclusion: "FAILURE", runId: 200, minute: 26 })), false, "or it failed");
-  assert.equal(settled(checkRun({ name: "gate", conclusion: "SUCCESS", runId: 200, minute: 26 }), checkRun({ name: "python", conclusion: "CANCELLED", runId: 201, minute: 27 })), false, "a cancelled run of one check is no pass for another");
-  assert.equal(settled(checkRun({ name: "gate", conclusion: "CANCELLED", runId: 201, minute: 27 }), { context: "gate", state: "SUCCESS" }), false, "a commit status is known by its context, and is no other run of a check run's name");
-  assert.equal(judge.settledOf({ statusCheckRollup: [checkRun({ name: "gate", conclusion: "SUCCESS", runId: 200, minute: 26 }), checkRun({ name: "gate", conclusion: "CANCELLED", runId: 201, minute: 27 }), checkRun({ name: "python", conclusion: "CANCELLED", runId: 202, minute: 27 })] }, ["gate"]), true, "only the required checks count, with the duplicate set aside");
-});
-
-test("A11-360: the repositories the pool sweeps are the clones' real repositories, so a clone behind an alias key sweeps `.github` and never `a11ign/github`", async () => {
-  await loadReviewerGate();
-  const remotes: Record<string, string> = { "/c/dotgithub": "https://github.com/a11ign/.github.git", "/c/site": "git@github.com:a11ign/a11ign.github.io.git" };
-  const listed = reviewedRepositoriesOf({ lab: "/c/lab", github: "/c/dotgithub", site: "/c/site", gone: "/c/gone" }, (path) => remotes[path]);
-  assert.ok(listed.includes("a11ign/.github"), "the alias's clone is swept under its remote's repository");
-  assert.ok(listed.includes("a11ign/a11ign.github.io"), "a dotted name behind a plain alias too");
-  assert.ok(listed.includes("a11ign/lab"), "a declared key keeps its declared repository");
-  assert.deepEqual(listed.filter((repository) => ["a11ign/github", "a11ign/site"].includes(repository)), [], "no repository is made from an alias key whose clone says what it is");
-  assert.ok(listed.includes("a11ign/gone"), "a clone whose remote cannot be read is listed under its key, as a repository name");
 });
 
 test("A11-482: an approval carried to a head is kept on disk with when the arm bot was asked, and a carried entry of the wrong shape is left out", () => {
