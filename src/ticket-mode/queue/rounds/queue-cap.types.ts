@@ -1,5 +1,5 @@
+import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
 import type { ConflictOn } from "./queue-conflict-rounds.types.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import type { Finding } from "./queue-finding-rounds.types.ts";
 
 /** What the planner decided about a run at the round cap (A11-343): `round` records a Decision (`reason`, in words) and starts one more round with it; `waiting` marks the run as waiting on the ticket `ticket`. */

@@ -3,9 +3,9 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { attemptAsync } from "../../../lib/attempt.ts";
-import { capDecided, MAX_CAP_PLANS, ticketWaitEnded, ticketWaits } from "../../queue/queue-cap.ts";
-import type { CapDecision } from "../../queue/queue-cap.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { capDecided, MAX_CAP_PLANS, ticketWaitEnded, ticketWaits } from "../../queue/rounds/queue-cap.ts";
+import type { CapDecision } from "../../queue/rounds/queue-cap.types.ts";
 import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
 import { parseCapDecision } from "../../round-limits/cap-decision.ts";
 import { CAP_DECISION_FILE } from "../../round-limits/cap-files.ts";

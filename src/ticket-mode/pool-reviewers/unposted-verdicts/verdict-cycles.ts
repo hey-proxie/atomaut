@@ -3,7 +3,7 @@
 import type { ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
 import { wasRefusedNotConvincedSince } from "../../pool/standoff/pool-standoff.ts";
 import { heldBy } from "../../pool/standoff/pool-standoff/rereview-record.ts";
-import { canRereviewDecision } from "../../queue/queue-rereview.ts";
+import { canRereviewDecision } from "../../queue/review/queue-rereview.ts";
 import type { Repost } from "../../reviewer-port/reviewer-memory-file.types.ts";
 import { earlierBlock, isReviewPostedAt } from "../../reviewer-port/reviewer-port.ts";
 import { fileWrittenSince, unpostedRereviewOf } from "../pool-rereview-unposted.ts";

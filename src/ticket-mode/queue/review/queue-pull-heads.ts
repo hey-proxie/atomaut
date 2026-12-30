@@ -1,11 +1,11 @@
 // @ts-check
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { WAITS_ON_REVIEW, workStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
-import { isStaleBlockNote } from "../board-view/stale-block.ts";
-import { type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
+import { WAITS_ON_REVIEW, workStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import { isStaleBlockNote } from "../../board-view/stale-block.ts";
+import { type Entry, find, type Queue, replace } from "../queue-entries-and-outcomes.ts";
+import { logEvent, logOf, shortReason } from "../run-log.ts";
 import type { HandedBackNoteAt, NoteAt, NoteWrite, OutcomeHeadsMove, PullHeadsAt, VerdictEvent } from "./queue-pull-heads.types.ts";
 import { settleStandoff } from "./queue-standoff.ts";
-import { logEvent, logOf, shortReason } from "./run-log.ts";
 
 /**
  * Record the commit each open pull request of a finished run was at when it ended, by URL (A11-153). Kept on top of what is there, so a URL not read keeps its head.

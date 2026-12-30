@@ -2,12 +2,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { present } from "../../lib/present.ts";
-import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
-import { type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
-import { rereviewAtCap } from "./queue-rereview.ts";
-import { checkRound, feedbackRound, MAX_FEEDBACK_ROUNDS } from "./queue-transitions.ts";
-import { logOf } from "./run-log.ts";
+import { present } from "../../../lib/present.ts";
+import { finishedWith } from "../../pull-reading/kept-pulls-fixture.ts";
+import { type Entry, find, type Queue, replace } from "../queue-entries-and-outcomes.ts";
+import { checkRound, feedbackRound, MAX_FEEDBACK_ROUNDS } from "../queue-transitions.ts";
+import { rereviewAtCap } from "../review/queue-rereview.ts";
+import { logOf } from "../run-log.ts";
 
 const KEY = "A11-495";
 const URL = "https://github.com/a11ign/agent-org/pull/1";

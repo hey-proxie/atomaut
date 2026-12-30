@@ -8,7 +8,7 @@ import { log, messageOf, update } from "../pool/pool-state.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
-import { moveOutcomeHeads } from "../queue/queue-pull-heads.ts";
+import { moveOutcomeHeads } from "../queue/review/queue-pull-heads.ts";
 import { closeComment, closeNote, hasOwnFile, isClosedMemberNote, isEmptyMember, isEmptyMemberNote, isLikelyEmpty, isRestackedNote, restackFeedback, restackNote } from "../stacked-pulls/stack-restack.ts";
 import type { CloseOutcome, RestackBelow, RestackDone, RestackOutcome } from "../stacked-pulls/stack-restack.types.ts";
 import { isBaseOfAnother } from "./pool-found-stack.ts";

@@ -1,10 +1,10 @@
 // @ts-check
-import { isWatched } from "../board-view/pull-status-and-notes/pull-watch.ts";
-import { capPlannerRound } from "./queue-cap.ts";
-import { type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
+import { isWatched } from "../../board-view/pull-status-and-notes/pull-watch.ts";
+import { type Entry, find, type Queue, replace } from "../queue-entries-and-outcomes.ts";
+import { hasRoundsLeft, MAX_FEEDBACK_ROUNDS } from "../queue-transitions.ts";
+import { capPlannerRound } from "../rounds/queue-cap.ts";
+import { logEvent, shortReason } from "../run-log.ts";
 import type { PostedBlock, RereviewDue, RereviewStart } from "./queue-rereview.types.ts";
-import { hasRoundsLeft, MAX_FEEDBACK_ROUNDS } from "./queue-transitions.ts";
-import { logEvent, shortReason } from "./run-log.ts";
 
 /**
  * Whether a running run's agent is not working now: it sits on a dialog or a prompt (`waiting`), or idle on a `working` note. PURE.

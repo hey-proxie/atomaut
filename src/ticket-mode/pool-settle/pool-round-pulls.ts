@@ -6,7 +6,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { queuedRounds, roundSettled, settleRoundPulls } from "../queue/queue-round-pulls.ts";
+import { queuedRounds, roundSettled, settleRoundPulls } from "../queue/rounds/queue-round-pulls.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** The host's words for a pull request's state, as the board records it. */

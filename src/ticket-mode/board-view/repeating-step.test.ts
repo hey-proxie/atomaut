@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { declare, declaredByBlockerPull } from "../queue/merge/queue-declarations.ts";
-import { ticketWaits } from "../queue/queue-cap.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { ticketWaits } from "../queue/rounds/queue-cap.ts";
 import { continuationOf, nextStepRuns } from "../queue/steps/queue-next-step.ts";
 import { stackedStepRuns } from "../queue/steps/queue-stacked-step.ts";
 import { currentStepOf } from "./plan-steps.ts";

@@ -2,10 +2,10 @@
 import type { CiHold } from "../../../ci-spend/store.types.ts";
 import type { CrashRetry } from "../../../outside-calls/crash-retry.types.ts";
 import type { FallbackSite, FreshAgent } from "../../../outside-calls/fallback-once.types.ts";
-import type { AutoAnswer } from "../../auto-answer-record.types.ts";
-import type { CapRound, TicketWait } from "../../queue-cap.types.ts";
 import type { PluginCopy, StoppedForUpdate } from "../../queue-pins.types.ts";
-import type { Standoff } from "../../queue-standoff.types.ts";
+import type { Standoff } from "../../review/queue-standoff.types.ts";
+import type { CapRound, TicketWait } from "../../rounds/queue-cap.types.ts";
+import type { AutoAnswer } from "../../ticket-reads/auto-answer-record.types.ts";
 import type { StoppedForBlocker } from "../../waits/queue-blocker-wait.types.ts";
 import type { BrokenBlocker, CycleRound } from "../../waits/queue-cycle.types.ts";
 

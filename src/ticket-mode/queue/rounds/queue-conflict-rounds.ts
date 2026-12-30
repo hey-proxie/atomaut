@@ -2,10 +2,10 @@
 /**
  * Every function in this file is pure: it reads the queue and the run and returns values, and writes neither.
  */
-import { parsePull } from "../board-view/pull-url.ts";
-import { pullsOf } from "../board-view/view-types-and-filters.ts";
+import { parsePull } from "../../board-view/pull-url.ts";
+import { pullsOf } from "../../board-view/view-types-and-filters.ts";
+import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
 import type { CollidingWith, CollisionAt, CollisionCount, ConflictFeedback, ConflictOn } from "./queue-conflict-rounds.types.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { hasRoundsLeft } from "./queue-round-cap.ts";
 
 /** The conflict rounds from the 4th on one pull request name the pull requests it keeps colliding with: a conflict that "recurs more than 3 times". */

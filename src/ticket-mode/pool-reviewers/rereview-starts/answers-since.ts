@@ -9,7 +9,7 @@ import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { messageOf } from "../../pool/pool-state.ts";
 import { isPlanUnreadable, planDecisions } from "../../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import { bodyAnswersBlock } from "../../queue/queue-rereview.ts";
+import { bodyAnswersBlock } from "../../queue/review/queue-rereview.ts";
 import type { Look } from "../../reviewer-port/reviewer-memory-file.types.ts";
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { answerableReview } from "../../reviewer-port/reviewer-port.ts";

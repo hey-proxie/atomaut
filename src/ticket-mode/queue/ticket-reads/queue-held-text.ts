@@ -1,5 +1,5 @@
 // @ts-check
-import { type Queue, replace } from "./queue-entries-and-outcomes.ts";
+import { type Queue, replace } from "../queue-entries-and-outcomes.ts";
 import type { TicketTextRead } from "./queue-held-text.types.ts";
 
 /**

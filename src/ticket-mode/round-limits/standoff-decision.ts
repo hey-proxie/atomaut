@@ -1,4 +1,4 @@
-import type { PlannerDecision } from "../queue/queue-standoff.types.ts";
+import type { PlannerDecision } from "../queue/review/queue-standoff.types.ts";
 import type { DecisionFields, PlanFolder } from "./standoff-decision.types.ts";
 
 /** The decisions a stand-off's round may take. */

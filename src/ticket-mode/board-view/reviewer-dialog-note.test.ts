@@ -3,9 +3,9 @@ import { test } from "node:test";
 
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
-import { recordReviewerDialog } from "../queue/queue-reviewer-dialog.ts";
 import { finish } from "../queue/queue-transitions.ts";
+import { recordStaleBlock } from "../queue/review/queue-pull-heads.ts";
+import { recordReviewerDialog } from "../queue/review/queue-reviewer-dialog.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { pullReviewText, reviewerDialogLine } from "./pull-review-state.ts";
 import type { PullRead } from "./pull-review-state.types.ts";

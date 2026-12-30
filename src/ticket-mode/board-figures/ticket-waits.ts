@@ -3,9 +3,9 @@
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
 import { isWaitingForCores } from "../jobserver/waiting.ts";
-import { ticketWaits } from "../queue/queue-cap.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf } from "../queue/queue-transitions.ts";
+import { ticketWaits } from "../queue/rounds/queue-cap.ts";
 import type { HoldReason } from "./figures.ts";
 import type { QueuedHold, TicketWaitCounts } from "./figures.types.ts";
 import type { EntryInWait } from "./ticket-waits.types.ts";

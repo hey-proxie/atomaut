@@ -7,9 +7,9 @@ import type { ReviewBodyLine } from "../../plugins/contracts/reviewer.types.ts";
 import { boardRecordsOf, changeApartFromRecords } from "../decisions/board-records.ts";
 import { isDecisionVerdictNote } from "../decisions/decision-verdict.ts";
 import { isAskingForWork } from "../decisions/decisions-change.ts";
-import { recordPersonAfterAuto } from "../queue/queue-answer.ts";
 import { type Entry, find, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf } from "../queue/run-log.ts";
+import { recordPersonAfterAuto } from "../queue/ticket-reads/queue-answer.ts";
 import type { HeadLooked, Heard, LandedDecision } from "./person-decision.types.ts";
 
 /** A decision's own words open with these, after its list mark and bold label. */

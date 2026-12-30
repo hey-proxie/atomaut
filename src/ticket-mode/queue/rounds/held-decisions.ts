@@ -3,8 +3,8 @@
  *
  * @module
  */
+import type { RoundCause, RunEvent } from "../run-log.types.ts";
 import type { HeldDecisions } from "./held-decisions.types.ts";
-import type { RoundCause, RunEvent } from "./run-log.types.ts";
 
 /** The causes of a `round` event that briefs no worker with a change of the Decisions. */
 const BRIEFS_NO_WORKER: ReadonlySet<RoundCause> = new Set(["rereview", "talk", "standoff-planner", "cap-planner", "cycle-planner"]);

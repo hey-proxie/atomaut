@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { emptyQueue } from "../queue-store/queue.ts";
-import { interventionsView } from "./interventions.ts";
-import { type Entry, type Queue, retry } from "./queue-entries-and-outcomes.ts";
+import { emptyQueue } from "../../queue-store/queue.ts";
+import { interventionsView } from "../interventions.ts";
+import { type Entry, type Queue, retry } from "../queue-entries-and-outcomes.ts";
+import { checkRound, finish } from "../queue-transitions.ts";
+import { logOf, REREVIEW_REASONS_MAX } from "../run-log.ts";
 import { plannerDecided, recordRereview, settleStandoff, standoffRound, workerRoundEnded } from "./queue-standoff.ts";
 import type { Standoff } from "./queue-standoff.types.ts";
-import { checkRound, finish } from "./queue-transitions.ts";
-import { logOf, REREVIEW_REASONS_MAX } from "./run-log.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1933";
 const ticket = { key: "A11-270", title: "t", description: "", url: "u", branch: "b", status: "s", statusOrder: 0, team: "A11", project: null, priority: 0 };

@@ -9,10 +9,10 @@ import { isUnreadable, readOrNull } from "../../lib/unreadable.ts";
 import { isRecord } from "../../lib/values/is-record.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { ticketAsAnswered } from "../../plugins/tracker-answers.ts";
-import { withProjectRepository } from "../queue/project-repository-read.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { mergedFields } from "../queue/run-log.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
+import { withProjectRepository } from "../queue/ticket-reads/project-repository-read.ts";
 
 /**
  * A `JSON.stringify` replacer that writes each fact named in memory as the `null` a file and an HTTP answer hold.

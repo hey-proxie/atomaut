@@ -7,10 +7,10 @@ import { isFallbackLeft, withFallback } from "../outside-calls/fallback-once.ts"
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
 import { mergeCommand } from "../pool-settle/pool-outcome.ts";
-import { isCapPlanner } from "../queue/queue-cap.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
+import { isCapPlanner } from "../queue/rounds/queue-cap.ts";
 import { afterMerge, conflictFeedback, remoteHead, stackBaseIn } from "../stacked-pulls/stack-rebase.ts";
 import { mergeBaseIn } from "../stacked-pulls/stack-rebase/merge-base-in.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";

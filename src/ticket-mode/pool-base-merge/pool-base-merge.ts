@@ -5,7 +5,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { BaseMerge } from "../pool-settle/pool-outcome.types.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
-import { restoreStep } from "../queue/queue-round-restore.ts";
+import { restoreStep } from "../queue/rounds/queue-round-restore.ts";
 import type { KeptListingInput, KeptMergeInput } from "./pool-base-merge.types.ts";
 import { mergeBaseInto } from "./pool-base-merge/base-update.ts";
 import { startRound } from "./pool-base-merge/conflict-round.ts";
@@ -13,7 +13,7 @@ import { readKeptOpen } from "./pool-base-merge/kept-reads.ts";
 import type { OpenPull } from "./pool-base-merge/kept-reads.types.ts";
 import { isStillKept } from "./pool-base-merge/run-standing.ts";
 import { sweepUnheldPulls } from "./pool-base-merge-unheld.ts";
-export { restoreAfterRound } from "../queue/queue-round-restore.ts";
+export { restoreAfterRound } from "../queue/rounds/queue-round-restore.ts";
 
 /**
  * Sweep the open pull requests of every ticket on the queue that the finished runs' watch (`watchFeedback`) does not read: the next step's earlier pull requests while it is queued, running or planned, the ones kept across a re-queue,

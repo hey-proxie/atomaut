@@ -1,7 +1,7 @@
 // @ts-check
 /** module: the message the run is sent with its automatic answer */
 import { AUTOMATIC_RANK } from "../../auto-answers/entry.ts";
-import type { AutoAnswer } from "../../queue/auto-answer-record.types.ts";
+import type { AutoAnswer } from "../../queue/ticket-reads/auto-answer-record.types.ts";
 import type { WrittenEntry } from "../auto-answer.types.ts";
 import { percent } from "./reply.ts";
 

@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { present } from "../../lib/present.ts";
-import { overlapWait } from "../board-view/overlap-hold.ts";
-import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
-import { enqueue, type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
-import { reviewRound } from "./queue-entries-and-outcomes/resumed-rounds.ts";
+import { present } from "../../../lib/present.ts";
+import { overlapWait } from "../../board-view/overlap-hold.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import { openPulls } from "../../board-view/view-types-and-filters.ts";
+import { finishedWith, ticketOf } from "../../pull-reading/kept-pulls-fixture.ts";
+import { enqueue, type Entry, find, type Queue, replace } from "../queue-entries-and-outcomes.ts";
+import { reviewRound } from "../queue-entries-and-outcomes/resumed-rounds.ts";
+import { resumeQueue } from "../queue-transitions.ts";
+import { logEvent, logOf } from "../run-log.ts";
+import { nextStepRuns, queueNextStep } from "../steps/queue-next-step.ts";
 import { roundSettled, settleRoundPulls } from "./queue-round-pulls.ts";
-import { resumeQueue } from "./queue-transitions.ts";
-import { logEvent, logOf } from "./run-log.ts";
-import { nextStepRuns, queueNextStep } from "./steps/queue-next-step.ts";
 
 const REPO = "announcement-emulator";
 const MIDDLEWARE_PULL = `https://github.com/a11ign/${REPO}/pull/18`;

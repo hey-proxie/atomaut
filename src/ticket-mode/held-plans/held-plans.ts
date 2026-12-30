@@ -17,7 +17,7 @@ import { parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { copyRefusedPlan } from "../pool-settle/pool-replan-once.ts";
 import { close } from "../pool-settle/pool-settle.ts";
 import { type Entry, find, replace, retry } from "../queue/queue-entries-and-outcomes.ts";
-import { movedRecordsOf } from "../queue/queue-ticket-text.ts";
+import { movedRecordsOf } from "../queue/ticket-reads/queue-ticket-text.ts";
 import { OUTCOME_FILE, PLAN_DIR, QUESTION_FILE } from "../worker-files/worker-files.ts";
 import { checkHeldPlan } from "./held-plan-check.ts";
 import type { Amending, AttachVerdict, HeldPlan, HeldRetry, Retried } from "./held-plans.types.ts";

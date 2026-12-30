@@ -3,7 +3,7 @@ import type { Ticket } from "../../../../plugins/contracts/tracker-records.types
 import type { BlockerPullDeclared } from "../../../board-view/pull-declared.types.ts";
 import type { PlanHeld } from "../../../held-plans/held-plans.types.ts";
 import type { TicketRead } from "../../../ticket-source/ticket-read.types.ts";
-import type { Learned, PlannedAgainst, TicketChange } from "../../queue-ticket-text.types.ts";
+import type { Learned, PlannedAgainst, TicketChange } from "../../ticket-reads/queue-ticket-text.types.ts";
 
 export type RunChoice = Readonly<{ model: string; effort: string }>;
 

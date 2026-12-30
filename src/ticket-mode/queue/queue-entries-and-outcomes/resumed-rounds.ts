@@ -1,6 +1,6 @@
 /** The runs that resume a finished run's worker: a review round, and a talk session. */
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
-import { planReadOf } from "../queue-ticket-text.ts";
+import { planReadOf } from "../ticket-reads/queue-ticket-text.ts";
 import { carriedFields } from "./carried-fields.ts";
 import type { Entry } from "./queue-entry.types.ts";
 import type { PullRequest } from "./run-outcome.types.ts";

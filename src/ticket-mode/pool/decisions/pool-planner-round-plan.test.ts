@@ -8,11 +8,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { DECISIONS_CHANGED } from "../../decisions/decisions-change.ts";
-import { capPlannerRound } from "../../queue/queue-cap.ts";
-import { isPlannersRound, planReadOf } from "../../queue/queue-decisions.ts";
 import { type Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { talkRound } from "../../queue/queue-entries-and-outcomes/resumed-rounds.ts";
-import { standoffRound } from "../../queue/queue-standoff.ts";
+import { standoffRound } from "../../queue/review/queue-standoff.ts";
+import { capPlannerRound } from "../../queue/rounds/queue-cap.ts";
+import { isPlannersRound, planReadOf } from "../../queue/rounds/queue-decisions.ts";
 import { CAP_DECISION_FILE } from "../../round-limits/cap-files.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";

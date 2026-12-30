@@ -11,10 +11,10 @@ import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
 import { nextStarts } from "../queue-store/queue/starts.ts";
 import { keepQueueHeads } from "./merge/queue-merge-queue.ts";
 import { talk } from "./person-actions/talk.ts";
-import { decisionsRound } from "./queue-decisions.ts";
 import { enqueue, type Outcome, type Queue, retry } from "./queue-entries-and-outcomes.ts";
 import { choice, endedWith, entryOfA, GREEN_HEAD, keys, pr, readyToMerge, ticket } from "./queue-fixture.ts";
 import { approve, checkRound, conflictRound, feedbackRound, finish, holdForSession, keepCheckHeads, markPublishRunning, markPublishStarting, markResumed, markRunning, markStarting, MAX_FEEDBACK_ROUNDS, park, pauseQueue, publishDone, publishFailed, queuePublish, recordCheckHeads, recordTrackerStates, respond, resumeQueue } from "./queue-transitions.ts";
+import { decisionsRound } from "./rounds/queue-decisions.ts";
 
 /** Ticket A started on a three-slot queue, running on worker w1 in pane w1:p1. */
 const runningA = (): Queue => {

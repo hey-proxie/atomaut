@@ -13,7 +13,7 @@ import { stepSectionText } from "../plan-claims/plan-step-sections.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
-import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
+import type { PlannedAgainst } from "../queue/ticket-reads/queue-ticket-text.types.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { claimPlanFolder, sortedPlanFolder } from "./plan-folder.ts";
 import type { PlanFolder, SettledPlanFolder } from "./plan-folder.types.ts";

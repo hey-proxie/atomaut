@@ -4,7 +4,7 @@ import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { UpdateBranchResult } from "../../plugins/contracts/code-host/pull-writes.types.ts";
 import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { ConflictAt } from "../queue/queue-conflict-rounds.types.ts";
+import type { ConflictAt } from "../queue/rounds/queue-conflict-rounds.types.ts";
 import type { ConflictRound, EmptyMemberInput, RestackBelow, RestackDone } from "../stacked-pulls/stack-restack.types.ts";
 
 /** What closing an empty member of a stack is asked with. */

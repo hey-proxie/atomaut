@@ -1,7 +1,7 @@
 import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { ConflictOn } from "../queue/rounds/queue-conflict-rounds.types.ts";
 import type { MergeResult } from "../stacked-pulls/stack-rebase.types.ts";
 
 /** What a merge that found a blocker moved can say to the open pull requests of the run: a conflict round may start on them, and on which, and how many rounds it may take. */
