@@ -40,9 +40,3 @@ export type ConnectionFileSource = Readonly<{ path: string; file: string; read: 
 
 /** A connections file as it was read: its text, its path, and the note on the profiles file it was read from in its place, when it was. */
 export type ParsedConnectionsFile = Readonly<{ text: string; path: string; migrated: string | null }>;
-
-/** A connection's fields that the connection kind does not take: the connection's name, its fields, and the fields it allows. */
-export type UnknownFieldsRefusal = Readonly<{ name: string; fields: Record<string, unknown>; allowed: readonly string[]; kind: string }>;
-
-/** The repositories a connection is limited to, when its entry names any. */
-export type OwnedRepos = Readonly<{ repos?: readonly string[] }>;

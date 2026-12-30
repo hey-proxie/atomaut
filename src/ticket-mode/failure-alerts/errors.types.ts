@@ -3,8 +3,11 @@ export type ErrorsAsk = Readonly<{ sinceMs: number; untilMs?: number; host?: str
 
 export type FailedUnit = Readonly<{ host: string; unit: string; failed: number; restarts: number; last: string }>;
 export type RepeatedError = Readonly<{ host: string; unit: string; kind: string; total: number; example: string }>;
-/** `ownHost` is set only on a read of one host's own journal, on a board with no store; `partial` when the board's user could not read all of it. */
-export type ErrorsRead = Readonly<{ since: number; failedUnits: readonly FailedUnit[]; errors: readonly RepeatedError[]; ownHost?: string; partial?: boolean }>;
+/**
+ * `ownHost` is set only on a read of one host's own journal; `partial` when the board's user could not read all of it. `hidden` is the rows left out for a secret and `cut` what was left out for a limit, each only when there is any.
+ * `storeDown` says why the other host's store could not be read, on an answer the journal gave in its place.
+ */
+export type ErrorsRead = Readonly<{ since: number; failedUnits: readonly FailedUnit[]; errors: readonly RepeatedError[]; ownHost?: string; partial?: boolean; hidden?: number; cut?: readonly string[]; storeDown?: string }>;
 
 
 /** The two queries of one ask: the failed units, and the repeated errors. */

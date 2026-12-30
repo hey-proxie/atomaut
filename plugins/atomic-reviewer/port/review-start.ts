@@ -7,7 +7,11 @@ import type { PromptAnswer, ReviewBrief, ReviewerPort, ReviewerRef } from "../..
 import type { ReviewDiff } from "../../../src/plugins/manifest.ts";
 import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
 import { postingOrder } from "../posting-order.ts";
-import { approvalOnlyRedWords, checkoutNoteWords, rereviewWords, reviewDiffWords, reviewWords, standingBlockCommit } from "../prompt.ts";
+import { rereviewWords, reviewWords } from "../prompt.ts";
+import { checkoutNoteWords } from "../prompt/checkout-rules.ts";
+import { reviewDiffWords } from "../prompt/own-diff.ts";
+import { approvalOnlyRedWords } from "../prompt/red-checks.ts";
+import { standingBlockCommit } from "../prompt/standing-block.ts";
 import { markReady } from "./checkout-ready.ts";
 import { engineForStart, engineOrderOf, keepSeatEngine, modelOrderOf, promptEngineWords, seatEngineOf } from "./engines.ts";
 import { closeWorkspace, herdrOf, listedOf } from "./herdr-reads.ts";

@@ -1,8 +1,14 @@
 import type { OwnJournal } from "../../monitoring/own-journal/reader.types.ts";
 import type { ErrorsAsk } from "../failure-alerts/errors.types.ts";
 
-/** What the route reads through: the board's clock, VictoriaLogs' address, or null when this board is told of none, and then this host's own journal. */
-export type ErrorsRouteDependencies = Readonly<{ now: () => number; monitoringLogs?: string; journal?: OwnJournal }>;
+/** What the route reads through: the board's clock, VictoriaLogs' address, the metrics address where the other host's read door stands when there is no VictoriaLogs', and this host's own journal. */
+export type ErrorsRouteDependencies = Readonly<{ now: () => number; monitoringLogs?: string; monitoringMetrics?: string; journal?: OwnJournal }>;
+
+/** A read through the door: its address, the journal that stands in for it, and the time of the ask. */
+export type DoorReach = Readonly<{ address: string; journal: OwnJournal; now: number }>;
+
+/** The body of a refusal. */
+export type Refusal = Readonly<{ error: string }>;
 
 /** The request the errors route is given: its method, its path and its query. */
 export type ErrorsRouteRequest = Readonly<{ method: string; path: string; query: URLSearchParams }>;

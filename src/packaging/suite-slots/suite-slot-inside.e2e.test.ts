@@ -11,12 +11,15 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { admitSuite } from "../../suite-slots/parked-lease.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
 import { lockedSlots, lockFileOf, SLOT_ENV } from "../../suite-slots/suite-slot-record.ts";
 import { jobserverSocket } from "../../ticket-mode/jobserver/socket.ts";
 import { environment, freshIn, killAll, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { locksAreListed } from "../slot-ceiling/slot-lock.test.support.ts";
+
+const SKIP = { skip: needsProc() };
 
 const UNLISTED = "a sandbox with a pid namespace of its own is shown no lock, so no ancestor is seen to hold one";
 const HOLD = fileURLToPath(new URL("../../suite-slots/suite-slot-hold-program.ts", import.meta.url));
@@ -57,7 +60,7 @@ writeFileSync(process.argv[2], "held");
 setInterval(() => {}, 1000);
 `);
 
-  test("with its slot variable taken out, it takes no second slot and waits for none, though others run", { skip: !locksAreListed(scratch) && UNLISTED }, async () => {
+  test("with its slot variable taken out, it takes no second slot and waits for none, though others run", { skip: needsProc() || (!locksAreListed(scratch) && UNLISTED) }, async () => {
     const directory = fresh("inner");
     const [held, holds, runs] = ["held", "holds", "runs"].map((name) => join(directory, name));
     started.push(spawn(process.execPath, [OTHER, held], { env: environment(directory), stdio: "ignore" }));
@@ -77,7 +80,7 @@ async function lockedFor(directory: string, holder: number): Promise<void> {
   writeFileSync(lock, `${holder}\t0\tx\n`);
 }
 
-test("a process whose parent holds a slot of the folder the config names takes none, whatever its environment names", async () => {
+test("a process whose parent holds a slot of the folder the config names takes none, whatever its environment names", SKIP, async () => {
   const directory = fresh("named");
   await lockedFor(directory, process.ppid);
   const environment: Record<string, string | undefined> = {};
@@ -85,7 +88,7 @@ test("a process whose parent holds a slot of the folder the config names takes n
   assert.equal(environment[SLOT_ENV], "0");
 });
 
-test("a second suite under one budget run does not ask the board, which would park the cores the first one uses", async () => {
+test("a second suite under one budget run does not ask the board, which would park the cores the first one uses", SKIP, async () => {
   const directory = fresh("beside");
   await lockedFor(directory, process.pid);
   const state = fresh("board");

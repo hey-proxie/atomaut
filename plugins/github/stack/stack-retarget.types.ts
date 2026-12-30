@@ -1,35 +1,5 @@
 import type { Gh } from "../index.types.ts";
-
-/**
- * What a pull request's base is, as GitHub and the repository say: `current` for the default branch or one an open pull request builds on, `merged` for one
- * whose pull request merged and whose branch has nothing since (or is deleted), `ahead` for one whose pull request merged but whose branch has moved on to work
- * that is not on the default branch, `gone` for a branch that is deleted with nothing merged on it, and `kept` for a branch that exists and no pull request came from.
- */
-export type BaseKind = "current" | "merged" | "ahead" | "gone" | "kept";
-
-/** A pull request whose head is the base branch: its state, and the commit its head was at. */
-export type HeadPull = Readonly<{ state: string; oid: string }>;
-
-/** The pull requests whose head is a base branch, and the commit that branch is at now (undefined once deleted). */
-export type HeadsAtBranch = { heads: readonly HeadPull[]; branchHead: string | undefined };
-
-/** A base, the repository's default branch, and the pull requests whose head is the base. */
-export type BaseOfRepository = { base: string; defaultBranch: string; heads: readonly HeadPull[] };
-
-/** A base's inputs for its kind: {@link BaseOfRepository} with the base's branch head, and whether that commit is on the default branch. */
-export type BaseKindInput = BaseOfRepository & { branchHead: string | undefined; isHeadOnDefault: HeadOnDefaultCheck };
-
-/** A pull request's base and state, as `gh pr view` gives them. */
-export type PullBaseAndState = { base: string; state: string };
-
-/** A row of `gh pr list` read for a base: the state of the pull request and the commit its head was at. */
-export type PullHeadRow = { state: string; headRefOid: string };
-
-/** A line the sweep writes to its log. */
-export type Log = (line: string) => void;
-
-/** A generator step of the sweep: it asks `gh` for a line of arguments and is answered with its printed text. */
-export type Step<T> = Generator<string[], T, string>;
+import type { Log } from "./stack-retarget/move-base.types.ts";
 
 /** The sweep's inputs: the pull requests, their notes so far, the stacked bases, the default branches read so far and the log. */
 export type RetargetSweep = Readonly<{
@@ -46,15 +16,6 @@ export type RetargetSweep = Readonly<{
 
 /** A sweep to run against a synchronous `gh`. */
 export type SyncRetargetSweep = RetargetSweep & Readonly<{ gh: Gh }>;
-
-/** The words a move's log line says of a base that became something, and its note says why it moved. */
-export type MoveWords = Readonly<{ became: string; why: string }>;
-
-/** A move off a base: the pull request, its base, the default branch and the words for what became of the base. */
-export type MoveOff = Readonly<{ url: string; base: string; defaultBranch: string } & MoveWords>;
-
-/** What one `gh` call answered: its printed text, or the failure it threw. */
-export type GhAnswer = { printed: string } | { failure: unknown };
 
 /** The options of a test sweep: the notes the last sweep left, by pull request. */
 export type RetargetSweepOptions = { previous?: Record<string, string> };

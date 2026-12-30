@@ -10,7 +10,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { closedNoteAsync,firstLine, herdrRunAsync, openPaneAsync } from "../../agents/herdr-agents.ts";
+import { firstLine, herdrRunAsync } from "../../agents/herdr-agents.ts";
+import { closedNoteAsync } from "../../herdr-agents/close-workspace.ts";
+import { openPaneAsync } from "../../herdr-agents/open-pane.ts";
 import { OUTSIDE } from "../../review/review-trust.ts";
 import { runTemporaryName } from "../../test-host/session-temporary.ts";
 import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";

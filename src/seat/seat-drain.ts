@@ -7,10 +7,11 @@
  */
 import { dirname, join } from "node:path";
 
-import { herdrAgentName, herdrReason, herdrRunQuietlyAsync, readAgents } from "../agents/herdr-agents.ts";
+import { herdrReason, herdrRunQuietlyAsync, readAgents } from "../agents/herdr-agents.ts";
+import { herdrAgentName } from "../herdr-agents/agent-start.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import { levelLine } from "../lib/text/level-line.ts";
-import { foldFyis } from "../ticket-mode/seat-prompt/handoff-batch.ts";
+import { foldFyis } from "../ticket-mode/seat-prompt/handoff-batch/fyi-fold.ts";
 import { readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { orderClockIn } from "../ticket-mode/seat-prompt/order-clock.ts";
 import { accountPauseTick, allowanceRefusal, unavailableReason } from "../ticket-mode/seat-prompt/seat-allowance.ts";

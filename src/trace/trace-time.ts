@@ -5,6 +5,7 @@
 export const MS_PER_DAY = 24 * 60 * 60 * 1000;
 export const WEEK_DAYS = 7;
 export const MS_PER_SECOND = 1000;
+export const MS_PER_MINUTE = 60 * MS_PER_SECOND;
 export const MS_PER_HOUR = 60 * 60 * MS_PER_SECOND;
 const SECONDS_PER_MINUTE = 60;
 

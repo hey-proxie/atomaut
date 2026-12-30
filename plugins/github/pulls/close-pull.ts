@@ -1,6 +1,6 @@
 import type { AsyncGh, FailedCall, Gh, PullAddressParts } from "../index.types.ts";
 import type { CommentPost } from "./close-pull.types.ts";
-import { pullOf } from "./pull-feedback.ts";
+import { pullOf } from "./pull-feedback/pull-address.ts";
 
 /**
  * The `gh` arguments that close pull request `number` of `repository`.

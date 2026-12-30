@@ -1,5 +1,6 @@
-import type { Effects, TranscriptRoot } from "../freshness.types.ts";
 import type { Held, PutOff } from "../reports/memory-share.types.ts";
+import type { Effects } from "./freshness-effects.types.ts";
+import type { TranscriptRoot } from "./freshness-program/transcript-roots.types.ts";
 
 /** Since when the ingest has been put off, and why, in words. */
 export type Deferral = { since: number; reason: string };

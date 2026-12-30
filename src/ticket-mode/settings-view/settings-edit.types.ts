@@ -1,6 +1,5 @@
-import type { Applies, SchemaEntry } from "../config-schema/config-schema.types.ts";
+import type { Applies } from "../config-schema/config-schema.types.ts";
 import type { Edit as JsonEdit } from "./json-edit.types.ts";
-import type { Json } from "./settings-verdict.types.ts";
 
 /** The files a save may change: the machine's host file and the primary project's declaration. */
 export type EditFile = "host.json" | "project.json";
@@ -44,26 +43,11 @@ export type ChangeShown = Readonly<{ key: string; old: string; new: string; chan
 /** What a save would change, as the page shows it before it asks to confirm: the file, its base, the changes and the note for project.json. */
 export type Preview = Readonly<{ file: EditFile; base: string; changes: readonly ChangeShown[]; note: string | null }>;
 
-/** The edit a schema entry has when the page may change it. */
-export type EditableEdit = Extract<SchemaEntry["edit"], { editable: true }>;
-
-/** A schema entry the page may change, with its editable edit. */
-export type Editable = SchemaEntry & Readonly<{ edit: EditableEdit }>;
-
 /** A file to change: its real path and its text. */
 export type Located = Readonly<{ path: string; text: string }>;
 
 /** What a plan is made from: the file locations, the file to change, the changes to make and the file operations. */
 export type PlanRequest = Readonly<{ options: EditOptions; file: EditFile; changes: readonly Change[]; fs: FileSystem }>;
-
-/** What the readers are asked about a file's text: the file, the text as it would be written, its path, the host file's path and the messaging check. */
-export type VerdictRequest = Readonly<{ file: EditFile; text: string; path: string; hostPath: string; judge?: ((text: string, path: string) => Promise<string | null>) | undefined }>;
-
-/** The schema entry a change's key names, with the path it sets in the file. */
-export type ResolvedEntry = Readonly<{ entry: Editable; path: readonly string[] }>;
-
-/** A schema key as a pattern over a dotted key, with the length of its literal part. */
-export type KeyPattern = Readonly<{ pattern: RegExp; literal: number }>;
 
 /** The changes a save makes, and the answer the page gave to them: the file's base and the dangerous keys it confirmed. */
 export type SaveRequest = Readonly<{ changes: readonly Change[]; answer: Readonly<{ base: string; confirmed?: readonly string[] }> }>;
@@ -73,12 +57,6 @@ export type SaveResult = Readonly<{ file: EditFile; changes: readonly ChangeShow
 
 /** The edits a doctor repair asks for, of the project's declaration as it reads now. */
 export type DeclarationEdits = (project: Readonly<Record<string, unknown>>) => readonly JsonEdit[];
-
-/** What a whole-file replacement is given: the file operations, the file, and its new text and mode. */
-export type Replacement = Readonly<{ fs: FileSystem; path: string; text: string; mode: number }>;
-
-/** What a restore is given: the file as it is now and as the backup would make it, parsed, and the file operations. */
-export type RestoreDiff = Readonly<{ file: EditFile; before: Json; after: Json; fs: FileSystem }>;
 
 /** What a restore made: the file and the changes it shows. */
 export type RestoreResult = Readonly<{ file: EditFile; changes: readonly ChangeShown[] }>;

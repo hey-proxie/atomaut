@@ -11,6 +11,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { slotReport } from "../../suite-slots/suite-slot-hold-program.ts";
 import { HOLDER_NAME, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
@@ -18,6 +19,8 @@ import { isLockFree, lockFreedWithin, locksAreListed } from "../slot-ceiling/slo
 import { noBoard, servedBoard } from "./suite-board.test.support.ts";
 import type { Condition, FullHost, FullHostMemo, Run, StartRunOptions, UnreapedRun } from "./suite-slot-hold.types.ts";
 import { whileStopped } from "./suite-slot-hold-stopped.ts";
+
+const SKIP = { skip: needsProc() };
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const SELF = join(REPO, "src", "suite-slots/suite-slot-hold-program.ts");
@@ -168,7 +171,7 @@ function startRun(directory: string, { extra = {} }: StartRunOptions = {}): Run 
 }
 
 describe("a run that may not start yet waits, and names who runs", () => {
-  test("while the board gives no room a third run does not proceed, says why and who runs, and proceeds when there is room", async () => {
+  test("while the board gives no room a third run does not proceed, says why and who runs, and proceeds when there is room", SKIP, async () => {
     const host = await fullHost();
     host.board.block();
     const third = startRun(host.dir, { extra: { ...host.board.env, ATOMAUT_TICKET: "HEY-LATE" } });
@@ -184,14 +187,14 @@ describe("a run that may not start yet waits, and names who runs", () => {
     await finish(third);
   });
 
-  test("CONTROL: with room a second run proceeds at once and says nothing", async () => {
+  test("CONTROL: with room a second run proceeds at once and says nothing", SKIP, async () => {
     const { second } = await fullHost();
     assert.equal(second.said(), "");
   });
 });
 
 describe("the slot is released when the run ends, however it ends", () => {
-  test("a normal exit frees it at once, without waiting for the holder to notice", async () => {
+  test("a normal exit frees it at once, without waiting for the holder to notice", SKIP, async () => {
     const directory = fresh("exit");
     const run = await holding(directory);
     const holder = holderOf(run.child.pid as number);
@@ -202,7 +205,7 @@ describe("the slot is released when the run ends, however it ends", () => {
     });
   });
 
-  test("a run that has died and is not reaped does not keep its slot", async () => {
+  test("a run that has died and is not reaped does not keep its slot", SKIP, async () => {
     const directory = fresh("zombie");
     const { pid, parent } = await unreapedRun(directory);
     assert.equal(isLockFree(slotLock(directory)), false, "CONTROL: held while the run lives");
@@ -212,7 +215,7 @@ describe("the slot is released when the run ends, however it ends", () => {
     parent.kill("SIGKILL");
   });
 
-  test("what the holder starts while it waits has no hold of the lock, so killing the holder frees it", async () => {
+  test("what the holder starts while it waits has no hold of the lock, so killing the holder frees it", SKIP, async () => {
     const { dir: directory, runs } = await fullHost();
     const [run] = runs;
     const holder = holderOf(run.child.pid as number);
@@ -222,7 +225,7 @@ describe("the slot is released when the run ends, however it ends", () => {
     assert.equal(openFiles(sleeper).some((file) => file.startsWith(join(directory, "slot-"))), false);
   });
 
-  test("a run KILLED with SIGKILL frees its slot within 3 s, and its holder does not outlive it", async () => {
+  test("a run KILLED with SIGKILL frees its slot within 3 s, and its holder does not outlive it", SKIP, async () => {
     const directory = fresh("killed");
     const run = await holding(directory);
     const holder = holderOf(run.child.pid as number);
@@ -234,7 +237,7 @@ describe("the slot is released when the run ends, however it ends", () => {
 });
 
 describe("a slotted run is behind the board and the sessions", () => {
-  test("every thread of the run holding a slot is NICE_LEVEL further back than its caller, in the idle I/O class", async () => {
+  test("every thread of the run holding a slot is NICE_LEVEL further back than its caller, in the idle I/O class", SKIP, async () => {
     const { runs } = await fullHost();
     const [run] = runs;
     const pid = run.child.pid as number;
@@ -249,7 +252,7 @@ describe("a slotted run is behind the board and the sessions", () => {
 });
 
 describe("every acquire is recorded, and `report` reads it", () => {
-  test("one line per acquire, from a held slot and from `runUnderSlot`, with the slots held then and the ticket", async () => {
+  test("one line per acquire, from a held slot and from `runUnderSlot`, with the slots held then and the ticket", SKIP, async () => {
     const { recorded, report, firstPid } = await fullHost();
     const [held, under, ...more] = recorded;
     assert.deepEqual(more, []);
@@ -261,7 +264,7 @@ describe("every acquire is recorded, and `report` reads it", () => {
 });
 
 describe("the runs that hold no slot", () => {
-  test("a real run holding a slot never shows it in its environment, and has a holder to be known by", async () => {
+  test("a real run holding a slot never shows it in its environment, and has a holder to be known by", SKIP, async () => {
     const { runs } = await fullHost();
     const [run] = runs;
     const pid = run.child.pid as number;

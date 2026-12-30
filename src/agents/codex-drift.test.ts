@@ -10,8 +10,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { codexDeclaredFeatures } from "../codex-drift/declared-features.ts";
+import { CLIENT_DAEMON_DISAGREE } from "../codex-drift/disagreement.ts";
+import { CLI_FEATURES, SHARED } from "../codex-drift/printed-features.test.support.ts";
 import { testEach } from "../lib/test-each.ts";
-import { CLIENT_DAEMON_DISAGREE, codexClientDaemonDrift, codexDeclaredFeatures, codexFeatureDefaults } from "./codex-drift.ts";
+import { codexClientDaemonDrift } from "./codex-drift.ts";
 import type { ReadAnswers, RemedyCheck } from "./codex-drift.types.ts";
 
 const HOME = "/h";
@@ -23,17 +26,6 @@ const VERSION_JSON = JSON.stringify({ status: "running", backend: "pid", managed
   socketPath: "/h/.codex/app-server-control/app-server-control.sock", cliVersion: "0.157.0", appServerVersion: "0.162.0" });
 const AGREEING_JSON = VERSION_JSON.replace('"cliVersion":"0.157.0"', '"cliVersion":"0.162.0"');
 
-/** The rows that are the same in both builds: a two-word stage and a one-word stage, so the default is read from the LAST column. */
-const SHARED = `agent_message_board                      under development  false
-analytics_plan_history                   experimental       false
-apply_patch_freeform                     removed            false
-guardianv2                               under development  false
-shell_tool                               stable             true
-`;
-const CLI_FEATURES = `${SHARED}api_key_model_discovery                  under development  false
-guardianv2.thread_context                stable             true
-write_stdin_approval                     under development  false
-`;
 const DAEMON_FEATURES = `${SHARED}api_key_model_discovery                  under development  true
 guardianv2.thread_context                stable             false
 write_stdin_approval                     under development  true
@@ -151,14 +143,6 @@ test("#4437: a flag declared outside `[features]`, or not as a boolean, is not a
     config: "[features]\nwrite_stdin_approval = false # ruled\n'api_key_model_discovery' = false\n[features.guardianv2]\nthread_context = true\n" }), [],
   "a comment, single quotes and a `[features.<name>]` sub-table are TOML too");
   assert.deepEqual([...codexDeclaredFeatures(DECLARING_ALL)].toSorted(compareCodeUnits), THREE);
-});
-
-test("#4437: `features list` is read from the LAST column, the stage being one or two words", () => {
-  const defaults = codexFeatureDefaults(`${CLI_FEATURES}\nnot a feature row at all here\nheader only\n`);
-  assert.equal(defaults.get("agent_message_board"), false, "`under development` is two tokens");
-  assert.equal(defaults.get("shell_tool"), true);
-  assert.equal(defaults.get("guardianv2.thread_context"), true);
-  assert.equal(defaults.size, 8);
 });
 
 test("#4437: no `codex` is a finding that says so, never a pass", () => {

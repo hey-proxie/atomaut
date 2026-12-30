@@ -13,8 +13,8 @@ import { ARM, armOf, CALM_FINISH_PARAGRAPH, ROUND_TRIPS_PARAGRAPH, TRIPS_ARM, tr
 import { isReviewerOrder } from "../reviewer-gate/reviewer-invocation/may-start.ts";
 import { CONTEXT_ACTION, isPerRowInstance } from "./context-window.ts";
 import type { AddressedOptions, AddressedOrder, ClaimedRow, ClosedPullRequestWorktree, FollowUpFields, LaunchFacts, OrderCause, OrderPromptArguments, OrderTitle, RowRef } from "./delivered-text.types.ts";
-import { sessionsFile } from "./handoff-queue.ts";
 import type { RosterFile } from "./handoff-queue.types.ts";
+import { sessionsFile } from "./handoff-queue/lead-seats.ts";
 import { LAUNCH_PLACEHOLDER } from "./launch-placeholder.ts";
 
 /**

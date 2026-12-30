@@ -10,11 +10,15 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { findOnPath, IONICE_CLASS, isInsideSlot, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import { closedAfter, madeUpDesk, socketStateDirectory } from "../../ticket-mode/jobserver/desk.test.support.ts";
 import { jobserverSocket, serveJobserver } from "../../ticket-mode/jobserver/socket.ts";
+import { waitsFor } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { noBoard } from "./suite-board.test.support.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
+
+const SKIP = { skip: needsProc() };
 
 
 const SELF = fileURLToPath(new URL("../../suite-slots/suite-slots.ts", import.meta.url));
@@ -39,7 +43,7 @@ const until = async (what: string, isHeld: Condition): Promise<void> => {
 };
 
 /** A command that runs until `release` exists and leaves `started` behind: a holder (or a contender) a test can let go of. */
-const holdsUntil = (release: string, started: string) => ({ command: "sh", args: ["-c", 'touch "$1"; until [ -e "$0" ]; do sleep 0.02; done', release, started] });
+const holdsUntil = (release: string, started: string) => ({ command: "sh", args: ["-c", `touch "$1"; ${waitsFor("$0")}`, release, started] });
 
 function lockedDirectory(directory: string): string {
   chmodSync(directory, 0o500);
@@ -73,13 +77,13 @@ function pathWith(...names: string[]): string {
 describe("done-when 6: every run starts under nice and ionice, and a missing one is a refusal", () => {
   const readBack = ['cat /proc/self/stat > "$0.stat"; ionice -p $$ > "$0.ionice"'];
 
-  test("CONTROL: the same command started without the module reads this process's own niceness", () => {
+  test("CONTROL: the same command started without the module reads this process's own niceness", SKIP, () => {
     const out = join(fresh("nice-control"), "out");
     spawnSync("sh", ["-c", readBack[0], out]);
     assert.equal(niceOf(readFileSync(`${out}.stat`, "utf8")), niceOf(readFileSync("/proc/self/stat", "utf8")), "no renice without the module");
   });
 
-  test("through the module the child's niceness reads back from /proc as this process's plus NICE_LEVEL (capped at 19), in the idle I/O class", async () => {
+  test("through the module the child's niceness reads back from /proc as this process's plus NICE_LEVEL (capped at 19), in the idle I/O class", SKIP, async () => {
     const directory = fresh("nice");
     const out = join(directory, "out");
     assert.equal(await runUnderSlot({ command: "sh", args: ["-c", readBack[0], out], dir: directory, env: environment(), ...quick }), 0);
@@ -138,7 +142,7 @@ describe("a run with no lease asks for one before it takes its slot (HEY-546)", 
     closedAfter(() => served.close());
     const out = join(directory, "out");
     const environment_ = environment({ [SLOT_DIR_ENV]: directory, ATOMAUT_HOST: join(directory, "host.json"), ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_RUN: undefined, ATOMAUT_BUDGET_JOBS: undefined, ATOMAUT_RUN_UNIT: "" });
-    const run = spawn(process.execPath, [SELF, "run", "--", "sh", "-c", `echo ran >> "$0.count"; echo "$ATOMAUT_BUDGET_RUN" > "$0.part"; mv "$0.part" "$0"; until [ -e "$0.go" ]; do sleep 0.02; done`, out], { env: environment_, stdio: "ignore" });
+    const run = spawn(process.execPath, [SELF, "run", "--", "sh", "-c", `echo ran >> "$0.count"; echo "$ATOMAUT_BUDGET_RUN" > "$0.part"; mv "$0.part" "$0"; ${waitsFor("$0.go")}`, out], { env: environment_, stdio: "ignore" });
     closedAfter(async () => void run.kill("SIGKILL"));
     const exit = new Promise<number | null>((done) => run.once("close", done));
     await until("the command to start", () => existsSync(out));

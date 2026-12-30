@@ -3,7 +3,7 @@
  * The control plane's box record as `fleet status --json` carries it (A11-733, read by HEY-209): `boxAlerts`, a list of `{ box, condition, since }`. The control plane has applied its thresholds (24 h unreachable, 2 h off the build); the
  * board lists every entry. The whole reading of the shape is here, so a renamed field is a change to this file alone.
  */
-import { parsedStatus } from "../wait-on/wait-read.ts";
+import { parsedStatus } from "../wait-on/wait-read/read-values.ts";
 import type { BoxAlert, BoxCondition, BoxRecord, CheckFinding } from "./record.types.ts";
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);

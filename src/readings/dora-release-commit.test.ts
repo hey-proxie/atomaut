@@ -5,7 +5,8 @@ import type { NpmRepository } from "../dora/github-readers.types.ts";
 import type { Release } from "../dora/index.types.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
-import { commitFromAttestations, isNameReservation, measureRepository, npmReleasesFrom } from "./dora.ts";
+import { commitFromAttestations, isNameReservation, npmReleasesFrom } from "./dora.ts";
+import { measureRepository } from "./dora/repository-reading.ts";
 import { isNpmPublished } from "./dora-reading.test.support.ts";
 import type { ReleaseCommitFakes } from "./dora-release-commit.types.ts";
 

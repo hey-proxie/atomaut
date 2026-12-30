@@ -54,7 +54,7 @@ export function runVersions(queue: Queue): RunVersion[] {
 }
 
 /**
- * The copy of atomaut a run is started with: its hooks and commands are written naming `pin.toolRoot`, so that is what the entry records, for each of `keys` (a batch's tickets
+ * The copy of atomaut a run is started with: its hooks are written naming `pin.toolRoot`, so that is what the entry records, for each of `keys` (a batch's tickets
  * share one run). It replaces an earlier run's pin, since a new round is a new start. A run that is not starting is left alone, so an answered park or a talk session keeps what it had.
  * @param queue the queue whose starting runs take the pin
  * @param keys the keys of the tickets in the run that is starting

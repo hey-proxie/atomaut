@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 
 import { homeProjectDeclaration, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
-import { readSweepWindows, sweepFreezeOf } from "../readings/sweep-window.ts";
+import { readSweepWindows } from "../readings/sweep-window/claimed-sweeps.ts";
+import { sweepFreezeOf } from "../readings/sweep-window/verdicts.ts";
 import { b4Refusal, chairmanYieldVerdict, claimedRegionsVerdict, claimedRowsUnread, lookupChairmanRows, lookupEmergencyRows, prLabel, walkedNames } from "./claim-b4-eligibility.ts";
 import type { B4Ask } from "./claim-b4-eligibility.types.ts";
 import { claimedObjects, claimStatus, fetchClaimComments } from "./claim-record-reading.ts";

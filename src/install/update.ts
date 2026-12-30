@@ -22,7 +22,10 @@ import { keepHostCheck, keepRepaired, runUpkeep } from "./update/upkeep.ts";
 import { defaultUpdateDependencies } from "./update/wiring.ts";
 export { UpdateRefusal } from "./update/dependencies.ts";
 export type { Channel, UpdateDependencies, UpdateLock } from "./update/index.types.ts";
-export { conventionsWiring, herdrPluginWiring, herdrWiring, pinnedVersion, runsSliceWiring, versionsInUse, watchdogWiring } from "./update/wiring.ts";
+export { herdrPluginWiring, herdrWiring } from "./update/wiring/herdr-upkeep-wiring.ts";
+export { pinnedVersion } from "./update/wiring/mirror-and-builds.ts";
+export { conventionsWiring, runsSliceWiring, watchdogWiring } from "./update/wiring/service-upkeep.ts";
+export { versionsInUse } from "./update/wiring/services-and-queue.ts";
 
 export async function updateFromArgv(arguments_: string[]): Promise<number> {
   const asked = updateOptions(arguments_);
@@ -417,7 +420,7 @@ function swapTo(dependencies: UpdateDependencies, name: string, installed: strin
 
 /**
  * The status file, and the folders no run uses any more. A queue that cannot be read prunes nothing.
- * A run's hooks and commands name the version folder it started on, so nothing under a live run changes, and a folder is pruned only once no run that still has a workspace names it.
+ * A run's hooks name the version folder it started on, so no hook changes under a live run (a brief's commands go through `current`), and a folder is pruned only once no run that still has a workspace names it.
  * @param dependencies what prunes the folders and writes the status
  * @param channel `release` or `main`
  * @param facts the release the status file reports, and the version the install is at

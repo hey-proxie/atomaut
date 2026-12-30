@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { herdrRun, ORG_SESSION, readAgents } from "../agents/herdr-agents.ts";
+import { herdrRun, readAgents } from "../agents/herdr-agents.ts";
 import type { SessionOption } from "../agents/herdr-agents.types.ts";
+import { ORG_SESSION } from "../herdr-agents/org-session.ts";
 import { attempt } from "../lib/attempt.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { thrownFields } from "../lib/thrown.ts";
@@ -14,7 +15,8 @@ import { deliveredText, PROMPT_REFUSED_PREFIX, promptWithContext, typePrompt } f
 import { repointedForReviewer } from "../reviewer/reviewer-gate-sync.ts";
 import { homeSeatSession, SeatSessionRefusal } from "../seat/seat-session.ts";
 import { CONTEXT_ACTION } from "../ticket-mode/seat-prompt/context-window.ts";
-import { FYI_STALE_MS, handoffQueuePath, isLeadSeat, ledgerPathFrom, queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { FYI_STALE_MS, handoffQueuePath, ledgerPathFrom, queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { isLeadSeat } from "../ticket-mode/seat-prompt/handoff-queue/lead-seats.ts";
 import { orderClockIn } from "../ticket-mode/seat-prompt/order-clock.ts";
 import { allowanceRefusal, pausedNow, unavailableReason } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 import { promptable } from "../ticket-mode/seat-prompt/seat-delivery.ts";

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import type { Readers } from "../../dora/index.types.ts";
 import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../../project/project-config.ts";
-import { measureRepository } from "../../readings/dora.ts";
+import { measureRepository } from "../../readings/dora/repository-reading.ts";
 import { primaryMilestoneRefusal } from "../../row-file/roadmap-and-milestone-checks/filing-refusals.ts";
 import type { PrimaryMilestoneReads } from "../../row-file/roadmap-and-milestone-checks/filing-refusals.types.ts";
 import type { AdopterDeclaration } from "../../row-file/title-kind-and-label-refusals.types.ts";
@@ -129,7 +129,8 @@ test("no module but the milestone rule reads adopterDocs (a marker that notices 
   const source = join(import.meta.dirname, "..", "..");
   const reads = (file: string) => readFileSync(join(source, file), "utf8").includes("adopterDocs");
   assert.equal(reads("work-gate/org-health/milestone-clock-rows.ts"), true, "positive control: the marker recognises the one reader");
-  for (const file of ["readings/dora.ts", "trunk/release-behind-main.ts"]) assert.equal(reads(file), false, `${file} never reads adopterDocs`);
+  const doraModules = readdirSync(join(source, "readings", "dora")).map((file) => `readings/dora/${file}`);
+  for (const file of ["readings/dora.ts", ...doraModules, "trunk/release-behind-main.ts"]) assert.equal(reads(file), false, `${file} never reads adopterDocs`);
 });
 
 test("(declaration) adopterDocs is read when named, absent stays absent, and every malformed shape is refused naming dora[0].adopterDocs", () => {

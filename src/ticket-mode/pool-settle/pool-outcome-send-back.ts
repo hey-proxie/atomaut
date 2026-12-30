@@ -19,7 +19,7 @@ import { isCapPlanner } from "../queue/queue-cap.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { isAnsweringFeedback } from "../round-limits/feedback-round-end.ts";
-import type { OutcomeKind } from "../ticket-source/outcome.ts";
+import type { OutcomeKind } from "../ticket-source/outcome/contract-fields.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
 import type { HeldWork, ParkedUnlessSentBack, RefusedOutcome, SendBack } from "./pool-outcome-send-back.types.ts";

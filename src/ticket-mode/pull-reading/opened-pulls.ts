@@ -10,7 +10,8 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Entry, PullRequest } from "../queue/queue-entries-and-outcomes.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/clone-repositories.ts";
-import { declarationOf, referencesIn } from "../ticket-source/ticket-references.ts";
+import { declarationOf } from "../ticket-source/ticket-references.ts";
+import { referencesIn } from "../ticket-source/ticket-references/reference-lines.ts";
 import type { Candidate } from "./opened-pulls.types.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
 

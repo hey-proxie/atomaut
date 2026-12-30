@@ -4,7 +4,7 @@
  * @module
  */
 
-import { agentStartArguments } from "../../agents/herdr-agents.ts";
+import { agentStartArguments } from "../../herdr-agents/agent-start.ts";
 import type { Depth } from "../../review/review-depth.types.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
 import { OUTSIDE, outsideReviewArguments,outsideReviewerEnvironment } from "../../review/review-trust.ts";

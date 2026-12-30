@@ -4,8 +4,8 @@
  */
 import { execFile } from "node:child_process";
 
-import { DEFAULT_FLEET_COMMAND, READ_TIMEOUT_MS } from "../wait-on/wait-read.ts";
 import type { FleetRun } from "../wait-on/wait-read.types.ts";
+import { DEFAULT_FLEET_COMMAND, READ_TIMEOUT_MS } from "../wait-on/wait-read/fleet-client.ts";
 import type { FleetStatusRead, KilledFailure } from "./read.types.ts";
 
 const MS_PER_SECOND = 1000;

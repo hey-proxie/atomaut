@@ -245,3 +245,9 @@ test("HEY-82: a first round and a round that answers a review are told to record
   assert.ok(PLAN_DEVIATION.includes('"escalation": "contradicts"'));
   assert.match(PLAN_DEVIATION, /A note in the README or the pull request body alone does not record a departure\./);
 });
+
+test("HEY-597: a review round states the command it is given to call the tool, and says nothing of one when it is given none", () => {
+  const brief = reviewBriefText({ ticket, folder: "/work/.tickets/NBF-1270", ticketDir: "/state/tickets/NBF-1270", prs: reviewed, resumed: true, toolCommand: "/node /tool/current/src/bin.ts" });
+  assert.ok(brief.includes("Run this tool as `/node /tool/current/src/bin.ts <command>`, for example `/node /tool/current/src/bin.ts pr:open edit`."));
+  assert.equal(review().includes("Run this tool as"), false);
+});

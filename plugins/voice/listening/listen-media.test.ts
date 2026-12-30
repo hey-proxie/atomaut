@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BARGE_IN_MS } from "./listen.ts";
+import { BARGE_IN_MS } from "./listen/limits.ts";
 import { listen } from "./room.test.support.ts";
 
 const OVER_THE_REPLY = { duplex: "full", capture: "helper" } as const;

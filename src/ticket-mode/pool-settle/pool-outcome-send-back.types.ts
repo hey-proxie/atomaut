@@ -3,7 +3,7 @@ import type { poolFixture } from "../pool/pool-fixture.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { OutcomeKind } from "../ticket-source/outcome.ts";
+import type { OutcomeKind } from "../ticket-source/outcome/contract-fields.ts";
 
 /** What the board refused: its words, as the run's end would give them, and whether it is a proposed `edit` it does not take. */
 export type RefusedOutcome = Readonly<{ refusal: string; edit?: boolean }>;

@@ -111,6 +111,12 @@ test("at most five errors are listed", async () => {
   assert.ok(text.includes("error 4") && !text.includes("error 5"), text);
 });
 
+test("HEY-592: errors that are one host's own because the store was out of reach say so", async () => {
+  const stood = { ...ERRORS, ownHost: "agents", storeDown: "down" };
+  const text = await textOf({ ...ROUTES, [`GET /api/monitoring/errors?since=${SINCE}`]: stood });
+  assert.match(text, /Errors since 17:40Z \(agents's own journal only: the monitoring store could not be reached\):/);
+});
+
 test("a quiet board answers the lanes and the host, and leaves the empty parts out", async () => {
   const quiet = { ...ROUTES, "GET /api/queue": queueOf([]), "GET /api/session-asks": { at: NOW, asks: [] },
     [`GET /api/run-changes?since=${SINCE}`]: { changes: [], latest: {} }, [`GET /api/monitoring/errors?since=${SINCE}`]: { ...ERRORS, errors: [] } };

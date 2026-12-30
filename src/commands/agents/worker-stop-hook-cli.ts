@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // @ts-check
-import { main, readStdin } from "../../agents/worker-stop-hook.ts";
+import { main } from "../../agents/worker-stop-hook.ts";
 import { thrownFields } from "../../lib/thrown.ts";
+import { readStdin } from "../../worker-stop-hook/payload.ts";
 
 /** Says what the hook has to say, and returns the code to exit with. */
 async function runHook(): Promise<number> {

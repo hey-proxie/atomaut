@@ -1,26 +1,20 @@
-import { sessionOf } from "../accounts/token-audit.ts";
-import type { EndedDeferral } from "../queue/deferral-log.types.ts";
-import type { LedgerEntry } from "../readings/wakes-per-row.ts";
-import { isWake, matchLedger } from "../readings/wakes-per-row.ts";
-import type { Tokens } from "../ticket-mode/outcomes/index.types.ts";
-import { readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
-import type { Rec, TranscriptRecord } from "../ticket-mode/outcomes/jsonl-records.types.ts";
-import { COST_PRECISION, costOf } from "../ticket-mode/outcomes/prices.ts";
+/**
+ * The trace store's front door: what each of its words means, the reads and writes of the file, and the events one transcript holds.
+ */
 import { subjectOfSession } from "../ticket-mode/outcomes/session-subject.ts";
-import type { Carry } from "./ingest/ingest-state.types.ts";
-import type { Boundary, BoundaryInput, CompactionsInput, CostBy, CostReport, CostRow, KeepInput, MeasureState, PlacedWakeInput, PricedTurn, RowsAndPrs, Subject, SubjectNumbers, SummaryRequest, TranscriptInput, TranscriptRead } from "./store.types.ts";
+import type { ResultInput, TranscriptInput, TranscriptRead, TurnEventsInput } from "./store.types.ts";
 import type { TraceEvent } from "./store/event-types.ts";
-import { NO_USAGE_RECORD } from "./store/event-types.ts";
-import type { MessageRecord } from "./store/transcript-record.types.ts";
-import { callsBeforeOf, doesHoldToolResult, listedBy, turnsOf } from "./store/turn-reading.ts";
-import type { MessageGroup } from "./store/turn-reading.types.ts";
+import { carriedOf, LEDGER_MEMORY_MS, sinceLastAssistant } from "./store/transcript/carried-state.ts";
+import { compactionsOf } from "./store/transcript/compaction-events.ts";
+import { settledReadOf } from "./store/transcript/settled-boundary.ts";
+import { placeWakes } from "./store/transcript/wake-placing.ts";
+import { callsBeforeOf, turnsOf } from "./store/turn-reading.ts";
 export type { Tokens } from "../ticket-mode/outcomes/index.types.ts";
 export { readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
 export type { Rec } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 export { costOf, PRICES } from "../ticket-mode/outcomes/prices.ts";
 export { subjectOfSession } from "../ticket-mode/outcomes/session-subject.ts";
 export { tokensOf } from "../ticket-mode/outcomes/tokens.ts";
-export type { SummaryRequest } from "./store.types.ts";
 export type { TraceEvent } from "./store/event-types.ts";
 export { NO_USAGE_RECORD } from "./store/event-types.ts";
 export type { ToolCall, ToolRead } from "./store/index.types.ts";
@@ -57,96 +51,6 @@ export const DEFINITIONS = [
 ];
 
 /**
- * The events with every turn's `costUsd` REPRICED from `PRICES` as it stands now, never read off the line it was stored on: the store is append-only and a transcript that has not
- * changed is not read again, so a price added after ingest (a11ign/a11ign#3582) would otherwise never reach the turns stored before it (#3638: 147,675 turns kept `null`).
- * A model with no price stays `null`. A turn with no `tokens` has nothing to price from and is left as stored, and any event that is not a turn or a measured compaction is returned as it came.
- * @param events the stored events, in the order the store holds them
- */
-export function repriceEvents(events: TraceEvent[]): TraceEvent[] {
-  return events.map((event) => {
-    if (event.kind !== "turn" && event.kind !== "compaction") return event;
-    if (!event.tokens) return event;
-    const costUsd = costOf(event.model, event.tokens) ?? undefined;
-    return costUsd === event.costUsd ? event : { ...event, costUsd };
-  });
-}
-
-/** Causes whose key ends in a bare number, and what that number is. A cause not listed is NOT guessed at: its subject is unknown, not absent. */
-const BARE_NUMBER_IS = new Map([
-  ["ready-row-unclaimed", "row"], ["row-call-count-signal", "row"], ["row-off-board", "row"], ["pr-green-unarmed", "pr"], ["pr-codeowner-review-missing", "pr"],
-]);
-
-/**
- * One event per ended deferral of the gate's log (`deferral-log.ts`). The id is made of the cause key and the start, so a line read twice (a tick killed between the log and `wake-deferred` appends it
- * again) is the one event. `at` is the END, which is when the store learned of it; the start is `startedAt`.
- * @param spans the deferrals the gate's log ended, one per entry
- * @param rowRepository the name of the primary repository, for a session that names no row or pull request
- */
-export function eventsOfDeferrals(spans: EndedDeferral[], rowRepository: string): TraceEvent[] {
-  return spans.map(({ key, startMs, endMs, how }) => {
-    const [session = key, cause = null] = key.split("/", 2);
-    const subject = subjectOf(key);
-    const several = subjectsOf(key);
-    const isSessionOnly = subject.row === null && subject.pr === null && !several.rows && !several.prs;
-    const named = isSessionOnly ? subjectOfSession(session, rowRepository) : { ...subject, ...several };
-    return { id: `deferral:${key}:${startMs}`, kind: "deferral", source: "deferral-log", at: endMs, session, ...named, cause, causeKey: key, wakeId: null, startedAt: startMs, completedAt: endMs, how };
-  });
-}
-
-/**
- * The rows or pull requests a cause key names when it names SEVERAL, as a comma list (`row-call-count-signal/3125,3404`): `subjectOf` keeps `row: null` for it,
- * because the first of the list is a guess, and an event the key names twice was about both. `{}` for a key that names one subject or none.
- * @param key the ledger key, `<group>/<cause>/<subject...>`
- */
-export function subjectsOf(key: string): SubjectNumbers {
-  const parts = key.split("/");
-  const cause = parts[1] ?? "";
-  const subject = parts.slice(2).join("/").split("@deferred:", 1)[0];
-  const meaning = BARE_NUMBER_IS.get(cause);
-  if (!meaning || !/^\d+(,\d+)+$/.test(subject)) return {};
-  const numbers = subject.split(",").map(Number);
-  return meaning === "row" ? { rows: numbers } : { prs: numbers };
-}
-
-/**
- * The row and pull request a cause key names. `worker-3490/pr-review-blocked/pr-agent-org#165/...` is atomaut pull request 165; `pr-3406` is pull request 3406 of
- * the primary repository; `row-3390` is a row. `repo` is the keyed repository's name, or `null` for the primary.
- * A comma list such as `7,9` is not read as one number, because attributing it to the first would be a guess.
- * @param key the ledger key, `<group>/<cause>/<subject...>`
- */
-export function subjectOf(key: string): Subject {
-  const parts = key.split("/");
-  const cause = parts[1] ?? "";
-  const subject = parts.slice(2).join("/").split("@deferred:", 1)[0];
-  const row = /(?:^|\/)row-(\d+)/.exec(subject);
-  if (row) return { row: Number(row[1]), pr: null, repo: null };
-  const pr = /(?:^|\/)pr-(?:([\w.-]+)#)?(\d+)/.exec(subject);
-  if (pr) return { row: null, pr: Number(pr[2]), repo: pr[1] ?? null };
-  const awaiting = /^(\d+):[A-Z_]+/.exec(subject);
-  if (awaiting) return { row: null, pr: Number(awaiting[1]), repo: null };
-  return bareNumberSubjectOf(subject, cause);
-}
-
-function bareNumberSubjectOf(subject: string, cause: string): Subject {
-  const bare = /^(\d+)$/.exec(subject);
-  const meaning = BARE_NUMBER_IS.get(cause);
-  if (bare && meaning === "row") return { row: Number(bare[1]), pr: null, repo: null };
-  if (bare && meaning === "pr") return { row: null, pr: Number(bare[1]), repo: null };
-  return { row: null, pr: null, repo: null };
-}
-
-/**
- * A message whose last block is younger than this may still be gaining blocks, and its turn is built from the LAST one, so it is held back to the next run.
- * Measured 2026-10-04 on 80 transcripts (1,985 messages): the longest gap between two blocks of one message was 47 s, and blocks of one message are sometimes
- * separated by other records, so "a record follows it" does not settle a message and only its age does.
- */
-export const QUIET_MS = 5 * 60 * 1000;
-
-/** How long a consumed ledger line is remembered: it must exceed wakes-per-row's `LEDGER_LEAD_MS` (10 min), the window in which a later wake could claim it again. */
-const LEDGER_MEMORY_MS = 60 * 60 * 1000;
-
-
-/**
  * A Claude transcript's id is its file name (`<id>.jsonl`), and is what `CLAUDE_CODE_SESSION_ID` holds in the session that wrote it: the key `plugins/github/wrapper/gh` writes on a `gh` call (#3589).
  * @param file the transcript's path, whose file name is the id
  * @returns the id
@@ -176,24 +80,7 @@ export function eventsOfTranscript({ text, file, ledger, rowRepo, carry, now = I
   return resultOf({ read, carry, carried, wakes, turns });
 }
 
-function settledReadOf(text: string, now: number) {
-  const { records, unreadable, end, tail } = readRecords(text);
-  const groups = messageGroups(records);
-  const { boundary, held, settleAt } = settledBoundary({ records, groups, end, now });
-  return { records, groups, unreadable, end, tail, boundary, held, settleAt, settled: records.filter(({ start }) => start < boundary) };
-}
-
-function placeWakes({ settled, file, ledger, rowRepo, carried }: { settled: Rec[]; file: string; ledger: LedgerEntry[]; rowRepo: string; carried: ReturnType<typeof carriedOf>; }) {
-  const wakeRecords = settled.filter(({ record }) => isWake(record) && !Number.isNaN(Date.parse(record.timestamp ?? "")));
-  const named = wakeRecords.map(({ record }) => sessionOf(String(record.message?.content))).find(Boolean) ?? null;
-  const session = carried.session ?? named ?? `unnamed:${file.split("/").pop()}`;
-  const wakes = wakeRecords.map(({ record }) => ({ at: Date.parse(record.timestamp ?? ""), bytes: Buffer.byteLength(String(record.message?.content)), session }));
-  const free = ledger.filter((entry) => entry.session === session && carried.used.every((spent) => !(spent.at === entry.at && spent.key === entry.key)));
-  const placings = matchLedger(wakes, free).wakes.map((wake) => placedWake(wake, { ledger, session, rowRepo }));
-  return { named, session, placings, placed: placings.map(({ owner }) => owner) };
-}
-
-function turnEventsOf({ read, file, wakes, carried, rowRepo }: { read: ReturnType<typeof settledReadOf>; file: string; wakes: ReturnType<typeof placeWakes>; carried: ReturnType<typeof carriedOf>; rowRepo: string; }) {
+function turnEventsOf({ read, file, wakes, carried, rowRepo }: TurnEventsInput) {
   const { session } = wakes;
   const owner = (at: number) => wakes.placed.findLast((wake) => wake.at <= at) ?? carried.owner
     ?? { id: null, ...subjectOfSession(session, rowRepo), cause: null, causeKey: null };
@@ -204,7 +91,7 @@ function turnEventsOf({ read, file, wakes, carried, rowRepo }: { read: ReturnTyp
   return { events, calls };
 }
 
-function resultOf({ read, carry, carried, wakes, turns }: { read: ReturnType<typeof settledReadOf>; carry?: Carry; carried: ReturnType<typeof carriedOf>; wakes: ReturnType<typeof placeWakes>; turns: ReturnType<typeof turnEventsOf>; }) {
+function resultOf({ read, carry, carried, wakes, turns }: ResultInput) {
   const latest = wakes.placed.at(-1) ?? carried.owner;
   const events: TraceEvent[] = wakes.placings.map(({ event }) => event);
   events.push(...turns.events);
@@ -215,256 +102,4 @@ function resultOf({ read, carry, carried, wakes, turns }: { read: ReturnType<typ
     session: wakes.session, events, unreadable: read.unreadable.filter((start) => start < read.boundary || start === read.tail).length, consumed: read.boundary, held: read.held.length, settleAt: read.settleAt,
     carry: { session: carried.session ?? wakes.named, owner: latest, lastAt, used: remembered, previous: turns.calls.previous, sinceCall: sinceLastAssistant([...carried.sinceCall, ...read.settled]) }, namedLate: carry !== undefined && carry.session === null && wakes.named !== null,
   };
-}
-
-/**
- * What a carried read leaves for the next one, each piece at its default when the read carried nothing: the session, the wake in force, its last time, the lines it spent,
- * and the calls its first message follows.
- * @param carry the read before this one, or left out for a read from byte 0
- * @returns the carried pieces, defaulted
- */
-function carriedOf(carry?: Carry) {
-  return {
-    session: carry?.session ?? null,
-    owner: carry?.owner ?? null,
-    lastAt: carry?.lastAt ?? null,
-    used: carry?.used ?? [],
-    previous: carry?.previous ?? null,
-    sinceCall: carry?.sinceCall ?? [],
-  };
-}
-
-/** What of `records` a later read needs to time the call its first message follows: the last assistant record and the user records after it, bare of what they said. */
-function sinceLastAssistant(records: Rec[]): Rec[] {
-  const from = Math.max(0, records.findLastIndex(({ record }) => record?.type === "assistant"));
-  return records.slice(from).filter(({ at, record }) => !Number.isNaN(at) && (record?.type === "assistant" || record?.type === "user")).map(bareRecord);
-}
-
-/** `whole` with only what timing reads of it: its time, its type, and whether it answers a tool call. */
-function bareRecord(whole: Rec): Rec {
-  const { record } = whole;
-  const answers = record.type === "user" && doesHoldToolResult(record) ? [{ type: "tool_result" }] : [];
-  return { ...whole, record: { type: record.type, message: { content: answers } } };
-}
-
-function placedWake(wake: ReturnType<typeof matchLedger>["wakes"][number], { ledger, session, rowRepo }: PlacedWakeInput) {
-  const key = ledger.find((entry) => entry.session === session && entry.at === wake.typedAt && entry.cause === wake.cause)?.key ?? null;
-  const named = subjectNamedBy(key, session, rowRepo);
-  const id = `wake:${session}:${wake.at}`;
-  const cause = wake.cause === "unknown" ? null : wake.cause;
-  const owner = { at: wake.at, id, ...named, cause, causeKey: key };
-  const event: TraceEvent = { id, kind: "wake", source: "wake-ledger", at: wake.at, session, ...named, cause, causeKey: key, wakeId: id, bytes: wake.bytes,
-    deliveryLagMs: cause === null ? undefined : Math.max(0, wake.at - wake.typedAt) };
-  return { owner, event, spentLines: key ? [{ at: wake.typedAt, key }] : [] };
-}
-
-function subjectNamedBy(key: string | null, session: string, rowRepository: string) {
-  const subject = key ? subjectOf(key) : { row: null, pr: null, repo: null };
-  const several: ReturnType<typeof subjectsOf> = key ? subjectsOf(key) : {};
-  const isSessionOnlyCopy = subject.row === null && subject.pr === null && !several.rows && !several.prs;
-  return isSessionOnlyCopy ? { ...subjectOfSession(session, rowRepository) } : { ...subject, ...several };
-}
-
-/**
- * The byte before which everything is settled: the start of the earliest message still young enough to be gaining blocks, or `end`. A message is wholly before the
- * boundary or wholly after it: a settled message with blocks on both sides pulls the boundary back to its first block.
- * @param args the records of a read and the time it is made, as one object
- * @param args.records the transcript's records, each with its byte position and its time
- * @param args.groups the messages of the records, one group per message id
- * @param args.end the byte where the last complete record ends
- * @param args.now the time the read is made, in milliseconds since the epoch
- * @returns the boundary, the messages held back, and when the youngest settles
- */
-function settledBoundary({ records, groups, end, now }: BoundaryInput): Boundary {
-  const young = groups.filter((group) => now - records[group.last].at < QUIET_MS);
-  const boundary = keepMessagesWhole({ records, groups, boundary: Math.min(end, ...young.map((group) => records[group.first].start)) });
-  const held = groups.filter((group) => records[group.last].start >= boundary);
-  const settleAt = young.length > 0 ? Math.max(...young.map((group) => records[group.last].at)) + QUIET_MS : null;
-  return { boundary, held, settleAt };
-}
-
-function keepMessagesWhole({ records, groups, boundary }: KeepInput): number {
-  let pulled = boundary;
-  let before: number;
-  do {
-    before = pulled;
-    pulled = pulledBackBy(records, groups, pulled);
-  } while (!Object.is(before, pulled));
-  return pulled;
-}
-
-/**
- * `pulled` moved back, in the order of `groups`, to the first block of each message that has blocks on both sides of it.
- * @param records the transcript's records, each with its byte position
- * @param groups the messages of the records
- * @param pulled the byte the boundary is at now
- */
-function pulledBackBy(records: Rec[], groups: MessageGroup[], pulled: number): number {
-  let next = pulled;
-  for (const group of groups) {
-    if (records[group.first].start < next && records[group.last].start >= next) next = records[group.first].start;
-  }
-  return next;
-}
-
-/**
- * One group per `message.id`: the position of its first and last block (in `records`) and its last record, whose usage is final.
- * A message is written once per content block, so its turn is built from the last record, whose usage is the final figure.
- */
-function messageGroups(records: Rec[]): MessageGroup[] {
-  const byMessage: Map<string, MessageGroup> = new Map();
-  for (const [position, { record }] of records.entries()) {
-    if (isMessageRecord(record)) byMessage.set(record.message.id, { id: record.message.id, first: byMessage.get(record.message.id)?.first ?? position, last: position, record });
-  }
-  return byMessage.values().toArray();
-}
-
-const isMessageRecord = (record: TranscriptRecord): record is MessageRecord => record?.type === "assistant" && Boolean(record.message?.id) && Boolean(record.message?.usage);
-
-
-/**
- * One event per compaction summary record. THE TRANSCRIPT HOLDS NO USAGE FOR THE CALL THAT WROTE IT (a11ign/agent-org#478, measured: 0 of 1,351 compactions have a record with
- * `usage` between `compact_boundary`'s start and the summary, and the summary is a `user` record), so the event is born `unmeasured`; `measureCompactions` fills it from Claude
- * Code's own `api_request` when the exporter saw the call. `transcript` is the id that request names as its `session.id`.
- * @param args the read's records that may be compaction summaries, and the session, wake and transcript they belong to, as one object
- * @param args.records the read's records that may be compaction summaries, with their positions and times
- * @param args.session the session the compactions belong to
- * @param args.owner the wake in force at a given time
- * @param args.transcript the id of the transcript the compactions were read from
- */
-function compactionsOf({ records, session, owner, transcript }: CompactionsInput): TraceEvent[] {
-  return records.filter(({ record }) => record?.isCompactSummary === true && !Number.isNaN(Date.parse(record.timestamp ?? ""))).map(({ at }) => {
-    const own = owner(at);
-    return { id: `compaction:${session}:${at}`, kind: "compaction", source: "transcript", at, session, row: own.row, pr: own.pr, repo: own.repo, ...listedBy(own),
-      cause: own.cause, causeKey: own.causeKey, wakeId: own.id, transcript, costUsd: undefined, unmeasured: NO_USAGE_RECORD };
-  });
-}
-
-/** A request and the summary record it wrote are stamped milliseconds apart (measured: 5 ms); a minute is far more than that and far less than the gap between two compactions. */
-export const SUMMARY_MATCH_MS = 60_000;
-const COMPACT_QUERY_SOURCE = "compact";
-
-/**
- * The batch an ingest appends, with the usage of each compaction's summary call where the store holds the exporter's request for it: the compactions of the batch, and the ones
- * already stored `unmeasured` whose request has arrived since (the receiver is another writer, so it is often later than the transcript). A late one is a corrected copy of the
- * stored event and replaces it (SUPERSEDED); one still `unmeasured` is not appended again.
- * @param batch the batch an ingest appends, whose compactions may gain their usage from requests the store holds
- * @param stored the store's events, among them the `api_request` lines of `otel-receiver.ts`
- */
-export function withCompactionUsage(batch: TraceEvent[], stored: TraceEvent[]): TraceEvent[] {
-  const requests = stored.filter((event) => (event.kind as string) === "api_request") as unknown as SummaryRequest[];
-  if (requests.length === 0) return batch;
-  const inBatch = new Set(batch.map((event) => event.id));
-  const late = stored.filter((event) => event.kind === "compaction" && event.unmeasured === NO_USAGE_RECORD && !inBatch.has(event.id));
-  const measured = new Map(measureCompactions([...batch.filter((event) => event.kind === "compaction"), ...late], requests).map((event) => [event.id, event]));
-  return [...batch.map((event) => measured.get(event.id) ?? event), ...late.map((event) => measured.get(event.id) as TraceEvent).filter((event) => event.unmeasured === undefined)];
-}
-
-/**
- * The compactions with the usage of the call that wrote their summary, where Claude Code's exporter saw it: `api_request` with `query_source: "compact"`, of the same session id,
- * nearest the summary record, each request used once. Its tokens go in the store's shape (an unsplit cache write at the 1-hour rate, as the COST definition says), priced by `costOf`:
- * `null` for a model with no price, never 0. A compaction with no such request, or whose request lacks a count, is returned as it came: `unmeasured`, not free.
- * It is a SEPARATE API call from every turn, so no turn changes and none is added.
- * @param compactions the compaction events to measure
- * @param requests the exporter's requests the store holds, among them the summary calls
- */
-export function measureCompactions(compactions: TraceEvent[], requests: SummaryRequest[]): TraceEvent[] {
-  const wanted = requests.filter((request) => request.kind === "api_request" && request.querySource === COMPACT_QUERY_SOURCE && request.sessionId !== null);
-  const used = new Set<string>();
-  return compactions.toSorted((a, b) => a.at - b.at).map((compaction) => measuredCompaction(compaction, { wanted, used }));
-}
-
-function measuredCompaction(compaction: TraceEvent, { wanted, used }: MeasureState): TraceEvent {
-  if (compaction.kind !== "compaction" || compaction.transcript === undefined) return compaction;
-  const found = nearestSummaryCall(compaction, { wanted, used });
-  if (!found) return compaction;
-  used.add(found.id);
-  const tokens: Tokens = { input: found.usage.input as number, output: found.usage.output as number, cacheRead: found.usage.cacheRead as number, cacheWrite5m: 0, cacheWrite1h: found.usage.cacheCreation as number };
-  const measured: TraceEvent = { ...compaction, tokens, costUsd: found.model === null ? undefined : (costOf(found.model, tokens) ?? undefined) };
-  if (found.model !== null) measured.model = found.model;
-  delete measured.unmeasured;
-  return measured;
-}
-
-function nearestSummaryCall(compaction: TraceEvent, { wanted, used }: MeasureState): SummaryRequest | undefined {
-  const near = wanted.filter((request) => request.sessionId === compaction.transcript && !used.has(request.id) && Math.abs(request.at - compaction.at) <= SUMMARY_MATCH_MS)
-    .toSorted((a, b) => Math.abs(a.at - compaction.at) - Math.abs(b.at - compaction.at) || a.at - b.at);
-  return near.find(({ usage }) => [usage.input, usage.output, usage.cacheRead, usage.cacheCreation].every((count) => count !== null));
-}
-
-
-/** What Claude Code's own cost display reads a cache-read token at, per million (the stored value was priced at it until 2026-10-08, and `PRICES` holds the page's rate). */
-export const CLIENT_CACHE_READ_RATE = 0.2;
-
-export const COST_BY: CostBy[] = ["day", "row", "cause", "session"];
-
-const NO_KEY = { row: "(no row)", cause: "(no cause)" };
-
-/**
- * The turns of a store summed by `day` (UTC), `row`, `cause` or `session`: each turn ONCE (the caller hands in one event per id) and priced from `PRICES` at the call, never from the stored
- * `costUsd` (a stored value that disagrees is not the one summed). `usdAtClientRate` is the same turns with every cache-read token priced at `CLIENT_CACHE_READ_RATE`, so the two differ by
- * the cache-read tokens times the gap between that rate and the model's own. A turn with no price (or no tokens) is counted in `unpriced` and adds no dollars, which is not the same as free.
- * @param events the events of the store, turns among them
- * @param by the key the turns are summed under: a day, a row, a cause or a session
- * @param since the time from which turns count, or `null` to count them all
- * @returns the rows by key, and the total, in which a turn counts once however many rows it is on
- */
-export function costBy(events: TraceEvent[], by: CostBy, since: number | null = null): CostReport {
-  const isEarly = (event: TraceEvent) => since !== null && event.at < since;
-  const priced = events.filter((event) => event.kind === "turn" && !isEarly(event)).map(pricedTurn);
-  let total = emptyCostRow("total");
-  for (const one of priced) total = addedCost(total, one);
-  const rows = new Map<string, CostRow>();
-  for (const one of priced) for (const key of costKeys(one.turn, by)) rows.set(key, addedCost(rows.get(key) ?? emptyCostRow(key), one));
-  return { rows: rows.values().toArray().map(settledCostRow).toSorted((a, b) => a.key.localeCompare(b.key, "en", { numeric: true })), total: settledCostRow(total) };
-}
-
-function emptyCostRow(key: string): CostRow {
-  return { key, turns: 0, unpriced: 0, usd: 0, usdAtClientRate: 0 };
-}
-
-function addedCost(row: CostRow, { usd, atClient }: PricedTurn): CostRow {
-  if (usd === null || atClient === null) return { ...row, turns: row.turns + 1, unpriced: row.unpriced + 1 };
-  return { ...row, turns: row.turns + 1, usd: row.usd + usd, usdAtClientRate: row.usdAtClientRate + atClient };
-}
-
-function settledCostRow(row: CostRow): CostRow {
-  return { ...row, usd: Math.round(row.usd * COST_PRECISION) / COST_PRECISION, usdAtClientRate: Math.round(row.usdAtClientRate * COST_PRECISION) / COST_PRECISION };
-}
-
-function pricedTurn(turn: TraceEvent) {
-  const usd = turn.tokens ? costOf(turn.model, turn.tokens) : null;
-  const atClient = turn.tokens ? costOf(turn.model, turn.tokens, CLIENT_CACHE_READ_RATE) : null;
-  return { turn, usd, atClient };
-}
-
-/**
- * The keys a turn is reported under. A turn on SEVERAL rows (`rows`, `row` null) is under each of them, as `DEFINITIONS` says, so the rows of a `--by row` are not to be added.
- * @param event the turn
- * @param by the key the turns are summed under
- */
-function costKeys(event: TraceEvent, by: CostBy): string[] {
-  if (by === "day") return [new Date(event.at).toISOString().slice(0, "YYYY-MM-DD".length)];
-  if (by === "session") return [event.session];
-  if (by === "cause") return [event.cause ?? NO_KEY.cause];
-  if (event.row !== null) return [`#${event.row}`];
-  return event.rows && event.rows.length > 0 ? event.rows.map((row) => `#${row}`) : [NO_KEY.row];
-}
-
-
-/**
- * The events about a subject: those of its rows, and of its pull requests (the ones that close the rows, and the one asked about when it IS a pull request).
- * @param events the events to choose from
- * @param subject the rows and pull requests asked about
- * @param subject.rows the rows asked about
- * @param subject.prs the pull requests asked about
- * @returns the events about the subject, in time order
- */
-export function eventsForRow(events: TraceEvent[], { rows, prs }: RowsAndPrs): TraceEvent[] {
-  const wantedRows = new Set(rows);
-  const wantedPulls = new Set(prs);
-  const isAbout = (event: TraceEvent) => (event.row !== null && wantedRows.has(event.row)) || (event.pr !== null && event.repo === null && wantedPulls.has(event.pr))
-    || [...(event.rows ?? []), ...(event.touchedRows ?? [])].some((row) => wantedRows.has(row)) || [...(event.prs ?? []), ...(event.touchedPrs ?? [])].some((pr) => wantedPulls.has(pr));
-  return events.filter(isAbout)
-    .toSorted((a, b) => a.at - b.at || (a.seq ?? 0) - (b.seq ?? 0) || a.id.localeCompare(b.id));
 }

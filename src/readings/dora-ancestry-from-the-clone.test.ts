@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { linearHistory, memoryClone } from "../dora/clone-git-memory.ts";
 import type { MemoryCloneState } from "../dora/clone-git-memory.types.ts";
 import type { DeclaredClones,Readers } from "../dora/index.types.ts";
-import { readRepository, renderDora } from "./dora.ts";
+import { renderDora } from "./dora/report-text.ts";
+import { readRepository } from "./dora/repository-reading.ts";
 import type { RangeArguments } from "./index.types.ts";
 
 const RELEASES = 160;

@@ -16,7 +16,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { isPersistentRole } from "../ticket-mode/seat-prompt/context-window.ts";
-import { isLeadSeat, sessionsFile } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { isLeadSeat, sessionsFile } from "../ticket-mode/seat-prompt/handoff-queue/lead-seats.ts";
 import { hostMessagingConfig, messagingRootOf, readMessagingConfig, TICKET_ONLY_CHECKOUT } from "./config.ts";
 import { main as reply } from "./replies/reply-cli-program.ts";
 import { freshDirectory, replyOn, scratch, ticketHost, VOICE } from "./ticket-host-delivery.test.support.ts";

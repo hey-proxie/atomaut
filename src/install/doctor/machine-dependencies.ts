@@ -59,7 +59,7 @@ import { drainPath, readDrain } from "../update/update-drain.ts";
 import { readUpdateStatus, updateStatusPath } from "../update/update-safety.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import { readEventTunnel } from "./doctor-event-tunnel.ts";
-import { realRepairSeams } from "./doctor-repair.ts";
+import { realRepairSeams } from "./doctor-repair/real-repair-seams.ts";
 import { readSpans } from "./doctor-spans.ts";
 import { readWaitDays } from "./doctor-wait-days.ts";
 import type { AnsweringOptions, HealthAnswer } from "./machine-dependencies.types.ts";

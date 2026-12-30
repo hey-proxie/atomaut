@@ -1,7 +1,7 @@
 /** The door's read of the figure store: a MetricsQL expression over a window, without the label functions, with limits on its series and points. */
 import { answered, refusal, storeFailure } from "./answers.ts";
 import { countOf, windowOf } from "./asked.ts";
-import type { CutWindow, FiguresAsk, FoundSeries, MatrixAnswer, ReadAnswer, ReadInput, Refused, ShownSeries, StoreAnswer, StoredSeries, Window } from "./door.types.ts";
+import type { CutWindow, FiguresAsk, FoundSeries, MatrixAnswer, ReadAnswer, Refused, ShownSeries, StoreAnswer, StoredSeries, StoreInput, Window } from "./door.types.ts";
 import { isReadableExpression } from "./expression.ts";
 import { fitted } from "./fit.ts";
 import { hasSecretIn } from "./hidden.ts";
@@ -15,7 +15,7 @@ const DEFAULT_STEP_S = 60;
 const ALIGNMENT_POINTS = 3;
 
 /** `GET /read/v1/figures`: the series of the expression that the parameters of `input` hold, over the window they name. */
-export async function figuresRead(input: ReadInput): Promise<ReadAnswer> {
+export async function figuresRead(input: StoreInput): Promise<ReadAnswer> {
   const named = windowOf(input.parameters, input.now);
   if ("error" in named) return refusal(400, named.error);
   const ask = figuresAsk(input.parameters, named.window);
@@ -36,7 +36,7 @@ function figuresAsk(parameters: URLSearchParams, { sinceMs, untilMs }: Window): 
   return { query, step: Math.max(asked, least), cut };
 }
 
-async function storedFigures(input: ReadInput, named: CutWindow, ask: FiguresAsk): Promise<ReadAnswer> {
+async function storedFigures(input: StoreInput, named: CutWindow, ask: FiguresAsk): Promise<ReadAnswer> {
   try {
     return await figuresAnswer(input, named, ask);
   } catch (error) {
@@ -45,7 +45,7 @@ async function storedFigures(input: ReadInput, named: CutWindow, ask: FiguresAsk
 }
 
 /** The answer of the figure store of `input`, within its limits, to `query` in steps of `step` over the `window`, saying what was `cut` of the window and `raised` of the step. */
-async function figuresAnswer(input: ReadInput, { window, cut }: CutWindow, { query, step, cut: raised }: FiguresAsk): Promise<ReadAnswer> {
+async function figuresAnswer(input: StoreInput, { window, cut }: CutWindow, { query, step, cut: raised }: FiguresAsk): Promise<ReadAnswer> {
   const { stores, limits } = input;
   const signal = AbortSignal.timeout(limits.readMs);
   const body = new URLSearchParams({ query, start: String(window.sinceMs / 1000), end: String(window.untilMs / 1000), step: `${step}s` });

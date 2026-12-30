@@ -9,7 +9,9 @@
  * @module
  */
 
-import { firstLine, herdrAgentName, ORG_SESSION } from "../../agents/herdr-agents.ts";
+import { firstLine } from "../../agents/herdr-agents.ts";
+import { herdrAgentName } from "../../herdr-agents/agent-start.ts";
+import { ORG_SESSION } from "../../herdr-agents/org-session.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
 import { prepareContext } from "./context-reset.ts";

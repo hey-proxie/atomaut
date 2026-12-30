@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { wrapperRoles } from "../../../plugins/github/wrapper.ts";
+import { wrapperRoles } from "../../../plugins/github/wrapper/rendered-text.ts";
 import { tokenPath } from "../../gh/app-token-cache.ts";
 import { GITHUB_ROLES, HostConfigRefusal, roleIdentity } from "../../host/host-config.ts";
 import { APP_ROLE_LANE_OWNER } from "../../ownership/lane-ownership.ts";

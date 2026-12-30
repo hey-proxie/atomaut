@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
-import type { Fetch } from "./app-token.types.ts";
+import type { Fetch } from "./app-token/github-api.types.ts";
 import type { GithubCall, GithubFailure } from "./app-token-installation.types.ts";
 import { main } from "./app-token-program.ts";
 import { errorsDuring, stdoutDuring } from "./output-capture.test.support.ts";

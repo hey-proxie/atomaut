@@ -96,13 +96,24 @@ const posted: StorePost = async (url, body, signal) => {
 const LINE_CHARS = 200;
 const cut = (text: string): string => (text.length <= LINE_CHARS ? text : `${text.slice(0, LINE_CHARS)}…`);
 
-/** A read as text: since when (`since`), whose lines (`ownHost`, `partial`), the failed units (`failedUnits`), then the repeated errors (`errors`), each with its count and an example line. PURE. */
-export function errorsText({ since, failedUnits, errors, ownHost, partial }: ErrorsRead): string {
-  const head = `Since ${new Date(since).toISOString().slice(0, 16)}Z${coverageOf(ownHost, partial)}`;
-  if (failedUnits.length === 0 && errors.length === 0) return `${head}: no failed unit and no error line.`;
+/**
+ * A read as text: whether the store was out of reach (`storeDown`), since when (`since`), whose lines (`ownHost`, `partial`), what was left out (`hidden`, and the answer's `cut`, called `left` here), the failed units (`failedUnits`), then the repeated errors
+ * (`errors`), each with its count and an example line. PURE.
+ */
+export function errorsText({ since, failedUnits, errors, ownHost, partial, hidden, cut: left, storeDown }: ErrorsRead): string {
+  const down = storeDown === undefined ? "" : `The monitoring store could not be reached (${storeDown}). `;
+  const head = `${down}Since ${new Date(since).toISOString().slice(0, 16)}Z${coverageOf(ownHost, partial)}`;
+  const notes = leftOut(hidden, left);
+  if (failedUnits.length === 0 && errors.length === 0) return [`${head}: no failed unit and no error line.`, ...notes].join("\n");
   const units = failedUnits.map(({ host, unit, failed, restarts, last }) => `  ${host} ${unit}: failed ${failed}, restarted ${restarts}, last ${last.slice(0, 16)}Z`);
   const lines = errors.map(({ host, unit, total, example }) => `  ${total}× ${host} ${unit}: ${cut(example)}`);
-  return [`${head}.`, "Failed or restarted units:", ...(units.length === 0 ? ["  none"] : units), "Repeated errors:", ...(lines.length === 0 ? ["  none"] : lines)].join("\n");
+  return [`${head}.`, ...notes, "Failed or restarted units:", ...(units.length === 0 ? ["  none"] : units), "Repeated errors:", ...(lines.length === 0 ? ["  none"] : lines)].join("\n");
+}
+
+/** What a read left out, one line each: the rows `hidden` for a secret, and each of the `cuts` made for a limit. PURE. */
+export function leftOut(hidden: number | undefined, cuts: readonly string[] = []): string[] {
+  const secret = hidden === undefined ? [] : [`Hidden: ${hidden} row(s) that look like they hold a secret.`];
+  return [...secret, ...cuts.map((each) => `Cut: ${each}.`)];
 }
 
 /** Which lines a read covers (`ownHost`'s, and only some with `partial`), to follow its time: nothing for the store's, which holds every host's. PURE. */

@@ -9,8 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { homeHostConfig, HostConfigRefusal, parseBeforeTick, parseHostConfig, renderTemplate, stateEntryPath, stateFilePath, templateValues }
+import { homeHostConfig, HostConfigRefusal, parseBeforeTick, parseHostConfig, stateEntryPath, stateFilePath, templateValues }
   from "../../host/host-config.ts";
+import { renderTemplate } from "../../host-config/unit-templates.ts";
 import { unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes/gh-spawn-reach.ts";
 import { identityDrift } from "../../host-units/host-drift-findings-and-notes/unit-identity-findings.ts";
 import { REPO_ROOT, SHIPPED_DIR, shippedUnitText, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";

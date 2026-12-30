@@ -5,7 +5,7 @@ import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { runPlace } from "../pool/pool-state.ts";
 import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
 import type { Phase } from "../queue/queue-entries-and-outcomes.ts";
-import { redact } from "../remote-access/remote.ts";
+import { redact } from "../remote-access/remote/reason-redaction.ts";
 import type { PaneReadRequest, PaneTail } from "./pool-pane-read.types.ts";
 
 /** herdr could not read a run's pane: the message names herdr, and its reason is redacted. */

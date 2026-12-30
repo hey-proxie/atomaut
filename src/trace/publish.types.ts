@@ -1,22 +1,12 @@
 import type { conditionalReader } from "./github-reads/conditional-github-reads.ts";
 import type { Ask } from "./github-reads/conditional-github-reads.types.ts";
 import type { WantedRow } from "./github-reads/recent-closed-rows.types.ts";
+import type { Page, PageRenderer } from "./publish-program/render-pages.types.ts";
+import type { Stamp } from "./publish-program/stamp.types.ts";
 import type { Held, PutOff } from "./reports/memory-share.types.ts";
-
-/** A row page's drawing: the input it was drawn from (its issue's `updated_at`) and when it was drawn. */
-export type DrawnRow = { input: string; at: number };
-
-/** The stamp of a publication: when it ran, the head of each repository it read, and the row pages it drew. */
-export type Stamp = { at: number; heads: Record<string, string>; rows: Record<string, DrawnRow> };
-
-/** One page to render: the map, or the swimlane of `row`. */
-export type Page = { kind: "map" | "row"; row?: number; out: string };
 
 /** Renders one page, under the lease the batch holds. */
 export type Render = (page: Page, share?: Held) => void;
-
-/** Renders one page into the staging directory, with no lease of its own. */
-export type PageRenderer = (page: Page) => void;
 
 /** Takes the batch's lease, or says why it is put off. */
 export type Lease = () => Promise<Held | PutOff>;
@@ -29,9 +19,6 @@ export type ReadCounts = { asked: number; notModified: number };
 
 /** A run's result with the counts of its reads. */
 export type PublishedRun = Published & { reads: ReadCounts };
-
-/** The options of the renderer: the calls a process map may spend, and the time of the run. */
-export type RendererOptions = { calls: number; now: number };
 
 /** The name and page of one repository the project declares. */
 export type CodeRepository = { repo: string };
@@ -53,45 +40,6 @@ export type PublishInputs = { out: string; repos: string[]; rows: () => WantedRo
 
 /** The regeneration of a publication under its lease. */
 export type Regeneration = { out: string; rows: () => WantedRow[]; render: PageRenderer; now: number; heads: Record<string, string>; stamp: Stamp | null; reason: string };
-
-/** The inputs of placing the pages: the staging directory, the directory they are published into, and the pages. */
-export type PlacePagesInput = { staging: string; out: string; pages: { file: string; held: boolean }[] };
-
-/** A file to write into the staging directory, then to move into the directory it is published into. */
-export type TextWrite = { staging: string; out: string; file: string; text: string };
-
-/** The inputs of the stamp's rows: the rows wanted, the pages this run has, the stamp of the last publication, and the time. */
-export type RowsToStampInput = { wanted: WantedRow[]; pages: { file: string; held: boolean }[]; stamp: Stamp | null; now: number };
-
-/** The inputs of rendering every page: the staging directory, the rows, the rows already in place and the renderer. */
-export type RenderAllInput = { staging: string; rows: number[]; held: Set<number>; render: PageRenderer };
-
-/** A page that was rendered into the staging directory: its file, its label and whether it is still in place. */
-export type RenderedPage = { file: string; label: string; held: boolean };
-
-/** A page to render, with its file, its label and its page. */
-export type PageToRender = { file: string; label: string; page: Page };
-
-/** The inputs of one page's outcome: the page, the rows in place and the renderer. */
-export type RenderOutcomeInput = { page: Page; held: Set<number>; render: PageRenderer };
-
-/** The outcome of one page: whether it is still in place, and why it failed when it did. */
-export type RenderOutcome = { held: boolean; failure: string | null };
-
-/** The inputs of whether a page still holds: the row it is of, the stamp, the directory and the time. */
-export type PageHoldsInput = { wanted: WantedRow; stamp: Stamp | null; out: string; now: number };
-
-/** A link on the index page: the file and its label. */
-export type PageLink = { file: string; label: string };
-
-/** The inputs of the index page: when it was generated, why, the heads read, the pages and the failures. */
-export type IndexPageInput = { generatedAt: number; reason: string; heads: Record<string, string>; pages: { file: string; label: string }[]; failed: string[] };
-
-/** The inputs of whether a run must regenerate: the heads, the stamp, the time, the age and the gap. */
-export type WhyRunInput = { heads: Record<string, string>; stamp: Stamp | null; now: number; maxAgeMs: number; minGapMs?: number };
-
-/** The arguments of a publication, parsed from the command line. */
-export type PublishArguments = { out: string; maxAgeMs: number; recent: number; rows: number[]; calls: number };
 
 /** What a test's fixture GitHub holds, which a test changes between runs: the head of each repository and its closed issues. */
 export type GhState = { heads: Record<string, string>; closed: Record<string, TestIssue[]> };
