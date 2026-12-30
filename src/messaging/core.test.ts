@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { resolveConfig } from "./core.ts";
+import { resolveConfig } from "./core/config.ts";
 import { DAY, harness, HOUR, incident, MINUTE, request, START, tickAt } from "./core-fixture.ts";
 
 describe("dedupe is by key, never by text (done-when 1)", () => {

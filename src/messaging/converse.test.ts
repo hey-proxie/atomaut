@@ -93,6 +93,13 @@ describe("done-when 1: no queue entry is ever addressed to anyone but the liaiso
     assert.notDeepEqual(queueCallersIn(fixture), ["converse.ts"], "the assertion above would fail on this directory");
   });
 
+  test("no part of converse.ts names a recipient or passes a label: both are converse.ts's own", () => {
+    const parts = sourceFiles(join(MESSAGING, "converse"), MESSAGING).filter((file) => !file.includes(".test."));
+    assert.ok(parts.length > 0, "the walk reached the parts");
+    const codeOf = (file: string) => withoutComments(readFileSync(join(MESSAGING, file), "utf8"));
+    for (const file of parts) assert.doesNotMatch(codeOf(file), /\blabel:|"ceo"|"liaison"/, file);
+  });
+
   test("its one call names the recipient by a constant: the liaison first, ceo only as the fallback, each written once and no other label anywhere in its code", () => {
     const code = withoutComments(readFileSync(join(MESSAGING, "converse.ts"), "utf8"));
     assert.equal(RECIPIENT, "liaison");

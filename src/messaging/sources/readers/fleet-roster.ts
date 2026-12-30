@@ -8,7 +8,7 @@ const MS_PER_MINUTE = 60_000;
 /** `fleet-watch` stamps every answering worker with the poll's own clock and writes the file just after, so a worker that answered the last poll is within this of the write. */
 const POLL_SLACK_MS = 2 * MS_PER_MINUTE;
 
-/** `fleet-watch` runs hourly (`OnCalendar=*:47`): two missed firings and a margin is what a stopped watcher looks like (`watch-program.ts`'s `FLEET_STATE_MAX_AGE_MS`, the same figure). */
+/** `fleet-watch` runs hourly (`OnCalendar=*:47`): two missed firings and a margin is what a stopped watcher looks like (`watch/sources.ts`'s `FLEET_STATE_MAX_AGE_MS`, the same figure). */
 export const FLEET_READING_MAX_AGE_MS = 130 * MS_PER_MINUTE;
 
 /**

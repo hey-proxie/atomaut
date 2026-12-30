@@ -16,7 +16,7 @@ import { buttonData, createAnswers } from "../answers.ts";
 import { createConverse } from "../converse.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger, deliveryLine, STATUS } from "../ledger/ledger.ts";
-import { createForwarder } from "../listen-program.ts";
+import { createForwarder } from "../listen/forwarder.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
 import { latestBrief } from "../sources/requests/latest-brief.ts";

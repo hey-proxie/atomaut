@@ -12,7 +12,9 @@ import { defaultLedgerPath } from "../ledger/state.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createReaders } from "../sources/readers.ts";
 import { unreadGithub } from "../sources/requests-fixture.ts";
-import { exitCodeOf, HOST_SOURCES, main, RELEASES, runWatch } from "../watch-program.ts";
+import { exitCodeOf, main } from "../watch-program.ts";
+import { runWatch } from "./pass.ts";
+import { HOST_SOURCES, RELEASES } from "./sources.ts";
 import type { Answers, WatchOptions } from "./watch-exit.types.ts";
 
 const REPO = "example/project";

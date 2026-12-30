@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { describe } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, notReached, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT, SOURCE_LINE } from "../converse.ts";
+import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, notReached, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT } from "../converse.ts";
 import { asWritten } from "../ledger/ledger.ts";
 import { CEO_FREE, chairmanUpdate, converseLineOf, DEEP, fakeQueue, fillQueue, harness, kitFor, plain, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
 import type { CaseKit, PromptOrder } from "./converse-fixture.test.support.types.ts";
+import { SOURCE_LINE } from "./order-text.ts";
 
 /**
  * What the chairman is told after a reroute, a double refusal, or the liaison taking it.

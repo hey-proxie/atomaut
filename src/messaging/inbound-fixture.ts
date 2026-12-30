@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import { createInbound } from "./inbound.ts";
 import type { Accepted, Handled } from "./inbound.types.ts";
+import { DROP_REASON } from "./inbound/drop-reason.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 
 /**
@@ -80,3 +81,12 @@ export function scratchDirectory(): string {
   scratch.root ??= mkdtempSync(join(tmpdir(), "messaging-inbound-"));
   return scratch.root;
 }
+
+/** The five cases of the done-when, each the clean update with one thing changed. */
+export const FIVE: [string, unknown, string][] = ([
+  ["another user id", update(10, { from: { id: STRANGER_ID }, chat: { id: STRANGER_ID, type: "private" } }), DROP_REASON.wrongUser],
+  ["the right user in a group", update(11, { chat: { id: GROUP_ID, type: "group" } }), DROP_REASON.notPrivateChat],
+  ["an edited message", { update_id: 12, edited_message: message({ text: "edited" }) }, DROP_REASON.edited],
+  ["a forward", update(13, { forward_origin: { type: "user", date: 1 } }), DROP_REASON.forwarded],
+  ["a channel post", { update_id: 14, channel_post: message({ from: undefined, chat: { id: CHANNEL_ID, type: "channel" } }) }, DROP_REASON.channelPost],
+]);

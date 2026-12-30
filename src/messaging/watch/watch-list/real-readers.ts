@@ -4,8 +4,8 @@ import { promisify } from "node:util";
 
 import type { AsyncRowsRun } from "../../../plugins/contracts/code-host-rows-facts.types.ts";
 import { rows } from "../../../plugins/rows.ts";
-import { createGhReaders } from "../../placeholders.ts";
 import type { Readers } from "../../placeholders.types.ts";
+import { createGhReaders } from "../../placeholders/gh-readers.ts";
 import { assertReadOnlyGh, assertReadOnlySystemctl } from "../../replies/reply-cli/read-only-commands.ts";
 import type { ArgvAssertion, ArgvRunner, WatchReadersOptions } from "./real-readers.types.ts";
 
