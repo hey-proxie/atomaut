@@ -5,7 +5,10 @@
  * THE RULE ONLY SAYS THE MOST A LEASE CAN USE (`elastic.most`). The desk's resizing of wide leases (`wide.ts`, HEY-528) changes its size, and `cpu-limits/` writes the quota. A fixed lease becomes a wide one of its own jobs when it first
  * gives some back, so its memory stays as it was.
  *
- * WHAT IT KEEPS is the most its scope used in {@link IDLE_WINDOW_MS} and a margin. It grows again, a doubling at a time, when it uses nearly all it holds or its quota stops it.
+ * WHAT A LEASE USES is what its scope and its process tree use (`lease-memory.ts`, HEY-603), so one whose command works in a scope it made itself is not idle. While that cannot be told the window begins anew and nothing goes back;
+ * a scope that is busy by its own figure still grows.
+ *
+ * WHAT IT KEEPS is the most it used in {@link IDLE_WINDOW_MS} and a margin. It grows again, a doubling at a time, when it uses nearly all it holds or its quota stops it.
  *
  * A LEASE THAT NAMED ITS JOBS KEEPS THEM, and is only said to be mostly idle. Elastic, one-process and break-check leases, those with no scope of their own, and those whose command made scopes of its own are left alone: their use cannot be told, or
  * their holder sizes them itself.
@@ -16,6 +19,7 @@ import { holderLabel } from "./called-back.ts";
 import { isHeld } from "./held-back.ts";
 import type { ClosedLease, ClosedWindow, CoresUsed, IdleCores, LeaseSeen, UseSeen, WatchableLease, Watched, WideRoom } from "./idle-cores.types.ts";
 import type { Lease, Ledger } from "./index.types.ts";
+import { scopeCores, usedCoresOf } from "./lease-memory.ts";
 import { BREAK_CHECK_LEASE, isPartOfLease } from "./lease-parts.ts";
 import { isWide } from "./ledger.ts";
 import { wideOf } from "./resumed-lease.ts";
@@ -63,8 +67,9 @@ const isWatchable = (lease: Lease): lease is WatchableLease => lease.single !== 
 function looked(lease: Lease, seen: LeaseSeen): Lease {
   if (!isWatchable(lease)) return lease;
   if (lease.coresUsed?.hasParts === true || hasParts(lease, seen.sample.scopes)) return leftToParts(lease);
-  const cores = lease.parked === undefined ? seen.sample.scopes.find((each) => each.scope === lease.scope)?.cores : undefined;
-  if (cores === undefined) return unfigured(lease);
+  if (lease.parked !== undefined) return unfigured(lease);
+  const cores = usedCoresOf(lease, seen.sample).usedCores;
+  if (cores === undefined) return untold(lease, seen);
   const watched = noted(lease, cores, seen.now);
   if (lease.asked !== undefined) return rolled(watched, seen.now);
   return grown(watched, seen) ?? givenBack(watched, seen);
@@ -89,7 +94,15 @@ function leftToParts(lease: WatchableLease): Lease {
 /** What says of a `record` that its lease was fixed. PURE. */
 const fixedMarkOf = (record: CoresUsed | undefined): Pick<CoresUsed, "wasFixed"> => (record?.wasFixed === true ? { wasFixed: true } : {});
 
-/** `lease` when its scope has no figure or it is parked: its window begins anew. PURE. */
+/** `lease` when what it uses cannot be told: it gives nothing back and its window begins anew, but it grows when its own scope alone is busy enough, since more elsewhere only adds to that: by what is `seen`. */
+function untold(lease: WatchableLease, seen: LeaseSeen): Lease {
+  const own = scopeCores(lease.scope, seen.sample);
+  if (own.length === 0 || lease.asked !== undefined) return unfigured(lease);
+  const watched = noted(lease, own.reduce((sum, cores) => sum + cores, 0), seen.now);
+  return grown(watched, seen) ?? unfigured({ ...lease, coresUsed: watched.record });
+}
+
+/** `lease` when its use cannot be told or it is parked: its window begins anew. PURE. */
 function unfigured(lease: Lease): Lease {
   if (lease.coresUsed === undefined) return lease;
   return { ...lease, coresUsed: { ...lease.coresUsed, since: undefined, most: undefined } };
