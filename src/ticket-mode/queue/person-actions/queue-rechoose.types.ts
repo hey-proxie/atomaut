@@ -1,7 +1,7 @@
-import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import type { PlanStep } from "../board-view/plan-steps.types.ts";
-import type { Queue, RunChoice } from "./queue-entries-and-outcomes.ts";
-import type { PlanFirst } from "./queue-entries-and-outcomes.types.ts";
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
+import type { PlanStep } from "../../board-view/plan-steps.types.ts";
+import type { Queue, RunChoice } from "../queue-entries-and-outcomes.ts";
+import type { PlanFirst } from "../queue-entries-and-outcomes.types.ts";
 
 /**
  * What queuing a ticket already on the board did to its model and effort (A11-543):

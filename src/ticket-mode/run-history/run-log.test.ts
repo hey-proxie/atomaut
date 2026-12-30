@@ -14,6 +14,7 @@ import { BATCH } from "../pool/fixtures/run-setup-fixture/planner-settings.test.
 import { draftOfNbf1 } from "../pool/fixtures/tracker-and-writer-fixture.test.support.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { talk, talkFailed } from "../queue/person-actions/talk.ts";
 import { dismiss, enqueue, type Outcome, type Queue, remove, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { recordPullHeads, recordStaleBlock } from "../queue/queue-pull-heads.ts";
@@ -24,7 +25,6 @@ import { batchPlanDone, planDone } from "../queue/queue-transitions/plan-done.ts
 import { GONE_LOGS_MAX, leftToAPersonBy, logEvent, logOf, markQueuedBy, RUN_LOG_MAX, shortReason } from "../queue/run-log.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import { queueNextStep } from "../queue/steps/queue-next-step.ts";
-import { talk, talkFailed } from "../queue/talk.ts";
 import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";

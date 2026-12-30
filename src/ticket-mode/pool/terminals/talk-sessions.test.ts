@@ -22,8 +22,8 @@ import { pullLabel } from "../../board-view/pull-label.ts";
 import { rebaseNote } from "../../board-view/pull-status-and-notes/stack-notes.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
+import { talk } from "../../queue/person-actions/talk.ts";
 import { recordStackBase } from "../../queue/queue-transitions.ts";
-import { talk } from "../../queue/talk.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
 import { herdrName } from "../pool.ts";
 

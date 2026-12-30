@@ -9,8 +9,8 @@ import { CONCLUDED, openPulls, pullsOf,RESULT_KINDS } from "../../board-view/vie
 import { doesWaitEndIn } from "../../board-view/waits-on.ts";
 import { DO_NOT_QUEUE, isOpenBlocker } from "../../idle-fill/detect.ts";
 import { isStoppedWithNoWorktree } from "../../plan-stops/stopped-at-plan.ts";
+import { retryRefusal } from "../../queue/person-actions/queue-retry-refusal.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import { retryRefusal } from "../../queue/queue-retry-refusal.ts";
 import { leftToAPersonBy } from "../../queue/run-log.ts";
 import { queueToContinue } from "../../queue/steps/queue-next-step.ts";
 import { isFollowed } from "../../unblocked/detect.ts";

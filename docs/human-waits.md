@@ -15,7 +15,7 @@ Columns: **Item** is the list item the path maps to, or `none`. **Fallback** is 
 5. A Failed run that offers Retry (`board-view/pull-status-and-notes.ts:496-512`).
 6. An After-merge check whose runner is `person` (`after-merge/dispatch.ts:15`).
 7. A `needs:chairman` label or order from the work gate (`src/work-gate/`). Removed: the gate and its orders are deleted.
-8. A refusal that stops the run until a person acts (`queue/queue-retry-refusal.ts`, `queue/queue-respond-refusal.ts`).
+8. A refusal that stops the run until a person acts (`queue/person-actions/queue-retry-refusal.ts`, `queue/person-actions/queue-respond-refusal.ts`).
 9. A merged run whose pull request's declaration could not be read, or is not read 10 minutes after the merge (`declarationUnread`, `queue/merge/queue-declaration-unread.ts`, HEY-408). It reads "Off the escalation list:", so that the cause is fixed. While the read is only pending the run is Waiting and no path reaches a person.
 
 ## The board's own stops
@@ -95,7 +95,7 @@ Each Needs-you card for a `needs-human`, a `handedBack`, a `mergeNote`, a `revie
 | `pool-sessions.ts:80`, `:87` | A round or talk session waits for the person's answer | none | none | by design: a person's own Talk |
 | `queue/queue-readopt.ts:16`, `:70` | A run lost in a restart was lost twice | none | queued again once; re-adopted if the pane returns; lost a second time, one automatic retry, whatever the cause, then the existing schedule (A11-494), at the front; a third loss ends it. A restart keeps the fallbacks the ticket has taken. Skipped for review rounds, talk sessions and runs with pull requests on record | fixed (A11-494) |
 | `queue/queue-transitions.ts:75` (`startAnyway`) | A run waits on an overlap | none | the overlap resolves when the holder ends; one file shared with a run in review holds nothing; a stack replaces the wait; `needs_attention`'s `queue-held` names `start_anyway` when a free slot stands (HEY-297) | none |
-| `queue/queue-respond-refusal.ts:11`, `queue/queue-retry-refusal.ts:11-23`, `queue/queue-decisions.ts:18` | Respond or Retry refused; a Decisions change on drafts starts no round | none | none | refusal, not a hand-off |
+| `queue/person-actions/queue-respond-refusal.ts:11`, `queue/person-actions/queue-retry-refusal.ts:11-23`, `queue/queue-decisions.ts:18` | Respond or Retry refused; a Decisions change on drafts starts no round | none | none | refusal, not a hand-off |
 | `board-view/pull-status-and-notes.ts:496-512` (`runActions`) | A finished run that is neither result nor concluded offers Retry | none | `crashed` runs restart by themselves: transient ones on the schedule, any other once (one automatic retry, whatever the cause, then the existing schedule (A11-494)); Retry stays, and gives the retry again | fixed (A11-494) |
 
 ## D. After-merge checks and session waits

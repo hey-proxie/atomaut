@@ -1,5 +1,5 @@
 /** `queue`: which tickets to queue, and on which model and effort. */
-import type { QueuedChoice } from "../../ticket-mode/queue/queue-rechoose.types.ts";
+import type { QueuedChoice } from "../../ticket-mode/queue/person-actions/queue-rechoose.types.ts";
 import { readConfig } from "../board/board-reads.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { KEY_SCHEMA, keysArgument, objectSchema, optionalFlag, optionalText } from "../tool-arguments.ts";

@@ -4,10 +4,10 @@ import { test } from "node:test";
 
 import { fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { startedWorkOf } from "../../repo-holds/owning-board.ts";
+import { queueOnChoice } from "../person-actions/queue-rechoose.ts";
+import { respondRefusal } from "../person-actions/queue-respond-refusal.ts";
+import { retryRefusal } from "../person-actions/queue-retry-refusal.ts";
 import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
-import { queueOnChoice } from "../queue-rechoose.ts";
-import { respondRefusal } from "../queue-respond-refusal.ts";
-import { retryRefusal } from "../queue-retry-refusal.ts";
 import { planDone } from "../queue-transitions/plan-done.ts";
 import type { RefusedContinuation } from "./queue-next-pass.types.ts";
 import { continuationOf, queueToContinue } from "./queue-next-step.ts";

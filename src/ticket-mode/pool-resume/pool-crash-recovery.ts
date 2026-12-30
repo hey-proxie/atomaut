@@ -4,8 +4,8 @@ import { isNetworkUpSince } from "../outside-calls/call-outcomes.ts";
 import { isRecoveryDue as crashRecoveryDue, recentRestarts, RECOVERY_RESTARTS, restartFreeAt } from "../outside-calls/crash-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
+import { retryRefusal } from "../queue/person-actions/queue-retry-refusal.ts";
 import { type Entry, replace, retry, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
-import { retryRefusal } from "../queue/queue-retry-refusal.ts";
 
 /**
  * Whether a run ended crashed with a recovery whose earliest start has passed at `now`, the day's bound leaves it a restart, and its ticket is not completed or closed in the tracker. PURE.

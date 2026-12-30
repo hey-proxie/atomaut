@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { reasonOf } from "../../board-view/run-reason.ts";
 import { logged, run, seedMerged, type World, world } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
-import { queueOnChoice } from "../../queue/queue-rechoose.ts";
+import { queueOnChoice } from "../../queue/person-actions/queue-rechoose.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 
 const [FIRST, SECOND, THIRD] = [1, 2, 3].map((n) => `https://github.com/a11ign/agent-org/pull/188${n}`);
