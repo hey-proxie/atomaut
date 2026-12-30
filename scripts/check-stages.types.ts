@@ -1,5 +1,4 @@
 /** A stage that is a child process, which runs while the stages after it in the list do, up to one that names it in `after`. */
-
 export interface ChildStage {
   kind: "child";
   name: string;
