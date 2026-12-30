@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isCheckRun, MIGRATION_LIMIT_MS, VERIFIER_LIMIT_MS } from "../after-merge/verify.ts";
+import { isCheckRun, MIGRATION_LIMIT_MS, VERIFIER_LIMIT_MS } from "../after-merge/verify/check-runs.ts";
 import { finishHereRun, HERE_DEFAULT_MINUTES } from "../check-here/settle.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";

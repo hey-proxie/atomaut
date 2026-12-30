@@ -1,6 +1,6 @@
 // @ts-check
 /** The brief of a run that plans a batch of tickets together. */
-import { AFTER_MERGE_CHECKS_RULE } from "../../after-merge/plan-section.ts";
+import { AFTER_MERGE_CHECKS_RULE } from "../../after-merge/plan-section/format.ts";
 import { connectorsText, MISSING_SKILL, quoted,STALLING_COMMANDS } from "../../brief-text/brief-common.ts";
 import { PLANNER_TICKET_DECISIONS } from "../../brief-text/brief-decisions.ts";
 import { PLANNER_SCOPE_RULE } from "../../brief-text/brief-scope.ts";

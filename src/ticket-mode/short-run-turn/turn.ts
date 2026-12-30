@@ -7,7 +7,7 @@
  * (`pool-start.ts`'s `fill`). A person's request is due at once, and any other run once it has waited {@link DUE_AFTER_MS}. A held run is never due.
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { isCheckRun } from "../after-merge/verify.ts";
+import { isCheckRun } from "../after-merge/verify/check-runs.ts";
 import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { stepPausedLine } from "../board-view/step-stack.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";

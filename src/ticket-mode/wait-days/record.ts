@@ -5,8 +5,9 @@
  */
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { LONG_WAIT_MS, waitTarget } from "../board-view/long-waits.ts";
-import { claimOf, doesPathsOverlap, isLive } from "../board-view/overlap-hold.ts";
 import type { Claim } from "../board-view/overlap-hold.types.ts";
+import { claimOf, isLive } from "../board-view/overlap-hold/claims.ts";
+import { doesPathsOverlap } from "../board-view/overlap-hold/path-overlap.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

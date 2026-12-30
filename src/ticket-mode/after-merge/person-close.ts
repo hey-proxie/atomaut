@@ -2,7 +2,7 @@
 /** module: which open After-merge checks a person may close by hand (HEY-491). A verifier run, the board's sweep and the migration close theirs through `closeCheck`, which this rule is not part of. */
 import type { CheckRecord } from "./checks.ts";
 import { orgCheckRefusal } from "./park.ts";
-import { isWaitingOnCapability } from "./verify.ts";
+import { isWaitingOnCapability } from "./verify/check-runs.ts";
 
 /**
  * Why a person's close of the open `check` is refused, or null when it is a person's to close: a `person` check (or one still on the retired `session` runner), and an `agent` check parked on a capability that no verifier run

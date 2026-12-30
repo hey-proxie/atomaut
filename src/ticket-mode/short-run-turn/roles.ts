@@ -2,7 +2,7 @@
 /**
  * The roles of the short runs (HEY-284), on their own so the queue view, which the request thread serves, loads nothing that spawns to read them. PURE.
  */
-import { isCheckRun } from "../after-merge/verify.ts";
+import { isCheckRun } from "../after-merge/verify/check-runs.ts";
 import type { Entry, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 
 /** Whether the run of `entry` is the deciding agent's round of a stand-off: short work, unlike a worker's round. PURE. */

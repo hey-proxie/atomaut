@@ -1,6 +1,6 @@
 import { withinTime } from "../../install/time-limit.ts";
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
-import { passOfRun } from "../board-view/plan-steps.ts";
+import { passOfRun } from "../board-view/plan-steps/card-lines.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
