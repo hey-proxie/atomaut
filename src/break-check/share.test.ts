@@ -19,7 +19,7 @@ test("HEY-439: inside a budget run, the jobs it gave, no more than its memory ho
 test("HEY-439: outside one, a budget run is asked for four times what a run needs, and with none to be had it is one job", () => {
   assert.equal(isInsideBudget({}), false);
   assert.equal(jobsFor({}, 4 * GB), 1);
-  assert.deepEqual(budgetArguments(4 * GB, ["node", "x"]), ["budget", "run", "--name=break-check", "--elastic", "--jobs=4", "--min-jobs=1", `--memory=${6 * GB}`, "--", "node", "x"]);
+  assert.deepEqual(budgetArguments(4 * GB, ["node", "x"]), ["budget", "run", "--name=break-check", "--elastic", "--own-jobs", "--jobs=4", "--min-jobs=1", `--memory=${6 * GB}`, "--", "node", "x"]);
 });
 
 test("HEY-439: a stop asked while waiting for a share ends it, and nothing runs without one", () => {
@@ -35,7 +35,7 @@ test("HEY-489: a form that asks for more than four gets as many as its share hol
   assert.equal(jobsFor(share, 4 * GB, 12), 12);
   assert.equal(jobsFor(share, 4 * GB, 7), 7);
   assert.equal(jobsFor(share, 4 * GB), 4);
-  assert.deepEqual(budgetArguments(4 * GB, ["x"], 8), ["budget", "run", "--name=break-check", "--elastic", "--jobs=8", "--min-jobs=1", `--memory=${12 * GB}`, "--", "x"]);
+  assert.deepEqual(budgetArguments(4 * GB, ["x"], 8), ["budget", "run", "--name=break-check", "--elastic", "--own-jobs", "--jobs=8", "--min-jobs=1", `--memory=${12 * GB}`, "--", "x"]);
 });
 
 test("HEY-501: each copy has an equal part of the cores held: its quota, and the jobs it is told", () => {

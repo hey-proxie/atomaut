@@ -136,7 +136,7 @@ function isBelow({ leases }: TreeLook, cgroup: string, whole: ReadonlySet<string
   return false;
 }
 
-/** The `counted` cgroups as a lease's use, the holder's own (`holders`) apart. A shared cgroup of the holder's has no CPU time and leaves no mark: it holds the waiting shell, not the work. PURE. */
+/** The `counted` cgroups as a lease's use, the holder's own (`holders`) apart. A shared cgroup of the holder's is not marked as elsewhere: its figure is that of the lease's own processes in it (HEY-616). PURE. */
 function useFrom(counted: readonly CgroupUse[], holders: string | null): LeaseUse {
   const own = counted.filter((each) => each.cgroup === holders);
   const others = counted.filter((each) => each.cgroup !== holders);

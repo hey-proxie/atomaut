@@ -38,7 +38,7 @@ export function smallLeases(seen: SmallSeen): SmallLease[] {
   const { sample } = look;
   if (!settled || "unavailable" in sample || look.state?.state !== "calm") return [];
   const read = { ...look, sample };
-  return read.ledger.filter((lease) => lease.single !== true && lease.parked === undefined && now - lease.at >= SMALL_AFTER_MS).flatMap((lease) => smallOne(lease, read, seen));
+  return read.ledger.filter((lease) => lease.single !== true && lease.parked === undefined && lease.lent === undefined && now - lease.at >= SMALL_AFTER_MS).flatMap((lease) => smallOne(lease, read, seen));
 }
 
 /** `lease` as a small one on `read`, or nothing when it holds enough. An elastic one could hold no more than its next ask would be given, by the `look`, `settled`, `owed`, `kept`, `called` and `isFilled` of the seen, whose `now` says how long it was held. PURE. */

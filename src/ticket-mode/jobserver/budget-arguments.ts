@@ -32,7 +32,7 @@ export function requestOf(argv: readonly string[]): BudgetRequest | string {
   const wrong = wrongLeast(commandArguments, amounts);
   if (wrong !== null) return wrong;
   const words = commandArguments.filter((each) => !each.startsWith("--"));
-  return { ...amounts, name: flag(commandArguments, "name"), wait: commandArguments.includes("--wait"), single: commandArguments.includes("--single"), elastic: commandArguments.includes("--elastic"), ...(commandArguments.includes("--wide") && { wide: true }), ...(commandArguments.includes("--suite") && { wide: true, suite: true }), json: commandArguments.includes("--json"), words, command: argv.slice(commandArguments.length + 1) };
+  return { ...amounts, name: flag(commandArguments, "name"), wait: commandArguments.includes("--wait"), single: commandArguments.includes("--single"), elastic: commandArguments.includes("--elastic"), ...(commandArguments.includes("--wide") && { wide: true }), ...(commandArguments.includes("--suite") && { wide: true, suite: true }), ...(commandArguments.includes("--own-jobs") && { ownJobs: true }), json: commandArguments.includes("--json"), words, command: argv.slice(commandArguments.length + 1) };
 }
 
 /** Why the `--min-jobs` of `commandArguments`, read as `minJobs` beside `jobs`, cannot stand with the rest, or null. PURE. */

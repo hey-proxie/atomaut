@@ -21,6 +21,7 @@ import type { Sample } from "../host-pressure/sample.types.ts";
 import type { AskedAgain, Fits, JobsOf, MeasuredPeak, PerJob, TotalFor, TotalJobs } from "./booking.types.ts";
 import { BYTES_PER_GB, heldToHost } from "./budget.ts";
 import type { Ask, Elastic, Lease, NextAllowed, Wanted } from "./index.types.ts";
+import { loanReturned } from "./ledger.ts";
 import { BOOKED_FROM, isSizedByWorkers, workerBytes } from "./worker-memory.ts";
 
 /** What a measured peak is booked with over it. */
@@ -93,7 +94,7 @@ export function nextAllowed(peaks: Peaks, lease: Lease, sample: Sample): NextAll
 /** The ask that the command of `lease` makes again when it names no memory, and the jobs it is for. PURE. */
 function askedAgain(lease: Lease): AskedAgain {
   const { pid, name, command, single, asked } = lease;
-  const { elastic, jobs: started } = beforeGivingBack(lease);
+  const { elastic, jobs: started } = beforeGivingBack(loanReturned(lease));
   const declared = elastic?.workers === undefined ? asked : elastic.workers - (elastic.added ?? 0);
   const isAskedElastic = elastic !== undefined && elastic.workers === undefined;
   const isWide = elastic?.workers !== undefined;

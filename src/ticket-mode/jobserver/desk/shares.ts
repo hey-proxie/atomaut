@@ -17,7 +17,8 @@ import type { ElasticLease, ShareNow } from "../elastic.types.ts";
 import { shortReason } from "../floor.ts";
 import { byWhoTheyGiveTo, isKeptFromGrowing, withoutGrowth } from "../gives-way.ts";
 import type { Lease, ShareAnswer, ShareAsk, SmallLease } from "../index.types.ts";
-import { isWide } from "../ledger.ts";
+import { isWide, loanReturned } from "../ledger.ts";
+import { freeLoans, lentAgain } from "../loans.ts";
 import { capFigure, restartedWhenGrown, returnKept } from "../memory-return.ts";
 import { parkedShare } from "../parking.ts";
 import { isAnyShort, resizable, wideResized } from "../wide.ts";
@@ -40,7 +41,19 @@ export class Shares {
     const found = this.#elasticHolderOf(ask);
     if (found === null) return { ok: false, reason: `no process ${ask.pid}` };
     if (!isElastic(found) || isWide(found)) return { ok: false, reason: `the lease of process ${ask.pid} is fixed` };
-    return found.parked === undefined ? this.#resizedShare(found, ask) : parkedShare(found.parked);
+    if (found.parked !== undefined) return parkedShare(found.parked);
+    return found.lent === undefined ? this.#resizedShare(found, ask) : this.#lentShare(found, ask);
+  }
+
+  /** Answer the holder of `found`, which has cores on loan and says in `ask` what it can use, what is booked to it and what of the loan is free (HEY-616): its booking follows its use, not what it has under way. */
+  #lentShare(found: ElasticLease, ask: ShareAsk): ShareAnswer {
+    const { book, serve } = this.#parts;
+    const lease = lentAgain(withMost(loanReturned(found) as ElasticLease, ask.jobs), found);
+    book.put(lease);
+    serve();
+    const { sample, runCores } = book.look();
+    const free = "unavailable" in sample ? 0 : (freeLoans(book.leases(), sample, runCores).get(lease.id) ?? 0);
+    return { ok: true, jobs: lease.jobs + free, memoryBytes: capFigure(lease), reason: "it uses less than it holds: what it lent is its own while nobody else is booked it" };
   }
 
   /** Resize the lease `found`, whose holder asks `ask`, to its share now. */
@@ -96,7 +109,8 @@ export class Shares {
   /** Bring each wide lease to its share now, the oldest first (HEY-528). */
   resizeWide(): void {
     const { book } = this.#parts;
-    for (const { id } of resizable(book.leases())) {
+    const whole = resizable(book.leases()).filter((each) => each.lent === undefined);
+    for (const { id } of whole) {
       const lease = book.leases().find((each) => each.id === id) as ElasticLease;
       book.put(wideResized(lease, { share: this.#shareOf(lease).jobs, called: this.#owed.called(lease).most.get(id) ?? Infinity }));
     }

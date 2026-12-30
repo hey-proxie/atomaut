@@ -11,7 +11,7 @@ import { wideElastic } from "./wide.ts";
 export function heldLease(maker: Maker, ask: HoldAsk): Lease {
   const { pid, name, command, scope, jobs, memoryBytes, allowedBytes, at, asked, single, elastic, baselineBytes } = ask;
   const asker = { pid, unit: maker.seams.unitOf(pid) };
-  const has = { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), ...(asked !== undefined && { jobs: asked }), ...(single === true && { single }) };
+  const has = { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), ...(asked !== undefined && { jobs: asked }), ...(ask.ownJobs === true && { ownJobs: true }), ...(single === true && { single }) };
   const made = leaseOf(maker, { asker, ask: has }, { jobs, memoryBytes, ...(allowedBytes !== undefined && { allowedBytes }) });
   return { ...made, at, ...learntHeld(ask), ...(ask.givesBack === true && { givesBack: true as const }), ...(ask.suite !== undefined && { suite: ask.suite }), ...(baselineBytes !== undefined && { baselineBytes }), ...elasticHeld(elastic) };
 }
@@ -33,7 +33,7 @@ export function madeAgain(maker: Maker, ask: ShareAsk): Lease {
   const asker = { pid, unit: maker.seams.unitOf(pid) };
   const again = { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), ...(most !== undefined && { jobs: most }) };
   const allowed = allowedPerJobBytes === undefined ? {} : { allowedPerJobBytes };
-  const made = leaseOf(maker, { asker, ask: again }, { jobs, ...bookedAt(jobs * (allowedPerJobBytes ?? perJobBytes), jobs * perJobBytes) });
+  const made = leaseOf(maker, { asker, ask: { ...again, ...(ask.ownJobs === true && { ownJobs: true }) } }, { jobs, ...bookedAt(jobs * (allowedPerJobBytes ?? perJobBytes), jobs * perJobBytes) });
   return { ...made, at: ask.at, elastic: { startedJobs, perJobBytes, ...allowed, ...(most !== undefined && { most }), ...(least !== undefined && { least }) } };
 }
 
@@ -41,7 +41,7 @@ export function madeAgain(maker: Maker, ask: ShareAsk): Lease {
 export function leaseOf({ seams, ledger }: Maker, { ask, asker }: Pick<Waiter, "ask" | "asker">, { workers, added, ...wanted }: Wanted): Lease {
   const service = asker.unit === null ? seams.serviceOf(ask.pid) : null;
   const lease = { id: seams.newId(), unit: asker.unit, name: ask.name, ...wanted, pid: ask.pid, at: seams.now(), baselineBytes: usedNow(ledger, seams.look().sample, { unit: asker.unit, service }), ...(service !== null && { service }) };
-  const named = { ...lease, ...(ask.command !== undefined && { command: ask.command }), ...(ask.jobs !== undefined && { asked: ask.jobs }), ...(ask.single === true && { single: true as const }) };
+  const named = { ...lease, ...(ask.command !== undefined && { command: ask.command }), ...(ask.jobs !== undefined && { asked: ask.jobs }), ...(ask.ownJobs === true && { ownJobs: true as const }), ...(ask.single === true && { single: true as const }) };
   const widened = workers === undefined ? named : { ...named, mostJobs: workers, elastic: wideElastic(seams.peaks(), ask, { ...wanted, workers, added }) };
   const scoped = ask.scope === undefined ? widened : { ...widened, scope: ask.scope };
   return ask.detached === true ? { ...scoped, detached: true } : scoped;

@@ -41,16 +41,16 @@ function host(changes: HostChanges = {}) {
 test("a run with no lease, on a host whose jobserver answers, starts again as a suite's at half the cores and answers that run's status", async () => {
   const run = host();
   assert.equal(await startLeased(run.request), 7);
-  assert.deepEqual(run.asked, [["budget", "run", "--name=check:changed", "--suite", "--jobs=8", "--", ...COMMAND]]);
+  assert.deepEqual(run.asked, [["budget", "run", "--name=check:changed", "--suite", "--own-jobs", "--jobs=8", "--", ...COMMAND]]);
   assert.deepEqual(run.said, []);
 });
 
 test("a machine where half the cores is one asks for one job", async () => {
-  for (const cpus of [1, 2, 3]) assert.deepEqual(await askedOn(cpus), ["budget", "run", "--name=check:changed", "--suite", "--jobs=1", "--", ...COMMAND]);
+  for (const cpus of [1, 2, 3]) assert.deepEqual(await askedOn(cpus), ["budget", "run", "--name=check:changed", "--suite", "--own-jobs", "--jobs=1", "--", ...COMMAND]);
 });
 
 test("half of four cores is two jobs", async () => {
-  assert.deepEqual(await askedOn(4), ["budget", "run", "--name=check:changed", "--suite", "--jobs=2", "--", ...COMMAND]);
+  assert.deepEqual(await askedOn(4), ["budget", "run", "--name=check:changed", "--suite", "--own-jobs", "--jobs=2", "--", ...COMMAND]);
 });
 
 test("on a runner, off Linux, inside a budget run or a slot, or with no socket file, the run goes on without asking and says nothing", async () => {

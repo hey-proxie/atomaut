@@ -7,7 +7,7 @@
 import { present } from "../../lib/present.ts";
 import type { Reply, Resumption, Waiter } from "./desk.types.ts";
 import type { Lease, Ledger, ShareAnswer, Wanted } from "./index.types.ts";
-import { isWide } from "./ledger.ts";
+import { isWide, loanReturned } from "./ledger.ts";
 import type { ParkedLease, ParkedWords, ResumeAsked } from "./parking.types.ts";
 import { PASSED_OVER_MS } from "./reservation.ts";
 import { isBookedWhole, resumedAs, resumedSize, resumption } from "./resumed-lease.ts";
@@ -18,8 +18,9 @@ export const isParked = (lease: Lease): lease is ParkedLease => lease.parked !==
 /** `lease` with nothing booked; one already parked is itself. A wide one that has grown remembers what it started with, so it does not wait for all it had (HEY-528), but one that was fixed remembers all it holds, which `unpark` books again (HEY-576). PURE. */
 export function parkedLease(lease: Lease): Lease {
   if (lease.parked !== undefined) return lease;
-  const kept = isWide(lease) && lease.coresUsed?.wasFixed !== true ? Math.min(lease.jobs, lease.elastic.startedJobs) : lease.jobs;
-  return { ...lease, jobs: 0, memoryBytes: 0, parked: { jobs: kept, memoryBytes: lease.memoryBytes } };
+  const whole = loanReturned(lease);
+  const kept = isWide(whole) && whole.coresUsed?.wasFixed !== true ? Math.min(whole.jobs, whole.elastic.startedJobs) : whole.jobs;
+  return { ...whole, jobs: 0, memoryBytes: 0, loanSeen: undefined, parked: { jobs: kept, memoryBytes: whole.memoryBytes } };
 }
 
 /** Each parked lease of `ledger`, by its name and the cores it gave back. PURE. */
