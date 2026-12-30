@@ -2,8 +2,7 @@
 import { isParked } from "../../ticket-mode/board-view/crashed-blockers.ts";
 import { hasOwnReason, isDeclarationUnread } from "../../ticket-mode/board-view/declaration-wait.ts";
 import type { PlanStep } from "../../ticket-mode/board-view/plan-steps.types.ts";
-import { stalledAfterMerge } from "../../ticket-mode/board-view/plan-steps/after-merge.ts";
-import { remainingStepOf } from "../../ticket-mode/board-view/plan-steps/after-merge.ts";
+import { remainingStepOf, stalledAfterMerge } from "../../ticket-mode/board-view/plan-steps/after-merge.ts";
 import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../../ticket-mode/board-view/run-reason.ts";
 import { namingItsStop } from "../../ticket-mode/board-view/run-reason/stop-naming.ts";
