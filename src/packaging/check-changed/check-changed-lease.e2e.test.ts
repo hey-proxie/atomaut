@@ -31,6 +31,9 @@ const STAGES = fileURLToPath(new URL("../../../scripts/check-stages.ts", import.
 /** The least cores on which half is more than one. */
 const FEW_CPUS = cpus().length < 4 && "half of this machine's cores is one";
 
+/** How long the program may take to reach `rstest`: node programs start one after the other, which took more than 10 seconds on CI's slow core. The wait ends at once when the run does. */
+const START_LIMIT_MS = 25_000;
+
 const scratch = temporaryDirectoryForFile("check-lease-");
 const fresh = freshIn(scratch);
 const started: ChildProcess[] = [];
@@ -68,7 +71,7 @@ async function check({ isBoard = true, environment: extra = {} }: Checking = {})
   for (const stream of [run.stdout, run.stderr]) stream.on("data", (text) => { said += text; });
   const exit = new Promise<number | null>((done) => run.once("close", done));
   const seenByStub = async () => {
-    await until("rstest to start, or the run to end", () => existsSync(seen) || run.exitCode !== null);
+    await until("rstest to start, or the run to end", () => existsSync(seen) || run.exitCode !== null, START_LIMIT_MS);
     assert.ok(existsSync(seen), said);
     return JSON.parse(readFileSync(seen, "utf8")) as Seen;
   };
@@ -87,7 +90,8 @@ function checkout(): string {
 /**
  * A script that calls `entry` with a plan of the whole suite and no other stage to run, so that what it starts is the lease, the slot and `rstest`: planning and the other stages are held by their own tests.
  */
-const DRIVER = `import { entry, stagesOf } from ${JSON.stringify(pathToFileURL(PROGRAM).href)};
+const DRIVER = `import { entry } from ${JSON.stringify(pathToFileURL(PROGRAM).href)};
+import { stagesOf } from ${JSON.stringify(new URL("../../../scripts/check-changed/stages.ts", import.meta.url).href)};
 import { runStages } from ${JSON.stringify(pathToFileURL(STAGES).href)};
 const plan = { base: "0".repeat(40), changed: [], lint: { kind: "files", files: [] }, tests: { kind: "fallback", fallbacks: [{ path: "package.json", why: "a case" }] }, suite: 1 };
 const tests = (root, planned) => stagesOf(root, planned).filter((stage) => stage.name === "tests").map(({ after, ...stage }) => stage);

@@ -1,14 +1,17 @@
 /**
  * The text of the row report: one line per event, the GitHub and turn details, the totals per actor, and the footer that says what was read and from when.
  */
-import type { DeferralsReport, IngestReport } from "../ingest/store-ingest.types.ts";
-import { countHeldCall, emptyCallTotals, ghCallLines, ghIngestLines } from "../shell-commands/gh-calls.ts";
-import { DEFINITIONS, type Tokens, type TraceEvent } from "../store.ts";
+
+import { ghCallLines } from "../shell-commands/gh-calls/report-lines.ts";
+import type { Tokens, TraceEvent } from "../store.ts";
+import { DEFINITIONS } from "../store.ts";
 import { repriceEvents } from "../store/spend/reprice.ts";
 import { eventsForRow } from "../store/subjects/events-for-row.ts";
 import { clock, isoSeconds } from "../trace-time.ts";
 import { DEFINITIONS as WATERFALL_DEFINITIONS, renderWaterfall, waterfall } from "../waterfall/waterfall.ts";
-import type { ActorTotal, DeferralsHeld, FooterInput, GithubDetailOf, HeldTotals, NumberedRows, NumberSubjects, RowReportInput, WaterfallSubjects } from "./trace-row-report.types.ts";
+import type { ActorTotal,FooterInput, GithubDetailOf, NumberedRows, NumberSubjects, RowReportInput, WaterfallSubjects } from "./trace-row-report.types.ts";
+import { deferralHeldLine,heldFrom } from "./trace-row-report/held-totals.ts";
+import { ingestLines } from "./trace-row-report/ingest-lines.ts";
 
 export const COST_DECIMALS = 4;
 
@@ -16,12 +19,6 @@ const SHORT_SHA = 7;
 
 /** What this slice does not hold. Printed under every report. */
 export const NOT_HELD = "NOT IN THIS STORE YET: the gate's deferral spans from before the first tick that wrote `wake-deferral-log` (#3510; a wait still OPEN is not in it either), the transcripts of Claude Code subagents (`<session>/subagents/`, one level below the sessions read).";
-
-/**
- * The minute of an instant, as `YYYY-MM-DDTHH:MM` in UTC.
- * @param ms the instant, in milliseconds
- */
-const isoMinute = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DDTHH:MM".length);
 
 const tokenLine = (tokens: Tokens) => `in ${tokens.input} out ${tokens.output} read ${tokens.cacheRead} write ${tokens.cacheWrite5m + tokens.cacheWrite1h}`;
 
@@ -165,70 +162,6 @@ export function subjectsOf({ rows, prs, number, events: stored }: NumberSubjects
   return rows.length > 0 ? rows.map((row) => ({ title: `row #${row}`, found: eventsForRow(events, { rows: [row], prs }) })) : [{ title: `pull request #${number}`, found: events }];
 }
 
-/** The totals of an empty store. */
-export const emptyHeldTotals = (): HeldTotals => ({ actorsSince: new Map(), deferrals: { spans: 0, earliest: Infinity }, calls: emptyCallTotals() });
-
-/**
- * The totals of events already in hand.
- * @param events the events, each id once
- * @returns the totals
- */
-export function heldTotalsOf(events: TraceEvent[]): HeldTotals {
-  let totals = emptyHeldTotals();
-  for (const event of events) totals = countHeld(totals, event);
-  return totals;
-}
-
-/**
- * What the footer says of the whole store, with one more of its events counted.
- * @param totals the totals so far, whose maps are added to
- * @param event an event of the store
- * @returns the totals with it
- */
-export function countHeld(totals: HeldTotals, event: TraceEvent): HeldTotals {
-  if (isOfASession(event)) keepEarliest(totals.actorsSince, event);
-  const deferrals = event.kind === "deferral" ? countDeferral(totals.deferrals, event) : totals.deferrals;
-  return { actorsSince: totals.actorsSince, deferrals, calls: countHeldCall(totals.calls, event) };
-}
-
-const countDeferral = (held: DeferralsHeld, event: TraceEvent): DeferralsHeld => ({ spans: held.spans + 1, earliest: Math.min(held.earliest, event.startedAt ?? event.at) });
-
-/**
- * From when the store holds deferral spans: the log is kept from the first tick that wrote it, so a wait before that is in no record.
- * @param deferrals the spans the store holds
- */
-function deferralHeldLine(deferrals: DeferralsHeld) {
-  const { spans, earliest } = deferrals;
-  if (spans === 0) return "DEFERRAL SPANS HELD: none in the store yet; a wait of this row's is NOT shown as absent, it is unrecorded (name it from the review event, the ledger's delivery and the seat's turns, and mark it inferred)";
-  return `DEFERRAL SPANS HELD: ${spans} ended waits, the earliest started ${isoSeconds(earliest).slice(0, "YYYY-MM-DD HH:MM".length)}Z; a wait before the first tick that wrote the log is unrecorded, and one still open is not in it`;
-}
-
-/**
- * The earliest turn or wake the store holds, per kind of actor, over the whole store: an absence before it is "not read", never "nothing happened".
- * @param actorsSince the time of each kind's earliest event
- */
-function heldFrom(actorsSince: HeldTotals["actorsSince"]) {
-  return [...actorsSince].toSorted(([, a], [, b]) => a - b).map(([kind, at]) => `  ${kind.padEnd(28)} held from ${isoMinute(at)}Z`);
-}
-
-function isOfASession({ source }: TraceEvent) {
-  return !["github", "gh-ledger", "deferral-log"].includes(source);
-}
-
-function keepEarliest(first: Map<string, number>, event: TraceEvent) {
-  const kind = kindOfActor(event);
-  first.set(kind, Math.min(first.get(kind) ?? Infinity, event.at));
-}
-
-/**
- * The KIND of actor, for "since when do we hold its transcripts": a worker or reviewer per row is one kind.
- * @param event an event of a session
- */
-function kindOfActor(event: TraceEvent) {
-  const kind = /^(worker|reviewer)-/.test(event.session) ? event.session.split("-", 1)[0] : event.session.replace(/^unnamed:.*/, "unnamed (no order named it)").replace(/^codex:.*/, "other directory");
-  return `${kind}${event.harness === "codex" ? " (codex)" : ""}`;
-}
-
 /**
  * One line per actor of the row: its turns, its priced cost, and its output tokens.
  * @param turns the turns of the row
@@ -265,41 +198,4 @@ function turnDetail(event: TraceEvent, tokens: NonNullable<TraceEvent["tokens"]>
   const cost = event.costUsd === undefined ? "$?" : `$${event.costUsd.toFixed(COST_DECIMALS)}`;
   const wall = event.wallClockMs === undefined ? "?" : clock(event.wallClockMs);
   return `turn   ${wall.padStart(7)}  ${cost.padStart(8)}  ${tokenLine(tokens)}  ${event.model}${event.sidechain ? " (subagent)" : ""}`;
-}
-
-/**
- * The transcript half of the footer: what this run read, and from when the state holds the transcripts, so an absence before that is not read as "nothing happened".
- * @param ingested the transcript ingest report
- */
-export function ingestLines(ingested: IngestReport) {
-  const lines = [`ingested ${ingested.read} transcripts (${ingested.bytesRead} bytes read; ${ingested.unchanged} unchanged since the last run); ${ingested.unreadableLines} unreadable lines; `
-    + `${ingested.failed.length} files failed${ingested.failed.map((f) => `\n  ${f}`).join("")}`, `${ingested.codexRead} of those were Codex reviewer sessions (read from ~/.codex/sessions, never written)`];
-  if (ingested.coldStart) lines.push(`COLD START (every transcript in the window read from its first byte): ${ingested.coldStart}`);
-  for (const reason of ingested.reread) lines.push(`read again from byte 0: ${reason}`);
-  if (ingested.heldBack > 0) lines.push(`${ingested.heldBack} messages written in the last 5 minutes are held back to the next run (a message may still be gaining blocks, and its turn is built from the last)`);
-  if (ingested.ghCalls) lines.push(...ghIngestLines(ingested.ghCalls));
-  if (ingested.deferrals) lines.push(...deferralIngestLines(ingested.deferrals));
-  lines.push(transcriptStateLine(ingested));
-  return lines;
-}
-
-/**
- * The footer line that says from when the state holds the transcripts, so an absence before that is not read as "nothing happened".
- * @param ingested the transcript ingest report
- */
-function transcriptStateLine(ingested: IngestReport): string {
-  return `TRANSCRIPT STATE: holds each transcript from the run that first read it, the first run being ${isoMinute(ingested.firstRunAt)}Z over transcripts modified after ${isoMinute(ingested.firstRunSince)}Z. `
-    + "A transcript is read from its first byte then, but one last modified before that window is not in the store: absence before it is not \"nothing happened\".";
-}
-
-/**
- * The deferral half of the ingest footer.
- * @param report the deferral ingest report
- */
-function deferralIngestLines(report: DeferralsReport) {
-  const lines = [`deferral logs: ${report.read} read, ${report.unchanged} unchanged since the last run, ${report.spans} spans, ${report.added} new to the store`];
-  for (const file of report.absent) lines.push(`  no log at ${file}: the gate has not ticked since it began writing one, so NO deferral span is held`);
-  for (const file of report.failed) lines.push(`  failed: ${file}`);
-  for (const reason of report.reread) lines.push(`  read again from byte 0: ${reason}`);
-  return lines;
 }

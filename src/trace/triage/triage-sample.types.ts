@@ -1,5 +1,5 @@
 import type { TraceEvent } from "../store.ts";
-import type { scoreTriage } from "./triage-sample-program.ts";
+import type { scoreTriage } from "./triage-sample-program/score.ts";
 
 /** One row of the labelled sheet: its position, its session and cause, its ledger key, its cost, and the label a person gave it. */
 export type LabelRow = { position: number; session: string; cause: string; causeKey: string; cost: string; label: string; excluded: boolean };
@@ -72,3 +72,9 @@ export type CostText = { usd: number | null; state: string; };
 
 /** One entry of a predictions file: the sheet row it is about, and the label predicted. */
 export type Prediction = { position: number; label: string };
+
+/** A wake of a test's store: the manager it is for, the cause its ledger line names, and its time from the window's start. */
+export type WakeSpec = { session?: string; cause: string | null; at: number; };
+
+/** A turn of a test's store: the wake it answers, what it cost, and whether a subagent ran it. */
+export type TurnSpec = { of: TraceEvent; cost: number; sidechain?: boolean; session?: string; ordinal?: number; };

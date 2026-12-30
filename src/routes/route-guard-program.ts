@@ -45,7 +45,7 @@ function windowFromFlag(): number {
 
 async function readingOf({ logPath, window }: ReadingInput) {
   const lines = readLog(logPath);
-  const { MIN_RATE_ROWS } = await import("../trace/reports/haiku-tier-report-program.ts");
+  const { MIN_RATE_ROWS } = await import("../trace/reports/haiku-tier-report-program/summary.ts");
   const routed = providerRoutedRows(lines, window);
   const { results, unread } = await resultsOrUnread(routed, flagValue(process.argv, "store"));
   const tiers = firstPassByRoute(routed, results ?? new Map(), MIN_RATE_ROWS);

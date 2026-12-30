@@ -9,7 +9,9 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { describeRun, failedStages, runStages, type Stage } from "../../../scripts/check-stages.ts";
+import { runStages } from "../../../scripts/check-stages.ts";
+import { type Stage } from "../../../scripts/check-stages.types.ts";
+import { describeRun, failedStages } from "../../../scripts/check-stages/outcome.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Reading } from "./check-changed-stages.types.ts";
 import { capture } from "./check-stages-capture.test.support.ts";

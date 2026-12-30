@@ -43,3 +43,9 @@ export type RenderExtra = { footer?: string[]; };
 
 /** One action's figures of one seat, as the report returns them. */
 export type ActionFigures = ReturnType<typeof wakeCache>["seats"][number]["actions"][number];
+
+/** What `wakeCache` reports: the window, its wakes, each seat's figures and the Codex reviewers' requests. */
+export type WakeCacheReport = ReturnType<typeof wakeCache>;
+
+/** One seat's figures, as the report returns them. */
+export type SeatFigures = WakeCacheReport["seats"][number];

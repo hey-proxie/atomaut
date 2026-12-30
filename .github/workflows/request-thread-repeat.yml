@@ -16,6 +16,7 @@ on:
       - src/ticket-mode/request-threads/request-thread-load.test.ts
       - scripts/loop-load.ts
       - scripts/loop-load-program.ts
+      - scripts/loop-load-program/**
       - scripts/loop-load-stand-ins.ts
       - scripts/loop-load-hold.ts
       - scripts/loop-load-fetch.ts

@@ -24,7 +24,7 @@ async function hostLogPath(): Promise<string> {
 
 /** The rows' results from `gh` (the rows closed since the earliest routing) and the trace store (their pull requests' reviews and merges). A row `gh` did not return has not closed. `rows` are the routed starts and `storePath` the trace store's file, when one was given. */
 export async function readResults(rows: readonly RouteStart[], storePath: string | undefined): Promise<Map<number, RowResult>> {
-  const [{ readStore }, { defaultStore }, { readClosedRows, pullOutcome }] = await Promise.all([import("../../trace/store.ts"), import("../../trace/otel-receiver-program.ts"), import("../../trace/reports/haiku-tier-report-program.ts")]);
+  const [{ readStore }, { defaultStore }, { readClosedRows }, { pullOutcome }] = await Promise.all([import("../../trace/store.ts"), import("../../trace/otel-receiver-program.ts"), import("../../trace/reports/haiku-tier-report-program/closed-rows.ts"), import("../../trace/reports/haiku-tier-report-program/row-measures.ts")]);
   const wanted = new Set(rows.filter((start) => start.tracker === undefined).map((start) => start.row));
   if (wanted.size === 0) return new Map();
   const closed = readClosedRows(Math.min(...rows.filter((start) => start.tracker === undefined).map((start) => start.at)), Date.now()).filter((row) => wanted.has(row.number));

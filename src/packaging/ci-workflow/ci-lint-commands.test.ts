@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
-import { stagesOf } from "../../../scripts/check-changed-program.ts";
+import { stagesOf } from "../../../scripts/check-changed/stages.ts";
 import type { CheckPlan } from "../../../scripts/check-plan.types.ts";
 import { eslintArguments, eslintEntryOf } from "../../../scripts/lint-cache.ts";
 import { TYPED_LINT_CONFIG, typedLintCommand } from "../../../scripts/typed-lint.ts";

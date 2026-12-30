@@ -16,7 +16,10 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, sy
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { describePlan, parseArguments, readPlan, suiteEnvironment } from "../../../scripts/check-changed-program.ts";
+import { parseArguments } from "../../../scripts/check-changed/arguments.ts";
+import { describePlan } from "../../../scripts/check-changed/describe-plan.ts";
+import { readPlan } from "../../../scripts/check-changed/plan-child.ts";
+import { suiteEnvironment } from "../../../scripts/check-changed/stages.ts";
 import { changedSince, type CheckPlan, mergeBaseOf, planChecksIn, planWithReuse, readTree, textsAt } from "../../../scripts/check-plan-program.ts";
 import { planReuse } from "../../../scripts/plan-reuse.ts";
 import { fallbackReasonFor } from "../../../scripts/rstest/select-tests.ts";

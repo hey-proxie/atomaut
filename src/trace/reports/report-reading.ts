@@ -11,8 +11,8 @@ import { eventsForRow } from "../store/subjects/events-for-row.ts";
 import type { TraceIndex } from "../store/trace-index.types.ts";
 import type { TimeWindow } from "./map.types.ts";
 import type { ReportSelection, RowStoreRead, SourcesStoreRead } from "./report-reading.types.ts";
-import { countHeld, emptyHeldTotals } from "./trace-row-report.ts";
-import type { HeldTotals } from "./trace-row-report.types.ts";
+import { countHeld, emptyHeldTotals } from "./trace-row-report/held-totals.ts";
+import type { HeldTotals } from "./trace-row-report/held-totals.types.ts";
 
 /** The aggregate reads from `index` every event but the calls and the exporter's requests, of any time. */
 export const ofAggregate: ReportSelection = (index) => eventsOfKinds(index);

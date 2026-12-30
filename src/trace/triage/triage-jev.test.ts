@@ -10,7 +10,9 @@ import { freshState, JEV_MODEL, JEV_URL } from "../../routes/triage-provider.ts"
 import type { AnswerFunction, Call, FakeFetchOptions, FixtureRow, Reply, RigOptions, Say, SentBody, SentInit } from "./triage-jev.test.types.ts";
 import type { JevHostTriage, Reading } from "./triage-jev.types.ts";
 import { main, MAX_IN_FLIGHT, parseArguments, parseThreshold, renderRun, scoreSheet, thresholdFor } from "./triage-jev-program.ts";
-import { LABELS, loadLabels, main as scoreMain, scoreTriage } from "./triage-sample-program.ts";
+import { main as scoreMain } from "./triage-sample-program.ts";
+import { scoreTriage } from "./triage-sample-program/score.ts";
+import { LABELS, loadLabels } from "./triage-sample-program/wake-labels.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";
 const KEY_PATH = "/fake/typesafe/key";

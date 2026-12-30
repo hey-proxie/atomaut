@@ -8,7 +8,9 @@ import { eventsOfKinds } from "../store/report-queries.ts";
 import type { TraceIndex } from "../store/trace-index.types.ts";
 import { readValidators, saveValidators } from "./conditional-github-reads.ts";
 import { budgetedGh, meteredGhApi, PACE_GAP_MS, RATE_FLOOR } from "./github-budget.ts";
-import { githubEventsOfMerged, githubEventsOfNamed, readListings, readMoves, readTrackers } from "./github-merged-reads.ts";
+import { githubEventsOfMerged, githubEventsOfNamed } from "./github-merged-reads.ts";
+import { readListings } from "./github-merged-reads/listings.ts";
+import { readMoves, readTrackers } from "./github-merged-reads/row-reads.ts";
 import type { GithubReadRun, ListingsAndMovesRead, MergedAndNamedRead } from "./trace-github-reading.types.ts";
 
 /**
