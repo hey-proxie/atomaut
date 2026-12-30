@@ -7,7 +7,7 @@ import { parseLedger } from "../../gh-ledger/parse-ledger.ts";
 import { topCallers } from "../../gh-ledger/top-callers.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { emptyState } from "../ingest/ingest-state.ts";
-import { heldTotalsOf } from "../reports/trace-row-report.ts";
+import { heldTotalsOf } from "../reports/trace-row-report/held-totals.ts";
 import type { TraceEvent } from "../store.ts";
 import { openTraceIndex, readStore } from "../store.ts";
 import { callsOfLedgerText, ghCallLines, ghIngestLines, ingestGhCalls, keyed, summarize } from "./gh-calls.ts";

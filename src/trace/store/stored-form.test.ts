@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { heldTotalsOf, render } from "../reports/trace-row-report.ts";
+import { render } from "../reports/trace-row-report.ts";
+import { heldTotalsOf } from "../reports/trace-row-report/held-totals.ts";
 import { appendEvents, outcomeSplit, readStore } from "../store.ts";
 import { keyableCalls, waitingWakeIds } from "./index-queries.ts";
 import type { Append } from "./stored-form.test.types.ts";

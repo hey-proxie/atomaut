@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { DEFERRAL_LOG_FILE } from "../../queue/deferral-log.ts";
 import type { EndedDeferral } from "../../queue/deferral-log.types.ts";
-import { heldTotalsOf } from "../reports/trace-row-report.ts";
+import { heldTotalsOf } from "../reports/trace-row-report/held-totals.ts";
 import { appendToStore, openStore, openTraceIndex, readStore } from "../store.ts";
 import { eventsOfDeferrals } from "../store/subjects/deferral-events.ts";
 import { eventsForRow } from "../store/subjects/events-for-row.ts";

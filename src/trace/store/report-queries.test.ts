@@ -17,7 +17,8 @@ import { heldForNamed, storedOfGithub } from "../github-reads/trace-github-readi
 import { mainManagerSpend, managerSpendReading } from "../reports/manager-spend.ts";
 import { buildMap } from "../reports/map.ts";
 import { mapSubjects, ofMap, readRowStore, readSourcesStore } from "../reports/report-reading.ts";
-import { heldTotalsOf, subjectsOf } from "../reports/trace-row-report.ts";
+import { subjectsOf } from "../reports/trace-row-report.ts";
+import { heldTotalsOf } from "../reports/trace-row-report/held-totals.ts";
 import { wakeCache } from "../reports/wake-cache.ts";
 import { openTraceIndex, outcomeSplit, readStore } from "../store.ts";
 import type { TraceEvent } from "./event-types.ts";
