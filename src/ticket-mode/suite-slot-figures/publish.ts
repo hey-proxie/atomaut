@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { cpus, hostname, totalmem } from "node:os";
 import { join } from "node:path";
 
-import { IDLE_ENDS_LOG } from "../../suite-slots/suite-slot-record.ts";
+import { IDLE_ENDS_LOG } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { sendSamples } from "../failure-alerts/remote-write.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";

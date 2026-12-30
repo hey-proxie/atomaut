@@ -34,7 +34,7 @@ import { fileURLToPath } from "node:url";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { browsersPath, namedFolder } from "../lib/test-runs/playwright-browsers-path.ts";
 import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-runs/test-run-state.ts";
-import { SLOT_DIR_ENV } from "../suite-slots/suite-slot-record.ts";
+import { SLOT_DIR_ENV } from "../suite-slots/suite-slot-record/slot-folder.ts";
 import { markRunRefused } from "./run-refusal.ts";
 import type { AmendLaidHost, BrowsersEnvironment, LaidHost, LayStep, NamedTreeTarget, RemoveLaid } from "./test-host.types.ts";
 import { dropAgentRunVariables, dropRunVariables, TEST_HOST_LAID_ENV } from "./test-host/run-variables.ts";

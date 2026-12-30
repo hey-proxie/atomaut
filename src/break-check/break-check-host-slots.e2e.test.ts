@@ -8,7 +8,7 @@ import { noBoard, ownSlotFolder, servedBoard } from "../packaging/suite-slots/su
 import type { BoardEnvironment } from "../packaging/suite-slots/suite-board.test.support.types.ts";
 import { assertSlotsFreed } from "../suite-slots/slots-freed.test.support.ts";
 import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
-import { RUNS_LOG } from "../suite-slots/suite-slot-record.ts";
+import { RUNS_LOG } from "../suite-slots/suite-slot-record/slot-folder.ts";
 import { SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../suite-slots/suite-slots-program.ts";
 import { assertLines, bareRepository, checked, faultsFile, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
 

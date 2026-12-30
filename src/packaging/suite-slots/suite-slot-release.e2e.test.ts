@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { assertSlotsFreed } from "../../suite-slots/slots-freed.test.support.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
-import { HOLDER_NAME, WAITING_PREFIX, WAITS_LOG } from "../../suite-slots/suite-slot-record.ts";
+import { HOLDER_NAME, WAITING_PREFIX, WAITS_LOG } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { noBoard, servedBoard } from "./suite-board.test.support.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";

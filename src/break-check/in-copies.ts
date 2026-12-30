@@ -5,7 +5,8 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { present } from "../lib/present.ts";
-import { hasSlotHolderBelow, slotDirectory } from "../suite-slots/suite-slot-record.ts";
+import { hasSlotHolderBelow } from "../suite-slots/suite-slot-record.ts";
+import { slotDirectory } from "../suite-slots/suite-slot-record/slot-folder.ts";
 import { MEMORY_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import { verbatimArguments } from "../ticket-mode/jobserver/command-cap.ts";

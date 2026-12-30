@@ -9,7 +9,8 @@ import { attemptAsync } from "../lib/attempt.ts";
 import { IDLE_MS } from "./idle-holder.ts";
 import { isSameRun } from "./run-of-process.ts";
 import type { RunIdentity } from "./run-of-process.types.ts";
-import { clearWaiting, holdersIn, lockFileOf, recordWaiting, runUnitOfProcess } from "./suite-slot-record.ts";
+import { clearWaiting, holdersIn, recordWaiting, runUnitOfProcess } from "./suite-slot-record.ts";
+import { lockFileOf } from "./suite-slot-record/slot-folder.ts";
 import type { BoardConnect, HeldByInput, ReasonNow, ReportState, Said, SayingWhy, WaitingMessageInput, WaitReport, WaitReportOptions } from "./suite-slot-wait-report.types.ts";
 
 const MS_PER_SECOND = 1000;
