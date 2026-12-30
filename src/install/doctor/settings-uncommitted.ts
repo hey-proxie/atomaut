@@ -7,10 +7,10 @@
  * IT WARNS AND DOES NOT FAIL: a person may be mid-edit, and a failing row would block repairs and updates over a normal state. It has no repair, because
  * only a person can say whether the change is theirs.
  */
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { DECLARATION_IN_SETTINGS as DECLARATION, settingsRootsIn } from "../lib/state-files/settings-root.ts";
-import { realExecAsync } from "../plugins/real-seams.ts";
-import type { Check } from "./doctor/rows/check-row.types.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { DECLARATION_IN_SETTINGS as DECLARATION, settingsRootsIn } from "../../lib/state-files/settings-root.ts";
+import { realExecAsync } from "../../plugins/real-seams.ts";
+import type { Check } from "./rows/check-row.types.ts";
 import type { GitRead, NamedSettingsRoot } from "./settings-uncommitted.types.ts";
 
 /**

@@ -1,8 +1,8 @@
 /**
  * Test support: the three git reads of `settings-uncommitted.ts`, answered from each folder's state. `settings-git.e2e.test.ts` runs one list of cases against this and git.
  */
+import type { GitRead } from "./doctor/settings-uncommitted.types.ts";
 import type { SettingsState, StubGitAnswer } from "./settings-git-memory.test.support.types.ts";
-import type { GitRead } from "./settings-uncommitted.types.ts";
 
 const PORCELAIN: Partial<Record<SettingsState, string>> = { changed: " M", staged: "M ", deleted: " D", untracked: "??", added: "A " };
 

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { PLUGIN_INSTALL_ACTION, reinstallPlugin } from "../herdr-upkeep.ts";
+import { PLUGIN_INSTALL_ACTION, reinstallPlugin } from "./herdr-upkeep.ts";
 import { afterRun, OLD_ROOT, REPO, world } from "./herdr-upkeep-fixture.ts";
 import type { BrokenInstall } from "./herdr-upkeep-release.types.ts";
 

@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { memorySettingsGit } from "./settings-git-memory.test.support.ts";
-import type { SettingsState } from "./settings-git-memory.test.support.types.ts";
+import { memorySettingsGit } from "../settings-git-memory.test.support.ts";
+import type { SettingsState } from "../settings-git-memory.test.support.types.ts";
 import { uncommittedSettingsChecks } from "./settings-uncommitted.ts";
 
 const CHANGED = "settings changed and not committed: review with git diff";

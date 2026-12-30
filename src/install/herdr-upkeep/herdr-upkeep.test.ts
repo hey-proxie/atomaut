@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { present } from "../lib/present.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { present } from "../../lib/present.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { RunResult } from "../service.ts";
 import { describeInstalled, fetchHerdrNewest, herdrOutput, type HerdrStatus, type HerdrStatusFile, herdrStatusPath, herdrUpkeep, herdrVersionOf, installedPlugin, isBehind, isHerdrBehind, newestPluginTag, newestReleaseTag, pluginEntries, type PluginFailure, readHerdrStatus, reinstallPlugin, writeHerdrStatus } from "./herdr-upkeep.ts";
 import type { PluginIdentity } from "./herdr-upkeep.types.ts";
-import { afterRun, installs, NEW_ID, NEWER, OK, OLD_ID, OLD_ROOT, pluginsJson, REPO, TAGS, webUi, world } from "./herdr-upkeep/herdr-upkeep-fixture.ts";
-import type { RunResult } from "./service.ts";
+import { afterRun, installs, NEW_ID, NEWER, OK, OLD_ID, OLD_ROOT, pluginsJson, REPO, TAGS, webUi, world } from "./herdr-upkeep-fixture.ts";
 
 const installedAt = (ref: string | false) => present(installedPlugin(pluginsJson(ref), REPO), "the installed plugin of this repository");
 

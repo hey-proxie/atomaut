@@ -5,8 +5,8 @@ import type { RunnableRepair } from "../../plugins/manifest/doctor.types.ts";
 import { isFixNeeded } from "../doctor/doctor-repair.ts";
 import { messageOf } from "../doctor/doctor-repair/repair-makers.ts";
 import type { Check } from "../doctor/rows/check-row.types.ts";
-import { PromptCancelled } from "../prompts.ts";
-import type { Prompts } from "../prompts.types.ts";
+import { PromptCancelled } from "../prompts/prompts.ts";
+import type { Prompts } from "../prompts/prompts.types.ts";
 import type { Consent, Offer, RepairOutcome } from "./repair-offers.types.ts";
 import type { OnboardOptions, Session } from "./run-inputs.types.ts";
 

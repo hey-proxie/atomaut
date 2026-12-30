@@ -1,4 +1,4 @@
-import { ESCAPE_CHARACTER } from "../lib/text/strip-ansi.ts";
+import { ESCAPE_CHARACTER } from "../../lib/text/strip-ansi.ts";
 
 /** What follows the escape character in the sequences the library draws with: a number, and the letter that says what to do. */
 const SEQUENCE_TAIL = /^\[([0-9;?]*)([A-Za-z])/u;

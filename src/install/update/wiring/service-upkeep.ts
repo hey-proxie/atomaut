@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { attempt } from "../../../lib/attempt.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import { messageOf } from "../../doctor/doctor-repair/repair-makers.ts";
-import { keepListener } from "../../listener-upkeep.ts";
+import { keepListener } from "../../listener/listener-upkeep.ts";
 import { runProgram, stateOfRecord, updateConventions } from "../../programs/plugin-install.ts";
 import type { ConventionsUpdate, Run } from "../../programs/plugin-install.types.ts";
 import { liveRestartSeams, reportRestarts } from "../../restart-watch/report.ts";

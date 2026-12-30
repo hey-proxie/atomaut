@@ -1,7 +1,7 @@
 // @ts-check
 import { uptime } from "node:os";
 
-import { REFUSED_EXIT } from "../install/refused-exit.ts";
+import { REFUSED_EXIT } from "../install/service/refused-exit.ts";
 import { attempt } from "../lib/attempt.ts";
 import { levelLine } from "../lib/text/level-line.ts";
 import { reportPressure } from "./host-memory/report.ts";

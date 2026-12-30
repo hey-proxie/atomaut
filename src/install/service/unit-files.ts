@@ -5,8 +5,8 @@ import { join } from "node:path";
 
 import { HERDR_UNIT } from "../herdr/herdr-place.ts";
 import { agentOrgHome } from "../paths.ts";
-import { REFUSED_EXIT, REFUSED_EXIT_ENV } from "../refused-exit.ts";
 import type { ServiceDependencies, Unit, UnitSource } from "./index.types.ts";
+import { REFUSED_EXIT, REFUSED_EXIT_ENV } from "./refused-exit.ts";
 import { memoryLines } from "./service-memory.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import type { ServiceName } from "./service-types.ts";

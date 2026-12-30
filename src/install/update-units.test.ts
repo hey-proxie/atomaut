@@ -5,13 +5,13 @@ import { test } from "node:test";
 
 import { COMMANDS } from "../commands.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { REFUSED_EXIT_ENV } from "./refused-exit.ts";
+import { main, migrateThroughCurrent } from "./migration/update-units-program.ts";
 import type { RunResult, ServiceDependencies } from "./service.ts";
 import { unitFor } from "./service.ts";
+import { REFUSED_EXIT_ENV } from "./service/refused-exit.ts";
 import { installedHome } from "./tool-copy/host-tool.test.support.ts";
 import { currentLink } from "./tool-copy/tool-versions.ts";
 import type { RanProgram, ThroughCase } from "./update-units.types.ts";
-import { main, migrateThroughCurrent } from "./update-units-program.ts";
 
 const TOOL = "/home/alice/.agent-org/tool";
 const OLD_ROOT = join(TOOL, "versions", "v1.0.0");

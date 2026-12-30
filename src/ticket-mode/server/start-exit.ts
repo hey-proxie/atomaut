@@ -3,7 +3,7 @@
  */
 import type { Server } from "node:net";
 
-import { REFUSED_EXIT } from "../../install/refused-exit.ts";
+import { REFUSED_EXIT } from "../../install/service/refused-exit.ts";
 import { PluginActivationRefusal } from "../../plugins/code-host-slot.ts";
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 import type { LineSay, ListenFailureHandler } from "./start-exit.types.ts";

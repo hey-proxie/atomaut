@@ -10,7 +10,7 @@ import { shimTextFor, writeLauncher } from "../../shell-command/launcher.ts";
 import type { ShellContext } from "../../shell-command/shell-command.types.ts";
 import { shellContext } from "../../shell-command/shell-command/context.ts";
 import { COMMAND_CHECK_NAME } from "../../shell-command/shell-command/verdict.ts";
-import { checkCommand, fixDependenciesFor } from "../../shell-command-cli-program.ts";
+import { checkCommand, fixDependenciesFor } from "../../shell-command/shell-command-cli-program.ts";
 import { currentLink } from "../../tool-copy/tool-versions.ts";
 import { refuseWithoutHerdr } from "../herdr-setup.ts";
 import { inHome } from "../home-paths.ts";

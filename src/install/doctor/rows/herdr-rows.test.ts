@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { HerdrStatusFile } from "../../herdr-upkeep.ts";
+import type { HerdrStatusFile } from "../../herdr-upkeep/herdr-upkeep.ts";
 import { releaseLink } from "../../terminal-holder/terminal-release-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";

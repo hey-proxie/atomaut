@@ -3,16 +3,16 @@ import { closeSync, openSync, readSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 
-import { hostFilePath, readOrNull } from "./paths.ts";
-import type { Environment } from "./paths.types.ts";
-import { readShellCommand, realShellDependencies } from "./shell-command/shell-command.ts";
-import type { CommandCheck, ShellContext } from "./shell-command/shell-command.types.ts";
-import { shellContext } from "./shell-command/shell-command/context.ts";
-import { isSyntaxOk } from "./shell-command/shell-command/login-shell.ts";
-import { judgeShellCommand } from "./shell-command/shell-command/verdict.ts";
-import { fixShellCommand } from "./shell-command/shell-command-fix.ts";
-import type { FixDependencies } from "./shell-command/shell-command-fix.types.ts";
-import type { CheckIo, CheckOptions, CheckOutcome, Clock, FixProgress } from "./shell-command-cli.types.ts";
+import { hostFilePath, readOrNull } from "../paths.ts";
+import type { Environment } from "../paths.types.ts";
+import type { CheckIo, CheckOptions, CheckOutcome, Clock, FixProgress } from "../shell-command-cli.types.ts";
+import { readShellCommand, realShellDependencies } from "./shell-command.ts";
+import type { CommandCheck, ShellContext } from "./shell-command.types.ts";
+import { shellContext } from "./shell-command/context.ts";
+import { isSyntaxOk } from "./shell-command/login-shell.ts";
+import { judgeShellCommand } from "./shell-command/verdict.ts";
+import { fixShellCommand } from "./shell-command-fix.ts";
+import type { FixDependencies } from "./shell-command-fix.types.ts";
 
 const OK = 0;
 const NOT_OK = 1;

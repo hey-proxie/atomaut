@@ -1,7 +1,7 @@
 /** Step 1 of the picker: the repositories checked out in the folder onboard runs in. */
 import { basename } from "node:path";
 
-import type { Choice } from "../../prompts.types.ts";
+import type { Choice } from "../../prompts/prompts.types.ts";
 import type { Held, PickerContext, Row } from "../onboard-repos.types.ts";
 import type { Checkout } from "../onboard-surroundings.types.ts";
 import type { FolderPickContext } from "./folder-step.types.ts";

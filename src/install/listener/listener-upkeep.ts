@@ -3,11 +3,11 @@
  * The update and `onboard` unload it here; `atomaut plugin` starts and stops it (`listener-switch.ts`). Linux's listener is the `chairman-listen` host unit, and nothing here touches it.
  * @module
  */
-import { attempt, messageOf } from "../lib/attempt.ts";
-import { listenerWanted } from "../messaging/listen/listener-wanted.ts";
-import { hostFilePath } from "./paths.ts";
-import type { ConventionsUpdate } from "./programs/plugin-install.types.ts";
-import { didUnloadLaunchdService, type ServiceDependencies } from "./service.ts";
+import { attempt, messageOf } from "../../lib/attempt.ts";
+import { listenerWanted } from "../../messaging/listen/listener-wanted.ts";
+import { hostFilePath } from "../paths.ts";
+import type { ConventionsUpdate } from "../programs/plugin-install.types.ts";
+import { didUnloadLaunchdService, type ServiceDependencies } from "../service.ts";
 
 const NOTHING: ConventionsUpdate = Object.freeze({ said: [], failed: [] });
 

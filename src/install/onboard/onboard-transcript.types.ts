@@ -1,9 +1,9 @@
 import type { PassThrough, Writable } from "node:stream";
 
 import type { onboard as Onboard } from "../onboard.ts";
-import type { clackPrompts as ClackPrompts } from "../prompts.ts";
-import type { Prompts } from "../prompts.types.ts";
-import type { Screen } from "../screen-fixture.ts";
+import type { clackPrompts as ClackPrompts } from "../prompts/prompts.ts";
+import type { Prompts } from "../prompts/prompts.types.ts";
+import type { Screen } from "../prompts/screen-fixture.ts";
 
 /** A flow that did not reach its end: the error says why, and `screen` what the screen showed until then. */
 export type TranscriptFailure = Error & Readonly<{ screen: string }>;

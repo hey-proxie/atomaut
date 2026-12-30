@@ -1,10 +1,10 @@
 /** What the update moves and writes down: the install's migration, the drain, the clock and the status file. */
 import { join } from "node:path";
 
+import { migrateThroughCurrent } from "../../migration/update-units-program.ts";
 import { hostFilePath, TOOL_ROOT } from "../../paths.ts";
 import { migrateInstall } from "../../tool-copy/tool-migrate.ts";
 import { toolDirectory } from "../../tool-copy/tool-versions.ts";
-import { migrateThroughCurrent } from "../../update-units-program.ts";
 import type { UpdateDependencies } from "../index.types.ts";
 import { clearDrain, drainPath, readDrain, writeDrain } from "../update-drain.ts";
 import { updateStatusPath, writeUpdateStatus } from "../update-safety.ts";

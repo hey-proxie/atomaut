@@ -2,8 +2,8 @@
 /** Apart from `paths.ts`, which the messaging ledger's path reads and so may not reach the provider registry (HEY-600). */
 import { isAbsolute, join } from "node:path";
 
-import { resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
-import type { DeclaredGhSettings } from "./paths.types.ts";
+import { resolveKnownProviders } from "../../ticket-mode/providers/providers.ts";
+import type { DeclaredGhSettings } from "../paths.types.ts";
 
 /**
  * The `gh` account directory the host file declares for workers, `<gh.workers>/gh`, or null when it declares none. An org host routes every `gh`

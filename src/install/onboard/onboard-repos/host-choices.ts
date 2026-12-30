@@ -1,6 +1,6 @@
 /** Step 2's questions: whose repositories to list on the code host, and which of them to add. */
 import type { HostRepository, RepositoryOwner } from "../../../plugins/contracts/code-host/repository-picking.types.ts";
-import type { Choice } from "../../prompts.types.ts";
+import type { Choice } from "../../prompts/prompts.types.ts";
 import type { HostStep, PickerDependencies } from "../onboard-repos.types.ts";
 import { heldKeyOf, heldRepositories } from "./held-repositories.ts";
 import type { AddableHintContext, ChooseAddableContext } from "./host-choices.types.ts";

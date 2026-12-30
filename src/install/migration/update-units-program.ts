@@ -17,15 +17,15 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { hostSettings } from "./instance-queue.ts";
-import { migrateHostFile } from "./migration/migrate-host-file-program.ts";
-import { hostFilePath } from "./paths.ts";
-import { runProgram } from "./programs/plugin-install.ts";
-import type { Run } from "./programs/plugin-install.types.ts";
-import { defaultServiceDependencies } from "./service.ts";
-import { migrateInstall } from "./tool-copy/tool-migrate.ts";
-import { currentLink, toolDirectory } from "./tool-copy/tool-versions.ts";
-import type { MainOptions, Overrides, Through, Warn } from "./update-units.types.ts";
+import { hostSettings } from "../instance-queue.ts";
+import { hostFilePath } from "../paths.ts";
+import { runProgram } from "../programs/plugin-install.ts";
+import type { Run } from "../programs/plugin-install.types.ts";
+import { defaultServiceDependencies } from "../service.ts";
+import { migrateInstall } from "../tool-copy/tool-migrate.ts";
+import { currentLink, toolDirectory } from "../tool-copy/tool-versions.ts";
+import type { MainOptions, Overrides, Through, Warn } from "../update-units.types.ts";
+import { migrateHostFile } from "./migrate-host-file-program.ts";
 
 const PROGRAM = join("src", "install", "update-units.ts");
 

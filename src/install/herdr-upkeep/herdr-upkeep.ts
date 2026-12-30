@@ -21,26 +21,26 @@
 
 import { execFileSync } from "node:child_process";
 
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/versions/release-tag.ts";
-import { pluginEntries } from "./herdr/herdr-plugins.ts";
-import type { InstalledPlugin } from "./herdr/herdr-plugins.types.ts";
-import type { HerdrStatus, HerdrStatusFile, PluginFailure, PluginRecord } from "./herdr/herdr-status.types.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../../lib/versions/release-tag.ts";
+import { pluginEntries } from "../herdr/herdr-plugins.ts";
+import type { InstalledPlugin } from "../herdr/herdr-plugins.types.ts";
+import type { HerdrStatus, HerdrStatusFile, PluginFailure, PluginRecord } from "../herdr/herdr-status.types.ts";
+import { TERMINAL_PLUGIN } from "../terminal.ts";
 import type { HerdrUpkeep, NewestTagResult, PluginKeepRequest, PluginNewestRead, PluginStanding, PluginUpkeepRequest, RemoteTagsReader } from "./herdr-upkeep.types.ts";
-import { keepIntegrations } from "./herdr-upkeep/integrations.ts";
-import { describeInstalled, isRestartOwed, missingBuild, movePlugin, settlePlugin } from "./herdr-upkeep/plugin-moves.ts";
-import type { HerdrUpkeepDependencies, Lines, PluginReinstallDependencies } from "./herdr-upkeep/upkeep-seams.types.ts";
-import { TERMINAL_PLUGIN } from "./terminal.ts";
+import { keepIntegrations } from "./integrations.ts";
+import { describeInstalled, isRestartOwed, missingBuild, movePlugin, settlePlugin } from "./plugin-moves.ts";
+import type { HerdrUpkeepDependencies, Lines, PluginReinstallDependencies } from "./upkeep-seams.types.ts";
 
-export { installedPlugin, pluginEntries } from "./herdr/herdr-plugins.ts";
-export type { PluginEntries } from "./herdr/herdr-plugins.types.ts";
-export { fetchHerdrNewest, herdrVersionOf, isHerdrBehind, runHerdr } from "./herdr/herdr-program.ts";
+export { installedPlugin, pluginEntries } from "../herdr/herdr-plugins.ts";
+export type { PluginEntries } from "../herdr/herdr-plugins.types.ts";
+export { fetchHerdrNewest, herdrVersionOf, isHerdrBehind, runHerdr } from "../herdr/herdr-program.ts";
 
 /** The herdr plugins atomaut installs and keeps current (today only the web terminal). Each builds with bun, so a move runs with bun's directory leading `PATH`. */
 export const HERDR_PLUGINS: readonly string[] = [TERMINAL_PLUGIN];
 
-export { isInstallCommand, PLUGIN_INSTALL_ACTION, pluginInstallCommand } from "./herdr/herdr-plugin-step.ts";
-export { describeInstalled, describeMissing, herdrOutput, missingBuild, pluginUninstallCommand } from "./herdr-upkeep/plugin-moves.ts";
+export { isInstallCommand, PLUGIN_INSTALL_ACTION, pluginInstallCommand } from "../herdr/herdr-plugin-step.ts";
+export { describeInstalled, describeMissing, herdrOutput, missingBuild, pluginUninstallCommand } from "./plugin-moves.ts";
 
 /**
  * Whether the plugin is behind `newest`: it is not on a release tag at all (a commit, a branch, none), or on an older one.
@@ -63,9 +63,9 @@ export const newestReleaseTag = (lsRemote: string): string | null =>
 export const gitRemoteTags = (repository: string): string =>
   execFileSync("git", ["ls-remote", "--tags", `https://github.com/${repository}`], { encoding: "utf8", env: sandboxGitEnvironment(), timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
 
-export { herdrStatusPath, readHerdrStatus, writeHerdrStatus } from "./herdr/herdr-status.ts";
-export type { HerdrStatus, HerdrStatusFile, PluginFailure, PluginRecord } from "./herdr/herdr-status.types.ts";
-export type { HerdrUpkeepDependencies, PluginReinstallDependencies } from "./herdr-upkeep/upkeep-seams.types.ts";
+export { herdrStatusPath, readHerdrStatus, writeHerdrStatus } from "../herdr/herdr-status.ts";
+export type { HerdrStatus, HerdrStatusFile, PluginFailure, PluginRecord } from "../herdr/herdr-status.types.ts";
+export type { HerdrUpkeepDependencies, PluginReinstallDependencies } from "./upkeep-seams.types.ts";
 
 /** What upkeep did from what the run said in `lines`: its new failures counted. */
 const upkeepOf = (lines: Lines): HerdrUpkeep => ({ said: lines.said, failed: lines.failed, newFailures: lines.newlyFailed.length });

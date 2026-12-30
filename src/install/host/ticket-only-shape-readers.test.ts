@@ -17,7 +17,7 @@ import type { DoctorDependencies } from "../doctor/doctor-dependencies.types.ts"
 import { planHostFix } from "../migration/migrate-host.ts";
 import { onboard, type OnboardDependencies, type OnboardOptions } from "../onboard.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
-import type { Prompts } from "../prompts.types.ts";
+import type { Prompts } from "../prompts/prompts.types.ts";
 import { type RunResult, type ServiceDependencies, unitFor } from "../service.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
 import { realShellDependencies } from "../shell-command/shell-command.ts";

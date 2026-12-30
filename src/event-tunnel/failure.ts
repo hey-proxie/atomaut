@@ -3,7 +3,7 @@
  */
 
 import type { FailureOptions } from "../event-tunnel.types.ts";
-import { REFUSED_EXIT } from "../install/refused-exit.ts";
+import { REFUSED_EXIT } from "../install/service/refused-exit.ts";
 import { PluginActivationRefusal } from "../plugins/code-host-slot.ts";
 import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
 

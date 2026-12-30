@@ -1,5 +1,5 @@
 import type { CodeHostRepositories, HostRepository } from "../../plugins/contracts/code-host/repository-picking.types.ts";
-import type { Prompts } from "../prompts.types.ts";
+import type { Prompts } from "../prompts/prompts.types.ts";
 import type { OnboardOutput } from "./onboard-output.types.ts";
 import type { Checkout, Surroundings } from "./onboard-surroundings.types.ts";
 

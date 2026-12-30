@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { onboard } from "../onboard.ts";
-import type { Prompts } from "../prompts.types.ts";
+import type { Prompts } from "../prompts/prompts.types.ts";
 import type { AskedQuestion, MachineChoices, ProfileAnswer } from "./clone-organisation-offer.types.ts";
 import { hostOf, laptop, options, pressEnter } from "./onboard-world-fixture.ts";
 import { profileOf, seedProfile } from "./onboard-world-fixture/example-plugin.ts";

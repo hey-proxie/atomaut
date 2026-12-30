@@ -5,8 +5,8 @@ import { test } from "node:test";
 
 import { createWrapper } from "../../plugins/github/wrapper.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { mendTool, reportTool } from "./host/host-tool-cli-program.ts";
 import type { ToolCheckIo } from "./host-tool-cli.types.ts";
-import { mendTool, reportTool } from "./host-tool-cli-program.ts";
 import { installedHome } from "./tool-copy/host-tool.test.support.ts";
 
 const wrapper = createWrapper({ exec: () => ({ status: null, stdout: "", stderr: "no program" }), readFile: (path) => readFileSync(path, "utf8"), env: {} });

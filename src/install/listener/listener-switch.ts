@@ -34,7 +34,7 @@ const hasNothingToSwitch = ({ platform, registered }: SwitchSeams, want: Listene
 
 function runBin(arguments_: readonly string[]): Promise<SwitchDone> {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [fileURLToPath(new URL("../bin.ts", import.meta.url)), ...arguments_], { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [fileURLToPath(new URL("../../bin.ts", import.meta.url)), ...arguments_], { stdio: ["ignore", "pipe", "pipe"] });
     let said = "";
     const hear = (chunk: Buffer) => { said += chunk.toString(); };
     child.stdout.on("data", hear);

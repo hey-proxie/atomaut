@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { test } from "node:test";
 
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { stripAnsi } from "../lib/text/strip-ansi.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { onboardOutput } from "./onboard/onboard-output.ts";
-import { pickRepositories } from "./onboard/onboard-repos.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { stripAnsi } from "../../lib/text/strip-ansi.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { onboardOutput } from "../onboard/onboard-output.ts";
+import { pickRepositories } from "../onboard/onboard-repos.ts";
 import { clackPrompts, PromptCancelled } from "./prompts.ts";
 import type { ConfirmQuestion, FilterableList, Prompts } from "./prompts.types.ts";
 import { Screen } from "./screen-fixture.ts";

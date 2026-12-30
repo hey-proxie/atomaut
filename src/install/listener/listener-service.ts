@@ -1,4 +1,4 @@
-import type { PathCheck } from "./listener-service.types.ts";
+import type { PathCheck } from "../service/listener-service.types.ts";
 /**
  * module: what the macOS `listener` service needs that `service.ts` does not -- the node path a microphone grant keeps (HEY-71)
  *

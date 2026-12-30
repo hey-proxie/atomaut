@@ -3,7 +3,7 @@
  * @module
  */
 import type { Check } from "../doctor/rows/check-row.types.ts";
-import type { HerdrUpkeep } from "../herdr-upkeep.types.ts";
+import type { HerdrUpkeep } from "./herdr-upkeep.types.ts";
 import type { world } from "./herdr-upkeep-fixture.ts";
 import type { Start } from "./herdr-upkeep-fixture.types.ts";
 

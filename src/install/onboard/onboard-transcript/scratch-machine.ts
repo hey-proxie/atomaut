@@ -5,7 +5,7 @@ import { isAbsolute, join, relative } from "node:path";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { loadEnabled } from "../../../plugins/loader.ts";
 import { defaultCatalog } from "../../../plugins/registry.ts";
-import type { ProgramRunner } from "../../gh-account.types.ts";
+import type { ProgramRunner } from "../../github-account/gh-account.types.ts";
 import type { OnboardDependencies } from "../../onboard.ts";
 import type { ChromiumReport } from "../../programs/chromium.types.ts";
 import type { RunResult } from "../../service.ts";

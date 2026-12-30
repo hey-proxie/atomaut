@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { codeHostSettingSaying } from "../../host-config/code-host-reading.ts";
-import { hostGhConfigDirectory } from "../../install/gh-config-directory.ts";
+import { hostGhConfigDirectory } from "../../install/github-account/gh-config-directory.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { providersOfText, resolveProviders } from "../providers/providers.ts";
 import { ticketSettingsReader } from "./host-file-reading.ts";

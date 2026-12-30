@@ -3,7 +3,7 @@
  */
 import type { StepResult } from "../../plugins/manifest/module.types.ts";
 import type { RepairableRow } from "../doctor/doctor-repair.types.ts";
-import type { HerdrUpkeep } from "../herdr-upkeep.types.ts";
+import type { HerdrUpkeep } from "../herdr-upkeep/herdr-upkeep.types.ts";
 import type { Move } from "../host/host-check-history.types.ts";
 import type { ConventionsUpdate } from "../programs/plugin-install.types.ts";
 import type { ServiceName, ServiceState } from "../service.ts";

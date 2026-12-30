@@ -4,18 +4,18 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { listenerWanted } from "../messaging/listen/listener-wanted.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { listenerWanted } from "../../messaging/listen/listener-wanted.ts";
+import { onboard } from "../onboard.ts";
+import { KEY, onboardWorld, options } from "../onboard/onboard-world-fixture.ts";
+import { unitFor } from "../service.ts";
+import type { UpdateDependencies } from "../update/index.types.ts";
+import { stubServices } from "../update/update-fixture.ts";
+import { runUpkeep } from "../update/upkeep.ts";
+import { listenerWiring } from "../update/wiring/service-upkeep.ts";
 import { listenerPlist, switchListenerWith } from "./listener-switch.ts";
 import { keepListener } from "./listener-upkeep.ts";
 import type { ListenerReach } from "./listener-upkeep.types.ts";
-import { onboard } from "./onboard.ts";
-import { KEY, onboardWorld, options } from "./onboard/onboard-world-fixture.ts";
-import { unitFor } from "./service.ts";
-import type { UpdateDependencies } from "./update/index.types.ts";
-import { stubServices } from "./update/update-fixture.ts";
-import { runUpkeep } from "./update/upkeep.ts";
-import { listenerWiring } from "./update/wiring/service-upkeep.ts";
 
 const BARE = { schema: 1, clones: {} };
 const VOICE = { clones: { app: "/tmp/app" }, tickets: { messaging: { provider: "voice" } } };
