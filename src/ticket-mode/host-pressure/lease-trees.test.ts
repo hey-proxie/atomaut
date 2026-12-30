@@ -182,3 +182,18 @@ function shell(): MadeHost {
   host.process(11, { ppid: 10, cgroup: SHELL, anon: 2 * MB, swap: MB });
   return host;
 }
+
+/** Whether the use of the lease on `host` is marked as leaving CPU time out. */
+async function isMarked(host: MadeHost): Promise<boolean> {
+  const { l1 } = await read(host);
+  assert.ok(!("unread" in l1));
+  return l1.isCpuPartial === true;
+}
+
+test("HEY-603: a cgroup elsewhere that is shared, or has no CPU figure, marks the use, and a shared cgroup of the holder does not", async () => {
+  const shared = withPass(800 * MB);
+  shared.process(99, { ppid: 1, cgroup: PASS, anon: MB });
+  const own = withPass(800 * MB);
+  assert.deepEqual(await Promise.all([shared, withPass(undefined), own].map(isMarked)), [true, true, false]);
+  assert.ok(holderOf(await read(own)) > 0, "the holder's shell is shared");
+});

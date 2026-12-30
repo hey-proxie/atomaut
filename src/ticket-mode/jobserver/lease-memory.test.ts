@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { lease } from "../board-figures/budget-figures.test.support.ts";
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
-import { bookedLine, leaseMemory } from "./lease-memory.ts";
+import { bookedLine, leaseMemory, usedCoresOf } from "./lease-memory.ts";
 import { leaseBytes } from "./ledger.ts";
 
 const sample = hostSample({ scopes: [
@@ -48,4 +48,30 @@ test("HEY-610: a run's lease with no scope that only its run's scopes hold shows
   assert.deepEqual(usedBy({ id: "a" }, seen).map((each) => each.usedBytes), [2 * GB]);
   assert.deepEqual(usedBy({ id: "b" }, seen).map((each) => each.usedBytes), [GB]);
   assert.equal(leaseBytes({ id: "a" }, seen as HostSample), null);
+});
+
+const busy = hostSample({ scopes: [
+  scopeSample({ unit: "u", scope: "run-cmd-2.scope", bytes: GB, cores: 1 }),
+  scopeSample({ unit: "u", scope: "run-cmd-21-break-check.scope", bytes: GB, cores: 2 }),
+  scopeSample({ unit: "u", scope: "run-cmd-3.scope", bytes: GB }),
+] });
+
+const coresOf = (scope: string | undefined, treeCores?: number | "unseen"): number | undefined =>
+  usedCoresOf({ id: "a", scope }, { ...busy, ...(treeCores !== undefined && { treeCores: { a: treeCores } }) }).usedCores;
+
+test("HEY-603: the cores of a lease are those of its scope, its parts and its tree elsewhere", () => {
+  assert.equal(coresOf("run-cmd-2.scope"), 3);
+  assert.equal(coresOf("run-cmd-2.scope", 4), 7);
+});
+
+test("HEY-603: a lease with no scope is answered from its tree alone, and one whose scope has no figure has none", () => {
+  assert.equal(coresOf(undefined, 4), 4);
+  assert.equal(coresOf(undefined, 0), 0);
+  assert.equal(coresOf(undefined), undefined);
+  assert.equal(coresOf("run-cmd-3.scope", 4), undefined);
+});
+
+test("HEY-603: CPU time that cannot be told is never 0", () => {
+  assert.deepEqual(usedCoresOf({ id: "a", scope: "run-cmd-2.scope" }, { ...busy, treeCores: { a: "unseen" } }), {});
+  assert.equal(coresOf(undefined, "unseen"), undefined);
 });
