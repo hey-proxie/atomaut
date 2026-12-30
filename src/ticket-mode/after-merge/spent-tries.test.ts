@@ -65,3 +65,21 @@ test("HEY-602: a newly routed check whose last run is still live keeps that run 
   const routed = only(routeWithTry(file, MAC));
   assert.deepEqual([routed.needs?.routedTo, routed.verifier], ["mac-runner", { run: "c2", tries: 2 }]);
 });
+
+const OTHER = check({ id: "A11-315#1", state: "passed", needs: undefined });
+const beside = (one: CheckRecord): ChecksFile => ({ checks: { [one.id]: one, [OTHER.id]: OTHER } });
+
+test("HEY-602: closing one check keeps the others", () => {
+  const file = beside(check());
+  assert.equal(closeSpentRouted(file, 5).checks[OTHER.id], OTHER);
+});
+
+test("HEY-602: giving a newly routed check its try keeps the others", () => {
+  const file = beside(check({ needs: NEEDS }));
+  assert.equal(routeWithTry(file, MAC).checks[OTHER.id], OTHER);
+});
+
+test("HEY-602: a check with no try left that no runner can take is given none", () => {
+  const file = fileOf(check({ needs: NEEDS }));
+  assert.equal(routeWithTry(file, []), file);
+});

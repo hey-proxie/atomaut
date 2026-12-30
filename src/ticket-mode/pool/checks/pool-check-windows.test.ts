@@ -213,6 +213,7 @@ test("HEY-602: a stuck check is closed by the sweep, exactly one follow-up is qu
     const board = world([check("A11-314#1", { verifier: { run: null, tries: 2 }, needs: { capability: "chairman-mac", why: "opens the app", routedTo: "mac-runner" } })], { merged: mergedOther("A11-314") });
     await board.sweep();
     await board.sweep();
+    assert.equal(board.checks()["A11-314#1"].closedAt, 10 * HOUR, "closed at the time of the sweep");
     assert.deepEqual(board.writers().map(({ mode }) => mode), ["quick"]);
     assert.match(board.writers()[0].request, /^Follow-up to A11-314: its after-merge check got no result\./);
     assert.equal(board.checks()["A11-314#1"].followUp, board.writers()[0].id);
