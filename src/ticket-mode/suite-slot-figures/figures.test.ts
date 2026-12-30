@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { lockFileOf } from "../../suite-slots/suite-slot-record.ts";
+import { lockFileOf } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import { idleEndLine, slotSamples, suitesHeld } from "./figures.ts";
 import { readSlots } from "./reads.ts";

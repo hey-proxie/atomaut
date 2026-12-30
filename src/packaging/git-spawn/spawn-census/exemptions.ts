@@ -97,7 +97,7 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/compile-cache/nodes-in-use.ts": "`askVersion` runs `<path> --version` only on a path whose basename is `node`: a PATH or install directory joined with it, an ExecStart word of that name, or a `/proc/<pid>/exe` link that points at one; never git",
   "src/host-kernel-program.ts": "the privileged command is REBOOT_ARGV (sudo systemctl reboot), compared by value in `host-kernel/drained-reboot.ts` before the spawn; the other argv literals are systemctl",
   "src/host/host-pnpm.ts": "the command is a PATH entry joined with \"pnpm\", so its basename is always pnpm",
-  "src/suite-slots/suite-slot-hold-program.ts": "`ionice` is the PATH entry `requiredTools` found by that name, and the other spawn is the literal /bin/sh; never git",
+  "src/suite-slots/suite-slot-hold-program/own-priority.ts": "`ionice` is the PATH entry `requiredTools` found by that name; never git",
   "src/plugins/program-thread-worker.ts": "starts, on a thread of its own, the program `execAsync` of `real-seams.ts` asks for, in the environment that file built: the same programs as that file's, never git",
   "src/plugins/real-seams.ts": "`realExec` (moved out of `active.ts` in A11-160) runs the program a bundled plugin asks for through its deps: the Linear plugin's `security` (the Keychain) and `claude` (its MCP); never git",
   "src/install/programs/plugin-install.ts": "`runProgram` is called only with the literals \"claude\" (plugin marketplace and install) and \"gh\" (repo view): every deps.run call in plugin-install.ts names one of them",
@@ -134,5 +134,5 @@ export const COMMAND_SUPPLIED_BY_OPERATOR: Record<string, string> = {
   "src/ticket-mode/fleet-boxes/read.ts": "the fleet client is `tickets.fleetCommand`, the argv the operator names in the host file (`fleet` by default), run with `status --json`; scrubbing GIT_* from it would change the client's own environment",
   "src/ticket-mode/fleet-trial-waits/call.ts": "the fleet client is `tickets.fleetCommand`, the argv the operator names in the host file (`fleet` by default), run with `trial ...`; scrubbing GIT_* from it would change the client's own environment",
   "src/ticket-mode/wait-on/wait-read/fleet-client.ts": "the fleet job service's client is `tickets.fleetCommand`, the argv the operator names in the host file (`fleet` by default); scrubbing GIT_* from it would change the client's own environment",
-  "src/suite-slots/suite-slots-program.ts": "the `run -- <command>` argv is the command the operator types after `--`; scrubbing it would change the operator's own environment",
+  "src/suite-slots/suite-slots-program/run-as-is.ts": "`runAsIs` runs the caller's own command as it is, such as the argv the operator types after `run -- ` or `low -- `; scrubbing it would change the operator's own environment",
 };

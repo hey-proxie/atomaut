@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
-import { IDLE_ENDS_LOG, NAMED_RUN, SLOT_ENV } from "../../suite-slots/suite-slot-record.ts";
+import { IDLE_ENDS_LOG, NAMED_RUN, SLOT_ENV } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { runUnderSlot } from "../../suite-slots/suite-slots-program.ts";
 import { connectJobserver } from "../../ticket-mode/jobserver/client.ts";
 import { closedAfter, madeUpDesk, socketStateDirectory } from "../../ticket-mode/jobserver/desk.test.support.ts";
@@ -51,15 +51,14 @@ const slotFiles = (directory: string): string[] => readdirSync(directory).filter
 
 test("with room for three, three suites run at once", async () => {
   const host = await board();
-  const all = ["a", "b", "c"].map((name) => suite(host, name, 2));
-  await until("all three to run", () => all.every((each) => each.isRunning()));
+  const all = [await running(host, "a", 2), await running(host, "b", 2), await running(host, "c", 2)];
+  assert.ok(all.every((each) => each.isRunning()));
   assert.deepEqual(slotFiles(host.slots), ["slot-0.lock", "slot-1.lock", "slot-2.lock"]);
 });
 
 test("with no memory for a third, it waits, says what for, and holds no slot and no cores; it starts when there is room", async () => {
   const host = await board();
-  const [first, second] = [suite(host, "a", 8), suite(host, "b", 8)];
-  await until("two to run", () => first.isRunning() && second.isRunning());
+  const [first, second] = [await running(host, "a", 8), await running(host, "b", 8)];
   const third = suite(host, "c", 12);
   await until("the third to be told why it waits", () => third.waits.length > 0);
   assert.match(third.waits[0], /memory/);
@@ -74,13 +73,12 @@ test("with no memory for a third, it waits, says what for, and holds no slot and
 test("under pressure none starts", async () => {
   const host = await board();
   host.block();
-  const all = ["a", "b", "c"].map((name) => suite(host, name, 1));
-  await until("all three to be told they wait", () => all.every((each) => each.waits.length > 0));
+  const all = [await queued(host, "a"), await queued(host, "b"), await queued(host, "c")];
   assert.equal(all.some((each) => each.isRunning()), false);
   assert.deepEqual(slotFiles(host.slots), []);
   assert.equal(host.desk.held().jobs, 0);
   host.open();
-  await until("all three to run", () => all.every((each) => each.isRunning()));
+  for (const [index, each] of all.entries()) await takeTurn(host, each, index);
 });
 
 test("suites are served first asked, first served", async () => {
@@ -105,6 +103,16 @@ test("a run of a few named test files never waits for a suite: it starts and tak
   await release();
   assert.equal(environment_[SLOT_ENV], undefined);
 });
+
+/**
+ * A suite named `name` of `host` with `gigabytes`, once it runs. Suites that start at one moment all try the same slot first, and each that loses starts a shell more for the next one: how many depends on the
+ * machine's speed, so a case starts them one after the other.
+ */
+async function running(host: Board, name: string, gigabytes: number): Promise<Suite> {
+  const each = suite(host, name, gigabytes);
+  await until(`${name} to run`, each.isRunning);
+  return each;
+}
 
 /** A suite named `name` of `host` that the desk has told to wait, asked a second after the one before. */
 async function queued(host: Board, name: string): Promise<Suite> {

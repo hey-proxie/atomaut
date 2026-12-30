@@ -6,7 +6,7 @@ import { readdirSync } from "node:fs";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slot-record.ts";
+import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { closedAfter } from "../../ticket-mode/jobserver/desk.test.support.ts";
 import { servedBoard } from "../suite-slots/suite-board.test.support.ts";
 import { checkoutWith, CLI, STEADY, until } from "./slow-core.test.support.ts";

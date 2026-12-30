@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { labelWithTicket, lockFileOf, recordWaiting, startTimeOf } from "../../suite-slots/suite-slot-record.ts";
+import { labelWithTicket, recordWaiting, startTimeOf } from "../../suite-slots/suite-slot-record.ts";
+import { lockFileOf } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { ownRunMark } from "../../suite-slots/suite-slot-wait-report.ts";
 
 const scratch = temporaryDirectoryForFile("suite-own-run-");

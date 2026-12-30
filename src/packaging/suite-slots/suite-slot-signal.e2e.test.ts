@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { needsProc } from "../../lib/test-runs/needs-proc.ts";
-import { RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
+import { RUNS_LOG } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { freshIn } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { noBoard, servedBoard } from "./suite-board.test.support.ts";
