@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { commandKey, learntKey } from "../host-pressure/peaks.ts";
-import type { Busiest, Peak, Peaks } from "../host-pressure/peaks.types.ts";
+import { commandKey, learntKey } from "../host-pressure/resource-use/peaks.ts";
+import type { Busiest, Peak, Peaks } from "../host-pressure/resource-use/peaks.types.ts";
 import { bookedCoresWords, learntCores, learntLines, learntLineWords } from "./learnt-cores.ts";
 import type { LearntCores } from "./learnt-cores.types.ts";
 

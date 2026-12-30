@@ -1,4 +1,4 @@
-import type { RunProcess } from "../host-pressure/run-processes.types.ts";
+import type { RunProcess } from "../host-pressure/host-readings/run-processes.types.ts";
 
 /** A process with what its stdout and stderr lead to: the targets of its fd 1 and fd 2 that could be read. */
 export type Linked = Readonly<{ process: RunProcess; links: readonly string[] }>;

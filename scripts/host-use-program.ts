@@ -7,9 +7,9 @@ import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { attemptAsync } from "../src/lib/attempt.ts";
+import { scopeWatch } from "../src/ticket-mode/host-pressure/resource-use/scope-use.ts";
 import { liveSampleSeams, takeSample } from "../src/ticket-mode/host-pressure/sample.ts";
 import type { Sample, ScopeSample } from "../src/ticket-mode/host-pressure/sample.types.ts";
-import { scopeWatch } from "../src/ticket-mode/host-pressure/scope-use.ts";
 import { BYTES_PER_GB, gigabytes, reserveOf } from "../src/ticket-mode/jobserver/budget.ts";
 import { onConnection } from "../src/ticket-mode/jobserver/budget-share.ts";
 import { liveShareSeams } from "../src/ticket-mode/jobserver/share-seams.ts";

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
-import { diskTotals } from "../host-pressure/host-disk.ts";
+import { diskTotals } from "../host-pressure/host-readings/host-disk.ts";
 import { busyUsec, readUsage } from "./usage.ts";
 import type { UsageSeams } from "./usage.types.ts";
 

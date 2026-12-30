@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
+import type { Peak, Peaks } from "../host-pressure/resource-use/peaks.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { cutTo, isTakingLearntTotal, nextAllowed } from "./booking.ts";
 import { capOf } from "./command-cap.ts";

@@ -9,7 +9,7 @@
  */
 import { present } from "../../lib/present.ts";
 import { ticketKeyOf } from "../host-memory/words.ts";
-import type { Peaks } from "../host-pressure/peaks.types.ts";
+import type { Peaks } from "../host-pressure/resource-use/peaks.types.ts";
 import { cutTo } from "./booking.ts";
 import { memoryRoom, reserveOf } from "./budget.ts";
 import type { CallContext, CalledBack, Caller, Callers, Claimed, GivingBack, GivingLease, NextShare, Spare } from "./called-back.types.ts";

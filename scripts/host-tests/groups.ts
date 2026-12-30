@@ -5,7 +5,7 @@ export const GROUPS: Record<GroupName, readonly string[]> = {
   services: [
     "src/ticket-mode/ticket-process/process.host.test.ts",
     "src/ticket-mode/jobserver/command-cap.host.test.ts",
-    "src/ticket-mode/host-pressure/watch.host.test.ts",
+    "src/ticket-mode/host-pressure/pressure-watch/watch.host.test.ts",
     "src/ticket-mode/host-pressure/confined-load.host.e2e.test.ts",
     "src/break-check/copies.host.e2e.test.ts",
     "src/break-check/more-copies.host.e2e.test.ts",

@@ -7,7 +7,7 @@ export type { People, Ticket } from "../../../src/plugins/contracts/tracker-reco
 export type { ActionDone as PluginActionDone, ActionRequest as PluginActionRequest } from "../../../src/plugins/page-actions.types.ts";
 export type { CheckResult } from "../../../src/ticket-mode/after-merge/checks.ts";
 export type { CloseRequest } from "../../../src/ticket-mode/after-merge/checks.types.ts";
-export type { ParkRequest } from "../../../src/ticket-mode/after-merge/park.types.ts";
+export type { ParkRequest } from "../../../src/ticket-mode/after-merge/due/park.types.ts";
 export type { CheckAnswer } from "../../../src/ticket-mode/after-merge/route.types.ts";
 export type { FilingGroupView, FilingsView } from "../../../src/ticket-mode/board-filing/route.types.ts";
 export type { RunAction } from "../../../src/ticket-mode/board-view/pull-status-and-notes/run-actions.types.ts";

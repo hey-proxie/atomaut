@@ -15,8 +15,8 @@
  * A HISTORY OF TOTALS ONLY is shared over the `basis`, the jobs the ask declared or the cores free to it, and not over the jobs tried: each would then be booked at the whole total.
  */
 import { present } from "../../lib/present.ts";
-import { commandKey, expectedPeak, expectedPerJob, learntKey } from "../host-pressure/peaks.ts";
-import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
+import { commandKey, expectedPeak, expectedPerJob, learntKey } from "../host-pressure/resource-use/peaks.ts";
+import type { Peak, Peaks } from "../host-pressure/resource-use/peaks.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
 import type { AskedAgain, Fits, JobsOf, MeasuredPeak, PerJob, TotalFor, TotalJobs } from "./booking.types.ts";
 import { BYTES_PER_GB, heldToHost } from "./budget.ts";

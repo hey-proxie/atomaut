@@ -4,7 +4,7 @@
  *
  * IT IS TOLD, NOT REFUSED: runs end, and an ask may be meant to wait. These words change nothing about who is given cores.
  */
-import { serviceTokens, unleasedServices } from "../host-pressure/services.ts";
+import { serviceTokens, unleasedServices } from "../host-pressure/resource-use/services.ts";
 import { reserveOf, tokensFor } from "./budget.ts";
 import type { Asker, Look, QueueWords, ReadLook } from "./index.types.ts";
 import type { Figures, QueuedAsk } from "./queue-words.types.ts";

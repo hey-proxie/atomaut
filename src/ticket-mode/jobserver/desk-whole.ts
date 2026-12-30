@@ -1,7 +1,7 @@
 // @ts-check
 /** What a command is given as a whole, whatever jobs it could have (HEY-434, HEY-467): a `single` process takes its whole peak, and a command whose total was learnt is given it on any number of free cores. PURE. */
-import type { Peaks } from "../host-pressure/peaks.types.ts";
-import { unleasedServices } from "../host-pressure/services.ts";
+import type { Peaks } from "../host-pressure/resource-use/peaks.types.ts";
+import { unleasedServices } from "../host-pressure/resource-use/services.ts";
 import { allowedTogether, bookedAt, bookedBytes, bytesByWorkers, cutTo, isElasticAsk, isTakingLearntTotal, learntTotal, limitedAt, mostThatFit, totalBooking, totalFor } from "./booking.ts";
 import { budgetFor, BYTES_PER_GB, heldToHost, memoryRoom, memoryWait, singleBytes } from "./budget.ts";
 import type { Sizing, Waiter } from "./desk.types.ts";

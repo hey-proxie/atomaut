@@ -10,7 +10,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { SliceDirectory } from "../host-pressure/run-processes.types.ts";
+import type { SliceDirectory } from "../host-pressure/host-readings/run-processes.types.ts";
 import type { Ledger } from "../jobserver/index.types.ts";
 import { capScopeArguments } from "../run-scope/scope.ts";
 import type { CapLook, CapSeams, ScopeMemory, WantedCap } from "./review-cap.types.ts";

@@ -6,7 +6,7 @@
  */
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
-import { heldByService, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
+import { heldByService, serviceTokens, unleasedServices } from "../host-pressure/resource-use/services.ts";
 import { isShortOfMemoryWords } from "../jobserver/budget.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
 import { usedCoresOf, usedOf } from "../jobserver/lease-memory.ts";

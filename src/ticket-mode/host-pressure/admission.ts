@@ -25,10 +25,10 @@ import type { Ledger } from "../jobserver/index.types.ts";
 import { freeMemory, freeTokens, heldFirm } from "../jobserver/ledger.ts";
 import { runCores } from "../jobserver/run-cores.ts";
 import type { Admission, Candidate, Claim, FigureOf, Free, HostView, Need, PressedWait, ReadHost, Standing, UnderWay } from "./admission.types.ts";
-import { expectedPeak } from "./peaks.ts";
-import type { Expected, Peaks } from "./peaks.types.ts";
+import { expectedPeak } from "./resource-use/peaks.ts";
+import type { Expected, Peaks } from "./resource-use/peaks.types.ts";
+import { serviceMemory, unleasedServices } from "./resource-use/services.ts";
 import type { HostSample, Resource } from "./sample.types.ts";
-import { serviceMemory, unleasedServices } from "./services.ts";
 import { isOverloaded } from "./state.ts";
 import type { PressureState } from "./state.types.ts";
 

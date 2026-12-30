@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { commandKey } from "../host-pressure/peaks.ts";
-import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
+import { commandKey } from "../host-pressure/resource-use/peaks.ts";
+import type { Peak, Peaks } from "../host-pressure/resource-use/peaks.types.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { MadeDesk } from "./desk.test.support.types.ts";

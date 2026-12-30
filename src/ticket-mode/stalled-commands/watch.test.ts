@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { WATCH_SCRIPT } from "../../suite-slots/suite-slots-program.ts";
-import type { RunProcess } from "../host-pressure/run-processes.types.ts";
+import type { RunProcess } from "../host-pressure/host-readings/run-processes.types.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { StalledCommands } from "./watch.ts";
 import type { EachLook, FileState, GuardSeams, ProcessPlace, SlotWaiter, TimedNotice, Told } from "./watch.types.ts";

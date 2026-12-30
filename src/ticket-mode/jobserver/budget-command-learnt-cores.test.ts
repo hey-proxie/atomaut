@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { commandKey } from "../host-pressure/peaks.ts";
+import { commandKey } from "../host-pressure/resource-use/peaks.ts";
 import { GB } from "../host-pressure/samples.test.support.ts";
 import { CORES_ENV, JOBS_ENV } from "./budget-arguments.ts";
 import { command, serveOn } from "./budget-command.test.support.ts";

@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { admit } from "../host-pressure/admission.ts";
-import type { Peak } from "../host-pressure/peaks.types.ts";
+import type { Peak } from "../host-pressure/resource-use/peaks.types.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
 import { FLOOR, GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";

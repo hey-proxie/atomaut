@@ -11,7 +11,7 @@ on:
       - scripts/host-tests/wait-for-quiet-program.ts
       - scripts/host-tests/wait-for-quiet.ts
       - scripts/host-tests/prepare-runner.sh
-      - src/ticket-mode/host-pressure/quiet-samples.ts
+      - src/ticket-mode/host-pressure/marks/quiet-samples.ts
       - src/ticket-mode/host-pressure/ramp.host.test.ts
       - src/ticket-mode/jobserver/memory-replay.host.test.ts
       - .github/workflows/memory-host-tests-repeat.yml

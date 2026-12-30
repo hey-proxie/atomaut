@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import type { CheckRecord } from "../../after-merge/checks.ts";
-import { OTHER_REPOSITORY_GRACE_MS } from "../../after-merge/installed.ts";
+import { OTHER_REPOSITORY_GRACE_MS } from "../../after-merge/due/installed.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../../after-merge/store.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import type { RunEvent } from "../../queue/run-log.types.ts";
