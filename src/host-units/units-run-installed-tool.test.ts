@@ -18,7 +18,8 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { parseHostConfig, renderTemplate, templateValues } from "../host/host-config.ts";
+import { parseHostConfig, templateValues } from "../host/host-config.ts";
+import { renderTemplate } from "../host-config/unit-templates.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { SHIPPED_DIR, shippedScriptText, shippedUnitText } from "./shipped-unit-texts-and-declarations.ts";
 import { unitsWithoutHostEnvironment, workingDirectoryOf } from "./unit-host-variable.ts";

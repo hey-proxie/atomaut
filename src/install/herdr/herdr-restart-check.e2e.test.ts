@@ -240,9 +240,9 @@ test("HEY-32: the command restarts a scratch herdr under two stand-in runs and t
 });
 
 test("HEY-32: the restart uses the board's own resume pass, and the command holds no second copy of its rules", () => {
-  const [command, scratch] = ["./herdr-restart-check.ts", "./herdr-restart-scratch.ts"].map((file) => readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8"));
-  assert.match(command, /import \{[^}]*\breadRestart\b[^}]*\bresumeAfterRestart\b[^}]*\} from "\.\.\/\.\.\/ticket-mode\/pool-resume\/pool-resume\.ts";/);
-  for (const source of [command, scratch]) assertNoCopiedRule(source);
+  const [observation, ...rest] = ["./herdr-restart-check/observation.ts", "./herdr-restart-check.ts", "./herdr-restart-check/stand-ins.ts", "./herdr-restart-check/evidence.ts", "./herdr-restart-check/serve-report.ts", "./herdr-restart-scratch.ts"].map((file) => readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8"));
+  assert.match(observation, /import \{[^}]*\breadRestart\b[^}]*\bresumeAfterRestart\b[^}]*\} from "\.\.\/\.\.\/\.\.\/ticket-mode\/pool-resume\/pool-resume\.ts";/);
+  for (const source of [observation, ...rest]) assertNoCopiedRule(source);
 });
 
 /** Fails when `source` holds the prompt's words, reads what an interrupted pane shows, or names the restart record's file. */

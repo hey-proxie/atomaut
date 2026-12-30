@@ -4,8 +4,6 @@ import type { GithubDeclaration } from "../host-config/github-identity.types.ts"
 import type { HostProject } from "../host-config/projects-and-clones-reading.types.ts";
 import type { HostMode } from "../host-config/tool-and-mode-reading.types.ts";
 import type { TriageDeclaration } from "../host-config/triage-declaration.types.ts";
-/** The fields of a host that name its tool, its state directory and its clones: each present only when the declaration names it. */
-export type CheckoutFields = { tool?: string, toolVersion?: string, stateDir?: string, clones?: Readonly<Record<string, string>> };
 
 /**
  * `tool`, `stateDir` and `clones` are ABSENT (the key is not there, never `undefined`) on a host that has not moved to decision 3's installed form, and a11ign's `host.json` is exactly that host until #2623 cuts over.
@@ -19,12 +17,6 @@ export type StateEntryOptions = { host?: Pick<HostConfig, "stateDir">; home?: st
 
 /** Reads a file's text, as the host configuration reads its declaration. */
 export type ReadHostFile = (path: string, encoding: "utf8") => string;
-
-/** The parts a host configuration is assembled from: its primary project, its projects, and its checkouts. */
-export type AssembledParts = { primary: string; projects: HostProject[]; checkouts: CheckoutFields; };
-
-/** The primary project and the projects of a host declaration. */
-export type HostSpineParts = { primary: string; projects: HostProject[]; };
 
 /** The options of the host declaration's path: the environment it is read from, and the checkout root. */
 export type HostConfigPathOptions = { env?: Record<string, string | undefined>; root?: string; };

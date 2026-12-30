@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { homeHostConfig } from "../../host/host-config.ts";
-import { doesRunAnotherCopy } from "../../install/shell-command/shell-command.ts";
+import { doesRunAnotherCopy } from "../../install/shell-command/shell-command/launcher-target.ts";
 import { installedToolLink, toolDirectory } from "../../install/tool-copy/tool-versions.ts";
 import { activeCodeHost } from "../../plugins/active.ts";
 import type { CodeHostWrapper } from "../../plugins/contracts/code-host.ts";

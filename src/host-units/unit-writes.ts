@@ -4,7 +4,8 @@
 import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { readUnitsDeclaration, TEMPLATE_SUFFIX } from "../host/host-config.ts";
+import { readUnitsDeclaration } from "../host/host-config.ts";
+import { TEMPLATE_SUFFIX } from "../host-config/unit-templates.ts";
 import type { Finding } from "./host-drift-findings-and-notes/index.types.ts";
 import { keepPrevious, textIfThere } from "./keep-previous.ts";
 import type { KeepDependencies } from "./keep-previous.types.ts";

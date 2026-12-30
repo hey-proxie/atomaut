@@ -3,7 +3,7 @@
  * The environment a registered unit already carries (HEY-179): what `update` keeps when it rewrites the unit.
  *
  * A UNIT'S `PATH` AND `GH_CONFIG_DIR` ARE THE PERSON'S, not the updater's: `atomaut start <service>` wrote them from the environment it ran in. An update run from a shell with another `PATH` must not
- * rewrite and restart every service for that reason alone, so `tool-migrate.ts` reads them back from the unit on disk and writes them again. This file reads what `unitFor` writes (`escapeXml` and
+ * rewrite and restart every service for that reason alone, so `tool-migrate/unit-rewrite.ts` reads them back from the unit on disk and writes them again. This file reads what `unitFor` writes (`escapeXml` and
  * `systemdQuoted` in `service/unit-files.ts`); `unit-environment.test.ts` round-trips one through the other, so a change to either quoting fails there.
  */
 import type { ReadText, Unit } from "./index.types.ts";
