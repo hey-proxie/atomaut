@@ -9,7 +9,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
-import { installPendingFindings, programsLostByMove, programsNamedBy, updateTool } from "../../update-tool-program.ts";
+import { programsLostByMove, programsNamedBy } from "../../update-tool/installed-programs.ts";
+import { installPendingFindings } from "../../update-tool/pending-findings.ts";
+import { updateTool } from "../../update-tool-program.ts";
 import { memoryToolGit, shaOf } from "../titles-git-memory/update-tool-git-memory.test.support.ts";
 import type { ToolRepository } from "../titles-git-memory/update-tool-git-memory.test.support.types.ts";
 import type { Host, HostCase, Release } from "./tick-survives-a-renamed-program.types.ts";

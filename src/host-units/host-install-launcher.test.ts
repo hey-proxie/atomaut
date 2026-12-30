@@ -29,7 +29,7 @@ import { didUpdate } from "../install/update.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
 import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
+import { hostIdentityInstall } from "./gh-wrapper-and-notes/identity-install.ts";
 import type { OrgHostOptions } from "./host-install-launcher.types.ts";
 import { shippedScriptText } from "./shipped-unit-texts-and-declarations.ts";
 

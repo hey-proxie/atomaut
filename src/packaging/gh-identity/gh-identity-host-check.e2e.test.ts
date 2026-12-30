@@ -10,8 +10,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE } from "../../host-units/gh-wrapper-and-notes.ts";
 import { defaultGitConfig } from "../../host-units/host-drift-findings-and-notes/git-identity-notes.ts";
+import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE } from "../../host-units/row-review-skill.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

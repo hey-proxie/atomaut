@@ -18,7 +18,8 @@ import { PromptCancelled } from "../prompts.ts";
 import type { Prompts } from "../prompts.types.ts";
 import type { ShellReading } from "../shell-command/shell-command.types.ts";
 import type { DiagnoseRun, GraphqlOf, GreenPart, HomeOf, NewTrackerTeamOptions, ProjectMachineParts, RealDoctorParts } from "./onboard-doctor-fixture.types.ts";
-import { BROWSERS_READY, hostOf, KEY, linearKnowsTheKey, NO_PROMPTS, onboardWorld, PEM, pluginWorld, STACK_LISTED } from "./onboard-world-fixture.ts";
+import { BROWSERS_READY, hostOf, KEY, linearKnowsTheKey, NO_PROMPTS, onboardWorld, PEM, STACK_LISTED } from "./onboard-world-fixture.ts";
+import { pluginWorld } from "./onboard-world-fixture/example-plugin.ts";
 
 export const TRACKER_ROWS = ["tracker states", "ticket label", "dependency epic"];
 

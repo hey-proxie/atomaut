@@ -81,7 +81,7 @@ test("#1219: the Status vocabulary is INJECTED, so a renamed column fails loudly
 });
 
 test("#1219: the board query REQUESTS state -- fixtures cannot witness what the query asks for", () => {
-  const source = blankComments(readFileSync(new URL("../../../plugins/github/rows/board-rows.ts", import.meta.url), "utf8"));
+  const source = blankComments(readFileSync(new URL("../../../plugins/github/rows/board-rows/project-items.ts", import.meta.url), "utf8"));
   const selection = /content\s*\{[^}]*on Issue\s*\{([^}]*)\}/.exec(source);
   assert.ok(selection, "the Issue selection set moved or was renamed -- update this to find it, not to pass");
   assert.match(selection[1], /\bstate\b/,

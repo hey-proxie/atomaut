@@ -10,7 +10,7 @@ import { GROUPS } from "../../../scripts/host-tests/groups.ts";
 import { present } from "../../lib/present.ts";
 import { needsOf, runOf } from "../../lib/workflow-file.test.support.ts";
 import type { WorkflowFile } from "../../lib/workflow-file.types.ts";
-import { VECTOR_ARCHIVES, VECTOR_VERSION } from "../../monitoring/install-program.ts";
+import { VECTOR_ARCHIVES, VECTOR_VERSION } from "../../monitoring/install-program/vector-release.ts";
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(`../../../${path}`, import.meta.url)), "utf8");
 const ci: WorkflowFile = parse(read(".github/workflows/ci.yml"));

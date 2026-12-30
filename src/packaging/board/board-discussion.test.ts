@@ -2,7 +2,7 @@
  * #1290: the board edition publishes as a GitHub Discussion, not a PDF on a draft release.
  *
  * A11-160, STEP 8: THE CARRIER'S BEHAVIOUR IS ASSERTED AGAINST THE FAKE CODE HOST'S DISCUSSIONS, on the operations it was asked to do (and with what) and on the Discussions the world holds after, rather than on the `gh`
- * argument lists it built (those, the GraphQL documents and their variables, are the plugin's: `plugins/github/rows/board-rows.test.ts`). The other half -- that `board-report.yml` carries no `--release` and no `contents: write`, so the
+ * argument lists it built (those, the GraphQL documents and their variables, are the plugin's: `plugins/github/rows/board-rows/discussions.test.ts`). The other half -- that `board-report.yml` carries no `--release` and no `contents: write`, so the
  * release path has STOPPED -- is an invariant of the project's workflow, not of the tool, and left this file
  * with #3233.
  * The two spellings of an own day are asked separately, because one file needs one exemption and no more.

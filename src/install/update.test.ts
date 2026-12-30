@@ -10,9 +10,10 @@ import { parseTicketSettings } from "../ticket-mode/settings/settings-parse.ts";
 import { readLiveRuns, readStartingRuns } from "./instance-queue.ts";
 import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
 import { currentVersionName } from "./tool-copy/tool-install.ts";
-import { didUpdate, STARTING_POLL_MS, STARTING_WAIT_MS } from "./update.ts";
+import { didUpdate } from "./update.ts";
 import type { GhRun, PluginsKeptCase, ProgramRun, StartingAfter } from "./update.types.ts";
 import { installed } from "./update/installed-rig-fixture.ts";
+import { STARTING_POLL_MS, STARTING_WAIT_MS } from "./update/move/restarts.ts";
 
 test("update moves to the newest release by numeric order, and restarts only the service that was running", () => {
   const rig = installed({ states: { instance: "running", ui: "stopped" } });

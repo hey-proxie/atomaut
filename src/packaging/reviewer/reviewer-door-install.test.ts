@@ -17,7 +17,7 @@ import type { HostUnitDrift, TemporaryBinBody } from "./reviewer-door-install.ty
 const silentPrograms = standInForFile(({ file }) => (["codex", "git"].includes(file) ? { status: 1 } : undefined));
 after(silentPrograms);
 
-const { reviewerDoorDrift, reviewerDoorState } = await import("../../host-units/gh-wrapper-and-notes.ts");
+const { reviewerDoorDrift, reviewerDoorState } = await import("../../host-units/gh-wrapper-and-notes/reviewer-door.ts");
 const { activeCodeHost } = await import("../../plugins/active.ts");
 const { driftReport } = await import("../../host-units/host-check-report.ts");
 const { hostUnitDrift } = await import("../../host-units/installed-unit-drift.ts");

@@ -5,12 +5,13 @@
  */
 import { present } from "../../lib/present.ts";
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
-import type { HerdrIntegration, HerdrStatus, HerdrStatusFile, HerdrUpkeepDependencies as HerdrUpkeepDependencies } from "../herdr-upkeep.ts";
+import type { HerdrStatus, HerdrStatusFile, HerdrUpkeepDependencies as HerdrUpkeepDependencies } from "../herdr-upkeep.ts";
 import { herdrUpkeep } from "../herdr-upkeep.ts";
 import type { StandingFacts } from "../migration/standing-facts.types.ts";
 import type { RunResult } from "../service.ts";
 import { releaseLink } from "../terminal-holder/terminal-release-fixture.ts";
 import type { InstallRecord, PluginIdentity, PluginWithSource, Start, State, StatusTextOptions, WebUiSource } from "./herdr-upkeep-fixture.types.ts";
+import type { HerdrIntegration } from "./integrations.ts";
 
 export const REPO = "devswha/herdr-web-ui";
 export const OK: RunResult = { status: 0, stdout: "", stderr: "" };

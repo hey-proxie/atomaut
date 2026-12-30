@@ -7,7 +7,7 @@ import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { homeHostConfig } from "../../host/host-config.ts";
-import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
+import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes/identity-install.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 export const UNKNOWN_COMMAND_EXIT = 2;

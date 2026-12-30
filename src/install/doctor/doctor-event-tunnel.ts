@@ -17,11 +17,12 @@ const TUNNEL_TEMPLATE = "event-tunnel.service.in";
  */
 export async function readEventTunnel({ host: given, env: environment = process.env, exposureProvider }: EventTunnelSeams = {}): Promise<EventTunnelReading> {
   const units = await import("../../host-units/shipped-unit-texts-and-declarations.ts");
+  const { hostFileTold } = await import("../../host-units/shipped-unit-texts-and-declarations/installed-unit-text.ts");
   const { homeHostConfig, hostConfigPath } = await import("../../host/host-config.ts");
   const host = given ?? homeHostConfig();
   if (host.events?.tunnel !== "tailscale-funnel") return null;
   const refusal = units.templateRefusals(units.SHIPPED_DIR, { host, env: environment, exposureProvider, declaredKeys: new Set() })(TUNNEL_TEMPLATE);
-  return { refusal, hostFile: units.hostFileTold(host, hostConfigPath({ env: environment })) };
+  return { refusal, hostFile: hostFileTold(host, hostConfigPath({ env: environment })) };
 }
 
 /**

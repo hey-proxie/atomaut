@@ -7,7 +7,7 @@
  * rows (first test), so the refusals cannot be passing because the fixture is unreadable.
  *
  * A11-160, STEP 8: THE PAGES ARE THE CODE HOST'S (`issuePageOf`), so the tracker is the fake code host holding its rows and paging them honestly; a case that needs a page GitHub would not give (a total that is short, a cursor
- * that stands still, a shape that is no page) changes the honest page, and what `issues()` makes of it is what is asserted. The GraphQL document and its `after` variable are the plugin's (`plugins/github/rows/board-rows.test.ts`).
+ * that stands still, a shape that is no page) changes the honest page, and what `issues()` makes of it is what is asserted. The GraphQL document and its `after` variable are the plugin's (`plugins/github/rows/board-rows/issue-listings.test.ts`).
  */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
