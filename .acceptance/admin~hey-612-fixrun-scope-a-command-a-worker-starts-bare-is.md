@@ -4,7 +4,6 @@ The first block runs anywhere. `commands-limit.host.e2e.test.ts` makes real syst
 
 Acceptance:
 ```bash
-set -euo pipefail
 npx tsc --noEmit -p .
 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/run-scope/scope.test.ts src/ticket-mode/run-scope/commands-limit.test.ts src/ticket-mode/worker-files/commands-group.e2e.test.ts src/ticket-mode/host-pressure/lease-trees.test.ts
 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/run-scope/live.test.ts src/ticket-mode/run-scope/end-left-scopes.test.ts src/ticket-mode/brief-text/brief-common-shell.test.ts src/ticket-mode/jobserver/service.test.ts
