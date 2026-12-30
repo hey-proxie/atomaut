@@ -96,7 +96,7 @@ atomaut monitoring logs [--host=] [--unit=] [--level=info|warn|error] [--match=]
 atomaut monitoring figures --query=<MetricsQL> [--since=1h] [--until=] [--step=<seconds>] [--json]
 ```
 
-Exit 0: answered. Exit 1: an argument it does not take. Exit 3: it could not answer. The `monitoring` tool of `atomaut mcp` is the same read for the person's session. A run uses the command, and needs no address and no token. The limits and the secret check are [the door's](#the-read-door) on both hosts, and the store host's own board applies no floor, since whoever runs there can read its store as it is.
+Exit 0: answered. Exit 1: an argument it does not take. Exit 3: it could not answer. The `monitoring` tool of `atomaut mcp` is the same read for the person's session. A run uses the command, and needs no address and no token. The limits and the secret check are [the door's](#the-read-door) on both hosts, and the store host's own board applies no floor, since whoever runs there can read its store as it is. A stored row whose texts hold more than 65,536 characters together is left out unread and counted in `hidden`: judging it would hold the board.
 
 A host that is down is said within 5 seconds: before each read through the door the board asks its probe, with 2 seconds to answer, and gives the read 12. On such a board `atomaut errors` reads through the door too and lists every host. When the door cannot be read it answers from the host's own journal, and its first line says that the store could not be reached and why. Another host, or more than 24 hours back, is then an error.
 
@@ -351,6 +351,8 @@ node ~/.atomaut/tool/current/src/monitoring/scan.ts
 ```
 
 It prints counts by unit and pattern, never the text.
+
+A pattern you add must take time in line with the length of a line, since a board judges stored lines on its own thread, and it may use no lookaround, which Vector does not take. Give it a row in [`secret-time.test.ts`](../../src/monitoring/secret-time.test.ts), which fails for a pattern without one.
 
 Many matches are no secret of yours. A server of saved web pages (`announcement-emulator-frozen-pages`) logs a request line for everything a page asks for, and third parties' public values and parts of URLs in them match `google-api-key`, `telegram-token` and `named-secret`. Those lines are dropped all the same, so they are missing from the dashboard too.
 

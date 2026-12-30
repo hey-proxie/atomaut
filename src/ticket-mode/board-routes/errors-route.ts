@@ -49,7 +49,7 @@ function sourceAnswer(dependencies: ErrorsRouteDependencies, ask: ErrorsAsk): Pr
 /** What the store at `logs` answers `ask`, or why it could not be read. */
 async function storeAnswer(logs: string, ask: ErrorsAsk): Promise<Answer> {
   try {
-    return [200, scrubbedErrors(await readErrors(logs, ask))];
+    return [200, await scrubbedErrors(await readErrors(logs, ask))];
   } catch (error) {
     return refuse(502, `the monitoring store could not be read: ${String((error as Error).message)}`);
   }
@@ -68,7 +68,7 @@ async function doorAnswer(reach: DoorReach, ask: ErrorsAsk): Promise<Answer> {
 async function passedOn(reach: DoorReach, ask: ErrorsAsk): Promise<Answer> {
   const { status, body } = await askDoor(reach.address, "errors", parametersOf(ask));
   if (status !== 200) return insteadOfDoor(reach, ask, `the monitoring store on the other host could not be read: ${safeWords(body["error"])}`);
-  return [200, scrubbedErrors(body as ErrorsRead)];
+  return [200, await scrubbedErrors(body as ErrorsRead)];
 }
 
 function parametersOf({ sinceMs, host, unit }: ErrorsAsk): URLSearchParams {
@@ -80,7 +80,7 @@ async function insteadOfDoor({ journal, now }: DoorReach, ask: ErrorsAsk, why: s
   const isOtherHost = ask.host !== undefined && ask.host !== journal.host;
   if (isOtherHost || ask.sinceMs < now - JOURNAL_REACH.backMs) return refuse(502, why);
   const [status, body] = await readOfJournal(journal, ask);
-  return status === 200 ? [200, { ...scrubbedJournal(body as ErrorsRead), storeDown: why }] : refuse(502, `${why}. ${(body as Refusal).error}`);
+  return status === 200 ? [200, { ...await scrubbedJournal(body as ErrorsRead), storeDown: why }] : refuse(502, `${why}. ${(body as Refusal).error}`);
 }
 
 /** What this host's `journal` answers `ask`, or why it answers none. Another host is refused: an empty list would read as "nothing failed there". */
@@ -102,9 +102,9 @@ async function readOfJournal(journal: OwnJournal, ask: ErrorsAsk): Promise<Answe
 }
 
 /** A journal's `read` checked as a store's is, its `ownHost` and `partial` kept. */
-function scrubbedJournal(read: ErrorsRead): ErrorsRead {
+async function scrubbedJournal(read: ErrorsRead): Promise<ErrorsRead> {
   const { ownHost, partial } = read;
-  return { ...scrubbedErrors(read), ...(ownHost !== undefined && { ownHost }), ...(partial !== undefined && { partial }) };
+  return { ...await scrubbedErrors(read), ...(ownHost !== undefined && { ownHost }), ...(partial !== undefined && { partial }) };
 }
 
 /** The ask `query` names at `now` of a source that reaches `reach` back, or why it names none. PURE. */

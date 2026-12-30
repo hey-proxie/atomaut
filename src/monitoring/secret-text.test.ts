@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { hasSecretIn } from "./read-door/hidden.ts";
 import { firstSecretStart, hasSecret, secretLines, withoutSecretLines, withSecretsReplaced } from "./secret-text.ts";
-import { KEY_BLOCKS, KEY_BODY, MADE_UP_VALUE, NAMED_SECRET_LINES, ORDINARY_LINES, SHORT_BODY_LINE } from "./secrets.test.support.ts";
+import { KEY_BLOCKS, KEY_BODY, lineWith, MADE_UP_SECRETS, MADE_UP_VALUE, NAMED_SECRET_LINES, ORDINARY_LINES, SHORT_BODY_LINE } from "./secrets.test.support.ts";
 
 const replaced = (text: string): string => withSecretsReplaced(text, ({ kept }) => `${kept}<hidden>`);
 
@@ -92,4 +93,47 @@ test("a secret named on one line does not take the next line's first word", () =
 test("two secrets that only touch are replaced one by one", () => {
   const [begin, end] = [KEY_BLOCKS[0]?.[0] ?? "", KEY_BLOCKS[0]?.at(-1) ?? ""];
   assert.equal(replaced(`${end}${begin}`), "<hidden><hidden>");
+});
+
+/** About 256 KB of words that are no secret. */
+const WORDS = "an ordinary word ".repeat(15_000);
+const JWT = MADE_UP_SECRETS["json-web-token"] ?? "";
+const TOKEN = MADE_UP_SECRETS["github-token"] ?? "";
+
+/** Texts of about 256 KB with `secret`, made for the pattern `name`, at the start, the middle and the end: inside one line, or as a line of its own for a key's body. */
+function longTexts(name: string, secret: string): string[] {
+  const isWholeLine = lineWith(name, secret) === secret;
+  const between = isWholeLine ? "\n" : " ";
+  const words = isWholeLine ? `${"an ordinary line\n".repeat(7000)}an ordinary line` : WORDS;
+  return [[secret, words], [words, secret, words], [words, secret]].map((parts) => parts.join(between));
+}
+
+test("HEY-598: a secret of each pattern at the start, the middle and the end of a long text is found and replaced", () => {
+  for (const [name, secret] of Object.entries(MADE_UP_SECRETS)) {
+    for (const [at, text] of longTexts(name, secret).entries()) {
+      assert.ok(hasSecretIn([text]), `${name} ${at}`);
+      assert.ok(!replaced(text).includes(secret), `${name} ${at}`);
+    }
+  }
+});
+
+test("HEY-598: a token written after other token characters is hidden, and no part of it or of what came before is shown", () => {
+  for (const before of ["abc", "eyJ-makes-no-token_", "eye", "eyeyJ", TOKEN]) assert.equal(replaced(`x ${before}${JWT} y`), "x <hidden> y", before);
+});
+
+test("HEY-598: a cookie with a name of 255, 256 or 300 characters is hidden, and so are 256 characters with no = after cookie:", () => {
+  const value = MADE_UP_VALUE.repeat(2);
+  for (const length of [255, 256, 300]) {
+    const line = `Cookie: ${"n".repeat(length)}=${value}`;
+    assert.ok(hasSecret(line), line);
+    assert.ok(!replaced(line).includes(value.slice(0, 8)), line);
+  }
+  assert.equal(replaced(`Cookie: ${"v".repeat(256)} then`), "<hidden> then");
+  assert.equal(hasSecret(`Cookie: ${"v".repeat(255)} then`), false);
+});
+
+test("HEY-598: an empty line is no secret by itself, and is hidden inside a key block", () => {
+  const [begin, end] = [KEY_BLOCKS[0]?.[0] ?? "", KEY_BLOCKS[0]?.at(-1) ?? ""];
+  assert.equal(hasSecret(""), false);
+  assert.deepEqual(secretLines(["", begin, "", end, ""]), [false, true, true, true, false]);
 });

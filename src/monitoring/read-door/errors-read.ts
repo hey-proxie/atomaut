@@ -30,14 +30,14 @@ async function errorsAnswer({ stores, limits }: ReadInput, names: Names, { windo
   const store = wholeRows(limits);
   const isEmpty = window.untilMs <= window.sinceMs;
   const read = isEmpty ? { failedUnits: [], errors: [] } : await readErrors(stores.logs, { ...names, ...window }, { readMs: limits.readMs, post: store.post });
-  const { failedUnits, errors, hidden, cut: left } = errorRows(read);
+  const { failedUnits, errors, hidden, cut: left } = await errorRows(read);
   return answered({ failedUnits, errors, hidden }, { ...window, rows: failedUnits.length + errors.length, cut: [...cut, ...store.cut(), ...left], hidden });
 }
 
 /** The rows of `failedUnits` and `errors` that hold no secret and fit in one answer. */
-function errorRows({ failedUnits, errors }: Pick<ErrorsRead, "failedUnits" | "errors">): ErrorRows {
-  const failed = judged<Row>(failedUnits);
-  const repeated = judged<Row>(errors);
+async function errorRows({ failedUnits, errors }: Pick<ErrorsRead, "failedUnits" | "errors">): Promise<ErrorRows> {
+  const failed = await judged<Row>(failedUnits);
+  const repeated = await judged<Row>(errors);
   const failedFit = fitted(failed.rows);
   const bothFit = fitted([...failedFit.rows, ...repeated.rows]);
   const cut = [...shortenedCut(failed.shortened + repeated.shortened), ...failedFit.cut, ...bothFit.cut];

@@ -1,0 +1,86 @@
+/**
+ * HEY-598: every pattern of the list takes time in line with the length of a line. Each is run on long lines made of its own repeated start, where a pattern that backtracks reads the rest of the line again from
+ * every start. The test compares the CPU time of two lengths, so that the host's speed does not matter.
+ * @module
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { secretPatterns } from "./journal.ts";
+
+/** A line's start and the text repeated after it, to the line's length. */
+type Start = readonly [prefix: string, repeated: string];
+
+const repeats = (...units: readonly string[]): Start[] => units.map((unit) => ["", unit]);
+
+const STARTS: Readonly<Record<string, readonly Start[]>> = {
+  "linear-token": repeats("lin_api_"),
+  "github-token": repeats("ghp_", "github_pat_"),
+  "anthropic-or-openai-key": repeats("sk-"),
+  "slack-token": repeats("xoxb-"),
+  "slack-webhook": repeats("hooks.slack.com/services/"),
+  "aws-access-key": repeats("AKIA"),
+  "telegram-token": repeats("1", "12345678:"),
+  "json-web-token": repeats("eyJaaaaa-", "eyJ", "eyeyJ"),
+  "authorization-header": repeats("authorization:", "authorization: bearer "),
+  "bearer-token": repeats("bearer ", "basic "),
+  "private-key": repeats("-----BEGIN "),
+  "gitlab-token": repeats("glpat-"),
+  "google-api-key": repeats("AIza"),
+  "stripe-key": repeats("sk_live_"),
+  "npm-token": repeats("npm_"),
+  "password-in-url": repeats("://a:"),
+  "named-secret": [["password:", " "], ...repeats("password:", "token=")],
+  "secret-option": repeats("--token "),
+  "cookie": repeats("cookie:", "cookie:a", `${"cookie:".repeat(36)} `),
+  "key-body-line": repeats("\r", "\n", " "),
+  "named-setting": repeats("KEY_", "_PASS"),
+  "assigned-secret": repeats("a_key_", "pwd="),
+  "named-setting-then-blank": repeats("A_KEY_", "KEY_"),
+  "key-last-line": repeats("\r", "\n", " "),
+};
+
+const SHORT = 64 * 1024;
+const LONGER: readonly number[] = [128 * 1024, 256 * 1024];
+/** Four times the length takes about 4 times as long where the time is linear, and 16 where it is quadratic. */
+const MOST_TIMES = 8;
+/** The CPU clock is coarse, so a call is repeated until a sample is this long. */
+const SAMPLE_MICROSECONDS = 20_000;
+const SAMPLES = 3;
+
+function microsecondsOf(run: () => void, times: number): number {
+  const before = process.threadCpuUsage();
+  for (let at = 0; at < times; at += 1) run();
+  const { user, system } = process.threadCpuUsage(before);
+  return user + system;
+}
+
+/** The least CPU time one call of `run` takes, of a few samples. */
+function cpuTimeOf(run: () => void): number {
+  let times = 1;
+  while (microsecondsOf(run, times) < SAMPLE_MICROSECONDS) times *= 2;
+  return Math.min(...Array.from({ length: SAMPLES }, () => microsecondsOf(run, times))) / times;
+}
+
+/** The time to find every match of `regex` in a line of `length` characters that begins as `start` says. */
+function timeOf(regex: RegExp, [prefix, repeated]: Start, length: number): number {
+  const line = `${prefix}${repeated.repeat(Math.ceil(length / repeated.length))}`.slice(0, length);
+  return cpuTimeOf(() => void line.matchAll(regex).toArray());
+}
+
+test("HEY-598: every pattern of the list has a repeated start here", () => {
+  assert.deepEqual(Object.keys(STARTS).toSorted(), secretPatterns().map(({ name }) => name).toSorted());
+});
+
+for (const { name, regex, ignoreCase } of secretPatterns()) {
+  test(`HEY-598: ${name} takes time in line with the length of a line of its repeated start`, () => {
+    const compiled = new RegExp(regex, ignoreCase ? "gim" : "gm");
+    for (const start of STARTS[name] ?? []) {
+      const short = timeOf(compiled, start, SHORT);
+      for (const length of LONGER) {
+        const times = timeOf(compiled, start, length) / short;
+        assert.ok(times < MOST_TIMES, `${JSON.stringify(start)}: ${length} characters took ${times.toFixed(1)} times as long as ${SHORT}`);
+      }
+    }
+  });
+}

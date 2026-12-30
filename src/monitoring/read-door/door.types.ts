@@ -48,6 +48,9 @@ export type Names = Readonly<{ host?: string; unit?: string }>;
 /** A row of an answer: its text fields by name. */
 export type Row = Readonly<Record<string, string | number>>;
 
+/** Gives the thread back, and resolves when it may be held again. */
+export type Turn = () => Promise<void>;
+
 /** Rows after the secret check and the cut of long fields: those kept, how many were hidden, and how many had a field cut. */
 export type Judged<T> = Readonly<{ rows: T[]; hidden: number; shortened: number }>;
 
