@@ -12,18 +12,18 @@ import { tickAppRoleSilent } from "./gh-wrapper-and-notes/app-role-silent-tick.t
 import { hostIdentityInstall } from "./gh-wrapper-and-notes/identity-install.ts";
 import { reviewerDoorInstall } from "./gh-wrapper-and-notes/reviewer-door.ts";
 import { tickRerenderGhWrapper } from "./gh-wrapper-and-notes/wrapper-tick-rerender.ts";
-import { driftReport, hostUnitsNotChecked, projectUnitsLine } from "./host-check-report.ts";
+import { driftReport, hostUnitsNotChecked, projectUnitsLine } from "./host-check/host-check-report.ts";
+import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-check/host-finding-repairs.ts";
+import { ticketOnlyHostLine } from "./host-check/ticket-only-host-line.ts";
 import type { FixRun, SystemdAsked } from "./host-check-run.types.ts";
 import { wrapperOf } from "./host-drift-findings-and-notes/identity-files-findings.ts";
 import { systemdUserAvailable } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
 import { readToolVersionAgreement, toolVersionFindings } from "./host-drift-findings-and-notes/tool-version-findings.ts";
-import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-finding-repairs.ts";
-import { hostUnitDrift } from "./installed-unit-drift.ts";
 import { rowReviewSkillInstall } from "./row-review-skill.ts";
-import { persistentSeatDrift, sessionModelDrift } from "./session-and-seat-drift.ts";
-import { ticketOnlyHostLine } from "./ticket-only-host-line.ts";
-import { hostInstallUnattended, hostUnitsInstallWithNode } from "./unit-install-passes.ts";
-import { projectUnitsDirectoryOf } from "./unit-writes.ts";
+import { persistentSeatDrift, sessionModelDrift } from "./session-drift/session-and-seat-drift.ts";
+import { hostUnitDrift } from "./unit-drift/installed-unit-drift.ts";
+import { hostInstallUnattended, hostUnitsInstallWithNode } from "./unit-install/unit-install-passes.ts";
+import { projectUnitsDirectoryOf } from "./unit-install/unit-writes.ts";
 import { wrapperToolRefusal } from "./wrapper-tool-rule.ts";
 
 export async function main(entry: string) {

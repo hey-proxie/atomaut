@@ -30,8 +30,8 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { SHIPPED_DIR, PLUGIN_HOST_DIR, PLUGIN_HOST_SCRIPTS, TOOL_ENTRIES, TOOL_FOLDERS, HOST_DATA_ENTRIES, leadsListText, shippedUnitText, shippedUnits } = await import("../../host-units/shipped-unit-texts-and-declarations.ts");
-const { hostUnitDrift } = await import("../../host-units/installed-unit-drift.ts");
-const { unclassifiedEntries } = await import("../../host-units/unit-writes.ts");
+const { hostUnitDrift } = await import("../../host-units/unit-drift/installed-unit-drift.ts");
+const { unclassifiedEntries } = await import("../../host-units/unit-install/unit-writes.ts");
 const { identityDrift } = await import("../../host-units/host-drift-findings-and-notes/unit-identity-findings.ts");
 const { ownedIdentityFiles } = await import("../../host-units/host-drift-findings-and-notes/identity-files-findings.ts");
 const { wrapperInputsOf } = await import("../../plugins/host-place.ts");
@@ -57,7 +57,7 @@ const TOOL_SRC = fileURLToPath(new URL("../../", import.meta.url));
 const HOME_LITERAL = /\/home\/[A-Za-z_][\w.-]*/;
 
 /** The files of the tool's own source this row edited (the host settings are in three parts), and every entry of the tool's host directory. */
-const TOOL_SOURCES = ["host-units/unit-install-passes.ts", "host/host-config.ts", "host-config/host-assembly.ts", "host-config/unit-templates.ts", "board-snapshot/on-disk/snapshot-directory.ts"];
+const TOOL_SOURCES = ["host-units/unit-install/unit-install-passes.ts", "host/host-config.ts", "host-config/host-assembly.ts", "host-config/unit-templates.ts", "board-snapshot/on-disk/snapshot-directory.ts"];
 /** The wrapper's template and its renderer are the GitHub plugin's since A11-160, and are still the tool's own files that name no host. */
 const WRAPPER_PARTS = readdirSync(fileURLToPath(new URL("../../../plugins/github/wrapper", import.meta.url))).filter((name) => !name.includes(".test.")).map((name) => `wrapper/${name}`);
 const PLUGIN_SOURCES = ["wrapper.ts", ...WRAPPER_PARTS].map((name) => fileURLToPath(new URL(`../../../plugins/github/${name}`, import.meta.url)));

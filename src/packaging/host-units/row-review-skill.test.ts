@@ -9,8 +9,8 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { hostUnitDrift } from "../../host-units/installed-unit-drift.ts";
 import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE, rowReviewSkillDrift, rowReviewSkillInstall, rowReviewSkillPath, rowReviewSkillState } from "../../host-units/row-review-skill.ts";
+import { hostUnitDrift } from "../../host-units/unit-drift/installed-unit-drift.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

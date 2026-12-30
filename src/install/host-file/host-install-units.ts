@@ -5,8 +5,8 @@
 import { readdirSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
-import { hostVariableAsRun } from "../../host-units/host-variable-as-run.ts";
 import { UNIT_MODES } from "../../host-units/unit-asks.ts";
+import { hostVariableAsRun } from "../../host-units/unit-drift/host-variable-as-run.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { ReadOrNull } from "../paths.types.ts";
 

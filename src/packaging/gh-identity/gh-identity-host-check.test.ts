@@ -10,10 +10,10 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes/identity-install.ts";
-import { driftReport } from "../../host-units/host-check-report.ts";
+import { driftReport } from "../../host-units/host-check/host-check-report.ts";
 import { hostIdentityNotes } from "../../host-units/host-drift-findings-and-notes/git-identity-notes.ts";
 import { hostIdentityDrift, ownedIdentityFiles, WORKERS_README } from "../../host-units/host-drift-findings-and-notes/identity-files-findings.ts";
-import { hostUnitDrift } from "../../host-units/installed-unit-drift.ts";
+import { hostUnitDrift } from "../../host-units/unit-drift/installed-unit-drift.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

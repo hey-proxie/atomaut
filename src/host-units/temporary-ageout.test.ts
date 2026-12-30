@@ -13,8 +13,8 @@ import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { unitDrift, unitState } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
 import { SHIPPED_DIR, shippedUnitText } from "./shipped-unit-texts-and-declarations.ts";
-import { hostUnitsInstall, hostUnitsUpkeep } from "./unit-install-passes.ts";
-import { installTmpfiles, USER_TMPFILES_DIR } from "./unit-writes.ts";
+import { hostUnitsInstall, hostUnitsUpkeep } from "./unit-install/unit-install-passes.ts";
+import { installTmpfiles, USER_TMPFILES_DIR } from "./unit-install/unit-writes.ts";
 
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };
 const SERVICE = "a11ign-tmp-ageout.service";

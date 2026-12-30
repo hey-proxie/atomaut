@@ -16,9 +16,9 @@ import { copyFileSync, mkdirSync, readdirSync, realpathSync, writeFileSync } fro
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { driftReport, projectUnitsLine } from "../../host-units/host-check-report.ts";
-import { emptyProjectUnitsFinding } from "../../host-units/installed-unit-drift.ts";
-import { hostUnitsInstall } from "../../host-units/unit-install-passes.ts";
+import { driftReport, projectUnitsLine } from "../../host-units/host-check/host-check-report.ts";
+import { emptyProjectUnitsFinding } from "../../host-units/unit-drift/installed-unit-drift.ts";
+import { hostUnitsInstall } from "../../host-units/unit-install/unit-install-passes.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";

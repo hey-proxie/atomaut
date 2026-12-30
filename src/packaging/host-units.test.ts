@@ -8,12 +8,12 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { LONG_RUNNING_TEMPLATES } from "../host-config/unit-templates.ts";
-import { driftReport, hostUnitsNotChecked } from "../host-units/host-check-report.ts";
+import { driftReport, hostUnitsNotChecked } from "../host-units/host-check/host-check-report.ts";
 import { systemdUserAvailable, unitDrift, unitState } from "../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
-import { permissionModeDrift } from "../host-units/host-settings-drift.ts";
-import { hostUnitDrift } from "../host-units/installed-unit-drift.ts";
+import { permissionModeDrift } from "../host-units/session-drift/host-settings-drift.ts";
 import { SHIPPED_DIR, shippedUnits } from "../host-units/shipped-unit-texts-and-declarations.ts";
-import { hostUnitsInstall } from "../host-units/unit-install-passes.ts";
+import { hostUnitDrift } from "../host-units/unit-drift/installed-unit-drift.ts";
+import { hostUnitsInstall } from "../host-units/unit-install/unit-install-passes.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";

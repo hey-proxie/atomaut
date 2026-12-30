@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { upkeepSteps } from "../../host-units/unit-install-passes.ts";
+import { upkeepSteps } from "../../host-units/unit-install/unit-install-passes.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultPlace } from "../place.ts";
 import { FLOOR_FILE } from "./floor.ts";

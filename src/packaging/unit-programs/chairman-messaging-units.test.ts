@@ -15,8 +15,8 @@ import { orphanedUnits } from "../../host-units/host-drift-findings-and-notes/or
 import { unitDrift, unitState } from "../../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
 import { OPTIONAL_UNITS, SHIPPED_DIR, shippedUnits, shippedUnitText, TOOL_ENTRIES } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { declaredProjectKeys } from "../../host-units/shipped-unit-texts-and-declarations/template-refusal-rules.ts";
-import { hostUnitsInstall } from "../../host-units/unit-install-passes.ts";
-import { unclassifiedEntries } from "../../host-units/unit-writes.ts";
+import { hostUnitsInstall } from "../../host-units/unit-install/unit-install-passes.ts";
+import { unclassifiedEntries } from "../../host-units/unit-install/unit-writes.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";

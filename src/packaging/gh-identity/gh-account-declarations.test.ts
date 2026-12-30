@@ -14,8 +14,8 @@ import { unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes/
 import { HUMAN_LOGIN_ON_HOST, humanLoginOnHost } from "../../host-units/host-drift-findings-and-notes/host-gh-login-reading.ts";
 import { unitDrift, unitState } from "../../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
 import { HUMAN_ACCOUNT_ALLOWED, identityDrift } from "../../host-units/host-drift-findings-and-notes/unit-identity-findings.ts";
-import { hostUnitDrift } from "../../host-units/installed-unit-drift.ts";
 import { SHIPPED_DIR, shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { hostUnitDrift } from "../../host-units/unit-drift/installed-unit-drift.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { identityStandIn } from "../host-units/git-config.test.support.ts";
