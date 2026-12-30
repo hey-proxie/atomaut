@@ -7,17 +7,15 @@ import { conflictingPulls } from "../board-view/pull-conflict.ts";
 import { runActions } from "../board-view/pull-status-and-notes/run-actions.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { declaredMark, repeatOf, undeclaredMark } from "../wait-on/wait-note.ts";
 import { conflictLine, conflictsIn } from "../worker-files/worker-files.ts";
-import type { Entry, Queue, WorkingNote } from "./queue-entries-and-outcomes.ts";
-import { BACKGROUND_GONE, BACKGROUND_GONE_MS, find, isLive, isReviewable, isWriterLive, LIVE, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
-import type { Background } from "./queue-entries-and-outcomes.types.ts";
+import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { find, isLive, isReviewable, isWriterLive, LIVE, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
 import { loggedPersonRound } from "./queue-person-round.ts";
 import { respondRefusal } from "./queue-respond-refusal.ts";
-import type { BatchPlanOptions, BoardRecordsHolder, HoldOptions, ObservedStatus, PlanDoneOptions, RespondOptions, RunningPlace, StartAnywayOptions, StartingOptions, WatchedNow, WatchOptions, WatchTiming, WorkingNoteOptions, WorkingNoteWait } from "./queue-transitions.types.ts";
+import type { HoldOptions, ObservedStatus, RespondOptions, RunningPlace, StartAnywayOptions, StartingOptions } from "./queue-transitions.types.ts";
 import { lastTerminalOf } from "./queue-transitions/run-endings.ts";
 import { logEvent, shortReason } from "./run-log.ts";
-import { isSlotFree, restartSlotClock, withoutSlotMark, withSlotMark } from "./slot-free-wait.ts";
+import { isSlotFree, restartSlotClock, withoutSlotMark } from "./slot-free-wait.ts";
 import { startAnywayRefusal } from "./start-anyway-refusal.ts";
 export { hasRoundsLeft, MAX_FEEDBACK_ROUNDS } from "./queue-round-cap.ts";
 export { checkRound, conflictRound, feedbackRound, keepCheckHeads, recordCheckHeads } from "./queue-transitions/feedback-rounds.ts";
@@ -235,139 +233,6 @@ export function observe(queue: Queue, key: string, { status, held = false, promp
   if (isWaiting && !wasWaiting) return logEvent(observed, key, { at: now, body: { kind: "needs-you", reason: shortReason(prompt ?? "") ?? status } });
   return !isWaiting && wasWaiting ? logEvent(observed, key, { at: now, body: { kind: "answered", by: "terminal" } }) : observed;
 }
-
-/**
- * A running run's worker wrote a `working` outcome at `at`: record its reason, and the job or declared events and the time it gave in `wait`, as the run's latest note, with its agent idle since `now`, and keep
- * the run running. A note no newer than the one recorded changes nothing, so the stall clock is not reset by reading the same file again. A run
- * that is not running is left alone: a `working` outcome never ends, parks or revives one. A declared wait that only repeats the one the worker was just woken from is marked a repeat (see {@link repeatOf}).
- * @param queue the board's queue
- * @param key the ticket of the run
- * @param options the worker's reason for working, when the outcome was written, when the note is read, and what the run waits on
- * @param options.reason the worker's reason for working
- * @param options.at the time the outcome was written
- * @param options.now the time the note is read
- * @param options.wait what the run waits on: the job or events it names, the time it waits until
- */
-export function noteWorking(queue: Queue, key: string, { reason, at, now, wait = {} }: WorkingNoteOptions): Queue {
-  return replace(queue, key, (entry) => {
-    const isNothingNoted = entry.phase !== "running" || (entry.working !== undefined && at <= entry.working.at);
-    if (isNothingNoted) return entry;
-    return { ...entry, working: workingNoteOf(entry, { reason, at, now, wait }) };
-  });
-}
-
-function workingNoteOf(entry: Entry, { reason, at, now, wait }: WorkingNoteWait): WorkingNote {
-  const { waitingOn, waits, until } = wait;
-  return {
-    reason, at, idleSince: now,
-    ...(waitingOn !== undefined && { waitingOn }), ...(waits !== undefined && { waits }), ...(until !== undefined && { until }),
-    ...(entry.working?.resumed === true && { resumed: true }),
-    ...(entry.working?.fed !== undefined && { fed: entry.working.fed }),
-    ...(entry.working?.stuckTold !== undefined && { stuckTold: entry.working.stuckTold }),
-    ...(entry.working?.boxesGiven !== undefined && { boxesGiven: entry.working.boxesGiven }),
-    ...repeatOf(entry.working, waits),
-  };
-}
-
-/**
- * What herdr says a running run with a working note is doing, at `now`. Working clears the idle clock and the stall: its background work woke it.
- * Idle or done starts the clock when it is not running already, and marks the run stalled once it has run for `stallMs`. Any other status, and a
- * run with no note, changes nothing. `background` is what the board reads of the run's background work, which an idle run with no work to wake it
- * reaches within {@link BACKGROUND_GONE_MS} (see {@link backgroundMark}); the default, null, is a run whose transcript and pane cannot be read.
- *
- * A run that waits on background work (live, or a job named in its note) is not on that clock: see {@link undeclaredMark}. A run whose transcript
- * shows its background work `over` is the exception, even with a job named: once {@link BACKGROUND_GONE_MS} has passed it is stalled, not waiting,
- * because work that has ended wakes nobody. A job named with only a pane that counts none keeps waiting until its deadline, since the pane may be blind to an agent.
- * A run whose note declared the events it waits on is judged from `judged`, the latest reading of them, and ignores its pane: see {@link declaredMark}.
- * @param queue the board's queue
- * @param key the ticket of the run
- * @param options what herdr reports, when the reading is taken, and how the run's background work and declared events read
- * @param options.status the status herdr reports for the agent
- * @param options.now the time of the reading
- * @param options.stallMs how long an idle run may run before it is marked stalled
- * @param options.background what the board reads of the run's background work, or null when neither its transcript nor its pane can be read
- * @param options.judged the latest reading of the events the run's note declared, or null
- */
-export function watchWorking(queue: Queue, key: string, { status, now, stallMs, background = null, judged }: WatchOptions): Queue {
-  return replace(queue, key, (entry) => withSlotMark(watchedEntry(entry, { status, now, stallMs, background, judged }), now));
-}
-
-function watchedEntry(entry: Entry, { status, now, stallMs, background, judged }: WatchedNow): Entry {
-  const note = entry.working;
-  if (note === undefined || entry.phase !== "running") return entry;
-  if (status === "working") {
-    const awake = withoutKeys(note, "idleSince", "stalled", "stallReason", "noBackgroundSince", "waiting");
-    return { ...entry, working: awake };
-  }
-  if (status !== "idle" && status !== "done") return entry;
-  return idleWatchedEntry(entry, note, { now, stallMs, background, judged });
-}
-
-function idleWatchedEntry(entry: Entry, note: WorkingNote, { now, stallMs, background, judged }: WatchTiming): Entry {
-  const idleSince = note.idleSince ?? now;
-  if (note.waits !== undefined) return { ...entry, working: declaredMark({ ...note, idleSince }, now, { stallMs, judged }) };
-  const marked = backgroundMark({ ...note, idleSince }, background, now);
-  if (background === "over" && marked.stallReason === BACKGROUND_GONE) return { ...entry, working: withoutKeys(marked, "waiting") };
-  if (background === "live" || note.waitingOn !== undefined) return { ...entry, working: undeclaredMark(marked, now, stallMs) };
-  const plain = withoutKeys(marked, "waiting");
-  return { ...entry, working: { ...plain, ...(now - idleSince >= stallMs && { stalled: true }) } };
-}
-
-/**
- * The background mark of an idle run's note, at `now`: `live` clears the mark, since work that runs wakes the worker; `none` and `over` start its clock, and once
- * the clock has run for {@link BACKGROUND_GONE_MS} mark the run stalled with {@link BACKGROUND_GONE} and say it has been resumed, at most once; null (neither the
- * transcript nor the pane can be read) changes nothing, so the idle clock alone decides, as it always did. PURE.
- * @param note the idle run's working note
- * @param background what the board reads of the run's background work, or null
- * @param now the time of the reading
- */
-function backgroundMark(note: WorkingNote, background: Background, now: number): WorkingNote {
-  if (background === null) return note;
-  const rest = withoutKeys(note, "noBackgroundSince", "stallReason", "stalled", "resumed");
-  if (background === "live") return rest;
-  const since = note.noBackgroundSince ?? now;
-  if (now - since < BACKGROUND_GONE_MS) return { ...note, noBackgroundSince: since };
-  return { ...note, noBackgroundSince: since, stalled: true, stallReason: BACKGROUND_GONE, resumed: true };
-}
-
-/**
- * A ticket planned in a batch has its plan, as {@link planDone}, with the repository its planner said its work lands in, and the blockers its
- * planner said to wait on to merge (`waitMerged`, when there are any). Its blockers are read again before it starts, because the board has just
- * written its batch's order to the tracker.
- * @param queue the board's queue
- * @param key the ticket of the planned run
- * @param options the repository the planner said its work lands in, the blockers the planner said to wait on to merge, and the time of the plan
- * @param options.repo the repository the planner said its work lands in, or null
- * @param options.waitMerged the blockers the planner said to wait on to merge
- * @param options.now the time of the plan
- */
-export function batchPlanDone(queue: Queue, key: string, { repo, waitMerged = [], now }: BatchPlanOptions): Queue {
-  return replace(planDone(queue, key, { now }), key, ({ blockers: _stale, ...entry }) => ({ ...entry, plannedRepo: repo ?? undefined, ...(waitMerged.length > 0 && { waitMerged }) }));
-}
-
-/**
- * The ticket has its plan: it goes back on the queue, where it was, to be worked with its own model and effort. A planning run leaves nothing
- * behind but the mark that its plan was decided for the person.
- * The choice it was planned with and what its blockers gave its planner are kept: a plan that goes stale is written again on the same choice, and the findings are not read twice. What their pull requests declared is kept too, so a run does not wait a sweep for it again.
- * A stale plan written again leaves a run that had these before it: the record of the move it made, the plan steps merged and the overlap a person started it past. The fallbacks the board took are kept, so none is taken twice.
- * The plan is attached to the ticket's own page, so that is the link: the tracker contract does not return the attachment's address.
- * @param queue the board's queue
- * @param key the ticket of the planned run
- * @param options how the plan was made, and when
- * @param options.unattended whether the planning run made the plan; false for a plan that reached the ticket some other way
- * @param options.now the time the plan was done
- */
-export function planDone(queue: Queue, key: string, { unattended = true, now }: PlanDoneOptions = {}): Queue {
-  const planned = replace(queue, key, ({ ticket, repos, model, effort, queuedAt, blockers, plan, learned, blockersDeclared, plannedAgainst, movedFrom, steps, continues, stepBase, overlapOverride, brokenBlockers, fallbacks, refiled, ...rest }) =>
-    ({ ticket, repos, model, effort, ...(unattended && { planned: true }), ...(plan && { plannedWith: plan }), ...(learned && { learned }), ...(blockersDeclared && { blockersDeclared }), ...(plannedAgainst && { plannedAgainst }), ...recordsOf(rest),
-      ...(movedFrom && { movedFrom }), ...(refiled && { refiled }), ...(steps && { steps }), ...(continues && { continues }), ...(stepBase && { stepBase }), ...(overlapOverride && { overlapOverride }), ...(brokenBlockers && { brokenBlockers }), ...(fallbacks && { fallbacks }), phase: "queued", queuedAt, ...(blockers && { blockers }) }));
-  const entry = find(queue, key);
-  return entry === undefined ? planned : logEvent(planned, key, { at: now, body: { kind: "planned", link: entry.ticket.url ?? null } });
-}
-
-/** What the board recorded on a run that a finished plan carries over: `boardRecords`, and `findingsUnread`, which holds the run as before. */
-const recordsOf = ({ boardRecords, findingsUnread }: BoardRecordsHolder): Pick<Entry, "boardRecords" | "findingsUnread"> =>
-  ({ ...(boardRecords && { boardRecords }), ...(findingsUnread && { findingsUnread }) });
 
 /**
  * A parked run's agent is working again, answered in its terminal or woken by its own background work: the run is live once more, its old outcome and tracker state are dropped, and the log says it resumed. A run that is not parked is left alone.

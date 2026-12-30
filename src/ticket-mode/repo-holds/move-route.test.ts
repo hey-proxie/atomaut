@@ -13,7 +13,7 @@ import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import { planDone } from "../queue/queue-transitions.ts";
+import { planDone } from "../queue/queue-transitions/plan-done.ts";
 import type { Connection } from "../remote-access/connections.types.ts";
 import type { ErrorAnswer, ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.types.ts";
 import { createBoard } from "../server.ts";

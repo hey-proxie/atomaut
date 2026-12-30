@@ -11,7 +11,7 @@ import { loopDoneStep } from "./queue-pass-ending.ts";
 import { queueOnChoice } from "./queue-rechoose.ts";
 import { respondRefusal } from "./queue-respond-refusal.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
-import { planDone } from "./queue-transitions.ts";
+import { planDone } from "./queue-transitions/plan-done.ts";
 
 const PR = fakePullUrl("a11ign/agent-org", 172);
 const ENDED_STEP_2 = "steps 3-5 remain";

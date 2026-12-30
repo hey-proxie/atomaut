@@ -15,7 +15,7 @@ import { planFiles as downloadPlanFiles } from "../pool-ticket-text/pool-ticket-
 import { isCapPlanner } from "../queue/queue-cap.ts";
 import type { Entry, Outcome, WorkingOutcome, WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
 import { recordCurrentStep } from "../queue/queue-run-detail.ts";
-import { noteWorking } from "../queue/queue-transitions.ts";
+import { noteWorking } from "../queue/queue-transitions/working-note.ts";
 import { isAnsweringFeedback } from "../round-limits/feedback-round-end.ts";
 import { writtenStep } from "../ticket-source/outcome.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
