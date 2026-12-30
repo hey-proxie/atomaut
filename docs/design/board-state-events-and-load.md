@@ -68,8 +68,8 @@ HEY-274 step 1 stops identical saves, but a change still writes the whole file: 
 | Reader of `queue.json` outside the board thread | After step 1 |
 | --- | --- |
 | `worktree-hold.ts` (the prune), `settings-read.ts`, `settings-edit.ts` | The small file |
-| `instance-queue.ts` (doctor, update, service, herdr move), `card-command.ts`, `scripts/check-readiness.ts` | The database, read-only |
-| `capture-command.ts`, `scripts/board-update-check.ts` (both write one) | Changed with the layout |
+| `instance-queue.ts` (doctor, update, service, herdr move), `card-command.ts`, `scripts/evals/check-readiness.ts` | The database, read-only |
+| `capture-command.ts`, `scripts/board-update-check/board-update-check.ts` (both write one) | Changed with the layout |
 
 ## Events and polling
 

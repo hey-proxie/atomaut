@@ -4,7 +4,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { main } from "../../../scripts/check-changed-program.ts";
+import { main } from "../../../scripts/check-changed/check-changed-program.ts";
 import { fixtureGit } from "../git/git-fixture.ts";
 import { gitOutput, readStamp, stampPathOf } from "./check-stamp.ts";
 import { copiedRepository } from "./copied-repository-fixture.ts";

@@ -13,9 +13,9 @@ import { withUpdateLock } from "../../src/install/tool-copy/tool-install/update-
 import type { UpdateDependencies } from "../../src/install/update.ts";
 import { didUpdate } from "../../src/install/update.ts";
 import { clearDrain,drainPath, readDrain, writeDrain } from "../../src/install/update/update-drain.ts";
-import type { Layout } from "../board-update-check-run.ts";
-import { liveRuns, startServices,stopServices } from "../board-update-check-run.ts";
 import type { RestartHook } from "./apply-update.types.ts";
+import type { Layout } from "./board-update-check-run.ts";
+import { liveRuns, startServices,stopServices } from "./board-update-check-run.ts";
 import { install, OFFLINE } from "./first-install.ts";
 import { CHECKOUT } from "./remote.ts";
 import { sleepSync } from "./waits.ts";
@@ -102,7 +102,7 @@ function checkSeams(): Pick<UpdateDependencies, "upkeep" | "conventions" | "host
 
 const readlinkName = (link: string): string => basename(readlinkSync(link));
 
-const SCRIPT = join(CHECKOUT, "scripts", "board-update-check.ts");
+const SCRIPT = join(CHECKOUT, "scripts", "board-update-check", "board-update-check.ts");
 
 /**
  * Runs `applyUpdate` in a child of this script, so the browser is driven while the update builds and the services are down. Resolves with the child's exit code.

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import type { RunActs } from "../../../scripts/check-changed.types.ts";
-import { main } from "../../../scripts/check-changed-program.ts";
+import { main } from "../../../scripts/check-changed/check-changed-program.ts";
 import { filesOfTree } from "../git/memory-repository.test.support.ts";
 import { temporaryDirectory } from "../temporary-fixture.ts";
 import { readStamp, stampPathOf, stampRefusal } from "./check-stamp.ts";

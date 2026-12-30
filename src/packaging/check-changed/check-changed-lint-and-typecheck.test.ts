@@ -1,7 +1,7 @@
 /**
  * THE LINT CACHE CANNOT HIDE A LINT ERROR, AND THE TYPECHECK STAYS WHOLE-PROGRAM (A11-307).
  *
- * `scripts/lint-cache.ts` keeps ESLint's cache in a directory named by the config's text, the lockfile's text and the installed version of every ESLint package. Each case builds a project in a
+ * `scripts/lint/lint-cache.ts` keeps ESLint's cache in a directory named by the config's text, the lockfile's text and the installed version of every ESLint package. Each case builds a project in a
  * temporary directory, lints a file that passes, changes ONE input so the file must now fail, and expects the failure:
  *   - `eslint.config.ts` turns a rule on;
  *   - a plugin's version changes and its rule now reports (the config text is the same);
@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { isEntryScript, lintCacheKey } from "../../../scripts/lint-cache.ts";
+import { isEntryScript, lintCacheKey } from "../../../scripts/lint/lint-cache.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { configWith, lintProject, write } from "./check-changed-lint-and-typecheck.test.support.ts";
 

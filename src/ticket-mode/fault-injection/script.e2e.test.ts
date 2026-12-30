@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const SCRIPT = fileURLToPath(new URL("../../../scripts/fault-injection.ts", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("../../../scripts/trials/fault-injection.ts", import.meta.url));
 const run = (...arguments_: string[]) => spawnSync(process.execPath, [SCRIPT, ...arguments_], { encoding: "utf8", timeout: 60_000 });
 
 test("node scripts/fault-injection.ts prints the report on stdout alone and exits 0 when no run is stuck", () => {

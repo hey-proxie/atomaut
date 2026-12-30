@@ -6,7 +6,7 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { replayed } from "../../../scripts/replay-wide-searches-program.ts";
+import { replayed } from "../../../scripts/evals/replay-wide-searches-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { searchRootsOf } from "./search-roots.ts";
 

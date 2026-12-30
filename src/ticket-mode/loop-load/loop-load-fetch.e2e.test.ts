@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { FetchProbeReport } from "./loop-load-fetch.types.ts";
 
 /** The preload must refuse node:https as well: freshFetch connects with it, and the suite's offline fetch does not cover it. */
-const PRELOAD = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "scripts", "loop-load-fetch.ts");
+const PRELOAD = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "scripts", "loop", "loop-load-fetch.ts");
 const PLAIN_URL = "http://example.com/x";
 /** What the child prints: the status and body of the tracker's own transport, of the global `fetch`, and of a loopback server the preload must leave alone. */
 const PROGRAM = `

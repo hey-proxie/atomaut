@@ -1,5 +1,5 @@
 /**
- * library: the mark a guard of the runner leaves when it refuses a whole run, which `scripts/test-reuse.ts` reads so that the run records no pass (HEY-461).
+ * library: the mark a guard of the runner leaves when it refuses a whole run, which `scripts/check-changed/test-reuse.ts` reads so that the run records no pass (HEY-461).
  *
  * A guard throws from a globalSetup teardown: rstest fails the run, but its JSON report still says the refused file passed and does not hold the error. When another file failed too, the report alone cannot
  * tell the two apart, and the refused file would be skipped by the next `check:changed`.

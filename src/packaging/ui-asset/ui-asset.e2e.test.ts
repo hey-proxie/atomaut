@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { assetName, checksumLine, pack } from "../../../scripts/ui-asset-program.ts";
+import { assetName, checksumLine, pack } from "../../../scripts/ui-asset/ui-asset-program.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { builtUi } from "./ui-asset-build.test.support.ts";

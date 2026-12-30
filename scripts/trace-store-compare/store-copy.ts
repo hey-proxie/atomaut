@@ -5,8 +5,8 @@
 import { closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, truncateSync,writeFileSync } from "node:fs";
 import { dirname,join } from "node:path";
 
-import type { Comparison } from "../trace-store-compare.types.ts";
 import type { Mode } from "./store-copy.types.ts";
+import type { Comparison } from "./trace-store-compare.types.ts";
 
 const NEWLINE = 0x0a;
 

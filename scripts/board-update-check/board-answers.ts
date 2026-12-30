@@ -8,9 +8,9 @@ import { join } from "node:path";
 
 import type { PageReport } from "../../src/ticket-mode/page-reports/page-reports.types.ts";
 import { pageReportsPath, readPageReports } from "../../src/ticket-mode/page-reports/page-reports-file.ts";
-import type { Layout } from "../board-update-check-run.ts";
-import { portsOf, servicesEnvironment } from "../board-update-check-run.ts";
 import type { PageReportsAnswer,QueueAnswer } from "./board-answers.types.ts";
+import type { Layout } from "./board-update-check-run.ts";
+import { portsOf, servicesEnvironment } from "./board-update-check-run.ts";
 import { BOARD_KEY } from "./first-install.ts";
 import { RELOAD_MS, SECOND_MS,sleep } from "./waits.ts";
 

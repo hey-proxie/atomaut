@@ -7,11 +7,11 @@ import { createHash } from "node:crypto";
 import { closeSync,openSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Comparison } from "../trace-store-compare.types.ts";
 import { moduleOf } from "./module-of.ts";
 import { BEFORE_HEAP, OUTPUT_LIMIT_BYTES } from "./runs.ts";
 import type { Run } from "./runs.types.ts";
 import type { FileReader } from "./same-answers.types.ts";
+import type { Comparison } from "./trace-store-compare.types.ts";
 
 const SHOWN_DIFFERENCES = 5;
 

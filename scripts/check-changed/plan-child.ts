@@ -6,14 +6,14 @@ import type { SpawnSyncReturns } from "node:child_process";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
-import type { CheckPlan } from "../check-plan.types.ts";
 import type { PlanOptions } from "./arguments.types.ts";
+import type { CheckPlan } from "./check-plan.types.ts";
 
 /**
  * The script that makes the plan, in a process of its own (`check-plan.ts` says why). Its path is assembled with `join`: the test selection follows that, so a change to the planner selects this file's tests, and
  * `readImportsOf` does not, so the test of what this process loads does not count the planner.
  */
-const PLANNER = join(import.meta.dirname, "..", "check-plan.ts");
+const PLANNER = join(import.meta.dirname, "check-plan.ts");
 
 /** A plan is about 1 MB of JSON, which is where `spawnSync` stops a child unless told otherwise. */
 const PLAN_MAX_BYTES = 64 * 1024 * 1024;

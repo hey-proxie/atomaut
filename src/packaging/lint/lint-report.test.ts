@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { buildReport, main, parseOptions, type Suppressions } from "../../../scripts/lint-report-program.ts";
+import { buildReport, main, parseOptions, type Suppressions } from "../../../scripts/lint/lint-report-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { CaptureBody, CapturedErrors, CapturedOutput } from "./lint-report.test.types.ts";

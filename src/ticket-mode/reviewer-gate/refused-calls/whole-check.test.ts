@@ -13,7 +13,7 @@ const REFUSED = [
 
 const ALLOWED = [
   "npm run check:changed -- --plan", "pnpm check:changed --plan", "yarn check:changed --plan", "node scripts/check-changed.ts --plan", "npm check:changed",
-  "npm test", "npm run lint", "pnpm exec rstest run src/a.test.ts", "node --test scripts/check-changed.test.ts", "node scripts/check-plan.ts",
+  "npm test", "npm run lint", "pnpm exec rstest run src/a.test.ts", "node --test scripts/check-changed.test.ts", "node scripts/check-changed/check-plan.ts",
   "echo 'npm run check:changed'", "git grep check:changed", "cat scripts/check-changed.ts", "ssh other npm run check:changed", "npm run check:changed:docs",
 ];
 

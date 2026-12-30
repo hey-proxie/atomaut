@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { sandboxGitEnvironment } from "../../src/lib/git-environment.ts";
 import { withoutKeys } from "../../src/lib/values/without-keys.ts";
-import type { Layout } from "../board-update-check-run.ts";
+import type { Layout } from "./board-update-check-run.ts";
 import type { Release, ReleaseCut } from "./remote.types.ts";
 
 export const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");

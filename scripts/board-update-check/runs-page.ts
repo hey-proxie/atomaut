@@ -9,7 +9,7 @@ import type { Browser,Page } from "playwright-core";
 import { HOST_FILE_ENV } from "../../src/ticket-mode/jobserver/ticket-state-directory.ts";
 import { pairingCode } from "../../src/ticket-mode/remote-access/pair-command.ts";
 import { readTicketSettings } from "../../src/ticket-mode/settings/host-file-reading.ts";
-import type { Layout } from "../board-update-check-run.ts";
+import type { Layout } from "./board-update-check-run.ts";
 import { RELOAD_MS,WAIT_MS } from "./waits.ts";
 
 export const textOf = async (page: Page, selector: string): Promise<string> => (await page.locator(selector).first().textContent({ timeout: WAIT_MS })) ?? "";

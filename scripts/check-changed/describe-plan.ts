@@ -2,12 +2,12 @@
  * The lines that say what a plan runs and why.
  */
 
-import type { CheckPlan } from "../check-plan.types.ts";
-import { lintCacheDirectory, lintCacheKey } from "../lint-cache.ts";
+import { lintCacheDirectory, lintCacheKey } from "../lint/lint-cache.ts";
+import { describeTypedLint } from "../lint/typed-lint.ts";
 import type { Fallback,SelectedTest, TestSelection } from "../rstest/index.types.ts";
-import { describeReuse } from "../test-reuse.ts";
-import type { ReusePlan } from "../test-reuse.types.ts";
-import { describeTypedLint } from "../typed-lint.ts";
+import type { CheckPlan } from "./check-plan.types.ts";
+import { describeReuse } from "./test-reuse.ts";
+import type { ReusePlan } from "./test-reuse.types.ts";
 
 /**
  * The number of changed files, in words that agree with it.

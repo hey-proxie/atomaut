@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { eslintArguments } from "../../../scripts/lint-cache.ts";
-import { memoryLimit } from "../../../scripts/memory-limit.ts";
-import { workerArguments } from "../../../scripts/test-workers.ts";
+import { workerArguments } from "../../../scripts/check-changed/test-workers.ts";
+import { eslintArguments } from "../../../scripts/lint/lint-cache.ts";
+import { memoryLimit } from "../../../scripts/lint/memory-limit.ts";
 
 const GIB = 1024 ** 3;
 

@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { BOARD_KEY, CHECKOUT, throwaway } from "../loop-load-stand-ins.ts";
+import { BOARD_KEY, CHECKOUT, throwaway } from "../loop/loop-load-stand-ins.ts";
 import type { Kept, Paths, Report, Trial } from "./hold-trial.types.ts";
 import type { Board, Running } from "./process.types.ts";
 import { requireSandbox, sandboxArguments } from "./sandbox.ts";

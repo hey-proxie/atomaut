@@ -1,5 +1,5 @@
 /**
- * The tree and the merges `scripts/selection-bench.ts` is measured over. `selection-bench.test.ts` holds them in memory and `selection-bench.e2e.test.ts` in a real repository.
+ * The tree and the merges `scripts/check-changed/selection-bench.ts` is measured over. `selection-bench.test.ts` holds them in memory and `selection-bench.e2e.test.ts` in a real repository.
  */
 
 import type { BenchRepository } from "./selection-bench.test.support.types.ts";

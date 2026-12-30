@@ -7,11 +7,11 @@ import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { memoryBaseIn } from "../../../scripts/loop/loop-load-stand-ins.ts";
 import { startThrowawayInstance } from "../../../scripts/loop-load-program/instance.ts";
 import type { Stopper } from "../../../scripts/loop-load-program/instance.types.ts";
 import { waitFor } from "../../../scripts/loop-load-program/wait.ts";
 import type { Condition } from "../../../scripts/loop-load-program/wait.types.ts";
-import { memoryBaseIn } from "../../../scripts/loop-load-stand-ins.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { haveHostReadsBegun } from "./host-reads.test.support.ts";
 

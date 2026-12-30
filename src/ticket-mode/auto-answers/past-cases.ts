@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * module: the past questions a person answered, as the replay's set is rebuilt from them (HEY-52) -- PURE: `scripts/collect-auto-answers.ts` reads the tracker, the code host and the state directory, and these
+ * module: the past questions a person answered, as the replay's set is rebuilt from them (HEY-52) -- PURE: `scripts/evals/collect-auto-answers.ts` reads the tracker, the code host and the state directory, and these
  * decide what is a question, what answered it, and what the answerer would have read when it was asked. A case holds no answer to itself: every Decisions section stamped with the day it was asked or a later one is taken out.
  */
 import { reviewVerdict } from "../../review/review-verdict.ts";

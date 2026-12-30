@@ -20,7 +20,7 @@ export { parseMergePaths, readMergePaths } from "./ingest/trace-merged-paths.ts"
 export { servedWakeEvents, SETTLE_AFTER_MS, settleWakeOutcomes } from "./ingest/wake-outcome-settling.ts";
 export { NOT_HELD, render, waterfallsOf } from "./reports/trace-row-report.ts";
 export { renderOutcomeSplit } from "./reports/trace-tables.ts";
-/** `scripts/trace-store-compare.ts` loads `ingestTranscripts` from this path in each checkout it compares. */
+/** `scripts/trace-store-compare/trace-store-compare.ts` loads `ingestTranscripts` from this path in each checkout it compares. */
 export { ingestTranscripts } from "./trace/ingest-run.ts";
 export { parseArguments } from "./trace-arguments.ts";
 export { isAggregate, isMap, isWakeCache, parseAggregateArguments as parseAggregateArgs, parseMapArguments as parseMapArgs, parseWakeCacheArguments as parseWakeCacheArgs, parseWeek } from "./trace-arguments.ts";

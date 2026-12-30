@@ -8,10 +8,10 @@ import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "nod
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { CheckPlan } from "../../../scripts/check-changed/check-plan-program.ts";
+import type { InlineStage } from "../../../scripts/check-changed/check-stages.types.ts";
 import { stagesOf, suiteEnvironment } from "../../../scripts/check-changed/stages.ts";
-import type { CheckPlan } from "../../../scripts/check-plan-program.ts";
-import type { InlineStage } from "../../../scripts/check-stages.types.ts";
-import { SUMMARY_REPORT_ENV, unfinishedVerdict } from "../../../scripts/test-reuse.ts";
+import { SUMMARY_REPORT_ENV, unfinishedVerdict } from "../../../scripts/check-changed/test-reuse.ts";
 import { present } from "../../lib/present.ts";
 import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

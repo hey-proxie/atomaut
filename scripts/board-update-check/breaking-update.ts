@@ -8,9 +8,9 @@ import { join } from "node:path";
 import type { Page } from "playwright-core";
 
 import { drainPath,readDrain } from "../../src/install/update/update-drain.ts";
-import type { Layout } from "../board-update-check-run.ts";
 import { updateInChild } from "./apply-update.ts";
 import { isInOrder,queueOf, reportedBy } from "./board-answers.ts";
+import type { Layout } from "./board-update-check-run.ts";
 import type { BreakingUpdateInput } from "./breaking-update.types.ts";
 import { expectThat } from "./expectations.ts";
 import { reloaded,textOf } from "./runs-page.ts";

@@ -5,9 +5,9 @@
 import type { Page } from "playwright-core";
 
 import type { PageReport } from "../../src/ticket-mode/page-reports/page-reports.types.ts";
-import type { Layout } from "../board-update-check-run.ts";
 import { updateInChild } from "./apply-update.ts";
 import { isInOrder, isPaneAlive, pageReportsOf, queueOf,reportedBy } from "./board-answers.ts";
+import type { Layout } from "./board-update-check-run.ts";
 import { expectThat } from "./expectations.ts";
 import type { Release } from "./remote.types.ts";
 import { reloaded,textOf } from "./runs-page.ts";

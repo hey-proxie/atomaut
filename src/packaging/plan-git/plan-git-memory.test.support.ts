@@ -1,7 +1,7 @@
 /**
  * Test support: `PlanGit` and `BenchGit` answered from a `MemoryRepository`, with no program started. `plan-git.e2e.test.ts` runs one list of cases against this and git.
  */
-import type { BenchGit } from "../../../scripts/plan-git.ts";
+import type { BenchGit } from "../../../scripts/check-changed/plan-git.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { differing, filesOfTree, type MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { present } from "../../lib/present.ts";

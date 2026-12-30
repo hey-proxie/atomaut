@@ -10,9 +10,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { main } from "../../../scripts/check-changed-program.ts";
-import { runStages } from "../../../scripts/check-stages.ts";
-import { typedLintStage } from "../../../scripts/typed-lint.ts";
+import { main } from "../../../scripts/check-changed/check-changed-program.ts";
+import { runStages } from "../../../scripts/check-changed/check-stages.ts";
+import { typedLintStage } from "../../../scripts/lint/typed-lint.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { gitOutput } from "../../lib/test-runs/check-stamp.ts";
 import type { Manifest } from "./check-changed-typed-lint.types.ts";

@@ -18,7 +18,7 @@ export const REASON_CHARS = 200;
  */
 const failureOf = (answer: ExecResult): string => `the model's answer could not be read (exit ${String(answer.status)}): ${(answer.stderr || answer.stdout).trim().split("\n", 1)[0] ?? ""}`.slice(0, REASON_CHARS);
 
-/** What a headless run's `answer` comes to: the score and reasons its reply holds, or why it holds none. The board's scorer and the offline check (`scripts/check-readiness.ts`) both read it so. PURE. */
+/** What a headless run's `answer` comes to: the score and reasons its reply holds, or why it holds none. The board's scorer and the offline check (`scripts/evals/check-readiness.ts`) both read it so. PURE. */
 export function answerOf(answer: ExecResult): ScoreResult | ScoreFailure {
   const reply = answer.status === 0 ? replyOf(answer.stdout) : null;
   return (reply === null ? null : scoreOf(reply)) ?? { failed: failureOf(answer) };

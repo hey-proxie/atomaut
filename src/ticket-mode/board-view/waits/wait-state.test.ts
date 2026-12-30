@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { main } from "../../../../scripts/check-wait-state-program.ts";
+import { main } from "../../../../scripts/trials/check-wait-state-program.ts";
 import { inProcess } from "../../../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";

@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileS
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { assetName } from "../../../scripts/ui-asset-program.ts";
+import { assetName } from "../../../scripts/ui-asset/ui-asset-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { byText } from "../../lib/text/by-text.ts";
 import { bsdtarLikeExec, tarFailure } from "../fixtures/release-server.ts";
