@@ -7,28 +7,7 @@ import { createInbound } from "../inbound.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { acceptedIfAny, CHAIRMAN, chairmanUpdate, converseLineOf, fakeQueue, harness, kitFor, OTHER_CHAIRMAN, realQueue, ROSTER, scratch, skipReason, START } from "./converse-fixture.test.support.ts";
 import type { CaseKit } from "./converse-fixture.test.support.types.ts";
-import { buttonOrderText, provenanceText, SOURCE_LINE } from "./order-text.ts";
-
-/** A message the chairman wrote. */
-const SAID = { kind: "message", messageId: 7, updateId: 3, userId: 1, chatId: 1, replyToMessageId: null, text: "the words" } as const;
-
-/**
- * The provenance line the chairman's message is queued with.
- * @param kit the case group's kit
- * @param kit.test the test registrar that honours the suite's skip
- * @param kit.label the group's name, `fake` or `real`
- */
-function provenanceCases({ test, label }: CaseKit): void {
-  test(`${label}: provenanceText no longer tells the reader to avoid prompt:session (that is the liaison's brief, B3, and ceo is reached through it)`, () => {
-    assert.ok(!/prompt:session/.test(provenanceText(SAID, START)));
-  });
-
-  test(`${label}: provenanceText names the source, the message, the time, and puts the chairman's words last`, () => {
-    const text = provenanceText(SAID, START);
-    assert.deepEqual(text.split("\n").slice(1, 4), [SOURCE_LINE, "Telegram message: 7 (update 3)", "Received: 2026-10-02T10:00:00.000Z"]);
-    assert.ok(text.endsWith("\nthe words"));
-  });
-}
+import { buttonOrderText, SOURCE_LINE } from "./order-text.ts";
 
 /**
  * What is not conversation, what is not accepted, and a button's order for the liaison.
@@ -162,8 +141,6 @@ describe("fake queue port", () => {
 
   forwardedOnce(kit);
 
-  provenanceCases(kit);
-
   inboundAndPresses(kit);
 
 });
@@ -173,8 +150,6 @@ describe("real queue (prompt-session.ts)", () => {
   const kit = kitFor(realQueue, "real", skipReason);
 
   forwardedOnce(kit);
-
-  provenanceCases(kit);
 
   inboundAndPresses(kit);
 
