@@ -5,7 +5,7 @@ import { createConverse, realQueue } from "../converse.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger, describeError } from "../ledger/ledger.ts";
 import type { ReplyMessage } from "../replies/reply.types.ts";
-import { selftestPaths } from "./selftest-state.ts";
+import { selftestLedgerPath } from "./selftest-ledger.ts";
 import type { RecordedMessage, SelftestOptions, SyntheticUpdate, SyntheticUpdateParts } from "./send.types.ts";
 
 /** Ids no real chairman has to share: the self-test pairs with nobody, it only has to match ITSELF. */
@@ -27,7 +27,7 @@ const SYNTHETIC_CHAIRMAN = Object.freeze({ userId: 1, chatId: 1 });
  * @param options.recorder the recording provider whose `send` is given to `converse`
  */
 export async function sendSelftest({ home = homedir(), env: environment = process.env, now = Date.now, queue, queuePath, agents, recorder = createRecorder() }: SelftestOptions = {}) {
-  const ledger = createLedger({ path: selftestPaths(home, environment).ledger, now });
+  const ledger = createLedger({ path: selftestLedgerPath(home, environment), now });
   const updateId = 1 + Math.max(0, ...ledger.read().map((line) => (Number.isSafeInteger(line.updateId) ? Number(line.updateId) : 0)));
   const port = queue ?? (await realQueue());
   const where = queuePath ?? port.defaultQueuePath?.();

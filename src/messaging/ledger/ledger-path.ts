@@ -1,6 +1,5 @@
 /**
- * Where the messaging ledger is kept. A LEAF, of `node:` imports and the light readers of the host file only: `selftest-state.ts` reads it for the work tick, and `state.ts` reaches the plugin registry, which row mode's
- * import closure must not (HEY-80).
+ * Where the messaging ledger is kept. A LEAF, of `node:` imports and the light readers of the host file only: `state.ts`, which also names it, reaches the plugin registry (HEY-80).
  *
  * @module
  */
