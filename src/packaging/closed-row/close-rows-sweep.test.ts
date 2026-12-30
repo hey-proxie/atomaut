@@ -5,14 +5,15 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { closurePlan } from "../../close-rows-for-merged-pr.ts";
-import { closeOnePr, DEFAULT_WINDOW_MINUTES, EXIT, main, sweepExit } from "../../close-rows-sweep.ts";
+import { closeOnePr, DEFAULT_WINDOW_MINUTES, EXIT,main, sweepExit } from "../../close-rows-sweep.ts";
 import { mergedPrsInWindow } from "../../close-rows-sweep/merged-pull-window.ts";
-import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { asProgram,inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
+import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { refusalCause } from "../../settle-closed-status.ts";
+import { ago,mergedPull, worldWith } from "./close-rows-sweep.test.support.ts";
 import type { SweepInvocation } from "./close-rows-sweep.types.ts";
 
 afterEach(() => forgetActivation());
@@ -21,12 +22,14 @@ afterEach(() => forgetActivation());
 const CAPTURED_PROJECT_UNREADABLE = "could not move #1299's Status to \"Done\" -- board-snapshot: could not read "
   + "Project 1 items -- refusing to snapshot a partial board. NOT_FOUND (organization.projectV2): Could not resolve to a "
   + "ProjectV2 with the number 2.";
+
 /**
  * A refusal classified by the real `refusalCause`, never a hand-typed cause.
  * @param row the row the refusal is about
  * @param message the refusal's own text
  */
 const refusal = (row: number, message: string) => ({ row, cause: refusalCause(message), message });
+
 /**
  * A `settle` that refuses exactly one row, with an HTTP 500, and settles every other.
  * @param row the one row that is refused
@@ -36,40 +39,9 @@ const refuseOnly = (row: number) => (n: number) =>
 
 const SCRIPT = new URL("../../commands/close-rows-sweep-cli.ts", import.meta.url);
 
-/**
- * A merged pull request of the world.
- * @param number the pull request's number
- * @param mergedAt the ISO time it merged
- */
-const mergedPull = (number: number, mergedAt: string): FakeRowPull => ({ number, body: "", headRefName: `agent/x-${number}`, labels: [], isDraft: false, armed: false, merged: true, mergedAt, createdAt: mergedAt, comments: [] });
-const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-/** The fake code host with `pulls` as its merged pull requests, substituted. */
-function worldWith(pulls: FakeRowPull[]) {
-  const host = createFakeCodeHost();
-  for (const pull of pulls) host.rowsWorld.pulls.set(pull.number, pull);
-  substituteCodeHost(host);
-  return host.rowsWorld;
-}
-
-test("mergedPrsInWindow: the window is an ISO timestamp roughly `windowMinutes` ago: a merge before it is not returned, one inside it is", () => {
-  worldWith([mergedPull(3, ago(5)), mergedPull(2, ago(40)), mergedPull(9, ago(600)), mergedPull(1, ago(50))]);
-  assert.deepEqual(mergedPrsInWindow("owner/repo", 45).map((pr) => pr.number), [3, 2],
-    "#9 was merged ten hours ago and #1 fifty minutes ago, outside a 45 minute window");
-});
-
 test("mergedPrsInWindow: returns the number list (and nothing else of the row)", () => {
   worldWith([mergedPull(232, ago(1)), mergedPull(281, ago(2))]);
   assert.deepEqual(mergedPrsInWindow("owner/repo", DEFAULT_WINDOW_MINUTES), [{ number: 232 }, { number: 281 }]);
-});
-
-test("mergedPrsInWindow: a read that fails THROWS, never an empty list that reads as 'nothing merged' (negative control)", () => {
-  const world = worldWith([mergedPull(232, ago(1))]);
-  world.failures.set("readMergedPullRequests", new Error("gh: 502"));
-  assert.throws(() => mergedPrsInWindow("owner/repo", 45), /gh: 502/);
-  world.failures.delete("readMergedPullRequests");
-  assert.deepEqual(mergedPrsInWindow("owner/repo", 45), [{ number: 232 }], "control: the same world, read, is the list");
-  world.pulls.clear();
-  assert.deepEqual(mergedPrsInWindow("owner/repo", 45), [], "control: an answered empty window IS []");
 });
 
 test("close-rows-sweep imports the SAME closurePlan close-rows-for-merged-pr.ts uses, not a copy", () => {

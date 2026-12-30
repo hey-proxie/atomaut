@@ -1,10 +1,12 @@
-/**
- * No test here reaches the network: the unit tests drive `readWithRetry` with a counting read and a no-op pause, so the suite does not wait.
- */
+/** Tests of `merged-pull-window.ts`. */
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { afterEach,test } from "node:test";
 
-import { isRetryTransientOn, MERGED_READ_ATTEMPTS, readWithRetry } from "../../close-rows-sweep/merged-pull-window.ts";
+import { ago,mergedPull, worldWith } from "../packaging/closed-row/close-rows-sweep.test.support.ts";
+import { forgetActivation } from "../plugins/active.ts";
+import { isRetryTransientOn, MERGED_READ_ATTEMPTS, mergedPrsInWindow,readWithRetry } from "./merged-pull-window.ts";
+
+afterEach(() => forgetActivation());
 
 /**
  * A read that answers `answers` in order (an Error throws, anything else returns); the last answer repeats. Counts its calls.
@@ -61,4 +63,20 @@ test("done-when 3, the switch: `sweep.retryTransient` is OFF unless the CI envir
   assert.equal(isRetryTransientOn({ SWEEP_RETRY_TRANSIENT: "0" }), false);
   assert.equal(isRetryTransientOn({ SWEEP_RETRY_TRANSIENT: "true" }), false, "only `1` is on");
   assert.equal(isRetryTransientOn({ SWEEP_RETRY_TRANSIENT: "1" }), true);
+});
+
+test("mergedPrsInWindow: the window is an ISO timestamp roughly `windowMinutes` ago: a merge before it is not returned, one inside it is", () => {
+  worldWith([mergedPull(3, ago(5)), mergedPull(2, ago(40)), mergedPull(9, ago(600)), mergedPull(1, ago(50))]);
+  assert.deepEqual(mergedPrsInWindow("owner/repo", 45).map((pr) => pr.number), [3, 2],
+    "#9 was merged ten hours ago and #1 fifty minutes ago, outside a 45 minute window");
+});
+
+test("mergedPrsInWindow: a read that fails THROWS, never an empty list that reads as 'nothing merged' (negative control)", () => {
+  const world = worldWith([mergedPull(232, ago(1))]);
+  world.failures.set("readMergedPullRequests", new Error("gh: 502"));
+  assert.throws(() => mergedPrsInWindow("owner/repo", 45), /gh: 502/);
+  world.failures.delete("readMergedPullRequests");
+  assert.deepEqual(mergedPrsInWindow("owner/repo", 45), [{ number: 232 }], "control: the same world, read, is the list");
+  world.pulls.clear();
+  assert.deepEqual(mergedPrsInWindow("owner/repo", 45), [], "control: an answered empty window IS []");
 });
