@@ -253,3 +253,36 @@ function busyLooks(booked: Lease, count: number): number[] {
     return lease.jobs;
   });
 }
+
+/** The host of {@link host}, made `over` as it says, with `treeCores` for the lease. */
+const elsewhere = (treeCores: number | "unseen", over: Hosted = {}): HostSample => ({ ...host(over), treeCores: { "lease-1": treeCores } });
+
+test("HEY-603: the cores a lease's tree uses outside its scope are kept with its scope's", () => {
+  assert.equal(windowed(fixed(), elsewhere(5)).elastic?.most, 9);
+});
+
+test("HEY-603: a look whose use cannot be told takes no cores and begins the window again", () => {
+  const seen = look(fixed(), host(), 0);
+  const unseen = look(seen, elsewhere("unseen"), 1000);
+  assert.deepEqual(unseen.coresUsed, { jobs: 12, since: undefined, most: undefined });
+  assert.equal(look(unseen, host(), IDLE_WINDOW_MS).elastic, undefined);
+  assert.equal(windowed(fixed(), elsewhere("unseen")).elastic, undefined);
+});
+
+test("HEY-603: a lease that had shrunk and is busy on its own scope grows though the rest of its use cannot be told", () => {
+  assert.equal(look(shrunkSince(0), elsewhere("unseen", { cores: 2 }), 60_000).elastic?.most, 4);
+  assert.equal(look(shrunkSince(0), elsewhere("unseen", { cores: 0.5 }), 60_000).elastic?.most, 2);
+});
+
+test("HEY-603: a size changed during a look that cannot be told still stands 30 s before the lease grows", () => {
+  const resized = look({ ...shrunkSince(0), jobs: 3 }, elsewhere("unseen", { cores: 3 }), 60_000);
+  assert.equal(resized.elastic?.most, 2);
+  assert.equal(look(resized, elsewhere("unseen", { cores: 3 }), 90_000).elastic?.most, 4);
+});
+
+test("HEY-603: a lease that named its cores is no longer said to be mostly idle once it is busy and the rest of its use cannot be told", () => {
+  const idle = windowed(fixed({ asked: 12 }), host());
+  assert.equal(idleLeases([idle]).length, 1);
+  const unseen = look(idle, elsewhere("unseen", { cores: 8 }), IDLE_WINDOW_MS + 1000);
+  assert.deepEqual(idleLeases([unseen]), []);
+});

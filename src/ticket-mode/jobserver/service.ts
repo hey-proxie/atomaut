@@ -28,6 +28,7 @@ import { withoutShellPeaks } from "../host-pressure/shell-peaks.ts";
 import type { DroppedKey } from "../host-pressure/shell-peaks.types.ts";
 import { pressureState } from "../host-pressure/state.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
+import { treeWatch } from "../host-pressure/tree-cores.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { keysOfLease } from "./booking.ts";
 import { gigabytes } from "./budget.ts";
@@ -62,6 +63,7 @@ export class Jobserver {
   readonly #services = serviceWatch();
   readonly #scopes = scopeWatch();
   readonly #processors = processorWatch();
+  readonly #treeCores = treeWatch();
   readonly #couldHold = new CouldHoldWatch();
   #figures: CouldHold | undefined;
   #socket: JobserverSocket | null = null;
@@ -183,9 +185,11 @@ export class Jobserver {
     return this.#processors(seen);
   }
 
-  /** `sample` with what the process tree of each lease holds (HEY-584). */
+  /** `sample` with what the process tree of each lease holds (HEY-584), and the cores it uses outside the lease's scope (HEY-603). */
   async #withTrees(sample: HostSample): Promise<HostSample> {
-    return this.#trees === null ? sample : { ...sample, leaseUses: await this.#trees(this.#desk.leases()) };
+    if (this.#trees === null) return sample;
+    const leases = this.#desk.leases();
+    return this.#treeCores({ ...sample, leaseUses: await this.#trees(leases) }, leases);
   }
 
   /** Drop, before `ask` is sized, the peaks it shows to be a waiting shell's, and say which (HEY-584). */
