@@ -1,14 +1,14 @@
 /** The shapes only `in-copies.ts` makes. */
-import type { ReadCopy } from "./copy-use.types.ts";
-import type { CopyWatch } from "./copy-watch.ts";
-import type { ScopeWatch } from "./copy-watch.types.ts";
-import type { Gate } from "./give-way.types.ts";
-import type { Held } from "./held-cores.types.ts";
+import type { ReadCopy } from "./copies/copy-use.types.ts";
+import type { CopyWatch } from "./copies/copy-watch.ts";
+import type { ScopeWatch } from "./copies/copy-watch.types.ts";
+import type { Gate } from "./host-share/give-way.types.ts";
+import type { Held } from "./host-share/held-cores.types.ts";
 import type { Fault, OnSettled, Run, Selection, Tried } from "./index.types.ts";
 import type { BreakCheckDependencies, Plan } from "./index/command.types.ts";
 import type { Journal } from "./index/journal.types.ts";
 import type { ScopeName } from "./index/runner.types.ts";
-import type { RunClock } from "./run-clock.types.ts";
+import type { RunClock } from "./one-run/run-clock.types.ts";
 import type { Helpers } from "./trials.types.ts";
 
 /** Where the jobs' copies are, with what they are looked at with where they can be, what ends their runs, the run's clock and how far it is. */

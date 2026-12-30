@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { heldJobs } from "../../break-check/share.ts";
+import { heldJobs } from "../../break-check/host-share/share.ts";
 import { present } from "../../lib/present.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { CORES_ENV, JOBS_ENV, SHARE_ENV } from "./budget-arguments.ts";

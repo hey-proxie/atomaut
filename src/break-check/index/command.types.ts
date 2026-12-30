@@ -1,8 +1,8 @@
 /** The shapes of a check as it was asked for: its options, what was found to try, and what it is run with. */
 import type { UnitControl } from "../../ticket-mode/jobserver/index.types.ts";
-import type { Choice } from "../choice.types.ts";
-import type { Slot } from "../give-way.types.ts";
-import type { Shares } from "../held-cores.types.ts";
+import type { Choice } from "../faults/choice.types.ts";
+import type { Slot } from "../host-share/give-way.types.ts";
+import type { Shares } from "../host-share/held-cores.types.ts";
 import type { Fault, Say, Tried } from "../index.types.ts";
 import type { Linked } from "./copies.types.ts";
 

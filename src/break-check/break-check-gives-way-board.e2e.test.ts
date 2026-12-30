@@ -14,7 +14,7 @@ import { asked as askedOf, closedAfter, madeUpDesk } from "../ticket-mode/jobser
 import { jobserverSocket, serveJobserver } from "../ticket-mode/jobserver/socket.ts";
 import { connectJobserver } from "../ticket-mode/jobserver/socket/client.ts";
 import { readLines, sendLine } from "../ticket-mode/jobserver/socket/lines.ts";
-import { leaseOf, slotOf } from "./give-way-board.ts";
+import { leaseOf, slotOf } from "./host-share/give-way-board.ts";
 import { assertLines, bareRepository, checked, faultsFile, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
 
 const skip = process.platform !== "linux" && "suite slots are taken on Linux only";

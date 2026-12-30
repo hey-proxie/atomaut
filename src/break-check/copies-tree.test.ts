@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { written } from "./break-check.e2e.test.support.ts";
-import { treeOfCopy } from "./copies.ts";
+import { treeOfCopy } from "./copies/copies.ts";
 
 test("HEY-489: a changed file, a new one and a moved link change the hash, and the copy's repository and packages do not", async () => {
   const copy = temporaryDirectory("tree-");

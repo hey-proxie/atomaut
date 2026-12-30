@@ -3,7 +3,7 @@ import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { ticketStateDirectoryOf } from "../../ticket-mode/jobserver/ticket-state-directory.ts";
-import { makeCopy, makeRunDirectory, treeOfCopy } from "../copies.ts";
+import { makeCopy, makeRunDirectory, treeOfCopy } from "../copies/copies.ts";
 import type { CopyTrial, Remaining } from "../in-copies.types.ts";
 import type { Fault, Tried } from "../index.types.ts";
 import type { BreakCheckDependencies, Found } from "../index/command.types.ts";

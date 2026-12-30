@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { listening, repository } from "./break-check.e2e.test.support.ts";
 import { breakCheck } from "./command.ts";
-import { canSandbox } from "./isolation.ts";
+import { canSandbox } from "./one-run/isolation.ts";
 
 /** A check that fails when a run can start a unit, or is told where the user's manager or the ssh agent is. */
 const PROBE = `import assert from "node:assert/strict";
