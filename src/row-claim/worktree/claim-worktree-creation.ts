@@ -181,7 +181,7 @@ function removeCreatedTree(line: CreatedTree, { keepBranch, run, record }: Creat
 
 /**
  * a11ign/a11ign#4737: WHERE A KEYED CLAIM'S WORKTREE IS MADE FROM -- `host.json`'s `clones.<key>` (#2969; the spawner's `cloneOf` reads the same), or why there
- * is none. `null` for the first tracker (the process's own checkout, as it always was) and for a claim that creates no tree. A key with no clone is a
+ * is none. `"own checkout"` for the first tracker (the process's own checkout, as it always was) and for a claim that creates no tree. A key with no clone is a
  * REFUSAL BEFORE ANY WRITE and never the primary's checkout, whose `origin` is the first tracker's repository.
  * @param key @param {{ branch?: string, worktree?: string }} flags
  * @param [deps]
@@ -190,7 +190,7 @@ function removeCreatedTree(line: CreatedTree, { keepBranch, run, record }: Creat
  * @returns
  */
 export function claimCloneFor(key: string, { branch, worktree }: TreeFlagPaths, { cloneOf = cloneOfKey }: CloneOfOption = {}): ClaimClone {
-  if (key === "" || !branch || !worktree) return null;
+  if (key === "" || !branch || !worktree) return "own checkout";
   const found = cloneOf(key);
   if ("refusal" in found) {
     return { refusal: `a claim in tracker \`${key}\` creates its worktree from that repository's clone, and ${found.refusal}; `

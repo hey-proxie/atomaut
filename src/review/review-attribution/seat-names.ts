@@ -2,7 +2,7 @@
 import type { RepositoryKey, RepositorySubject } from "./seat-names.types.ts";
 
 /** @param key @returns {boolean} */
-const isPrimary = (key: RepositoryKey): boolean => key === undefined || key === "";
+const isPrimary = (key: RepositoryKey | undefined): boolean => key === undefined || key === "";
 
 /**
  * How a session or a person is TOLD about the subject: `#7`, or `agent-org#7`.
@@ -18,7 +18,7 @@ export function subjectMention(subject: RepositorySubject): string {
  * The token a ledger, marker or queue key carries for subject `number` of repository `key`: `7`, or `agent-org#7`.
  * @param key @param {number | string} number @returns {string}
  */
-export function subjectRef(key: RepositoryKey, number: number | string): string {
+export function subjectRef(key: RepositoryKey | undefined, number: number | string): string {
   return isPrimary(key) ? String(Number(number)) : `${key}#${Number(number)}`;
 }
 
@@ -40,6 +40,6 @@ export function reviewerSeat(pr: RepositorySubject): string {
  * @param number The pull request number.
  * @returns
  */
-export function seatName(role: string, key: RepositoryKey, number: number | string): string {
+export function seatName(role: string, key: RepositoryKey | undefined, number: number | string): string {
   return isPrimary(key) ? `${role}-${Number(number)}` : `${role}-${key}-${Number(number)}`;
 }
