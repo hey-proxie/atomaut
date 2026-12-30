@@ -53,7 +53,7 @@ const closingPull = (number: number, row: number, mergedAt: string) => ({ repo: 
  * A budgeted `gh` whose replies name no pool: the budget refuses them.
  * @param rate the rate-limit pool the replies report, or none
  */
-const unnamedPool = (rate: UnnamedPool) => budgetedGh({ gh: Object.assign(() => ({}), { rate }), budget: 5 });
+const unnamedPool = (rate: UnnamedPool | null) => budgetedGh({ gh: Object.assign(() => ({}), { rate }), budget: 5 });
 
 test("BUDGET: the (budget+1)th call is refused BEFORE it is made, every call is counted, and the refusal says why", () => {
   const underlying = listingGh();

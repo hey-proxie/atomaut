@@ -170,7 +170,7 @@ function counting(fetchFunction: typeof fetch): CountedFetch {
 
 function tokenTally(): TokenTally {
   const usage: Usage = { requests: 0, inputTokens: 0, outputTokens: 0, unreported: 0 };
-  const tally = (tokens: ReportedTokens) => {
+  const tally = (tokens: ReportedTokens | undefined) => {
     if (tokens === undefined) usage.unreported += 1;
     else {
       usage.inputTokens += tokens.input;
@@ -188,7 +188,7 @@ function countedJson(response: Response, tally: TokenCounter) {
   };
 }
 
-function reportedTokens(body: unknown): ReportedTokens {
+function reportedTokens(body: unknown): ReportedTokens | undefined {
   const reported = (body as ReportedBody | null)?.usage;
   const [input, output] = [tokenCountOf(reported?.input_tokens), tokenCountOf(reported?.output_tokens)];
   return input === undefined || output === undefined ? undefined : { input, output };

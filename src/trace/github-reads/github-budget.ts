@@ -82,7 +82,7 @@ export function meteredGhApi({ held = new Map(), now = Date.now(), run = runGhAp
     metered.first ??= rate;
   };
   const reader = conditionalReader({ held, ask: askConditionally({ run, answered304, keep }), now });
-  const metered = Object.assign((commandArguments: string[]) => replyOf(commandArguments, { reader, run, keep }), { rate: null as RateReading, first: null as RateReading, validators: { unchanged: (path: string) => answered304.has(path), forget: (path: string) => { held.delete(path); } } });
+  const metered = Object.assign((commandArguments: string[]) => replyOf(commandArguments, { reader, run, keep }), { rate: null as RateReading | null, first: null as RateReading | null, validators: { unchanged: (path: string) => answered304.has(path), forget: (path: string) => { held.delete(path); } } });
   return metered;
 }
 

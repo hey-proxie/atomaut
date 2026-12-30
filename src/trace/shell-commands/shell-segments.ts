@@ -25,7 +25,7 @@ export const baseName = (path: string): string => path.slice(path.lastIndexOf("/
 export function* segmentsOf(line: string): Generator<string[] | null> {
   const words: string[] = [];
   for (const token of shellTokens(line.replaceAll('\\\n', " ").trim())) {
-    if (token === null) return void (yield null);
+    if (token === NOT_A_TOKEN) return void (yield null);
     if (token === END_OF_COMMAND) yield words.splice(0);
     else words.push(token);
   }
@@ -33,13 +33,14 @@ export function* segmentsOf(line: string): Generator<string[] | null> {
 }
 
 const END_OF_COMMAND = Symbol("an operator between two commands");
-export type ShellToken = string | typeof END_OF_COMMAND | null;
+const NOT_A_TOKEN = Symbol("an open quote, or a character that is neither a word nor an operator");
+export type ShellToken = string | typeof END_OF_COMMAND | typeof NOT_A_TOKEN;
 
 function* shellTokens(text: string): Generator<ShellToken> {
   for (let read = tokenAt(text, 0); read !== null; read = tokenAt(text, read.end)) yield read.token;
 }
 
-/** The token of `text` past the space at `at`, and where it ends: a word, an operator, or `null` for what is neither, which ends the text. `null` altogether past the end. */
+/** The token of `text` past the space at `at`, and where it ends: a word, an operator, or {@link NOT_A_TOKEN} for what is neither, which ends the text. `null` altogether past the end. */
 function tokenAt(text: string, at: number): TokenRead | null {
   if (at >= text.length) return null;
   SPACE.lastIndex = at;
@@ -48,5 +49,5 @@ function tokenAt(text: string, at: number): TokenRead | null {
   const word = WORD.exec(text)?.[0];
   if (word !== undefined) return { token: word, end: WORD.lastIndex };
   OPERATOR.lastIndex = SPACE.lastIndex;
-  return OPERATOR.test(text) ? { token: END_OF_COMMAND, end: OPERATOR.lastIndex } : { token: null, end: text.length };
+  return OPERATOR.test(text) ? { token: END_OF_COMMAND, end: OPERATOR.lastIndex } : { token: NOT_A_TOKEN, end: text.length };
 }

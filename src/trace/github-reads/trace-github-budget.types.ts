@@ -39,4 +39,4 @@ export type FlakyFakeCounts = { made: number; rate: RatePool; };
 export type CodedError = { code: string; };
 
 /** A rate-limit pool a reply may or may not name: the calls left and the pool, which may be absent. */
-export type UnnamedPool = { remaining: number; resource: string | null; } | null;
+export type UnnamedPool = { remaining: number; resource: string | null; };

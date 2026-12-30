@@ -37,13 +37,13 @@ export type OkReadShape = { ok: true; };
 export type PathAndRepository = { path: string; repo: string; };
 
 /** The kept reads file as it was parsed: each repository's kept rows, not yet checked. */
-export type KeptReadsFile = { kept: KeptRepositories; };
+export type KeptReadsFile = { kept: KeptRepositories | null; };
 
-/** The reads kept for each repository, by name. `null` when the file holds that. */
-export type KeptRepositories = Readonly<Record<string, KeptRepository | undefined>> | null;
+/** The reads kept for each repository, by name. */
+export type KeptRepositories = Readonly<Partial<Record<string, KeptRepository | null>>>;
 
 /** What is kept for one repository: its open rows, when the gate has read them whole. */
-export type KeptRepository = { rows?: KeptOpenRows } | null;
+export type KeptRepository = { rows?: KeptOpenRows };
 
 /** The kept open rows of one repository and the instant they were read, each checked before it is used. */
 export type KeptOpenRows = { rows?: StoredRowFields[]; readAt?: number };
