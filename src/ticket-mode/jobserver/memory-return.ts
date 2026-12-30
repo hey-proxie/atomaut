@@ -99,9 +99,8 @@ function neededBytes(lease: Returning, now: number): number {
 
 /** The jobs the booking of `lease` is worked out over: an elastic one's is for the most it has held, of which it holds a share now; a wide one's is for all its workers, as a fixed one's (HEY-528). PURE. */
 function bookingOf(lease: Lease): Booking {
-  const { elastic, memoryBytes, allowedBytes = memoryBytes } = lease;
   const jobs = fullJobs(lease);
-  const { mostJobs = jobs } = lease;
+  const { elastic, memoryBytes, allowedBytes = memoryBytes, mostJobs = jobs } = lease;
   if (elastic === undefined || isWide(lease)) return { most: 1, share: 1, allowed: allowedBytes };
   const { perJobBytes, allowedPerJobBytes = perJobBytes } = elastic;
   return { most: mostJobs, share: jobs / mostJobs, allowed: allowedPerJobBytes * mostJobs };

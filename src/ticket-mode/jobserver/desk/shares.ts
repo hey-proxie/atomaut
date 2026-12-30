@@ -41,8 +41,7 @@ export class Shares {
     const found = this.#elasticHolderOf(ask);
     if (found === null) return { ok: false, reason: `no process ${ask.pid}` };
     if (!isElastic(found) || isWide(found)) return { ok: false, reason: `the lease of process ${ask.pid} is fixed` };
-    if (found.parked !== undefined) return parkedShare(found.parked);
-    return this.#resizedShare(found, ask);
+    return found.parked === undefined ? this.#resizedShare(found, ask) : parkedShare(found.parked);
   }
 
   /** Resize the lease `found`, whose holder asks `ask`, to its share now. What it has on loan is still its own here and is lent again after (HEY-616), so its booking follows its use and not what it has under way. */

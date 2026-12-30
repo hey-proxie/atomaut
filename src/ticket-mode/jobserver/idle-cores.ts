@@ -189,8 +189,8 @@ function idleLease({ name, unit, service, jobs, asked, ownJobs, parked, coresUse
   const { gaveBack, last } = coresUsed;
   const who = { name, unit, ...(service !== undefined && { service }) };
   if (gaveBack !== undefined && jobs < gaveBack.of) return [{ ...who, used: gaveBack.used, cores: gaveBack.of - jobs, of: gaveBack.of }];
-  const isCallers = asked !== undefined && ownJobs !== true;
-  if (!isCallers || last === undefined || keptCores(last) > jobs * MOSTLY_IDLE_SHARE) return [];
+  const isNamedByCaller = asked !== undefined && ownJobs !== true;
+  if (!isNamedByCaller || last === undefined || keptCores(last) > jobs * MOSTLY_IDLE_SHARE) return [];
   return [{ ...who, used: last, named: asked }];
 }
 
