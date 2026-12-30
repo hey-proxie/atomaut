@@ -40,11 +40,11 @@ test("HEY-603: a cgroup born between two looks counts from nothing, up to what t
 });
 
 test("HEY-603: an old cgroup first seen cannot be told at that look, and counts from there", () => {
-  assert.deepEqual(watched([undefined, tree({ x: 161 }), tree({ x: 181 })]), [undefined, "unseen", 1]);
+  assert.deepEqual(watched([undefined, tree({ x: 161 }), tree({ x: 181 })]), [undefined, "unseen", 2]);
 });
 
 test("HEY-603: a counter that goes down cannot be told at that look, and counts from there", () => {
-  assert.deepEqual(watched([tree({ x: 50 }), tree({ x: 60 }), tree({ x: 5 }), tree({ x: 25 })]), ["unseen", 1, "unseen", 1]);
+  assert.deepEqual(watched([tree({ x: 50 }), tree({ x: 60 }), tree({ x: 5 }), tree({ x: 25 })]), ["unseen", 1, "unseen", 2]);
 });
 
 test("HEY-603: the history of a lease that was parked, detached, gone or unread is dropped", () => {
@@ -64,4 +64,8 @@ test("HEY-603: looks too far apart to be compared are one look only", () => {
   const watch = treeWatch();
   const at = (time: number, used: number) => watch(hostSample({ at: time, cores: 16, leaseUses: { a: tree({ x: used }) } }), [{ id: "a" }]).treeCores?.a;
   assert.deepEqual([at(0, 0), at(40_000, 40)], ["unseen", "unseen"]);
+});
+
+test("HEY-603: a cgroup first seen after a look that left CPU time out is not counted from nothing", () => {
+  assert.deepEqual(watched([tree({ x: 0 }), partialTree({ x: 0 }), tree({ x: 0, y: 70 }), tree({ x: 0, y: 90 })]), ["unseen", "unseen", "unseen", 2]);
 });

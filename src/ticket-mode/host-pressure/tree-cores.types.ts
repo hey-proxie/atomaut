@@ -11,8 +11,8 @@ export type WatchTrees = (sample: HostSample, leases: readonly WatchedLease[]) =
 /** The CPU time a lease's tree had added up to at a look. */
 export type TreeAt = Readonly<{ at: number; usec: number }>;
 
-/** What is kept of one lease between looks: its added up readings, and the CPU time of each cgroup at the last look. */
-export type TreeHistory = Readonly<{ readings: readonly TreeAt[]; cgroups: ReadonlyMap<string, number> }>;
+/** What is kept of one lease between looks: its added up readings, and the CPU time of each cgroup at the last look, and whether that look left any out. */
+export type TreeHistory = Readonly<{ readings: readonly TreeAt[]; cgroups: ReadonlyMap<string, number>; isPartial: boolean }>;
 
 /** When a look was, and the host's cores. */
 export type LookTime = Readonly<{ at: number; cores: number }>;

@@ -279,3 +279,10 @@ test("HEY-603: a size changed during a look that cannot be told still stands 30 
   assert.equal(resized.elastic?.most, 2);
   assert.equal(look(resized, elsewhere("unseen", { cores: 3 }), 90_000).elastic?.most, 4);
 });
+
+test("HEY-603: a lease that named its cores is no longer said to be mostly idle once it is busy and the rest of its use cannot be told", () => {
+  const idle = windowed(fixed({ asked: 12 }), host());
+  assert.equal(idleLeases([idle]).length, 1);
+  const unseen = look(idle, elsewhere("unseen", { cores: 8 }), IDLE_WINDOW_MS + 1000);
+  assert.deepEqual(idleLeases([unseen]), []);
+});

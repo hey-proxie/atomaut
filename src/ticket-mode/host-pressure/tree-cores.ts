@@ -7,6 +7,9 @@
  *
  * A CGROUP FIRST SEEN counts from nothing when the lease was seen at the look before and its CPU time fits what the host's cores could use since then. Else it is old: its time is only where it starts, as is that of a counter that went down.
  *
+ * A LOOK THAT MISSED SOME CPU TIME IS NOT COMPARED WITH: the figure starts again from that look, so time that passed unread is never read as none used. After one with CPU time left out, no cgroup first seen counts from nothing, since
+ * it may be the one that was left out, with all it ever used.
+ *
  * WHAT CANNOT BE TOLD IS "unseen", never 0: a tree that could not be read, one with CPU time left out (`isCpuPartial`), and one with a cgroup that has had one look only and cannot be counted from nothing.
  */
 import type { TreeCores } from "./sample.types.ts";
@@ -39,12 +42,14 @@ function lookedAt({ use, at, cores, before }: TreeCoresLook): TreeCoresSeen {
 /** `before` with the look `at` a time, on a host of `cores`, at what is in the `use`, and whether what one of its cgroups used since the last look cannot be told (`isUnplaced`). PURE. */
 function added(before: TreeHistory | undefined, use: ReadUse | undefined, { at, cores }: LookTime): TreeAdded {
   const last = before?.readings.at(-1);
-  const most = last === undefined ? -1 : cores * (at - last.at) * USEC_PER_MS;
+  const most = last === undefined || before?.isPartial === true ? -1 : cores * (at - last.at) * USEC_PER_MS;
   const cgroups = new Map((use?.cpu ?? []).map(({ cgroup, usec }) => [cgroup, usec]));
   const rises = cgroups.entries().map(([cgroup, usec]) => riseOf(usec, before?.cgroups.get(cgroup), most)).toArray();
   const usec = rises.reduce<number>((sum, rise) => sum + (rise ?? 0), last?.usec ?? 0);
-  const recent = (before?.readings ?? []).filter((each) => at - each.at <= SCOPE_WINDOW_MS);
-  return { history: { readings: [...recent, { at, usec }], cgroups }, isUnplaced: rises.includes(null) };
+  const isUnplaced = rises.includes(null);
+  const isPartial = use?.isCpuPartial === true;
+  const comparable = isUnplaced || isPartial ? [] : (before?.readings ?? []).filter((each) => at - each.at <= SCOPE_WINDOW_MS);
+  return { history: { readings: [...comparable, { at, usec }], cgroups, isPartial }, isUnplaced };
 }
 
 /** What a cgroup at `usec` used since the last look, where it had `previous`; one not seen then used all of it when that is no more than `most`. Null when that cannot be told: an older one, or a counter that went down. PURE. */

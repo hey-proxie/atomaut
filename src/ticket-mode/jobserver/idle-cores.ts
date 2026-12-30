@@ -97,10 +97,14 @@ const fixedMarkOf = (record: CoresUsed | undefined): Pick<CoresUsed, "wasFixed">
 /** `lease` when what it uses cannot be told: it gives nothing back and its window begins anew, but it grows when its own scope alone is busy enough, since more elsewhere only adds to that: by what is `seen`. */
 function untold(lease: WatchableLease, seen: LeaseSeen): Lease {
   const own = scopeCores(lease.scope, seen.sample);
-  if (own.length === 0 || lease.asked !== undefined) return unfigured(lease);
+  if (own.length === 0) return unfigured(lease);
+  if (lease.asked !== undefined) return unfigured(unsaid(lease));
   const watched = noted(lease, own.reduce((sum, cores) => sum + cores, 0), seen.now);
   return grown(watched, seen) ?? unfigured({ ...lease, coresUsed: watched.record });
 }
+
+/** `lease`, which named its jobs, with nothing more said of what it used: a figure of before is not to be said of a lease that may be busy now. PURE. */
+const unsaid = (lease: Lease): Lease => (lease.coresUsed?.last === undefined ? lease : { ...lease, coresUsed: { ...lease.coresUsed, last: undefined } });
 
 /** `lease` when its use cannot be told or it is parked: its window begins anew. PURE. */
 function unfigured(lease: Lease): Lease {
