@@ -12,7 +12,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
+import { clearRunDirectory } from "../pool-prepare/pool-prepare/run-folder.ts";
 import { releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
