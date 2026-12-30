@@ -227,13 +227,14 @@ test("lost output answers 130 whatever status the command ends with", SKIP, asyn
   assert.equal(await exit, 130);
 });
 
-/** A command that becomes a program which never reaps the child it left ended. */
-const LEAVES_UNREAPED = 'sleep 0.1 &\nexec sh -c \'sleep 0.5; echo started > "$0/started"; exec sleep 60\' "$1"\n';
+/** A command that becomes a program which never reaps the child it left to end. */
+const LEAVES_UNREAPED = 'sleep 0.2 &\necho started > "$1/started"\nexec sleep 60\n';
 
 test("a process that has ended and is not reaped is not waited for", SKIP, async () => {
   const made = await host(LEAVES_UNREAPED);
   const { child, exit } = run(made, "ignore");
   await untilStarted(made);
+  await pause(LOOKS_MS);
   const interruptedAt = Date.now();
   child.kill("SIGINT");
   await exit;
