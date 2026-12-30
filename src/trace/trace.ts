@@ -36,7 +36,7 @@ import { stateEntryPath } from "../host/host-config.ts";
 import { everyItemShaped, isShaped } from "../lib/shaped.ts";
 import { budgetLine, ghApi, githubSummary, isSpent } from "./github-reads/github-budget.ts";
 import type { IssueReply } from "./github-reads/github-events.types.ts";
-import { LIST_MAX_PAGES, pagedList } from "./github-reads/github-merged-reads.ts";
+import { LIST_MAX_PAGES, pagedList } from "./github-reads/github-merged-reads/listings.ts";
 import { ingest, ingestDeferrals } from "./ingest/store-ingest.ts";
 import type { IngestReport } from "./ingest/store-ingest.types.ts";
 import { SETTLE_AFTER_MS, settleWakeOutcomes } from "./ingest/wake-outcome-settling.ts";
@@ -48,7 +48,9 @@ import { HTML_FLAG, isAggregate, isCompactStore, isCost, isDuplicates, isFreshne
 import { MS_PER_DAY, MS_PER_HOUR, WEEK_DAYS } from "./trace-time.ts";
 
 export { budgetedGh, budgetLine, githubSummary, httpStatusOf, meteredGhApi, splitHttp } from "./github-reads/github-budget.ts";
-export { githubEventsOfMerged, githubEventsOfNamed, listMergedPulls, listOpenRows, readListings, readMoves } from "./github-reads/github-merged-reads.ts";
+export { githubEventsOfMerged, githubEventsOfNamed } from "./github-reads/github-merged-reads.ts";
+export { listMergedPulls, listOpenRows, readListings } from "./github-reads/github-merged-reads/listings.ts";
+export { readMoves } from "./github-reads/github-merged-reads/row-reads.ts";
 export { ingestDeferrals } from "./ingest/store-ingest.ts";
 export { servedWakeEvents, SETTLE_AFTER_MS, settleWakeOutcomes } from "./ingest/wake-outcome-settling.ts";
 export { NOT_HELD, render, waterfallsOf } from "./reports/trace-row-report.ts";
