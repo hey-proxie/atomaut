@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * A STACKED RUN OPENS NOTHING WHILE THE PULL REQUEST BELOW IT IS OPEN (HEY-567): its diff against the default branch would carry that unreviewed work. The brief says to
- * wait (HEY-529); this holds `pr:open create` to it. A state that cannot be read is never taken for merged.
+ * wait (HEY-529), and a merged pull request answers only for the commits its head holds (HEY-601); this holds `pr:open create` to it. A state that cannot be read is never taken for merged.
  */
 import type { PullState } from "../../plugins/contracts/code-host-rows-facts.types.ts";
 import { flagAfter, messageOf } from "../../pr-open/invocation-arguments.ts";
@@ -77,9 +77,9 @@ function unmergedCommit({ base, repository, git }: BaseAsked, merged: number[]):
   const target = defaultTargetOf(git);
   const isInMergedHead = (commit: string) => merged.some((number) => {
     const head = base.head(repository, String(number));
-    return head !== null && isOnBranch(git, commit, head.oid);
+    return head !== null && isInHistory(git, commit, head.oid);
   });
-  return carriedCommits(base, git).find((commit) => !isOnBranch(git, commit, target) && !isInMergedHead(commit));
+  return carriedCommits(base, git).find((commit) => !isInHistory(git, commit, target) && !isInMergedHead(commit));
 }
 
 /**
@@ -88,7 +88,7 @@ function unmergedCommit({ base, repository, git }: BaseAsked, merged: number[]):
  */
 function carriedCommits({ branch, sha }: StackedBase, git: BaseAsked["git"]): string[] {
   const ref = `refs/remotes/origin/${branch}`;
-  if (!isFetched(git, ref)) return isOnBranch(git, sha, "HEAD") ? [sha] : [];
+  if (!isFetched(git, ref)) return isInHistory(git, sha, "HEAD") ? [sha] : [];
   return git(["merge-base", "--all", "HEAD", ref]).split("\n").filter(Boolean);
 }
 
@@ -102,7 +102,7 @@ const defaultTargetOf = (git: BaseAsked["git"]): string => `origin/${defaultBran
 function withoutPull({ base, git }: BaseAsked): StepVerdict {
   const { branch, sha } = base;
   const target = defaultTargetOf(git);
-  const unmerged = [sha, ...carriedCommits(base, git)].find((commit) => !isOnBranch(git, commit, target));
+  const unmerged = [sha, ...carriedCommits(base, git)].find((commit) => !isInHistory(git, commit, target));
   if (unmerged === undefined) return passed(`\`${branch}\` has no pull request, and ${sha} is on ${target}`);
   return refused(`this tree was built on \`${branch}\`, which has no pull request, and ${unmerged} is not on ${target}, so your diff would carry that unreviewed work. `
     + `${pushAndWait("that branch's pull request")} If that work has already merged, run \`git fetch origin\` and then pr:open again.`);
@@ -124,7 +124,7 @@ const pushAndWait = (awaited: string): string =>
   `Push your branch (\`git push -u origin HEAD\`) and end the round with a \`working\` outcome whose \`waitingOn\` says you wait for ${awaited} and whose \`until\` is 30 minutes ahead.`;
 
 /** Whether `sha` is in the history of `target`: `git` fails the ancestor test both for a commit that is not and for one it cannot read, and neither is proof. */
-function isOnBranch(git: BaseAsked["git"], sha: string, target: string): boolean {
+function isInHistory(git: BaseAsked["git"], sha: string, target: string): boolean {
   try {
     git(["merge-base", "--is-ancestor", sha, target]);
     return true;
