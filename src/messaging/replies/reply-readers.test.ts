@@ -6,7 +6,7 @@ import { afterEach, describe, test } from "node:test";
 import { forgetActivation } from "../../plugins/active.ts";
 import { fakeRow, fakeRowPull, messagingHost, noGh } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
 import { createLedger } from "../ledger/ledger.ts";
-import { createGhReaders } from "../placeholders.ts";
+import { createGhReaders } from "../placeholders/gh-readers.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createReply } from "./reply.ts";
 import { NOW, PLACEHOLDERS_ONLY, REPO, scratch, STAMP } from "./reply-fixture.ts";
