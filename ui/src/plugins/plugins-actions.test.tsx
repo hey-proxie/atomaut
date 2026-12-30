@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 import { present } from "../../../src/lib/present.ts";
-import type { MessagingState } from "../../../src/plugins/view.types.ts";
+import type { MessagingState } from "../../../src/plugins/management/view.types.ts";
 import { a11ign, answerOf, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import type { PluginsStand } from "../../test/plugins/plugins-stand.types.ts";
 import type { PathRecord } from "./index.types.ts";

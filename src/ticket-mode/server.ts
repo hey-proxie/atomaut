@@ -2,7 +2,7 @@
 import { Worker } from "node:worker_threads";
 
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { toolVersionOf } from "../plugins/health-read.ts";
+import { toolVersionOf } from "../plugins/health-report/health-read.ts";
 import { BoardLoad } from "./board-load/board-load.ts";
 import { liveUsageSeams } from "./board-load/usage.ts";
 import { startBoardThread } from "./board-thread.ts";

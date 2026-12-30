@@ -4,7 +4,7 @@
  */
 import type { restoreBackup, saveEdit } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
 export type { People, Ticket } from "../../../src/plugins/contracts/tracker-records.types.ts";
-export type { ActionDone as PluginActionDone, ActionRequest as PluginActionRequest } from "../../../src/plugins/page-actions.types.ts";
+export type { ActionDone as PluginActionDone, ActionRequest as PluginActionRequest } from "../../../src/plugins/management/page-actions.types.ts";
 export type { CheckResult } from "../../../src/ticket-mode/after-merge/checks.ts";
 export type { CloseRequest } from "../../../src/ticket-mode/after-merge/checks.types.ts";
 export type { ParkRequest } from "../../../src/ticket-mode/after-merge/due/park.types.ts";

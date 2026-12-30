@@ -1,6 +1,6 @@
-import type { Checked } from "../../plugins/health-read.types.ts";
+import type { Checked } from "../../plugins/health-report/health-read.types.ts";
+import type { MessagingState } from "../../plugins/management/view.types.ts";
 import type { PluginCheck } from "../../plugins/manifest/doctor.types.ts";
-import type { MessagingState } from "../../plugins/view.types.ts";
 import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 
 /** Starts the checks again. */

@@ -19,8 +19,8 @@ import { after, test } from "node:test";
 
 import { recordMicrophoneState } from "../../plugins/voice/microphone-state.ts";
 import { attempt } from "../lib/attempt.ts";
-import { runPlugin } from "../plugins/cli.ts";
-import { messagingChecksOfFile, messagingStateOf, messagingStateOfFile } from "../plugins/messaging-state.ts";
+import { runPlugin } from "../plugins/management/cli.ts";
+import { messagingChecksOfFile, messagingStateOf, messagingStateOfFile } from "../plugins/management/messaging-state.ts";
 import { buildCatalog } from "../plugins/registry.ts";
 import { TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { parseTicketSettings } from "../ticket-mode/settings/settings-parse.ts";

@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 
 import { liveSwitchListener } from "../../install/listener/listener-switch.ts";
 import { hostFilePath, readOrNull } from "../../install/paths.ts";
-import { runPlugin } from "../../plugins/cli.ts";
+import { runPlugin } from "../../plugins/management/cli.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 
 const hostPath = hostFilePath(process.env, homedir(), readOrNull);

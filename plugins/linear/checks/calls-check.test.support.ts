@@ -1,7 +1,7 @@
 /** A written count of calls, and the fake deps that read it. */
 
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
-import { CALLS_FILE, WINDOW_MS } from "../call-log.ts";
+import { CALLS_FILE, WINDOW_MS } from "../calls/call-log.ts";
 
 export const HOUR = WINDOW_MS;
 

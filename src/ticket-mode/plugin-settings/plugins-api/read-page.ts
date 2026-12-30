@@ -1,6 +1,6 @@
 // @ts-check
 /** module: what a read of the plugins page says beside the checks: the Claude plugins, the bases of the files a change may write, and why the host file is refused */
-import type { ClaudePlugins } from "../../../plugins/attention.types.ts";
+import type { ClaudePlugins } from "../../../plugins/health-report/attention.types.ts";
 import type { Catalog } from "../../../plugins/manifest.types.ts";
 import { resolveKnownProviders } from "../../providers/providers.ts";
 import type { TicketSettings } from "../../settings/index.types.ts";

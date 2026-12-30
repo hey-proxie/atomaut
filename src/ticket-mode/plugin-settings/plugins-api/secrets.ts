@@ -3,7 +3,7 @@
 
 /**
  * A secret is taken, never given: the answer holds no secret, a secret being a command that sets it or a write-only field with the place it is stored. A refusal from storing is scrubbed of the value before it leaves, and the checks
- * come back from `plugins/health-read.ts` already scrubbed of every stored secret.
+ * come back from `plugins/health-report/health-read.ts` already scrubbed of every stored secret.
  */
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";

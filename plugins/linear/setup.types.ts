@@ -1,5 +1,5 @@
 import type { NewStateType, TrackerSetup } from "../../src/plugins/contracts/tracker/setup.types.ts";
-import type { LinearCalls } from "./tracker-writes.types.ts";
+import type { LinearCalls } from "./tickets/tracker-writes.types.ts";
 
 /** The contract's setup, and the key of the team a ticket with no parent is filed in: `tickets.pick`'s, else the workspace's only team. */
 export type LinearSetup = TrackerSetup & Readonly<{ filingTeam: () => Promise<string> }>;
