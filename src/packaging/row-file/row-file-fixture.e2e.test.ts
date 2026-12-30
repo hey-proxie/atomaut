@@ -1,4 +1,6 @@
 /** The row-file fixture answers `git ls-files -- <prefix>` itself; this holds that answer to real git's. */
+import { listedUnder } from "./row-file-fixture/scratch-project.ts";
+
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,7 +8,6 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
-import { listedUnder } from "./row-file-fixture.ts";
 
 const TRACKED = ["docs/a.md", "src/lib/b.ts", "src/lib/c.ts", "src/library.ts", "top.txt"];
 const PREFIXES = ["src/lib", "src/lib/", "src/lib/b.ts", "src", "docs/", "top.txt", "src/li", "nothing", "src//", "docs/adr//"];
