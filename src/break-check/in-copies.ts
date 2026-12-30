@@ -1,58 +1,32 @@
 /** The faults tried in copies of the checkout, which are gone when the trying ends, however it ends. */
-import { execFile } from "node:child_process";
-import { readFile, rm } from "node:fs/promises";
-import { join, resolve } from "node:path";
-import { promisify } from "node:util";
+import { rm } from "node:fs/promises";
+import { resolve } from "node:path";
 
-import { present } from "../lib/present.ts";
-import { hasSlotHolderBelow } from "../suite-slots/suite-slot-record.ts";
-import { slotDirectory } from "../suite-slots/suite-slot-record/slot-folder.ts";
-import { MEMORY_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
-import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import { verbatimArguments } from "../ticket-mode/jobserver/command-cap.ts";
-import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
-import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
-import { sliceCgroupOf } from "../ticket-mode/run-scope/commands-limit.ts";
 import { RUN_UNIT_ENV } from "../ticket-mode/run-scope/scope.ts";
 import { makeCopy, makeRunDirectory, treeOfCopy } from "./copies.ts";
-import { CopyUse, readCopyUnder } from "./copy-use.ts";
-import type { ReadCopy } from "./copy-use.types.ts";
-import { CopyWatch } from "./copy-watch.ts";
-import type { Leave } from "./copy-watch.types.ts";
-import { FurtherCopies } from "./further-copies.ts";
-import { gateOf, gaveWayNotes, tallyOf } from "./give-way.ts";
-import type { Gate } from "./give-way.types.ts";
-import { leaseOf, whoWaits } from "./give-way-board.ts";
-import { heldBy } from "./held-cores.ts";
-import type { Held } from "./held-cores.types.ts";
-import type { Copied, Copying, CopyTrial, Jobs, Keeping, LookNow, Remaining, Reported, Timing, Trying } from "./in-copies.types.ts";
-import type { Fault, OnSettled, Run, Selection, Tried } from "./index.types.ts";
+import { gaveWayNotes, tallyOf } from "./give-way.ts";
+import type { CopyTrial, Jobs, Keeping, Remaining, Reported, Timing, Trying } from "./in-copies.types.ts";
+import { jobsIn, readerOf } from "./in-copies/jobs.ts";
+import { notesOf, selectionOf, wholeCommandOf, withinSelection } from "./in-copies/selection.ts";
+import { remainingOf } from "./in-copies/settled.ts";
+import type { OnSettled, Tried } from "./index.types.ts";
 import type { BreakCheckDependencies, Found, Options, Plan } from "./index/command.types.ts";
-import type { Journal } from "./index/journal.types.ts";
 import type { ScopeName } from "./index/runner.types.ts";
-import { isolationOf, unsafeWithoutSandbox } from "./isolation.ts";
-import { openJournal } from "./journal.ts";
+import { unsafeWithoutSandbox } from "./isolation.ts";
 import { scopeProperties } from "./limited-run.ts";
 import { isOwnForm } from "./options.ts";
-import { WHOLE_COMMAND } from "./output-verdict.ts";
 import { runClock } from "./run-clock.ts";
-import { runnerOf } from "./runner.ts";
 import { scopeNameOf } from "./scope-name.ts";
-import { heldJobs } from "./share.ts";
 import { progressWords, reportOf, stoppedWords } from "./table.ts";
 import { runTrials } from "./trials.ts";
-import type { Team, TrialResults } from "./trials.types.ts";
+import type { TrialResults } from "./trials.types.ts";
 
 const MS_PER_MINUTE = 60_000;
-const LOOK_EVERY_MS = 5000;
-const CGROUPS = "/sys/fs/cgroup";
-const MOST_OUTPUT = 64 * 1024 * 1024;
 const SIGNALLED_EXIT = 130;
 /** The command given after `--` failed or ran no test with no fault, so none was tried. */
 const BROKEN_COMMAND_EXIT = 3;
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
-const JOURNALS = "break-check";
-const OUTSIDE_SELECTION = "it is outside this repository's test selection: give the test command after `--`";
 
 /** Try the faults of `plan` over `dependencies`, and print what came of them. A signal ends the runs, and the copies go before this settles. */
 export async function trialsOf(dependencies: BreakCheckDependencies, plan: Plan): Promise<number> {
@@ -70,37 +44,6 @@ export async function trialsOf(dependencies: BreakCheckDependencies, plan: Plan)
 /** The report of `tried`, faults that are all settled, with the `options`, `notes` and `choice` of the checkout they are of. */
 export const settledReport = ({ options, notes, choice }: Found, tried: readonly Tried[]): string =>
   reportOf({ tried, alreadyFailing: [], problems: [], isEveryRow: options.faultsFile !== null, choice }, options.memoryBytes, notes);
-
-/** The faults of `found` that an earlier run settled, with what each came to. It copies the checkout to tell, by `dependencies`, whether anything changed since, and runs nothing. */
-export async function settledBefore(dependencies: BreakCheckDependencies, found: Found): Promise<Tried[]> {
-  const directory = await makeRunDirectory();
-  try {
-    return await keptIn(dependencies, found, join(directory, "copy-0"));
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-}
-
-async function keptIn(dependencies: BreakCheckDependencies, found: Found, copy: string): Promise<Tried[]> {
-  await makeCopy(found.root, copy, { ...found, linked: { packages: [], paths: [] } });
-  return keptOf(await journalOf(dependencies, found, copy), found.faults);
-}
-
-const keptOf = (journal: Journal, faults: readonly Fault[]): Tried[] => faults.flatMap((fault) => {
-  const outcome = journal.outcomeOf(fault);
-  return outcome === undefined ? [] : { fault, outcome };
-});
-
-/** The journal of the trial of `found`, whose tree `copy` holds, in the state directory `environment` names. */
-async function journalOf({ environment }: BreakCheckDependencies, found: Found, copy: string): Promise<Journal> {
-  const { root, folder, selector, options } = found;
-  const { command, reportName, memoryBytes, isFresh } = options;
-  const parts = { root, tree: await treeOfCopy(copy), folder, command, selector: await selectorText(selector), reportName, links: found.linked.paths, memoryBytes };
-  return openJournal(join(ticketStateDirectoryOf(environment), JOURNALS), parts, { isFresh });
-}
-
-/** The path `selector` and what it says, so that an edit to one outside the checkout starts afresh too. */
-const selectorText = async (selector: string | null): Promise<string | null> => (selector === null ? null : `${selector}\n${await readFile(selector, "utf8")}`);
 
 async function tryInCopies(dependencies: BreakCheckDependencies, plan: Plan, stop: AbortSignal): Promise<Reported> {
   const isSandboxed = await dependencies.canSandbox();
@@ -137,20 +80,6 @@ async function triedIn(trial: CopyTrial, stop: AbortSignal): Promise<TrialResult
 const unsandboxedNotes = (unsafe: readonly string[]): string[] =>
   (unsafe.length === 0 ? [] : [`No bubblewrap sandbox can be made here: not tried, since their tests could act on this host: ${unsafe.join(", ")}.`]);
 
-/** The selection of the command `options` give: it reaches every file of the `faults`, as one entry. */
-function wholeCommandOf({ options, faults }: Plan): Selection {
-  const { command, reportName } = options;
-  const files = Object.fromEntries(faults.map(({ file }) => [file, [{ test: WHOLE_COMMAND, distance: 0 }]]));
-  return { command: present(command, "the test command given after `--`"), bailArguments: [], reportName: reportName ?? "", files, isWholeCommand: true, isByExitCode: reportName === null };
-}
-
-/** What the checkout at `root` says, by its own `selector`, of the files of `faults`. */
-async function selectionOf({ root, faults }: Plan, selector: string): Promise<Selection> {
-  const files = [...new Set(faults.map((fault) => fault.file))];
-  const { stdout } = await promisify(execFile)(process.execPath, [selector, root, ...files], { maxBuffer: MOST_OUTPUT });
-  return JSON.parse(stdout) as Selection;
-}
-
 /** Where `canScope` says a scope holds both limits, `memoryBytes` among them, the name of each run's scope, in the run `environment` names and beside the scope `cgroup` says this process is in; else null. */
 async function scopeNames({ canScope, environment, cgroup }: BreakCheckDependencies, { memoryBytes }: Options): Promise<ScopeName | null> {
   if (!(await canScope(scopeProperties({ memoryBytes, timeLimitMs: MS_PER_MINUTE })))) return null;
@@ -167,23 +96,6 @@ async function tried(trial: CopyTrial, directory: string, stop: AbortSignal): Pr
   const looked = read === null ? undefined : { read, tree: await treeOfCopy(first) };
   const trying = { directory, stop, looked };
   return isOwnForm(plan.options) ? resumed(trial, trying, await remainingOf(trial, first)) : triedInCopies(trial, trying);
-}
-
-/** What reads the copies, or null where they cannot be looked at: without scopes, which `scopeName` names, or without break-check's own cgroup, beside which theirs are, that `dependencies` says. */
-function readerOf({ dependencies, scopeName }: CopyTrial): ReadCopy | null {
-  if (scopeName === null) return null;
-  const own = dependencies.cgroup?.();
-  if (!own) return null;
-  const slice = sliceCgroupOf(own);
-  return dependencies.shares?.read ?? readCopyUnder(join(CGROUPS, slice));
-}
-
-/** What the journal of the `plan`, whose tree the copy `first` holds, leaves to be tried; `dependencies` says where the journal is. */
-async function remainingOf({ dependencies, plan }: CopyTrial, first: string): Promise<Remaining> {
-  const journal = await journalOf(dependencies, plan, first);
-  const before = keptOf(journal, plan.faults);
-  const settled = new Set(before.map(({ fault }) => fault));
-  return { journal, before, left: plan.faults.filter((fault) => !settled.has(fault)) };
 }
 
 /** Try what is `left` of `trial` as `trying` says, keeping each in the `journal` and saying how far it is; answer them with those settled `before`. */
@@ -236,70 +148,4 @@ async function timedTrials(trial: CopyTrial, { directory, copies, faults, stop, 
 async function ended({ settle, watch, gate }: Jobs, results: TrialResults): Promise<TrialResults> {
   await settle?.();
   return { ...results, gaveWay: gate.gaveWay(), ...(watch !== undefined && { waits: watch.waits() }) };
-}
-
-/**
- * What runs the jobs of `trial` in the `copies` under `directory`, until `signal` ends them, and, where the copies can be looked at, what starts further ones, as `looked` says. Its runs are held back while the check
- * gives way, which stops the `clock` and says how far it is by `done`.
- */
-async function jobsIn(trial: CopyTrial, { directory, copies, looked, signal, clock, done }: Copying): Promise<Jobs> {
-  const { dependencies, plan } = trial;
-  const held = heldBy({ ...dependencies.shares, environment: dependencies.environment, copies: plan.jobs, say: dependencies.complain });
-  const watch = looked === undefined ? undefined : watchOf(trial, held, looked.read);
-  const isolations = await Promise.all(copies.map((_, job) => isolationIn(trial, directory, job)));
-  const gate = gateIn(trial, held, { signal, clock, done });
-  const run = gate.around(runnerIn(trial, { directory, copies, isolations, held, watch, signal }));
-  if (looked === undefined || watch === undefined) return { run, gate };
-  const further = new FurtherCopies({ plan, directory, tree: looked.tree, copies, isolations, isolationOf: (job) => isolationIn(trial, directory, job), say: dependencies.complain, isWanted: () => !signal.aborted && watch.isWanted(), onRefused: () => watch.refuse() });
-  const helpers = { join: (team: Team) => watch.join(team), isWanted: () => watch.isWanted(), prepare: (job: number) => further.prepare(job) };
-  return { run, gate, watch, helpers, settle: () => held.settle() };
-}
-
-const isolationIn = ({ plan, isSandboxed }: CopyTrial, directory: string, job: number): Promise<string[]> => isolationOf({ ...plan, directory, job, isSandboxed });
-
-/**
- * What holds back the runs of a trial while another run waits for the slot of its `plan` or for its lease, which `dependencies` say and whose cores are `held`. `signal` ends the trials, the `clock` stands while it
- * gives way, and `done` says how far they are.
- */
-function gateIn({ dependencies, plan }: CopyTrial, held: Held, { signal, clock, done }: Pick<Copying, "signal" | "clock" | "done">): Gate {
-  const { environment, complain } = dependencies;
-  const pid = Number(environment[RUN_ENV]?.split(":", 1)[0]);
-  const connect = pid > 0 ? async () => connectJobserver(jobserverSocket(ticketStateDirectoryOf(environment))) : null;
-  const waiting = whoWaits({ slotFolder: plan.slot.isHeld ? slotDirectory() : null, connect });
-  const lease = connect === null ? null : leaseOf(pid, connect, () => hasSlotHolderBelow(slotDirectory(), pid));
-  return gateOf({ waiting, slot: plan.slot, lease, shrink: () => held.shrink(), clock, stop: signal, say: complain, done });
-}
-
-/** What watches the copies of `trial` as they share the cores `held`, by what `read` says of them; `dependencies` says how often. */
-function watchOf({ dependencies }: CopyTrial, held: Held, read: ReadCopy): CopyWatch {
-  const { environment, complain, shares = {} } = dependencies;
-  const { lookEveryMs = LOOK_EVERY_MS, now = Date.now, every = onTimer } = shares;
-  const booked = Number(environment[MEMORY_ENV] ?? 0) / heldJobs(environment);
-  return new CopyWatch({ use: new CopyUse({ read, now, everyMs: lookEveryMs }), held, say: complain, bookedBytesPerCore: booked, everyMs: lookEveryMs, every });
-}
-
-function onTimer(ms: number, look: LookNow): Leave {
-  const timer = setInterval(look, ms);
-  return () => clearInterval(timer);
-}
-
-/** The runner of a trial in the `copies` under `directory`, whose runs `signal` ends: of its `plan`, by its `selection`, in scopes `scopeName` names, started with `scopeOptions`, each with a part of the cores `held`, through its `isolations`, told to `watch`, over `dependencies`. */
-function runnerIn({ dependencies, plan, selection, scopeName, scopeOptions }: CopyTrial, { directory, copies, isolations, held, watch, signal }: Copied): Run {
-  return runnerOf({ directory, copies, selection, isolations, folder: plan.folder, takePart: held.take, watch, memoryBytes: plan.options.memoryBytes, scopeName, scopeOptions, control: dependencies.control, signal });
-}
-
-/** What the reader has to know beside the table: how the run went, which `scopeName` says, and the files of `faults` that are not among `files`. */
-function notesOf(scopeName: ScopeName | null, faults: readonly Fault[], { files }: Selection): string[] {
-  const tried = faults.filter((fault) => fault.unrunnable === undefined);
-  const outside = [...new Set(tried.map((fault) => fault.file).filter((file) => files[file] === undefined))];
-  return [
-    ...(scopeName === null ? ["No systemd scope can be made here: one fault at a time, with its memory and time watched."] : []),
-    ...(outside.length === 0 ? [] : [`Not tried, outside this repository's test selection: ${outside.join(", ")}.`]),
-  ];
-}
-
-/** `faults` for a selector's selection of `files`: the worker's own, which `faultsFile` names, all get a row, so one outside the selection is `not-run`. */
-function withinSelection(faults: readonly Fault[], { files }: Selection, { faultsFile }: Options): readonly Fault[] {
-  if (faultsFile === null) return faults;
-  return faults.map((fault) => (files[fault.file] === undefined ? { ...fault, unrunnable: fault.unrunnable ?? OUTSIDE_SELECTION } : fault));
 }
