@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { ago, figureStore, jsonLines, logStore, NOW, rig, standIn } from "../../monitoring/read-door/door.test.support.ts";
 import type { Asked, Reply, StoredLine, StoredMetric } from "../../monitoring/read-door/door.test.types.ts";
+import { turnsDuring } from "../../monitoring/read-door/turns.test.support.ts";
 import { lineWith, MADE_UP_SECRETS, ORDINARY_LINES } from "../../monitoring/secrets.test.support.ts";
 import { errorsRoute } from "../board-routes/errors-route.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
@@ -218,20 +219,6 @@ async function assertLeftOut(board: Board): Promise<void> {
   assert.deepEqual([logged.body.lines?.map(({ text }) => text), logged.body.hidden], [["a ghp line"], 1]);
   assert.deepEqual([searched.body.lines?.map(({ text }) => text), "hidden" in searched.body], [["a ghp line"], false]);
   assert.deepEqual([failed.body.errors?.map(({ example }) => example), failed.body.hidden], [["a ghp line"], 1]);
-}
-
-/** How many turns of the event loop run while `work` is done. */
-async function turnsDuring(work: () => Promise<unknown>): Promise<number> {
-  let turns = 0;
-  let isDone = false;
-  const tick = () => {
-    turns += 1;
-    if (!isDone) setImmediate(tick);
-  };
-  setImmediate(tick);
-  await work();
-  isDone = true;
-  return turns;
 }
 
 test("HEY-598: the board gives its thread back between slices of the lines and errors it checks once more", async () => {

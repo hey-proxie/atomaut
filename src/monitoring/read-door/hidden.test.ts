@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { lineWith, MADE_UP_SECRETS } from "../secrets.test.support.ts";
 import { cleanRows, judged } from "./hidden.ts";
 import { JUDGED_CHARS } from "./limits.ts";
+import { turnsDuring } from "./turns.test.support.ts";
 
 /** A row with no secret whose one text holds `chars` characters. */
 const rowOf = (chars: number): { text: string } => ({ text: "a ".repeat(chars).slice(0, chars) });
@@ -51,14 +52,6 @@ test("HEY-598: the first turn comes before the first row is judged", async () =>
 });
 
 test("HEY-598: unless told otherwise, a turn lets the thread run what waits for it", async () => {
-  let ran = 0;
-  let isDone = false;
-  const tick = () => {
-    ran += 1;
-    if (!isDone) setImmediate(tick);
-  };
-  setImmediate(tick);
-  await judged(rowsOf(10, 30_000));
-  isDone = true;
-  assert.ok(ran >= 5, `${ran} turns of the event loop ran while the rows were judged`);
+  const turns = await turnsDuring(() => judged(rowsOf(10, 30_000)));
+  assert.ok(turns >= 5, `${turns} turns of the event loop ran while the rows were judged`);
 });
