@@ -21,7 +21,7 @@ export type JobserverOptions = Readonly<{
   settleMs?: number;
   /** Told at each look what the scopes' CPU limits are worked out from, once the jobserver has settled and the host can be read (HEY-477). Never rejects. Absent, no limit is written. */
   limits?: (look: LimitsLook) => Promise<void>;
-  /** Told at each look, and as a lease is given or ends, what the reviews' memory caps are worked out from (HEY-610). Never rejects. Absent, no cap is written. */
+  /** Told at each look, and as a lease is given, changes or ends, what the reviews' memory caps are worked out from (HEY-610). Never rejects. Absent, no cap is written. */
   caps?: (look: CapLook) => Promise<void>;
   /** Told of each look, after it is judged. */
   onSample?: (sample: Sample, state: PressureState | null) => Promise<void>;

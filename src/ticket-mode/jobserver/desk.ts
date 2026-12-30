@@ -378,7 +378,7 @@ export class Desk {
 
   /** Put `lease` in the place of the one of its id. */
   #put(lease: Lease): void {
-    this.#ledger = this.#ledger.map((each) => (each.id === lease.id ? lease : each));
+    this.#ledger = this.#ledger.map((each) => (each.id === lease.id ? lease : each)); this.#seams.changed?.();
   }
 
   /** Answer the new request of `waiter`: a lease, a refusal, or a place among those who wait. */

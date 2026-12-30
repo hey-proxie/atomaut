@@ -67,3 +67,16 @@ test("HEY-610: a host that cannot be read hands the reviews' caps nothing", asyn
   await jobserver.tick();
   assert.deepEqual(looks, []);
 });
+
+test("HEY-610: the reviews' caps are handed the ledger as a lease grows, with no look between", async () => {
+  const { stateDirectory, looks } = await handing({ clock: 0 }, 0);
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
+  closedAfter(() => client.close());
+  const answer = await client.acquire({ pid: 1, name: "tests", jobs: 1, memoryBytes: 1024 ** 3, elastic: true }, () => {});
+  assert.ok(answer.ok);
+  const before = looks.length;
+  const shared = await client.share({ pid: 1, name: "tests", at: 0, startedJobs: 1, perJobBytes: 1024 ** 3, running: 3, jobs: 4 });
+  assert.ok(shared.ok);
+  assert.ok(looks.length > before);
+  assert.equal(looks.at(-1)?.leases[0]?.memoryBytes, shared.memoryBytes);
+});

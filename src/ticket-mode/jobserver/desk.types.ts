@@ -61,7 +61,7 @@ export type DeskSeams = Readonly<{
   learn: (keys: readonly string[], peak: Peak) => void;
   /** Say on the log of the run `unit` that a command of it was stopped. */
   stopped: (unit: string, body: CommandStoppedBody) => void;
-  /** Told when a lease is put on the ledger or taken off it (HEY-610). */
+  /** Told when a lease is put on the ledger, changed there or taken off it (HEY-610). */
   changed?: () => void;
 }>;
 

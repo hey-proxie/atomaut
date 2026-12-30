@@ -234,7 +234,7 @@ export class Jobserver {
     return { now: this.#seams.now, starts: () => waitingStarts(this.#options.keys(), this.#peaks, this.#sample), isFilled: (unit) => isFilledUnit(this.#options.keys().queue, unit) };
   }
 
-  /** What the desk writes: its log lines, the peaks it learns, the stops it says, and the reviews' caps as a lease is given or ends. */
+  /** What the desk writes: its log lines, the peaks it learns, the stops it says, and the reviews' caps as a lease is given, changes or ends. */
   #deskWrites(): Pick<DeskSeams, "log" | "learn" | "stopped" | "changed"> {
     return { changed: () => void this.#capReviews(), log: this.#options.log, learn: (keys, peak) => this.#keep(keys, peak), stopped: (unit, body) => this.#options.onStopped?.(unit, body) };
   }
