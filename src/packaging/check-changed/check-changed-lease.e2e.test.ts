@@ -87,7 +87,8 @@ function checkout(): string {
 /**
  * A script that calls `entry` with a plan of the whole suite and no other stage to run, so that what it starts is the lease, the slot and `rstest`: planning and the other stages are held by their own tests.
  */
-const DRIVER = `import { entry, stagesOf } from ${JSON.stringify(pathToFileURL(PROGRAM).href)};
+const DRIVER = `import { entry } from ${JSON.stringify(pathToFileURL(PROGRAM).href)};
+import { stagesOf } from ${JSON.stringify(new URL("../../../scripts/check-changed/stages.ts", import.meta.url).href)};
 import { runStages } from ${JSON.stringify(pathToFileURL(STAGES).href)};
 const plan = { base: "0".repeat(40), changed: [], lint: { kind: "files", files: [] }, tests: { kind: "fallback", fallbacks: [{ path: "package.json", why: "a case" }] }, suite: 1 };
 const tests = (root, planned) => stagesOf(root, planned).filter((stage) => stage.name === "tests").map(({ after, ...stage }) => stage);
