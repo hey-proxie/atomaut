@@ -3,6 +3,6 @@ The doc comment of `nextStarts` no longer names `hostLoadRefusal`, a function `9
 Acceptance:
 
 ```bash
-! git grep -n hostLoadRefusal -- src
+bash -c '! git grep -n hostLoadRefusal -- src'
 node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/host-pressure/confined-load.test.ts
 ```
