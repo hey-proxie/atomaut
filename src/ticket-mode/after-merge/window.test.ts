@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { CheckRecord, ChecksFile } from "./checks.ts";
-import { AFTER_MERGE_CHECKS_HEADING, plannedChecks } from "./plan-section.ts";
+import { plannedChecks } from "./plan-section.ts";
+import { AFTER_MERGE_CHECKS_HEADING } from "./plan-section/format.ts";
 import { delayInLine, delayOf, dueWords, isAwaitingWindow, reopenClosedTooSoon, scheduleWindows } from "./window.ts";
 
 const DAY = 24 * 60 * 60 * 1000;

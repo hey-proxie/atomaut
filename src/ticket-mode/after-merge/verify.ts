@@ -7,7 +7,8 @@ import { type CheckRecord, type ChecksFile, closeCheck, evidenceRefusal } from "
 import type { PlannedCheck } from "./checks.types.ts";
 import { isUnmigrated } from "./checks/standing.ts";
 import { OBSERVE_FORMS } from "./observe/spec-parsing.ts";
-import { PLANNED_EVIDENCE_CHARS, plannedFrom, VERIFIER_RECORD_RULE } from "./plan-section.ts";
+import { plannedFrom } from "./plan-section/field-rules.ts";
+import { PLANNED_EVIDENCE_CHARS, VERIFIER_RECORD_RULE } from "./plan-section/format.ts";
 import { MAX_READS_AGAIN } from "./read-again.ts";
 import type { MigrationEntry, VerifyOutcome } from "./verify.types.ts";
 import { WAITS_FOR_SHAPE, waitsForOf } from "./wait-event.ts";

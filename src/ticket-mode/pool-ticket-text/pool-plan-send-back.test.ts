@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { present } from "../../lib/present.ts";
-import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section.ts";
+import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section/format.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { escalationReason, OFF_LIST_PREFIX } from "../decisions/escalation.ts";
 import { herdrName } from "../pool/pool.ts";

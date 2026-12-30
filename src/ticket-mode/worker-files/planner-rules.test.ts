@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section.ts";
+import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section/format.ts";
 import { ESCALATION_RULE } from "../decisions/escalation.ts";
 import { BLOCKED_BY_RULE } from "../plan-claims/plan-blockers.ts";
 import { MOVE_RULE } from "../pool-ticket-text/after-merge-move.ts";
