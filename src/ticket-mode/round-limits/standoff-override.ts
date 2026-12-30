@@ -1,3 +1,4 @@
+import { isUnreadable } from "../../lib/unreadable.ts";
 import type { ChecksRead, OverrideFacts } from "./standoff-override.types.ts";
 /**
  * The words that mark a security finding, matched anywhere in the review's text, case-insensitively, inside a word too (`vulnerab` is `vulnerable` and `vulnerability`; `auth` is also `author`). The list errs toward refusing: a refused override only costs the worker a round.
@@ -25,7 +26,7 @@ export function securityWordIn(texts: readonly (string | null)[]): string | null
 
 /** The words that say why the checks `read` at `head` are not known green, or null when they are: a read at another head, or none, counts as not green, as does a check still running or red. PURE. */
 export function checksNotGreen(read: ChecksRead, head: string): string | null {
-  if (read === undefined) return "the board has not read the pull request's checks";
+  if (isUnreadable(read)) return read.unreadable;
   if (read.head !== head) return `the board's last read of the pull request's checks is at ${read.head.slice(0, 8)}, not ${head.slice(0, 8)}`;
   if (read.red.length > 0) return `required checks are red at ${head.slice(0, 8)}: ${read.red.join(", ")}`;
   return read.settled ? null : `the required checks at ${head.slice(0, 8)} have not settled green`;
