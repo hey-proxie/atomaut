@@ -1,5 +1,5 @@
 /**
- * Whether a worktree is clean, and the implicit adoption that depends on that reading; `clean-tree.e2e.test.ts` reads the four ways over real git.
+ * Whether a worktree is clean, and the implicit adoption that depends on that reading; `tree-cleanliness.e2e.test.ts` of `src/row-claim/worktree-git-readings/` reads the four ways over real git.
  */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -9,9 +9,10 @@ import { afterEach, test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { claimWithWorktree, implicitAdoptSession, predecessorGoneReading, worktreeCleanliness } from "../../row-claim-program.ts";
+import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
+import { implicitAdoptSession, predecessorGoneReading, worktreeCleanliness } from "../../row-claim-program.ts";
 import { WT } from "./claim-stalled-fixture.ts";
-import type { ImplicitAdoptRule, RefusedClaim, WhyOf } from "./clean-tree.types.ts";
+import type { ImplicitAdoptRule,RefusedClaim } from "./clean-tree.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -53,12 +54,6 @@ function memoryTree() {
   return { root, tree, run: memory.run(clone) };
 }
 
-test("#2842 `worktreeCleanliness` -- a git that cannot answer is NOT clean, and says so", () => {
-  const out = worktreeCleanliness({ worktree: "/nonexistent/wt" }, { run: (() => { throw new Error("fatal: cannot change to '/nonexistent/wt'"); }) as never });
-  assert.equal(out.clean, false);
-  assert.match((out as WhyOf).why, /git could not answer \(fatal: cannot change.*"could not ask" is not "clean"/);
-});
-
 const rule = (over: ImplicitAdoptRule = {}) => implicitAdoptSession({
   worktree: WT, mySession: "worker-2842", exists: () => true,
   owner: over.owner ?? (() => "worker-2842"),
@@ -74,7 +69,6 @@ test("#2842 `implicitAdoptSession`: a CLEAN own tree is adopted with NO predeces
   assert.equal(rule({ owner: () => null }), undefined, "nor an unstamped one");
   assert.equal(rule({ gone: false }), undefined, "a reading that the predecessor is ALIVE outranks a clean tree");
 });
-
 
 test("#2842 through `claimWithWorktree` over a real scratch tree: clean proceeds with no record and creates nothing; each dirt is refused, naming it", () => {
   assertCleanTreeIsAdoptedThroughClaim(memoryTree());

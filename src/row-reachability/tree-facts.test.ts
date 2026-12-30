@@ -1,0 +1,159 @@
+/**
+ * What the row walk answers from what git says: which subjects are missing from `main` and which declared paths unmerged branches hold. The cases over real git are in the `*.e2e.test.ts` files here and in `region-walk.e2e.test.ts`.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { present } from "../lib/present.ts";
+import type { GitRunner } from "../packaging/row-reachability/index.types.ts";
+import type { HeldByOptions,Rows } from "../packaging/row-reachability/region-walk.types.ts";
+import { branchWith, commitTo,memoryRows } from "../packaging/row-reachability/row-git-memory.test.support.ts";
+import { standInRootListing } from "../region-paths/root-file-reading.ts";
+import { declaredRegionFiles, regionPathsFromBody, standInTrackedListing } from "../specs/region-paths.ts";
+import { subjectAndRegionFacts } from "./tree-facts.ts";
+
+standInTrackedListing(() => "docs/guide.md\nelsewhere.mjs\n");
+
+standInRootListing(() => `100644 blob ${"0".repeat(40)}\telsewhere.mjs\n`);
+
+const REGION_IS_A_DIRECTORY = "## Region\n\n```\ndocs/\n```\n";
+
+test("#1054 ACCEPTANCE: a directory-prefix Region is SEARCHED -- the walk FINDS contention under it", () => {
+  assertDirectoryRegionHeld(memoryRows());
+});
+
+function assertDirectoryRegionHeld(rows: Rows): void {
+  branchWith(rows, "feature", { path: "docs/guide.md" });
+  const facts = subjectAndRegionFacts(REGION_IS_A_DIRECTORY, {
+    run: rows.run, refs: () => ["feature"], state: () => "no PR",
+    regionFiles: (body: string) => declaredRegionFiles(body, { rootFiles: new Set<string>() }),
+  });
+  assert.equal(facts.examined.region, 1, "the declared prefix must reach the walk as one entry");
+  assert.deepEqual(facts.heldRegions.map((h) => h.path), ["docs/"],
+    "a branch changing a file UNDER the declared directory holds that directory");
+}
+
+test("#1054 ACCEPTANCE, THE NEGATIVE CONTROL: the same walk says CLEAR when nothing is under the prefix", () => {
+  assertDirectoryRegionClear(memoryRows());
+});
+
+function assertDirectoryRegionClear(rows: Rows): void {
+  branchWith(rows, "feature", { path: "elsewhere.mjs" });
+  const facts = subjectAndRegionFacts(REGION_IS_A_DIRECTORY, {
+    run: rows.run, refs: () => ["feature"], state: () => "no PR",
+    regionFiles: (body: string) => declaredRegionFiles(body, { rootFiles: new Set<string>() }),
+  });
+  assert.equal(facts.examined.region, 1, "the prefix is still examined -- this is a clear answer, not an absent one");
+  assert.deepEqual(facts.heldRegions, [], "a branch outside the declared directory holds nothing in it");
+}
+
+test("#1054: the two extractors read one Region section, and the CONTENTION half takes the declared one", () => {
+  assertRegionReadersDiffer();
+  assertSubjectAndContentionReadSeparately();
+});
+
+function assertRegionReadersDiffer(): void {
+  assert.deepEqual(regionPathsFromBody(REGION_IS_A_DIRECTORY), [],
+    "the prose scan cannot see a directory prefix -- that is the fact, not the bug");
+  assert.deepEqual(declaredRegionFiles(REGION_IS_A_DIRECTORY, { rootFiles: new Set<string>() }), ["docs/"],
+    "the declared reader can, since #941");
+}
+
+function assertSubjectAndContentionReadSeparately(): void {
+  const facts = subjectAndRegionFacts(REGION_IS_A_DIRECTORY, { run: memoryRows().run, refs: () => [], state: () => "no PR" });
+  assertSubjectAndRegionCounts(facts);
+}
+
+function assertSubjectAndRegionCounts(facts: ReturnType<typeof subjectAndRegionFacts>): void {
+  assert.equal(facts.examined.paths, 0, "the subject half still reads the whole body and finds no source path");
+  assert.equal(facts.examined.region, 1,
+    "and the contention half reads the DECLARED section -- if these are ever equal again the copies have re-merged");
+}
+
+test("#1054: a path named ONLY in the row's prose is not contention", () => {
+  const body = `${REGION_IS_A_DIRECTORY}\n\nThe guard also reads \`elsewhere.mjs\`, which is not ours.\n`;
+  const { facts, asked } = proseMentionFacts(memoryRows(), body);
+  assertProseMentionIgnored(facts, asked);
+});
+
+function proseMentionFacts(rows: Rows, body: string) {
+  branchWith(rows, "feature", { path: "elsewhere.mjs" });
+  const asked: string[] = [];
+  const facts = subjectAndRegionFacts(body, {
+    run: recordingDiffs(rows.run, asked), refs: () => ["feature"], state: () => "no PR",
+    regionFiles: (b: string) => declaredRegionFiles(b, { rootFiles: new Set<string>() }),
+  });
+  return { facts, asked };
+}
+
+function recordingDiffs(run: GitRunner, asked: string[]): GitRunner {
+  return (arguments_: string[]) => {
+    if (arguments_[0] === "diff") {
+      asked.push(present(arguments_.at(-1), "the last argument of the diff call"));
+    }
+    return run(arguments_);
+  };
+}
+
+function assertProseMentionIgnored(facts: ReturnType<typeof subjectAndRegionFacts>, asked: string[]): void {
+  assert.deepEqual(facts.heldRegions, [], "the prose mention must not become a held region");
+  assert.ok(!asked.includes("elsewhere.mjs"),
+    "and it must never be ASKED about -- a clear answer about a path it queried would pass this by luck");
+}
+
+const GUIDE_REGION = "## Region\n\n```\ndocs/guide.md\n```\n";
+
+/** The paths the walk finds held over `rows` by the branch `feature`, for a `body`, a PR `state` and a `run`. */
+function heldBy(rows: Rows, { body = GUIDE_REGION, state = "no PR", run = rows.run }: HeldByOptions = {}): string[] {
+  const facts = subjectAndRegionFacts(body, {
+    run, refs: () => ["feature"], state: () => state, regionFiles: (b: string) => declaredRegionFiles(b, { rootFiles: new Set<string>() }),
+  });
+  return facts.heldRegions.map((held) => held.path);
+}
+
+test("a declared path that is not on main is not searched for holders", () => {
+  const rows = memoryRows();
+  branchWith(rows, "feature", { path: "docs/new.md" });
+  assert.deepEqual(heldBy(rows, { body: "## Region\n\n```\ndocs/new.md\n```\n" }), []);
+});
+
+test("a branch whose change already landed on main under another commit holds nothing", () => {
+  const rows = memoryRows();
+  branchWith(rows, "feature", { path: "docs/guide.md" });
+  commitTo(rows, "docs/guide.md", "changed\n");
+  rows.publish();
+  assert.deepEqual(heldBy(rows), []);
+});
+
+test("a branch that is only behind main holds nothing", () => {
+  const rows = memoryRows();
+  branchWith(rows, "feature", { path: "elsewhere.mjs" });
+  commitTo(rows, "docs/guide.md", "main moved on\n");
+  rows.publish();
+  assert.deepEqual(heldBy(rows), []);
+});
+
+test("a branch whose PR is merged holds nothing, and one whose PR is open holds", () => {
+  const rows = memoryRows();
+  branchWith(rows, "feature", { path: "docs/guide.md" });
+  assert.deepEqual(heldBy(rows, { state: "PR #1 MERGED" }), []);
+  assert.deepEqual(heldBy(rows, { state: "PR #1 OPEN" }), ["docs/guide.md"]);
+});
+
+test("a diff git cannot make does not hold a path", () => {
+  const rows = memoryRows();
+  branchWith(rows, "feature", { path: "docs/guide.md" });
+  const run = (arguments_: string[]) => {
+    if (arguments_[0] === "diff") throw new Error("fatal: bad revision");
+    return rows.run(arguments_);
+  };
+  assert.deepEqual(heldBy(rows, { run }), []);
+});
+
+test("a symbol missing from main names each branch that carries it, with the injected PR state", () => {
+  const rows = memoryRows();
+  branchWith(rows, "first", { path: "first.mjs", text: "export const notYetLanded = 1;\n" });
+  branchWith(rows, "second", { path: "second.mjs", text: "export const notYetLanded = 2;\n" });
+  const facts = subjectAndRegionFacts("About `notYetLanded`.\n", { run: rows.run, refs: () => ["first", "second"], state: (ref) => `state of ${ref}` });
+  assert.deepEqual(facts.subjectsMissing, [{ name: "notYetLanded", refs: ["first (state of first)", "second (state of second)"] }]);
+});

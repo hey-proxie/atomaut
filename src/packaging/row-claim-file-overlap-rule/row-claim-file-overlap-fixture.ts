@@ -40,7 +40,8 @@ for (const directory of TRACKED_DIRS) {
 after(standInForFile(trackedProjectStandIn(PROJECT)));
 process.chdir(PROJECT);
 
-export const { declaredClosedRows, fileOverlapReason, lookupBlockersOf, lookupMyRegionFiles, lookupOpenPrFiles } = await import("../../row-claim/file-overlap-rule.ts");
+export const { declaredClosedRows, fileOverlapReason, lookupBlockersOf, lookupOpenPrFiles } = await import("../../row-claim/file-overlap-rule.ts");
+export const { lookupMyRegionFiles } = await import("../../row-claim/file-overlap-rule/region-reads.ts");
 export const { lookupIssueBody } = await import("../../row-claim/template-fields-rule.ts");
 export const { declaredRegionFiles } = await import("../../specs/region-paths.ts");
 export const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");

@@ -13,14 +13,13 @@ import type { QueuePort } from "../converse.types.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
 import type { LedgerLine } from "../ledger/ledger.types.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
-import { judge, judgeWaiting } from "./judge.ts";
+import { judge, judgeWaiting, TAKEN_WITHIN_MS } from "./judge.ts";
 import { measure } from "./measure-program.ts";
-import { attributed, DEEP, entries, EXIT, fillQueue, freshHome, handoffId, IDLE, NOT_QUEUED_PREFIX, scratch, START, take, WORKING } from "./selftest.test.support.ts";
+import { attributed, DEEP, entries, EXIT, fillQueue, freshHome, handoffId, IDLE, NOT_QUEUED_PREFIX, START, take, WORKING } from "./selftest.test.support.ts";
 import { main } from "./selftest.ts";
 import type { FakePortOptions, QueueLoad, SeatLabel, TypedLine } from "./selftest.types.ts";
-import { readState, RETRY_AFTER_MS, selftestPaths, TAKEN_WITHIN_MS, worthAChild } from "./selftest-state.ts";
+import { selftestLedgerPath } from "./selftest-ledger.ts";
 import { createRecorder, sendSelftest } from "./send.ts";
-import { tickSelftest } from "./tick.ts";
 
 
 /** A fresh harness built with `options`, the self-test sent through it, and the verdict once the seat has had its wait. */
@@ -39,7 +38,7 @@ export function harness({ roster = WORKING, port = fakePort(), recorder = create
   const now = () => clock.at;
   const sleep = async (ms: number) =>{ clock.at += ms; };
   const dependencies = { home, env: {}, now, queue: port.port, queuePath, agents: () => roster, recorder };
-  return { home, queuePath, clock, now, sleep, deps: dependencies, port, recorder, ledgerLines: () => readLedgerLines(selftestPaths(home, {}).ledger) };
+  return { home, queuePath, clock, now, sleep, deps: dependencies, port, recorder, ledgerLines: () => readLedgerLines(selftestLedgerPath(home, {})) };
 }
 
 /**
@@ -207,16 +206,15 @@ describe("done-when 3: it never reaches the chat, and its line is not a message"
     assert.equal(reading.line?.ackRef, "selftest-1");
   });
 
-  test("the tick's call and the command's main refuse the same way: no send leaves the recorder", async () => {
+  test("the command's main refuses the same way: no send leaves the recorder", async () => {
     const trap = tripwire();
     const rig = harness({ roster: IDLE });
-    await tickSelftest({ ...rig.deps, ...trap.deps, current: "v1.0.0", recorder: undefined });
     await main([], { home: rig.home, env: {}, now: rig.now, queue: rig.port.port, agents: () => IDLE, out: () => {}, ...trap.deps });
     assert.deepEqual(trap.calls, []);
   });
 
   test("the source imports no provider and never calls fetch (the positive control is that it DOES import the converse module it drives)", () => {
-    const modules = ["selftest.ts", "send.ts", "judge.ts", "format-reading.ts", "due.ts", "tick.ts", "run-record.ts"];
+    const modules = ["selftest.ts", "send.ts", "judge.ts", "format-reading.ts"];
     const source = modules.map((file) => readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8")).join("\n").split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
     assert.match(source, /from "\.\.\/converse\.ts"/);
     assert.doesNotMatch(source, /providers\/|\bfetch\s*\(|telegram/i);
@@ -234,74 +232,10 @@ describe("done-when 3: it never reaches the chat, and its line is not a message"
     await sendSelftest(rig.deps);
     const window = { since: START - 60_000, until: START + 60_000 };
     const counted = (lines: LedgerLine[]) => { const report = measure(lines, window); return report.empty ? 0 : report.messages.length; };
-    assert.notEqual(selftestPaths(rig.home, {}).ledger, chairmanPath);
+    assert.notEqual(selftestLedgerPath(rig.home, {}), chairmanPath);
     assert.equal(counted(readLedgerLines(chairmanPath)), 1, "only the chairman's own message is counted");
     assert.equal(counted(rig.ledgerLines()), 1, "POSITIVE CONTROL: the synthetic line IS countable, so its absence above is the file it is in and not a blind measure");
     assert.deepEqual(readLedgerLines(chairmanPath), real, "the chairman's ledger was not written to");
-  });
-});
-
-const changed = () => ["src/messaging/converse.ts"];
-
-describe("the tick's call: records a PASS only, retries a red, settles a queued entry on a later tick", () => {
-
-  test("first run on an idle seat passes and records the version; the next tick on the same tag is a no-op that says why", async () => {
-    const rig = harness({ roster: IDLE });
-    const first = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: changed });
-    assert.match(first.lines[0], /PASS for v1\.0\.0/);
-    assert.equal(first.report, null);
-    assert.equal(readState(selftestPaths(rig.home, {}).state).lastPassed, "v1.0.0");
-    const second = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: changed });
-    assert.deepEqual(second, { lines: ["messaging selftest: not run, v1.0.0 already passed"], report: null });
-    assert.equal(rig.port.typed.length, 1, "the seat was not asked twice");
-    assert.equal(rig.ledgerLines().at(-1)?.direction, "selftest");
-  });
-
-  test("a red run is NOT recorded as passed, reaches ceo once as a report naming the stage, and is retried after the back-off with the same report suppressed", async () => {
-    const rig = harness({ roster: [], port: fakePort() });
-    const red = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: changed });
-    assert.match(red.lines[0], /RED at queue/);
-    assert.match(String(red.report), /RED at the queue stage/);
-    assert.match(String(red.report), /sent nothing and has not been told/);
-    assert.equal(readState(selftestPaths(rig.home, {}).state).lastPassed, null);
-    rig.clock.at += 60_000;
-    const waiting = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: changed });
-    assert.match(waiting.lines[0], /back-off has not passed/);
-    rig.clock.at += RETRY_AFTER_MS;
-    const retry = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: changed });
-    assert.match(retry.lines[0], /RED at queue/);
-    assert.equal(retry.report, null, "ceo was told this failure already");
-    assert.equal(rig.ledgerLines().filter((line) => line.direction === "selftest").length, 2);
-  });
-
-  test("a queued entry is pending, not waited for: a later tick passes it when it has left, and fails the seat stage when it has not within the bound", async () => {
-    const taken = harness();
-    const sent = await tickSelftest({ ...taken.deps, current: "v1.0.0", changedFiles: changed });
-    assert.match(sent.lines[0], /waiting for liaison to take handoff\/liaison\//);
-    const { pending } = readState(selftestPaths(taken.home, {}).state);
-    taken.clock.at += 30_000;
-    const stillWaiting = await tickSelftest({ ...taken.deps, current: "v1.0.0" });
-    assert.match(stillWaiting.lines[0], /still waiting/);
-    take(taken.queuePath, pending?.handoff);
-    const passed = await tickSelftest({ ...taken.deps, current: "v1.0.0" });
-    assert.match(passed.lines[0], /PASS for v1\.0\.0/);
-    assert.equal(readState(selftestPaths(taken.home, {}).state).lastPassed, "v1.0.0");
-
-    const stuck = harness();
-    await tickSelftest({ ...stuck.deps, current: "v1.0.0", changedFiles: changed });
-    stuck.clock.at += TAKEN_WITHIN_MS;
-    const red = await tickSelftest({ ...stuck.deps, current: "v1.0.0" });
-    assert.match(red.lines[0], /RED at seat/);
-    assert.match(String(red.report), /RED at the seat stage/);
-    assert.equal(readState(selftestPaths(stuck.home, {}).state).lastPassed, null);
-  });
-
-  test("an absent liaison is recorded as passed-but-degraded and ceo is told it was degraded, once", async () => {
-    const rig = harness({ roster: [{ label: "ceo", status: "idle" }] });
-    const run = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: changed });
-    assert.match(run.lines[0], /DEGRADED for v1\.0\.0/);
-    assert.match(String(run.report), /DEGRADED, not green/);
-    assert.equal(readState(selftestPaths(rig.home, {}).state).lastPassed, "v1.0.0");
   });
 });
 
@@ -327,42 +261,9 @@ describe("the command", () => {
 
   test("a flag it does not read is refused and nothing is sent", async () => {
     const rig = harness({ roster: IDLE });
-    const messages = ([]);
-    const code = await main(["--send-to-chat"], { home: rig.home, env: {}, now: rig.now, queue: rig.port.port, agents: () => IDLE, err: (text) => { messages.push(text); } });
-    assert.equal(code, 2);
+    const send = (flag: string) => main([flag], { home: rig.home, env: {}, now: rig.now, queue: rig.port.port, agents: () => IDLE, err: () => {} });
+    assert.deepEqual([await send("--send-to-chat"), await send("--tick")], [2, 2]);
     assert.deepEqual(rig.port.typed, []);
-  });
-});
-
-describe("a quiet tick starts no process and asks no model", () => {
-  const empty = readState(join(scratch, "no-such-state"));
-
-  test("worthAChild: nothing to do for a passed or settled version; a child for an unseen one, a waiting entry, or an expired back-off", () => {
-    assert.deepEqual(worthAChild({ state: { ...empty, lastPassed: "v1.0.0" }, current: "v1.0.0", now: START }), { spawn: false, line: null });
-    assert.deepEqual(worthAChild({ state: { ...empty, lastPassed: "v0.9.0", decidedFor: "v1.0.0" }, current: "v1.0.0", now: START }), { spawn: false, line: null });
-    assert.deepEqual(worthAChild({ state: empty, current: null, now: START }), { spawn: false, line: null });
-    assert.equal(worthAChild({ state: empty, current: "v1.0.0", now: START }).spawn, true);
-    assert.equal(worthAChild({ state: { ...empty, lastPassed: "v0.9.0" }, current: "v1.0.0", now: START }).spawn, true);
-    assert.equal(worthAChild({ state: { ...empty, pending: { handoff: "h" } }, current: "v1.0.0", now: START }).spawn, true);
-  });
-
-  test("a red inside its back-off repeats ONE line naming the stage and spawns nothing; after the back-off it spawns", () => {
-    const red = { ...empty, lastPassed: "v0.9.0", lastAttemptAt: START, lastRed: "seat" };
-    const inside = worthAChild({ state: red, current: "v1.0.0", now: START + 60_000 });
-    assert.equal(inside.spawn, false);
-    assert.match(String(inside.line), /still RED at seat for v1\.0\.0; retrying after 540 s/);
-    assert.equal(worthAChild({ state: red, current: "v1.0.0", now: START + RETRY_AFTER_MS }).spawn, true);
-  });
-
-  test("a release that changed no messaging path is remembered as decided, so the NEXT tick spawns nothing either", async () => {
-    const rig = harness({ roster: IDLE });
-    await tickSelftest({ ...rig.deps, current: "v0.9.0", changedFiles: () => ["src/messaging/converse.ts"] });
-    const quiet = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: () => ["README.md"] });
-    assert.match(quiet.lines[0], /touches no messaging path/);
-    const state = readState(selftestPaths(rig.home, {}).state);
-    assert.equal(state.decidedFor, "v1.0.0");
-    assert.equal(worthAChild({ state, current: "v1.0.0", now: rig.now() }).spawn, false);
-    assert.equal(worthAChild({ state, current: "v1.0.1", now: rig.now() }).spawn, true, "the next release asks again");
   });
 });
 
@@ -378,34 +279,36 @@ try {
 /** Where the queue does not load, the case below that needs its queue skips with the refusal as the reason. */
 const skipUnlessLoaded = "reason" in queue ? `the queue cannot load here: ${queue.reason}` : false;
 
-/** The entry is run as a process here; the cases above inject a queue, so they skip `realQueue()` and its `import()`. The run starts from a state that already holds a pending run, so it queues no order. */
-const ENTRY = fileURLToPath(new URL("../../commands/messaging/selftest/selftest-cli.ts", import.meta.url));
-
 /** Node exits 13 when a top-level await closes an import cycle on a module still waiting. */
 const UNSETTLED_TOP_LEVEL_AWAIT = 13;
 
-function runTick(): SpawnSyncReturns<string> {
-  const home = freshHome("entry-home");
-  const { state } = selftestPaths(home, {});
-  mkdirSync(dirname(state), { recursive: true });
-  const pending = { version: "v0.0.1", handoff: "handoff/liaison/00000000", taker: "liaison", queuedAt: START, updateId: 1, degraded: false };
-  writeFileSync(state, `${JSON.stringify({ lastPassed: null, decidedFor: null, lastAttemptAt: null, lastRed: null, lastReported: null, pending })}\n`);
-  return spawnSync(process.execPath, [ENTRY, "--tick"], { env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory() }, encoding: "utf8", timeout: 60_000 });
+/** The command is run as a process here; the cases above inject a queue, so they skip `realQueue()` and its `import()`. */
+const ENTRY = fileURLToPath(new URL("../../commands/messaging/selftest/selftest-cli.ts", import.meta.url));
+
+/** Runs the command with `flags` in a home of its own, with no seat to ask. */
+function runEntry(...flags: string[]): SpawnSyncReturns<string> {
+  return spawnSync(process.execPath, [ENTRY, ...flags], { env: { ...process.env, HOME: freshHome("entry-home"), PATH: folderWithNoSeats(), ATOMAUT_HOST: hostFileWithoutStateDirectory() }, encoding: "utf8", timeout: 60_000 });
+}
+
+/** A folder whose only program is a `herdr` that lists no seats: the command run with it as its `PATH` reaches no live session, and no queue takes its order. */
+function folderWithNoSeats(): string {
+  const folder = freshHome("programs");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "herdr"), `#!/bin/sh\necho '{"result":{"workspaces":[]}}'\n`, { mode: 0o755 });
+  return folder;
 }
 
 describe("the entry run as a process", () => {
 
-  test("--tick settles a waiting run through the real queue port: it does not exit 13, and its last stdout line is JSON", { skip: skipUnlessLoaded }, () => {
-    const child = runTick();
+  test("a run through the real queue port ends with a verdict: no import cycle leaves the command waiting on itself, which Node ends with 13", { skip: skipUnlessLoaded }, () => {
+    const child = runEntry();
     assert.notEqual(child.status, UNSETTLED_TOP_LEVEL_AWAIT, child.stderr);
-    assert.equal(child.status, 0, child.stderr);
-    const last = child.stdout.trim().split("\n").at(-1) ?? "";
-    const reading = JSON.parse(last);
-    assert.match(reading.lines.join("\n"), /^messaging selftest PASS for v0\.0\.1: .*\(settled\)$/);
+    assert.equal(child.status, 1, child.stderr);
+    assert.match(child.stdout, /^messaging:selftest RED at the queue stage: neither liaison's queue nor ceo's took it/);
   });
 
-  test("the entry still SETS the exit code now that it does not await: a flag it refuses exits 2", () => {
-    const child = spawnSync(process.execPath, [ENTRY, "--send-to-chat"], { env: { ...process.env, HOME: freshHome("entry-home"), ATOMAUT_HOST: hostFileWithoutStateDirectory() }, encoding: "utf8", timeout: 60_000 });
+  test("the entry sets the exit code: a flag it refuses exits 2", () => {
+    const child = runEntry("--send-to-chat");
     assert.equal(child.status, 2, child.stderr);
     assert.match(child.stderr, /^messaging:selftest: /);
   });

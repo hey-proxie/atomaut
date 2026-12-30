@@ -3,14 +3,13 @@ import { present } from "../../lib/present.ts";
 import { ACKNOWLEDGEMENT, FALLBACK_RECIPIENT, RECIPIENT } from "../converse.ts";
 import type { LedgerLine } from "../ledger/ledger.types.ts";
 import type { Judgement, JudgeWaitingOptions, QueueLocation, SeatLine, SelftestReading, Stage } from "./judge.types.ts";
-import { TAKEN_WITHIN_MS } from "./selftest-state.ts";
 
+/** How long a queued entry may wait for its seat to take it. */
+export const TAKEN_WITHIN_MS = 10 * 60_000;
 const POLL_MS = 5000;
 
 /**
  * Judge a reading, waiting for a queued entry to be taken. `sleep` and `now` are injected so a test owns the clock.
- * The bound is ten minutes: a queued entry waits at most about one tick gap (411 s) and then the tick's own run to the queue phase (about 484 s), a reading of
- * `~/.cache/a11ign/tick-cost.jsonl` taken at one moment, so re-derive it before moving it.
  * @param reading the reading `sendSelftest` returned
  * @param options the clock and the bound, all optional
  * @param options.now returns the current time in ms
@@ -30,7 +29,7 @@ export async function judgeWaiting(reading: SelftestReading, { now = Date.now, s
 
 /**
  * THE JUDGE, pure: the first stage that failed is the red, and an order that `ceo` took and not the liaison is a DEGRADED pass naming `ceo`. `taken` is null when the entry is
- * still queued and the bound has not passed: the result is then `pending`, which only the tick's two-phase run ever sees.
+ * still queued and the bound has not passed: the result is then `pending`.
  * An order that `ceo` took and not the liaison is never green, because the chairman's message was not dropped but the liaison did not take it.
  * @param reading the reading `sendSelftest` returned
  * @param taken whether the queued entry has left the queue, or null when that is not known yet

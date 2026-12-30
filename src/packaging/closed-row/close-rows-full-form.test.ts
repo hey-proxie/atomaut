@@ -10,25 +10,24 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type { ClosesDeclaration } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import type { MismatchReport } from "../../closes-mismatch-check.types.ts";
 import type { RegionDependencies } from "../../pr-open/region-and-claim-checks.types.ts";
+import { LAYER,TRACKER } from "./close-rows-full-form.test.support.ts";
 
 const SRC = dirname(fileURLToPath(import.meta.url));
+
 const PROJECT = process.env.A11IGN_CHECKOUT ?? "/home/agent/repos/a11y-witness";
+
 const PROJECT_HOST = join(PROJECT, ".agent-org/host.json");
+
 if (!process.env.ATOMAUT_HOST && existsSync(PROJECT_HOST)) {
   process.env.ATOMAUT_HOST = PROJECT_HOST;
 }
-const { closesMismatchReport } = await import("../../closes-mismatch-check-program.ts");
-const { checkRegion } = await import("../../pulls/pr-open.ts");
-const { REPO } = await import("../../project/project-identity.ts");
-const { extractClosesDeclaration } = await import("../../acceptance-commands/acceptance-report-and-closure.ts");
 
-const TRACKER = "a11ign/a11ign";
-const LAYER = "a11ign/agent-org";
-const declared = (body: string): ClosesDeclaration => ({ kind: "closes", numbers: body.matchAll(/#(\d+)/g).map((m) => Number(m[1])).toArray(),
-  references: body.matchAll(/(?:([\w.-]+\/[\w.-]+))?#(\d+)/g).map((m) => ({ repo: m[1] ?? null, number: Number(m[2]) })).toArray() });
+const { checkRegion } = await import("../../pulls/pr-open.ts");
+
+const { REPO } = await import("../../project/project-identity.ts");
+
+const { extractClosesDeclaration } = await import("../../acceptance-commands/acceptance-report-and-closure.ts");
 
 test("the project's tracker is the repository these cases are written against", () => {
   assert.equal(REPO, TRACKER, "every case below names the tracker by this repository; a different project's declaration would make them about something else");
@@ -47,6 +46,7 @@ test("done-when 1: the pull request template asks for the full form, and a fille
 });
 
 const ROW = "## Region\n\n```\nsrc/x.mjs\n```\n";
+
 const regionDependencies: RegionDependencies = { git: () => "", rowBody: () => ROW, rootFiles: new Set(), code: [{ key: "", repo: TRACKER }, { key: "agent-org", repo: LAYER }] };
 
 test("done-when 1: pr:open refuses the short form in a pull request of another repository, and says what to write", () => {
@@ -60,39 +60,4 @@ test("done-when 1, POSITIVE CONTROL: the full form passes the same check, and th
   assert.equal(checkRegion("Closes a11ign/a11ign#7", ["--repo", LAYER], regionDependencies).refusal, null);
   assert.equal(checkRegion("Closes #7", [], regionDependencies).refusal, null, "no --repo: the tracker's own pull request, whose `#7` IS the row");
   assert.equal(checkRegion("Closes #7", ["--repo", TRACKER], regionDependencies).refusal, null);
-});
-
-const OK = { ok: true };
-const refused = (report: MismatchReport) => { assert.ok(report.ok === false); return report.reasons.join("\n"); };
-
-test("done-when 2: a declared full form that GitHub resolved is OK", () => {
-  const body = "Closes a11ign/a11ign#7";
-  assert.deepEqual(closesMismatchReport(declared(body), [{ repo: TRACKER, number: 7 }], { body: body, prRepo: LAYER }), OK);
-});
-
-test("done-when 2: a declared full form GitHub did not resolve is refused and named", () => {
-  const body = "Closes a11ign/a11ign#7";
-  const text = refused(closesMismatchReport(declared(body), [], { body: body, prRepo: LAYER }));
-  assert.match(text, /you declared a11ign\/a11ign#7, but GitHub will NOT close it/);
-});
-
-test("done-when 2: a row GitHub resolved that the body did not declare is refused and named, with its repository", () => {
-  const body = "Closes a11ign/a11ign#7\nCloses a11ign/a11ign#8";
-  const text = refused(closesMismatchReport(declared("Closes a11ign/a11ign#7"), [{ repo: TRACKER, number: 7 }, { repo: TRACKER, number: 8 }], { body: body, prRepo: LAYER }));
-  assert.match(text, /GitHub will close a11ign\/a11ign#8 anyway -- the phrase "Closes a11ign\/a11ign#8" on line 2/);
-});
-
-test("done-when 2: the SAME NUMBER in another repository is a different row -- it matches nothing", () => {
-  const body = "Closes a11ign/a11ign#7";
-  const text = refused(closesMismatchReport(declared(body), [{ repo: LAYER, number: 7 }], { body: body, prRepo: LAYER }));
-  assert.match(text, /will NOT close it/, "the declared row was not the one resolved");
-  assert.match(text, /will close #7 anyway/, "and the one resolved is the layer's own #7, which was never declared");
-});
-
-test("done-when 2, POSITIVE CONTROL: the short form in a pull request of another repository is refused, even when GitHub resolved it", () => {
-  const body = "Closes #7";
-  const text = refused(closesMismatchReport(declared(body), [{ repo: LAYER, number: 7 }], { body: body, prRepo: LAYER }));
-  assert.match(text, /you wrote `Closes #7`, which names issue 7 of a11ign\/agent-org, not a row of a11ign\/a11ign/);
-  assert.match(text, /write `Closes a11ign\/a11ign#7`/);
-  assert.deepEqual(closesMismatchReport(declared(body), [7], { body: body }), OK, "the control: the same body in a tracker pull request, as before");
 });

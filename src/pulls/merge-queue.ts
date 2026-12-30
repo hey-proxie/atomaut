@@ -3,15 +3,17 @@
  * The queue is the open pull requests, and nothing else merges.
  * It never runs `git merge` and never pushes: landing a PR is `gh pr merge`, which cannot merge a branch that has no PR and refuses one whose checks are not green.
  */
+
 import { appendFileSync } from "node:fs";
 
-import { newestPerName } from "../ci/newest-check-run.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import type { QueuePull } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { delegates } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
-import { gitCommonDirectory } from "./merge-guard.ts";
-import type { CompareResult, LogAppend, LookupRead, MergeWantedInput, OrphanedCommits, PullToMerge, QueueAnswerInput, QueueIo, QueueRead, RollupCheck, RunMergeQueueInput } from "./merge-queue.types.ts";
+import type { LookupRead, MergeWantedInput, QueueAnswerInput, QueueIo, QueueRead, RunMergeQueueInput } from "./merge-queue.types.ts";
+import { appendJsonl, orphanedBranchLogPath, orphanedCommitsFrom,orphanRecord } from "./merge-queue/orphaned-branch.ts";
+import type { PullToMerge } from "./merge-queue/orphaned-branch.types.ts";
+import { refusalFor } from "./merge-queue/refusal.ts";
 
 /**
  * The exit codes. 2 is not 0, since "could not ask" and "asked and found nothing" are never one answer, and 3 is not 1, since that pull request did merge.
@@ -104,39 +106,6 @@ function mergeIfReady(pr: QueuePull, io: QueueIo): number {
 }
 
 /**
- * Why a PR may not be merged, or null when it may.
- *
- * MERGEABLE and the check rollup are separate questions and both must be asked: a PR can be free of
- * conflicts and still failing, and it can be green and still conflicting. Reporting one as the other is
- * how "it looked ready" happens.
- * Only the newest run per check name counts, because the raw rollup keeps superseded runs, and a replaced failing run would block a green PR.
- * No checks at all is not green: a PR with no run cannot be told from one whose workflow never triggered.
- *
- * @param pr the pull request as the queue reads it
- * @param pr.number the pull request's number
- * @param pr.mergeable GitHub's mergeability: CONFLICTING, UNKNOWN or MERGEABLE
- * @param pr.mergeStateStatus GitHub's merge state
- * @param pr.isDraft whether the pull request is a draft
- * @param pr.statusCheckRollup the checks on its head, superseded runs included
- */
-export function refusalFor(pr: Pick<QueuePull, "number" | "mergeable" | "mergeStateStatus" | "isDraft" | "statusCheckRollup">): string | null {
-  if (pr.isDraft) return "draft";
-  if (pr.mergeable === "CONFLICTING") return "conflicts with main — its OWNER rebases it, not the dispatcher";
-  if (pr.mergeable === "UNKNOWN") return "GitHub has not computed mergeability yet — ask again in a moment";
-  return checksRefusal(pr.statusCheckRollup ?? []);
-}
-
-function checksRefusal(rollup: RollupCheck[]): string | null {
-  const checks = newestPerName(rollup);
-  if (checks.length === 0) return "no checks have run — a PR with no run is not a green PR";
-  const bad = checks.filter((c) => c.conclusion && !["SUCCESS", "NEUTRAL", "SKIPPED"].includes(c.conclusion));
-  if (bad.length > 0) return `checks failing: ${bad.map((c) => c.name ?? "?").join(", ")}`;
-  const pending = checks.filter((c) => !c.conclusion);
-  if (pending.length > 0) return `${pending.length} check(s) still running`;
-  return null;
-}
-
-/**
  * `--merge=<n>` AND `--merge <n>` MUST DO THE SAME THING (#178).
  *
  * `--event=`, `--base=`, `--only=`, `--worker=`, `--ref=` are all equals-joined -- that is this repo's
@@ -158,10 +127,6 @@ export function wantedPrNumber(argv: string[]): string | null {
   if (equalsForm) return equalsForm.slice("--merge=".length);
   const spaceIndex = argv.indexOf("--merge");
   return spaceIndex === -1 ? null : (argv[spaceIndex + 1] ?? null);
-}
-
-export function orphanedBranchLogPath() {
-  return `${gitCommonDirectory()}/orphaned-branch-log.jsonl`;
 }
 
 /**
@@ -217,13 +182,6 @@ function orphanedAfterMerge(pr: PullToMerge): ReturnType<typeof orphanedCommitsF
   return orphanedCommitsFrom(compareResult);
 }
 
-function orphanRecord(pr: PullToMerge, orphaned: ReturnType<typeof orphanedCommitsFrom>) {
-  return {
-    prNumber: pr.number, branch: pr.headRefName, at: new Date().toISOString(),
-    orphanedCommitCount: orphaned?.count ?? null,
-  };
-}
-
 function keepBranch(pr: PullToMerge, orphaned: ReturnType<typeof orphanedCommitsFrom>, error: QueueIo["err"]): number {
   if (orphaned === null) {
     error(`could not verify \`${pr.headRefName}\` was fully absorbed by #${pr.number} -- `
@@ -244,51 +202,6 @@ function deleteBranchOrReport(pr: PullToMerge, error_: QueueIo["err"]): void {
     error_(`merged #${pr.number} cleanly, but could not delete \`${pr.headRefName}\`: `
       + `${(error as Error).message}\n`);
   }
-}
-
-/**
- * Never a silent no-op -- the record is the point, exactly like #201's disagreement log.
- * @param path the orphaned-branch log file
- * @param entry the record, written as one JSON line
- * @param append the appender, `appendFileSync` by default
- */
-function appendJsonl(path: string, entry: object, append: LogAppend = appendFileSync) {
-  try {
-    append(path, `${JSON.stringify(entry)}\n`);
-  } catch (error) {
-    throw new Error(`could not write the orphaned-branch log at ${path}: `
-      + `${(error as Error).message}`, { cause: error });
-  }
-}
-
-/**
- * A BRANCH'S POST-MERGE COMMITS ARE INVISIBLE, AND THE EVIDENCE THAT WOULD CATCH IT CAN ITSELF VANISH (#152).
- *
- * Found recovering #123: commit `23a2a3e2` on `agent/ci-rebuild` added real test coverage, but it landed
- * on that branch AFTER PR #109 had already merged an earlier point of it. Nobody decided against the
- * commit; it fell down the gap between "this branch's PR merged" and "this branch stopped moving". The
- * obvious after-the-fact check -- `git log origin/<branch> --not origin/main` -- caught nothing on a
- * second run, because the branch ref had ALREADY moved (a force-push, a reset, or `--delete-branch`
- * itself), erasing the exact evidence it needs. **The check is only useful run SOON after a merge, not as
- * a standing audit of history.**
- *
- * So this checks at THE ONE POINT the evidence is guaranteed reachable: right after `gh pr merge`, before
- * the branch is deleted. `main` now contains everything the PR's head had; if the LIVE branch ref still
- * has commits `main` does not, something landed on it that this merge never absorbed. `ahead_by` from
- * `compare/main...<branch>` is that fact, asked of GitHub directly -- no local fetch of an arbitrary
- * contributor's branch required.
- *
- * @param compareResult the compare answer from GitHub, or null when it could not be read
- * @returns null means INCONCLUSIVE
- */
-export function orphanedCommitsFrom(compareResult: CompareResult | null): OrphanedCommits | null {
-  if (!compareResult || typeof compareResult.ahead_by !== "number") return null;
-  return {
-    count: compareResult.ahead_by,
-    commits: (compareResult.commits ?? []).map((c) => (
-      { sha: c.sha, message: String(c.commit?.message ?? "").split("\n", 1)[0] }
-    )),
-  };
 }
 
 /**

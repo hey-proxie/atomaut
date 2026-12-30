@@ -14,8 +14,9 @@ import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { labelArmedPr, unknownSessionLabels } from "../../pulls/arm-pr-program.ts";
 import { labelAfterCreate } from "../../pulls/pr-open.ts";
+import { claimRow } from "../../row-claim/claim-writes/label-claim.ts";
 import { laneReason, runnerReason } from "../../row-claim/runner-rule.ts";
-import { CLAIM_LABEL, claimRow, STARTED_LABEL } from "../../row-claim-program.ts";
+import { CLAIM_LABEL, STARTED_LABEL } from "../../row-claim-program.ts";
 import type { HostMember, Restore, RowsRequest } from "./wake-spare-family.test.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));

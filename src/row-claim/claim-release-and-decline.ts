@@ -1,25 +1,18 @@
 /**
- * Writes what a release or a decline changes on a row: its labels, its status, its record comment, and the worktree it keeps or removes.
+ * Gives a row back: who may decline it, the order of the writes a release makes, and the answer it returns.
+ * The writes themselves are in `./claim-release-and-decline/`.
  */
-import { CLAIM_LABEL, CLAIM_RECORD_MARKER, STARTED_LABEL, STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
-import { CLAIM_RECORD_SCOPE } from "../claims/claim-scope.ts";
-import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
-import { PluginActivationRefusal } from "../plugins/code-host-slot.ts";
-import type { CodeHostRows } from "../plugins/contracts/code-host-rows.types.ts";
-import { rows } from "../plugins/rows.ts";
-import { homeProjectDeclaration } from "../project/project-config.ts";
+
 import { REPO } from "../project/project-identity.ts";
-import { BACKLOG_LABEL, BLOCKED_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { DECLINED_FROM_READY_LABEL, READY_LABEL } from "../queue/ready-label-audit.ts";
-import type { runBatch } from "../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 import { moveProjectStatus } from "./claim-project-status.ts";
-import { claimedObjects, claimStatus, fetchClaimComments, ghSaid } from "./claim-record-reading.ts";
-import type { ClaimedObjects, GhFailure } from "./claim-record-reading.types.ts";
-import type { AddLabels, AddLabelsInput, ClaimRecordCommentInput, DeclineOptions, DeclineResult, DeclineVerdictInput, LabelEdit, LabelEnsure, LabelsWhere, LabelWrite, LandedAct, MissingRowCause, OnRow, OwnershipStatus, RecordedObjectsInput, ReleaseInputs, ReleaseRecordInput, RowWhere, UnlandedEdit, WasReady } from "./claim-release-and-decline.types.ts";
-import { ANSWER_LABEL_PREFIX, BRANCH_LABEL_PREFIX, CLAIM_RECORD_BRANCH, CLAIM_RECORD_NOTHING, CLAIM_RECORD_WORKTREE, claimGh, CODE_HOST_COMMAND, defaultRun, WORKTREE_LABEL_PREFIX } from "./claim-runners-and-vocabulary.ts";
-import type { IssueClaim, Tracker } from "./claim-runners-and-vocabulary.types.ts";
+import { claimedObjects, claimStatus, fetchClaimComments } from "./claim-record-reading.ts";
+import type { DeclineOptions, DeclineResult, DeclineVerdictInput, LandedAct, OwnershipStatus } from "./claim-release-and-decline.types.ts";
+import { shouldRelabelForDecline } from "./claim-release-and-decline/decline-labels.ts";
+import type { ReleaseInputs } from "./claim-release-and-decline/decline-labels.types.ts";
+import { recordReleaseOnRow } from "./claim-release-and-decline/release-record.ts";
+import { fetchLabels } from "./claim-release-and-decline/row-read.ts";
+import { defaultRun } from "./claim-runners-and-vocabulary.ts";
 import { recordPredecessorGone, removeClaimedWorktree, removeOrKeepWorktree } from "./claim-worktree-removal.ts";
-import type { TrackerDeclaration } from "./index.types.ts";
 
 export { predecessorGonePath, recordPredecessorGone, removeClaimedWorktree, removeOrKeepWorktree } from "./claim-worktree-removal.ts";
 
@@ -128,115 +121,6 @@ export function releaseRow(issueNumber: number, release: ReleaseInputs): Decline
   return declineVerdict({ issueNumber, isClosed, restoreReady: isRestoreReady, blockedReason, moveStatus, tracker });
 }
 
-function shouldRelabelForDecline(issueNumber: number, { before, blockedReason, answer, status, mySession, landed }: ReleaseInputs, { isClosed, repo }: OnRow): boolean {
-  const wasReady = before.labels.includes(DECLINED_FROM_READY_LABEL);
-  const keepsState = before.labels.some((label) => label !== CLAIM_LABEL && STATE_LABELS.includes(label));
-  const { restoreReady, addLabels } = declineAddLabels({ isClosed, wasReady, blockedReason, answer, keepsState });
-  const removeLabels = declineRemoveLabels(status, mySession, { wasReady });
-  writeDeclineLabels(issueNumber, { removeLabels, addLabels }, { landed, closed: isClosed, repo });
-  return restoreReady;
-}
-
-/**
- * Pure: what a decline's label edit should add, and whether that amounts to a `ready` restore. `isClosed` wins over every other reason to add a label: a closed row has no lane to go back to.
- * `answer:` is not a state and clears by being removed, so a row answered with nothing else would be left in no state; `backlog` is the one state nobody has to remember to remove, and `ready` beside `answer:` would be offered.
- * The claim took `backlog` off a row, so a release with no other state puts it back, since a released row left with no state label trips `row-without-exactly-one-state`.
- * @param facts the row's state at the decline
- * @param facts.isClosed whether the row is closed
- * @param facts.wasReady whether the row was Ready before the claim
- * @param facts.blockedReason why the row is marked blocked, when it is
- * @param facts.answer the session that owes an answer, when there is one
- * @param facts.keepsState whether the claim kept a state label the decline does not remove
- */
-export function declineAddLabels({ isClosed, wasReady, blockedReason, answer, keepsState = false }: AddLabelsInput): AddLabels {
-  if (isClosed) return { restoreReady: false, addLabels: [] };
-  if (answer) return { restoreReady: false, addLabels: [`${ANSWER_LABEL_PREFIX}${answer}`, ...(keepsState ? [] : [BACKLOG_LABEL])] };
-  const restoreReady = wasReady && !blockedReason;
-  if (blockedReason) return { restoreReady, addLabels: [BLOCKED_LABEL] };
-  if (restoreReady) return { restoreReady, addLabels: [READY_LABEL] };
-  return { restoreReady, addLabels: keepsState ? [] : [BACKLOG_LABEL] };
-}
-
-/**
- * Every label a decline removes. The branch and worktree labels come off too: a stale one would tell a future escalation that a free row is held.
- * @param status the branch and worktree the claim recorded
- * @param status.branch the branch the claim recorded, when one was
- * @param status.worktree the worktree the claim recorded, when one was
- * @param mySession the session releasing the row
- * @param given the decline's inputs
- * @param given.wasReady whether the row was Ready before the claim
- */
-export function declineRemoveLabels(status: ClaimedObjects, mySession: string, { wasReady }: WasReady): string[] {
-  return [CLAIM_LABEL, `${SESSION_PREFIX}${mySession}`, STARTED_LABEL,
-    ...(status.branch ? [`${BRANCH_LABEL_PREFIX}${status.branch}`] : []),
-    ...(status.worktree ? [`${WORKTREE_LABEL_PREFIX}${status.worktree}`] : []),
-    ...(wasReady ? [DECLINED_FROM_READY_LABEL] : [])];
-}
-
-/**
- * Writes the decline's label edit, then reads the row back and refuses to report a decline that did not durably change it. Labels are created first, because `gh` refuses to add a label it has never created, and a `gh` exit code proves the command ran, never that its effect landed.
- * An open row must hold exactly one state label afterwards: `answer:` is not a state, so a row left with none would be absent from the Ready lane and every label-keyed count.
- * @param issueNumber the row's number
- * @param edit the labels the decline edit changes
- * @param edit.removeLabels the labels the decline edit takes off
- * @param edit.addLabels the labels the decline edit adds
- * @param given the write's inputs
- * @param given.landed the list the verified write is appended to
- * @param given.closed whether the row is closed; a closed row has no lane to be in
- * @param given.repo the tracker's repository, the first's when absent
- */
-export function writeDeclineLabels(issueNumber: number, { removeLabels, addLabels }: LabelEdit, { landed, closed, repo: repository = REPO }: LabelWrite) {
-  ensureLabelsExist(addLabels, { repo: repository });
-  rows().editRowLabels({ repo: repository, number: issueNumber, remove: removeLabels, add: addLabels, run: claimGh });
-  const after = fetchLabels(issueNumber, { repo: repository }).labels;
-  refuseUnlandedEdit(issueNumber, { removeLabels, addLabels, after });
-  if (!closed) refuseWrongStateCount(issueNumber, after);
-  landed.push(`removed labels ${removeLabels.join(", ")}${addLabels.length > 0 ? `; added ${addLabels.join(", ")}` : ""} (verified by re-read)`);
-}
-
-function refuseUnlandedEdit(issueNumber: number, { removeLabels, addLabels, after }: UnlandedEdit) {
-  const stillThere = removeLabels.filter((label) => after.includes(label));
-  const stillMissing = addLabels.filter((label) => !after.includes(label));
-  if (stillThere.length === 0 && stillMissing.length === 0) return;
-  throw new Error(`row-claim: #${issueNumber}'s decline edit did NOT durably land -- re-reading the row, `
-    + `it still carries ${stillThere.length > 0 ? stillThere.join(", ") : "(none)"} and is still missing `
-    + `${stillMissing.length > 0 ? stillMissing.join(", ") : "(none)"}. Refusing to report DECLINED over a `
-    + "write whose effect this call cannot confirm (#2746).");
-}
-
-function refuseWrongStateCount(issueNumber: number, after: string[]) {
-  const stateless = stateLabelFindings([{ number: issueNumber, labels: after }]);
-  if (stateless.length === 0) return;
-  throw new Error(`row-claim: #${issueNumber}'s decline edit left an OPEN row with ${stateless[0].labels.length === 0 ? "NO state label" : `TWO state labels (${stateless[0].labels.join(", ")})`}`
-    + ` (it carries: ${after.join(", ") || "(none)"}). A row is in exactly one of ${STATE_LABELS.join(", ")}; one in none is absent from the Ready lane, the claim pool `
-    + "and every label-keyed count. Refusing to report DECLINED over it (#3942).");
-}
-
-function recordReleaseOnRow(issueNumber: number, { mySession, recorded, blockedReason, landed }: ReleaseInputs, { isClosed, repo }: OnRow) {
-  postReleaseRecord(issueNumber, { session: mySession, recorded }, repo);
-  if (recorded.branch || recorded.worktree || recorded.nothing) landed.push("posted the release record");
-  if (!blockedReason || isClosed) {
-    return;
-  }
-
-  rows().postRowComment({ repo, row: issueNumber, body: `Declined by \`${mySession}\` and marked \`blocked\`: ${blockedReason}`, run: claimGh });
-  landed.push("posted the blocked reason");
-}
-
-/**
- * Posts the release record, superseding whatever the last claim recorded. Nothing is posted when nothing was recorded: a row that named no branch or worktree has no record to supersede, and a marker comment on it would be noise.
- * A nothing-claim is a record too, and it is superseded like any other: left newest, a later claim that wrote nothing would inherit its time.
- * @param issueNumber the row being released
- * @param given the release's inputs
- * @param given.session the session releasing the row
- * @param given.recorded the branch, worktree or nothing the claim recorded
- * @param repository the tracker's repository, the first's when absent
- */
-export function postReleaseRecord(issueNumber: number, { session, recorded }: ReleaseRecordInput, repository: string = REPO) {
-  if (!recorded.branch && !recorded.worktree && !recorded.nothing) return;
-  rows().postRowComment({ repo: repository, row: issueNumber, body: claimRecordComment({ session, released: true }), run: claimGh });
-}
-
 /**
  * Chooses the reply of a decline. A closed row is off the board's lanes, so nothing moves; a blocked row has no Status to move to, so only labels change.
  * `statusMoved` reads as "nothing needed moving", not "something moved". Unclaimed and Ready are the same state, so a decline moves the Status view back the way a claim moved it forward.
@@ -273,145 +157,4 @@ export function withLandedWrites<T>(issueNumber: number, landed: string[], act: 
       + `landed: ${landed.join("; ")}. The step that failed: ${(error as Error).message}`, { cause: error }),
     { landed: [...landed] });
   }
-}
-
-/**
- * Reads an issue's current labels from the real board, through the code host, so it is testable without a network call or a real repo.
- * It refuses to guess: a failed read, or an answer of a shape it does not recognise, throws, because an empty label list would read every failure as unclaimed. It reads REST rather than GraphQL, since an exhausted GraphQL pool refused every claim it read and REST is another pool.
- * A code host that serves no rows is refused by name, rather than reported as a failed read. The `state` field is optional: an absent or unrecognised value is read as not verified closed, so every mock without it behaves as before.
- * @param issueNumber the row's number
- * @param deps the tracker and the project declaration to read it with
- * @param deps.repo the tracker the row lives in, the first one by default
- * @param deps.declaration the project's declaration
- *
- * The `in-progress` label is the record: applied to the issue itself and timestamped by GitHub's timeline. The Project Status field is only a view, so it is not read here.
- */
-export function fetchLabels(issueNumber: number, { repo: repository = REPO, declaration }: LabelsWhere = {}): IssueClaim {
-  const read = readRow(issueNumber, { repo: repository, declaration });
-  if ("unreadable" in read) throw new Error(read.unreadable);
-  return read.row;
-}
-
-function readRow(issueNumber: number, { repo, declaration }: RowWhere): ReturnType<CodeHostRows["readRestRow"]> {
-  try {
-    return rows().readRestRow({ repo, number: issueNumber, run: claimGh });
-  } catch (error) {
-    if (error instanceof PluginActivationRefusal) throw error;
-    throw new Error(`row-claim: could not read issue #${issueNumber} from ${repo} -- refusing to guess `
-      + `whether it is claimed${ghSaid(error)}. ${(error as Error).message}${missingRowHint(issueNumber, { repo, cause: error }, declaration)}`, { cause: error });
-  }
-}
-
-/**
- * A 404 on the row read usually means the row is in another tracker, which is what a row of another tracker reads as when its number is given to the first. GitHub also answers 404 for a repository this token cannot see, so the refusal stays `claim-refused` and names both readings.
- * The hint is named on a second line, so the ledger's first line is unchanged; an unreadable declaration names no tracker rather than guessing one.
- * @param issueNumber the row's number, the one the read answered 404 for
- * @param asked the read that failed
- * @param asked.repo the tracker the row was asked for
- * @param asked.cause the error a failed `gh` call threw
- * @param declaration the trackers the project declares, read from the checkout when absent
- * @param declaration.tracker the trackers the project declares
- * @returns "\n…", or "" when the read was not a 404 or no other tracker is declared
- */
-export function missingRowHint(issueNumber: number, { repo, cause }: MissingRowCause, declaration?: TrackerDeclaration): string {
-  const stderr = String((cause as GhFailure)?.stderr ?? "");
-  if (!/\bHTTP 404\b/.test(`${stderr}\n${(cause as Error)?.message ?? ""}`)) return "";
-  const known = declaration ?? readableHomeDeclaration();
-  if (known === undefined) return "";
-  const others = known.tracker.filter((tracker) => tracker.repo !== repo).map((tracker) => trackerSpelling(tracker));
-  const elsewhere = others.length === 0 ? "no other tracker is declared" : `the other declared trackers are ${others.join(", ")}`;
-  return `\n#${issueNumber} does not exist in ${repo}, or this token cannot see it; ${elsewhere}. If the row is in one of them, claim it with that tracker's \`--tracker=\` key.`;
-}
-
-/**
- * A declared tracker as a caller spells it: its repository, and the `--tracker=` key that names it.
- * @param tracker the declared tracker
- */
-export function trackerSpelling(tracker: Tracker): string {
-  return tracker.key === "" ? `\`${tracker.repo}\` (the empty key, \`--tracker=\`)` : `\`${tracker.repo}\` (\`--tracker=${tracker.key}\`)`;
-}
-
-/** The declaration of this checkout, or `undefined` when it cannot be read: the refusal then names nothing, which is the honest answer. */
-export function readableHomeDeclaration(): TrackerDeclaration | undefined {
-  try {
-    return homeProjectDeclaration();
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Creates each label before it is added, because `gh issue edit --add-label` refuses a label that does not exist, and the failure is not atomic: the same command's `--remove-label` still applies. `--force` makes creation idempotent, so a label a previous claim made does not fail.
- * Exported, not module-private, because `row-file.ts` needs the identical creation for the `lane:<owner>` labels it derives.
- * `repo` is the repository the labels are created in: the tracker's, for a claim in a tracker that is not the first, since that repository holds none of them until a claim makes them.
- * @param labels the label names to create
- * @param deps the creation's options, all optional
- * @param deps.batch asks the creates together; absent, one by one
- * @param deps.repo the repository the labels are created in
- */
-export function ensureLabelsExist(labels: string[], { batch, repo: repository = REPO }: LabelEnsure = {}) {
-  if (batch !== undefined && labels.length > 1 && isCreatedTogether(labels.map((label) => rows().ensureLabelArgs(label, repository)), batch)) return;
-  for (const label of labels) rows().ensureLabelIn({ repo: repository, name: label, run: claimGh });
-}
-
-/**
- * The claim's label creates run together. Each create is idempotent and reads nothing of another's, so they can run as one batch.
- * A refused create, or a batch that could not run, is asked again one at a time: `--force` makes the repeat harmless, and the repeat is what throws before any label of the row is written. `false` here means nothing is known to have landed.
- * The batch is a spawn of its own, so the leak guard is asked here as well.
- * @param argvs the argument list of each create
- * @param batch the batch runner
- * @returns whether every create was answered
- */
-export function isCreatedTogether(argvs: string[][], batch: typeof runBatch): boolean {
-  try {
-    return isAnsweredOrNoted(argvs, batch);
-  } catch (error) {
-    process.stderr.write(`NOTE: the label creates could not be batched, so they run one by one: ${Error.isError(error) ? error.message : String(error)}\n`);
-    return false;
-  }
-}
-
-function isAnsweredOrNoted(argvs: string[][], batch: typeof runBatch): boolean {
-  if (isEveryCreateAnswered(argvs, batch)) return true;
-  process.stderr.write("NOTE: a label create was refused in the batch, so the creates run one by one\n");
-  return false;
-}
-
-function isEveryCreateAnswered(argvs: string[][], batch: typeof runBatch): boolean {
-  for (const commandArguments of argvs) assertNoLeakInArgv(CODE_HOST_COMMAND, commandArguments);
-  const answers = batch(argvs.map((commandArguments) => ({ args: commandArguments, repo: undefined })));
-  return answers.every((answer) => !("failed" in answer));
-}
-
-/**
- * The claim-record comment for a claim, or, with both fields absent, for a release.
- * The marker is an HTML comment, so it is invisible in the rendered thread while still being the thing `claimRecordFrom` matches; a prose heading would be matched by anyone quoting the comment.
- * A release writes the marker with no field lines, so "released" and "never recorded" stay distinguishable; without it `check` would keep naming a worktree this tool had removed.
- * `nothing` is the reason a claim names no git object: it is what makes that claim legible to the stall check, which cannot evaluate a claim that wrote none.
- * `scope` is the row's scope hash as the claim read it; a record without the line reads `scope: null`, as every record written before it does.
- * @param given the record's fields
- * @param given.session the session that claimed or released the row
- * @param given.branch the branch the claim records, when one is recorded
- * @param given.worktree the worktree the claim records, when one is recorded
- * @param given.nothing the reason the claim names no git object
- * @param given.scope the scope hash the claim read
- * @param given.released whether the record is a release
- */
-export function claimRecordComment({ session, branch, worktree, nothing, scope, released = false }: ClaimRecordCommentInput): string {
-  const what = released ? `released by \`${session}\`` : `claimed by \`${session}\``;
-  const objects = released ? [] : recordedObjectLines({ branch, worktree, nothing });
-  const lines = [...objects, ...(!released && scope ? [`${CLAIM_RECORD_SCOPE} ${scope}`] : [])];
-  return [CLAIM_RECORD_MARKER, `**Claim record** -- ${what}.`, "", ...lines,
-    ...(objects.length === 0 ? ["No branch or worktree is recorded for this row."] : []),
-    "", "The branch and worktree live here rather than in a `branch:`/`worktree:` label because GitHub "
-    + "caps a label name at 50 characters and an ordinary absolute path does not fit (#987).",
-  ].join("\n");
-}
-
-function recordedObjectLines({ branch, worktree, nothing }: RecordedObjectsInput): string[] {
-  return [
-    ...(branch ? [`${CLAIM_RECORD_BRANCH} ${branch}`] : []),
-    ...(worktree ? [`${CLAIM_RECORD_WORKTREE} ${worktree}`] : []),
-    ...(nothing ? [`${CLAIM_RECORD_NOTHING} ${nothing}`] : []),
-  ];
 }

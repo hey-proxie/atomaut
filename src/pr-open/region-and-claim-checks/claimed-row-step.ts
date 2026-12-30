@@ -2,8 +2,8 @@
  * The claimed-row check (agent-org#744) that `pr-open` runs before a body is sent: a claimed row's own pull request cannot declare `Closes: none`.
  */
 import { extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { claimedBranchReport } from "../../closes-mismatch/claimed-branch-check.ts";
 import type { ClaimedBranchReport } from "../../closes-mismatch-check.types.ts";
-import { claimedBranchReport } from "../../closes-mismatch-check-program.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { EXIT_NOTHING_SENT } from "../exit-codes.ts";

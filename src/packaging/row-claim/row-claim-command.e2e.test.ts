@@ -46,7 +46,7 @@ after(() => removeFixture(DIR));
  * The rule directory is reached by a string that `localImports` cannot read.
  */
 function copyClosureAsRepository(): CopiedRepository {
-  const rules = readdirSync(toolFile("src/row-claim")).map((name) => toolFile(`src/row-claim/${name}`));
+  const rules = readdirSync(toolFile("src/row-claim"), { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts")).map((name) => toolFile(`src/row-claim/${name}`));
   const copy = copyToolAndProject(ENTRY, importClosure(ENTRY, rules), CHECKOUT);
   mkdirSync(join(CHECKOUT, dirname(SESSIONS_JSON)), { recursive: true });
   copyFileSync(join(HOME_CHECKOUT, SESSIONS_JSON), join(CHECKOUT, SESSIONS_JSON));

@@ -204,3 +204,18 @@ test("HEY-612: the `commands` group of a lease's run is the run's: a lease with 
   const uses = await leaseTrees(host.procs)([lease({ unit: "agent-org-run-HEY_1" })]);
   assert.deepEqual(uses.l1 && "isRunOnly" in uses.l1 ? [uses.l1.isRunOnly, uses.l1.inRun] : uses.l1, [true, { bytes: 40 * MB, swapBytes: 0 }]);
 });
+
+/** Whether the use of the lease on `host` is marked as leaving CPU time out. */
+async function isMarked(host: MadeHost): Promise<boolean> {
+  const { l1 } = await read(host);
+  assert.ok(!("unread" in l1));
+  return l1.isCpuPartial === true;
+}
+
+test("HEY-603: a cgroup elsewhere that is shared, or has no CPU figure, marks the use, and a shared cgroup of the holder does not", async () => {
+  const shared = withPass(800 * MB);
+  shared.process(99, { ppid: 1, cgroup: PASS, anon: MB });
+  const own = withPass(800 * MB);
+  assert.deepEqual(await Promise.all([shared, withPass(undefined), own].map(isMarked)), [true, true, false]);
+  assert.ok(holderOf(await read(own)) > 0, "the holder's shell is shared");
+});

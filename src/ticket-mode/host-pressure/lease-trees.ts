@@ -212,12 +212,13 @@ function isBelow({ leases }: TreeLook, cgroup: string, whole: ReadonlySet<string
   return false;
 }
 
-/** The `counted` cgroups as a lease's use, the holder's own (`holders`) apart. PURE. */
+/** The `counted` cgroups as a lease's use, the holder's own (`holders`) apart. A shared cgroup of the holder's has no CPU time and leaves no mark: it holds the waiting shell, not the work. PURE. */
 function useFrom(counted: readonly CgroupUse[], holders: string | null): LeaseUse {
   const own = counted.filter((each) => each.cgroup === holders);
   const others = counted.filter((each) => each.cgroup !== holders);
   const cpu = counted.filter((each): each is CgroupUse & CgroupCpu => each.usec !== null).map(({ cgroup, usec }) => ({ cgroup, usec }));
-  return { holder: sumOf(own), outside: sumOf(others), cpu, isElsewhere: others.length > 0 };
+  const isCpuPartial = others.some((each) => each.usec === null);
+  return { holder: sumOf(own), outside: sumOf(others), cpu, isElsewhere: others.length > 0, ...(isCpuPartial && { isCpuPartial }) };
 }
 
 /** What `all` hold together. PURE. */

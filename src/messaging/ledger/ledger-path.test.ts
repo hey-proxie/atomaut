@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { stateDirectory } from "../listen-program.ts";
-import { selftestPaths } from "../selftest/selftest-state.ts";
+import { selftestLedgerPath } from "../selftest/selftest-ledger.ts";
 import { defaultQueuePath } from "../session-queue-program.ts";
 import { defaultLedgerPath } from "./ledger-path.ts";
 
@@ -23,7 +23,7 @@ function write(path: string, text: string): string {
 function assertPathsUnder(home: string, environment: Record<string, string | undefined>, messaging: string): void {
   assert.equal(defaultLedgerPath(home, environment), join(messaging, "ledger.jsonl"));
   assert.equal(defaultQueuePath(home, environment), join(messaging, "chairman-session-queue.jsonl"));
-  assert.deepEqual(selftestPaths(home, environment), { ledger: join(messaging, "selftest-ledger.jsonl"), state: join(messaging, "selftest-state.json") });
+  assert.equal(selftestLedgerPath(home, environment), join(messaging, "selftest-ledger.jsonl"));
   assert.equal(stateDirectory(home, environment), messaging, "the listener's lock and offset");
 }
 

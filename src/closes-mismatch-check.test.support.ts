@@ -1,6 +1,13 @@
 /** Test support: the claim records and the two-tracker declaration `closes-mismatch-check.test.ts` and its end-to-end file share. */
+import type { ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
+import { CLAIM_LABEL } from "./claims/claim-labels.ts";
+import type { PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
 import type { ClaimedRowOptions } from "./closes-mismatch-check.test.support.types.ts";
+import type { HeadFixtureOptions } from "./closes-mismatch-check.types.ts";
 import type { ClaimedRow } from "./closes-mismatch-check-program.ts";
+import { substituteCodeHost } from "./plugins/active.ts";
+import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { REPO } from "./project/project-identity.ts";
 import { claimRecordComment } from "./row-claim-program.ts";
@@ -39,3 +46,26 @@ export const FIXTURE_DECLARATION = {
     resources: [],
   },
 };
+
+export const NONE: ClosesDeclaration = { kind: "none", reason: "the follow-up is another row" };
+
+export const head = (branch: string, { fork = false }: HeadFixtureOptions = {}): PrHead => ({ branch, fork });
+
+/**
+ * The comments of a claimed row as the world keeps them, in order.
+ * @param comments the comments of the claimed row, as the claim reads them
+ */
+export const commentsOf = (comments: ClaimedRow["comments"]) => comments.map((c, i) => ({ id: i + 1, body: String(c.body), createdAt: String(c.createdAt), author: c.author?.login }));
+
+/**
+ * The fake code host the default reads ask: the tracker's repository is `REPO`, and each seeded claimed row carries the claim label and its comments in order.
+ */
+export function claimedWorld() {
+  const host = createFakeCodeHost();
+  const world = host.rowsWorld;
+  world.repo = REPO;
+  for (const { number, comments } of ROWS) world.rows.set(number, fakeRow(world, number, { labels: [CLAIM_LABEL], comments: commentsOf(comments) }));
+  const pull = (number: number, headRefName: string, over: object = {}) => world.pulls.set(number, { number, body: "", headRefName, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: AT, comments: [], ...over });
+  substituteCodeHost(host);
+  return { host, world, pull };
+}

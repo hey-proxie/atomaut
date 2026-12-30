@@ -5,58 +5,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { fetchClaimComments, fetchLabels } from "../../row-claim-program.ts";
-
-const REPO = "a11ign/agent-org";
-const ROW = 1302;
+import { forgetActivation } from "../../plugins/active.ts";
+import { fetchClaimComments } from "../../row-claim-program.ts";
+import { held, refusal,REPO, ROW } from "./row-claim-rest-read.test.support.ts";
 
 afterEach(() => forgetActivation());
-
-/**
- * The fake code host holding row #1302 of `REPO`, active for the case.
- * @param over the fields of the row that differ from the defaults
- */
-function held(over: Parameters<typeof fakeRow>[2] = {}) {
-  const host = createFakeCodeHost();
-  host.rowsWorld.repo = REPO;
-  host.rowsWorld.rows.set(ROW, fakeRow(host.rowsWorld, ROW, { title: "A row", ...over }));
-  substituteCodeHost(host);
-  return host.rowsWorld;
-}
-
-/**
- * The refusal `gh` gave, in the shape `execFileSync` threw it.
- * @param stderr the text `gh` wrote to stderr
- */
-const refusal = (stderr: string) => Object.assign(new Error("Command failed: gh api"), { status: 1, stderr });
-
-test("#1302 (2) a REST row maps to the IssueClaim: labels, title, number, and the state in the upper case callers read", () => {
-  held({ state: "CLOSED", labels: ["in-progress", "started"] });
-  assert.deepEqual(fetchLabels(ROW, { repo: REPO }), { number: ROW, title: "A row", labels: ["in-progress", "started"], state: "CLOSED" });
-  held({ state: "OPEN", labels: [] });
-  assert.equal(fetchLabels(ROW, { repo: REPO }).state, "OPEN");
-});
-
-test("#1302 (4) a failed REST read refuses to guess: it throws `could not read issue`, and says what gh said", () => {
-  const world = held();
-  world.failures.set("readRestRow", refusal("gh: API rate limit exceeded for user ID 328832207."));
-  assert.throws(() => fetchLabels(ROW, { repo: REPO }), (error: Error) => {
-    assert.match(error.message, /could not read issue #1302 from a11ign\/agent-org -- refusing to guess/);
-    assert.match(error.message, /\(api-pool-exhausted; gh said: gh: API rate limit exceeded/);
-    return true;
-  });
-});
-
-test("#1302 (5) a non-JSON or shapeless REST answer refuses to guess and throws, and names no empty label list", () => {
-  const world = held();
-  world.claim.unreadable.set(ROW, "row-claim: gh's response for issue #1302 was not JSON -- refusing to guess. First 200 chars: <html>502</html>");
-  assert.throws(() => fetchLabels(ROW, { repo: REPO }), /was not JSON -- refusing to guess/);
-  world.claim.unreadable.set(ROW, "row-claim: gh's response for issue #1302 is missing number/title/labels -- refusing to guess. Got: {}");
-  assert.throws(() => fetchLabels(ROW, { repo: REPO }), /is missing number\/title\/labels/);
-});
 
 test("#1302 (6) the comments are the last 100 bodies, oldest first, as GraphQL's comments(last: 100) gave them", () => {
   const world = held({ comments: Array.from({ length: 150 }, (_, i) => ({ id: i + 1, body: `comment ${i + 1}`, createdAt: "2026-10-04T10:00:00Z" })) });

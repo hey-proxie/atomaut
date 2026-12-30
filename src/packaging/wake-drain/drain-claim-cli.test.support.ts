@@ -77,7 +77,7 @@ export function writeCycleLedger(directory: string, ledger: string): void {
  * @param copyRoot the directory to copy into
  */
 export function copyClosureAsRepository(copyRoot: string): ClosureCopy {
-  const rules = readdirSync(toolFile("src/row-claim")).map((name) => toolFile(`src/row-claim/${name}`));
+  const rules = readdirSync(toolFile("src/row-claim"), { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts")).map((name) => toolFile(`src/row-claim/${name}`));
   const copy = copyToolAndProject(ROW_CLAIM_ENTRY, importClosure(ROW_CLAIM_ENTRY, rules), copyRoot);
   commitAsUpToDate(copyRoot);
   return copy;

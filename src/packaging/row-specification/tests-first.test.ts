@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach,test } from "node:test";
 
 import { isUnreadable } from "../../lib/unreadable.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import { forgetActivation,substituteCodeHost } from "../../plugins/active.ts";
 import type { TestsFirstFacts } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { closedRowsOf, lookupTestsFirstFacts, mergeReadiness, mergeSafetyVerdict, testsFirstEditReasons, testsFirstFlagOf, testsFirstOf } from "../../pulls/merge-guard.ts";
-import { claimRow, testsFirstClaimReason } from "../../row-claim-program.ts";
-import type { ClaimRefusal, TestsFirstRequest, TestsFirstSetting } from "./tests-first.types.ts";
-
-const ROW = 5109;
-const TEST_PATH = "src/packaging/row-specification/tests-first.test.ts";
+import { closedRowsOf, lookupTestsFirstFacts, mergeReadiness, mergeSafetyVerdict,testsFirstEditReasons, testsFirstFlagOf, testsFirstOf } from "../../pulls/merge-guard.ts";
+import { claimRow } from "../../row-claim/claim-writes/label-claim.ts";
+import { ROW,TEST_PATH } from "./tests-first.test.support.ts";
+import type { ClaimRefusal, TestsFirstRequest,TestsFirstSetting } from "./tests-first.types.ts";
 
 test("an inline `Tests-first:` line names its files, in any of the shapes a row is written in", () => {
   assert.deepEqual(testsFirstOf(`Tests-first: ${TEST_PATH}`), { marked: true, paths: [TEST_PATH] });
@@ -39,22 +37,9 @@ test("`rows.testsFirst` is on only when it is exactly true; absent, false, a str
   }
 });
 
-test("DONE-WHEN 1a: a claim of a marked row that names no test path is refused, and the reason says what to write", () => {
-  const reason = testsFirstClaimReason("## Region\nsrc/a.ts\nTests-first: TBD", ROW, { enabled: true });
-  assert.ok(reason, "a marked row naming no test file is refused at claim");
-  assert.match(reason as string, new RegExp(`#${ROW}`));
-  assert.match(reason as string, /Tests-first/);
-  assert.match(reason as string, /test file/, "it says what the line must carry");
-});
-
-test("DONE-WHEN 1a POSITIVE CONTROLS: the same row is claimed when it names a test, when it is unmarked, and when the flag is off", () => {
-  assert.equal(testsFirstClaimReason(`Tests-first: ${TEST_PATH}`, ROW, { enabled: true }), null, "a named test file is the whole requirement");
-  assert.equal(testsFirstClaimReason("## Region\nsrc/a.ts", ROW, { enabled: true }), null, "an unmarked row is exempt: decomposition, investigation, fleet");
-  assert.equal(testsFirstClaimReason("Tests-first: TBD", ROW, { enabled: false }), null, "flag off is today's behaviour");
-});
-
 const BODY_NAMING_NO_TEST = "## Region\nsrc/row-claim.ts\n\n## Acceptance\nnpx rstest run src/packaging/row-specification/tests-first.test.ts\n\n"
   + "## Open-check\ngit grep -c Tests-first origin/main -- src/row-claim.ts\n\nTests-first: TBD\n";
+
 const BODY_NAMING_A_TEST = BODY_NAMING_NO_TEST.replace("Tests-first: TBD", () => `Tests-first: ${TEST_PATH}`);
 
 /**
@@ -144,6 +129,7 @@ function codeHostReading(answer: TestsFirstFacts | undefined | Error) {
 afterEach(() => forgetActivation());
 
 const PR = { number: 7, head: HEAD, author: "worker-5109", body: "Closes a11ign/agent-org#5109\n" };
+
 const FACTS: TestsFirstFacts = { paths: [TEST_PATH], firstCommitFiles: [TEST_PATH], changedSinceFirst: [TEST_PATH, "src/row-claim.ts"], approvedBy: [] };
 
 test("the lookup hands the code host the rows the PR closes, how a row names its tests and what an approving review says, and returns the facts as read", () => {
@@ -180,6 +166,7 @@ test("the rows a PR closes come from its own `Closes` line, in either repository
 });
 
 const green = [{ name: "gate", status: "completed", conclusion: "success", completedAt: "2026-10-11T10:00:00Z" }];
+
 const ready = {
   closes: [], prLabels: [], session: null,
   pr: { number: 7, state: "OPEN", baseRefName: "main", headRefOid: HEAD }, required: ["gate"], runs: green,
