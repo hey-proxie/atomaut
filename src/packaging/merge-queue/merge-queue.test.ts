@@ -3,61 +3,14 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { afterEach, test } from "node:test";
+import { afterEach,test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { EXIT, runMergeQueue, wantedPrNumber } from "../../pulls/merge-queue.ts";
-import { orphanedCommitsFrom } from "../../pulls/merge-queue/orphaned-branch.ts";
-import { refusalFor } from "../../pulls/merge-queue/refusal.ts";
-import type { PullTitleAndBranch, QueueWorldSeed } from "./merge-queue.types.ts";
-
-const pr = (over: object) => ({
-  number: 1, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", isDraft: false,
-  statusCheckRollup: [{ name: "ci", conclusion: "SUCCESS" }], ...over,
-});
-
-test("a green, conflict-free PR is the only thing that merges", () => {
-  assert.equal(refusalFor(pr({})), null);
-});
-
-test("NO CHECKS IS NOT GREEN — the state that let a frozen branch through", () => {
-  const why = refusalFor(pr({ statusCheckRollup: [] }));
-  assert.match(String(why), /no checks have run/);
-});
-
-test("a still-running check is HELD, and says so rather than reading as failure", () => {
-  const why = refusalFor(pr({ statusCheckRollup: [{ name: "ci", conclusion: null }] }));
-  assert.match(String(why), /still running/);
-});
-
-test("a failing check names WHICH — a count is where an investigation stops", () => {
-  const why = refusalFor(pr({ statusCheckRollup: [{ name: "ci / python", conclusion: "FAILURE" }] }));
-  assert.match(String(why), /ci \/ python/);
-});
-
-test("a conflicting PR is the OWNER's to rebase, and the refusal says so", () => {
-  const why = refusalFor(pr({ mergeable: "CONFLICTING" }));
-  assert.match(String(why), /OWNER rebases it/);
-});
-
-test("UNKNOWN mergeability is not MERGEABLE — asked-and-answered vs not-yet-computed", () => {
-  const why = refusalFor(pr({ mergeable: "UNKNOWN" }));
-  assert.match(String(why), /has not computed/);
-});
-
-test("SKIPPED and NEUTRAL are not failures — a path-filtered job that did not run is fine", () => {
-  assert.equal(refusalFor(pr({
-    statusCheckRollup: [{ name: "ci / lab", conclusion: "SKIPPED" },
-      { name: "ci / lint", conclusion: "SUCCESS" }],
-  })), null);
-});
-
-test("a draft is held, whatever its checks say", () => {
-  const refusal = refusalFor(pr({ isDraft: true }));
-  assert.match(String(refusal), /draft/);
-});
+import { EXIT, runMergeQueue,wantedPrNumber } from "../../pulls/merge-queue.ts";
+import { pr } from "./merge-queue.test.support.ts";
+import type { PullTitleAndBranch,QueueWorldSeed } from "./merge-queue.types.ts";
 
 test("--merge=<n> (equals form) is read, not silently dropped to list mode", () => {
   assert.equal(wantedPrNumber(["node", "pulls/merge-queue.ts", "--merge=156"]), "156");
@@ -81,39 +34,12 @@ test("--merge as the last argument, with nothing after it, is null rather than a
   assert.equal(wantedPrNumber(["node", "pulls/merge-queue.ts", "--merge"]), null);
 });
 
-test("orphanedCommitsFrom: ahead_by 0 after a merge means the branch was fully absorbed", () => {
-  const result = orphanedCommitsFrom({ ahead_by: 0, commits: [] });
-  assert.ok(result);
-  assert.equal(result.count, 0);
-  assert.deepEqual(result.commits, []);
-});
-
-test("THE #123 SHAPE: commits landed on the branch that the merge never absorbed", () => {
-  const result = orphanedCommitsFrom({
-    ahead_by: 1,
-    commits: [{ sha: "23a2a3e2abcdef", commit: { message: "add board-report/host-address coverage\n\nbody" } }],
-  });
-  assert.ok(result);
-  assert.equal(result.count, 1);
-  assert.deepEqual(result.commits, [{ sha: "23a2a3e2abcdef", message: "add board-report/host-address coverage" }]);
-});
-
-test("a failed compare lookup is INCONCLUSIVE, never read as zero orphans", () => {
-  assert.equal(orphanedCommitsFrom(null), null);
-  assert.equal(orphanedCommitsFrom({}), null, "no ahead_by field at all is a malformed answer, not zero");
-});
-
-test("a missing commits array on a clean compare does not crash — ahead_by 0 needs no list", () => {
-  const result = orphanedCommitsFrom({ ahead_by: 0 });
-  assert.ok(result);
-  assert.deepEqual(result.commits, []);
-});
-
 const PR77 = { ...pr({ number: 77 }), title: "a row", headRefName: "agent/x-77" };
 
 afterEach(() => forgetActivation());
 
 const mergeCall = (calls: string[]) => calls.findIndex((c) => c.startsWith("mergeQueuedPull"));
+
 const deleteCall = (calls: string[]) => calls.findIndex((c) => c.startsWith("deleteBranchOf"));
 
 test("#1482 ACCEPTANCE: the log write fails AFTER the merge landed -- exit 3, naming the merged PR and what was not done", () => {
