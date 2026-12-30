@@ -5,6 +5,10 @@ import { test } from "node:test";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { MadeDesk } from "./desk.test.support.types.ts";
+import type { Judging, Waiter } from "./desk.types.ts";
+import { freeWhenShort } from "./desk-turns.ts";
+import type { Look } from "./index.types.ts";
+import { endingOf, MemoryWaitLog } from "./memory-wait-log.ts";
 
 const waitLines = ({ world }: MadeDesk): string[] => world.logged.filter((line) => line.includes("memory"));
 
@@ -116,4 +120,54 @@ test("HEY-615: a resume that waits for memory and is booked again by another way
   made.desk.unpark(1, by);
   made.desk.sweep();
   assert.match(waitLines(made)[1] ?? "", /: granted$/);
+});
+
+const UNREAD: Look["sample"] = { at: 0, unavailable: "no PSI", cores: 16, freeBytes: GB };
+const ASKER: Waiter = { ask: { pid: 7, name: "seen" }, asker: { unit: null, pid: 7 }, reply: () => {}, since: 0, service: null, patience: { from: 0 } };
+
+/** What a log says of {@link ASKER} when a look finds it with the `shortage` on a host of `sample`. */
+function said(shortage: string | null, sample: Look["sample"]): string[] {
+  const lines: string[] = [];
+  const log = new MemoryWaitLog({ now: () => 0, log: (line) => {
+    lines.push(line);
+  } });
+  log.looked({ waiter: ASKER, shortage: () => shortage, isShort: () => false, neededBytes: () => 0, look: () => ({ sample, state: null, ledger: [], runCores: 0 }) });
+  return lines;
+}
+
+test("HEY-615: an ask nothing is short for says nothing, and a host that cannot be read gives no figures", () => {
+  assert.deepEqual(said(null, hostSample()), []);
+  assert.deepEqual(said("waits for memory: the host is full", UNREAD), [`jobserver: "seen" (a person's shell) waits for memory: the host is full`]);
+});
+
+test("HEY-615: a suite beside a run is over with its lease when its process holds only a detached one", () => {
+  const beside: Waiter = { ...ASKER, below: true };
+  const lease = { id: "l", unit: null, name: "seen", jobs: 1, memoryBytes: GB, pid: 7, at: 0, baselineBytes: 0 };
+  assert.equal(endingOf(beside, [lease]), "granted");
+  assert.equal(endingOf(beside, [{ ...lease, detached: true }]), "over with its lease");
+  assert.equal(endingOf(ASKER, []), "granted");
+});
+
+/** What the turns are judged by, reduced to a look at an empty ledger on a host of `sample`. */
+const judgingOn = (sample: Look["sample"]): Judging => ({ look: () => ({ sample, state: null, ledger: [], runCores: 0 }) }) as unknown as Judging;
+
+test("HEY-615: free cores are said of an ask only when cores are why it waits and the host can be read", () => {
+  const read = judgingOn(hostSample({ cores: 8 }));
+  assert.equal(freeWhenShort(read, ASKER, "waits for CPU: asks for 9 jobs, 6 free"), 6);
+  assert.equal(freeWhenShort(read, ASKER, "waits for memory: needs about 1.0 GB"), null);
+  assert.equal(freeWhenShort(read, ASKER, null), null);
+  assert.equal(freeWhenShort(judgingOn(UNREAD), ASKER, "waits for CPU: asks for 9 jobs, 6 free"), null);
+});
+
+test("HEY-615: a resume of a process with no lease, or whose lease is not parked, is answered at once", () => {
+  const { desk } = madeUpDesk();
+  const answers: unknown[] = [];
+  desk.resume(1, (answer) => {
+    answers.push(answer.ok);
+  });
+  asked(desk, { pid: 1, name: "run" });
+  desk.resume(1, (answer) => {
+    answers.push(answer.ok);
+  });
+  assert.deepEqual([answers, desk.waiting()], [[false, true], []]);
 });
