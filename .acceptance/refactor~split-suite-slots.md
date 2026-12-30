@@ -4,5 +4,5 @@ Acceptance:
 
 ```bash
 set -euo pipefail
-node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/break-check/give-way.test.ts src/ticket-mode/jobserver/budget-command-suite.test.ts src/ticket-mode/suite-slot-figures/figures.test.ts src/ticket-mode/suite-slot-figures/publish.test.ts
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/suite-slots/leased-start.test.ts src/suite-slots/local-admission.test.ts src/suite-slots/named-files.test.ts src/suite-slots/parked-lease.test.ts src/suite-slots/suite-slot-hold-program/slot-report.test.ts src/suite-slots/suite-slot-record/lock-table.test.ts src/suite-slots/suite-slot-wait-report.test.ts src/suite-slots/unleased-holders.test.ts src/break-check/give-way.test.ts src/ticket-mode/jobserver/budget-command-suite.test.ts src/ticket-mode/suite-slot-figures/figures.test.ts src/ticket-mode/suite-slot-figures/publish.test.ts
 ```
