@@ -4,7 +4,7 @@ import type { MergedStep, PlanStep, StepBase } from "../../../board-view/plan-st
 import type { PartialOverruled, PullDeclared } from "../../../board-view/pull-declared.types.ts";
 import type { AfterMergeLine } from "../../../board-view/view-types-and-filters.ts";
 import type { PlannedStep } from "../../../plan-claims/plan-step-sections.types.ts";
-import type { RunWorker } from "../../queue-run-detail.types.ts";
+import type { RunWorker } from "../../steps/queue-run-detail.types.ts";
 
 /** The work a continuation run follows (HEY-225): the pull requests that merged, and the words of the `Partial` declaration that said what remains. `part` is set on a further part of that step of the plan (HEY-353), whose `prs` are every part merged so far. */
 export type Continues = Readonly<{ prs: readonly string[]; remains: string; part?: PlanStep }>;

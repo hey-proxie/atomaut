@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { heldRemainder, OTHER_PR, PARTIAL, STEP_ONE_PR } from "../../queue/queue-held-remainder.test.support.ts";
+import { heldRemainder, OTHER_PR, PARTIAL, STEP_ONE_PR } from "../../queue/steps/queue-held-remainder.test.support.ts";
 import type { PlanStep } from "../plan-steps.types.ts";
 import { passWords,TWO_STEPS_MERGED } from "../repeating-step.test.support.ts";
 import { record, step } from "../step-parts.test.support.ts";

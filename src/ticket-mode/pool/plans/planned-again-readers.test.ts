@@ -9,7 +9,7 @@ import { stampedPlan } from "../../plan-claims/plan-stamp.ts";
 import { writeStandoffPlanBrief } from "../../pool-prepare/planner-round-briefs.ts";
 import { readPlanSteps } from "../../pool-ticket-text/pool-plan-steps.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import { refreshPlannedSteps } from "../../queue/queue-run-detail.ts";
+import { refreshPlannedSteps } from "../../queue/steps/queue-run-detail.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { descriptionHash } from "../../ticket-source/ticket-read.ts";
 import { freeTheSlot, queuedBehind } from "../fixtures/plan-and-ci-fixture.test.support.ts";

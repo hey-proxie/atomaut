@@ -2,7 +2,7 @@ import type { Wait } from "../wait-on/index.types.ts";
 import type { Judged } from "../wait-on/wait-verdict.types.ts";
 import type { Entry, PullRequest } from "./queue-entries-and-outcomes.ts";
 import type { Background } from "./queue-entries-and-outcomes.types.ts";
-import type { RunWorker } from "./queue-run-detail.types.ts";
+import type { RunWorker } from "./steps/queue-run-detail.types.ts";
 
 /** How a respond is taken: when, and the pull requests found on the host that the board did not know. */
 export type RespondOptions = { now: number; foundOnHost?: readonly PullRequest[] };

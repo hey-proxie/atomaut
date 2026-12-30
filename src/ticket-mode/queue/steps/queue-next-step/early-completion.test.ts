@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { PlanStep } from "../../board-view/plan-steps.types.ts";
-import type { Entry } from "../queue-entries-and-outcomes.ts";
+import type { PlanStep } from "../../../board-view/plan-steps.types.ts";
+import type { Entry } from "../../queue-entries-and-outcomes.ts";
 import { earlyCompletionComment } from "./early-completion.ts";
 
 const PART_URL = "https://github.com/a11ign/a/pull/15";

@@ -1,5 +1,5 @@
-import type { MergedStep, RunPass } from "../board-view/plan-steps.types.ts";
-import type { Entry } from "./queue-entries-and-outcomes.ts";
+import type { MergedStep, RunPass } from "../../board-view/plan-steps.types.ts";
+import type { Entry } from "../queue-entries-and-outcomes.ts";
 
 /** What the sweep does with a finished pass: queues the pass after `pass` or the step after the loop, or hands the run to a person with `handedBack`. `said` is the line for the board's log. */
 export type PassDue = Readonly<{ entry: Entry; said: string }> & Readonly<{ pass: RunPass } | { step: MergedStep } | { handedBack: string }>;

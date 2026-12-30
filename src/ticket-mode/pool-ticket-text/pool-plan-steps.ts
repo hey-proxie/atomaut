@@ -6,7 +6,7 @@ import { planStepList } from "../plan-claims/plan-step-sections.ts";
 import type { PlannedStep } from "../plan-claims/plan-step-sections.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import { planStepsUnread, recordPlanSteps } from "../queue/queue-next-step.ts";
+import { planStepsUnread, recordPlanSteps } from "../queue/steps/queue-next-step.ts";
 import type { PlanStepCountRequest } from "./pool-plan-steps.types.ts";
 import { currentPlanOf, currentPlanText, planFiles, readPlanFile } from "./pool-ticket-text.ts";
 

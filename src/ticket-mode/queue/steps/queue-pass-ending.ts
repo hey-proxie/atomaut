@@ -4,11 +4,11 @@
  *
  * Apart from `queue-next-pass.ts`, which queues what follows: a person's Queue (`queue-next-step.ts`) reads the same endings, and the sweep imports that module.
  */
-import type { PlanStep, RunPass } from "../board-view/plan-steps.types.ts";
-import { passOfRun } from "../board-view/plan-steps/card-lines.ts";
-import { stepNamed, wordsAfterPass } from "../board-view/plan-steps/declaration.ts";
-import { settledByPulls } from "../board-view/pull-settled.ts";
-import { openPulls, RESULT_KINDS, type ViewEntry } from "../board-view/view-types-and-filters.ts";
+import type { PlanStep, RunPass } from "../../board-view/plan-steps.types.ts";
+import { passOfRun } from "../../board-view/plan-steps/card-lines.ts";
+import { stepNamed, wordsAfterPass } from "../../board-view/plan-steps/declaration.ts";
+import { settledByPulls } from "../../board-view/pull-settled.ts";
+import { openPulls, RESULT_KINDS, type ViewEntry } from "../../board-view/view-types-and-filters.ts";
 
 /**
  * The step after the loop, when the pass `entry` said the loop is done with no pull request: a `checked` with `finished: false` whose `left` names `step <S> of <M>` for the pass's own step S, with S below M. Null for any other run. PURE.

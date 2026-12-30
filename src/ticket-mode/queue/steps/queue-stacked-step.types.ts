@@ -1,5 +1,5 @@
-import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
-import type { Entry } from "./queue-entries-and-outcomes.ts";
+import type { MergedStep, StepBase } from "../../board-view/plan-steps.types.ts";
+import type { Entry } from "../queue-entries-and-outcomes.ts";
 
 /** A finished run's next step, stacked on the run's open pull request: the run, the step it finished (with `open`), and the base the next step is built on. */
 export type StackedStep = Readonly<{ entry: Entry; step: MergedStep; base: StepBase }>;

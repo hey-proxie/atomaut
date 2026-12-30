@@ -16,11 +16,11 @@ import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { queueToContinue } from "../queue/queue-next-step.ts";
 import { respondRefusal } from "../queue/queue-respond-refusal.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
+import { queueToContinue } from "../queue/steps/queue-next-step.ts";
 import { blockersFailureNote } from "../queue/waits/start-reads.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import type { LastEvent, Limit, Named, PullTarget, RunReading, StallReads } from "./detect.types.ts";

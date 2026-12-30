@@ -1,8 +1,8 @@
 /**
  * The fixtures `queue-held-remainder.test.ts` shares with the test files of the modules split out of its subject.
  */
-import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import type { Entry } from "./queue-entries-and-outcomes.ts";
+import { fakePullUrl } from "../../../plugins/fakes/code-host.ts";
+import type { Entry } from "../queue-entries-and-outcomes.ts";
 
 export const REPO = "a11ign";
 export const STEP_ONE_PR = fakePullUrl(`a11ign/${REPO}`, 5776);

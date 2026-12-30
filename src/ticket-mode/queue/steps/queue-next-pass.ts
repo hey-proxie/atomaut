@@ -5,17 +5,17 @@
  * A plan step that repeats (HEY-140) has one pull request for each pass, and the worker of a pass has ended by the time its pass merges, so the board starts the next one: `pool-step-stack.ts` asks {@link passesDue} on every sweep and applies
  * {@link queueNextPass}. A pass is queued through the run's `continues` (HEY-225). The count of passes with nothing merged is read from the run log, which outlives the entry each pass replaces.
  */
-import { isParked } from "../board-view/crashed-blockers.ts";
-import type { RunPass } from "../board-view/plan-steps.types.ts";
-import { isAwaitingNextPass, loopPullsOf } from "../board-view/plan-steps/after-merge.ts";
-import { passOfRun } from "../board-view/plan-steps/card-lines.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import { replace, SETTLED } from "./queue-entries-and-outcomes.ts";
+import { isParked } from "../../board-view/crashed-blockers.ts";
+import type { RunPass } from "../../board-view/plan-steps.types.ts";
+import { isAwaitingNextPass, loopPullsOf } from "../../board-view/plan-steps/after-merge.ts";
+import { passOfRun } from "../../board-view/plan-steps/card-lines.ts";
+import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
+import { replace, SETTLED } from "../queue-entries-and-outcomes.ts";
+import { logEvent, logOf, shortReason } from "../run-log.ts";
+import type { RunEvent } from "../run-log.types.ts";
 import type { HandedBackAt, PassDue } from "./queue-next-pass.types.ts";
 import { mergedStepOf, queueContinuation, queueNextStep } from "./queue-next-step.ts";
 import { idlePassOf, loopDoneStep, nextPassWords } from "./queue-pass-ending.ts";
-import { logEvent, logOf, shortReason } from "./run-log.ts";
-import type { RunEvent } from "./run-log.types.ts";
 
 /** How many passes in a row may merge nothing before the board asks a person. */
 export const MAX_IDLE_PASSES = 3;

@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { stackedOn, waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
-import { releasedNote } from "../board-view/pull-status-and-notes/waits-text.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { stackedOn, waitsOn } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import { releasedNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
+import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
 import { releaseMergedSteps } from "./queue-step-release.ts";
 import type { HeldRun } from "./queue-step-release.types.ts";
 

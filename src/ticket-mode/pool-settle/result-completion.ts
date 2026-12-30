@@ -14,11 +14,11 @@ import { isPlanning, isSameRun, log, messageOf, runMembers, runPlace, update, up
 import { settleStep } from "../pr-state-machine/settle-and-review.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { clearMove } from "../queue/queue-entries-and-outcomes.ts";
-import { clearPartial } from "../queue/queue-next-step.ts";
 import { recordPullStates } from "../queue/queue-transitions.ts";
 import { noteWorking } from "../queue/queue-transitions/working-note.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
 import type { TrackerWriteStep } from "../queue/run-log.types.ts";
+import { clearPartial } from "../queue/steps/queue-next-step.ts";
 import type { EditOutcome } from "./index.types.ts";
 import { doneComment, resultComment } from "./pool-outcome.ts";
 import type { CommentingContext, CompletingContext, DoneOutcome, HeldDone, ResultWriteFailure, WriteAttempt } from "./result-completion.types.ts";

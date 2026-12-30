@@ -2,16 +2,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import { startedWorkOf } from "../repo-holds/owning-board.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { fakePullUrl } from "../../../plugins/fakes/code-host.ts";
+import { startedWorkOf } from "../../repo-holds/owning-board.ts";
+import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
+import { queueOnChoice } from "../queue-rechoose.ts";
+import { respondRefusal } from "../queue-respond-refusal.ts";
+import { retryRefusal } from "../queue-retry-refusal.ts";
+import { planDone } from "../queue-transitions/plan-done.ts";
 import type { RefusedContinuation } from "./queue-next-pass.types.ts";
 import { continuationOf, queueToContinue } from "./queue-next-step.ts";
 import { loopDoneStep } from "./queue-pass-ending.ts";
-import { queueOnChoice } from "./queue-rechoose.ts";
-import { respondRefusal } from "./queue-respond-refusal.ts";
-import { retryRefusal } from "./queue-retry-refusal.ts";
-import { planDone } from "./queue-transitions/plan-done.ts";
 
 const PR = fakePullUrl("a11ign/agent-org", 172);
 const ENDED_STEP_2 = "steps 3-5 remain";

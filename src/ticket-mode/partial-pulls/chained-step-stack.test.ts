@@ -10,8 +10,8 @@ import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker/retarget-stacked.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { recordStepBranches } from "../queue/queue-step-branches.ts";
 import { recordBlockers, recordHeads } from "../queue/queue-transitions.ts";
+import { recordStepBranches } from "../queue/steps/queue-step-branches.ts";
 import { nextStarts } from "../queue-store/queue/starts.ts";
 
 const REPO = "agent-org";

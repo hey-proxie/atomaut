@@ -3,9 +3,9 @@ import type { PlanStep } from "../board-view/plan-steps.types.ts";
 import { stalledAfterMerge } from "../board-view/plan-steps/after-merge.ts";
 import type { Entry, Queue, RunChoice } from "./queue-entries-and-outcomes.ts";
 import { enqueue, find, replace } from "./queue-entries-and-outcomes.ts";
-import { continuationOf, queueContinuation, queueNextStep } from "./queue-next-step.ts";
 import type { AgainAnswer, AgainResult, Choosing, FinishedAnswer, QueuedChoice, QueueOnChoiceResult, QueueRequest, Rechoice, RechooseAnswer, RechosenSoFar } from "./queue-rechoose.types.ts";
 import { logEvent } from "./run-log.ts";
+import { continuationOf, queueContinuation, queueNextStep } from "./steps/queue-next-step.ts";
 
 /**
  * Queue the `request`'s tickets, as Queue does: each not on `queue` is added ({@link enqueue}, which throws, adding nothing, for a parent), and each already on it is
