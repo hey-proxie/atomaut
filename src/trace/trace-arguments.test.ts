@@ -1,16 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { weekStart } from "./aggregate/tallies.ts";
 import { ACTION, wakeCache } from "./reports/wake-cache.ts";
-import { type TraceEvent } from "./store.ts";
 import { isAggregate, isMap, isWakeCache, parseArguments, parseWeek } from "./trace.ts";
-import { writeSwimlanes } from "./trace/row-report.ts";
 import { parseAggregateArguments, parseMapArguments, parseWakeCacheArguments } from "./trace-arguments.ts";
-import { at, block, linesPrintedBy, read, usage, wake } from "./trace-fixture.ts";
+import { at, block, read, usage, wake } from "./trace-fixture.ts";
 
 test("ARGS: the row is required and `--` is tolerated", () => {
   assert.equal(parseArguments(["--", "3406"]).number, 3406);
@@ -26,22 +21,6 @@ test("ARGS --html: the flag takes no value, needs --out, and leaves the other fl
   assert.equal(parseArguments(["--", "3406", "--json", "1"]).html, false);
   assert.throws(() => parseArguments(["--", "3406", "--html"]), /--html needs --out <path>/);
   assert.deepEqual([parseArguments(["--", "3406", "--out", "/tmp/x.html", "--html"]).html, parseArguments(["--", "3406", "--out", "/tmp/x.html", "--html"]).out], [true, "/tmp/x.html"], "--html in either position is read the same");
-});
-
-test("--html writes the swimlane to the path, one file per row when a number names several, and prints where (#3512)", () => {
-  const directory = temporaryDirectory("trace-swimlane-");
-  const subject = (title: string) => ({ title, found: [{ id: "gh:a:filed", kind: "filed", source: "github", session: "github", at: at("2026-10-04T10:00:00Z"), row: 9001, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, actor: "product-manager" } as TraceEvent] });
-  const now = at("2026-10-04T12:00:00Z");
-  const lines = linesPrintedBy("log", () => {
-    writeSwimlanes({ out: join(directory, "one.html"), subjects: [subject("row #9001")], now, github: { calls: 2, read: 1, added: 1 } });
-    writeSwimlanes({ out: join(directory, "many.html"), subjects: [subject("row #9001"), subject("row #9002")], now, github: { calls: 2, read: 1, added: 1 } });
-  });
-  assert.match(readFileSync(join(directory, "one.html"), "utf8"), /^<!doctype html>[\s\S]*<title>Swimlane row #9001<\/title>/);
-  assert.match(readFileSync(join(directory, "many-row-9001.html"), "utf8"), /<h1>Swimlane: row #9001<\/h1>/);
-  assert.match(readFileSync(join(directory, "many-row-9002.html"), "utf8"), /<h1>Swimlane: row #9002<\/h1>/);
-  assert.equal(lines.length, 3);
-  const oneHtml = join(directory, "one.html");
-  assert.match(String(lines[0]), new RegExp(`^wrote ${RegExp.escape(oneHtml)}: the swimlane of row #9001, 1 events; GitHub: 2 REST calls`));
 });
 
 test("ARGS --aggregate: the flag takes no value, --since is rounded down to its Monday, and a bad time is refused", () => {

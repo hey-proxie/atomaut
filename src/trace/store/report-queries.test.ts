@@ -23,24 +23,17 @@ import { wakeCache } from "../reports/wake-cache.ts";
 import { openTraceIndex, outcomeSplit, readStore } from "../store.ts";
 import type { TraceEvent } from "./event-types.ts";
 import { indexPathOf, openIndexDatabase } from "./index-database.ts";
+import { at, base,DAY, MINUTE, T0 } from "./report-queries.test.support.ts";
 import { eventsAbout, eventsOfKinds, mapEvents, REPORT_QUERIES, reportedEvents } from "./report-queries.ts";
 import { costBy } from "./spend/cost-report.ts";
 import { repriceEvents } from "./spend/reprice.ts";
 import { eventsForRow } from "./subjects/events-for-row.ts";
 
 const ROW_REPO = "o/r";
-const DAY = "2026-10-10";
-const T0 = Date.parse(`${DAY}T00:00:00Z`);
-const MINUTE = 60_000;
-const at = (minute: number) => T0 + minute * MINUTE;
 const WINDOW = { from: T0, to: T0 + 24 * 60 * MINUTE };
 const NOW = WINDOW.to;
 const MODEL = "claude-sonnet-5-5";
 const tokens = (input: number) => ({ input, output: 10, cacheRead: 1000, cacheWrite5m: 0, cacheWrite1h: 500 });
-
-const base = (id: string, kind: string, extra: Record<string, unknown>) => ({
-  id, kind, source: "transcript", session: "worker-9001", row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, ...extra,
-}) as unknown as TraceEvent;
 const turn = (id: string, minute: number, extra: Record<string, unknown> = {}) => base(id, "turn", { at: at(minute), model: MODEL, tokens: tokens(7), transcript: "t-9001", ...extra });
 const wake = (id: string, minute: number, extra: Record<string, unknown> = {}) => base(id, "wake", { at: at(minute), source: "wake-ledger", wakeId: id, ...extra });
 const github = (kind: string, minute: number, extra: Record<string, unknown>) => base(`gh:${kind}:${minute}`, kind, { at: at(minute), source: "github", session: "github", ...extra });
@@ -151,11 +144,6 @@ test("what `--map` reads after GitHub is what draws the same page as the whole s
   assert.equal(read.github.pulls.length, 1, "positive control: the listing answered");
   const whole = page(readStore(store));
   assert.equal(page(read.events), whole);
-});
-
-test("a deferral with no start time is held from when it was written", () => {
-  const held = [base("deferral:no-start", "deferral", { at: at(5) })];
-  assert.equal(heldTotalsOf(held).deferrals.earliest, at(5));
 });
 
 test("one row's events, its waterfall subjects and the text footer are the same", () => {

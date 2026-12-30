@@ -237,10 +237,3 @@ test("a seat or a class with no first request prints `not derivable` for the rat
   const none = wakeCache({ events: EVENTS, window: { from: minute(1000), to: minute(2000) } });
   for (const each of none.seats) assert.equal(each.cold.rate, NOT_DERIVABLE, each.seat);
 });
-
-test("DEFINITIONS states the cold rule in #4055's words", () => {
-  const rule = DEFINITIONS.find((line) => line.startsWith("COLD-WAKE RATE"));
-  assert.ok(rule, "no COLD-WAKE RATE definition");
-  assert.ok(rule.includes("the share of first requests after an order whose `cache_creation_input_tokens` exceed half the context"));
-  assert.ok(DEFINITIONS.some((line) => line.startsWith("CACHE WRITES BY TTL")));
-});
