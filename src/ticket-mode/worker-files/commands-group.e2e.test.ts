@@ -42,10 +42,10 @@ function testsIn(shell: string, skip: string | false): void {
   });
 }
 
-/** What a command sees after the script, run by `shell` with `nodeOptions` in a shell whose cgroup file says `cgroup`, over a tree whose scope has a `commands` group when `hasGroups`; `isNoClobber` sets `noclobber` first. */
+/** What a command sees after the script, run by `shell` with `nodeOptions` in a shell whose cgroup file says `cgroup`, over a tree where that cgroup's scope has a `commands` group when `hasGroups`; `isNoClobber` sets `noclobber` first. */
 function ran({ cgroup = `${SCOPE}/agent`, hasGroups = true, nodeOptions = "", shell = "bash", isNoClobber = false }: GroupRun = {}) {
   const directory = temporaryDirectory("commands-group-");
-  const group = join(directory, "root", SCOPE, "commands");
+  const group = join(directory, "root", cgroup.replace(/\/(?:agent|commands)$/, ""), "commands");
   if (hasGroups) mkdirSync(group, { recursive: true });
   writeFileSync(join(directory, "cgroup"), `0::${cgroup}\n`);
   if (isNoClobber) writeFileSync(join(group, "cgroup.procs"), "");
