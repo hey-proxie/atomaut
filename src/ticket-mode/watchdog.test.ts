@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { shapeOf } from "../monitoring/own-journal/rules.ts";
-import { GB, hostSample, scopeSample, stall } from "./host-pressure/samples.test.support.ts";
+import { pressureMarkerPath } from "./host-memory/report.ts";
+import { confinedHost, loneHost } from "./host-pressure/lone-host.test.support.ts";
+import { GB } from "./host-pressure/samples.test.support.ts";
 import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 import { noStartForMs } from "./instance-health/no-start.ts";
 import { readRecord, watchdogPath } from "./instance-health/watchdog-record.ts";
@@ -243,13 +245,13 @@ test("the watchdog asks /api/health with the board's key, and a live instance th
 });
 
 /** A host whose memory stalls `some` percent, the run HEY-114 the largest. */
-const sampleAt = (some: number) => async () => hostSample({ totalBytes: 30 * GB, availableBytes: 3 * GB, swapTotalBytes: 8 * GB, swapFreeBytes: 7.9 * GB,
-  psi: { memory: stall(some), cpu: stall(), io: stall() }, scopes: [scopeSample({ unit: "agent-org-run-HEY_114", scope: "agent-org-run-HEY_114-1.scope", bytes: 6.2 * GB })] });
+const sampleAt = (some: number) => loneHost({ totalBytes: 30 * GB, availableBytes: 3 * GB, swapTotalBytes: 8 * GB, swapFreeBytes: 7.9 * GB, memorySome: some,
+  run: { unit: "agent-org-run-HEY_114", bytes: 6.2 * GB } }).seams;
 
 test("HEY-143: under pressure the watchdog logs the state and the largest run each minute, and once when the host is calm again", async () => {
   const watched = watchdogOver(Array.from({ length: 6 }, () => answered(figures())));
   const record = watched.recordPath;
-  for (const some of [0, 12, 4, 0, 0]) await runWatchdog({ ...watched.deps, sample: sampleAt(some) });
+  for (const some of [0, 12, 4, 0, 0]) await runWatchdog({ ...watched.deps, seams: sampleAt(some) });
   assert.deepEqual(watched.log, [
     "watchdog: the host is under pressure (memory some 12.0%); 3.0 of 30.0 GB free, swap 0.1 of 8.0 GB; largest run HEY-114 (6.2 GB)",
     "watchdog: the host is calm again",
@@ -259,10 +261,23 @@ test("HEY-143: under pressure the watchdog logs the state and the largest run ea
 
 test("HEY-143: a sample the watchdog cannot take says nothing and leaves its verdict", async () => {
   const watched = watchdogOver([answered(figures()), answered(figures())]);
-  assert.equal(await actOf(() => runWatchdog({ ...watched.deps, sample: async () => ({ at: 0, unavailable: "no meminfo", cores: 1, freeBytes: 1 }) })), "none");
-  assert.equal(await actOf(() => runWatchdog({ ...watched.deps, sample: async () => { throw new Error("boom"); } })), "none");
+  const unread = { ...sampleAt(12), meminfo: async () => { throw new Error("no meminfo"); } };
+  assert.equal(await actOf(() => runWatchdog({ ...watched.deps, seams: unread })), "none");
+  assert.equal(await actOf(() => runWatchdog({ ...watched.deps, seams: { ...unread, cores: () => { throw new Error("boom"); } } })), "none");
   assert.deepEqual(watched.log, []);
 });
+
+for (const { share, lines, isMarked } of [{ share: 0.3, lines: ["watchdog: the host is calm again"], isMarked: false }, { share: 0.9, lines: [], isMarked: true }]) {
+  test(`HEY-605: after pressure, a load made by one held run with ${share * 100}% of the processors in use ${isMarked ? "keeps the marker" : "is said calm once"}`, async () => {
+    const watched = watchdogOver(Array.from({ length: 3 }, () => answered(figures())));
+    await runWatchdog({ ...watched.deps, seams: sampleAt(12) });
+    watched.log.length = 0;
+    const held = confinedHost(share);
+    for (let minute = 0; minute < 2; minute += 1) await runWatchdog({ ...watched.deps, seams: held.fresh(), pause: async () => {} });
+    assert.deepEqual(watched.log, lines);
+    assert.equal(existsSync(pressureMarkerPath(watched.recordPath)), isMarked);
+  });
+}
 
 test("HEY-49: the limits are unchanged: 10 minutes to start, 5 to fill, 30 s to answer", () => {
   assert.deepEqual([NO_START_MS, NO_FILL_MS, NO_ANSWER_MS], [600_000, 300_000, 30_000]);

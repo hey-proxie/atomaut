@@ -55,10 +55,13 @@ async function hostOf(seams: SampleSeams): Promise<HostSample> {
   const host = parseMeminfo(await seams.meminfo());
   if (host === null) throw new Error("the memory figures lack MemTotal, MemAvailable, SwapTotal or SwapFree");
   const [load, cores, processors] = [seams.load(), seams.cores(), await processorsOf(seams)];
-  const reads: Judged = { cores, isAsked: load > cores || cpu.some.avg10 >= CPU_SOME_MARK };
+  const reads: Judged = { cores, isAsked: isContended({ load, cores }, cpu.some.avg10) };
   const [scopes, found] = await Promise.all([scopesOf(seams, reads), servicesOf(seams, reads)]);
   return { ...host, at: seams.now(), psi: { memory, cpu, io }, load, cores, scopes, ...serviceFigures(found), ...processorFigures(processors) };
 }
+
+/** Whether a host with this `load` for its `cores` and this `cpu some` (`cpuSome`, percent) may be judged contended, so that what is held to a share, and the share of the processors in use, can change what is said of it. PURE. */
+export const isContended = ({ load, cores }: Pick<HostSample, "load" | "cores">, cpuSome: number): boolean => load > cores || cpuSome >= CPU_SOME_MARK;
 
 /** The fields a sample takes from the services `found`. PURE. */
 function serviceFigures(found: readonly ServiceRead[]): Pick<HostSample, "services" | "unreadServices"> {
@@ -68,7 +71,7 @@ function serviceFigures(found: readonly ServiceRead[]): Pick<HostSample, "servic
 }
 
 /** What `/proc/stat` says as `seams` read it, or null when it cannot be read: the share in use is then not known. */
-async function processorsOf(seams: SampleSeams): Promise<ProcessorStat | null> {
+export async function processorsOf(seams: SampleSeams): Promise<ProcessorStat | null> {
   const read = seams.processorStat;
   if (read === undefined) return null;
   const attempted = await attemptAsync(() => read());

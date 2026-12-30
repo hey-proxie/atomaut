@@ -1,8 +1,15 @@
 // @ts-check
-/** This machine's way to a share: the jobserver's socket and, for a board that does not answer, its own estimate, which it writes in the journal. It loads no ticket-mode setting (HEY-249). */
+/**
+ * This machine's way to a share: the jobserver's socket and, for a board that does not answer, its own estimate, which it writes in the journal. It loads no ticket-mode setting (HEY-249).
+ *
+ * A PROCESS THAT LOOKS ONCE READS THE PROCESSORS TWICE (`host-pressure/lone-sample.ts`, HEY-605): without the share in use, the estimate would say a run held to its own cores makes the host busy.
+ */
 import { spawn } from "node:child_process";
 
-import { liveSampleSeams, takeSample } from "../host-pressure/sample.ts";
+import { takeLoneSample } from "../host-pressure/lone-sample.ts";
+import type { Pause } from "../host-pressure/lone-sample.types.ts";
+import { liveSampleSeams } from "../host-pressure/sample.ts";
+import type { SampleSeams } from "../host-pressure/sample.types.ts";
 import { pressureState } from "../host-pressure/state.ts";
 import { budgetFor } from "./budget.ts";
 import { connectJobserver } from "./client.ts";
@@ -18,7 +25,7 @@ export function liveShareSeams(environment: NodeJS.ProcessEnv, stateDirectory: S
   return {
     err: (line) => void process.stderr.write(`${line}\n`),
     connect: async () => connectJobserver(jobserverSocket(stateDirectory())),
-    local: () => localBudget(environment),
+    local: () => localBudget(liveSampleSeams(environment)),
     journal: (line) => writeJournal(line, environment),
   };
 }
@@ -31,9 +38,9 @@ function writeJournal(line: string, environment: NodeJS.ProcessEnv): void {
   child.stdin.end(`${line}\n`);
 }
 
-/** What this machine's figures, read as `environment` names them, give one caller that knows of no lease: the estimate of a board that does not answer. */
-async function localBudget(environment: NodeJS.ProcessEnv): Promise<Budget> {
-  const sample = await takeSample(liveSampleSeams(environment));
+/** What this machine's figures, read through `seams` with `pause` between two readings of the processors, give one caller that knows of no lease: the estimate of a board that does not answer. */
+export async function localBudget(seams: SampleSeams, pause?: Pause): Promise<Budget> {
+  const sample = await takeLoneSample(seams, pause);
   const state = "unavailable" in sample ? null : pressureState(sample, null);
   return budgetFor({ unit: null, pid: process.pid }, { sample, state, ledger: [], runCores: CALLER_ALONE });
 }
