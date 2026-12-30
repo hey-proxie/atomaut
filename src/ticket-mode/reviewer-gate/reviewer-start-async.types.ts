@@ -12,7 +12,7 @@ import type { AsyncHerdrRun } from "./reviewer-workspaces.types.ts";
 export type GitAsync = (command: string, arguments_: string[], options?: { cwd?: string; timeout?: number; }) => Promise<string>;
 
 /** The checkout's dependencies as the board's steps take them: a `git` that answers a promise, and a dependency step that may. The rest are {@link CheckoutDependencies}'. */
-export type CheckoutDependenciesAsync = Omit<CheckoutDependencies, "git" | "link"> & { git?: GitAsync; link?: (arguments_: { path: string; repoRoot: string; }) => LinkResult | Promise<LinkResult>; };
+export type CheckoutDependenciesAsync = Omit<CheckoutDependencies, "git" | "link"> & { git?: GitAsync; link?: (arguments_: { path: string; repoRoot: string; }) => LinkResult | null | Promise<LinkResult | null>; };
 
 /** Checks that a review on Claude Code can start in a tree: answers why it cannot, or null. */
 export type ClaudeReadyCheck = (tree: string) => Promise<string | null>;

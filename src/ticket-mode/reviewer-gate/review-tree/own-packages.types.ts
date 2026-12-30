@@ -1,7 +1,7 @@
 import type { LinkResult, TreeAndClone } from "../index.types.ts";
 import type { TreeInstallAsync } from "./review-install.types.ts";
 /** A tree and its clone, what installs into the tree, and the step that links the tree to the clone instead. */
-export type PackageSteps = TreeAndClone & { install: TreeInstallAsync; linkFromClone: () => Promise<LinkResult>; };
+export type PackageSteps = TreeAndClone & { install: TreeInstallAsync; linkFromClone: () => Promise<LinkResult | null>; };
 
 /** The failure an own install ended with: the error it threw. */
 export type InstallFailure = { failure: unknown };

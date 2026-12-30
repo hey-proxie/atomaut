@@ -18,19 +18,19 @@ import type { KeyedDependenciesRequest, KeyedInstallFailure, LinkNote,ReviewTree
  * install. A `ui/` step that fails starts the tree with a note. The re-point of a tree before a direct prompt (`prompt-session/reviewer-repoint/tree-dependencies.ts`) stays off the `ui/` steps,
  * since the sender of the prompt waits for it.
  */
-export async function linkReviewTreeAsync({ path, repoRoot, fs = REAL_LINK_FS, install = defaultInstallAsync }: ReviewTreeLinkRequest): Promise<LinkResult> {
+export async function linkReviewTreeAsync({ path, repoRoot, fs = REAL_LINK_FS, install = defaultInstallAsync }: ReviewTreeLinkRequest): Promise<LinkResult | null> {
   const linked = await linkRootAsync({ path, repoRoot, fs, install });
   return typeof linked === "string" ? linked : await withUiTooling({ path, fs, install }, linked);
 }
 
 /** The root's packages of the tree at `path`: its own, installed with `install`, when the clone at `repoRoot` does not have the ones it pins (`own-packages.ts`, HEY-275), else links into the clone over `fs`. */
-async function linkRootAsync({ path, repoRoot, fs, install }: TreeLinking): Promise<LinkResult> {
+async function linkRootAsync({ path, repoRoot, fs, install }: TreeLinking): Promise<LinkResult | null> {
   unlinkModules(fs, path);
   return await giveRootPackages({ path, repoRoot, install, linkFromClone: () => linkFromCloneAsync({ path, repoRoot, fs, install }) });
 }
 
 /** Links the tree at `path` from the clone at `repoRoot` over `fs`, by the step its shape picks ({@link reviewDependencyStep}), then gives it its own sources ({@link withOwnSources}); `install` supplies what a keyed clone lacks. */
-async function linkFromCloneAsync({ path, repoRoot, fs, install }: TreeLinking): Promise<LinkResult> {
+async function linkFromCloneAsync({ path, repoRoot, fs, install }: TreeLinking): Promise<LinkResult | null> {
   const where = { path, repoRoot };
   const linked = reviewDependencyStep(fs, where) === "hybrid"
     ? linkReviewDependencies({ path, repoRoot, fs })
@@ -55,7 +55,7 @@ async function linkFromCloneAsync({ path, repoRoot, fs, install }: TreeLinking):
  * @param request.fs the file system the links are made over
  * @param request.install installs the packages the clone does not have; the async install by default
  */
-export async function linkKeyedDependenciesAsync({ path, repoRoot, fs, install = defaultInstallAsync }: KeyedDependenciesRequest): Promise<LinkResult> {
+export async function linkKeyedDependenciesAsync({ path, repoRoot, fs, install = defaultInstallAsync }: KeyedDependenciesRequest): Promise<LinkResult | null> {
   const plan = keyedPlan(fs, path, repoRoot);
   if ("answer" in plan) return plan.answer;
   if (plan.missing.length === 0) return linkCloneEntries({ fs, path, modules: plan.modules });
@@ -70,7 +70,7 @@ export async function linkKeyedDependenciesAsync({ path, repoRoot, fs, install =
  * @param facts the tree, its clone, the packages it declares and those the clone lacks
  * @param install runs the install in the tree
  */
-async function installMissingAsync(facts: TreeInstallFacts, install: TreeInstallAsync): Promise<LinkResult> {
+async function installMissingAsync(facts: TreeInstallFacts, install: TreeInstallAsync): Promise<LinkResult | null> {
   const cleared = clearedBeforeInstall(facts.fs, facts.path);
   if (cleared !== null) return cleared;
   const failed = await installKeyedAsync(facts, install);
@@ -87,7 +87,7 @@ async function installKeyedAsync(facts: TreeInstallFacts, install: TreeInstallAs
 }
 
 /** Runs the `ui/` steps of the tree at `path` (read through `fs`) with `install`, and answers `linked` with the note of the first that failed. */
-async function withUiTooling({ path, fs, install }: UiToolingRequest, linked: null | LinkNote): Promise<LinkResult> {
+async function withUiTooling({ path, fs, install }: UiToolingRequest, linked: null | LinkNote): Promise<LinkResult | null> {
   const steps = uiSteps(fs, path, ownStoreArguments(path));
   for (const step of steps) {
     const failed = await uiStepNote(install, step);

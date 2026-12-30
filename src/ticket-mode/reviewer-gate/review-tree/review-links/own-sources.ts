@@ -16,7 +16,7 @@ import { linkTarget, PNPM_STORE,unlinkIfLink } from "./tree-symlinks.ts";
  * A dependency step's answer `linked`, after the tree has been given ITS OWN sources ({@link linkOwnSources}, over `fs` and `where`) when the step
  * did not refuse. Whichever step ran: the keyed one links the clone's entries whole, and neither links a workspace outside `packages/` to the tree.
  */
-export function withOwnSources(fs: LinkFs, where: TreeAndClone, linked: LinkResult): LinkResult {
+export function withOwnSources(fs: LinkFs, where: TreeAndClone, linked: LinkResult | null): LinkResult | null {
   if (typeof linked !== "string") linkOwnSources(fs, where);
   return linked;
 }

@@ -11,7 +11,7 @@ export type ReviewTreeLinkRequest = { path: string; repoRoot: string; fs?: LinkF
 export type KeyedDependenciesRequest = { path: string; repoRoot: string; fs: LinkFs; install?: TreeInstallAsync; };
 
 /** The answer of a keyed install that failed. */
-export type KeyedInstallFailure = { answer: LinkResult; };
+export type KeyedInstallFailure = { answer: LinkResult | null; };
 
 /** The tree whose `ui/` steps are run, with the filesystem they are read through and the installer that runs them. */
 export type UiToolingRequest = { path: string; fs: LinkFs; install: TreeInstallAsync; };
