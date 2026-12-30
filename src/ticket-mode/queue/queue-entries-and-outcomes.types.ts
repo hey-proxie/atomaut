@@ -1,11 +1,12 @@
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { Entry, RunChoice } from "./queue-entries-and-outcomes.ts";
 import type { RequeueWhy } from "./run-log.types.ts";
 
 /**
  * What the board reads of a run's background work: `live` when a shell, a Monitor or an agent runs, `over` when the run's transcript shows none running, `none` when its
- * pane counts none (a pane cannot show a background agent alone, so this may be wrong), or null when neither can be read.
+ * pane counts none (a pane cannot show a background agent alone, so this may be wrong), or why neither can be read.
  */
-export type Background = "live" | "none" | "over" | null;
+export type Background = "live" | "none" | "over" | Unreadable;
 
 /** Which tickets one press of Queue plans first, and on what. `batch` plans them together, {@link PLAN_BATCH_MAX} to a run. */
 export type PlanFirst = Readonly<{ keys: ReadonlySet<string>; choice: RunChoice; batch?: boolean }>;
