@@ -1,7 +1,7 @@
 // @ts-check
 /** module: which open After-merge checks a person may close by hand (HEY-491). A verifier run, the board's sweep and the migration close theirs through `closeCheck`, which this rule is not part of. */
 import type { CheckRecord } from "./checks.ts";
-import { orgCheckRefusal } from "./park.ts";
+import { orgCheckRefusal } from "./due/park.ts";
 import { isWaitingOnCapability } from "./verify/check-runs.ts";
 
 /**

@@ -7,7 +7,7 @@ import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { shapeOf } from "../monitoring/own-journal/rules.ts";
 import { pressureMarkerPath } from "./host-memory/report.ts";
-import { confinedHost, loneHost } from "./host-pressure/lone-host.test.support.ts";
+import { confinedHost, loneHost } from "./host-pressure/host-readings/lone-host.test.support.ts";
 import { GB } from "./host-pressure/samples.test.support.ts";
 import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 import { noStartForMs } from "./instance-health/no-start.ts";

@@ -3,8 +3,8 @@ import type { RunResult, ServiceName, ServiceState } from "../../install/service
 import type { StatusFile } from "../../install/update/update-safety.types.ts";
 import type { BoardShare } from "../board-load/share.types.ts";
 import type { ReadWindows } from "../claude-limits/reading.types.ts";
-import type { ForcedSavesRead } from "../host-pressure/forced-saves.types.ts";
-import type { Psi } from "../host-pressure/psi.types.ts";
+import type { Psi } from "../host-pressure/host-readings/psi.types.ts";
+import type { ForcedSavesRead } from "../host-pressure/pressure-watch/forced-saves.types.ts";
 import type { Resource, Sample } from "../host-pressure/sample.types.ts";
 import type { Pressure, PressureState, SetAside } from "../host-pressure/state.types.ts";
 import type { Ledger, Reserve } from "../jobserver/index.types.ts";

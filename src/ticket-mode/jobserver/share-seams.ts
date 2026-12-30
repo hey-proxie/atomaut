@@ -2,12 +2,12 @@
 /**
  * This machine's way to a share: the jobserver's socket and, for a board that does not answer, its own estimate, which it writes in the journal. It loads no ticket-mode setting (HEY-249).
  *
- * A PROCESS THAT LOOKS ONCE READS THE PROCESSORS TWICE (`host-pressure/lone-sample.ts`, HEY-605): without the share in use, the estimate would say a run held to its own cores makes the host busy.
+ * A PROCESS THAT LOOKS ONCE READS THE PROCESSORS TWICE (`host-pressure/host-readings/lone-sample.ts`, HEY-605): without the share in use, the estimate would say a run held to its own cores makes the host busy.
  */
 import { spawn } from "node:child_process";
 
-import { takeLoneSample } from "../host-pressure/lone-sample.ts";
-import type { Pause } from "../host-pressure/lone-sample.types.ts";
+import { takeLoneSample } from "../host-pressure/host-readings/lone-sample.ts";
+import type { Pause } from "../host-pressure/host-readings/lone-sample.types.ts";
 import { liveSampleSeams } from "../host-pressure/sample.ts";
 import type { SampleSeams } from "../host-pressure/sample.types.ts";
 import { pressureState } from "../host-pressure/state.ts";

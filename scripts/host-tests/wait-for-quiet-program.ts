@@ -11,10 +11,10 @@ import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { attempt } from "../../src/lib/attempt.ts";
-import { IO_FULL_MARK } from "../../src/ticket-mode/host-pressure/io-full-mark.ts";
-import { IO_SOME_MARK } from "../../src/ticket-mode/host-pressure/io-some-mark.ts";
-import { parsePsi } from "../../src/ticket-mode/host-pressure/psi.ts";
-import { QUIET_SAMPLES } from "../../src/ticket-mode/host-pressure/quiet-samples.ts";
+import { parsePsi } from "../../src/ticket-mode/host-pressure/host-readings/psi.ts";
+import { IO_FULL_MARK } from "../../src/ticket-mode/host-pressure/marks/io-full-mark.ts";
+import { IO_SOME_MARK } from "../../src/ticket-mode/host-pressure/marks/io-some-mark.ts";
+import { QUIET_SAMPLES } from "../../src/ticket-mode/host-pressure/marks/quiet-samples.ts";
 import type { Look, Wait } from "./wait-for-quiet.types.ts";
 
 /** The kernel's reading of how busy the disk is. */

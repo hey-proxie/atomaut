@@ -1,5 +1,5 @@
 import type { ReviewTrust } from "../../../review/review-trust.ts";
-import type { ExpectedHead } from "../review-head-fetch.types.ts";
+import type { ExpectedHead } from "../review-tree/review-head-fetch.types.ts";
 import type { CheckoutDependenciesAsync,GitAsync } from "../reviewer-start-async.types.ts";
 
 /** The pull request and session a checkout is prepared for, with its trust and the head the port expects. */

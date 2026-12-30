@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { withPeak } from "../host-pressure/peaks.ts";
+import { withPeak } from "../host-pressure/resource-use/peaks.ts";
 import { hostSample } from "../host-pressure/samples.test.support.ts";
 import type { AskedDesk, CloseLater, HoldsTest, MadeDesk, NextLeaseId, World } from "./desk.test.support.types.ts";
 import { Desk } from "./desk.ts";

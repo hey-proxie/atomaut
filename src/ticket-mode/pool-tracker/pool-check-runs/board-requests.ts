@@ -3,12 +3,12 @@
  * The new-ticket requests the board files for itself: the follow-up of a failed check (A11-302) and the ticket of a capability a check lacks (A11-361), in the places not kept for people.
  */
 
-import { capabilityRequest, missingCapabilities, recordCapabilityRequest } from "../../after-merge/capability.ts";
 import type { CheckRecord, ChecksFile } from "../../after-merge/checks.ts";
 import { decideFollowUp, followUpText } from "../../after-merge/checks.ts";
 import { isFollowUpDecided } from "../../after-merge/follow-up.ts";
-import { checkRunnersOf, isJournalUnread } from "../../after-merge/journal-runners.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../../after-merge/store.ts";
+import { capabilityRequest, missingCapabilities, recordCapabilityRequest } from "../../after-merge/verify/capability.ts";
+import { checkRunnersOf, isJournalUnread } from "../../after-merge/verify/journal-runners.ts";
 import { PLACES_KEPT_FOR_PEOPLE } from "../../dependency-updates/request.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../../pool/pool-state.ts";

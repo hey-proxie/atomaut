@@ -107,7 +107,7 @@ test("HEY-596: a refusal names the file and the line, and says what to do", () =
 test("HEY-596: it reads the end-to-end, host, support, fixture and listed test files", () => {
   const read = Object.keys(testSources());
   for (const path of [
-    "src/packaging/suite-slots/suite-slot-idle.e2e.test.ts", "src/ticket-mode/host-pressure/watch.host.test.ts", "src/packaging/suite-slots/suite-slot-idle.test.support.ts",
+    "src/packaging/suite-slots/suite-slot-idle.e2e.test.ts", "src/ticket-mode/host-pressure/pressure-watch/watch.host.test.ts", "src/packaging/suite-slots/suite-slot-idle.test.support.ts",
     "src/packaging/suite-slots/suite-slot-idle-leftovers-fixture.ts", "src/ci/ci-health-liveness.test.ts", "plugins/github/calls/event-listen.e2e.test.ts",
   ]) assert.ok(read.includes(path), path);
 });

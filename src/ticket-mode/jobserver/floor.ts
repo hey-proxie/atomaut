@@ -6,7 +6,7 @@
  *
  * SWAP ONLY RAISES THE FLOOR AND NEVER HOLDS BY ITSELF, AND ONLY WHILE MEMORY STALLS (HEY-615). Pages stay swapped out long after a spike (`host-pressure/state.ts`), so a host with full swap and nothing stalling keeps the ordinary floor.
  */
-import { MEMORY_SOME_MARK } from "../host-pressure/memory-some-mark.ts";
+import { MEMORY_SOME_MARK } from "../host-pressure/marks/memory-some-mark.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
 
 const BYTES_PER_GB = 1024 ** 3;

@@ -3,13 +3,13 @@
  * The watchdog's say on the host's pressure (HEY-141, HEY-143), from its own sample, so a board whose loop is held is still reported. A host under pressure is logged on every run, and one line once it is calm again: a
  * marker file beside the watchdog's record says that pressure was seen, since each run of the watchdog is a process of its own, and the record is left as it is. It never kills or restarts anything for memory.
  *
- * A PROCESS THAT LOOKS ONCE READS THE PROCESSORS TWICE (`host-pressure/lone-sample.ts`, HEY-605): without the share in use, a run held to its own cores would keep the host busy, and the calm line unsaid, until it ended.
+ * A PROCESS THAT LOOKS ONCE READS THE PROCESSORS TWICE (`host-pressure/host-readings/lone-sample.ts`, HEY-605): without the share in use, a run held to its own cores would keep the host busy, and the calm line unsaid, until it ended.
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { takeLoneSample } from "../host-pressure/lone-sample.ts";
+import { takeLoneSample } from "../host-pressure/host-readings/lone-sample.ts";
 import { runUsage } from "../host-pressure/sample.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
 import { pressureState } from "../host-pressure/state.ts";

@@ -7,7 +7,7 @@ import { parseDraws } from "../page-reports/page-draws.ts";
 import { pageDrawsPath } from "../page-reports/page-draws-file.ts";
 import { type ChecksFile, emptyChecks } from "./checks.ts";
 import { followUpRead, followUpWritten } from "./follow-up.ts";
-import type { LoopReadings } from "./loop-hour.types.ts";
+import type { LoopReadings } from "./observe/loop-hour.types.ts";
 import type { ChangedFile, ChecksChange, RecordChange, UnknownCheckShape, UnknownChecksShape } from "./store.types.ts";
 
 /** The file the checks are kept in: beside the queue, in the board's tickets directory. */

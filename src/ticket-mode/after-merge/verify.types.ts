@@ -1,7 +1,7 @@
 // @ts-check
 /** The types of the verifier and migration runs: what a verifier run ends on, and what a migration pass answers for each check. */
 import type { PlannedCheck } from "./checks.types.ts";
-import type { WaitsFor } from "./wait-event.types.ts";
+import type { WaitsFor } from "./due/wait-event.types.ts";
 
 /**
  * What a verifier run ends on: it saw the line hold, saw it not hold, found it no longer applies, or found this host lacks something the check needs (`cannot-run-here`, naming the capability in `needs`). The last is

@@ -20,7 +20,7 @@ testEach("HEY-469: a run may not call the check_now route from Bash", [
 
 testEach("HEY-469: a file path that only resembles the route is let through", [
   { name: "a source file under api", command: "cat src/api/after-merge/check/check-now.ts" },
-  { name: "this repository's module", command: "git add src/ticket-mode/after-merge/check-now.ts" },
+  { name: "this repository's module", command: "git add src/ticket-mode/after-merge/due/check-now.ts" },
 ], ({ command }) => {
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
 });

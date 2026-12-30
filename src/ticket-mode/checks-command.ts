@@ -3,15 +3,15 @@
  * `atomaut ticket:checks <KEY> [--json]`: print how the board's After-merge checks of a ticket stand (HEY-42).
  *
  * A run cannot ask the board: its API answers only to the person's key, which the hook keeps from every run. So a verdict the board reached is read from its checks file, as `ticket:card` reads the queue file. For a
- * check the board takes on by its own data (`after-merge/adopted.ts`) that this board holds no record of, and for a `loop-hour` check it handed to an agent, the verdict over the last hour is worked out here from the
+ * check the board takes on by its own data (`after-merge/observe/adopted.ts`) that this board holds no record of, and for a `loop-hour` check it handed to an agent, the verdict over the last hour is worked out here from the
  * instance's minutes and the pages' draw reports.
  * It calls no route, needs no key and writes nothing. Exit 0 when it answered; exit 1 for a host or file that cannot be read; exit 2 for wrong arguments.
  */
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { ADOPTED_CHECKS } from "./after-merge/adopted.ts";
 import type { CheckRecord } from "./after-merge/checks.ts";
-import { loopHourVerdict, verdictLines } from "./after-merge/loop-hour.ts";
-import type { LoopHourVerdict } from "./after-merge/loop-hour.types.ts";
+import { ADOPTED_CHECKS } from "./after-merge/observe/adopted.ts";
+import { loopHourVerdict, verdictLines } from "./after-merge/observe/loop-hour.ts";
+import type { LoopHourVerdict } from "./after-merge/observe/loop-hour.types.ts";
 import type { ObserveSpec } from "./after-merge/observe/watch-model.types.ts";
 import { describeObserve } from "./after-merge/observe/window-steps/spec-words.ts";
 import { afterMergeChecksPath, loadChecks, loadLoopReadings } from "./after-merge/store.ts";

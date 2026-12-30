@@ -1,4 +1,4 @@
-import type { RunProcess } from "./run-processes.types.ts";
+import type { RunProcess } from "./host-readings/run-processes.types.ts";
 import type { HostSample } from "./sample.types.ts";
 
 /** What the guard reads: the processes of the scopes named, the argv of the client, and whether a run's current outcome declares a fleet job wait that has not ended. */

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { commandKey, withPeak } from "../host-pressure/peaks.ts";
+import { commandKey, withPeak } from "../host-pressure/resource-use/peaks.ts";
 import { command, GB } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
 

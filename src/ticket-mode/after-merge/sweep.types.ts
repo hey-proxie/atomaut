@@ -4,11 +4,11 @@ import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Offering } from "../../plugins/has-features.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { CheckRecord } from "./check-record.types.ts";
-import type { Merge } from "./installed.types.ts";
+import type { Merge } from "./due/installed.types.ts";
+import type { ReleaseMemory } from "./due/release-reading.types.ts";
+import type { EventFacts } from "./due/wait-event.types.ts";
+import type { KeptSettles } from "./observe/stack-settles-read.types.ts";
 import type { DoctorLine, Sighting } from "./observe/watch-model.types.ts";
-import type { ReleaseMemory } from "./release-reading.types.ts";
-import type { KeptSettles } from "./stack-settles-read.types.ts";
-import type { EventFacts } from "./wait-event.types.ts";
 
 /** A board whose tracker can post a comment. */
 export type CommentingContext = PoolContext & Readonly<{ source: Offering<TicketSource, "comment"> }>;

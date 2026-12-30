@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { runnerWith } from "../../after-merge/capability.ts";
 import type { CheckRecord } from "../../after-merge/checks.ts";
-import { journalCapabilityOf, journalRunners, refreshJournalHosts, verdictRunnersOf } from "../../after-merge/journal-runners.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../../after-merge/store.ts";
+import { runnerWith } from "../../after-merge/verify/capability.ts";
+import { journalCapabilityOf, journalRunners, refreshJournalHosts, verdictRunnersOf } from "../../after-merge/verify/journal-runners.ts";
 import { standInStore } from "../../failure-alerts/journal-store-fixture.ts";
 import type { StandInStore } from "../../failure-alerts/journal-store-fixture.types.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";

@@ -2,9 +2,9 @@
 /** Judges the windows with a reader of their own: the releases, the stacked merges, the CI ledger and the loop hour. */
 import { dayOf, weekOf } from "../../../ci-spend/ledger.ts";
 import type { WeekCi } from "../../../ci-spend/ledger.types.ts";
-import { loopHourVerdict, verdictEvidence } from "../../loop-hour.ts";
-import { stackReading } from "../../stack-merge.ts";
 import { fitted } from "../event-checks.ts";
+import { loopHourVerdict, verdictEvidence } from "../loop-hour.ts";
+import { stackReading } from "../stack-merge.ts";
 import { comparedWeeks,HOUR_MS } from "../watch-model.ts";
 import type { ObserveFacts, Release, Step, Watch, WindowedWatch } from "../watch-model.types.ts";
 import { closedOrKept, stamp } from "./closing.ts";

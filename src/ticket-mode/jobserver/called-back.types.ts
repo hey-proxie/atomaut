@@ -1,4 +1,4 @@
-import type { Peaks } from "../host-pressure/peaks.types.ts";
+import type { Peaks } from "../host-pressure/resource-use/peaks.types.ts";
 import type { Waiter } from "./desk.types.ts";
 import type { ElasticLease } from "./elastic.types.ts";
 import type { Elastic, Lease, Wanted } from "./index.types.ts";

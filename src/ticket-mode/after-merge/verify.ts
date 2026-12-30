@@ -2,10 +2,10 @@
 /**
  * The verifier run of an After-merge check: the request it is queued with, and its outcome as read.
  */
-import { CAPABILITY_CHARS, capabilityOf } from "./capability.ts";
 import { type CheckRecord, evidenceRefusal } from "./checks.ts";
+import { WAITS_FOR_SHAPE, waitsForOf } from "./due/wait-event.ts";
 import type { VerifyOutcome } from "./verify.types.ts";
-import { WAITS_FOR_SHAPE, waitsForOf } from "./wait-event.ts";
+import { CAPABILITY_CHARS, capabilityOf } from "./verify/capability.ts";
 import { WORK_TITLE_CHARS, workTitleOf } from "./work.ts";
 
 const VERIFY_KINDS: readonly unknown[] = ["passed", "failed", "superseded", "cannot-run-here", "read-again", "needs-work"] satisfies readonly VerifyOutcome["kind"][];

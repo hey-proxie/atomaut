@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { handOverdueToAgent, isWaitingOnPerson, markOverdue, markShownToPerson, OVERDUE_MS, personItemOf } from "./dispatch.ts";
-import { parkCheck } from "./park.ts";
+import { parkCheck } from "./due/park.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 

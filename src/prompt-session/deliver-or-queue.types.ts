@@ -1,4 +1,4 @@
-import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
+import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-tree/review-checkout.types.ts";
 import type { OrderClock } from "../ticket-mode/seat-prompt/order-clock.types.ts";
 import type { LedgerIo } from "./order-records.types.ts";
 import type { RosterListing } from "./queue-write.types.ts";

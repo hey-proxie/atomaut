@@ -125,7 +125,7 @@ test("HEY-597: what a local review reads after it starts is named through `curre
   const root = copiedIntoVersionFolder();
   const moduleAt = (...parts: string[]) => join(root, "src", ...parts);
   const review = moduleAt("review", "review-eval", "reviewer.ts");
-  const hook = moduleAt("ticket-mode", "reviewer-gate", "search-hook.ts");
+  const hook = moduleAt("ticket-mode", "reviewer-gate", "refused-calls", "search-hook.ts");
   const script = `
     const { SKILL_SOURCE } = await import("${review}");
     const { codexHookCommand } = await import("${hook}");

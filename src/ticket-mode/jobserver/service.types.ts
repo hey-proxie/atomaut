@@ -1,6 +1,6 @@
 import type { OwnResource } from "../board-load/share.types.ts";
 import type { LimitsLook } from "../cpu-limits/limits.types.ts";
-import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
+import type { CommandStoppedBody } from "../host-pressure/pressure-watch/pool-stopped.types.ts";
 import type { KeySource } from "../host-pressure/run-keys.types.ts";
 import type { HostSample, Sample, SampleSeams } from "../host-pressure/sample.types.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";

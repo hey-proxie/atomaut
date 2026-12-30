@@ -6,7 +6,7 @@ import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { type CheckRecord, EVIDENCE_CHARS } from "../../ticket-mode/after-merge/checks.ts";
-import { MAX_PARK_DAYS } from "../../ticket-mode/after-merge/park.ts";
+import { MAX_PARK_DAYS } from "../../ticket-mode/after-merge/due/park.ts";
 import { afterMergeQueueView, afterMergeRoute } from "../../ticket-mode/after-merge/route.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../../ticket-mode/after-merge/store.ts";
 import { WHO_CHARS } from "../../ticket-mode/decisions/answer-decision.ts";

@@ -1,5 +1,5 @@
 import type { LinkFs, LinkResult } from "../index.types.ts";
-import type { TreeInstallAsync } from "../review-install.types.ts";
+import type { TreeInstallAsync } from "../review-tree/review-install.types.ts";
 
 /** A review tree, the clone it takes packages from, and what links and installs them. */
 export type TreeLinking = { path: string; repoRoot: string; fs: LinkFs; install: TreeInstallAsync; };

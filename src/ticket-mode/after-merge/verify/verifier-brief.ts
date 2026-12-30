@@ -5,7 +5,7 @@
 import { GONE_LOGS_MAX, RUN_LOG_MAX } from "../../queue/run-log.ts";
 import { oneLine } from "../../wait-on/wait-types.ts";
 import type { CheckRecord } from "../checks.ts";
-import { MAX_READS_AGAIN } from "../read-again.ts";
+import { MAX_READS_AGAIN } from "../due/read-again.ts";
 import { WORK_TITLE_CHARS } from "../work.ts";
 import { VERIFIER_LIMIT_MS } from "./check-runs.ts";
 

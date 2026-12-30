@@ -2,7 +2,7 @@
 /** module: `atomaut mcp`'s `record_check` (HEY-491): the result of an After-merge check a person ran by hand, sent to the board's own close route. A run never calls it: it is this server's, so the ticket hook refuses it under any server name. */
 import { present } from "../../lib/present.ts";
 import { EVIDENCE_CHARS } from "../../ticket-mode/after-merge/checks.ts";
-import { dayOf, MAX_PARK_DAYS } from "../../ticket-mode/after-merge/park.ts";
+import { dayOf, MAX_PARK_DAYS } from "../../ticket-mode/after-merge/due/park.ts";
 import type { CheckAnswer } from "../../ticket-mode/after-merge/route.types.ts";
 import { actionTool, CHANGES } from "../action-tools/action-tool.ts";
 import type { ActionDependencies } from "../action-tools/action-tool.types.ts";

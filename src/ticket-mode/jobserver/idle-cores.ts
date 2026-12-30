@@ -13,8 +13,8 @@
  * A LEASE THAT NAMED ITS JOBS KEEPS THEM, and is only said to be mostly idle. Elastic, one-process and break-check leases, those with no scope of their own, and those whose command made scopes of its own are left alone: their use cannot be told, or
  * their holder sizes them itself.
  */
+import { SCOPE_WINDOW_MS } from "../host-pressure/resource-use/scope-use.ts";
 import type { HostSample, ScopeSample } from "../host-pressure/sample.types.ts";
-import { SCOPE_WINDOW_MS } from "../host-pressure/scope-use.ts";
 import { holderLabel } from "./called-back.ts";
 import { isHeld } from "./held-back.ts";
 import type { ClosedLease, ClosedWindow, CoresUsed, IdleCores, LeaseSeen, UseSeen, WatchableLease, Watched, WideRoom } from "./idle-cores.types.ts";

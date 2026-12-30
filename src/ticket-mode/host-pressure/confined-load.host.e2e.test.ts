@@ -22,7 +22,7 @@ import { resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { nextStarts } from "../queue-store/queue/starts.ts";
 import type { Loops } from "./confined-load.host.types.ts";
-import { FULL_SHARE, percentOf } from "./processor-use.ts";
+import { FULL_SHARE, percentOf } from "./host-readings/processor-use.ts";
 import { liveSampleSeams, SAMPLE_MS } from "./sample.ts";
 import type { HostSample } from "./sample.types.ts";
 import { CPU_SOME_MARK, cpuStall, heldLoad } from "./state.ts";

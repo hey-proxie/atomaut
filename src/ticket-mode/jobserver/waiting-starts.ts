@@ -3,7 +3,7 @@
 import { isOpenPullRound } from "../board-view/open-pull-rounds.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { needOf } from "../host-pressure/admission.ts";
-import type { Peaks } from "../host-pressure/peaks.types.ts";
+import type { Peaks } from "../host-pressure/resource-use/peaks.types.ts";
 import { roleOf, ticketRunKeys } from "../host-pressure/run-keys.ts";
 import type { KeySource } from "../host-pressure/run-keys.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";

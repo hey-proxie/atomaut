@@ -11,8 +11,8 @@ import { basename } from "node:path";
 import { groupBy } from "../../lib/values/group-by.ts";
 import { WATCH_SCRIPT } from "../../suite-slots/suite-slots-program.ts";
 import { doesDriveFleet } from "../host-pressure/fleet-drivers.ts";
-import { clip } from "../host-pressure/hold/message-words.ts";
-import type { RunProcess } from "../host-pressure/run-processes.types.ts";
+import type { RunProcess } from "../host-pressure/host-readings/run-processes.types.ts";
+import { clip } from "../host-pressure/pressure-watch/hold/message-words.ts";
 import type { Command, Linked, Purposes, StillSince, UnknownTest } from "./commands.types.ts";
 
 const OUTPUT_FILE = /\/tasks\/([\w-]+)\.output$/;

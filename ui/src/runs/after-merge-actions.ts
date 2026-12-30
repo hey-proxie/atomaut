@@ -1,6 +1,6 @@
 import { evidenceRefusal } from "../../../src/ticket-mode/after-merge/checks.ts";
 import { ageOf } from "../../../src/ticket-mode/after-merge/checks/standing.ts";
-import { parkDays } from "../../../src/ticket-mode/after-merge/park.ts";
+import { parkDays } from "../../../src/ticket-mode/after-merge/due/park.ts";
 import type { Answer } from "../api/answer.types.ts";
 import type { AfterMergeCheck, CheckAnswer } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";

@@ -1,5 +1,5 @@
 import type { LinkFs } from "../../ticket-mode/reviewer-gate/index.types.ts";
-import type { TreeInstall, TreeInstallFacts } from "../../ticket-mode/reviewer-gate/review-install.types.ts";
+import type { TreeInstall, TreeInstallFacts } from "../../ticket-mode/reviewer-gate/review-tree/review-install.types.ts";
 
 /** The inputs of linking a keyed tree's dependencies from its repository's clone. */
 export type KeyedLinkInputs = { path: string; repoRoot: string; fs?: LinkFs; install?: TreeInstall; };

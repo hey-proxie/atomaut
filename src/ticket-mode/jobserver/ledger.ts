@@ -6,11 +6,11 @@
  *
  * WHAT A RUNNING BOOKING GAVE BACK IS NOT ALL LENT ON (HEY-560): the largest difference between a start booking and the present one stays free, so that run can grow back while the host keeps its floor.
  *
- * ONE TOKEN A CORE. THE LIVE RUNS HOLD TOGETHER WHAT THEY USE (`run-cores.ts`, HEY-446), and every heavy service outside the runs holds one (`host-pressure/services.ts`). The memory pool is the live `MemAvailable` less the floor the host keeps (`floor.ts`). A reservation its holder already uses is in that figure, so only the unused part of it is held back. What a lease uses is what its scope and its process tree hold ({@link leaseBytes}, HEY-584); one whose use is not seen is held back whole.
+ * ONE TOKEN A CORE. THE LIVE RUNS HOLD TOGETHER WHAT THEY USE (`run-cores.ts`, HEY-446), and every heavy service outside the runs holds one (`host-pressure/resource-use/services.ts`). The memory pool is the live `MemAvailable` less the floor the host keeps (`floor.ts`). A reservation its holder already uses is in that figure, so only the unused part of it is held back. What a lease uses is what its scope and its process tree hold ({@link leaseBytes}, HEY-584); one whose use is not seen is held back whole.
  */
 import { groupBy } from "../../lib/values/group-by.ts";
+import { serviceMemory, serviceTokens, unleasedServices } from "../host-pressure/resource-use/services.ts";
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
-import { serviceMemory, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { floorOf } from "./floor.ts";
 import type { Lease, Ledger } from "./index.types.ts";
 import { isOfLease } from "./lease-parts.ts";

@@ -6,7 +6,7 @@ import { sandboxGitEnvironment } from "../../../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../../../lib/npm-cli-executable.ts";
 import type { ExecOptions } from "../../../plugins/manifest/dependencies.types.ts";
 import { realExecAsync } from "../../../plugins/real-seams.ts";
-import type { TreeInstallAsync } from "../review-install.types.ts";
+import type { TreeInstallAsync } from "../review-tree/review-install.types.ts";
 import type { GitAsync } from "../reviewer-start-async.types.ts";
 import { GIT_TIMEOUT_MS, TREE_INSTALL_TIMEOUT_MS } from "../reviewer-start-steps.ts";
 import type { VerdictDoorRun } from "./real-programs.types.ts";
