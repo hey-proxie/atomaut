@@ -219,3 +219,12 @@ test("HEY-603: a cgroup elsewhere that is shared, or has no CPU figure, marks th
   assert.deepEqual(await Promise.all([shared, withPass(undefined), own].map(isMarked)), [true, true, false]);
   assert.ok(holderOf(await read(own)) > 0, "the holder's shell is shared");
 });
+
+test("HEY-612: the run of a lease with no scope does not hold what runs in another lease's scope", async () => {
+  const host = madeHost();
+  host.process(10, { ppid: 1, cgroup: `${RUN}/commands`, anon: 40 * MB });
+  host.process(11, { ppid: 10, cgroup: OWN, anon: 7 * MB });
+  host.cgroup(OWN, { current: 600 * MB });
+  const uses = await leaseTrees(host.procs)([lease({ unit: "agent-org-run-HEY_1" }), lease({ id: "l2", pid: 900, unit: "agent-org-run-HEY_1", scope: "agent-org-run-HEY_1-cmd-1.scope" })]);
+  assert.deepEqual(uses.l1 && "inRun" in uses.l1 ? uses.l1.inRun : uses.l1, { bytes: 40 * MB, swapBytes: 0 });
+});

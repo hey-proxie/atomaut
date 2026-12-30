@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isScopeSubGroup, makeCommandsGroup, scopeCgroupOf, unitNameOfCgroup } from "./commands-limit.ts";
+import { isScopeSubGroup, makeCommandsGroup, scopeCgroupOf, sliceCgroupOf, unitNameOfCgroup } from "./commands-limit.ts";
 import { fakeHost, inHerdr } from "./scope-fixture.ts";
 import type { RefuseWrite } from "./scope-fixture.types.ts";
 
@@ -53,4 +53,8 @@ test("HEY-612: a host whose seams make no group gets none", async () => {
   const host = fakeHost({ 10: { ...inHerdr(), cgroup: SCOPE } });
   await makeCommandsGroup(host.seams, SCOPE);
   assert.equal(host.processes[10].cgroup, SCOPE);
+});
+
+test("HEY-612: a command's scope is beside the run's scope, in its slice, also for a process in a group of it", () => {
+  assert.deepEqual([`${SCOPE}/commands`, SCOPE].map(sliceCgroupOf), ["/runs.slice", "/runs.slice"]);
 });

@@ -5,6 +5,8 @@
  *
  * WHATEVER READS A RUN'S SCOPE FROM A PROCESS'S CGROUP goes through {@link scopeCgroupOf}: a process of a run is in one of the sub-groups, not in the scope itself.
  */
+import { dirname } from "node:path";
+
 import { attempt } from "../../lib/attempt.ts";
 import type { ScopeSeams } from "./scope.types.ts";
 
@@ -30,6 +32,9 @@ export const scopeCgroupOf = (cgroup: string): string => cgroup.replace(new RegE
 
 /** Whether `cgroup` is a sub-group of a scope. PURE. */
 export const isScopeSubGroup = (cgroup: string): boolean => scopeCgroupOf(cgroup) !== cgroup;
+
+/** The cgroup of the slice that the scope of `cgroup` is in, where a command's scope is made beside it. PURE. */
+export const sliceCgroupOf = (cgroup: string): string => dirname(scopeCgroupOf(cgroup));
 
 /** The name of the unit of `cgroup`: its last part, or the scope's for a sub-group of one. PURE. */
 export function unitNameOfCgroup(cgroup: string): string {

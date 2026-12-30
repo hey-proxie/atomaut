@@ -220,7 +220,7 @@ test("HEY-612: groups that cannot be made are said, and what runs under the shel
 });
 
 test("HEY-612: groups that cannot be made for a scope that is gone are not said", async () => {
-  const host = fakeHost({ 10: { cgroup: GROUP, score: 500, children: [] } }, { hasGroups: true, refuseWrite: noMemory, isLoaded: async () => false });
+  const host = fakeHost({ 10: { cgroup: GROUP, score: 500, children: [] } }, { hasGroups: true, refuseWrite: noMemory, isLoaded: async (unit) => unit !== SCOPE });
   assert.equal(await scopeShell(host.seams, RUN), null);
 });
 
