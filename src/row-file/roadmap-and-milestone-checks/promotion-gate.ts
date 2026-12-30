@@ -13,7 +13,7 @@ import { HOME_SETTINGS, homeProjectDeclaration } from "../../project/project-con
 import { REPO } from "../../project/project-identity.ts";
 import { testsFirstOf } from "../../pulls/merge-guard.ts";
 import { regionPathTokens, splitRegionEntry } from "../../region-paths/region-entries.ts";
-import { templateFieldsReason } from "../../row-claim/template-fields-rule.ts";
+import { templateFieldsReason } from "../../row-claim/eligibility/template-fields-rule.ts";
 import { machineDependencies } from "../../spec-lint/machine-answers.ts";
 import type { LintDependencies } from "../../spec-lint/machine-answers.types.ts";
 import { isSpecLintFlagOn, lintRowBody, specLintRefusalReason } from "../../specs/spec-lint.ts";

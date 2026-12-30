@@ -18,8 +18,8 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { recordHeldRow } from "../../row-claim/claim-instance-state.ts";
 import { openClaimHome, runRowClaim } from "../../row-claim/command-in-process.test.support.ts";
+import { recordHeldRow } from "../../row-claim/held-row/claim-instance-state.ts";
 import type { ClaimOptions, Fixture, RegisteredSession } from "./spare-claim-recorded-at-claim.types.ts";
 
 const FIRST = 4069;

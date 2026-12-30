@@ -33,7 +33,7 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { homeProjectDeclaration } = await import("../../project/project-config.ts");
 const { scopesOf } = await import("../../work-gate/vocabulary.ts");
-const { lookupOpenPrFiles } = await import("../../row-claim/file-overlap-rule.ts");
+const { lookupOpenPrFiles } = await import("../../row-claim/overlap/file-overlap-rule.ts");
 const { prepareReviewCheckout } = await import("../../prompt-session/reviewer-repoint/checkout.ts");
 const { linkKeyedDependencies } = await import("../../prompt-session/reviewer-repoint/tree-dependencies.ts");
 const { repointedForReviewer } = await import("../../prompt-session/reviewer-repoint/repointed-order.ts");

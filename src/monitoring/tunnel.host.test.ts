@@ -13,7 +13,7 @@ import { after, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
-import { FLOOR_FILE } from "./read-door/floor.ts";
+import { FLOOR_FILE } from "./read-door/log-reads/floor.ts";
 import { serveReadDoor } from "./read-door/serve.ts";
 import { serviceText, tunnelScript, tunnelSshConfig } from "./render.ts";
 import type { Cleanup, Holds, LineEdit, LineFor, LoginArguments, Ports, RecordedAs, Sender, Sshd, Supervision, World } from "./tunnel.host.types.ts";

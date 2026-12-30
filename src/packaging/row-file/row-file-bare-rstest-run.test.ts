@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { bareRstestRunReason } from "../../row-claim/template-fields-rule.ts";
+import { bareRstestRunReason } from "../../row-claim/eligibility/template-fields-rule.ts";
 import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { promoteRefusalReason } from "../../row-file/roadmap-and-milestone-checks/promotion-gate.ts";
 
@@ -18,7 +18,7 @@ const FILE = "src/packaging/row-file/row-file.test.ts";
 
 const row = (region: string, acceptance: string) => `## Region\n\n\`\`\`\n${region}\n\`\`\`\n\n## Acceptance\n\n\`\`\`bash\n${acceptance}\n\`\`\`\n\n`
   + "## Open-check\n\n```\ngit grep -c \"bareRstest\" origin/main -- src | wc -l\n```\n";
-const KEYED = `agent-org:src/row-claim/template-fields-rule.ts\nagent-org:${FILE}\nagent-org:scripts/rstest/rstest.config.ts`;
+const KEYED = `agent-org:src/row-claim/eligibility/template-fields-rule.ts\nagent-org:${FILE}\nagent-org:scripts/rstest/rstest.config.ts`;
 const BARE_REGION = `packages/lab/src/packaging/x.ts\npackages/lab/src/packaging/x.test.ts\n${FILE}\nscripts/rstest/rstest.config.ts`;
 
 /**

@@ -21,7 +21,7 @@ import { fetchVector, VECTOR_VERSION } from "./install-program/vector-release.ts
 import { secretPatterns } from "./journal.ts";
 import { PROJECT } from "./place.ts";
 import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
-import { FLOOR_FILE } from "./read-door/floor.ts";
+import { FLOOR_FILE } from "./read-door/log-reads/floor.ts";
 import { INGEST_PORTS, receiveConfig, vectorConfig } from "./render.ts";
 import { scanJournal } from "./scan-program.ts";
 import { clearStoreSettingsRecord } from "./store-settings/store-settings.ts";

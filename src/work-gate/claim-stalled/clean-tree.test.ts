@@ -1,5 +1,5 @@
 /**
- * Whether a worktree is clean, and the implicit adoption that depends on that reading; `tree-cleanliness.e2e.test.ts` of `src/row-claim/worktree-git-readings/` reads the four ways over real git.
+ * Whether a worktree is clean, and the implicit adoption that depends on that reading; `tree-cleanliness.e2e.test.ts` of `src/row-claim/worktree/worktree-git-readings/` reads the four ways over real git.
  */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

@@ -1,4 +1,4 @@
-import type { unansweredRefusal } from "../../row-claim/own-pr-health-rule.ts";
+import type { unansweredRefusal } from "../../row-claim/held-row/own-pr-health-rule.ts";
 
 /** The review-health reading of one open pull request, as the refusal rule reads it. */
 export type Health = NonNullable<Parameters<typeof unansweredRefusal>[0]["openPrReview"]>;

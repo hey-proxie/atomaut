@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { fileOverlapReason } from "../../row-claim/file-overlap-rule.ts";
+import { fileOverlapReason } from "../../row-claim/overlap/file-overlap-rule.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 
 const MODULE = "packages/agent-org/src/work-gate/pr-orders.ts";

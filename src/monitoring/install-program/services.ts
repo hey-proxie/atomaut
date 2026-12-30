@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Options, Place, Seams } from "../install.types.ts";
-import { writeFloor } from "../read-door/floor.ts";
-import { doorUnit, proveDoor, stopDoor } from "../read-door/install-door.ts";
-import { DOOR_UNIT } from "../read-door/unit-name.ts";
+import { doorUnit, proveDoor, stopDoor } from "../read-door/install/install-door.ts";
+import { DOOR_UNIT } from "../read-door/install/unit-name.ts";
+import { writeFloor } from "../read-door/log-reads/floor.ts";
 import { collectorUnit, serviceText } from "../render.ts";
 
 const EVERY_UNIT = ["monitoring-vector.service", DOOR_UNIT, "monitoring-tunnel.service"] as const;

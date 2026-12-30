@@ -159,7 +159,7 @@ function hostFindings() {
  * THE GATE SPAWNS THIS RATHER THAN IMPORTING IT, and the reason is measured rather than stylistic. A
  * direct `import { hostUnitDrift }` in `work-gate.ts` costs nothing at load -- +1 file on a closure of
  * 21, 39.3ms against 39.4ms -- but it drags this file's `git log --all` (`addedOnSomeRef`) into the
- * gate's CAPABILITY closure, and the gate is imported by `row-claim/runner-rule.ts`, which most of the
+ * gate's CAPABILITY closure, and the gate is imported by `row-claim/eligibility/runner-rule.ts`, which most of the
  * packaging suite reaches. MEASURED with `deriveClosureRequirements` over
  * `packages/lab/src/packaging/*.test.ts`: the files deriving a `history` requirement go from **4 to 28**.
  * That is a standing `History: full` tax on 24 test files that will never call this code, levied on

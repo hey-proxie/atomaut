@@ -1,5 +1,5 @@
 /** THE FREEZE and THE FOLLOW-UP refusals, as verdicts over sweeps already read. PURE. */
-import { claimedRegionOverlapReason } from "../../row-claim/file-overlap-rule.ts";
+import { claimedRegionOverlapReason } from "../../row-claim/overlap/file-overlap-rule.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import type { SweepFilingReasonOptions, SweepFreezeOfOptions, SweepFreezeReasonOptions, SweepRow } from "../sweep-window.types.ts";
 import { stateOf, SWEEP_CI_BOX_MINUTES, sweepMinutesLeft } from "./window-state.ts";

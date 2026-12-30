@@ -8,7 +8,7 @@ import { type JobCapabilities, jobCapabilities, unmetClosureRequirements } from 
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
 import { ACCEPTANCE_FIELD } from "../../project/project-vocabulary.ts";
 import { extractLabeledSection } from "../../region-paths/labeled-section.ts";
-import { waitingLanguageWarning } from "../../row-claim/waiting-language-rule.ts";
+import { waitingLanguageWarning } from "../../row-claim/eligibility/waiting-language-rule.ts";
 import { declaredRegionFiles, directoryReservations, slashlessDirectoryEntries, unrecognisedRegionPaths } from "../../specs/region-paths.ts";
 import type { MalformedAcceptanceSeams, RegionClosureSeams } from "./filing-warnings.types.ts";
 

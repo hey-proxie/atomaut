@@ -1,7 +1,7 @@
 /**
  * `--blocked-by=#N` -- #741: releases B2 ONLY, and only when the claimant's own open PR already carries a
  * measurement comment (every failing assertion, deduplicated per check from the newest run, shown outside
- * the PR's diff) and `#N` is confirmed open. See `packages/agent-org/src/row-claim/blocked-by-rule.ts` for the full
+ * the PR's diff) and `#N` is confirmed open. See `packages/agent-org/src/row-claim/eligibility/blocked-by-rule.ts` for the full
  * account and why every lookup here FAILS CLOSED -- the opposite of `own-pr-health-rule.ts`'s own
  * fail-open convention, because this is the override path itself.
  * A missing own PR is the common case after #989: a row in build has no PR by definition, so the refusal names the door that exists, the one B2's own refusal names.
@@ -14,7 +14,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
 import {
   blockedByExceptionNote, findMeasurementComment, lookupIssueOpenState, lookupOwnPrComments, MEASUREMENT_MARKER, parseBlockedByFlag, resolveBlockedByOverride,
-} from "../../row-claim/blocked-by-rule.ts";
+} from "../../row-claim/eligibility/blocked-by-rule.ts";
 import type { RefusedClaim } from "./row-claim-blocked-by-rule.types.ts";
 
 afterEach(() => forgetActivation());

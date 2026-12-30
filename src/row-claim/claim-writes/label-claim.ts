@@ -13,14 +13,14 @@ import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { readTestsFirstFlag } from "../../pulls/merge-guard.ts";
 import type { ClaimGate, ClaimGateRequest, ClaimLabelsRequest, ClaimRowDependencies, ClaimWrites, CompletingClaimWrites, DispatchDependencies, RecordingClaimWrites, WriteRowDependencies } from "../../row-claim.types.ts";
 import { readWithFirstWaveTogether, runBatch } from "../../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
-import { applyClaimLabels, decideClaim, persistentReason, postBlockedByNoteIfAny, postClaimRecord, standInFor } from "../claim-decision-and-label-writes.ts";
-import { preWriteChecks, readsOnce } from "../claim-decision-and-label-writes/pre-write-checks.ts";
-import { moveProjectStatus } from "../claim-project-status.ts";
 import { claimStatus } from "../claim-record-reading.ts";
-import { withLandedWrites } from "../claim-release-and-decline.ts";
-import { fetchLabels } from "../claim-release-and-decline/row-read.ts";
 import { claimGh, CODE_HOST_COMMAND, defaultRun } from "../claim-runners-and-vocabulary.ts";
 import type { ClaimOutcome } from "../claim-runners-and-vocabulary.types.ts";
+import { applyClaimLabels, decideClaim, persistentReason, postBlockedByNoteIfAny, postClaimRecord, standInFor } from "./claim-decision-and-label-writes.ts";
+import { preWriteChecks, readsOnce } from "./claim-decision-and-label-writes/pre-write-checks.ts";
+import { moveProjectStatus } from "./claim-project-status.ts";
+import { withLandedWrites } from "./claim-release-and-decline.ts";
+import { fetchLabels } from "./claim-release-and-decline/row-read.ts";
 
 /**
  * Claims a row and marks it started. A worker pulling a row with no prior dispatch goes straight from unclaimed to started; one beginning a row `dispatchRow` already marked goes from dispatched to started.

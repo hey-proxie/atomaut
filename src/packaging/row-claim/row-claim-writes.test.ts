@@ -35,7 +35,7 @@ test("THE WIRING: the real batch is the default only when `run` is the real `gh`
   const source = readFileSync(resolve(here, "row-claim/claim-writes/label-claim.ts"), "utf8");
   assert.match(source, /labelBatch = defaultBatchFor\(run\)/);
   assert.match(source, /function defaultBatchFor\([^)]*\)[^{]*\{\s*return run === defaultRun \? runBatch : undefined;/);
-  const writes = readFileSync(resolve(here, "row-claim/claim-decision-and-label-writes.ts"), "utf8");
+  const writes = readFileSync(resolve(here, "row-claim/claim-writes/claim-decision-and-label-writes.ts"), "utf8");
   const apply = writes.slice(writes.indexOf("\nexport function applyClaimLabels("), writes.indexOf("\n/**", writes.indexOf("\nexport function applyClaimLabels(")));
   assert.match(apply, /ensureLabelsExist\([^)]*batch: labelBatch/, "`applyClaimLabels` hands the batch to the creates");
   assert.ok(apply.indexOf("ensureLabelsExist(") < apply.indexOf("fetchLabels(issueNumber"), "and they are still made BEFORE the fresh label read");

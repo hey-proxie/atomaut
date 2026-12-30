@@ -1,6 +1,6 @@
 /**
  * RULE: DOES THIS ROW'S BODY STATE ALL THREE REQUIRED TEMPLATE FIELDS? -- #707. See
- * `packages/agent-org/src/row-claim/template-fields-rule.ts` for the full account: `.github/ISSUE_TEMPLATE/backlog-row.yml`
+ * `packages/agent-org/src/row-claim/eligibility/template-fields-rule.ts` for the full account: `.github/ISSUE_TEMPLATE/backlog-row.yml`
  * marks Region, Acceptance and Open-check `required`, but that is a GitHub issue FORM and applies only in
  * the web UI -- every row here is filed with `gh issue create --body`, which bypasses it entirely.
  * Measured 2026-09-09: 39 of ~65 open rows had no Open-check.
@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
-import { missingTemplateFields, REQUIRED_FIELDS, templateFieldsReason } from "../../row-claim/template-fields-rule.ts";
+import { missingTemplateFields, REQUIRED_FIELDS, templateFieldsReason } from "../../row-claim/eligibility/template-fields-rule.ts";
 
 /** A `git` that lists two tracked files: the real listing is asked in `region-paths-checkout.e2e.test.ts`. */
 const listingGit = standInForFile(({ file }) => (file === "git" ? { stdout: "src/a.ts\npackages/a.ts\n" } : undefined));

@@ -3,7 +3,7 @@
  * The label lands last, after the Status is set, because a `ready` label on an item with no Status makes `moveProjectStatus`'s pre-write snapshot refuse the filing; the lane label follows the same order.
  * A `Filed-by:` line goes in the body and never a label, because a label means claimed and a second label for filing would put two meanings in one namespace.
  * The required sections are checked here because the issue form applies only in the web UI, which `gh issue create --body` bypasses.
- * The body check is `missingTemplateFields` from `row-claim/template-fields-rule.ts`, unchanged and never a second rule, so a body that would fail `row-claim claim` cannot be filed.
+ * The body check is `missingTemplateFields` from `row-claim/eligibility/template-fields-rule.ts`, unchanged and never a second rule, so a body that would fail `row-claim claim` cannot be filed.
  * Refusal happens at filing, not only at claiming, so the cost lands on whoever holds the context and not on whoever picks the row up later.
  * Lane labels come from `loadLanes` and `isInLane`, the functions `lane-ownership.ts` owns, so the rule cannot drift from the guard that refuses the branch; a missing or malformed lane file refuses the filing.
  * A Region touching two lanes gets both labels, never one picked silently, and a Region touching none gets `lane:any`, a real answer and not a fallback.
