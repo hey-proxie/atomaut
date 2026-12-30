@@ -63,7 +63,7 @@ export const EVERY_KEY_HOST = {
     stallMinutes: 30,
     fleetCommand: ["fleet"],
     overlapReserveMinutes: 30,
-    filing: { afterHours: 6, dailyCap: 10 },
+    filing: { afterHours: 6, dailyCap: 10, gather: [{ name: "saved page", repository: "r", title: "page", description: "page" }], staleDays: 2 },
     idleFill: { enabled: true, perDay: 10 },
     operator: { enabled: true, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 },
     evalTokenCap: 300_000_000,

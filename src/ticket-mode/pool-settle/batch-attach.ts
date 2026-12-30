@@ -1,34 +1,32 @@
 // @ts-check
 
 /** The attach of a batch's plans: each member's plan, its hand-back or fresh planner, and the order and placement of its tickets. */
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+
+import { existsSync, lstatSync, readdirSync,readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { attemptAsync } from "../../lib/attempt.ts";
 import { closedWorkOf } from "../brief-text/closed-work-account.ts";
 import { escalationItem, escalationReason, questionEscalation, questionText } from "../decisions/escalation.ts";
-import type { RoundEnd } from "../outcomes/round-end.types.ts";
-import { cloneRefusal, mergeWaits, parseOrder, unknownRepos } from "../plan-claims/batch-order.ts";
+import { parseOrder } from "../plan-claims/batch-order.ts";
 import type { Order } from "../plan-claims/batch-order.types.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { forgetRun, isSameRun, log, messageOf, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
-import { cloneOnDemand, organisationOf } from "../pool-prepare/pool-org-repos.ts";
+import { forgetRun, isSameRun, log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { sendBack, toSendBack } from "../pool-ticket-text/pool-plan-send-back.ts";
 import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.types.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { batchPlanDone, finish, park } from "../queue/queue-transitions.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { ORDER_FILE, PLAN_DIR, QUESTION_FILE } from "../worker-files/worker-files.ts";
-import { namedIn } from "../worktree-ready/org-repos.ts";
-import type { AttachMembersRequest, BatchFailure, BatchGivenUp, BlockingAdder, FreshChoice, GivenUpMember, GivenUpSettling, MemberEndedRequest, MemberHandBack, PlaceNamedRequest, Placing, PlanOneRequest, SendBackIfAskedRequest, Settling } from "./batch-attach.types.ts";
+import type { AttachMembersRequest, BatchFailure, BatchGivenUp, FreshChoice, GivenUpSettling, PlanOneRequest, SendBackIfAskedRequest, Settling } from "./batch-attach.types.ts";
+import { batchMemberEnded, givenUpMember, memberRecord } from "./batch-attach/member-records.ts";
+import { noOrderRecorded, orderNotUsed, recordOrderBlockers } from "./batch-attach/order-blockers.ts";
+import { placeUncloned } from "./batch-attach/uncloned-repos.ts";
 import { attachFailed, attachFiles, canSendBack, entryOf, isEndingWhenUnsent, isWaitingToRetry, replanThen } from "./plan-attach.ts";
-import type { GivenUp, HandBack, HandedBackOutcome } from "./plan-attach.types.ts";
+import type { GivenUp, HandBack } from "./plan-attach.types.ts";
 import { checksFor, planFiles, sentBackRefusal } from "./plan-file-checks.ts";
 import { QUESTION_CHARS } from "./pool-outcome.ts";
-import { copyRefusedPlan, isFreshPlannerLeft, requeueFreshPlanner } from "./pool-replan-once.ts";
-import { appendOutcomes, recordedRound, reportedUnread, roundEndsAt } from "./round-records.ts";
+import { copyRefusedPlan, isFreshPlannerLeft } from "./pool-replan-once.ts";
+import { appendOutcomes, reportedUnread, roundEndsAt } from "./round-records.ts";
 import { end } from "./run-end.ts";
 
 /**
@@ -85,17 +83,6 @@ function endMembers(context: PoolContext, entry: Entry, settling: Settling): voi
   updateEach(context, settling.still, (queue, key) => batchMemberEnded(queue, key, { ctx: context, settling, fresh, parks, id, ends }));
   appendOutcomes(context, new Map([...ends].filter(([key]) => settling.still.some((member) => member.ticket.key === key))));
   if (settling.still.some(({ ticket: { key } }) => (!settling.handedBack.has(key) && !settling.misplaced.has(key)) || fresh.has(key))) context.wake.run();
-}
-
-function batchMemberEnded(queue: Queue, key: string, { ctx: context, settling, fresh, parks, id, ends }: MemberEndedRequest): Queue {
-  const { now } = context;
-  const handBack = settling.handedBack.get(key);
-  const refused = settling.misplaced.get(key);
-  const reported = reportedUnread(queue, { ends, key, at: now() });
-  if (handBack !== undefined) return handBackMember(reported, key, { outcome: handBack.outcome, fresh: fresh.get(key), parks, at: now(), record: memberRecord(id, ends, key) });
-  if (refused !== undefined) return finish(batchPlanDone(reported, key, { repo: null, waitMerged: [], now: now() }), key, { outcome: { kind: "needs-human", reason: refused }, now: now(), record: recordedRound(ends, key) });
-  const place = settling.order.get(key);
-  return batchPlanDone(reported, key, { repo: settling.placed.get(key) ?? place?.repo ?? null, waitMerged: mergeWaits(place), now: now() });
 }
 
 /**
@@ -169,16 +156,6 @@ function freshPlanners(context: PoolContext, choice: FreshChoice): Map<string, s
   return fresh;
 }
 
-/** What a batch member handed back records of the run's round: the run's Claude session `id`, when herdr reported one, and its share of the round's `ends` for ticket `key`. PURE. */
-const memberRecord = (id: string | undefined, ends: ReadonlyMap<string, RoundEnd>, key: string): MemberHandBack["record"] => ({ ...(id !== undefined && { session: id }), ...recordedRound(ends, key) });
-
-/** `queue` with batch member `key` handed back as `handBack` says. PURE. */
-function handBackMember(queue: Queue, key: string, handBack: MemberHandBack): Queue {
-  const { outcome, fresh, parks, at, record } = handBack;
-  if (fresh === undefined) return (parks ? park : finish)(queue, key, { outcome, now: at, record });
-  return requeueFreshPlanner(replace(queue, key, (each) => (record?.outcomeRun === undefined ? each : { ...each, outcomeRun: record.outcomeRun })), key, { copies: fresh, refusal: outcome.reason, at });
-}
-
 /**
  * The attach of the batch run `entry` of the pool `context` was given up as `givenUp` says (A11-492): each member not attached in the pass that failed gets one fresh planning run of its own, briefed with why, unless its ticket
  * has used that or it is a person's; the rest are handed to a person, as the whole batch was before. A member attached in that pass is handed back too: the batch's order was never recorded, so it may not start.
@@ -203,43 +180,8 @@ function settleGivenUp(context: PoolContext, entry: Entry, settling: GivenUpSett
   context.wake.run();
 }
 
-/** `queue` with batch member `key` settled as `member` says: handed back, with a fresh planner when it has one ({@link giveUpBatch}). PURE. */
-function givenUpMember(queue: Queue, key: string, member: GivenUpMember): Queue {
-  const { given, fresh, parks, at, record } = member;
-  const outcome: HandedBackOutcome = { kind: "needs-human", reason: fresh.has(key) ? given.why : given.reason };
-  return handBackMember(queue, key, { outcome, fresh: fresh.get(key), parks, at, record });
-}
-
-/**
- * The repositories of `order` that are no clone of this machine, cloned when they are the organisation's (`cloneOnDemand`) and so no longer unknown: the plan keeps the repository, under the key the host file holds the clone by (a repository
- * the host holds under another name, such as `main-app` for `web`, is stored under that). A repository that is not the organisation's, or that could not be cloned, is refused by `unknownRepos` and `cloneRefusal`.
- * @param context the pool the run is on
- * @param order the batch's order: each ticket with the repository its planner named
- */
-async function placeUncloned(context: PoolContext, order: Order): Promise<Placing> {
-  const unknown = unknownRepos(order, Object.keys(context.settings.clones));
-  const organisation = unknown.size === 0 ? null : await organisationOf(context);
-  if (organisation === null || "unreadable" in organisation) return { refused: unknown, placed: new Map() };
-  const refused = new Map(unknown);
-  const placed = new Map<string, string>();
-  for (const key of unknown.keys()) {
-    const named = namedIn(order.get(key)?.repo ?? "", { live: organisation.repositories, clones: context.settings.clones, codeHost: context.codeHost });
-    if (named !== null) await placeNamed(context, { key, named, refused, placed });
-  }
-  return { refused, placed };
-}
-
 /** Whether a batch member's folder `directory` holds plan files and no question: what {@link planOneOfBatch} hands to {@link attachFiles}. */
 const hasPlanFiles = (directory: string): boolean => existsSync(directory) && lstatSync(directory).isDirectory() && !existsSync(join(directory, QUESTION_FILE)) && readdirSync(directory).length > 0;
-
-async function placeNamed(context: PoolContext, { key, named, refused, placed }: PlaceNamedRequest): Promise<void> {
-  try {
-    refused.delete(key);
-    placed.set(key, await cloneOnDemand(context, named));
-  } catch (error) {
-    refused.set(key, cloneRefusal(key, named.fullName, messageOf(error).split("\n", 1)[0]));
-  }
-}
 
 /**
  * The refusal of batch member `member`'s plan in its plan folder `directory` that its planner can fix (A11-288, A11-484), or null when the folder holds a question, nothing, a plan the board takes, or one refused for a
@@ -306,30 +248,4 @@ async function recordOrder(context: PoolContext, planDirectory: string, keys: re
   if ("refusal" in read) return orderNotUsed(path, read.refusal);
   await recordOrderBlockers(context, keys, read.order);
   return read.order;
-}
-
-function noOrderRecorded(keys: readonly string[]): Order {
-  log(`the planning run of ${keys.join(", ")} wrote no ${ORDER_FILE} as a plain file, so their order was not recorded`);
-  return new Map();
-}
-
-function orderNotUsed(path: string, refusal: string): Order {
-  log(`${path} was not used, so no order was recorded: ${refusal}`);
-  return new Map();
-}
-
-async function recordOrderBlockers(context: PoolContext, keys: readonly string[], order: Order): Promise<void> {
-  const add = context.source.addBlockers?.bind(context.source);
-  for (const [key, { after }] of order) {
-    if (add === undefined || after.length === 0 || !keys.includes(key)) continue;
-    await recordBlocking(add, key, after);
-  }
-}
-
-
-/** Record the tickets `after` as blocking `key` with `add`, the tracker's own call: a refusal is logged, and the plans stand without the relation. */
-async function recordBlocking(add: BlockingAdder, key: string, after: readonly string[]): Promise<void> {
-
-  const recorded = await attemptAsync(() => add(key, after));
-  if (!recorded.ok) log(`${after.join(", ")} could not be recorded as blocking ${key}: ${messageOf(recorded.error)}`);
 }

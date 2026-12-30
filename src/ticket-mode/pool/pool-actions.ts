@@ -12,7 +12,7 @@ import { heldWorkIn } from "../plan-stops/held-work.ts";
 import { isStoppedAtPlan } from "../plan-stops/stopped-at-plan.ts";
 import { cloneOnDemand, organisationRepositoryNamed } from "../pool-prepare/pool-org-repos.ts";
 import { close, end, restoreWorkingState } from "../pool-settle/pool-settle.ts";
-import { filedOf } from "../pool-tracker/pool-board-runs.ts";
+import { filedOf } from "../pool-tracker/pool-board-runs/tickets-made.ts";
 import { openPullsFound } from "../pull-reading/opened-pulls.ts";
 import type { Entry, ProposedEdit, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { clearEdit, dismiss as dismissFinished, isLive, proposedEdit, remove as removeQueued, replace, retry as retryQueued } from "../queue/queue-entries-and-outcomes.ts";

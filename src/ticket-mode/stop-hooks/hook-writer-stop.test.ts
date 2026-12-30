@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MAX_STOP_REFUSALS, stopVerdict } from "../hook.ts";
-import { OUTCOME_KINDS } from "../ticket-source/outcome.ts";
+import { OUTCOME_KINDS } from "../ticket-source/outcome/contract-fields.ts";
 import { WRITER_FILE } from "../worker-files/worker-files.ts";
 import type { OutcomeRecord, WriterRunOptions } from "./hook-writer-stop.types.ts";
 

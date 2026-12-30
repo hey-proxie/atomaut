@@ -3,8 +3,9 @@ import type { ReviewedPull } from "../../../src/plugins/contracts/code-host-revi
 import type { RollupCheck } from "../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { CheckContextNode } from "../pulls/pull-node.types.ts";
 import { labelsOf } from "../pulls/pull-record.ts";
-import { flowGateOf, rollupOf } from "../pulls/pull-snapshot.ts";
 import type { PullNode } from "../pulls/pull-snapshot.types.ts";
+import { flowGateOf } from "../pulls/pull-snapshot/flow-gate.ts";
+import { rollupOf } from "../pulls/pull-snapshot/required-checks.ts";
 import type { AuthorIdentity, CheckEvent, JudgedPull, PeekArguments, PullStateArguments, Remembered, RepositoryPull, ReviewReads, ReviewReadsOptions, StateAsk, StateReadArguments, ViewedPull, WaitedOnChecksArguments } from "./reviews.types.ts";
 
 /** The fields of `gh pr view --json` that {@link ghViewOf} supplies: the policy may name no other (a field it names that is not here THROWS the read, which a test of the real policy holds to). */

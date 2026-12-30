@@ -1,6 +1,6 @@
 import type { QueueFailureJob } from "../../../src/plugins/contracts/code-host/merge-queue.types.ts";
 import type { AsyncGh } from "../index.types.ts";
-import type { JobStep } from "./merge-queue.types.ts";
+import type { JobStep } from "./merge-queue/failed-jobs.types.ts";
 
 /** A job of a run as GitHub's answer lists it, as far as whether it ever started is read from it. */
 export type ListedQueueJob = Readonly<{ id?: unknown; name?: unknown; conclusion?: unknown; steps?: readonly (JobStep & Readonly<{ status?: unknown }>)[] }>;

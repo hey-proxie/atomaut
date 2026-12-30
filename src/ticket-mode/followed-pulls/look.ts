@@ -28,7 +28,7 @@ import { forgetEarlierHolds, holdAt, holdLine, holdProblem } from "../paperwork/
 import { recordSendBacks } from "../paperwork/gate.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { isWaitingOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";

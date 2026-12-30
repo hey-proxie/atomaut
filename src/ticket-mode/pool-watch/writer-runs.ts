@@ -12,7 +12,7 @@ import { missedAgain, missedByLook, update, writerPlace } from "../pool/pool-sta
 import { QUESTION_CHARS } from "../pool-settle/pool-outcome.ts";
 import { writerLaunch } from "../pool-start/writer-and-publish-starts.ts";
 import { endWriter, finishWriter } from "../pool-tracker/pool-board-runs.ts";
-import { finishCheckRun } from "../pool-tracker/pool-check-runs.ts";
+import { finishCheckRun } from "../pool-tracker/pool-check-runs/check-verdicts.ts";
 import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { markWriterRunning, observeWriter, writerResumed, writerWaiting } from "../queue-store/queue.ts";
 import { OUTCOME_FILE, WAITING_FILE } from "../worker-files/worker-files.ts";

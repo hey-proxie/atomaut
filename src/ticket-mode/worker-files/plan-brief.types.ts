@@ -15,11 +15,5 @@ export type PlanBriefInputs = {
   replaced?: string;
 };
 
-/** The inputs of the planning brief of a batch of tickets. */
-export type BatchBriefInputs = {
-  tickets: readonly BatchTicket[]; runDir: string; planDir: string; clones: Readonly<Record<string, string>>; uncloned?: readonly string[]; run: string; notes?: string; connectors?: readonly string[]; claims?: readonly HeldClaim[];
-  lessons?: readonly RepositoryLessons[];
-};
-
 /** One ticket of a batch, as its planning brief names it: the ticket, its downloaded files, and the ticket it is part of. */
 export type BatchTicket = Readonly<{ ticket: Ticket; attachments: readonly string[]; parent: ParentTicket | null; read?: TicketRead; comments?: CommentsRead; blockers?: readonly Blocker[]; findings?: readonly Finding[]; closed?: readonly KeptClosedWork[] }>;

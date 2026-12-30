@@ -32,11 +32,13 @@ import { claimWarningOf, pullReviewsOf, releaseReviewers, reviewNewHeads, startG
 import { close } from "../pool-settle/pool-settle.ts";
 import { rereadBlockers } from "../pool-start/link-reread.ts";
 import { noteStopping, poolFigures } from "../pool-start/pool-figures.ts";
-import { keepRunsCapped, reconcile } from "../pool-start/pool-readopt.ts";
+import { reconcile } from "../pool-start/pool-readopt.ts";
+import { keepRunsCapped } from "../pool-start/pool-readopt/run-caps.ts";
 import { ensureSession, talkTo } from "../pool-start/pool-start.ts";
 import { startReadsSettled } from "../pool-start/pool-start-reads.ts";
 import { refreshAfterMergedEnd, serialRefresh } from "../pool-tracker/merged-end-refresh.ts";
-import { rebaseStacked, refreshTracker, retargetStacked } from "../pool-tracker/pool-tracker.ts";
+import { rebaseStacked, refreshTracker } from "../pool-tracker/pool-tracker.ts";
+import { retargetStacked } from "../pool-tracker/pool-tracker/retarget-stacked.ts";
 import { watchFeedback } from "../pool-watch/feedback-watch.ts";
 import { tick } from "../pool-watch/pass-loop.ts";
 import { quickWatch } from "../pool-watch/quick-look.ts";
@@ -61,7 +63,7 @@ import { contextWorkNames, contextWorkSettled, underWay } from "./work-under-way
 export { MAX_REPOST_ATTEMPTS } from "../pool-reviewers/pool-reviewers.ts";
 export { conflictLines, doneComment, feedbackSince, parseOutcome, publishResult } from "../pool-settle/pool-outcome.ts";
 export { isStartDialog } from "../pool-start/pool-start.ts";
-export { readEdit } from "../ticket-source/outcome.ts";
+export { readEdit } from "../ticket-source/outcome/proposed-edit.ts";
 export { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
 export { AnswerNotDelivered } from "./pool-answer.ts";
 export type { Answered } from "./pool-answer.types.ts";

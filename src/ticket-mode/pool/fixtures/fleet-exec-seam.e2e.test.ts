@@ -15,7 +15,7 @@ import { clockOf } from "../../board-view/update-banner.ts";
 import { deadlineOf } from "../../board-view/wait-deadline.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import { fleetJobStatusVia, fleetLeasesVia } from "../../wait-on/wait-read.ts";
+import { fleetJobStatusVia, fleetLeasesVia } from "../../wait-on/wait-read/fleet-client.ts";
 import { herdrName } from "../pool.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import type { PoolDependencies } from "../pool-seams.types.ts";

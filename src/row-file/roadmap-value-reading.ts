@@ -2,9 +2,9 @@
  * Reads the `Roadmap` value of a filed row's epic: the epic's own project items, the board's Roadmap field and the value an epic holds.
  */
 import { rows } from "../plugins/rows.ts";
-import type { defaultRun } from "./issue-body-and-region-checks.ts";
-import { ROADMAP_FIELD } from "./issue-body-and-region-checks.ts";
 import type { Tracker } from "./issue-body-and-region-checks.types.ts";
+import type { defaultRun } from "./issue-body-and-region-checks/command-run.ts";
+import { ROADMAP_FIELD } from "./issue-body-and-region-checks/filing-flags.ts";
 import type { IssueRef, RoadmapField, RoadmapItem } from "./roadmap-value-reading.types.ts";
 
 /**

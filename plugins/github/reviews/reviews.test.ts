@@ -5,7 +5,8 @@ import { present } from "../../../src/lib/present.ts";
 import type { ReviewedPull } from "../../../src/plugins/contracts/code-host-review-view.types.ts";
 import { corePolicy } from "../../../src/plugins/policy.ts";
 import type { AsyncGh } from "../index.types.ts";
-import { createPullSnapshots, SNAPSHOT_TTL_MS } from "../pulls/pull-snapshot.ts";
+import { createPullSnapshots } from "../pulls/pull-snapshot.ts";
+import { SNAPSHOT_TTL_MS } from "../pulls/pull-snapshot/lifetimes.ts";
 import { createReviewReads, PEEK_MS } from "./reviews.ts";
 import type { GithubStubOptions, LabelPageInfo, TestClock } from "./reviews.types.ts";
 

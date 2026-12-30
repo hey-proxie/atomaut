@@ -10,7 +10,7 @@ import type { ReviewState } from "../../plugins/contracts/code-host/review.types
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import { accountNameOf, isReviewerAuthor, isReviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { askHoldLine } from "./ask.ts";
 import { reviewHoldLine } from "./decide.ts";

@@ -6,8 +6,9 @@ import { test } from "node:test";
 
 import { testEach } from "../lib/test-each.ts";
 import { createIssue } from "../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
-import { liveCheckItems, unfinishableItems, unsplitDoneWhenRefusal } from "./unsplit-done-when.ts";
+import { unfinishableItems, unsplitDoneWhenRefusal } from "./unsplit-done-when.ts";
 import type { AttemptOutput, RefusedAttempt, RestoreStderr } from "./unsplit-done-when.types.ts";
+import { liveCheckItems } from "./unsplit-done-when/live-checks.ts";
 
 const NOW = new Date("2026-10-10T20:40:00Z");
 const HEAD = "## Region\n\nscripts/foo.ts\n\n## Acceptance\n\n```\nnpx tsx --test src/foo.test.ts\n```\n\n## Open-check\n\n```\ngit grep -n foo origin/main | wc -l\n0\n```\n\n";

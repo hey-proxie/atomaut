@@ -2,11 +2,13 @@
 import type { OverlappingPull, PullMergeable, PullRecord, PullRecordCheck, PullRecordComment, PullRecordReview } from "../../../src/plugins/contracts/code-host-pull-record.types.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import { presentFields } from "../present-fields.ts";
-import { changedFiles, pullOf, REVIEW_DECISIONS } from "./pull-feedback.ts";
+import { changedFiles } from "./pull-feedback/changed-files.ts";
+import { pullOf } from "./pull-feedback/pull-address.ts";
+import { REVIEW_DECISIONS } from "./pull-feedback/verdicts.ts";
 import type { AuthoredNode, CheckContextNode, NodeConnection, ReviewEntryNode } from "./pull-node.types.ts";
 import type { CheckWithTimes, LabelList, PullReadRequest } from "./pull-record.types.ts";
-import { rollupOf } from "./pull-snapshot.ts";
 import type { PullNode, PullSnapshots, RepositorySnapshot } from "./pull-snapshot.types.ts";
+import { rollupOf } from "./pull-snapshot/required-checks.ts";
 import { isApproved, uncheckedSinceOf } from "./unqueued/head-checks.ts";
 import { lastRemovalOf } from "./unqueued/removal.ts";
 

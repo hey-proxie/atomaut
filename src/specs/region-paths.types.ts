@@ -1,4 +1,5 @@
 import type { TreeRoot } from "../region-paths/tree-root.types.ts";
+
 /** A directory entry of a Region and how many tracked files it reserves. */
 export type DirectoryReservation = { entry: string; files: number; };
 
@@ -10,24 +11,6 @@ export type EntryTest = (entry: string) => boolean;
 
 /** One item of a Region, as written, and the paths in it that nothing declared. */
 export type UnreadRegionItem = Readonly<{ words: string; paths: readonly string[]; negated: boolean }>;
-
-/** The state of the exclusion-paragraph filter as it reads each line of a Region. */
-export type ExclusionState = { inFence: boolean; inExclusion: boolean; };
-
-/** The state after one line, and whether that line is kept in the Region. */
-export type ExclusionStep = { state: ExclusionState; keep: boolean; };
-
-/** A line of a body, with its index and the lines around it. */
-export type LineAt = { lines: string[]; index: number; line: string; };
-
-/** A line of a body, with the patterns of the field it is read for. */
-export type LabeledLineAt = LineAt & { heading: RegExp; inline: RegExp; };
-
-/** The heading and inline patterns of one labelled field. */
-export type LabelPatterns = { heading: RegExp; inline: RegExp; };
-
-/** A Region entry, split into the repository key it is prefixed with and its path. */
-export type RegionEntry = { key: string; path: string; };
 
 /** Reads the tracked listing of a checkout, as `git ls-files` prints it. */
 export type TrackedListingReader = (checkout: string) => string;

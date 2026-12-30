@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { present } from "../../../src/lib/present.ts";
-import { readQueueFailure, readQueueFailureAsync } from "./merge-queue.ts";
+import { readQueueFailure, readQueueFailureAsync } from "./merge-queue/queue-failure.ts";
 import type { Annotations, Answers } from "./unstarted-jobs.test.types.ts";
 
 const RECORDED = JSON.parse(readFileSync(new URL("recorded-52299569802.json", import.meta.url), "utf8"));

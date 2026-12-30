@@ -15,14 +15,20 @@ import { WRITER_REQUEST_PREFIX } from "./ledger.ts";
 /** The file's name in the board's state directory, the pass's to write: a run that names it is refused by the ticket hook. */
 export const HELD_FILE = "held-filings.json";
 
-/** Why a filing is held: the daily cap, a tracker at its issue limit, a finding in an escalation item's area, one that names no rule and was seen on one page or in one reading only (HEY-523), a finding about another board's repository, a try the tracker did not take, which the board makes again, or a request the ticket writer has no room for yet (HEY-265). */
-export const HELD_WHYS = ["cap", "tracker-full", "escalation", "moved", "retry", "writer", "one-page", "one-reading"] as const;
+/** Why a filing is held: the daily cap, a tracker at its issue limit, a finding in an escalation item's area, one that names no rule and was seen on one page or in one reading only (HEY-523), a finding about another board's repository, a try the tracker did not take, which the board makes again, a request the ticket writer has no room for yet (HEY-265), or a finding a rule of `tickets.filing.gather` matches (HEY-609). */
+export const HELD_WHYS = ["cap", "tracker-full", "escalation", "moved", "retry", "writer", "one-page", "one-reading", "gathered"] as const;
 
 /**
  * Whether a filing held for `why` names no rule and was seen once, so that a person decides it (HEY-523).
  * @param why why it is held
  */
 export const isSeenOnce = (why: HeldWhy): boolean => why === "one-page" || why === "one-reading";
+
+/**
+ * Whether a filing held for `why` is never filed by the daily pass, so it is no backlog: one seen once (HEY-523), or one gathered for a rule (HEY-609).
+ * @param why why it is held
+ */
+export const isNeverDrained = (why: HeldWhy): boolean => isSeenOnce(why) || why === "gathered";
 
 /** What joins two held titles. A constant, not a setting: tuned on the 51 titles a host held on 2026-12-17 (`held.test.ts`). */
 export const HELD_LIKENESS: Likeness = { sharedTokens: 3, similarity: 0.45 };
@@ -59,9 +65,9 @@ export function groupHeld(entries: readonly HeldEntry[]): HeldGroup[] {
 export function groupOf(members: readonly HeldEntry[]): HeldGroup {
   let oldest = members[0];
   for (const entry of members.slice(1)) if (isOlderThan(entry, oldest)) oldest = entry;
-  const { id, title, why, escalation, since } = oldest;
+  const { id, title, why, escalation, since, rule } = oldest;
   const severity = mostSerious(members.map((member) => member.severity));
-  return { id, title, why, escalation, since, ...(severity !== undefined && { severity }), members: [oldest, ...members.filter((member) => member !== oldest)].map((member) => ({ id: member.id, runKey: member.runKey, title: member.title })) };
+  return { id, title, why, escalation, since, ...(severity !== undefined && { severity }), ...(rule !== undefined && { rule }), members: [oldest, ...members.filter((member) => member !== oldest)].map((member) => ({ id: member.id, runKey: member.runKey, title: member.title })) };
 }
 
 /**
@@ -80,11 +86,11 @@ const isSameFinder = (entry: HeldEntry, other: HeldEntry): boolean => entry.runK
 
 /**
  * The class `entry` groups within: a needs-you finding is never folded into a waiting one, nor one sent to another board. A detector's item (two stalled pull requests differ only in a number) and a request to the ticket writer (which
- * no ticket stands for) are each a class of their own, so only workers' findings are ever filed as one (HEY-265).
+ * no ticket stands for) are each a class of their own, so only workers' findings are ever filed as one (HEY-265). So is each gathered finding: titles that differ only in a page number look alike, and a merge needs every id (HEY-609).
  * @param entry a held filing
  */
 function classOf(entry: HeldEntry): string {
-  if (entry.runKey === null || entry.id.startsWith(WRITER_REQUEST_PREFIX)) return entry.id;
+  if (entry.runKey === null || entry.id.startsWith(WRITER_REQUEST_PREFIX) || entry.why === "gathered") return entry.id;
   return entry.why === "escalation" || entry.why === "moved" || isSeenOnce(entry.why) ? entry.why : "waiting";
 }
 
@@ -131,7 +137,12 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => type
 
 /** Whether `value` is one entry as {@link saveHeld} writes it. */
 const isEntry = (value: unknown): value is HeldEntry => isPlainObject(value) && typeof value.id === "string" && typeof value.title === "string" && (value.runKey === null || typeof value.runKey === "string")
-  && HELD_WHYS.includes(value.why as HeldWhy) && (value.escalation === null || typeof value.escalation === "string") && (value.since === null || typeof value.since === "number") && (value.severity === undefined || isSeverity(value.severity));
+  && HELD_WHYS.includes(value.why as HeldWhy) && (value.escalation === null || typeof value.escalation === "string") && (value.since === null || typeof value.since === "number") && (value.severity === undefined || isSeverity(value.severity))
+  && isGatheredPart(value);
+
+/** Whether what only a gathered entry holds, its `rule`, its `repositories` and `moved`, is as {@link saveHeld} writes it, or absent. */
+const isGatheredPart = ({ rule, repositories, moved }: Record<string, unknown>): boolean => (rule === undefined || typeof rule === "string") && (moved === undefined || moved === true)
+  && (repositories === undefined || (Array.isArray(repositories) && repositories.every((repository) => typeof repository === "string")));
 
 /**
  * The held filings in `stateDirectory`, none for a missing file. A file that cannot be read THROWS.

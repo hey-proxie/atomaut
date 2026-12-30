@@ -5,7 +5,7 @@
 import { REPO } from "../project/project-identity.ts";
 import type { EditRepository, NamedRepositories, RepositoryFlag } from "./edit-repository.types.ts";
 import type { CommandRead } from "./index.types.ts";
-import { remoteSlugOf } from "./region-and-claim-checks.ts";
+import { remoteSlugOf } from "./region-and-claim-checks/checkout-repository.ts";
 
 /** The flags of `gh pr edit` whose value is free text, which is never read as a repository. */
 const TEXT_FLAGS = new Set(["--body", "-b", "--body-file", "-F", "--title", "-t"]);

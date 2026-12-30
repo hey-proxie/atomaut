@@ -1,4 +1,5 @@
-import type { LiveCheckItem, UnfinishableItem } from "./specs/unsplit-done-when.types.ts";
+import type { UnfinishableItem } from "./specs/unsplit-done-when.types.ts";
+import type { LiveCheckItem } from "./specs/unsplit-done-when/live-checks.types.ts";
 
 /** An item a verify row takes: a `future-time` item or a `live-check` one. */
 export type ReadingItem = LiveCheckItem | (UnfinishableItem & { kind: "future-time"; });

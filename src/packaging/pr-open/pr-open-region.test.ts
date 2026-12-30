@@ -20,10 +20,11 @@ beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
 const PR_OPEN_SOURCE = readFileSync(fileURLToPath(new URL("../../pulls/pr-open.ts", import.meta.url)), "utf8");
+const CHECKS_SOURCE = readFileSync(fileURLToPath(new URL("../../pulls/pr-open/checks-before-send.ts", import.meta.url)), "utf8");
 const PR_OPEN_MODULES = new URL("../../pr-open/", import.meta.url);
-const PR_OPEN_MODULE_SOURCES = readdirSync(PR_OPEN_MODULES).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => readFileSync(new URL(name, PR_OPEN_MODULES), "utf8"));
+const PR_OPEN_MODULE_SOURCES = readdirSync(PR_OPEN_MODULES, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => readFileSync(new URL(name, PR_OPEN_MODULES), "utf8"));
 /** `pr-open.ts` and every module split out of it. */
-const PR_OPEN_WHOLE_SOURCE = [PR_OPEN_SOURCE, ...PR_OPEN_MODULE_SOURCES].join("\n");
+const PR_OPEN_WHOLE_SOURCE = [PR_OPEN_SOURCE, CHECKS_SOURCE, ...PR_OPEN_MODULE_SOURCES].join("\n");
 const NO_ROOT_FILES = new Set<string>();
 const EM = "—";
 
@@ -250,7 +251,7 @@ test("#2417 done-when 5: the Region is read through `region-paths.ts`, so its fo
   const result = drive(create(prBody("Closes #9")), { rows: { 9: row },
     changed: ["scripts/git-hooks/pre-push", "packages/control/ansible/roles/x/tasks/main.yml"] });
   assert.equal(result.code, 0, result.err);
-  assert.match(PR_OPEN_WHOLE_SOURCE, /import \{[^}]*declaredRegionFiles[^}]*\} from "\.\.\/specs\/region-paths\.ts"/);
+  assert.match(PR_OPEN_WHOLE_SOURCE, /import \{[^}]*declaredRegionFiles[^}]*\} from "(?:\.\.\/)+specs\/region-paths\.ts"/);
   assert.doesNotMatch(PR_OPEN_WHOLE_SOURCE, /PATH_IN_PROSE|pathInProse\(|extractRegionSection/, "no second reading of a row's paths");
 });
 
@@ -300,11 +301,12 @@ test("#2417 WIRING: the shipped entry hands `main` the real row reader, and `mai
   assert.match(PR_OPEN_SOURCE, /return run\(\{ argv: process\.argv\.slice\(2\), dependencies: \{ rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,/,
     "without it the guard is off in the CLI, which is the only place it matters (the row seams are `runFromCli`'s, A11-74)");
   const start = PR_OPEN_SOURCE.indexOf("export function main(");
-  const before = PR_OPEN_SOURCE.indexOf("beforeBodyCheck({ mode, rest, body", start);
-  const check = PR_OPEN_SOURCE.indexOf("checkBody(body", start);
+  assert.ok(start > 0 && PR_OPEN_SOURCE.indexOf("checksBeforeSend({ named, given }", start) > start, "main() makes the checks of checks-before-send.ts");
+  const before = CHECKS_SOURCE.indexOf("beforeBodyCheck({ mode, rest, body");
+  const check = CHECKS_SOURCE.indexOf("checkBody(body");
   assert.ok(before > 0 && check > before, "the checks made before the body is read precede checkBody inside main()");
-  const row = PR_OPEN_SOURCE.indexOf("function beforeBodyCheck(");
-  assert.ok(row > 0 && PR_OPEN_SOURCE.indexOf("regionStep(body", row) > row, "and for a row they are the region step (A11-74 moved it out of main)");
+  const row = CHECKS_SOURCE.indexOf("function beforeBodyCheck(");
+  assert.ok(row > 0 && CHECKS_SOURCE.indexOf("regionStep(body", row) > row, "and for a row they are the region step (A11-74 moved it out of main)");
 });
 
 /** The Region paths of a row filed in one repository's tree; `agentOrgRow` puts them under a sentence saying whose root they are relative to. */

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { AUTOMATIC_RANK as REVIEWER_RANK, DECISION_RULE, PLAN_DECISION_RULE } from "../../../plugins/atomic-reviewer/prompt.ts";
+import { AUTOMATIC_RANK as REVIEWER_RANK, DECISION_RULE, PLAN_DECISION_RULE } from "../../../plugins/atomic-reviewer/prompt/decisions.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { decliningSentence } from "../board-filing/descent/declined.ts";

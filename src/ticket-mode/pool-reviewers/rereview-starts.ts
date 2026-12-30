@@ -11,7 +11,7 @@ import { isReviewHeld } from "../merge-holds/on-purpose.ts";
 import { claimWaitsHeardBy } from "../outside-calls/claim-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import { isPlanUnreadable, planDecisions } from "../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { bodyAnswersBlock, canRereview, canRereviewDecision, countRereview, logRereview, rereviewAtCap } from "../queue/queue-rereview.ts";

@@ -14,7 +14,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { CI_BODY_REPORTS, measuredSectionReport, mutationRecordReport, runCiBodyReports } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { CI_BODY_REPORTS, runCiBodyReports } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { measuredSectionReport, mutationRecordReport } from "../../acceptance-commands/acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
 import { planInvocation } from "../../bin-program.ts";
 import { COMMANDS, FIXED_ARGS } from "../../commands.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
@@ -125,10 +126,10 @@ test("#3209 (3): neither `checkBody` nor the CLI entry spells its own list of re
   const { readFileSync } = await import("node:fs");
   const strip = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8")
     .split("\n").filter((line) => !/^\s*(?:\/\/|\*|\/\*\*)/.test(line)).join("\n");
-  const prOpen = strip("../../pulls/pr-open.ts");
+  const prOpen = ["../../pulls/pr-open.ts", "../../pulls/pr-open/checks-before-send.ts"].map(strip).join("\n");
   const reports = ["acceptanceReport", "closesDeclarationReport", "mutationRecordReport", "measuredSectionReport", "defectClassReport"];
   for (const name of reports) {
-    assert.ok(!prOpen.includes(`${name}(`), `pr-open.ts calls ${name} itself, a second spelling of the list`);
+    assert.ok(!prOpen.includes(`${name}(`), `pr-open calls ${name} itself, a second spelling of the list`);
   }
   const acceptance = strip("../../specs/acceptance-commands.ts");
   const main = acceptance.slice(acceptance.indexOf("\nexport function main() {"));

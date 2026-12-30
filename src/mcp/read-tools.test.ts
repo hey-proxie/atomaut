@@ -488,7 +488,7 @@ test("HEY-265: with 85 groups held, the concise answer still shows the backlog i
 test("HEY-160: needs_attention with detail: true carries each item's lane and the counts", async () => {
   const { text } = await call("needs_attention", { commandArguments: { detail: true }, routes: QUIET_BOARD });
   const { counts, items } = JSON.parse(text) as NeedsAttentionDetail;
-  assert.deepEqual(counts, { "needs-you": 0, "findings-waiting": 0, watching: 0, health: 0 });
+  assert.deepEqual(counts, { "needs-you": 0, "findings-waiting": 0, watching: 0, health: 0, gathered: 0 });
   assert.deepEqual(items, []);
   const withAskAnswer = await call("needs_attention", { commandArguments: { detail: true }, routes: { ...ROUTES } });
   const withAsk = JSON.parse(withAskAnswer.text) as LanedKindItems;

@@ -12,7 +12,8 @@ import { FAKE_REPO, fakeGitHub, fakeIssue } from "./fake-github.ts";
 import type { FakeIssue } from "./fake-github.types.ts";
 import { create, doctorChecks } from "./index.ts";
 import { numberOf, priorityOf, stateOf, ticketLabelsOf } from "./mapping.ts";
-import type { CallAttempt, Milestone, MissingTicketFailure, SourceWithFake } from "./source.types.ts";
+import type { CallAttempt, MissingTicketFailure, SourceWithFake } from "./source.types.ts";
+import type { Milestone } from "./source/scope.types.ts";
 
 const TOKEN_FILE = "/k/token";
 const PLAN = "/plans/A-0001-plan-x.md";

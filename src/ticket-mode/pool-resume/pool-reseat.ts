@@ -6,7 +6,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { crashed, log, messageOf, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
-import { talkSession } from "../pool-prepare/pool-prepare.ts";
+import { talkSession } from "../pool-prepare/pool-prepare/session-resume.ts";
 import { end } from "../pool-settle/pool-settle.ts";
 import { settleStart, start } from "../pool-start/pool-start.ts";
 import type { Entry, Queue, ResumeNote } from "../queue/queue-entries-and-outcomes.ts";

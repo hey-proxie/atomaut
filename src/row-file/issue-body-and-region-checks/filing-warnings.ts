@@ -3,12 +3,13 @@
  */
 import { statSync } from "node:fs";
 
-import { classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure/command-line-checks.ts";
 import { type JobCapabilities, jobCapabilities, unmetClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
 import { ACCEPTANCE_FIELD } from "../../project/project-vocabulary.ts";
+import { extractLabeledSection } from "../../region-paths/labeled-section.ts";
 import { waitingLanguageWarning } from "../../row-claim/waiting-language-rule.ts";
-import { declaredRegionFiles, directoryReservations, extractLabeledSection, slashlessDirectoryEntries, unrecognisedRegionPaths } from "../../specs/region-paths.ts";
+import { declaredRegionFiles, directoryReservations, slashlessDirectoryEntries, unrecognisedRegionPaths } from "../../specs/region-paths.ts";
 import type { MalformedAcceptanceSeams, RegionClosureSeams } from "./filing-warnings.types.ts";
 
 /** A source file the closure walk can read; a `.md` or `.json` Region entry has no import closure. */
