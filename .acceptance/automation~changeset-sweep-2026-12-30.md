@@ -1,0 +1,101 @@
+## What
+
+Deletes the 89 changesets that release v0.511.8 consumed (A11-540). Nothing reads a consumed changeset: the release script tells released from unreleased by what a release tag deleted, not by what `main` holds. It touches no other path.
+
+## Swept
+
+- `.changeset/batch-workspace-order.md`
+- `.changeset/blocking-calls-follow-a-split.md`
+- `.changeset/crash-recovery-agent-flags.md`
+- `.changeset/door-stays-up.md`
+- `.changeset/drop-sync-gate.md`
+- `.changeset/finish-half-removed-review.md`
+- `.changeset/folders-core.md`
+- `.changeset/folders-host-units.md`
+- `.changeset/folders-jobserver.md`
+- `.changeset/folders-pressure-and-merge.md`
+- `.changeset/folders-queue-2.md`
+- `.changeset/folders-queue.md`
+- `.changeset/folders-reviewer-gate.md`
+- `.changeset/folders-row-claim.md`
+- `.changeset/folders-ticket-mode-top.md`
+- `.changeset/folders-ticket-mode.md`
+- `.changeset/folders-ui.md`
+- `.changeset/gathered-findings.md`
+- `.changeset/hey-585-hold-time.md`
+- `.changeset/hey-587-current-plan.md`
+- `.changeset/hey-588-a-link-write-rereads-blockers.md`
+- `.changeset/hey-589-held-plan.md`
+- `.changeset/hey-590-one-secret-list.md`
+- `.changeset/hey-591-scrub-every-check.md`
+- `.changeset/hey-592-monitoring-read.md`
+- `.changeset/hey-592-read-door.md`
+- `.changeset/hey-593-edit-repository.md`
+- `.changeset/hey-595-release-files.md`
+- `.changeset/hey-597-stable-tool-path.md`
+- `.changeset/hey-598-linear-secret-patterns.md`
+- `.changeset/hey-599-one-shot-rstest.md`
+- `.changeset/hey-600-messaging-follows-statedir.md`
+- `.changeset/hey-601-stacked-merged-base.md`
+- `.changeset/hey-602-spent-routed-check.md`
+- `.changeset/hey-605-lone-look-processors.md`
+- `.changeset/hey-610-interrupted-budget-run.md`
+- `.changeset/hey-610-review-cap.md`
+- `.changeset/hey-610-sandboxed-process.md`
+- `.changeset/hey-612-bare-commands-limit.md`
+- `.changeset/hey-613-read-a-run-log.md`
+- `.changeset/late-save-leaves-folder.md`
+- `.changeset/lend-unused-cores.md`
+- `.changeset/lint-package-upgrade.md`
+- `.changeset/named-types-in-messaging.md`
+- `.changeset/named-types-in-plugins.md`
+- `.changeset/named-types-in-the-rest.md`
+- `.changeset/named-types-in-trace.md`
+- `.changeset/named-types-ticket-mode.md`
+- `.changeset/overrun-sends-nothing-back.md`
+- `.changeset/preview-ask-is-retried.md`
+- `.changeset/quiet-lions-count-cores.md`
+- `.changeset/runs-stop-waiting-for-idle-swap.md`
+- `.changeset/secret-time-steady.md`
+- `.changeset/split-board.md`
+- `.changeset/split-claims.md`
+- `.changeset/split-code-host-contract.md`
+- `.changeset/split-desk.md`
+- `.changeset/split-fixtures.md`
+- `.changeset/split-guards-and-fakes.md`
+- `.changeset/split-in-copies.md`
+- `.changeset/split-install-and-agents.md`
+- `.changeset/split-install-and-prepare.md`
+- `.changeset/split-install.md`
+- `.changeset/split-jobserver.md`
+- `.changeset/split-mcp-review.md`
+- `.changeset/split-messaging-3.md`
+- `.changeset/split-messaging.md`
+- `.changeset/split-needs-attention.md`
+- `.changeset/split-plugin-fakes.md`
+- `.changeset/split-plugins.md`
+- `.changeset/split-readings-and-decisions.md`
+- `.changeset/split-row-files.md`
+- `.changeset/split-suite-slots.md`
+- `.changeset/split-test-helpers.md`
+- `.changeset/split-ticket-mode-late-1.md`
+- `.changeset/split-ticket-mode-late-2.md`
+- `.changeset/split-ticket-mode-rest-1.md`
+- `.changeset/split-ticket-mode-rest-2.md`
+- `.changeset/split-ticket-pool.md`
+- `.changeset/split-ticket-pulls-2.md`
+- `.changeset/split-ticket-pulls.md`
+- `.changeset/split-trace-scripts.md`
+- `.changeset/split-trace.md`
+- `.changeset/split-type-files.md`
+- `.changeset/split-ui-components.md`
+- `.changeset/start-reads-test-timing.md`
+- `.changeset/stop-child-ready.md`
+- `.changeset/unused-org-watch-readings.md`
+- `.changeset/unused-self-test-tick.md`
+
+## Acceptance
+
+```bash
+node scripts/changeset-sweep-gone.ts --file=.acceptance/automation~changeset-sweep-2026-12-30.md
+```
