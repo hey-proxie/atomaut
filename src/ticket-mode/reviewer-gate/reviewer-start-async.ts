@@ -16,7 +16,7 @@ import { OUTSIDE } from "../../review/review-trust.ts";
 import { runTemporaryName } from "../../test-host/session-temporary.ts";
 import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
 import { claudeReviewerEnvironment,prepareClaudeReviewer } from "./claude-reviewer.ts";
-import type { ReviewRefusal } from "./review-checkout.types.ts";
+import type { ReviewRefusal } from "./review-tree/review-checkout.types.ts";
 import { paneEnvironment, startInvocation } from "./reviewer-invocation.ts";
 import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
 import { startRefusal } from "./reviewer-invocation/codex-trust.ts";

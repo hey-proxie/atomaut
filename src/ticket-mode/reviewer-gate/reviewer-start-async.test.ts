@@ -18,7 +18,7 @@ import { prepareReviewCheckout } from "../../prompt-session/reviewer-repoint/che
 import { linkKeyedDependencies } from "../../prompt-session/reviewer-repoint/tree-dependencies.ts";
 import { INSIDE, OUTSIDE, type ReviewTrust } from "../../review/review-trust.ts";
 import { runTemporaryName } from "../../test-host/session-temporary.ts";
-import type { TreeInstallAsync } from "./review-install.types.ts";
+import type { TreeInstallAsync } from "./review-tree/review-install.types.ts";
 import { APP_TOKEN_SCRIPT } from "./reviewer-environment.ts";
 import type { CloseCase, DoorFailure, HerdrAnswer, RemovalCase, SpawnCase, UncommittedCase } from "./reviewer-start-async.test.types.ts";
 import { spawnReviewerAsync } from "./reviewer-start-async.ts";

@@ -1,7 +1,7 @@
 /** The text an order to a reviewer is typed as, once the reviewer's tree is at its pull request's current head. */
 import { reviewerInstance } from "../../review/review-attribution/reviewer-instance.ts";
 import { codeRepositoryOf } from "../../ticket-mode/reviewer-gate/repository-scopes.ts";
-import type { CheckoutDependencies } from "../../ticket-mode/reviewer-gate/review-checkout.types.ts";
+import type { CheckoutDependencies } from "../../ticket-mode/reviewer-gate/review-tree/review-checkout.types.ts";
 import { prepareReviewCheckout } from "./checkout.ts";
 import type { InstanceRef, PromptText, ReviewerDelivery } from "./repointed-order.types.ts";
 

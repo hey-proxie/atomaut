@@ -3,12 +3,12 @@ import { execFileSync } from "node:child_process";
 
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import type { LinkResult, TreeAndClone } from "../../ticket-mode/reviewer-gate/index.types.ts";
-import { clearedBeforeInstall, installArguments, installFailed, installFinished } from "../../ticket-mode/reviewer-gate/review-install.ts";
-import type { TreeInstall, TreeInstallFacts } from "../../ticket-mode/reviewer-gate/review-install.types.ts";
-import { linkReviewDependencies, REAL_LINK_FS, unlinkModules } from "../../ticket-mode/reviewer-gate/review-links.ts";
-import { linkCloneEntries } from "../../ticket-mode/reviewer-gate/review-links/clone-entries.ts";
-import { keyedPlan, reviewDependencyStep } from "../../ticket-mode/reviewer-gate/review-links/dependency-step.ts";
-import { withOwnSources } from "../../ticket-mode/reviewer-gate/review-links/own-sources.ts";
+import { clearedBeforeInstall, installArguments, installFailed, installFinished } from "../../ticket-mode/reviewer-gate/review-tree/review-install.ts";
+import type { TreeInstall, TreeInstallFacts } from "../../ticket-mode/reviewer-gate/review-tree/review-install.types.ts";
+import { linkReviewDependencies, REAL_LINK_FS, unlinkModules } from "../../ticket-mode/reviewer-gate/review-tree/review-links.ts";
+import { linkCloneEntries } from "../../ticket-mode/reviewer-gate/review-tree/review-links/clone-entries.ts";
+import { keyedPlan, reviewDependencyStep } from "../../ticket-mode/reviewer-gate/review-tree/review-links/dependency-step.ts";
+import { withOwnSources } from "../../ticket-mode/reviewer-gate/review-tree/review-links/own-sources.ts";
 import { TREE_INSTALL_TIMEOUT_MS } from "../../ticket-mode/reviewer-gate/reviewer-start-steps.ts";
 import type { InstallIntoTreeInputs, KeyedLinkInputs, TreeInstallOutcome } from "./tree-dependencies.types.ts";
 

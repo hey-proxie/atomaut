@@ -1,5 +1,5 @@
-import type { ReviewRefusal } from "../review-checkout.types.ts";
 import type { ReviewDiff } from "../review-diff.types.ts";
+import type { ReviewRefusal } from "../review-tree/review-checkout.types.ts";
 import type { GitAsync } from "../reviewer-start-async.types.ts";
 
 /** The pull request whose review diff is worked out, with the branches it is against. */

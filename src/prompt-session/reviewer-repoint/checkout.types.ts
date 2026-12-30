@@ -1,5 +1,5 @@
 import type { ReviewTrust } from "../../review/review-trust.ts";
-import type { CheckoutDependencies } from "../../ticket-mode/reviewer-gate/review-checkout.types.ts";
+import type { CheckoutDependencies } from "../../ticket-mode/reviewer-gate/review-tree/review-checkout.types.ts";
 
 /** The git runner, which runs a command and throws when it fails. */
 export type GitRunner = (command: string, commandArguments: string[], options?: object) => string;

@@ -1,5 +1,5 @@
 import type { ReviewTrust } from "../../../review/review-trust.ts";
-import type { ReviewRefusal } from "../review-checkout.types.ts";
+import type { ReviewRefusal } from "../review-tree/review-checkout.types.ts";
 
 /** A reviewer's start order: its session, its cause and key, and whether its pull request is inside the org. */
 export type ReviewerStartOrder = { session: string; cause?: string; causeKey?: string; trust?: ReviewTrust; };

@@ -67,7 +67,7 @@ const EXEMPT: Record<string, ExemptEntry> = {
   "src/install/doctor/rows/required-program-rows.ts": { lines: 3, why: "the pnpm row (A11-185) names the `npm exec` runner it tried and the `npm install -g corepack` fix, which a machine with no corepack needs" },
   "src/update-primary/lockfile-install.ts": { lines: 2, why: "records: names `npm ci` as the one command the primary must never run (it deletes `node_modules` from under every worktree)" },
   "src/acceptance-commands/acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts": { lines: 1, why: "recognisers: the closure reader matches `npm test` and `npx`/`npm` as command words in an Acceptance, which it reads and never runs" },
-  "src/ticket-mode/reviewer-gate/review-links.ts": { lines: 2, why: "records: #2376 again -- the comment on the reviewer checkout's links, about the `npx` that died writing `~/.npm` and runs with them" },
+  "src/ticket-mode/reviewer-gate/review-tree/review-links.ts": { lines: 2, why: "records: #2376 again -- the comment on the reviewer checkout's links, about the `npx` that died writing `~/.npm` and runs with them" },
   "src/ticket-mode/reviewer-gate/reviewer-environment.ts": { lines: 1, why: "records: #2376, a reviewer's `npx` died writing `~/.npm`; the sentence is about what npx did" },
   "src/trace/shell-commands/check-kind.ts": { lines: 1, why: "recogniser (HEY-134): a stored command head may run its program through `npx`, which the check-time report reads and never runs" },
   "src/trace/shell-commands/command-head.ts": { lines: 2, why: "recogniser (HEY-134): `npx` is one of the runners whose next word names what a recorded command ran, which is read and never run" },

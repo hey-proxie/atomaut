@@ -1,8 +1,8 @@
 import type { Depth } from "../../review/review-depth.types.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
 import type { TierProfile } from "../../worker-profile.ts";
-import type { ReviewRefusal } from "./review-checkout.types.ts";
-import type { ReviewerSearchHook } from "./search-hook.types.ts";
+import type { ReviewerSearchHook } from "./refused-calls/search-hook.types.ts";
+import type { ReviewRefusal } from "./review-tree/review-checkout.types.ts";
 
 /** What the reviewer registry records about a started reviewer. `trust` is written ONLY for an OUTSIDE one (#1311), so an inside entry keeps
  * the bytes it always had; an entry with no `trust` is an inside reviewer, which is what every entry written before #1311 is.

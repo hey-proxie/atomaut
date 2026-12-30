@@ -2,7 +2,7 @@
 /** The gate's modules, loaded only when asked for, kept or refused, and read from here once loaded. */
 
 import type { ReviewJudge } from "../../plugins/manifest/code-host-policy.types.ts";
-import type { SearchHookFor } from "../reviewer-gate/search-hook.types.ts";
+import type { SearchHookFor } from "../reviewer-gate/refused-calls/search-hook.types.ts";
 import type { GateHolder, GateState, ReviewerGate } from "./gate-modules.types.ts";
 
 /** What `loadReviewerGate` found: the modules, or the refusal that keeps them from loading on this host. Null until it has run. */
@@ -32,7 +32,7 @@ function importSteps() {
     import("../reviewer-gate/reviewer-start-async.ts"),
     import("../reviewer-gate/reviewer-environment.ts"),
     import("../reviewer-gate/reviewer-workspaces.ts"),
-    import("../reviewer-gate/search-hook-start.ts"),
+    import("../reviewer-gate/refused-calls/search-hook-start.ts"),
   ]);
 }
 

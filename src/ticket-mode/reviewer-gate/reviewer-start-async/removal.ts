@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { firstLine } from "../../../agents/herdr-agents.ts";
 import { recordRemoval } from "../../../worktree/worktree-removal-log.ts";
-import { reviewRefsOf,reviewRepositoryRootOf } from "../review-checkout.ts";
+import { reviewRefsOf,reviewRepositoryRootOf } from "../review-tree/review-checkout.ts";
 import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath } from "../reviewer-environment.ts";
 import type { CheckoutDependenciesAsync, GitAsync } from "../reviewer-start-async.types.ts";
 import { removalLine, REVIEW_GIT, UNCOMMITTED_STATUS,uncommittedPathsIn } from "../reviewer-start-steps.ts";

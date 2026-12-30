@@ -2,13 +2,13 @@
 /** The dependencies of a review tree: the root's linked or installed, then the `ui/` package's tooling. */
 
 import type { LinkResult } from "../index.types.ts";
-import { giveRootPackages, ownStoreArguments } from "../own-packages.ts";
-import { clearedBeforeInstall, installArguments, installFailed, installFinished, uiStepFailed,uiSteps } from "../review-install.ts";
-import type { TreeInstallAsync,TreeInstallFacts } from "../review-install.types.ts";
-import { linkReviewDependencies,REAL_LINK_FS, unlinkModules } from "../review-links.ts";
-import { linkCloneEntries } from "../review-links/clone-entries.ts";
-import { keyedPlan,reviewDependencyStep } from "../review-links/dependency-step.ts";
-import { withOwnSources } from "../review-links/own-sources.ts";
+import { giveRootPackages, ownStoreArguments } from "../review-tree/own-packages.ts";
+import { clearedBeforeInstall, installArguments, installFailed, installFinished, uiStepFailed,uiSteps } from "../review-tree/review-install.ts";
+import type { TreeInstallAsync,TreeInstallFacts } from "../review-tree/review-install.types.ts";
+import { linkReviewDependencies,REAL_LINK_FS, unlinkModules } from "../review-tree/review-links.ts";
+import { linkCloneEntries } from "../review-tree/review-links/clone-entries.ts";
+import { keyedPlan,reviewDependencyStep } from "../review-tree/review-links/dependency-step.ts";
+import { withOwnSources } from "../review-tree/review-links/own-sources.ts";
 import { defaultInstallAsync } from "./real-programs.ts";
 import type { KeyedDependenciesRequest, KeyedInstallFailure, LinkNote,ReviewTreeLinkRequest, TreeLinking, UiToolingRequest } from "./tree-dependencies.types.ts";
 

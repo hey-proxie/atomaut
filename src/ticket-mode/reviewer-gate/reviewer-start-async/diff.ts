@@ -1,8 +1,8 @@
 // @ts-check
 /** The pull request's own diff, worked out against its freshly fetched base (A11-375). */
 
-import { reviewTreeLocation } from "../review-checkout.ts";
 import type { ReviewDiff } from "../review-diff.types.ts";
+import { reviewTreeLocation } from "../review-tree/review-checkout.ts";
 import { baseNameRefusal, changedPathsOf,REVIEW_GIT, reviewDiffRefusal } from "../reviewer-start-steps.ts";
 import type { DiffAgainstBase,ReviewDiffAnswer, ReviewDiffRequest } from "./diff.types.ts";
 import { defaultGitAsync } from "./real-programs.ts";
