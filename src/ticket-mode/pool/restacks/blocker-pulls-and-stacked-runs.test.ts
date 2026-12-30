@@ -22,7 +22,7 @@ import { rebaseNote } from "../../board-view/pull-status-and-notes/stack-notes.t
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import { type Outcome } from "../../queue/queue-entries-and-outcomes.ts";
-import { PLAN_BODY, PLAN_NAME } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { PLAN_BODY, PLAN_NAME } from "../fixtures/plan-and-ci-fixture/followed-tracker.test.support.ts";
 import { FINISHED_WATCHED, PULL, stackedRunOverStandIn } from "../fixtures/pull-and-reviewer-fixture/stacked-repositories.test.support.ts";
 import { settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
 import { source } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";

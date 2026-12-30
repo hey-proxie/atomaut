@@ -12,7 +12,8 @@ import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { refreshPlannedSteps } from "../../queue/queue-run-detail.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { descriptionHash } from "../../ticket-source/ticket-read.ts";
-import { FIT, FIT_AND_REPLAY, followed, freeTheSlot, PLAN_NAME, queuedBehind, T09 } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { freeTheSlot, queuedBehind } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { FIT, FIT_AND_REPLAY, followed, PLAN_NAME, T09 } from "../fixtures/plan-and-ci-fixture/followed-tracker.test.support.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import type { TicketKey } from "./planned-again.types.ts";
 

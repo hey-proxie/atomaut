@@ -23,7 +23,7 @@ import { latestOutcomes, outcomesPath, readOutcomes } from "../../outcomes/outco
 import { releasingAfter, untilOnly } from "../../pool-settle/pool-settled-fixture.ts";
 import { replace, retry } from "../../queue/queue-entries-and-outcomes.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
-import { batchTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { batchTracker } from "../fixtures/plan-and-ci-fixture/batch-with-questions.test.support.ts";
 import { endedOn, plannedBatch, settled, setup, withStderrCaptured } from "../fixtures/run-setup-fixture.test.support.ts";
 import { source } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
 import { closes } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";

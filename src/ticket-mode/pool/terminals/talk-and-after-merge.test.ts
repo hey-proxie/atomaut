@@ -26,7 +26,8 @@ import { enqueue, type Outcome } from "../../queue/queue-entries-and-outcomes.ts
 import { talkRound } from "../../queue/queue-entries-and-outcomes/resumed-rounds.ts";
 import { finish, markResumed, park } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
-import { answerNbf3, batchToTalkTo, batchWithQuestions, finishRunning, mergedWith, STEP_2_PR, stepsTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { finishRunning, mergedWith, STEP_2_PR, stepsTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { answerNbf3, batchToTalkTo, batchWithQuestions } from "../fixtures/plan-and-ci-fixture/batch-with-questions.test.support.ts";
 import { agentIs, captureStderr, endedOn, setup } from "../fixtures/run-setup-fixture.test.support.ts";
 import { completing, MERGED_PR } from "../fixtures/run-setup-fixture/completing-run.test.support.ts";
 import type { PostedComment } from "../fixtures/run-setup-fixture/completing-run.test.support.types.ts";

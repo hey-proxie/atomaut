@@ -20,7 +20,8 @@ import { runStatus } from "../../board-view/pull-status-and-notes/status-and-hol
 import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import { finish, pauseQueue, recordPullStates, resumeQueue } from "../../queue/queue-transitions.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
-import { batchTracker, parkedOnQuestion } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { parkedOnQuestion } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { batchTracker } from "../fixtures/plan-and-ci-fixture/batch-with-questions.test.support.ts";
 import { draftRun, readyPrRun, readyRun } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { feedbackPull, ghFor } from "../fixtures/pull-and-reviewer-fixture/described-pulls.test.support.ts";
 import { briefWithoutAdvice, roundStarted, watchRound } from "../fixtures/pull-and-reviewer-fixture/feedback-rounds.test.support.ts";

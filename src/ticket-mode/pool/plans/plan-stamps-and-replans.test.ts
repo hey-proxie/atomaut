@@ -26,7 +26,9 @@ import { approve, pauseQueue, resumeQueue } from "../../queue/queue-transitions.
 import { ticketDirectory as ticketDirectoryFor } from "../../ticket-source/ticket-paths.ts";
 import { descriptionHash, ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
-import { ANNOUNCEMENT_PULL, attachStamped, blockedByMerged, clock, editedBehind, FIT, FIT_AND_REPLAY, followed, freeTheSlot, NAMES_PULL, PLAN_BODY, PLAN_NAME, plannedWithFindings, queuedBehind, T09, T11 } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { clock, editedBehind, freeTheSlot, queuedBehind } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { attachStamped, FIT, FIT_AND_REPLAY, followed, PLAN_BODY, PLAN_NAME, T09, T11 } from "../fixtures/plan-and-ci-fixture/followed-tracker.test.support.ts";
+import { ANNOUNCEMENT_PULL, blockedByMerged, NAMES_PULL, plannedWithFindings } from "../fixtures/plan-and-ci-fixture/planned-with-findings.test.support.ts";
 import { blocks, captureStderr, settled, setup, startedRun } from "../fixtures/run-setup-fixture.test.support.ts";
 import { PLANNER } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
 import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";

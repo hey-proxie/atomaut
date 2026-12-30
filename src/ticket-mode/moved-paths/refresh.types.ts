@@ -1,4 +1,4 @@
-import type { followed } from "../pool/fixtures/plan-and-ci-fixture.test.support.ts";
+import type { followed } from "../pool/fixtures/plan-and-ci-fixture/followed-tracker.test.support.ts";
 import type { setup } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 
 /** The pool of a test board. */

@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { batchWithQuestions } from "../pool/fixtures/plan-and-ci-fixture.test.support.ts";
+import { batchWithQuestions } from "../pool/fixtures/plan-and-ci-fixture/batch-with-questions.test.support.ts";
 import { endedOn } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { BATCH } from "../pool/fixtures/run-setup-fixture/planner-settings.test.support.ts";
 import { draftOfNbf1 } from "../pool/fixtures/tracker-and-writer-fixture.test.support.ts";
