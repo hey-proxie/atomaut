@@ -1,5 +1,5 @@
 /**
- * module: test support. A repository as plain data, and git's answers about it, for exactly the argument lists the updater sends: the mirror's (`tool-install.ts`) and the checkout's (`update-tool.ts`,
+ * module: test support. A repository as plain data, and git's answers about it, for exactly the argument lists the updater sends: the mirror's (`tool-install.ts` and `tool-install/git-mirror.ts`) and the checkout's (`update-tool.ts`,
  * `dependency-install.ts`). An argument list it does not know THROWS, as git refuses a flag it does not know. It is no git: a commit is its files and a date.
  */
 import { createHash } from "node:crypto";
