@@ -6,7 +6,7 @@ import { recordedInputs } from "../../src/review/review-eval/review-inputs.ts";
 import type { RecordedCase } from "../../src/review/review-eval/review-inputs.types.ts";
 import { contractOf } from "../../src/ticket-mode/brief-text/done-when.ts";
 import { decisionsOf } from "../../src/ticket-mode/decisions/ticket-decisions.ts";
-import { CHOSEN_SET_RULE, DECLARED_GAP_FINDING, DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
+import { CHOSEN_SET_RULE, DECLARED_GAP_FINDING, DECLARED_GAP_RULE, TIME_SPENT_RULE } from "./declared-gap-rule.ts";
 import { rereviewWords, reviewWords } from "./prompt.ts";
 import { NO_TICKET_LINE } from "./prompt/contract.ts";
 import { PLAN_DECISION_RULE } from "./prompt/decisions.ts";
@@ -101,4 +101,10 @@ test("HEY-575: the faults a break check did not choose are no gap and no finding
   assert.equal(CHOSEN_SET_RULE, "Faults that a break check says it did not choose are no declared gap and no finding; a chosen fault that is not caught, or `NOT RUN`, is judged as before.");
   assert.ok(DECLARED_GAP_RULE.includes(CHOSEN_SET_RULE));
   assert.ok(skill.includes(CHOSEN_SET_RULE));
+});
+
+test("time spent over the ticket's budget sends nothing back, in the prompt and in the skill, and other limits still do", () => {
+  const skill = readFileSync(new URL("../../src/skills/row-review/SKILL.md", import.meta.url), "utf8");
+  for (const words of [DECLARED_GAP_RULE, skill]) assert.ok(words.includes(TIME_SPENT_RULE));
+  assert.match(TIME_SPENT_RULE, /A limit on anything else, such as captures, money or how long the product itself may take, is judged as before\./);
 });
