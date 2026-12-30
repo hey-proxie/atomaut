@@ -76,4 +76,3 @@ describe("an event's actions reach a provider that draws buttons (a11ign/a11ign#
     assert.deepEqual(decisions.map((decision) => decision.action), ["invalid", "sent"]);
   });
 });
-

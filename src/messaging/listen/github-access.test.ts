@@ -62,4 +62,3 @@ describe("(#3646) the walk-through's readers are handed the fleet-watch files an
     assert.match(lines[0], /^messaging:listen: walk-throughs are off, so a procedure brief is refused: .*ENOENT/);
   });
 });
-
