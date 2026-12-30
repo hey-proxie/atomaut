@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { githubTicketAdapter, isItemRead, issue,ROW, SCOPE, stub } from "./adapter.test.support.ts";
+import { githubTicketAdapter, isItemRead, issue, ROW, SCOPE, stub } from "./adapter.test.support.ts";
 
 test("#484 adapter: changeState is ONE label edit, then the board Status, and says it changed something", () => {
   const { run, calls } = stub([

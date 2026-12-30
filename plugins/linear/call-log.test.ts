@@ -7,7 +7,7 @@ import { present } from "../../src/lib/present.ts";
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { callLog, CALLS_FILE, describeCounts, isFlagged, readCounts } from "./call-log.ts";
 import type { CallCounts } from "./call-log.types.ts";
-import { dependenciesWith,HOUR } from "./checks/calls-check.test.support.ts";
+import { dependenciesWith, HOUR } from "./checks/calls-check.test.support.ts";
 import { doctorChecks } from "./index.ts";
 
 test("more than one failure in a hundred calls is flagged: two in a hundred is, one in a hundred is not, and a single failure never is", () => {

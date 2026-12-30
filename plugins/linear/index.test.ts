@@ -12,7 +12,7 @@ import { loadEnabled } from "../../src/plugins/loader.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { trackerRows } from "./checks.ts";
-import { dependenciesWith, emptyTeam,KEY, labelLinear, preflightOf, SETTINGS } from "./checks/tracker-rows.test.support.ts";
+import { dependenciesWith, emptyTeam, KEY, labelLinear, preflightOf, SETTINGS } from "./checks/tracker-rows.test.support.ts";
 import { create, doctorChecks, onboardSteps } from "./index.ts";
 import type { AssignedImplementation, CallOptions, SentRequest } from "./index.types.ts";
 import { newTeam, stubLinear } from "./stub.ts";

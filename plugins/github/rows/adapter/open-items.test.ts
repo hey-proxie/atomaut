@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { NamedRefusal } from "../adapter.types.ts";
-import { BOARD,githubTicketAdapter, SCOPE } from "./adapter.test.support.ts";
+import { BOARD, githubTicketAdapter, SCOPE } from "./adapter.test.support.ts";
 import { OPEN_ITEMS_QUERY } from "./open-items.ts";
 
 const node = (number: number, projects: number[]) => ({ number, title: `row ${number}`, createdAt: "2026-09-26T08:00:00Z", projectItems: { totalCount: projects.length, nodes: projects.map((n) => ({ project: { number: n } })) } });

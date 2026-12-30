@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { recording,REPO, rows } from "./argument-recording.test.support.ts";
+import { recording, REPO, rows } from "./argument-recording.test.support.ts";
 
 test("workflowRunListOf names the workflow with `--workflow` (the file, as given), the fields and the limit; workflowCreatedAtOf reads `created_at` of the workflow", () => {
   const { run, calls } = recording(JSON.stringify([{ createdAt: "2026-09-09T17:59:00Z" }]));

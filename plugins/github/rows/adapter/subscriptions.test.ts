@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { PortEvent } from "../../../../src/ticket-port/port.types.ts";
-import { githubTicketAdapter, ROW,SCOPE } from "./adapter.test.support.ts";
+import { githubTicketAdapter, ROW, SCOPE } from "./adapter.test.support.ts";
 
 test("#484 adapter: subscribe delivers a published hint to a matching handler only, and cancels", () => {
   const adapter = githubTicketAdapter({ scope: SCOPE, run: () => "" });

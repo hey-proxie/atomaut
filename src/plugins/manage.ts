@@ -6,10 +6,10 @@ import type { Change } from "../ticket-mode/settings-view/settings-edit.types.ts
 import type { Concern } from "./concerns.ts";
 import { blockOf, CONCERN_LABEL } from "./concerns.ts";
 import type { ConfigOptions, GivenSettings, InstallOptions, Plan, PlanContext, ReplacementOf, Target, UninstalledSaid } from "./manage.types.ts";
-import { carriedSettings, concernSettingsKept, coreMessagingKept,takenSettings } from "./manage/carried-settings.ts";
+import { carriedSettings, concernSettingsKept, coreMessagingKept, takenSettings } from "./manage/carried-settings.ts";
 import { leavingOf } from "./manage/leaving.ts";
 import { refuse } from "./manage/refusal.ts";
-import { refuseFake, refuseUnlessInstalled,refuseWhileAliased } from "./manage/refusals.ts";
+import { refuseFake, refuseUnlessInstalled, refuseWhileAliased } from "./manage/refusals.ts";
 import { givenChanges, refuseUneditedPlaceholders, settingChanges } from "./manage/setting-changes.ts";
 import { planSwitch } from "./manage/switch.ts";
 import { heldSettings, isInstalled, keyOf, otherNamed, targetOf } from "./manage/target.ts";

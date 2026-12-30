@@ -10,7 +10,7 @@ import type { HostModeReading } from "./host-mode.types.ts";
 import type { HostRead, RefusalReads, RefusalSeams, ShippedHostScriptsOptions, ShippedUnitsOptions, TemplateRefusal, TemplateRefusalSeams } from "./shipped-unit-texts-and-declarations.types.ts";
 import type { ShippedContext, ShippedDependencies } from "./shipped-unit-texts-and-declarations/index.types.ts";
 import { installedUnitText, memoized, withTool } from "./shipped-unit-texts-and-declarations/installed-unit-text.ts";
-import { declaredProjectKeys,eventsRefusal, exposureProviderOf, exposureRefusal, keyRefusal, modeRefusal } from "./shipped-unit-texts-and-declarations/template-refusal-rules.ts";
+import { declaredProjectKeys, eventsRefusal, exposureProviderOf, exposureRefusal, keyRefusal, modeRefusal } from "./shipped-unit-texts-and-declarations/template-refusal-rules.ts";
 import { autoMemorySeatLabels } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
 
 export { shellCommandWords, shellSpawnsGh } from "../lib/text/shell-command-words.ts";

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { after, queryOf, recording, refusal,REPO, rows, variables } from "./argument-recording.test.support.ts";
+import { after, queryOf, recording, refusal, REPO, rows, variables } from "./argument-recording.test.support.ts";
 
 test("issuePageOf: the first page sends no `after`, a later one sends the cursor as `after`, and the owner and name are the repository's two halves", () => {
   const page = { data: { repository: { issues: { totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } };

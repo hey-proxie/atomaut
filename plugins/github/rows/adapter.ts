@@ -3,7 +3,7 @@
 import type { GithubAdapterOptions, GithubTicketAdapter, RowsHelpers } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { Decision, StateChange } from "../../../src/ticket-port/port.types.ts";
 import type { Repository, Vocab } from "./adapter.types.ts";
-import { addBlockerOf,postDecisionOf } from "./adapter/decision-and-blocker.ts";
+import { addBlockerOf, postDecisionOf } from "./adapter/decision-and-blocker.ts";
 import { readOpenItemsOf } from "./adapter/open-items.ts";
 import { wasStateChanged } from "./adapter/state-change.ts";
 import { stateTables } from "./adapter/states.ts";

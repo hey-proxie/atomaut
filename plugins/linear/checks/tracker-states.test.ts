@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { trackerRows } from "../checks.ts";
-import { dependenciesWith, emptyTeam,preflightOf } from "./tracker-rows.test.support.ts";
+import { dependenciesWith, emptyTeam, preflightOf } from "./tracker-rows.test.support.ts";
 
 test("HEY-8: a state the settings leave unset is not checked, and both settings naming one state check it once", async () => {
   const { fake } = emptyTeam();

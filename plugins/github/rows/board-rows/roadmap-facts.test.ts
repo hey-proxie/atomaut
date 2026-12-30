@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { queryOf, recording, refusal,rows, variables } from "./argument-recording.test.support.ts";
+import { queryOf, recording, refusal, rows, variables } from "./argument-recording.test.support.ts";
 
 test("roadmapFactsOf: ONE aliased request for the rows asked, each with its parent and grandparent, naming the `Roadmap` field; the answer is the repository's", () => {
   const answer = { r1: { number: 1 }, r2: null };

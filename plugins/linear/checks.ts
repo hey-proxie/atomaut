@@ -2,7 +2,7 @@
 
 import type { PluginCheck, PluginDependencies, PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { TrackerPreflight } from "./checks.types.ts";
-import { failed,ok } from "./checks/check-row.ts";
+import { failed, ok } from "./checks/check-row.ts";
 import { epicCheck } from "./checks/dependency-epic.ts";
 import { labelCheck } from "./checks/ticket-label.ts";
 import { statesCheck } from "./checks/tracker-states.ts";

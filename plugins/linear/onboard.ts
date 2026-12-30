@@ -10,7 +10,7 @@ import type { KeySource } from "./index.types.ts";
 import { keySource, placeOf } from "./key.ts";
 import type { GivenKey } from "./onboard.types.ts";
 import { keyLocation } from "./onboard/key-location.ts";
-import { connected, introduction,missingLine, notConnected, storedKey } from "./onboard/key-messages.ts";
+import { connected, introduction, missingLine, notConnected, storedKey } from "./onboard/key-messages.ts";
 import { isReadable } from "./onboard/key-readable.ts";
 import { verdictOn } from "./onboard/key-verdict.ts";
 import { readConnectors } from "./onboard/read-connectors.ts";

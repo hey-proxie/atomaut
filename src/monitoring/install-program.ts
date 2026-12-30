@@ -16,8 +16,8 @@ import { assertServiceManagerAllowed } from "../plugins/service-manager-under-te
 import { clearAlertRulesRecord } from "./alert-rules/refresh-alert-rules.ts";
 import type { GivenKeys, Options, Place, Prepared, PutFilesInput, Seams, Spawner } from "./install.types.ts";
 import { checkStillRunning, installedUnits, removeServices, replaceServices, unitsOf } from "./install-program/services.ts";
-import { composeArguments,writeStoreFiles } from "./install-program/store-files.ts";
-import { fetchVector,VECTOR_VERSION } from "./install-program/vector-release.ts";
+import { composeArguments, writeStoreFiles } from "./install-program/store-files.ts";
+import { fetchVector, VECTOR_VERSION } from "./install-program/vector-release.ts";
 import { secretPatterns } from "./journal.ts";
 import { PROJECT } from "./place.ts";
 import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";

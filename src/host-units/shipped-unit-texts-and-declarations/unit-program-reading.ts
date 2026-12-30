@@ -5,7 +5,7 @@ import { basename, join, resolve } from "node:path";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { logicalLines } from "./unit-environment-reading.ts";
 import type { EntriesFromCommandOptions, FollowState, ProgramCandidatesOptions } from "./unit-program-reading.types.ts";
-import { follow, PACKAGE_RUNNERS,TOOL_SRC } from "./unit-program-reading/shell-stages.ts";
+import { follow, PACKAGE_RUNNERS, TOOL_SRC } from "./unit-program-reading/shell-stages.ts";
 
 /**
  * Every repository file a unit starts, across all of its `Exec*` directives.

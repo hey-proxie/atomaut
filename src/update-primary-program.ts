@@ -14,7 +14,7 @@ import { projectRootOrRefuse } from "./lib/state-files/settings-root.ts";
 import type { GitRunner, MovedCommits, MoveSeams, UpdatePrimaryOptions } from "./update-primary.types.ts";
 import { buildUnlessCurrent } from "./update-primary/build.ts";
 import { moveLocalMain } from "./update-primary/local-main.ts";
-import { installAt,lockfileMoved } from "./update-primary/lockfile-install.ts";
+import { installAt, lockfileMoved } from "./update-primary/lockfile-install.ts";
 import { readPrimaryDrift } from "./update-primary/primary-drift.ts";
 import { runTool } from "./update-primary/tool-run.ts";
 

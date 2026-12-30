@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { Runnable } from "../../../src/install/doctor/doctor-repair.types.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
 import { trackerRows } from "../checks.ts";
-import { dependenciesWith, emptyTeam,KEY, labelLinear, labelRow, preflightOf, refused } from "./tracker-rows.test.support.ts";
+import { dependenciesWith, emptyTeam, KEY, labelLinear, labelRow, preflightOf, refused } from "./tracker-rows.test.support.ts";
 
 test("A11-500: the ticket label row fails when ticketLabel is unset or names a label the team lacks, naming the team's labels, and passes when the team has it", async () => {
   const linear = labelLinear({ groups: ["Area"], workspace: ["Bug"] });

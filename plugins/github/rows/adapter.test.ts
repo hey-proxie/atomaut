@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../../src/lib/present.ts";
-import { githubTicketAdapter, isItemRead, issue,ROW, SCOPE, stub } from "./adapter/adapter.test.support.ts";
+import { githubTicketAdapter, isItemRead, issue, ROW, SCOPE, stub } from "./adapter/adapter.test.support.ts";
 
 test("#484 adapter: readItem asks ONE graphql call for the issue and returns the port's own vocabulary", () => {
   const { run, calls } = stub([{ when: isItemRead, reply: JSON.stringify(issue({ labels: ["in-progress", "lane:any", "answer:ceo", "out-of-release", "needs-triage"], status: "In progress",

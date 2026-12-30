@@ -7,7 +7,7 @@ import { chooseReleaseTag } from "../lib/versions/release-tag.ts";
 import { gitIn } from "../lib/versions/tool-version.ts";
 import type { LostPrograms, PendingFinding, PendingFindingsOptions, PendingFindingsWithRun, ReleaseAndTool } from "../update-tool.types.ts";
 import { dependenciesPendingFinding, dependencyDrift } from "./dependency-install.ts";
-import { programsLostByMove,readProgramHolders } from "./installed-programs.ts";
+import { programsLostByMove, readProgramHolders } from "./installed-programs.ts";
 import { tagNames } from "./release-to-move.ts";
 
 /**

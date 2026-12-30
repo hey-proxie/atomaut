@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { PluginCheck, PluginDependencies } from "../../../src/plugins/manifest.types.ts";
 import { CALLS_FILE, describeCounts, isFlagged, readCounts } from "../call-log.ts";
 import type { CallsFile, CallsText, CodedError } from "../checks.types.ts";
-import { failed,ok } from "./check-row.ts";
+import { failed, ok } from "./check-row.ts";
 
 /** What a person does when the calls count cannot be read: the board writes it afresh after its next call to Linear. */
 const UNKNOWN_FIX = `remove the file; the board writes ${CALLS_FILE} afresh with its next call to Linear, and the row reads the rate again`;

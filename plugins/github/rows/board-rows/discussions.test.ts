@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { queryOf, recording, refused,rows, variables } from "./argument-recording.test.support.ts";
+import { queryOf, recording, refused, rows, variables } from "./argument-recording.test.support.ts";
 
 test("the Discussion reads and writes send GraphQL documents of the right operation with the variables as `-f` fields, and answer the response's `data`", () => {
   const { run, calls } = recording(JSON.stringify({ data: { answered: true } }));

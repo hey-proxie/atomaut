@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { recording, refusal,REPO, rows } from "./argument-recording.test.support.ts";
+import { recording, refusal, REPO, rows } from "./argument-recording.test.support.ts";
 
 test("draftReleaseOf: a tag with a release answers whether it is a draft; `release view` failing means there is no release, and so does an answer that is not JSON", () => {
   const { run, calls } = recording(JSON.stringify({ isDraft: true }));

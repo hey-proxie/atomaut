@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { blockSettings, defaultCatalog, pluginNamed } from "../registry.ts";
-import { catalogOf, entry, manifest, pluginOf,refusalFor, refusalOf } from "./manifest-catalog.test.support.ts";
+import { catalogOf, entry, manifest, pluginOf, refusalFor, refusalOf } from "./manifest-catalog.test.support.ts";
 
 test("a bundled plugin declares its settings as schema entries, keyed under its block", () => {
   const entry = { key: "tickets.providers.tracker.token", file: "host.json", group: "Tracker", type: "text", absent: "unset", default: null, explanation: "The token.", breaks: "Nothing reads.", edit: { editable: false, why: "secret" } };

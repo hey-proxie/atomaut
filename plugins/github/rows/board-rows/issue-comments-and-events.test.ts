@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { after, recording, refusal,REPO, rows } from "./argument-recording.test.support.ts";
+import { after, recording, refusal, REPO, rows } from "./argument-recording.test.support.ts";
 
 test("editionCommentCountOf: the comments since, by title, over REST with the title in the filter; the count is summed over the pages, and a page that prints a non-count adds nothing", () => {
   const title = "# Board report — 2026-10-16";

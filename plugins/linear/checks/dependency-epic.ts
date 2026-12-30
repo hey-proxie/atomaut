@@ -3,7 +3,7 @@
 import type { TrackerSetup } from "../../../src/plugins/contracts/tracker/setup.types.ts";
 import type { PluginCheck, PluginDependencies, PluginRepairs, Repair } from "../../../src/plugins/manifest.types.ts";
 import type { EpicOutcome, EpicRepairSeams, EpicSeams, HostEpicSetting, Making, RepairedSetup, TrackerPreflight } from "../checks.types.ts";
-import { AGAIN_FIX, failed, messageOf,ok } from "./check-row.ts";
+import { AGAIN_FIX, failed, messageOf, ok } from "./check-row.ts";
 import { creating } from "./creating.ts";
 
 const EPIC_ROW = "dependency epic";

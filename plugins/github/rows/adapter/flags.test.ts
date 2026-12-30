@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../../../src/lib/present.ts";
-import { githubTicketAdapter, HELPERS, issue,ROW, SCOPE } from "./adapter.test.support.ts";
+import { githubTicketAdapter, HELPERS, issue, ROW, SCOPE } from "./adapter.test.support.ts";
 import { labelOfFlag as flagLabel } from "./flags.ts";
 
 const labelOfFlag = (flag: Parameters<typeof flagLabel>[0]) => flagLabel(flag, HELPERS.labels);

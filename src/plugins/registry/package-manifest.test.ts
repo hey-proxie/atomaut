@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { pluginNamed } from "../registry.ts";
-import { catalogOf, manifest, pluginOf,refusalFor, refusalOf, ROOT } from "./manifest-catalog.test.support.ts";
+import { catalogOf, manifest, pluginOf, refusalFor, refusalOf, ROOT } from "./manifest-catalog.test.support.ts";
 
 test("agentOrg.setUp is the plugin's setup words when present, and is optional", () => {
   const catalog = catalogOf({ words: manifest({ setUp: "Example connected as the tracker" }), plain: manifest() });

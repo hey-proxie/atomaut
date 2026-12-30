@@ -11,7 +11,7 @@ import { SettingsEditRefusal } from "../../ticket-mode/settings-view/settings-ed
 import type { Consent, PlanWrite, PluginCliDependencies, Release, WriteOptions, Written } from "../cli.types.ts";
 import type { Plan } from "../manage.types.ts";
 import { PluginCommandRefusal } from "../manage/refusal.ts";
-import { didRemoveSomething, releasePlugin, saveOrRestore,withoutOwnTerminal } from "./leaving-plugin.ts";
+import { didRemoveSomething, releasePlugin, saveOrRestore, withoutOwnTerminal } from "./leaving-plugin.ts";
 import { loadOutgoing } from "./outgoing.ts";
 
 /**

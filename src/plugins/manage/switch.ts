@@ -6,7 +6,7 @@ import type { GivenSettings, Plan, PlanContext, Target } from "../manage.types.t
 import { carriedSettings } from "./carried-settings.ts";
 import { leavingOf } from "./leaving.ts";
 import { givenChanges } from "./setting-changes.ts";
-import { heldSettings,keyOf } from "./target.ts";
+import { heldSettings, keyOf } from "./target.ts";
 
 /**
  * Switches the place from the plugin it names to `plugin` of the same concern: the block is written again with the new plugin enabled, keeping each setting that carries over and

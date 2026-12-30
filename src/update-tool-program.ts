@@ -70,9 +70,9 @@ import type { GitRunner } from "./update-primary.types.ts";
 import type { CheckoutSeams, ProgramHolder, RecordingInstaller, UpdateToolOptions } from "./update-tool.types.ts";
 import { installDependencies } from "./update-tool/dependency-install.ts";
 import type { DependencyInstall } from "./update-tool/dependency-install.types.ts";
-import { heldOnInstall,heldRefusal } from "./update-tool/held-move.ts";
+import { heldOnInstall, heldRefusal } from "./update-tool/held-move.ts";
 import { migrateHostFileOfCheckout } from "./update-tool/host-file-migration.ts";
-import { programsLostByMove,readProgramHolders } from "./update-tool/installed-programs.ts";
+import { programsLostByMove, readProgramHolders } from "./update-tool/installed-programs.ts";
 import { longRunningUnits, restartLongRunning } from "./update-tool/long-running-restart.ts";
 import { releaseToMove } from "./update-tool/release-to-move.ts";
 

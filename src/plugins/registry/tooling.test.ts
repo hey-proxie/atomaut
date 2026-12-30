@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { catalogOf, manifest, pluginOf,refusalOf } from "./manifest-catalog.test.support.ts";
+import { catalogOf, manifest, pluginOf, refusalOf } from "./manifest-catalog.test.support.ts";
 
 test("HEY-285: renamed tools are a tracker's, and a malformed table refuses the plugin", () => {
   const renamedTools = { mcp__example__New: { as: "mcp__example__get" } };

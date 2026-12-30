@@ -10,7 +10,7 @@ import { trackerRows } from "../checks.ts";
 import type { TrackerPreflight } from "../checks.types.ts";
 import { doctorChecks } from "../index.ts";
 import { newTeam, stubLinear } from "../stub.ts";
-import { dependenciesWith, emptyTeam,preflightOf, SETTINGS } from "./tracker-rows.test.support.ts";
+import { dependenciesWith, emptyTeam, preflightOf, SETTINGS } from "./tracker-rows.test.support.ts";
 
 test("HEY-8: an epic the tracker has no ticket for fails and is replaced; one that cannot be read is left alone", async () => {
   const { fake } = emptyTeam();
