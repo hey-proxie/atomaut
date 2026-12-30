@@ -17,7 +17,7 @@ export const VERIFIER_RUNNER = "this host's verifier run";
 /**
  * Who can run what a verifier run said it lacked: a machine (the one with the chairman's Mac, say), or this host's own verifier once the tool gives it a way (HEY-412: `ticket:plant-failure`). A capability no runner has is
  * missing, and is filed as a ticket. A runner that is added here takes the checks parked on what it has from the next sweep: they are marked routed and given to a verifier run (`queueVerifiers`), once for each try the check
- * has left. A test registers one and removes it.
+ * has left, or once when it has none. A routed check whose tries end with no answer is closed failed with no result (`spent-tries.ts`). A test registers one and removes it.
  */
 export const CHECK_RUNNERS: CheckRunner[] = hostRunners(process.platform);
 
