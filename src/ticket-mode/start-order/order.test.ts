@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { cycleRoundStarted } from "../queue/queue-cycle.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { markStarting } from "../queue/queue-transitions.ts";
 import { logEvent } from "../queue/run-log.ts";
+import { cycleRoundStarted } from "../queue/waits/queue-cycle.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { nextStarts } from "../queue-store/queue/starts.ts";
 import { startPlaces } from "./start-place.ts";

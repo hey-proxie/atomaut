@@ -10,7 +10,7 @@ import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filt
 import { eventSourcesLine } from "../../ticket-mode/change-hints/event-source.ts";
 import { receivedFigures } from "../../ticket-mode/instance-health/received-figures.ts";
 import type { PaneRead } from "../../ticket-mode/pane-screen/pane-route.types.ts";
-import { isSlotFree } from "../../ticket-mode/queue/slot-free-wait.ts";
+import { isSlotFree } from "../../ticket-mode/queue/waits/slot-free-wait.ts";
 import { BoardRefusal } from "./board-client.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import type { AsksRead, ConfigRead, EntryRead, FoundTicket, HealthRead, QueueRead, SearchOptions } from "./board-reads.types.ts";

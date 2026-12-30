@@ -6,7 +6,7 @@ import { LINK_KINDS } from "../../../plugins/contracts/tracker-records.ts";
 import { hasFeatures } from "../../../plugins/has-features.ts";
 import { LINK_MARK, UNLINK_MARK } from "../../decisions/decisions-change.ts";
 import { isTicketArchived } from "../../missing-tickets/archived.ts";
-import type { LinkWrite } from "../../queue/queue-start-reads.types.ts";
+import type { LinkWrite } from "../../queue/waits/queue-start-reads.types.ts";
 import type { Answer, Body } from "../index.types.ts";
 import type { RelatingDependencies, RelationChange, RelationPair, RelationTarget, RelationWords, TrackerWriteDependencies, UnlinkingDependencies } from "../tracker-write-route.types.ts";
 import { decidedThen } from "./decided-write.ts";

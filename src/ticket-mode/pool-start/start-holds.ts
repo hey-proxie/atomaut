@@ -11,7 +11,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
-import { SAID_ONCE, startReadHold } from "../queue/start-reads.ts";
+import { SAID_ONCE, startReadHold } from "../queue/waits/start-reads.ts";
 import { isAllowanceHolding } from "../queue-store/queue/allowance-hold.ts";
 import { keptSlots } from "../queue-store/queue/held-back.ts";
 import { repositoryHoldReason } from "../repo-holds/holds.ts";

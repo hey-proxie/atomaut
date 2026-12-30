@@ -2,12 +2,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { present } from "../../lib/present.ts";
-import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
+import { present } from "../../../lib/present.ts";
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
+import { emptyQueue } from "../../queue-store/queue.ts";
+import { enqueue, type Entry, type Queue } from "../queue-entries-and-outcomes.ts";
+import { markRunning, markStarting, recordBlockers, recordPaths, resumeQueue, startAnyway, startAnywayWith } from "../queue-transitions.ts";
 import { requeueBehindBlocker } from "./queue-blocker-wait.ts";
-import { enqueue, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { markRunning, markStarting, recordBlockers, recordPaths, resumeQueue, startAnyway, startAnywayWith } from "./queue-transitions.ts";
 import { startAnywayRefusal } from "./start-anyway-refusal.ts";
 import type { RefusalFacts, WaitOptions } from "./start-anyway-refusal.types.ts";
 

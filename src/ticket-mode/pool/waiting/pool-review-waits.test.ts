@@ -7,7 +7,7 @@ import { fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import { recordReviewWait } from "../../queue/queue-wait-pulls.ts";
+import { recordReviewWait } from "../../queue/waits/queue-wait-pulls.ts";
 import { CHANGES, flush, MIN, NAME, reasonOf, T0, TOOLCHAIN, waitingRun } from "./pool-wait-pulls.test.support.ts";
 import type { SeededPull, ToldRunOptions } from "./pool-wait-pulls.types.ts";
 

@@ -13,7 +13,7 @@ import { currentPlanOf, planFiles, plannedAgainstIn, readPlanFile } from "../../
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { recordPlannedAgainst } from "../../queue/queue-ticket-text.ts";
 import { recordPaths, recordPathsFailure } from "../../queue/queue-transitions.ts";
-import { READ_RETRY_MS, retryTime } from "../../queue/start-reads.ts";
+import { READ_RETRY_MS, retryTime } from "../../queue/waits/start-reads.ts";
 import type { PlanPaths } from "./plan-paths.types.ts";
 
 /**

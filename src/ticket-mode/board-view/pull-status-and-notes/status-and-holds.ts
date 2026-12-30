@@ -1,5 +1,5 @@
 /** The status a run shows, the blockers that hold it back, and the blockers it stacks on. These read each other, so they stay in one module. */
-import { blockersFailureNote } from "../../queue/start-reads.ts";
+import { blockersFailureNote } from "../../queue/waits/start-reads.ts";
 import { isParked, liveRunOf } from "../crashed-blockers.ts";
 import { isAwaitingDeclaration, isDeclarationUnread } from "../declaration-wait.ts";
 import { overlapWait } from "../overlap-hold.ts";

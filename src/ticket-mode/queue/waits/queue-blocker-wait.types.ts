@@ -1,5 +1,5 @@
-import type { TicketPull, TicketUntil, Wait } from "../wait-on/index.types.ts";
-import type { Entry } from "./queue-entries-and-outcomes.ts";
+import type { TicketPull, TicketUntil, Wait } from "../../wait-on/index.types.ts";
+import type { Entry } from "../queue-entries-and-outcomes.ts";
 
 /** What ended a wait on a ticket: a person removed the relation (`unlink`, HEY-248) or added a decision to the ticket after the wait was declared (`decision`), the `until` the worker wrote passed (`deadline`, HEY-557), or the pull request it waited for was opened or merged (`pullRequest`, HEY-557). */
 export type ReleaseCause = "unlink" | "decision" | "deadline" | "pullRequest";

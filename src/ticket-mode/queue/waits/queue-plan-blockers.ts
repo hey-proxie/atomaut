@@ -1,5 +1,5 @@
 // @ts-check
-import { type Queue, replace } from "./queue-entries-and-outcomes.ts";
+import { type Queue, replace } from "../queue-entries-and-outcomes.ts";
 
 /**
  * The ticket `key` has been planned with the blockers `keys` written to the tracker (`pool-plan-blockers.ts`): its blockers are read again before it starts, because `fill` starts no run with unread blockers and the ones it

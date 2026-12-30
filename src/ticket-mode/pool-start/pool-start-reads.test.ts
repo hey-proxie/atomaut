@@ -14,7 +14,7 @@ import { fakeHerdr } from "../pool/pool-fixture.ts";
 import { createKnownPool, until } from "../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
-import { BLOCKERS_MAX_AGE_MS, READ_RETRY_MS } from "../queue/start-reads.ts";
+import { BLOCKERS_MAX_AGE_MS, READ_RETRY_MS } from "../queue/waits/start-reads.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import type { AwaitedWork, StderrRestore } from "./index.types.ts";

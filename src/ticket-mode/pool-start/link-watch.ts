@@ -4,7 +4,7 @@
  *
  * @module
  */
-import type { LinkWrite } from "../queue/queue-start-reads.types.ts";
+import type { LinkWrite } from "../queue/waits/queue-start-reads.types.ts";
 import type { LinkWatchEnd, StartReadsState } from "./pool-start-reads.types.ts";
 
 /** The link writes each read of blockers that is out has seen made since it was asked. */

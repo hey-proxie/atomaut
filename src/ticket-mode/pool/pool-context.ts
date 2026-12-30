@@ -21,7 +21,7 @@ import type { BaseMerge } from "../pool-settle/pool-outcome.types.ts";
 import { flakesPath, flakesViewOf, recordFlakes } from "../pull-reading/flakes.ts";
 import type { FlakeLog } from "../pull-reading/flakes.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { READ_TIMEOUT_MS } from "../queue/start-reads.ts";
+import { READ_TIMEOUT_MS } from "../queue/waits/start-reads.ts";
 import { moveReviewerFile, moveReviewerMemory } from "../repo-moves/rewrite.ts";
 import { MissingReviewer } from "../reviewer-missing/missing.ts";
 import { doesStartReviewers, reviewerStateOf } from "../reviewer-port/concern-states.ts";

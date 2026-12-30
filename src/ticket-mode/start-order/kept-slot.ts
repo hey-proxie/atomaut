@@ -7,7 +7,7 @@
  */
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
-import { isPathsUnread } from "../queue/start-reads.ts";
+import { isPathsUnread } from "../queue/waits/start-reads.ts";
 import { isTicketUrgent } from "./order.ts";
 
 /**

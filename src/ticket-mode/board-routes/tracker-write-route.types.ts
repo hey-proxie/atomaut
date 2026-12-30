@@ -3,7 +3,7 @@ import type { LinkKind, Priority } from "../../plugins/contracts/tracker-records
 import type { FiledTicket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { Offering } from "../../plugins/has-features.types.ts";
-import type { BlockersUnread, LinkWrite } from "../queue/queue-start-reads.types.ts";
+import type { BlockersUnread, LinkWrite } from "../queue/waits/queue-start-reads.types.ts";
 import type { ElsewhereFiling, OwnerAnswer } from "../repo-holds/owning-board.types.ts";
 import type { ClosedAt } from "../tracker-upkeep/state.types.ts";
 import type { Answer, Body } from "./index.types.ts";

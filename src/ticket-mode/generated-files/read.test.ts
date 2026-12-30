@@ -8,7 +8,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { followOverlaps } from "../pool-start/pool-overlap.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
-import { READ_RETRY_MS } from "../queue/start-reads.ts";
+import { READ_RETRY_MS } from "../queue/waits/start-reads.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { GENERATED_TTL_MS, generatedOf, readGenerated, takeGeneratedToRead } from "./read.ts";

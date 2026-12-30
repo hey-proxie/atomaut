@@ -1,4 +1,4 @@
-import type { Entry } from "./queue-entries-and-outcomes.ts";
+import type { Entry } from "../queue-entries-and-outcomes.ts";
 
 /** One blocker relation of a cycle: `from` is blocked by `to`. */
 export type CycleEdge = Readonly<{ from: string; to: string }>;

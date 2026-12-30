@@ -1,7 +1,7 @@
 // @ts-check
+import { type Entry, find, type Queue, replace } from "../queue-entries-and-outcomes.ts";
+import { logEvent, shortReason } from "../run-log.ts";
 import type { BrokenBlocker, CycleDecision, CycleDecisionAt, CycleEdge, CycleRoundStart } from "./queue-cycle.types.ts";
-import { type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
-import { logEvent, shortReason } from "./run-log.ts";
 
 /** Whether `entry` is the planner's round for a wait cycle. PURE. */
 export const isCyclePlanner = (entry: Entry): boolean => entry.cycleRound !== undefined;

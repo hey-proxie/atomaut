@@ -8,7 +8,7 @@ import { isOnOpenPull } from "../board-view/open-pull-rounds.ts";
 import type { StartPlace } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
-import { retryTime } from "../queue/start-reads.ts";
+import { retryTime } from "../queue/waits/start-reads.ts";
 import { walkStarts } from "../queue-store/queue/starts.ts";
 import { isSelfQueuedFinding } from "../self-queued/after-priority.ts";
 import { shortRunTurns } from "../short-run-turn/turn.ts";

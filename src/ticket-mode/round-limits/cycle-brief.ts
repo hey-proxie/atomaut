@@ -3,7 +3,7 @@ import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { AUTOMATIC_RANK } from "../auto-answers/entry.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { ESCALATION_RULE } from "../decisions/escalation.ts";
-import type { CycleEdge } from "../queue/queue-cycle.types.ts";
+import type { CycleEdge } from "../queue/waits/queue-cycle.types.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import type { CycleBriefInput, CycleFacts } from "./cycle-brief.types.ts";

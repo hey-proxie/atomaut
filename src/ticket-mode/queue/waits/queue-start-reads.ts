@@ -1,8 +1,8 @@
 // @ts-check
 
-import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
+import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
 import { isSameKey } from "./queue-blocker-wait.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import type { BlockersFailure, LinkWrite } from "./queue-start-reads.types.ts";
 import { isBlockersStale, isPathsUnread } from "./start-reads.ts";
 

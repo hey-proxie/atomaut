@@ -4,15 +4,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { present } from "../../lib/present.ts";
-import { runActions } from "../board-view/pull-status-and-notes/run-actions.ts";
-import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
-import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
-import { nextStarts } from "../queue-store/queue/starts.ts";
-import { enqueue, retry } from "./queue-entries-and-outcomes.ts";
-import { choice, endedWith, entryOfA, pr, queuedA, readyToMerge, ticket } from "./queue-fixture.ts";
-import { feedbackRound, finish, isPathsUnread, markRunning, markStarting, recordBlockers, recordPaths, recordPathsFailure, recordPullFiles, resumeQueue, startAnyway, unreadPaths } from "./queue-transitions.ts";
+import { present } from "../../../lib/present.ts";
+import { runActions } from "../../board-view/pull-status-and-notes/run-actions.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
+import { emptyQueue } from "../../queue-store/queue.ts";
+import { nextStarts } from "../../queue-store/queue/starts.ts";
+import { enqueue, retry } from "../queue-entries-and-outcomes.ts";
+import { choice, endedWith, entryOfA, pr, queuedA, readyToMerge, ticket } from "../queue-fixture.ts";
+import { feedbackRound, finish, isPathsUnread, markRunning, markStarting, recordBlockers, recordPaths, recordPathsFailure, recordPullFiles, resumeQueue, startAnyway, unreadPaths } from "../queue-transitions.ts";
 
 test("A11-82: runs that share a path in one repository start in turn: the earlier one starts and the later waits for it, while disjoint and other-repository runs start together", () => {
   const queued = resumeQueue(enqueue(emptyQueue(4), [ticket("A"), ticket("B"), ticket("C"), ticket("D")], { choice, now: 1 }));

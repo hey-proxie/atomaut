@@ -1,7 +1,7 @@
 import type { Blocker, PullState } from "../../../plugins/contracts/tracker-records.types.ts";
 import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
-import type { BlockerWait, PullWait } from "../../queue/queue-blocker-wait.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import type { BlockerWait, PullWait } from "../../queue/waits/queue-blocker-wait.types.ts";
 import type { TicketPull } from "../../wait-on/index.types.ts";
 import type { Judged } from "../../wait-on/wait-verdict.types.ts";
 

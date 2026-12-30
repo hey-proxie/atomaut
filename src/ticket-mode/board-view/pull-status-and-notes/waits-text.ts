@@ -1,5 +1,5 @@
 /** The line the board shows for a run that waits: on its blockers, its plan, a path another run holds, or a blocker that was released. */
-import { blockersFailureNote, retryTime } from "../../queue/start-reads.ts";
+import { blockersFailureNote, retryTime } from "../../queue/waits/start-reads.ts";
 import { pushStepWait, stackDepthWait } from "../chained-step.ts";
 import { crashedWait, isCrashedBlocker } from "../crashed-blockers.ts";
 import { stillHeldWhy } from "../file-release.ts";

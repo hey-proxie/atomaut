@@ -1,8 +1,8 @@
 // @ts-check
 /** module: the queued ticket waits that the worker's own deadline ends (HEY-557), and the removal of the relation the board made for them */
 import { blockersOf, hasTicketWaitEnded } from "../../board-view/waits-on.ts";
-import { isSameKey, releaseWait } from "../../queue/queue-blocker-wait.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { isSameKey, releaseWait } from "../../queue/waits/queue-blocker-wait.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import { log, update } from "../pool-state.ts";
 import type { ExpiredWait } from "./pool-ticket-wait.types.ts";

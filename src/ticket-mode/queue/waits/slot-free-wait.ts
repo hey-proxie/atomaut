@@ -1,7 +1,7 @@
 /**
  * HEY-447: a run that only waits holds no slot. The pass that runs each idle worker's clock marks its note ({@link withSlotMark}), and `slotsHeld` leaves a marked run out, so the count needs no clock. It imports types only, because the browser loads it too. PURE.
  */
-import type { Entry, WorkingNote } from "./queue-entries-and-outcomes.ts";
+import type { Entry, WorkingNote } from "../queue-entries-and-outcomes.ts";
 import type { MarkedRun } from "./slot-free-wait.types.ts";
 
 /** How long a waiting run's agent is idle before its slot is free: it must be more than this. */

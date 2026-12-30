@@ -6,11 +6,11 @@
  */
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import { isSameKey } from "../queue/queue-blocker-wait.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { recordLinkWritten } from "../queue/queue-start-reads.ts";
-import type { BlockersUnread, LinkWrite } from "../queue/queue-start-reads.types.ts";
-import { blockersHold } from "../queue/start-reads.ts";
+import { isSameKey } from "../queue/waits/queue-blocker-wait.ts";
+import { recordLinkWritten } from "../queue/waits/queue-start-reads.ts";
+import type { BlockersUnread, LinkWrite } from "../queue/waits/queue-start-reads.types.ts";
+import { blockersHold } from "../queue/waits/start-reads.ts";
 import { noteLinkWritten } from "./link-watch.ts";
 import { readBlockersAndHeads, readBlockersNow, readBlockersRecorded } from "./pool-start-reads.ts";
 import type { BlockersReader } from "./pool-start-reads.types.ts";

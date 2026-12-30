@@ -2,10 +2,10 @@
 /** module: the queued ticket waits that another ticket's pull request ends, by being opened or merged (HEY-557) */
 import { attemptAsync } from "../../../lib/attempt.ts";
 import type { PullState } from "../../../plugins/contracts/tracker-records.types.ts";
-import { pullWaitsDue, recordPullReads, releaseWait } from "../../queue/queue-blocker-wait.ts";
-import type { PullWait, StoppedForBlocker } from "../../queue/queue-blocker-wait.types.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { find } from "../../queue/queue-entries-and-outcomes.ts";
+import { pullWaitsDue, recordPullReads, releaseWait } from "../../queue/waits/queue-blocker-wait.ts";
+import type { PullWait, StoppedForBlocker } from "../../queue/waits/queue-blocker-wait.types.ts";
 import { endingPull, mergedPullsOf } from "../../wait-on/ticket-pulls.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import { log, messageOf, update } from "../pool-state.ts";

@@ -6,7 +6,7 @@ import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes/st
 import { openPulls, type ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
 import type { WaitingAsk } from "../../ticket-mode/jobserver/index.types.ts";
-import { isSlotFree } from "../../ticket-mode/queue/slot-free-wait.ts";
+import { isSlotFree } from "../../ticket-mode/queue/waits/slot-free-wait.ts";
 import { runUnitName } from "../../ticket-mode/run-scope/scope.ts";
 import { countsOf } from "../attention/lanes.ts";
 import { freeSlotsOf, liveRuns, runKeyOf } from "../board/board-reads.ts";

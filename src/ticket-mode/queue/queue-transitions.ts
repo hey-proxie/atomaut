@@ -16,14 +16,14 @@ import { respondRefusal } from "./queue-respond-refusal.ts";
 import type { HoldOptions, ObservedStatus, RespondOptions, RunningPlace, StartAnywayOptions, StartingOptions } from "./queue-transitions.types.ts";
 import { lastTerminalOf } from "./queue-transitions/run-endings.ts";
 import { logEvent, shortReason } from "./run-log.ts";
-import { isSlotFree, restartSlotClock, withoutSlotMark } from "./slot-free-wait.ts";
-import { startAnywayRefusal } from "./start-anyway-refusal.ts";
+import { isSlotFree, restartSlotClock, withoutSlotMark } from "./waits/slot-free-wait.ts";
+import { startAnywayRefusal } from "./waits/start-anyway-refusal.ts";
 export { hasRoundsLeft, MAX_FEEDBACK_ROUNDS } from "./queue-round-cap.ts";
 export { checkRound, conflictRound, feedbackRound, keepCheckHeads, recordCheckHeads } from "./queue-transitions/feedback-rounds.ts";
 export { markPublishRunning, markPublishStarting, observePublish, publishDone, publishFailed, queuePublish } from "./queue-transitions/publish-runs.ts";
 export { completableRuns, recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos, recordPullFiles, recordPullStates, recordRetargets, recordStackBase, recordTrackerStates, recordVerdictNotPosted, unreadBlockerKeys, unreadPaths, unsettledKeys, withoutForgotten } from "./queue-transitions/recorded-reads.ts";
 export { finish, park } from "./queue-transitions/run-endings.ts";
-export { isPathsUnread } from "./start-reads.ts";
+export { isPathsUnread } from "./waits/start-reads.ts";
 
 
 

@@ -1,10 +1,10 @@
 // @ts-check
 /** module: what a refused Start anyway says holds the run, and the call that ends a ticket wait (HEY-557) */
-import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
-import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
-import type { ViewBlocker } from "../board-view/view-types-and-filters.ts";
-import { isStoppedFor } from "../board-view/waits-on.ts";
-import type { Entry } from "./queue-entries-and-outcomes.ts";
+import { waitsOn } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
+import type { ViewBlocker } from "../../board-view/view-types-and-filters.ts";
+import { isStoppedFor } from "../../board-view/waits-on.ts";
+import type { Entry } from "../queue-entries-and-outcomes.ts";
 import type { RefusalFacts } from "./start-anyway-refusal.types.ts";
 import { unlinkCall } from "./unlink-call.ts";
 

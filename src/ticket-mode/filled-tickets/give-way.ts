@@ -9,7 +9,7 @@ import type { Wait } from "../host-pressure/pool-fit.types.ts";
 import { isShortOfMemoryWords } from "../jobserver/budget.ts";
 import { type Entry, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf } from "../queue/queue-transitions.ts";
-import { isSlotFree } from "../queue/slot-free-wait.ts";
+import { isSlotFree } from "../queue/waits/slot-free-wait.ts";
 import { isStartable } from "../queue-store/queue/held-back.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { startKindOf } from "../start-order/order.ts";

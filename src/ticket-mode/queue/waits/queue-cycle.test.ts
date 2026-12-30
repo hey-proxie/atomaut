@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { present } from "../../lib/present.ts";
-import { fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { isPlanning } from "../pool/pool-state.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
+import { present } from "../../../lib/present.ts";
+import { fakeTicket } from "../../../plugins/fakes/tracker.ts";
+import type { PoolContext } from "../../pool/pool-context.types.ts";
+import { isPlanning } from "../../pool/pool-state.ts";
+import { emptyQueue } from "../../queue-store/queue.ts";
+import { enqueue, type Entry, find, type Queue } from "../queue-entries-and-outcomes.ts";
+import { talkRound } from "../queue-entries-and-outcomes/resumed-rounds.ts";
+import { logOf } from "../run-log.ts";
 import { cycleDecided, cycleRoundStarted } from "./queue-cycle.ts";
-import { enqueue, type Entry, find, type Queue } from "./queue-entries-and-outcomes.ts";
-import { talkRound } from "./queue-entries-and-outcomes/resumed-rounds.ts";
-import { logOf } from "./run-log.ts";
 
 const EDGES = [{ from: "NBF-1", to: "NBF-2" }, { from: "NBF-2", to: "NBF-1" }];
 const CYCLE = { id: "NBF-1,NBF-2", sentence: "Wait cycle NBF-1 → NBF-2 → NBF-1.", edges: EDGES };

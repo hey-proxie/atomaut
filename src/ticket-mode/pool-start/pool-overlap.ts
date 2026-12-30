@@ -18,8 +18,8 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { worktreesIn } from "../pool/pool-paths.ts";
 import { isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { dropSettledOverlapStacks, isSameList, recordCommittedFiles, recordOverlapStack, recordPushedHeads, recordRegionPaths } from "../queue/queue-overlap-stack.ts";
-import { READ_RETRY_MS } from "../queue/start-reads.ts";
+import { dropSettledOverlapStacks, isSameList, recordCommittedFiles, recordOverlapStack, recordPushedHeads, recordRegionPaths } from "../queue/waits/queue-overlap-stack.ts";
+import { READ_RETRY_MS } from "../queue/waits/start-reads.ts";
 import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 

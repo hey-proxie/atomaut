@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
-import { enqueue } from "./queue-entries-and-outcomes.ts";
+import { fakeTicket } from "../../../plugins/fakes/tracker.ts";
+import { emptyQueue } from "../../queue-store/queue.ts";
+import { enqueue } from "../queue-entries-and-outcomes.ts";
+import { resumeQueue } from "../queue-transitions.ts";
 import { recordPlanBlockers } from "./queue-plan-blockers.ts";
-import { resumeQueue } from "./queue-transitions.ts";
 
 const queue = resumeQueue(enqueue(emptyQueue(1), [fakeTicket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0 }));
 

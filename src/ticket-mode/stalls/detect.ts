@@ -21,7 +21,7 @@ import { respondRefusal } from "../queue/queue-respond-refusal.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
-import { blockersFailureNote } from "../queue/start-reads.ts";
+import { blockersFailureNote } from "../queue/waits/start-reads.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import type { LastEvent, Limit, Named, PullTarget, RunReading, StallReads } from "./detect.types.ts";
 
