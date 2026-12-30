@@ -264,7 +264,7 @@
     "src/ticket-mode/run-environment/claude-trust.ts": 11,
     "src/ticket-mode/run-environment/host-alerts/machine-reads.ts": 2,
     "src/ticket-mode/run-environment/host-file-check.ts": 2,
-    "src/ticket-mode/run-environment/legacy-temporary.ts": 1,
+    "src/ticket-mode/run-environment/legacy-temporary/takeable-entries.ts": 1,
     "src/ticket-mode/run-environment/run-environment.ts": 1,
     "src/ticket-mode/run-environment/run-isolation.ts": 1,
     "src/ticket-mode/run-environment/temporary-entry-readings.ts": 6,
