@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { blockerClearedLine, isMergedBlocker, isReleasable, namedBlockers, namedPulls } from "./blocker-cleared.ts";
-import { stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
+import { stepQueuedLine, stepRunningLine } from "./plan-steps/card-lines.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 const PR = "https://github.com/a11ign/agent-org/pull/1885";

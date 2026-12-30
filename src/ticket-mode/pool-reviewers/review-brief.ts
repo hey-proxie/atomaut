@@ -3,7 +3,7 @@
  */
 import type { ReviewBrief, ReviewClosing, ReviewStep } from "../../plugins/contracts/reviewer.types.ts";
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
-import { partialLineOf, partialStepOf } from "../board-view/plan-steps.ts";
+import { partialLineOf, partialStepOf } from "../board-view/plan-steps/declaration.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { closedWorkLines, closedWorkOf } from "../brief-text/closed-work-account.ts";
 import { closingWordOf, isLeavingTicketOpen } from "../brief-text/closing-word.ts";

@@ -5,8 +5,8 @@ import { hasOwnReason, isDeclarationUnread } from "../ticket-mode/board-view/dec
 import { mergeNote, notMergingLine } from "../ticket-mode/board-view/not-merging.ts";
 import { outOfQueuePulls, outOfQueueWords } from "../ticket-mode/board-view/out-of-queue.ts";
 import type { OutOfQueuePull } from "../ticket-mode/board-view/out-of-queue.types.ts";
-import { remainingStepOf, stalledAfterMerge } from "../ticket-mode/board-view/plan-steps.ts";
 import type { PlanStep } from "../ticket-mode/board-view/plan-steps.types.ts";
+import { remainingStepOf, stalledAfterMerge } from "../ticket-mode/board-view/plan-steps/after-merge.ts";
 import { conflictingPulls, conflictNote } from "../ticket-mode/board-view/pull-conflict.ts";
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";

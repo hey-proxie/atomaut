@@ -9,7 +9,9 @@ import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { continuationOf, nextStepRuns } from "../queue/queue-next-step.ts";
 import { stackedStepRuns } from "../queue/queue-stacked-step.ts";
-import { afterPartialMerge, currentStepOf, repeatingStepOf } from "./plan-steps.ts";
+import { currentStepOf } from "./plan-steps.ts";
+import { afterPartialMerge } from "./plan-steps/after-merge.ts";
+import { repeatingStepOf } from "./plan-steps/declaration.ts";
 import { runStatus, workStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "./run-reason.ts";
 

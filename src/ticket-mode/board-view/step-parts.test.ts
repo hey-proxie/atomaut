@@ -9,8 +9,10 @@ import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { earlyCompletionComment, nextPartRuns, nextStepRuns, queueToContinue } from "../queue/queue-next-step.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
-import { afterDeclaredMerge, currentStepOf, partOfStepOf, remainingStepOf } from "./plan-steps.ts";
+import { currentStepOf } from "./plan-steps.ts";
 import type { PlanStep } from "./plan-steps.types.ts";
+import { afterDeclaredMerge, remainingStepOf } from "./plan-steps/after-merge.ts";
+import { partOfStepOf } from "./plan-steps/declaration.ts";
 import { reasonOf } from "./run-reason.ts";
 
 const PART_URL = "https://github.com/a11ign/a/pull/15";

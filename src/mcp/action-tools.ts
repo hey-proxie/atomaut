@@ -1,6 +1,6 @@
 // @ts-check
 import { isParked } from "../ticket-mode/board-view/crashed-blockers.ts";
-import { pullNumberOf } from "../ticket-mode/board-view/plan-steps.ts";
+import { pullNumberOf } from "../ticket-mode/board-view/plan-steps/card-lines.ts";
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";

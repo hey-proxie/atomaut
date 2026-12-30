@@ -8,7 +8,8 @@ import { holderClaimOf, isLive } from "./overlap-hold/claims.ts";
 import { repositoryPath } from "./overlap-hold/counted-paths.ts";
 import { isHolding } from "./overlap-hold/holding-runs.ts";
 import { doesPathsOverlap } from "./overlap-hold/path-overlap.ts";
-import { earlierPullsOf, mergedUrlsOf } from "./plan-steps.ts";
+import { earlierPullsOf } from "./plan-steps.ts";
+import { mergedUrlsOf } from "./plan-steps/after-merge.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 /** The declared waits on work outside the run's own tree: none of them ends with the worker about to edit more of the same code. */
