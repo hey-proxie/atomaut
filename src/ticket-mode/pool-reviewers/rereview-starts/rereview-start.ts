@@ -2,7 +2,7 @@
 /** Starts a re-review by the pool's one start path, and the one the host had no room for. */
 import type { ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
-import { heldBy } from "../../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../../pool/standoff/pool-standoff/rereview-record.ts";
 import type { Look } from "../../reviewer-port/reviewer-memory-file.types.ts";
 import { canBeAnswered, reviewVerdict } from "../../reviewer-port/reviewer-port.ts";
 import { bodyOf, briefOf } from "../reviewer-start-attempts.ts";

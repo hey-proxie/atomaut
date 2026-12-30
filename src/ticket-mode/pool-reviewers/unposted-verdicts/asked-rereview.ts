@@ -1,7 +1,7 @@
 // @ts-check
 /** A re-review that waits for nothing new: asked for by hand, or taken by a restart. */
 import type { ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
-import { heldBy } from "../../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../../pool/standoff/pool-standoff/rereview-record.ts";
 import { answerableReview, standingBlock } from "../../reviewer-port/reviewer-port.ts";
 import { bodyChangeSince, editedSince, personAnsweredSince } from "../rereview-starts/answers-since.ts";
 import { repliesToQuote } from "../rereview-starts/replies.ts";

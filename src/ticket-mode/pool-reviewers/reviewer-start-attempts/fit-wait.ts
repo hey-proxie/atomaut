@@ -7,7 +7,7 @@ import type { Wait } from "../../host-pressure/pool-fit.types.ts";
 import { ticketRunKeys } from "../../host-pressure/run-keys.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log } from "../../pool/pool-state.ts";
-import { heldBy } from "../../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../../pool/standoff/pool-standoff/rereview-record.ts";
 
 /** Why the reviewer of `url` at `head` on the board of `context` waits to fit the host, said once for a head, or null when it starts (HEY-143). */
 export function reviewerWait(context: PoolContext, url: string, head: string): Wait | null {

@@ -2,7 +2,7 @@
 /** What the pool knows of a blocked head: whether it is blocked unseen, and whether anything answers it since. */
 import { hasDecisionsSection } from "../../decisions/ticket-decisions.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
-import { heldBy } from "../../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../../pool/standoff/pool-standoff/rereview-record.ts";
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { isReviewPostedAt } from "../../reviewer-port/reviewer-port.ts";
 import { refreshTicketText } from "../pool-held-text.ts";

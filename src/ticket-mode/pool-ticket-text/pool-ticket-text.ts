@@ -10,190 +10,43 @@
  *   - a queued run whose blocker's pull request has merged is given what that pull request found (`learnFromBlockers`), and a plan written before the merge is written again with it. The same read records what the pull request declared of its blocker's ticket (A11-206).
  * A plan with no stamp, such as one a person attached, is never read as stale: nothing records the text it was written against.
  */
+
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host/pull-reads.types.ts";
-import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
-import type { Ticket,TicketText } from "../../plugins/contracts/tracker-records.types.ts";
-import { hasFeatures } from "../../plugins/has-features.ts";
-import type { PullRead } from "../board-view/pull-review-state.types.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
+import type { Ticket, TicketText } from "../../plugins/contracts/tracker-records.types.ts";
 import { PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
-import type { Finding } from "../brief-text/brief-ticket-text.types.ts";
-import { boardRecordsOf, changeApartFromRecords, isSameApartFromRecords, withoutBoardRecords } from "../decisions/board-records.ts";
-import { isAskingForWork, isPlanKept } from "../decisions/decisions-change.ts";
-import { withoutDecisions } from "../decisions/ticket-decisions.ts";
+import { boardRecordsOf, changeApartFromRecords, isSameApartFromRecords } from "../decisions/board-records.ts";
+import { isAskingForWork } from "../decisions/decisions-change.ts";
 import { movesNow } from "../moved-paths/read.ts";
 import { stampForMoves } from "../moved-paths/stamp.ts";
 import { isPlanFile, titleOfDownload } from "../plan-claims/current-plan.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { herdrRefusal } from "../pool/pool-herdr.ts";
-import { isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
+import { log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { promptUnlessAsked } from "../pool-resume/agent-pane.ts";
 import { noteRegion } from "../pool-start/pool-overlap.ts";
-import { passReadersOf } from "../pool-tracker/merged-description.ts";
-import type { PassReader, PassReaders } from "../pool-tracker/merged-description.types.ts";
 import { doesResumeStoppedSession, releaseWait } from "../queue/queue-blocker-wait.ts";
-import { declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isOlder, ticketTextRead } from "../queue/queue-held-text.ts";
-import { markTicketChanged, recordBlockerDeclared, recordFindingsUnread, recordLearned, recordTicketChange, replan } from "../queue/queue-ticket-text.ts";
-import type { Learned, PlannedAgainst, TicketChange } from "../queue/queue-ticket-text.types.ts";
-import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { markTicketChanged, recordTicketChange, replan } from "../queue/queue-ticket-text.ts";
+import type { PlannedAgainst, TicketChange } from "../queue/queue-ticket-text.types.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { textsFollowingPriorities } from "../start-order/follow-priority.ts";
 import type { TextsRead } from "../start-order/follow-priority.types.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
-import { saveFindings } from "./findings-file.ts";
 import { currentPlanOf, downloadPlanFolder, plannedAgainstIn } from "./plan-file-reading.ts";
 import type { PreviousPlan } from "./plan-folder.types.ts";
-import { doesFollowDecisions, doesHoldSessionDecisions, followDecisionsOf, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
+import { followDecisionsOf, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
 import { changeFile, changeMessage } from "./pool-ticket-change-text.ts";
-import type { DeclarationRequest, FindingRequest, FoundFinding, MergedBlockerPull, PromptChange, ReplanningContext, Staleness, StaleReason, UndeclaredPull } from "./pool-ticket-text.types.ts";
+import type { PromptChange, ReplanningContext } from "./pool-ticket-text.types.ts";
+import { canReplan, isDescriptionStale, STALE_WORDS, staleReason } from "./pool-ticket-text/plan-staleness.ts";
+import { hasBlockedPull, isWaitingOnDecision, watchedKeys } from "./pool-ticket-text/watched-runs.ts";
 export { currentPlanOf, currentPlanText, isPlanUnreadable, planDecisions, planFiles, plannedAgainstIn, planStepSection, planUnreadableWords, readPlanFile } from "./plan-file-reading.ts";
-
-/**
- * What a queued run's planner is given of its blockers' merged pull requests, as the brief names it. PURE.
- * @param entry the queued run
- */
-export const findingsOf = (entry: Pick<Entry, "learned">): Finding[] =>
-  Object.entries(entry.learned ?? {}).map(([url, { key, number, title, file }]): Finding => ({ key, number, url, title, file }));
-
-/**
- * The pull requests the run has learned from that its stamped plan does not name: a plan written before the merge cannot say how each finding applies. PURE.
- * @param entry the queued run
- */
-export const unnamedFindings = (entry: Pick<Entry, "learned" | "plannedAgainst">): string[] => {
-  const { plannedAgainst } = entry;
-  return plannedAgainst === undefined ? [] : Object.keys(entry.learned ?? {}).filter((url) => !plannedAgainst.named.includes(url));
-};
-
-/**
- * Give each queued run the findings of its blockers' merged pull requests (A11-167): for each merged pull request a run has not learned from, the code host is asked what it found, the answer is saved
- * under the run's folder, and the run records it. A pull request the host cannot read is asked again on the next refresh, and a host that does not read findings gives none. A review round or a talk
- * session continues work that is done, and learns nothing. Every queued run, a round or a session too, also has what each merged pull request declared of its blocker's ticket recorded (A11-206), from
- * its description, which {@link recordDeclarations} says.
- * @param context the pool's context
- */
-export async function learnFromBlockers(context: PoolContext): Promise<void> {
-  const read = passReadersOf(context.codeHost);
-  for (const entry of context.store.get().entries) {
-    if (entry.phase !== "queued") continue;
-    await learnFromRun(context, entry, read);
-  }
-}
-
-async function learnFromRun(context: PoolContext, entry: Entry, read: PassReaders): Promise<void> {
-  if (read.findings !== null && entry.review === undefined && entry.talk !== true) await learnFindings(context, entry, read.findings);
-  await recordDeclarations(context, entry, read.description);
-}
-
-/**
- * Record the findings of the merged pull requests of a queued work run's blockers that it has not learned from yet.
- * @param context the pool's context
- * @param entry the queued run
- * @param read the reader of merged pull requests for this pass
- */
-async function learnFindings(context: PoolContext, entry: Entry, read: PassReader<MergedFindings>): Promise<void> {
-  for (const pull of unlearned(entry)) await learnFinding({ context, entry, pull, read });
-}
-
-/**
- * Record what one merged pull request of a blocker found. A read or a save that fails is said, and one that gives nothing is not: either holds the run, and is asked again on the next refresh.
- * @param where the run and the merged pull request
- * @param where.context the pool's context
- * @param where.entry the queued run
- * @param where.pull the merged pull request the run has not learned from
- * @param where.read the reader of merged pull requests for this pass
- */
-async function learnFinding({ context, entry, pull, read }: FindingRequest): Promise<void> {
-  const { url, blocker } = pull;
-  const key = entry.ticket.key;
-  const learning = await attemptAsync(async () => {
-    const found = await read(url);
-    if (found !== null) keepFinding({ context, key, pull, found });
-    return found !== null;
-  });
-  if (!learning.ok) log(`${key}: what ${blocker}'s pull request found could not be read: ${messageOf(learning.error)}`);
-  if (!learning.ok || !learning.value) update(context, (queue) => recordFindingsUnread(queue, key, url));
-}
-
-/** Saves `found`, what the merged pull request at `url` of `blocker` found, for the run of the ticket `key`, and records on `context` that the run learned it. */
-function keepFinding({ context, key, pull: { url, blocker }, found }: FoundFinding): void {
-  const learned: Learned = { key: blocker, number: found.number, title: found.title, file: saveFindings({ ctx: context, key, blocker, url, found }) };
-  update(context, (queue) => recordLearned(queue, key, { url, learned }));
-  log(`${key}: learns from ${blocker} (#${found.number} merged)`);
-}
-
-/**
- * The merged pull requests of a run's blockers that it has not learned from yet, each with its address and its blocker's key. PURE.
- * @param entry the queued run
- */
-function unlearned(entry: Entry): MergedBlockerPull[] {
-  const merged = (entry.blockers ?? []).flatMap(({ key, pulls }) => Object.entries(pulls).filter(([, state]) => state === "merged").map(([url]) => ({ url, blocker: key })));
-  return merged.filter(({ url }) => entry.learned?.[url] === undefined);
-}
-
-/**
- * Record what each merged pull request of a queued run's blockers declared of its blocker's ticket (A11-206), once for each: a blocker whose pull request said `Partial:` has more to come, so the run waits for it
- * (`board-view/pull-status-and-notes/`). A pull request the code host cannot read (`null`, or a refusal) records nothing, so the run keeps waiting and the next refresh asks again. A code host that reads no bodies
- * (`read` is null) cannot say, so every merged pull request records `none`, and the run follows A11-154's rule on the pull requests' states alone.
- * @param context the pool's context
- * @param entry the queued run
- * @param read the reader of merged pull requests for this pass, or null when the code host reads none
- */
-async function recordDeclarations(context: PoolContext, entry: Entry, read: PassReader<MergedDescription> | null): Promise<void> {
-  const due = undeclared(entry);
-  if (read === null) recordUnreadable(context, entry, due);
-  else for (const pull of due) await recordDeclaration({ context, entry, pull, read });
-}
-
-/**
- * The merged pull requests of a run's blockers whose declaration it has not recorded yet, each with its address, its blocker's key and how many pull requests that blocker links. PURE.
- * @param entry the queued run
- */
-function undeclared(entry: Entry): UndeclaredPull[] {
-  const merged = (entry.blockers ?? []).flatMap(({ key, pulls }) => Object.entries(pulls).filter(([, state]) => state === "merged").map(([url]) => ({ url, blocker: key, pullCount: Object.keys(pulls).length })));
-  return merged.filter(({ url }) => entry.blockersDeclared?.[url] === undefined);
-}
-
-
-/**
- * Record `none` for each of `due`, and say once that this code host reads no body, which is why.
- * @param context the pool's context
- * @param entry the queued run
- * @param due the merged pull requests whose declaration is not recorded
- */
-function recordUnreadable(context: PoolContext, entry: Entry, due: readonly UndeclaredPull[]): void {
-  if (due.length === 0) return;
-  log(`${entry.ticket.key}: this code host cannot read a pull request's body, so ${[...new Set(due.map(({ blocker }) => blocker))].join(", ")}'s merged pull requests count as complete`);
-  for (const { url } of due) update(context, (queue) => recordBlockerDeclared(queue, entry.ticket.key, { url, declared: { kind: "none" } }));
-}
-
-/**
- * Record what one merged pull request of a blocker declared, read through `read`. A refusal is said, and asked again on the next refresh.
- * @param where the run and the merged pull request
- * @param where.context the pool's context
- * @param where.entry the queued run
- * @param where.pull the merged pull request whose declaration is due
- * @param where.read the reader of merged pull requests for this pass
- */
-async function recordDeclaration({ context, entry, pull, read }: DeclarationRequest): Promise<void> {
-  const { url, blocker, pullCount } = pull;
-  const recorded = await attemptAsync(async () => {
-    const found = await read(url);
-    if (found === null) return;
-    const declared = declaredByBlockerPull(found.body, blocker, { pullCount, keywords: context.source.keywords ?? DEFAULT_KEYWORDS });
-    update(context, (queue) => recordBlockerDeclared(queue, entry.ticket.key, { url, declared }));
-    readAnswered(context, `declared ${url}`);
-  });
-  if (!recorded.ok) readMissed(context, { key: `declared ${url}`, service: "github", words: `${entry.ticket.key}: what ${blocker}'s pull request declared could not be read, and is asked again at the next refresh: ${messageOf(recorded.error)}`, undone: "what merged pull requests declared is not recorded" });
-}
 
 /**
  * The change from the text `from` to the text `to`, noticed now.
@@ -202,23 +55,6 @@ async function recordDeclaration({ context, entry, pull, read }: DeclarationRequ
  * @param to the text after the change
  */
 const changeOf = (context: PoolContext, from: string, to: string): TicketChange => ({ at: context.now(), from, to });
-
-/**
- * Whether this machine can write a stale plan again: it has a planner, and the tracker detaches a plan.
- * @param context the pool's context
- */
-const canReplan = (context: PoolContext): context is ReplanningContext => context.settings.planner !== null && hasFeatures(context.source, "detachPlan");
-
-/** Whether the reviewer waits on the ticket's Decisions for the head `read` found: it blocked it, or asks a decision on it (HEY-82), posted or not. PURE. */
-const isAwaitingDecisions = (read: PullRead | undefined): boolean => read?.verdict === "changes requested" || read?.verdict === "needs a decision" || read?.decision !== undefined;
-
-/**
- * Whether a finished run holds an open pull request whose head the reviewer has blocked (A11-250) or asks a decision on (HEY-82): a change to its ticket's Decisions may answer that, so the run's copy of the text is kept current.
- * @param context the pool's context
- * @param entry the run
- */
-const hasBlockedPull = (context: PoolContext, entry: Entry): boolean =>
-  entry.phase === "finished" && openPulls(entry).some(({ url }) => isAwaitingDecisions(context.pullReads.get(url)));
 
 /**
  * Read with `read` the tickets of the watched runs of `context` ({@link watchedKeys}) and of every unfinished one, each following its ticket's priority (HEY-312). For the watched runs alone a changed description is acted on (A11-167): a stamped plan is
@@ -262,29 +98,6 @@ async function followRun(context: PoolContext, entry: Entry, read: TicketRead): 
   else if (entry.phase === "finished") followFinished(context, entry, read);
   else await tellLiveRun(context, entry, read);
 }
-
-/**
- * The runs whose descriptions are followed: queued work runs with a stamped plan, live runs whose text is known and whose agent is not planning (A11-167), finished runs that hold a blocked pull request, whose
- * Decisions the reviewer re-reads (A11-250), finished runs with a pull request open, whose Decisions start a round when they gain lines (A11-305), talk sessions and planner's rounds on one, whose new Decisions are held (HEY-348, HEY-380), and rounds queued to answer one, which take the next free slot when they do (HEY-135).
- * @param context the pool's context
- */
-function watchedKeys(context: PoolContext): string[] {
-  const { store } = context;
-  const watched = store.get().entries.filter((entry) => {
-    if (isToldNoChange(entry)) return isWatchedUntold(entry);
-    if (entry.review !== undefined && entry.phase === "queued") return doesFollowDecisions(entry) || isWaitingOnDecision(entry);
-    if (hasBlockedPull(context, entry) || doesFollowDecisions(entry) || isWaitingOnDecision(entry)) return true;
-    if (entry.phase === "queued") return entry.plan === undefined && entry.plannedAgainst !== undefined && !doesResumeStoppedSession(entry) && canReplan(context);
-    return entry.phase === "running" && entry.briefedAgainst !== undefined && !isPlanning(context, entry);
-  });
-  return [...new Set(watched.map(({ ticket }) => ticket.key))];
-}
-
-/** Whether the run `entry`, whose open session is told of no change, is watched: to hold its decisions, or, for a queued planner's round that waits on other tickets, to end that wait. PURE. */
-const isWatchedUntold = (entry: Entry): boolean => doesHoldSessionDecisions(entry) || (entry.talk !== true && isWaitingOnDecision(entry));
-
-/** Whether the queued run `entry` is held by a wait its worker declared on other tickets, and the text the worker was last given is known: a decision the ticket gains after that ends the wait (HEY-248). PURE. */
-const isWaitingOnDecision = (entry: Entry): boolean => entry.phase === "queued" && (entry.stoppedForBlocker?.keys.length ?? 0) > 0 && entry.briefedAgainst !== undefined;
 
 /**
  * A decision on the ticket of the run `entry`, as `read` reads it on `context`'s board, that the worker of a run held by a wait on other tickets has not been given ends the wait on every ticket it names (HEY-248): `briefedAgainst` is the last text the worker was given, so a decision it lacks was
@@ -441,40 +254,6 @@ async function copyThenDetach(context: ReplanningContext, entry: Entry, stamp: P
   const plans = [...new Set([...superseded, ...stamp.files.filter(isPlan)])].toSorted((left, right) => Number(left === current) - Number(right === current));
   await source.detachPlan(entry.ticket.key, [...stamp.files.filter((title) => !isPlan(title)), ...plans]);
   return copies;
-}
-
-/**
- * Why a queued run's stamped plan must be written again against `fresh`, or null when it holds: the description changed, a blocker's findings reached the run after the plan was written, or a merged pull request split or removed a file the plan names (`moved`, HEY-444). The board's own entries (`records`) make no plan stale. PURE.
- * A run the board stopped while it worked resumes its own session; its worker was told of a change as it happened (A11-169), and reads its blockers' work in its brief (A11-272).
- * @param entry the queued run
- * @param fresh the ticket as it reads now
- */
-function staleReason(entry: Entry, fresh: Ticket, { records, moved }: Staleness): StaleReason | null {
-  if (doesResumeStoppedSession(entry)) return null;
-  const areAllRenamed = moved.every(({ to }) => to !== null);
-  if (entry.plannedAgainst === undefined) return areAllRenamed ? null : "moved";
-  if (isDescriptionStale(entry, fresh.description, records)) return "description";
-  if (unnamedFindings(entry).length > 0) return "findings";
-  return areAllRenamed ? null : "moved";
-}
-
-const STALE_WORDS: Readonly<Record<StaleReason, string>> = {
-  description: "the ticket changed since it was written",
-  findings: "a blocker's findings reached it after it was written",
-  moved: "a merged pull request split or removed a file it names",
-};
-
-/**
- * Whether the description `now` makes the plan stamped on `entry` stale: it is not the text the plan was written against, and the change is not one the run goes on through (HEY-248). A run with a merged plan step keeps its plan when only its
- * Decisions changed and none of the new ones starts with `Re-plan`: its brief carries the whole ticket and says a decision overrides the plan, so it starts its next step on the plan it has. A run with no merged step is planned again on any change, but a recorded Start anyway (HEY-297).
- * One predicate for the stale mark and the re-plan, so a card never says a plan is stale when it will not be planned again. The board's own entries (`records`) make no plan stale. PURE.
- */
-function isDescriptionStale(entry: Entry, now: string, records: readonly string[]): boolean {
-  const stamp = entry.plannedAgainst;
-  if (stamp === undefined || stamp.hash === descriptionHash(now) || isSameApartFromRecords(stamp.description, now, records)) return false;
-  const mergedSteps = entry.steps?.length ?? 0;
-  const isOnlyDecisions = withoutDecisions(withoutBoardRecords(stamp.description, records)) === withoutDecisions(withoutBoardRecords(now, records));
-  return !(isOnlyDecisions && isPlanKept(changeApartFromRecords(stamp.description, now, records), mergedSteps));
 }
 
 /** The plan files of `ticket` in `context` that the stale stamp lists by `titles`, copied into the run's `previous-plan` folder under the names they were attached as, beside the superseded stamped plans the tracker still holds. */

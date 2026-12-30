@@ -13,7 +13,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { restoreAfterRound } from "../pool-base-merge/pool-base-merge.ts";
 import { keptPullRound } from "../pool-base-merge/pool-base-merge/conflict-round.ts";
-import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
+import { retargetStacked } from "../pool-tracker/pool-tracker/retarget-stacked.ts";
 import { nextStarts } from "../queue-store/queue.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { type Entry, type Queue, retry } from "./queue-entries-and-outcomes.ts";

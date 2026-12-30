@@ -3,7 +3,7 @@
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { isSummonedByPerson } from "../../decisions/answered-question.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
-import { heldBy } from "../../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../../pool/standoff/pool-standoff/rereview-record.ts";
 import type { Look } from "../../reviewer-port/reviewer-memory-file.types.ts";
 import type { StartKind } from "../reviewer-start-attempts.types.ts";
 import type { RecordedStart,RecordStartRequest } from "./start-look.types.ts";

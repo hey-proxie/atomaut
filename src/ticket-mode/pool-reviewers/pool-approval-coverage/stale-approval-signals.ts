@@ -14,7 +14,7 @@ import type { BoardSignal } from "../../board-signals/store.types.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
 import { isBoardStopping, untilStop } from "../../pool/board-stop.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
-import { heldBy } from "../../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../../pool/standoff/pool-standoff/rereview-record.ts";
 import { isReviewerAuthor,isReviewPostedAt } from "../../reviewer-port/reviewer-port.ts";
 import { repositoryLead } from "../../ticketless-pulls/detect.ts";
 import { reviewedRepositories } from "../../ticketless-pulls/sweep.ts";

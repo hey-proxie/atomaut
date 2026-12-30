@@ -7,7 +7,7 @@ import { holdingClaim } from "../../host-pressure/pool-fit.ts";
 import { claimWaitsHeardBy,NEXT_TRY_WORDS } from "../../outside-calls/claim-retry.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log } from "../../pool/pool-state.ts";
-import { heldBy } from "../../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../../pool/standoff/pool-standoff/rereview-record.ts";
 import type { ReviewerPort,ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { recordStart } from "../../reviewer-port/reviewer-restarts.ts";
 import { isStartingOnFallback } from "../../reviewer-stall/record.ts";

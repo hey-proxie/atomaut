@@ -1,7 +1,8 @@
 // @ts-check
 /** What a cycle of attempts at a head's verdict is after: a first review's, or a re-review's. */
 import type { ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
-import { heldBy, wasRefusedNotConvincedSince } from "../../pool/standoff/pool-standoff.ts";
+import { wasRefusedNotConvincedSince } from "../../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../../pool/standoff/pool-standoff/rereview-record.ts";
 import { canRereviewDecision } from "../../queue/queue-rereview.ts";
 import type { Repost } from "../../reviewer-port/reviewer-memory-file.types.ts";
 import { earlierBlock, isReviewPostedAt } from "../../reviewer-port/reviewer-port.ts";

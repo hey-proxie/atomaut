@@ -2,7 +2,8 @@
 /** The verdict the door would not post: the request for a decision kept for a person, and a refusal over an earlier block. */
 import { reviewVerdict as verdictOfText } from "../../../review/review-verdict.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
-import { heldBy, wasRefusedNotConvincedSince } from "../../pool/standoff/pool-standoff.ts";
+import { wasRefusedNotConvincedSince } from "../../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../../pool/standoff/pool-standoff/rereview-record.ts";
 import type { Look } from "../../reviewer-port/reviewer-memory-file.types.ts";
 import { earlierBlock } from "../../reviewer-port/reviewer-port.ts";
 import { isAnswered, keptAskSince, sessionAnswersSince } from "../rereview-starts/answers-since.ts";
