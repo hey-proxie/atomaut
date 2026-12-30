@@ -4,7 +4,7 @@
  * `needs-you`. It is worked out at each read and stored nowhere, so it clears by itself once the backlog has drained. PURE.
  */
 import type { Chain } from "../../ticket-mode/board-filing/descent/chains.types.ts";
-import { isNeverDrained } from "../../ticket-mode/board-filing/held.ts";
+import { isNeverDrained } from "../../ticket-mode/board-filing/held/held.ts";
 import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
 import { agoWords, oneLine } from "../cap.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";

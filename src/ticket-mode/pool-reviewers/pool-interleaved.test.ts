@@ -6,7 +6,7 @@ import { present } from "../../lib/present.ts";
 import { SESSION_AUTHOR } from "../decisions/answered-question.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
-import { flagRecorded } from "../pool-watch/feedback-flags.ts";
+import { flagRecorded } from "../pool-watch/feedback-watch/feedback-flags.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { judgedReads, judgeQuestion } from "./pool-answered-question.ts";

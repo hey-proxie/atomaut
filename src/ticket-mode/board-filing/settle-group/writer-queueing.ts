@@ -6,12 +6,12 @@ import { join } from "node:path";
 
 import { readChoice } from "../../read-routes.ts";
 import { noteQueued } from "../../tracker-upkeep/sweep.ts";
-import type { HoldReason } from "../agent-hold.types.ts";
+import type { HoldReason } from "../agent-filing/agent-hold.types.ts";
+import { queueAsked } from "../agent-filing/writer-requests.ts";
+import type { AgentQueue } from "../agent-filing/writer-requests.types.ts";
 import { withFiled } from "../ledger.ts";
 import type { PassState } from "../pass-state.ts";
 import type { PendingRequest } from "../pending.types.ts";
-import { queueAsked } from "../writer-requests.ts";
-import type { AgentQueue } from "../writer-requests.types.ts";
 import { holdGroup, holdingOf, wouldWords } from "./holding.ts";
 
 /**

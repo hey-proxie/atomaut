@@ -5,14 +5,14 @@
 import { movedRepositoryOf, ownerWanted } from "../../repo-holds/owning-board.ts";
 import { namedRepositories, repositoryOwner } from "../../repo-holds/repository-owner.ts";
 import { warmOrigins } from "../../reviewer-port/reviewer-port/clone-repositories.ts";
-import type { Finding } from "../found.types.ts";
+import type { Finding } from "../agent-filing/found.types.ts";
 import type { Named, Read, Settle } from "../gather.types.ts";
-import { didDropIfHappened, lastHeldAs } from "../gather-reads.ts";
-import type { HeldEntry } from "../held.types.ts";
-import { holdUnconfirmed, movedMeta } from "../moved.ts";
+import type { HeldEntry } from "../held/held.types.ts";
 import type { PassState } from "../pass-state.ts";
 import type { PendingFinding } from "../pending.types.ts";
+import { didDropIfHappened, lastHeldAs } from "./gather-reads.ts";
 import { holdAgain } from "./held-again.ts";
+import { holdUnconfirmed, movedMeta } from "./moved.ts";
 
 /**
  * Settle the finding `read` when it is not this board's to file: sent to the board that owns its repository, or held. The repository the finding names decides, so a run that left the queue can still be answered

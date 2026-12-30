@@ -9,7 +9,7 @@ import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { afterMergeLines } from "../../brief-text/done-when.ts";
+import { afterMergeLines } from "../../brief-text/ticket-lines/done-when.ts";
 import { withBoardRecord } from "../../decisions/board-records.ts";
 import { ATTACH_WAITS_MS } from "../../outside-calls/attach-retry.ts";
 import { parseStamp } from "../../plan-claims/plan-stamp.ts";

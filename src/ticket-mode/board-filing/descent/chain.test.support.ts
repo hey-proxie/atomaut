@@ -11,7 +11,7 @@ import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts
 import type { PoolContext } from "../../pool/pool-context.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import { FOUND_FILE } from "../found.ts";
+import { FOUND_FILE } from "../agent-filing/found.ts";
 import { loadLedger, saveLedger } from "../ledger.ts";
 import { syncBoardFiling } from "../sweep.ts";
 import type { Board, BoardOver, Written } from "./chain.test.support.types.ts";

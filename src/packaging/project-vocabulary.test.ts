@@ -197,7 +197,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-reading.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("claims/claim-stall.types.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts", ['"blocked"'], "a ticket-mode run's own status, not the `blocked` label"),
-  ...nonVocabulary("ticket-mode/pool-watch/working-screens.ts", ['"blocked"'], "an agent's `herdr` status, which the listing is corrected to (HEY-427), never the `blocked` label"),
+  ...nonVocabulary("ticket-mode/pool-watch/run-stops/working-screens.ts", ['"blocked"'], "an agent's `herdr` status, which the listing is corrected to (HEY-427), never the `blocked` label"),
   ...nonVocabulary("interrupt-session-program.ts", ['"blocked"'], "an agent's `herdr` status, and the command's outcome of the same name, never the `blocked` label"),
   ...nonVocabulary("interrupt-session.types.ts", ['"blocked"'], "an agent's `herdr` status, and the command's outcome of the same name, never the `blocked` label"),
   ...nonVocabulary("wake/fyi-delivery-and-limits.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),

@@ -5,9 +5,9 @@
 import { decisionOf, descriptionOf, titleOf } from "../detectors.ts";
 import type { Candidate } from "../detectors.types.ts";
 import { firstSeen } from "../ledger.ts";
-import { didFileMovedItem } from "../moved.ts";
 import type { PassState } from "../pass-state.ts";
 import type { PendingDetector } from "../pending.types.ts";
+import { didFileMovedItem } from "./moved.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 

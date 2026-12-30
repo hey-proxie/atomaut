@@ -1,4 +1,4 @@
-import { foundByWords, moreLikeIt, whyWords } from "../../../src/ticket-mode/board-filing/held-words.ts";
+import { foundByWords, moreLikeIt, whyWords } from "../../../src/ticket-mode/board-filing/held/held-words.ts";
 import type { FilingGroupView } from "../api/types.ts";
 import type { FilingRow, FilingSections } from "./filings-model.types.ts";
 

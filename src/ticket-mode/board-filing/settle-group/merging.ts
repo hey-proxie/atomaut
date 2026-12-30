@@ -7,11 +7,11 @@ import { messageOf } from "../../pool/pool-state.ts";
 import { withFiled } from "../ledger.ts";
 import type { PassState } from "../pass-state.ts";
 import { membersOf } from "../pending.ts";
-import { commentFoundOnce } from "../same-defect.ts";
 import type { Covered, TicketGroup } from "../settle-group.types.ts";
 import { withAlso } from "./filing-ticket.ts";
 import { holdToRetry } from "./holding.ts";
 import { isLinkedTo, relateOrRetry } from "./relating.ts";
+import { commentFoundOnce } from "./same-defect.ts";
 import { runKeysOf } from "./tracker-search.ts";
 
 /**

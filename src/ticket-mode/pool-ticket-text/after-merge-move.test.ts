@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { afterMergeLines, doneWhenOf } from "../brief-text/done-when.ts";
+import { afterMergeLines, doneWhenOf } from "../brief-text/ticket-lines/done-when.ts";
 import { WHO_CHARS } from "../decisions/answer-decision.ts";
 import { MOVE_RULE, MOVED_HEADING, plannedMoves } from "./after-merge-move.ts";
 import { withMoves } from "./after-merge-move/ticket-rewrite.ts";
