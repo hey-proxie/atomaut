@@ -1,6 +1,6 @@
 import { cancelledRerunWords } from "../../../../src/ticket-mode/board-view/cancelled-rerun-words.ts";
 import { pullLabel } from "../../../../src/ticket-mode/board-view/pull-label.ts";
-import type { TimelineEvent } from "../../../../src/ticket-mode/board-view/run-timeline.types.ts";
+import type { TimelineEvent } from "../../../../src/ticket-mode/board-view/run-view/run-timeline.types.ts";
 import type { TimelineRow } from "../run-timeline-model.types.ts";
 import { joined,SHORT_HEAD } from "./row-words.ts";
 import type { RereviewEvent } from "./verdict-rows.types.ts";

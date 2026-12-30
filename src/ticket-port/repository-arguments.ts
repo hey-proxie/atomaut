@@ -1,7 +1,7 @@
 /**
  * Imports only the code host slot, on purpose: importing the rows plugin would load row mode on a host that has none.
  */
-import { loadedCodeHost } from "../plugins/code-host-slot.ts";
+import { loadedCodeHost } from "../plugins/activation/code-host-slot.ts";
 
 /**
  * The code host's arguments that view a repository, not row mode's: onboard runs on a host with no `rows`.

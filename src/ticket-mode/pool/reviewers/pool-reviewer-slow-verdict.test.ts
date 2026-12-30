@@ -11,7 +11,7 @@ import { present } from "../../../lib/present.ts";
 import type { ReviewerSettled } from "../../../plugins/contracts/reviewer.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
-import { reviewingHelpers } from "../../../plugins/reviewing-helpers.ts";
+import { reviewingHelpers } from "../../../plugins/handed-to-plugins/reviewing-helpers.ts";
 import { REPO } from "../../../project/project-identity.ts";
 import { VERDICT_RETRY_MS } from "../../pool-reviewers/pool-reviewers.ts";
 import { loadReviewerGate, noReviewerMemory, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";

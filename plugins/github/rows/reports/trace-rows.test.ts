@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { present } from "../../../../src/lib/present.ts";
 import type { RowsHelpers, SinceRead } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { AnsweringRun, RunAnswer, RunnerRequest } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
-import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
+import { rowsReadHelpers } from "../../../../src/plugins/handed-to-plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
 import { apiTextOf, commentOnRowByInput, conditionalGetOf, rowSnapshotOf } from "./trace-rows.ts";
 import type { AnsweringCall, ClosedIssueListing } from "./trace-rows.types.ts";

@@ -8,8 +8,8 @@
  */
 import { queueFileOf } from "../../install/instance-queue.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
-import { cardNoteLines, NOTE_JOIN } from "../board-view/card-note.ts";
 import { shownStatus } from "../board-view/pull-status-and-notes/shown-status.ts";
+import { cardNoteLines, NOTE_JOIN } from "../board-view/run-view/card-note.ts";
 import { RUN_STATUSES } from "../board-view/view-types-and-filters.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { readQueueAt } from "../queue-store/read.ts";

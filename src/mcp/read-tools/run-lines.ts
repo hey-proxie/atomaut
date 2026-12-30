@@ -2,10 +2,10 @@
  * The lines of one run on the board, as `ticket` and `ticket`'s concise text read it: its phase and outcome, plan step, card, blockers and pull requests.
  */
 
-import { currentStepOf } from "../../ticket-mode/board-view/plan-steps.ts";
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../../ticket-mode/board-view/run-reason.ts";
+import { currentStepOf } from "../../ticket-mode/board-view/steps/plan-steps.ts";
 import type { PullHead, ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { pullsOf } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunEvent } from "../../ticket-mode/queue/run-log.types.ts";

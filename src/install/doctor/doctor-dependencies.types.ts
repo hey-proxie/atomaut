@@ -1,5 +1,5 @@
+import type { LoadResult } from "../../plugins/activation/loader.types.ts";
 import type { CurrentName } from "../../plugins/contracts/code-host/repository-access.types.ts";
-import type { LoadResult } from "../../plugins/loader.types.ts";
 import type { PluginDependencies } from "../../plugins/manifest.ts";
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import type { ProbeRequest } from "../../plugins/manifest/dependencies.types.ts";

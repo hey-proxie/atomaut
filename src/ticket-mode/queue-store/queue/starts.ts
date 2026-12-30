@@ -1,9 +1,9 @@
 // @ts-check
 /** module: which queued runs start now: the free slots offered to them in start order. PURE */
-import { overlapWait } from "../../board-view/overlap-hold.ts";
-import { reservedBy } from "../../board-view/overlap-reserve.ts";
-import { overlapRecordOf, overlapStackOf } from "../../board-view/overlap-stack.ts";
-import { keysWithStackAbove } from "../../board-view/stack-wait.ts";
+import { overlapWait } from "../../board-view/file-holds/overlap-hold.ts";
+import { reservedBy } from "../../board-view/file-holds/overlap-reserve.ts";
+import { overlapRecordOf, overlapStackOf } from "../../board-view/file-holds/overlap-stack.ts";
+import { keysWithStackAbove } from "../../board-view/steps/stack-wait.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { runOf, slotsHeld } from "../../queue/queue-transitions.ts";
 import { afterPriority, isSelfQueuedFinding } from "../../self-queued/after-priority.ts";

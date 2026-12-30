@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
+import { type LoadResult } from "../../plugins/activation/loader.ts";
 import { runPlugin } from "../../plugins/cli.ts";
-import { type LoadResult } from "../../plugins/loader.ts";
 import { type OnboardStep } from "../../plugins/manifest.ts";
 import { buildCatalog, defaultCatalog, type PackageFiles, pluginNamed } from "../../plugins/registry.ts";
 import { onboard } from "../onboard.ts";

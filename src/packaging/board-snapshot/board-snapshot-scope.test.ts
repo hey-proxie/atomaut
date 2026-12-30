@@ -25,7 +25,7 @@ import { PROJECT_NUMBER, PROJECT_OWNER } from "../../board-snapshot/board-projec
 import { SNAPSHOT_DIR } from "../../board-snapshot/on-disk/snapshot-directory.ts";
 import { readTouchedItems } from "../../board-snapshot/touched-item-reading.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { forgetSlot, substituteHost } from "../../plugins/code-host-slot.ts";
+import { forgetSlot, substituteHost } from "../../plugins/activation/code-host-slot.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";

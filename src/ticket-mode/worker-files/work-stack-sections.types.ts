@@ -1,6 +1,6 @@
-import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
-import type { StepBase } from "../board-view/plan-steps.types.ts";
+import type { OverlapStackRecord } from "../board-view/file-holds/overlap-stack.types.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes/blocker-stacking.types.ts";
+import type { StepBase } from "../board-view/steps/plan-steps.types.ts";
 
 /** What a stack's step is written from: its base and the worktree command. */
 export type StackStepInput = { base: StepBase | undefined; worktreeCommand: string };

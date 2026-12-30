@@ -1,5 +1,5 @@
 /** What the release read passes around (HEY-595). Types only. */
-import type { FileRelease } from "../board-view/file-release.types.ts";
+import type { FileRelease } from "../board-view/file-holds/file-release.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 

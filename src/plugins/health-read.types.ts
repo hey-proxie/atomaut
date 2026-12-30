@@ -1,7 +1,7 @@
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
+import type { LoadResult } from "./activation/loader.types.ts";
 import type { ProviderBlock } from "./concerns.ts";
 import type { Failure } from "./health.types.ts";
-import type { LoadResult } from "./loader.types.ts";
 import type { Catalog } from "./manifest.types.ts";
 import type { PluginDependencies } from "./manifest/dependencies.types.ts";
 import type { PluginCheck } from "./manifest/doctor.types.ts";

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { settingsOfBlock } from "../../plugins/activation/loader.ts";
 import { CONCERN_OF_BLOCK, PROVIDER_BLOCKS } from "../../plugins/concerns.ts";
-import { settingsOfBlock } from "../../plugins/loader.ts";
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import { blockSettings, buildCatalog, defaultCatalog, pluginsOfConcern } from "../../plugins/registry.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";

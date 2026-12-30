@@ -18,7 +18,7 @@ import { test } from "node:test";
 import { present } from "../../../lib/present.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
-import { learnsFrom, learnsLine } from "../../board-view/ticket-change.ts";
+import { learnsFrom, learnsLine } from "../../board-view/run-view/ticket-change.ts";
 import { withBoardRecord } from "../../decisions/board-records.ts";
 import { parsePaths } from "../../plan-claims/overlap.ts";
 import { parseStamp, stampedPlan } from "../../plan-claims/plan-stamp.ts";

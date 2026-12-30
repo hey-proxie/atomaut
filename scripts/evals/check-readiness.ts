@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { queueFileOf } from "../../src/install/instance-queue.ts";
 import { present } from "../../src/lib/present.ts";
-import { realExecAsync } from "../../src/plugins/real-seams.ts";
+import { realExecAsync } from "../../src/plugins/programs/real-seams.ts";
 import { tokensOfResult } from "../../src/run-eval/worker.ts";
 import { outcomesPath, readOutcomes } from "../../src/ticket-mode/outcomes/outcome-record.ts";
 import { readQueueAt } from "../../src/ticket-mode/queue-store/read.ts";

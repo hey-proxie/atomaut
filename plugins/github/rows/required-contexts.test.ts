@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
-import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
+import { rowsReadHelpers } from "../../../src/plugins/handed-to-plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";
 import type { CommandRunner } from "./index.types.ts";
 import type { RoutedAnswers } from "./required-contexts.types.ts";

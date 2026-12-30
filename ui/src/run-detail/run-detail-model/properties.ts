@@ -1,5 +1,5 @@
 import { repositoryLabel } from "../../../../src/ticket-mode/board-view/pull-status-and-notes/repository-labels.ts";
-import { versionLine } from "../../../../src/ticket-mode/board-view/update-banner.ts";
+import { versionLine } from "../../../../src/ticket-mode/board-view/run-view/update-banner.ts";
 import type { QueueView } from "../../api/types.ts";
 import type { RunEntry } from "../../runs/index.types.ts";
 import { tokensOf } from "../../runs/runs-model.ts";

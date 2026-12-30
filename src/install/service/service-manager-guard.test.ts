@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { basename, join } from "node:path";
 import { test } from "node:test";
 
-import { refuseServiceManager } from "../../plugins/service-manager-under-tests.ts";
+import { refuseServiceManager } from "../../plugins/programs/service-manager-under-tests.ts";
 import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 import { oldUnitNames, registerService, reloadService, restartService, SERVICE_NAMES, type ServiceDependencies, type ServiceName, startService, stopService, unitFor } from "../service.ts";
 import { runGuarded } from "./command-runs.ts";

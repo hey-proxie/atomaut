@@ -7,12 +7,12 @@
  * (`isExplainedBy`), so one stall is listed once. A queued run held by a ticket or by files is waiting its turn, not stalled (HEY-113): what holds it is a target of its own, so the stall is reported once, at the root.
  */
 import type { BoardSignal } from "../board-signals/store.types.ts";
+import { overlapWait } from "../board-view/file-holds/overlap-hold.ts";
+import { reservedBy } from "../board-view/file-holds/overlap-reserve.ts";
 import { roundKeptFor } from "../board-view/open-pull-rounds.ts";
-import { overlapWait } from "../board-view/overlap-hold.ts";
-import { reservedBy } from "../board-view/overlap-reserve.ts";
-import { isAwaitingNextPass } from "../board-view/plan-steps/after-merge.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
+import { isAwaitingNextPass } from "../board-view/steps/plan-steps/after-merge.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
 import { respondRefusal } from "../queue/person-actions/queue-respond-refusal.ts";

@@ -1,5 +1,5 @@
 /** Pure: nothing here has an effect. */
-import { shortVersion } from "../../../src/ticket-mode/board-view/update-banner.ts";
+import { shortVersion } from "../../../src/ticket-mode/board-view/run-view/update-banner.ts";
 import type { Screen, Step, StepState } from "./update-copy.types.ts";
 import type { ShownUpdateView } from "./update-model.types.ts";
 

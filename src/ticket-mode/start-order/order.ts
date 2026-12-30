@@ -6,7 +6,7 @@
  * priority is not starved by a steady flow of higher ones.
  */
 import { isOnOpenPull } from "../board-view/open-pull-rounds.ts";
-import { keysWithStackAbove } from "../board-view/stack-wait.ts";
+import { keysWithStackAbove } from "../board-view/steps/stack-wait.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 import { isQueuedRound } from "../queue/rounds/queue-round-pulls.ts";

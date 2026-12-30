@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { loadEnabled } from "../../plugins/activation/loader.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
-import { loadEnabled } from "../../plugins/loader.ts";
 import type { AskedGhCall } from "./code-host-section.types.ts";
 import { diagnose } from "./diagnose.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";

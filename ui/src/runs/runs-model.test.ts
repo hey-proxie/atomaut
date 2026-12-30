@@ -1,5 +1,5 @@
 import { present } from "../../../src/lib/present.ts";
-import { clockOf } from "../../../src/ticket-mode/board-view/update-banner.ts";
+import { clockOf } from "../../../src/ticket-mode/board-view/run-view/update-banner.ts";
 import { RUN_STATUSES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { BACKGROUND_WAIT_MS } from "../../../src/ticket-mode/board-view/wait-deadline.ts";
 import { boardRuns, queuedRun, queueWith, working } from "../../test/runs/runs-stand.ts";

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { overlapWait } from "./overlap-hold.ts";
+import { overlapWait } from "./file-holds/overlap-hold.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 import { cycleNote, cycleSentence, waitCycles } from "./wait-cycles.ts";
 

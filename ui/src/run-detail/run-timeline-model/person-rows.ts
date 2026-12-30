@@ -1,4 +1,4 @@
-import type { TimelineEvent } from "../../../../src/ticket-mode/board-view/run-timeline.types.ts";
+import type { TimelineEvent } from "../../../../src/ticket-mode/board-view/run-view/run-timeline.types.ts";
 import type { AnsweredBy } from "../../../../src/ticket-mode/queue/run-log.types.ts";
 import type { TimelineRow } from "../run-timeline-model.types.ts";
 import { joined } from "./row-words.ts";

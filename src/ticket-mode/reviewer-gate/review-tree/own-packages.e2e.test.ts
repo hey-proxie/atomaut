@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { pnpmCliInvocation } from "../../../lib/npm-cli-executable.ts";
-import { realExecAsync } from "../../../plugins/real-seams.ts";
+import { realExecAsync } from "../../../plugins/programs/real-seams.ts";
 import { reviewerEnvironment } from "../reviewer-environment.ts";
 import { defaultInstallAsync } from "../reviewer-start-async/real-programs.ts";
 import { emptyWorld, entriesOf, giveDependencies, refuseInstall, SESSION, stateOf, write } from "./own-packages.test.support.ts";

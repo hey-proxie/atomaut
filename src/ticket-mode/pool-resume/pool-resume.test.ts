@@ -12,7 +12,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE } from "../background-work/background-transcript-fixture.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { resumeLine } from "../board-view/run-reason/worker-words.ts";
-import { clockOf } from "../board-view/update-banner.ts";
+import { clockOf } from "../board-view/run-view/update-banner.ts";
 import { lostText } from "../brief-text/brief-ticket-text.ts";
 import { FROZEN_FILE } from "../host-pressure/relief.ts";
 import { replacedLine } from "../outside-calls/fallback-once.ts";

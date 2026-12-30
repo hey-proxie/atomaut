@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import type { ExitStatusError } from "../../../src/crash-recover.types.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
-import { realExec } from "../../../src/plugins/real-seams.ts";
+import { realExec } from "../../../src/plugins/programs/real-seams.ts";
 import { runnerWith } from "./runners.ts";
 import type { RestoreEnvironmentOptions } from "./runners-inherit.types.ts";
 

@@ -1,5 +1,5 @@
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
-import type { PlanStep } from "../board-view/plan-steps.types.ts";
+import type { PlanStep } from "../board-view/steps/plan-steps.types.ts";
 
 /** One other pull request of the run that holds the one reviewed: its url and its state. */
 export type Sibling = Readonly<{ url: string; state: PullState }>;

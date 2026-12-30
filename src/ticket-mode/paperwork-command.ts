@@ -10,8 +10,8 @@ import { promisify } from "node:util";
 
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
+import { gateHelpers } from "../plugins/handed-to-plugins/reviewing-gate.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { readSides } from "../test-titles/test-titles-cli-program.ts";
 import { readPaperwork } from "./paperwork/read.ts";
 import type { ReadSeams } from "./paperwork/read.types.ts";

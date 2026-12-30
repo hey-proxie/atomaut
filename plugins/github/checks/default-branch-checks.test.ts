@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { corePolicy } from "../../../src/plugins/policy.ts";
+import { corePolicy } from "../../../src/plugins/handed-to-plugins/policy.ts";
 import { readDefaultBranchRed as read, readDefaultBranchRedAsync } from "./default-branch-checks.ts";
 import type { GhRunner } from "./default-branch-checks.types.ts";
 

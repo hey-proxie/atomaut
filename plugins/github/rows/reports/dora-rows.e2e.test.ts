@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { temporaryDirectoryForFile } from "../../../../src/lib/temporary-fixture.ts";
 import { substituteCodeHost } from "../../../../src/plugins/active.ts";
 import { fakePluginDependencies } from "../../../../src/plugins/fakes/dependencies.ts";
-import { realExec } from "../../../../src/plugins/real-seams.ts";
+import { realExec } from "../../../../src/plugins/programs/real-seams.ts";
 import { readRepository } from "../../../../src/readings/dora/repository-reading.ts";
 import { createCodeHost } from "../../code-host/code-host.ts";
 import { EMPTY_MERGED_PAGE, NOW } from "./dora-rows.test.support.ts";

@@ -1,5 +1,5 @@
-import type { importEnabled } from "../../plugins/loader.ts";
-import type { ImportModule } from "../../plugins/loader.types.ts";
+import type { importEnabled } from "../../plugins/activation/loader.ts";
+import type { ImportModule } from "../../plugins/activation/loader.types.ts";
 import type { PluginDependencies } from "../../plugins/manifest.ts";
 import type { StepResult } from "../../plugins/manifest/module.types.ts";
 

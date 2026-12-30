@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
-import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
+import { rowsReadHelpers } from "../../../src/plugins/handed-to-plugins/rows-light-helpers.ts";
 import type { IssueFixtureOptions, RefusedRunError, SeamCall, SeamRunner } from "./closed-claim-reads.types.ts";
 import { createRows } from "./index.ts";
 

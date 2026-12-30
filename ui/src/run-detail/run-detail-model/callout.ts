@@ -3,7 +3,7 @@ import { workingNote } from "../../../../src/ticket-mode/board-view/pull-status-
 import { shownStatus } from "../../../../src/ticket-mode/board-view/pull-status-and-notes/shown-status.ts";
 import { waitNote } from "../../../../src/ticket-mode/board-view/pull-status-and-notes/waits-text.ts";
 import { promptNote, reasonOf } from "../../../../src/ticket-mode/board-view/run-reason.ts";
-import { clockOf } from "../../../../src/ticket-mode/board-view/update-banner.ts";
+import { clockOf } from "../../../../src/ticket-mode/board-view/run-view/update-banner.ts";
 import { openPulls, pullsOf } from "../../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { cycleNote } from "../../../../src/ticket-mode/board-view/wait-cycles.ts";
 import { reviewLinesOf } from "../../../../src/ticket-mode/queue-view/board-view.ts";

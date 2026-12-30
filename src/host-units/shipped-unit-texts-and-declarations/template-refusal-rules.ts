@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { hostConfigPath } from "../../host/host-config.ts";
 import { hostFilePath } from "../../install/paths.ts";
-import { exposureSettings } from "../../plugins/exposure-settings.ts";
+import { exposureSettings } from "../../plugins/activation/exposure-settings.ts";
 import { HOME_SETTINGS } from "../../project/project-config.ts";
 import { isActive, resolveKnownProviders } from "../../ticket-mode/providers/providers.ts";
 import type { RefusalReads } from "../shipped-unit-texts-and-declarations.types.ts";

@@ -1,5 +1,5 @@
 // @ts-check
-import type { ReplanMove } from "../board-view/moved-paths.types.ts";
+import type { ReplanMove } from "../board-view/file-holds/moved-paths.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { planFiles, plannedAgainstIn } from "../pool-ticket-text/plan-file-reading.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

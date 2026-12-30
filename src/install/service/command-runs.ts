@@ -2,7 +2,7 @@
 /** Runs the service manager's commands with a time limit, and refuses a result that did not exit 0. */
 import { spawnSync } from "node:child_process";
 
-import { refuseUnderTests } from "../../plugins/real-seams.ts";
+import { refuseUnderTests } from "../../plugins/programs/real-seams.ts";
 import { MS_PER_SECOND } from "../time-limit.ts";
 import type { Guarded } from "./command-runs.types.ts";
 import type { Run, RunResult } from "./index.types.ts";

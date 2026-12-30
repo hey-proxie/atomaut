@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { assertServiceManagerAllowed } from "../../plugins/service-manager-under-tests.ts";
+import { assertServiceManagerAllowed } from "../../plugins/programs/service-manager-under-tests.ts";
 import { identityDeclarations, INSTALLED_DIR, shippedUnitText, startedByEnable, textOf, unitPrefix } from "../shipped-unit-texts-and-declarations.ts";
 import type { Finding } from "./index.types.ts";
 import type { InstalledCopy, ProcessFailure, SystemctlRunner, UnitAnswers, UnitState, UnitStateOptions } from "./systemd-unit-state.types.ts";

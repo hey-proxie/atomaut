@@ -3,9 +3,9 @@ import { test } from "node:test";
 
 import { present } from "../lib/present.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
+import type { LoadResult } from "./activation/loader.types.ts";
 import { fillCommand, pluginHealth, sectionHeader, sectionPlugins } from "./health.ts";
 import type { EnabledBlock, PluginHealth } from "./health.types.ts";
-import type { LoadResult } from "./loader.types.ts";
 import type { CatalogPlugin } from "./manifest.types.ts";
 import type { PluginCheck } from "./manifest/doctor.types.ts";
 import { buildCatalog, defaultCatalog } from "./registry.ts";

@@ -98,7 +98,7 @@ test("worst answers the sites with the most time in all, the worst first, as man
 test("the call site is the first frame outside Node, the ledger and the seams that only pass a spawn on", () => {
   const stack = stackOf(
     "spawnSync (node:child_process:870:11)",
-    `realExec (${CHECKOUT}/src/plugins/real-seams.ts:30:10)`,
+    `realExec (${CHECKOUT}/src/plugins/programs/real-seams.ts:30:10)`,
     `run (file://${CHECKOUT}/plugins/github/gh.ts:50:3)`,
     `exec (file://${CHECKOUT}/plugins/github/calls/call-counter.ts:99:14)`,
     `readFeedback (file://${CHECKOUT}/plugins/github/pulls/pull-feedback.ts:74:12)`,

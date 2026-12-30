@@ -4,8 +4,8 @@
  */
 
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
-import { moveKey } from "../../board-view/moved-paths.ts";
-import type { ReplanMove } from "../../board-view/moved-paths.types.ts";
+import { moveKey } from "../../board-view/file-holds/moved-paths.ts";
+import type { ReplanMove } from "../../board-view/file-holds/moved-paths.types.ts";
 import type { TicketRead } from "../../ticket-source/ticket-read.types.ts";
 import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
 import { find, replace } from "../queue-entries-and-outcomes.ts";

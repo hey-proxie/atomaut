@@ -1,6 +1,6 @@
 /** The stub `run` and the issue answers the adapter's tests share, with the adapter built on core's own helpers. */
 
-import { rowsHelpers } from "../../../../src/plugins/rows-helpers.ts";
+import { rowsHelpers } from "../../../../src/plugins/handed-to-plugins/rows-helpers.ts";
 import type { ItemRef } from "../../../../src/ticket-port/port.types.ts";
 import { type GithubAdapterOptions, githubTicketAdapter as adapterOver } from "../adapter.ts";
 import type { Calls, StubAnswer } from "../adapter.types.ts";

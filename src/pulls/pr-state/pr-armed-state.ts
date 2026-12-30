@@ -1,5 +1,5 @@
 /**
- * Must load under a bare `actions/checkout`: both arming doors run there, and the code host is loaded by `require` from the checkout's own `plugins/github` (`src/plugins/code-host-slot.ts`), which needs no install and no build.
+ * Must load under a bare `actions/checkout`: both arming doors run there, and the code host is loaded by `require` from the checkout's own `plugins/github` (`src/plugins/activation/code-host-slot.ts`), which needs no install and no build.
  */
 import { boardAccounts } from "../../board/board-accounts.ts";
 import { personHoldOf, personHoldWords } from "../../holds/person-hold.ts";

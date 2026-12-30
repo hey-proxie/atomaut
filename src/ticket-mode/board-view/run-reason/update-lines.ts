@@ -2,8 +2,8 @@
 /**
  * What a run's card says of an update of atomaut.
  */
-import { clockOf, shortVersion, versionLine } from "../update-banner.ts";
-import type { UpdateView } from "../update-banner.types.ts";
+import { clockOf, shortVersion, versionLine } from "../run-view/update-banner.ts";
+import type { UpdateView } from "../run-view/update-banner.types.ts";
 import type { ViewEntry } from "../view-types-and-filters.ts";
 
 /**

@@ -1,6 +1,7 @@
 import type { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import type { PickScope } from "../ticket-mode/settings/index.types.ts";
+import type { ImportModule } from "./activation/loader.types.ts";
 import type { loadActive } from "./active.ts";
 import type { ProviderBlock } from "./concerns.ts";
 import type { CodeHost } from "./contracts/code-host.types.ts";
@@ -8,7 +9,6 @@ import type { Exposure } from "./contracts/exposure.types.ts";
 import type { Publisher } from "./contracts/publisher.types.ts";
 import type { Reviewer } from "./contracts/reviewer.types.ts";
 import type { TicketSource } from "./contracts/tracker.types.ts";
-import type { ImportModule } from "./loader.types.ts";
 import type { Catalog, LoadedPlugin } from "./manifest.types.ts";
 import type { CodeHostPolicy } from "./manifest/code-host-policy.types.ts";
 import type { PluginDependencies } from "./manifest/dependencies.types.ts";

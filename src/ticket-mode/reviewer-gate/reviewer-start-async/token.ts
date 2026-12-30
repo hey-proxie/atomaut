@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, renameSync,rmSync } from "node:fs";
 import { join } from "node:path";
 
 import type { AppIdentity } from "../../../host/host-config.ts";
-import { realExecAsync } from "../../../plugins/real-seams.ts";
+import { realExecAsync } from "../../../plugins/programs/real-seams.ts";
 import { APP_TOKEN_MINT_TIMEOUT_MS,APP_TOKEN_SCRIPT, reviewerTokenDirectory } from "../reviewer-environment.ts";
 import type { ReviewerApp } from "../reviewer-environment.types.ts";
 import type { TreeTokenMinter } from "../reviewer-start-async.types.ts";

@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { ExecOptions } from "../../../src/plugins/manifest.ts";
-import { realExec, realExecAsync } from "../../../src/plugins/real-seams.ts";
+import { realExec, realExecAsync } from "../../../src/plugins/programs/real-seams.ts";
 import { GhFailure } from "../gh.ts";
 import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "./runners.ts";
 import type { NodeErrorCode, StubGhOptions } from "./runners.types.ts";

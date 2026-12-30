@@ -1,6 +1,6 @@
 // @ts-check
 /** What a body's `Partial:` line says: what remains, or that nothing does, or that a merge finishes the step or the ticket. A leaf, as `ticket-references.ts` is. */
-import type { PlanStep } from "../../board-view/plan-steps.types.ts";
+import type { PlanStep } from "../../board-view/steps/plan-steps.types.ts";
 import { declaredRemains } from "../declared-remains.ts";
 
 /** A body's `Partial:` line: what remains of the ticket after a partial pull request. A placeholder, or no words, is no declaration. */

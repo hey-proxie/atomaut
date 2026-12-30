@@ -1,11 +1,11 @@
 // @ts-check
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
-import { earlierPullsOf } from "../../board-view/plan-steps.ts";
-import type { PlanStep } from "../../board-view/plan-steps.types.ts";
-import { mergedUrlsOf } from "../../board-view/plan-steps/after-merge.ts";
-import { partOfStepOf, repeatingStepOf, stepNamed } from "../../board-view/plan-steps/declaration.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../../board-view/pull-declared.types.ts";
 import { settledByPulls } from "../../board-view/pull-settled.ts";
+import { earlierPullsOf } from "../../board-view/steps/plan-steps.ts";
+import type { PlanStep } from "../../board-view/steps/plan-steps.types.ts";
+import { mergedUrlsOf } from "../../board-view/steps/plan-steps/after-merge.ts";
+import { partOfStepOf, repeatingStepOf, stepNamed } from "../../board-view/steps/plan-steps/declaration.ts";
 import { pullsOf } from "../../board-view/view-types-and-filters.ts";
 import { declarationOf } from "../../ticket-source/ticket-references.ts";
 import type { Declaration } from "../../ticket-source/ticket-references.types.ts";

@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { present } from "../lib/present.ts";
-import { loadCodeHostSync } from "./activate-host-sync.ts";
+import { loadCodeHostSync } from "./activation/activate-host-sync.ts";
 import { forgetActivation, loadedCodeHost, substituteCodeHost } from "./active.ts";
 import type { DeferredCall } from "./conformance/suite.types.ts";
 import { createFakeCodeHost } from "./fakes/code-host.ts";

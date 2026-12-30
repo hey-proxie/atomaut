@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { heldClaims } from "../../board-view/overlap-hold.ts";
+import { heldClaims } from "../../board-view/file-holds/overlap-hold.ts";
 import { closedWorkOf } from "../../brief-text/closed-work-account.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { update } from "../../pool/pool-state.ts";

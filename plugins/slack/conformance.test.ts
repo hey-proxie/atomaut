@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { runPublisherConformance } from "../../src/plugins/conformance/publisher.ts";
 import { ContractError } from "../../src/plugins/conformance/suite.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import { publishingHelpers } from "../../src/plugins/publishing-helpers.ts";
+import { publishingHelpers } from "../../src/plugins/handed-to-plugins/publishing-helpers.ts";
 import { create } from "./index.ts";
 
 const SETTINGS = { run: "Post these: {prs}. Write into {dir}.", connectors: ["^mcp__chat__send"] };

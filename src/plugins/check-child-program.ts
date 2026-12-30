@@ -6,15 +6,15 @@ import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import { providersOfText } from "../ticket-mode/providers/providers.ts";
+import { loadEnabled, settingsOfBlock } from "./activation/loader.ts";
 import { realPluginDependencies } from "./active.ts";
 import type { CheckAnswer, CheckRequest, CheckScope, ChildDone, ChildResult, Found, Printed } from "./check-child.types.ts";
 import { blockOf } from "./concerns.ts";
-import { loadEnabled, settingsOfBlock } from "./loader.ts";
+import { gateHelpers } from "./handed-to-plugins/reviewing-gate.ts";
 import type { PluginDependencies } from "./manifest/dependencies.types.ts";
 import type { PluginCheck } from "./manifest/doctor.types.ts";
 import { messagingChecksOfFile, messagingStateOfFile } from "./messaging-state.ts";
 import { defaultCatalog } from "./registry.ts";
-import { gateHelpers } from "./reviewing-gate.ts";
 
 const CHECK_PROGRAM = fileURLToPath(new URL("check-child.ts", import.meta.url));
 

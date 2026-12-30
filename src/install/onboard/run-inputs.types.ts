@@ -1,8 +1,8 @@
 /**
  * What one onboard run is given: its options, its injected dependencies and the session its steps share.
  */
+import type { LoadResult } from "../../plugins/activation/loader.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { LoadResult } from "../../plugins/loader.ts";
 import type { Catalog, PluginDependencies } from "../../plugins/manifest.ts";
 import type { Providers } from "../../ticket-mode/providers/providers.types.ts";
 import type { Check } from "../doctor/rows/check-row.types.ts";

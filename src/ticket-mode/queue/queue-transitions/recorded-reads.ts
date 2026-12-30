@@ -4,8 +4,8 @@
  */
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { Blocker, PullState } from "../../../plugins/contracts/tracker-records.types.ts";
-import { earlierPullsOf } from "../../board-view/plan-steps.ts";
 import { settledByPulls } from "../../board-view/pull-settled.ts";
+import { earlierPullsOf } from "../../board-view/steps/plan-steps.ts";
 import { pullsOf, type StackBaseRecord } from "../../board-view/view-types-and-filters.ts";
 import { type Entry, type Queue, replace, SETTLED } from "../queue-entries-and-outcomes.ts";
 import { hasLogEvent, logEvent } from "../run-log.ts";

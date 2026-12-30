@@ -1,4 +1,4 @@
-import type { TimelineEvent } from "../../../../src/ticket-mode/board-view/run-timeline.types.ts";
+import type { TimelineEvent } from "../../../../src/ticket-mode/board-view/run-view/run-timeline.types.ts";
 import type { RunEvent } from "../../../../src/ticket-mode/queue/run-log.ts";
 
 /** The steps a stand-off takes on the run's log. */

@@ -9,7 +9,7 @@ import { testEach } from "../../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { fakePluginDependencies } from "../../../plugins/fakes/dependencies.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
-import { corePolicy } from "../../../plugins/policy.ts";
+import { corePolicy } from "../../../plugins/handed-to-plugins/policy.ts";
 import { isSettledGreenOf, unrequiredRedOf } from "../../reviewer-gate/verdict-orders.ts";
 import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port/clone-repositories.ts";

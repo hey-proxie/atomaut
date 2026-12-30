@@ -4,7 +4,7 @@
  * only labels are `host`, `state`, `reason` and `name`: the middle two from the lists here, the last a lease's name cleaned of keys
  * (`budget-figures.ts`, HEY-496).
  */
-import { isStepPaused } from "../board-view/step-stack.ts";
+import { isStepPaused } from "../board-view/steps/step-stack.ts";
 import { isCiHeld } from "../ci-spend/hold.ts";
 import { hasLoginHold } from "../claude-account/claude-login.ts";
 import type { Sample } from "../failure-alerts/remote-write.types.ts";

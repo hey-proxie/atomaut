@@ -1,13 +1,13 @@
 // @ts-check
 /** It is sent to the browser as one script with its relative imports dropped, so it imports only what that script can run without. */
 import { isAwaitingDeclaration } from "./declaration-wait.ts";
+import { overlapWait } from "./file-holds/overlap-hold.ts";
+import { reservedBy } from "./file-holds/overlap-reserve.ts";
 import { idleBlockerOf, idleWords } from "./idle-blocker.ts";
 import type { DeclaredWait, HolderMove, LongWait, RunMove, WaitTarget } from "./long-waits.types.ts";
-import { overlapWait } from "./overlap-hold.ts";
-import { reservedBy } from "./overlap-reserve.ts";
 import { waitsOn, workStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { dayOf } from "./run-reason/worker-words.ts";
-import { clockOf } from "./update-banner.ts";
+import { clockOf } from "./run-view/update-banner.ts";
 import { openPulls, RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
 import type { RunStatus } from "./view-types-and-filters.types.ts";
 import { untilOf } from "./wait-deadline.ts";

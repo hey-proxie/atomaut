@@ -12,8 +12,8 @@ import { isMainThread, parentPort, workerData } from "node:worker_threads";
 
 import { loadActive, realPluginDependencies } from "../plugins/active.ts";
 import type { TicketSource } from "../plugins/contracts/tracker.types.ts";
+import { gateHelpers } from "../plugins/handed-to-plugins/reviewing-gate.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { sendJson } from "./board-routes/local-http.ts";
 import { startRequestHealth } from "./instance-health/health-route.ts";
 import { createLoopRecorder, loopMinutesPath, timedAs } from "./instance-health/loop-minutes.ts";

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../../src/lib/temporary-fixture.ts";
-import { realExec } from "../../../../src/plugins/real-seams.ts";
+import { realExec } from "../../../../src/plugins/programs/real-seams.ts";
 import { refusalOf } from "./gate-runner.test.support.ts";
 import { gateRunner, runGhTogether } from "./gate-runner.ts";
 import type { CodedError, CodedRefusal, StubbedBody } from "./gate-runner.types.ts";

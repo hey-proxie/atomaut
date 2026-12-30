@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { PlanStep } from "../../../board-view/plan-steps.types.ts";
+import type { PlanStep } from "../../../board-view/steps/plan-steps.types.ts";
 import type { Entry } from "../../queue-entries-and-outcomes.ts";
 import { earlyCompletionComment } from "./early-completion.ts";
 

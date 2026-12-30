@@ -3,9 +3,9 @@
 import { join, resolve, sep } from "node:path";
 
 import { type Concern, CONCERNS } from "../concerns.ts";
+import { CONTRACT_VERSION } from "../contract-compatibility/version.ts";
 import type { CatalogPlugin, CatalogRefusal, ManifestData } from "../manifest.types.ts";
 import type { EntryExists, NameRefusal, PluginManifestInput } from "../registry.types.ts";
-import { CONTRACT_VERSION } from "../version.ts";
 import { settingsOf } from "./manifest-settings.ts";
 import { toolingOf } from "./tooling.ts";
 import { isObject } from "./value-shapes.ts";

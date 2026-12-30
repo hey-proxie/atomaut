@@ -50,7 +50,7 @@
  *    import. Imports and re-exports are followed by relative path only (`live-default-seams/name-homes.ts`).
  * 4. **An injected value that is itself live**, such as a test passing `{ run: defaultRun }` it imported.
  * 5. **A nullish default read off anything but a positional parameter**, such as `pluginsApi`'s `seam.deps ?? ...`, where
- *    `seam` is destructured from its options. The refusal in `realExec` (`src/plugins/real-seams.ts`) is what stops a
+ *    `seam` is destructured from its options. The refusal in `realExec` (`src/plugins/programs/real-seams.ts`) is what stops a
  *    test that reaches `tailscale` that way.
  *
  * ## The live assertion

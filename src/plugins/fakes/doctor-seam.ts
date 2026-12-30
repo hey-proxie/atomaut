@@ -1,6 +1,6 @@
 // @ts-check
 import type { DoctorDependencies } from "../../install/doctor/doctor-dependencies.types.ts";
-import { loadEnabled } from "../loader.ts";
+import { loadEnabled } from "../activation/loader.ts";
 import { defaultCatalog } from "../registry.ts";
 
 /**

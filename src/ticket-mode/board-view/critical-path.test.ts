@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { criticalPathNote, criticalPaths } from "./critical-path.ts";
 import { stackedOn, waitsOn } from "./pull-status-and-notes/status-and-holds.ts";
-import { stackWaitNote } from "./stack-wait.ts";
+import { stackWaitNote } from "./steps/stack-wait.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 const entry = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "queued", ...over }) as unknown as ViewEntry;

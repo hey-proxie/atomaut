@@ -1,4 +1,4 @@
-import type { MergedStep, PlanStep, StepBase } from "../../board-view/plan-steps.types.ts";
+import type { MergedStep, PlanStep, StepBase } from "../../board-view/steps/plan-steps.types.ts";
 import type { Continues, Entry } from "../queue-entries-and-outcomes.ts";
 import type { RequeueWhy } from "../run-log.types.ts";
 
