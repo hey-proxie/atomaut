@@ -4,6 +4,7 @@ import { idleLeases } from "../idle-cores.ts";
 import type { HoldAsk, Message, ShareAsk, StoppedAsk, WaitingAsk } from "../index.types.ts";
 import { learntLines } from "../learnt-cores.ts";
 import { sendLine } from "../lines.ts";
+import { lentLines } from "../loans.ts";
 import { parkedIn } from "../parking.ts";
 import type { Call, CallHandler } from "../socket.types.ts";
 import { askOf, HOLD_PARTS, isPid, partsOf, SHARE_PARTS, STOPPED_PARTS, textOf } from "./request-parts.ts";
@@ -36,7 +37,8 @@ function budget({ desk, socket, message }: Call): void {
   const idleCores = idleLeases(desk.leases());
   const leases = desk.leaseMemory();
   const learnt = learntLines(desk.leases());
-  sendLine(socket, { ok: true, ...(givingBack.length > 0 && { givingBack }), budget: desk.budget(isPid(message.pid) ? message.pid : null), held: desk.held(), ...(small.length > 0 && { small }), ...(heldBack.length > 0 && { heldBack }), ...(waiting.length > 0 && { waiting }), ...(parked.length > 0 && { parked }), ...(idleCores.length > 0 && { idleCores }), ...(leases.length > 0 && { leases }), ...(learnt.length > 0 && { learnt }) });
+  const lent = lentLines(desk.leases());
+  sendLine(socket, { ok: true, ...(givingBack.length > 0 && { givingBack }), budget: desk.budget(isPid(message.pid) ? message.pid : null), held: desk.held(), ...(small.length > 0 && { small }), ...(heldBack.length > 0 && { heldBack }), ...(waiting.length > 0 && { waiting }), ...(parked.length > 0 && { parked }), ...(idleCores.length > 0 && { idleCores }), ...(leases.length > 0 && { leases }), ...(learnt.length > 0 && { learnt }), ...(lent.length > 0 && { lent }) });
 }
 
 /** `waiting`, with the asks of the caller, whose host's pid is `pid`, named by the `askedPid` it sent, by which a sandboxed one finds its own. PURE. */

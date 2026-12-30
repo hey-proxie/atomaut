@@ -14,7 +14,7 @@ This replaces the wait for a slot in ADR 0038 and ADR 0042. That a run which wai
 ## Consequences
 
 - Memory decides how many suites run, so a run can still wait while cores are free. It says so.
-- What a suite holds above 3 cores is lent, and goes back at the next look when another run waits.
+- What a suite holds above 3 cores is lent, and goes back at the next look when another run waits. What it has also not used for 60 seconds goes to any next ask, waiting or not ([ADR 0049](0049-a-core-nobody-named-and-nothing-uses-is-lent.md)).
 - ADR 0042 kept slots apart from the jobserver because they had to work while the board is away. A run now decides from the host's own figures then, and is less exact: it counts every running suite as 3 cores.
 - A run of 1 to 4 named test files takes no slot, so many of them at once are limited only by the cores of their own runs.
 - Tests now run beside more suites than one, so a test with a tight time limit may fail where it passed before.

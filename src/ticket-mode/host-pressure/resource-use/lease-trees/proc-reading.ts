@@ -11,6 +11,9 @@ import { parseStat } from "../../host-readings/run-processes.ts";
 import type { ProcSeams } from "../../host-readings/run-processes.types.ts";
 import type { Parent } from "../lease-trees.types.ts";
 
+/** Microseconds in one clock tick of `/proc/<pid>/stat`: Linux's USER_HZ is 100. */
+const USEC_PER_TICK = 10_000;
+
 const GONE = new Set(["ENOENT", "ESRCH", "ENODEV"]);
 const REFUSED = new Set(["EACCES", "EPERM"]);
 
@@ -27,6 +30,20 @@ export async function parentOf(procs: ProcSeams, pid: number): Promise<Parent | 
   const text = await readOrGone(procs, join(procs.procRoot, String(pid), "stat"));
   const stat = text === null ? null : parseStat(text);
   return stat === null ? null : { ppid: stat.ppid, ended: /\) [ZX] [^)]*$/.test(text ?? "") };
+}
+
+/** The CPU time of the processes `pids` and of the children they have reaped, as `procs` read it; one that is gone adds none. THROWS when one cannot be read. */
+export async function processUsec(procs: ProcSeams, pids: readonly number[]): Promise<number> {
+  const texts = await Promise.all(pids.map((pid) => readOrGone(procs, join(procs.procRoot, String(pid), "stat"))));
+  let usec = 0;
+  for (const text of texts) usec += usecOf(text);
+  return usec;
+}
+
+/** The CPU time in the `stat` `text` of a process and of the children it has reaped, 0 for one that is gone. PURE. */
+function usecOf(text: string | null): number {
+  const stat = text === null ? null : parseStat(text);
+  return stat === null ? 0 : (stat.cpuTicks + stat.reapedTicks) * USEC_PER_TICK;
 }
 
 /** The text of `path` read through `procs`, or null when what it belongs to is gone. THROWS when it cannot be read for another reason. */
