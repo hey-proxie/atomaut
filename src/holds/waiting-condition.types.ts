@@ -3,7 +3,7 @@
 export type WaitingRowWithComments = { blockedBy?: { nodes?: { number?: number; state?: string; }[]; }; body?: string; comments?: { body?: string; }[]; labels?: (string | { name?: string; })[]; };
 
 /** What a row waits on: its open rows, a date, or the session that owes an answer. */
-export type WaitingOn = { kind: "row"; numbers: number[]; } | { kind: "date"; date: string; } | { kind: "answer"; session: string; } | null;
+export type WaitingOn = { kind: "row"; numbers: number[]; } | { kind: "date"; date: string; } | { kind: "answer"; session: string; };
 
 /** The labels a row is read for an answer owed from. */
 export type AnswerRow = { labels?: (string | { name?: string; })[]; };

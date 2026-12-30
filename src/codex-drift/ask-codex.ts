@@ -29,7 +29,7 @@ export function askerFor(home: string, run: ProgramReader): Asker {
     const candidates = program === "codex" ? ["codex", join(home, ".local", "bin", "codex")] : [program];
     for (const candidate of candidates) {
       const asked = askOnce({ candidate, args: commandArguments, run });
-      if (asked !== null) return asked;
+      if (!("absent" in asked)) return asked;
     }
     return { absent: true };
   };
@@ -39,7 +39,7 @@ function askOnce({ candidate, args, run }: AskOnceOptions): AskOnceAnswer {
   try {
     return { text: run(candidate, args) };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { absent: true };
     return { failure: causeOf(error) };
   }
 }

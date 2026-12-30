@@ -31,7 +31,7 @@ function fieldRefused(text: string): string {
   return fieldNamedBy(thrown.error);
 }
 
-function refusalThrownBy(text: string): ThrownRefusal {
+function refusalThrownBy(text: string): ThrownRefusal | null {
   try {
     parseProjectDeclaration(text, "fixture/project.json");
     return null;

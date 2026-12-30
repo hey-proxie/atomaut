@@ -11,11 +11,11 @@ export type Answered = readonly [number, unknown];
 /** A route that answers a request by its body, with the answer or a promise of it. */
 export type RouteFunction = (body: Body) => Answered | Promise<Answered>;
 
-/** A route's answer: JSON it answers with 200, a function of the body that answers `[status, json]` (or a promise of it, for a board route served as it is, A11-476), or undefined for a route that is not served. */
-export type Route = RouteFunction | Readonly<Record<string, unknown>> | readonly unknown[] | undefined;
+/** A route's answer: JSON it answers with 200, a function of the body that answers `[status, json]` (or a promise of it, for a board route served as it is, A11-476). */
+export type Route = RouteFunction | Readonly<Record<string, unknown>> | readonly unknown[];
 
-/** Routes keyed by `METHOD /path`, each with the JSON it answers or a function of the request's body. A path no route names answers 404, so a tool that calls a route the test did not expect fails loudly. */
-export type Routes = Readonly<Record<string, Route>>;
+/** Routes keyed by `METHOD /path`, each with the JSON it answers or a function of the request's body. A path no route names answers 404, so a tool that calls a route the test did not expect fails loudly. A route given as undefined is not served either. */
+export type Routes = Readonly<Record<string, Route | undefined>>;
 
 /** A request as the fake board received it, recorded so that a test asserts what a tool sent. */
 export type Call = Readonly<{ method: string; path: string; body?: Body }>;

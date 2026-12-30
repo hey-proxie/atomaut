@@ -9,13 +9,13 @@ import type { Check } from "./rows/check-row.types.ts";
 const TUNNEL_TEMPLATE = "event-tunnel.service.in";
 
 /**
- * Why this host's tunnel is left out. The host-units module is imported only when asked: it resolves a project as it loads, which a ticket-only host does not have.
+ * Why this host's tunnel is left out. The host-units module is imported only when asked: it resolves a project as it loads, which a ticket-only host does not have. Null when the host asks for no tunnel.
  * @param reading what to read in place of this machine's own
  * @param reading.host the host file read
  * @param reading.env where the instance's host file is read from
  * @param reading.exposureProvider what answers for the host's exposure
  */
-export async function readEventTunnel({ host: given, env: environment = process.env, exposureProvider }: EventTunnelSeams = {}): Promise<EventTunnelReading> {
+export async function readEventTunnel({ host: given, env: environment = process.env, exposureProvider }: EventTunnelSeams = {}): Promise<EventTunnelReading | null> {
   const units = await import("../../host-units/shipped-unit-texts-and-declarations.ts");
   const { hostFileTold } = await import("../../host-units/shipped-unit-texts-and-declarations/installed-unit-text.ts");
   const { homeHostConfig, hostConfigPath } = await import("../../host/host-config.ts");
@@ -43,7 +43,7 @@ export async function eventTunnelRows({ read, noProject }: EventTunnelAsk): Prom
  * The tunnel reading, or null when the read throws.
  * @param read the seam that reads the tunnel
  */
-async function readingOrNull(read: NonNullable<EventTunnelAsk["read"]>): Promise<EventTunnelReading> {
+async function readingOrNull(read: NonNullable<EventTunnelAsk["read"]>): Promise<EventTunnelReading | null> {
   try {
     return await read();
   } catch {

@@ -162,7 +162,7 @@ export type DoctorDependencies = Readonly<{
   /** The Chromium builds this machine has, read now: each build is a check, and `ticket:capture` needs both (A11-151). */
   chromium: () => ChromiumReport;
   /** Why the events tunnel the host asks for is not installed (HEY-340). Absent: doctor says nothing of it. A test injects one, so no host file is read. */
-  eventTunnel?: () => Promise<EventTunnelReading>;
+  eventTunnel?: () => Promise<EventTunnelReading | null>;
   /** Each plugin `tickets.plugins` names, as a session in `folder` gets it, and what is wrong with its contract (A11-140). A test injects one, so no install record, plugin file, version or `PATH` is read. */
   plugins: (input: { wanted: readonly string[]; folder: string; host: HostFacts }) => PluginProblems;
   /**
