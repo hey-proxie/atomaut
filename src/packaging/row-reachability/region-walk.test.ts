@@ -6,7 +6,8 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { standInRootListing } from "../../region-paths/root-file-reading.ts";
-import { onMain, proveOriginMainReadable, refsCarryingSymbol, subjectAndRegionFacts, symbolOnMain } from "../../row-reachability-program.ts";
+import { onMain, proveOriginMainReadable, refsCarryingSymbol, symbolOnMain } from "../../row-reachability/origin-reads.ts";
+import { subjectAndRegionFacts } from "../../row-reachability/tree-facts.ts";
 import { declaredRegionFiles, regionPathsFromBody, standInTrackedListing } from "../../specs/region-paths.ts";
 import type { GitRunner } from "./index.types.ts";
 import type { HeldByOptions, Rows } from "./region-walk.types.ts";

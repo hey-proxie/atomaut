@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { answerListingsFrom } from "../../region-paths/recorded-listings.ts";
-import { subjectAndRegionFacts } from "../../row-reachability-program.ts";
+import { subjectAndRegionFacts } from "../../row-reachability/tree-facts.ts";
 import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 import { recordIn } from "../../test-host/tree-listing.ts";
 import { defaultRemoteBranchListing, refPopulationVerdict } from "./ref-floor.ts";
