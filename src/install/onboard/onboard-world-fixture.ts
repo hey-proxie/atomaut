@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { join } from "node:path";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { loadEnabled } from "../../plugins/activation/loader.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { loadEnabled } from "../../plugins/loader.ts";
 import type { ExecOptions } from "../../plugins/manifest/dependencies.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import type { Program, ProgramRunner } from "../github-account/gh-account.types.ts";

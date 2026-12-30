@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { TAILSCALE_MISSING } from "../../../plugins/tailscale/tailnet.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
-import { TAILSCALE_UNDER_TESTS } from "../../plugins/real-seams.ts";
+import { TAILSCALE_UNDER_TESTS } from "../../plugins/programs/real-seams.ts";
 import { reapplyServes, type RunResult, runWithin, type ServiceDependencies, ServiceRefusal, startService, stopService, unitFor } from "../service.ts";
 import { addSourceBuild, dependencies, done, ROOT } from "./service-rig-fixture.ts";
 import type { CheckBody, TailnetAnswers } from "./tailscale-serve.types.ts";

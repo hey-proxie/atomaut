@@ -6,7 +6,7 @@ import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 
 export const { HostConfigRefusal, parseHostConfig, roleIdentity } = await import("../host/host-config.ts");
 
-export const { wrapperInputsOf } = await import("../plugins/host-place.ts");
+export const { wrapperInputsOf } = await import("../plugins/handed-to-plugins/host-place.ts");
 
 export const { renderWrapper } = await import("../../plugins/github/wrapper.ts");
 

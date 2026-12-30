@@ -9,7 +9,7 @@ import type { AppJwtInput, AppRequest, Call, Declared, DeliverRecentInput, Deliv
 import { EventTunnelFailure, exitAfter, refusal } from "./event-tunnel/failure.ts";
 import { changeTunnel } from "./event-tunnel/funnel.ts";
 import { REFUSED_EXIT } from "./install/service/refused-exit.ts";
-import { hostExposure } from "./plugins/host-exposure.ts";
+import { hostExposure } from "./plugins/activation/host-exposure.ts";
 
 /** GitHub's API. */
 const GITHUB_API = "https://api.github.com";

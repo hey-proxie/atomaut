@@ -20,7 +20,7 @@ import { writeGhWrapper as coreWriteGhWrapper } from "../../host-units/gh-wrappe
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CodeHostWrapper } from "../../plugins/contracts/code-host.ts";
-import { wrapperInputsOf } from "../../plugins/host-place.ts";
+import { wrapperInputsOf } from "../../plugins/handed-to-plugins/host-place.ts";
 import type { Host, MintCall, MintFailureRequest, MintRun, RealBinCase, StartupRequest } from "./gh-wrapper-guard.test.types.ts";
 
 const noMint: MintRun = () => ({ status: null, stdout: "", stderr: "a mint is not asked in this test" });

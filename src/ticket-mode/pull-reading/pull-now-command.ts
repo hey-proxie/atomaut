@@ -3,8 +3,8 @@
  * A call to GitHub belongs in plugins/github/ (ADR 0012), so this program reads the pull request only through the enabled code host. The read passes no review comments, because the stop hook wants only the head and the description, and nothing of this read reaches the card.
  */
 import { activatePlugins, realPluginDependencies } from "../../plugins/active.ts";
+import { gateHelpers } from "../../plugins/handed-to-plugins/reviewing-gate.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { hostSettingsOf } from "../worktree-command.ts";
 import type { PullFeedback, PullNow, PullNowAnswer } from "./pull-now-command.types.ts";
 

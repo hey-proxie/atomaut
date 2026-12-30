@@ -3,7 +3,7 @@ import { beforeEach, test } from "node:test";
 
 import { connectionOf, readsRowsByLabel, readsRowsSince, sinceAnswer } from "../../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import type { RowsHelpers, SinceRead } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
-import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
+import { rowsReadHelpers } from "../../../../src/plugins/handed-to-plugins/rows-light-helpers.ts";
 import { WindowCutShort } from "../../../../src/ticket-port/window-cut-short.ts";
 import { createRows } from "../index.ts";
 import { SINCE_PAGE_SIZE } from "./rows-since.ts";

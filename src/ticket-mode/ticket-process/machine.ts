@@ -6,7 +6,7 @@ import { setTimeout as wait } from "node:timers/promises";
 
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { acquireLock, ListenerLockHeld } from "../../messaging/listen/listener-lock.ts";
-import { assertServiceManagerAllowed } from "../../plugins/service-manager-under-tests.ts";
+import { assertServiceManagerAllowed } from "../../plugins/programs/service-manager-under-tests.ts";
 import { unitOfProcess } from "../jobserver/service.ts";
 import type { Lock, LockHeld, ProcessMachine, UnitCleaner, UnitSeams } from "./machine.types.ts";
 import { TICKET_UNIT } from "./record.ts";

@@ -4,9 +4,9 @@
 import { defaultStateDirectory } from "../../host/default-state-directory.ts";
 import { loadActive, realPluginDependencies } from "../../plugins/active.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
+import { gateHelpers } from "../../plugins/handed-to-plugins/reviewing-gate.ts";
 import type { PluginDependencies } from "../../plugins/manifest.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { resolveKnownProviders } from "../../ticket-mode/providers/providers.ts";
 import { uiPortOf } from "../../ticket-mode/settings/ports.ts";
 import { hostFilePath } from "../paths.ts";

@@ -11,7 +11,7 @@ import { createCodeHost } from "../../../plugins/github/code-host/code-host.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { fakePluginDependencies } from "../../plugins/fakes/dependencies.ts";
-import { realExec } from "../../plugins/real-seams.ts";
+import { realExec } from "../../plugins/programs/real-seams.ts";
 import { rows } from "../../plugins/rows.ts";
 import { defaultBranchHead, defaultBranchPulls, defaultPrHead, defaultPullState } from "../../pr-open/git-and-row-reads.ts";
 import { editTreeRefusal } from "../../pr-open/tree-and-author-refusals.ts";

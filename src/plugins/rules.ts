@@ -1,7 +1,7 @@
 // @ts-check
 import { type Concern, CONCERN_LABEL, REQUIRED_CONCERNS } from "./concerns.ts";
+import { doesReadConcernContract, unreadMajorRefusal } from "./contract-compatibility/version.ts";
 import type { CatalogPlugin } from "./manifest.types.ts";
-import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";
 
 /**
  * Names as a refusal lists them: each in double quotes, separated by commas.

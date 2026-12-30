@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { defaultServiceDependencies, unitFor } from "../../../install/service.ts";
 import { runNode } from "../../../lib/stand-ins/canary-run-fixture.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { TAILSCALE_OPT_IN_ENV } from "../../../plugins/real-seams.ts";
+import { TAILSCALE_OPT_IN_ENV } from "../../../plugins/programs/real-seams.ts";
 import type { BeforeAndAfter, StandInHost } from "./serve-check-child.e2e.types.ts";
 
 const STATUS = JSON.stringify({ BackendState: "Running", Self: { DNSName: "agents.tail1234.ts.net.", TailscaleIPs: ["100.64.0.7"] } });

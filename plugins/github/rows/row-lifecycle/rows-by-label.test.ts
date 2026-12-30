@@ -18,7 +18,7 @@ import { beforeEach, test } from "node:test";
 
 import { closedAnswerConnection, connectionOf, readsClosedAnswerRows, readsRecentlyClosed, readsRowsByLabel, recentlyClosedConnection } from "../../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
-import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
+import { rowsReadHelpers } from "../../../../src/plugins/handed-to-plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
 import type { CommandRunner } from "../index.types.ts";
 import type { Cleanup, NamedReadStub } from "./rows-by-label.types.ts";

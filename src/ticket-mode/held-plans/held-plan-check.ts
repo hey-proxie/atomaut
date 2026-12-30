@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { realExecAsync } from "../../plugins/real-seams.ts";
+import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import { closedWorkOf } from "../brief-text/closed-work-account.ts";
 import { boardRecordsOf, changeApartFromRecords, withoutBoardRecords } from "../decisions/board-records.ts";
 import { isAskingForReplan, isAskingForWork, linesToQuote } from "../decisions/decisions-change.ts";

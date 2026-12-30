@@ -28,7 +28,7 @@ const { EventTunnelFailure } = await import("./event-tunnel/failure.ts");
 const { changeFunnel } = await import("./event-tunnel/funnel.ts");
 const { createFakeExposure } = await import("./plugins/fakes/exposure.ts");
 const { TicketSettingsRefusal } = await import("./ticket-mode/settings/settings-refusal.ts");
-const { PluginActivationRefusal } = await import("./plugins/code-host-slot.ts");
+const { PluginActivationRefusal } = await import("./plugins/activation/code-host-slot.ts");
 
 const TEMPLATE = "event-tunnel.service.in";
 const UNIT = "a11ign-event-tunnel.service";

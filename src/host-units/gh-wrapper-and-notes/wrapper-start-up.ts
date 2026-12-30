@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 import { GITHUB_ROLES, type GithubRole, homeHostConfig, roleIdentity } from "../../host/host-config.ts";
 import type { CodeHostWrapper } from "../../plugins/contracts/code-host.ts";
-import { wrapperInputsOf } from "../../plugins/host-place.ts";
+import { wrapperInputsOf } from "../../plugins/handed-to-plugins/host-place.ts";
 import type { LineReporter, LineReporterOption, MintFailureRow, ReadFileOption, RerenderOutcome, RunsFromOption, StartRerender, TargetAnnouncer, WrapperWrite } from "../gh-wrapper-and-notes.types.ts";
 import type { ownedIdentityFiles} from "../host-drift-findings-and-notes/identity-files-findings.ts";
 import { wrapperFile, wrapperOf } from "../host-drift-findings-and-notes/identity-files-findings.ts";

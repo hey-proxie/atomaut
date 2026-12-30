@@ -34,7 +34,7 @@ const { hostUnitDrift } = await import("../../host-units/unit-drift/installed-un
 const { unclassifiedEntries } = await import("../../host-units/unit-install/unit-writes.ts");
 const { identityDrift } = await import("../../host-units/host-drift-findings-and-notes/unit-identity-findings.ts");
 const { ownedIdentityFiles } = await import("../../host-units/host-drift-findings-and-notes/identity-files-findings.ts");
-const { wrapperInputsOf } = await import("../../plugins/host-place.ts");
+const { wrapperInputsOf } = await import("../../plugins/handed-to-plugins/host-place.ts");
 /** `host:check` compares the code host's reviewer door (`reviewerDoorDrift`), so this process needs a code host, and the fake's door posts nothing. */
 const { substituteCodeHost } = await import("../../plugins/active.ts");
 const { createFakeCodeHost } = await import("../../plugins/fakes/code-host.ts");

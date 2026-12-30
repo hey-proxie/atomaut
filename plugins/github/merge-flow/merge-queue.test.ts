@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { corePolicy } from "../../../src/plugins/policy.ts";
+import { corePolicy } from "../../../src/plugins/handed-to-plugins/policy.ts";
 import { GhFailure } from "../gh.ts";
 import { readPullFeedback } from "../pulls/pull-feedback.ts";
 import { snapshotsHolding } from "../pulls/pull-snapshot-fixture.ts";

@@ -2,7 +2,7 @@
 
 /** What the board holds a plan's narrowings to before it writes them on the ticket (HEY-452): the judge's answer for a plan about to be attached, and no new one for a plan amended while the building runs. */
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { realExecAsync } from "../../plugins/real-seams.ts";
+import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import { escalationReason, OFF_LIST_PREFIX } from "../decisions/escalation.ts";
 import { isTransient } from "../outside-calls/attach-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

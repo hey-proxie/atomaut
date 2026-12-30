@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
-import { realExecAsync } from "../../src/plugins/real-seams.ts";
+import { realExecAsync } from "../../src/plugins/programs/real-seams.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import type { Scenario, ScenarioRun, StubPrograms } from "./start-holds-no-loop.types.ts";
 
@@ -27,8 +27,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const { createFakeCodeHost } = await import(${moduleOf("src/plugins/fakes/code-host.ts")});
 const { fakePluginDependencies } = await import(${moduleOf("src/plugins/fakes/dependencies.ts")});
-const { realExecAsync } = await import(${moduleOf("src/plugins/real-seams.ts")});
-const { reviewingHelpers } = await import(${moduleOf("src/plugins/reviewing-helpers.ts")});
+const { realExecAsync } = await import(${moduleOf("src/plugins/programs/real-seams.ts")});
+const { reviewingHelpers } = await import(${moduleOf("src/plugins/handed-to-plugins/reviewing-helpers.ts")});
 const { createBlockingLedger } = await import(${moduleOf("src/ticket-mode/instance-health/blocking-ledger.ts")});
 const { loadReviewerGate } = await import(${moduleOf("src/ticket-mode/reviewer-port/reviewer-port.ts")});
 const { ensureReviewerTokenAsync } = await import(${moduleOf("src/ticket-mode/reviewer-gate/reviewer-start-async/token.ts")});

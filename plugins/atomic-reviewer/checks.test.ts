@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
-import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";
+import { gateHelpers } from "../../src/plugins/handed-to-plugins/reviewing-gate.ts";
 import type { LimitsSaid } from "../../src/ticket-mode/review-limits/limit-words.types.ts";
 import { codexLimitHelpers } from "../../src/ticket-mode/review-limits/review-limits.ts";
 import { limitsCheck, secondEngineChecks, trustChecks } from "./checks.ts";

@@ -5,6 +5,7 @@ import { isActive } from "../ticket-mode/providers/providers.ts";
 import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 import type { Concern } from "./concerns.ts";
 import { blockOf, CONCERN_LABEL, CONCERNS, REQUIRED_CONCERNS } from "./concerns.ts";
+import { doesReadConcernContract, unreadMajorRefusal } from "./contract-compatibility/version.ts";
 import type { ConcernEntry, ControlName, Controls, Drawn, Empty, Failure, FieldOfInput, Flags, HealthInput, HealthState, InstallSetting, InstallSetup, PluginEntry, PluginHealth, PluginStateFlags, SecretCommand, SecretEntry, SecretField, SecretHost } from "./health.types.ts";
 import { planDisable, planEnable, planInstallOrSwitch, planUninstall, replacementOf } from "./manage.ts";
 import type { PlanContext, PlanMaker } from "./manage.types.ts";
@@ -16,7 +17,6 @@ import type { PluginCheck } from "./manifest/doctor.types.ts";
 import { pluginsOfConcern } from "./registry.ts";
 import { enableRefusal } from "./rules.ts";
 import { heldValue, isPlace, pointerOf, secretPlace } from "./secret-place.ts";
-import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";
 import { messagingKeyAt, messagingPlaceOf, PROJECT_MESSAGING, whereOf } from "./view.ts";
 
 const UNREAD_FIX = "update atomaut, or update the plugin to a contract major atomaut reads";

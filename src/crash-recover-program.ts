@@ -24,7 +24,7 @@ import { recover } from "./crash-recover/recovery.ts";
 import { lastTurnProfiles } from "./crash-recover/turn-profiles.ts";
 import { recordFailures } from "./failures/failure-ledger.ts";
 import { sandboxGitEnvironment } from "./lib/git-environment.ts";
-import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
+import { assertServiceManagerAllowed } from "./plugins/programs/service-manager-under-tests.ts";
 
 export { emptyGitFiles, moveAside, repairGit, restoreTruncated, truncatedTracked } from "./crash-recover/git-repair.ts";
 export type { Git, GitRepair } from "./crash-recover/git-repair.types.ts";

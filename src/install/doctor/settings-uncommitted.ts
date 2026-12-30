@@ -9,7 +9,7 @@
  */
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { DECLARATION_IN_SETTINGS as DECLARATION, settingsRootsIn } from "../../lib/state-files/settings-root.ts";
-import { realExecAsync } from "../../plugins/real-seams.ts";
+import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import type { Check } from "./rows/check-row.types.ts";
 import type { GitRead, NamedSettingsRoot } from "./settings-uncommitted.types.ts";
 

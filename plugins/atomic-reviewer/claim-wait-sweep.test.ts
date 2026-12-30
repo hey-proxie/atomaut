@@ -11,7 +11,7 @@ import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { createFakeReviewer, reviewerOver } from "../../src/plugins/fakes/reviewer.ts";
 import { createFakeTracker } from "../../src/plugins/fakes/tracker.ts";
-import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
+import { reviewingHelpers } from "../../src/plugins/handed-to-plugins/reviewing-helpers.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import type { HostView } from "../../src/ticket-mode/host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../../src/ticket-mode/host-pressure/samples.test.support.ts";

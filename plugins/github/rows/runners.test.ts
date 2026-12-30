@@ -70,7 +70,7 @@ test("a runner that names no bound passes none on, so the process's own default 
   const { called, dependencies } = injected({ status: 0, stdout: "answer", stderr: "" });
   runnerWith(dependencies, {})(["api", "graphql"]);
   assert.equal(called[0].options.timeoutMs, undefined, "no bound is named, so none is passed on");
-  const source = readFileSync(new URL("../../../src/plugins/real-seams.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../../../src/plugins/programs/real-seams.ts", import.meta.url), "utf8");
   assert.match(source, /const DEFAULT_EXEC_MS = 600_000;/);
   assert.match(source, /options\.timeoutMs \?\? DEFAULT_EXEC_MS/);
 });

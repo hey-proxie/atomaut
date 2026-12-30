@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { present } from "../../../../src/lib/present.ts";
 import type { RowsHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
-import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
+import { rowsReadHelpers } from "../../../../src/plugins/handed-to-plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
 import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
 import { recording } from "../recording-run.test.support.ts";

@@ -4,7 +4,7 @@
 
 import { renderWrapper } from "../../../plugins/github/wrapper.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
-import { wrapperInputsOf } from "../../plugins/host-place.ts";
+import { wrapperInputsOf } from "../../plugins/handed-to-plugins/host-place.ts";
 import { SUPPORTED_SCHEMA } from "../../project/project-config.ts";
 import { reviewerEnvironment } from "../../ticket-mode/reviewer-gate/reviewer-environment.ts";
 

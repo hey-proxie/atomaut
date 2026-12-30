@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
+import { assertServiceManagerAllowed } from "../plugins/programs/service-manager-under-tests.ts";
 import type { Place, Spawner } from "./install.types.ts";
 import { defaultPlace } from "./install-program.ts";
 import { secretPatterns } from "./journal.ts";

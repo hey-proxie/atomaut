@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import { present } from "../../src/lib/present.ts";
+import { importEnabled, loadEnabled } from "../../src/plugins/activation/loader.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import { importEnabled, loadEnabled } from "../../src/plugins/loader.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { defaultSchema } from "../../src/plugins/schema.ts";
 import { SCHEMA } from "../../src/ticket-mode/config-schema/config-schema.ts";

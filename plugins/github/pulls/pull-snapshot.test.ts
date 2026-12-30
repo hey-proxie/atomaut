@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { present } from "../../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
-import { corePolicy } from "../../../src/plugins/policy.ts";
+import { corePolicy } from "../../../src/plugins/handed-to-plugins/policy.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";

@@ -9,7 +9,7 @@ import { doesRunAnotherCopy } from "../../install/shell-command/shell-command/la
 import { installedToolLink, toolDirectory } from "../../install/tool-copy/tool-versions.ts";
 import { activeCodeHost } from "../../plugins/active.ts";
 import type { CodeHostWrapper } from "../../plugins/contracts/code-host.ts";
-import { wrapperInputsOf } from "../../plugins/host-place.ts";
+import { wrapperInputsOf } from "../../plugins/handed-to-plugins/host-place.ts";
 import type { ShippedDependencies } from "../shipped-unit-texts-and-declarations.ts";
 import { binDirectory, leadsDirectory, leadsListText, shippedContext, shippedScriptText, textOf, workersDirectory } from "../shipped-unit-texts-and-declarations.ts";
 import { credentialHelperDrift } from "./git-identity-notes.ts";

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { corePolicy } from "../../src/plugins/handed-to-plugins/policy.ts";
 import type { CodeHostPolicy } from "../../src/plugins/manifest/code-host-policy.types.ts";
-import { corePolicy } from "../../src/plugins/policy.ts";
 import { ServiceUnavailable } from "../../src/ticket-mode/outside-calls/outside-client/service-unavailable.ts";
 import { readCheckLog, readCheckLogAsync, rerunFailedChecks, rerunFailedChecksAsync } from "./checks/check-runs.ts";
 import { readDefaultBranchRed, readDefaultBranchRedAsync } from "./checks/default-branch-checks.ts";
