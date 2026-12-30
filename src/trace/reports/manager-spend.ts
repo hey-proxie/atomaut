@@ -1,7 +1,7 @@
 import { defaultStore } from "../otel-receiver-program.ts";
 import type { TraceEvent } from "../store.ts";
-import { CLIENT_CACHE_READ_RATE, costBy } from "../store.ts";
 import { spendEvents } from "../store/report-queries.ts";
+import { CLIENT_CACHE_READ_RATE, costBy } from "../store/spend/cost-report.ts";
 import { MANAGERS } from "../triage/triage-sample-program.ts";
 import type { CausesInput, CauseTally, DaySpan, ManagerSpendReading, ReadingOptions, SpendRow, SpendRowsInput, Wake } from "./manager-spend.types.ts";
 

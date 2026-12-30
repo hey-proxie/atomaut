@@ -12,7 +12,7 @@ import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import type { Move, TrackerClass } from "../aggregate/index.types.ts";
 import { MOVES } from "../aggregate/moves.ts";
 import type { TraceEvent } from "../store.ts";
-import { subjectOf, subjectsOf as subjectsOfKey } from "../store.ts";
+import { subjectOf, subjectsOf as subjectsOfKey } from "../store/subjects/cause-key.ts";
 import { BUDGET_SPENT, isSpent } from "./github-budget.ts";
 import { readGithubEvents } from "./github-events.ts";
 import type { IssueReply } from "./github-events.types.ts";

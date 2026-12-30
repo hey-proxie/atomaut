@@ -9,7 +9,9 @@ import { REPO } from "../../project/project-identity.ts";
 import { asListJson, readRowsSince, sincePageSize, type SinceRead } from "../../ticket-port/rows-since.ts";
 import { HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
 import { defaultStore } from "../otel-receiver-program.ts";
-import { eventsForRow, readStore, repriceEvents } from "../store.ts";
+import { readStore } from "../store.ts";
+import { repriceEvents } from "../store/spend/reprice.ts";
+import { eventsForRow } from "../store/subjects/events-for-row.ts";
 
 export const MIN_RATE_ROWS = 8;
 export const WINDOW_HOURS = 72;

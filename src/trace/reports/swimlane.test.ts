@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { waterfall } from "../waterfall/waterfall.ts";
-import { laneOf, lanesOf, swimlane } from "./swimlane.ts";
+import { swimlane } from "./swimlane.ts";
 import type { GhRecordOptions, ReviewOptions, RunOptions, TurnOptions, WakeOptions } from "./swimlane.types.ts";
+import { laneOf, lanesOf } from "./swimlane/lanes.ts";
 
 const REPO_ROW = 9001;
 const PR = 9100;

@@ -82,7 +82,7 @@ const moduleAt = (file: string) => JSON.stringify(join(SRC, file));
 const READER = `
   const removal = await import(${moduleAt("worktree/worktree-removal.ts")});
   const receiver = await import(${moduleAt("trace/otel-receiver-program.ts")});
-  const publish = await import(${moduleAt("trace/publish-program.ts")});
+  const publish = await import(${moduleAt("trace/publish-program/arguments.ts")});
   process.stdout.write(JSON.stringify({ defaultRemovalLog: removal.defaultRemovalLog(),
     defaultStore: receiver.defaultStore(), defaultOut: publish.defaultOut() }));`;
 
@@ -128,7 +128,7 @@ test("HEY-127: a project with no `host.json` at all keeps the default paths, so 
   const script = `
     const removal = await import(${moduleAt("worktree/worktree-removal.ts")});
     const receiver = await import(${moduleAt("trace/otel-receiver-program.ts")});
-    const publish = await import(${moduleAt("trace/publish-program.ts")});
+    const publish = await import(${moduleAt("trace/publish-program/arguments.ts")});
     process.stdout.write(JSON.stringify([removal.removalLogPath({}), receiver.defaultStore(), publish.defaultOut()]));`;
   const printed = child(script, { ATOMAUT_HOST: undefined, HOME: FIXTURE_HOME }, projectWithoutHostFile());
   assert.deepEqual(JSON.parse(printed), [ENTRIES.defaultRemovalLog, ENTRIES.defaultStore, ENTRIES.defaultOut].map((entry) => `${DEFAULT_STATE}/${entry}`));

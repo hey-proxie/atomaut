@@ -6,9 +6,12 @@ import { testEach } from "../../lib/test-each.ts";
 import type { PullRequest } from "../../readings/wakes-per-row.ts";
 import { aggregate } from "../aggregate/report.ts";
 import type { TraceEvent } from "../store.ts";
-import { repriceEvents } from "../store.ts";
-import { buildMap, LOOPS, MAP_DEFINITIONS, PHASES, processMap, renderMap } from "./map.ts";
-import type { DrawnEdge, EventBase, MapFilter, MapModel, PrEventOptions, PullOptions, TurnOptions } from "./map.types.ts";
+import { repriceEvents } from "../store/spend/reprice.ts";
+import { buildMap, processMap } from "./map.ts";
+import type { DrawnEdge, EventBase, MapFilter, PrEventOptions, PullOptions, TurnOptions } from "./map.types.ts";
+import type { MapModel } from "./map/across-rows.types.ts";
+import { MAP_DEFINITIONS, renderMap } from "./map/page.ts";
+import { LOOPS, PHASES } from "./map/phases.ts";
 
 const ROW_REPO = "a11ign/a11ign";
 const at = (iso: string): number => Date.parse(iso);

@@ -24,7 +24,7 @@ test("#1974: every shipped unit that spawns `gh` declares which account -- over 
   assert.ok(spending.length >= 3,
     `the population must not be empty or this check passes vacuously; found ${JSON.stringify(spending)}`);
   assert.deepEqual(spending.map((u) => u.unit).toSorted(compareCodeUnits),
-    ["a11ign-board-report.service", "a11ign-confidence-post.service", "a11ign-corpus-release-nightly.service", "a11ign-kernel-reboot.service", "a11ign-manager-spend-post.service", "a11ign-tmp-prune.service", "a11ign-trace-ingest.service", "a11ign-trace-publish-serve.service", "a11ign-trace-publish.service", "a11ign-trace-weekly.service",
+    ["a11ign-board-report.service", "a11ign-confidence-post.service", "a11ign-corpus-release-nightly.service", "a11ign-kernel-reboot.service", "a11ign-manager-spend-post.service", "a11ign-tmp-prune.service", "a11ign-trace-ingest.service", "a11ign-trace-publish.service", "a11ign-trace-weekly.service",
       "a11ign-worktree-prune.service"],
     "every shipped .service that can reach `gh` -- the project's own, which reaches it only through the script it spawns, "
     + "and the dispatcher's, which was charged on UNKNOWN until its script was shipped");
