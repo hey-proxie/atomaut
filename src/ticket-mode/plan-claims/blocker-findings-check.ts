@@ -58,7 +58,7 @@ const isStrings = (value: unknown): value is string[] => Array.isArray(value) &&
 
 const givenRowsOf = (parsed: unknown): FindingsGiven | null => {
   if (!Array.isArray(parsed)) return null;
-  const rows = parsed.map((row: GivenRowCandidate) => (typeof row?.key === "string" && typeof row.planDir === "string" && isStrings(row.urls)
+  const rows = parsed.map((row: GivenRowCandidate | null) => (typeof row?.key === "string" && typeof row.planDir === "string" && isStrings(row.urls)
     ? { key: row.key, planDir: row.planDir, urls: row.urls } : null));
   return rows.every((row) => row !== null) ? rows : null;
 };
