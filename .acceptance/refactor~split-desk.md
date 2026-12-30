@@ -4,5 +4,5 @@ Acceptance:
 
 ```bash
 set -euo pipefail
-node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts 
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/jobserver/desk-called-back.test.ts src/ticket-mode/jobserver/desk-elastic.test.ts src/ticket-mode/jobserver/desk-gives-way.test.ts src/ticket-mode/jobserver/desk-idle-cores.test.ts src/ticket-mode/jobserver/desk-learnt-cores.test.ts src/ticket-mode/jobserver/desk-learnt.test.ts src/ticket-mode/jobserver/desk-leases.test.ts src/ticket-mode/jobserver/desk-memory.test.ts src/ticket-mode/jobserver/desk-resumed.test.ts src/ticket-mode/jobserver/desk-suites-resumed.test.ts src/ticket-mode/jobserver/desk-suites.test.ts src/ticket-mode/jobserver/desk-turns-lowered.test.ts src/ticket-mode/jobserver/desk-wide.test.ts src/ticket-mode/jobserver/desk.test.ts
 ```
