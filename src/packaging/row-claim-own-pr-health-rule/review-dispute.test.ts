@@ -6,7 +6,8 @@ import { afterEach, test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { disputeAtHead, escalateDisputeToCeo, inBuildReason, unansweredRefusal } from "../../row-claim/own-pr-health-rule.ts";
+import { disputeAtHead, inBuildReason, unansweredRefusal } from "../../row-claim/own-pr-health-rule.ts";
+import { escalateDisputeToCeo } from "../../row-claim/own-pr-health-rule/dispute-escalation.ts";
 import { dependenciesOf, dispute, DISPUTED_HEAD, fakeWorld, heldRow, proposedRow } from "./own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());

@@ -10,7 +10,7 @@ import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
 export { declaredClosedRows, lookupBlockersOf, lookupOpenPrFiles } from "./open-pr-file-reads.ts";
 import type { Asking, ClaimedOverlapGiven, ClaimedRegion, ClaimedRegionOptions, ClaimedRegionsLookupOptions, ClaimedRow, ClosedRowsFacts, HeldPrFacts, IncomparablePr, LooselyLabelled, NamedLabel,NamedPr, OtherPr, OverlapOptions, OverlapVerdict, OwnPrFacts, PathPredicate, RegionRow, RootFilesOption } from "./file-overlap-rule.types.ts";
 import type { BlockersOf } from "./open-pr-file-reads.types.ts";
-import type { RowsLookupSeams } from "./own-pr-health-rule.types.ts";
+import type { RowsLookupSeams } from "./own-pr-health-rule/row-pulls.types.ts";
 
 /**
  * Changesets are excluded on both sides: two PRs each adding their own changeset do not collide, so treating them as a collision would block a dependency bump behind an unrelated script addition.

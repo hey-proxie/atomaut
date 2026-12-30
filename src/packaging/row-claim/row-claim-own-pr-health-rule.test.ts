@@ -20,7 +20,10 @@ import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { inBuildReason, isInBuild, lookupClosingPrHealth, lookupOtherHeldIssues, lookupRowShape } from "../../row-claim/own-pr-health-rule.ts";
+import { inBuildReason } from "../../row-claim/own-pr-health-rule.ts";
+import { lookupOtherHeldIssues, lookupRowShape } from "../../row-claim/own-pr-health-rule/held-row-facts.ts";
+import { isInBuild } from "../../row-claim/own-pr-health-rule/in-build.ts";
+import { lookupClosingPrHealth } from "../../row-claim/own-pr-health-rule/row-pulls.ts";
 import { dependenciesOf, fakeWorld, heldRow, inBuild } from "../row-claim-own-pr-health-rule/own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());

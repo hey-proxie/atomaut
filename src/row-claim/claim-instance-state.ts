@@ -17,7 +17,7 @@ import type { ClaimNames, ClaimSessionInputs, ClaimWorktreeInputs, InstanceHold,
 import { recordClaimRefusal } from "./claim-refusal-and-check-logs.ts";
 import { trackerFor } from "./claim-status-report.ts";
 import type { ClaimIdentity, TrackerDeclaration } from "./index.types.ts";
-import { lookupOtherHeldIssues } from "./own-pr-health-rule.ts";
+import { lookupOtherHeldIssues } from "./own-pr-health-rule/held-row-facts.ts";
 
 /**
  * The roles the drain holds back at the moment of this claim, the same `activeDrain` the router reads, so the offer and the refusal cannot disagree. It is read at the CLI and not inside the library functions, so a caller handing `claimRow` a session gets the claim's other rules and not a fact about this host's ledger.

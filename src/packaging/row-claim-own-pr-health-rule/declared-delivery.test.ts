@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { deliveredRowsDeclaredBy, inBuildReason, isInBuild, lookupDeliveringPr, lookupHeldRows } from "../../row-claim/own-pr-health-rule.ts";
+import { inBuildReason } from "../../row-claim/own-pr-health-rule.ts";
+import { lookupHeldRows } from "../../row-claim/own-pr-health-rule/held-row-facts.ts";
+import { isInBuild } from "../../row-claim/own-pr-health-rule/in-build.ts";
+import { deliveredRowsDeclaredBy, lookupDeliveringPr } from "../../row-claim/own-pr-health-rule/row-pulls.ts";
 import type { CrossReference, FleetOptions } from "./declared-delivery.types.ts";
 import { dependenciesOf, fakeWorld, heldRow, inBuild, pullOf } from "./own-pr-health-fixture.ts";
 

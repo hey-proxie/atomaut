@@ -25,7 +25,8 @@ import { claimRecordComment, ensureLabelsExist, fetchLabels } from "./claim-rele
 import { claimGh, NOTHING_REASON } from "./claim-runners-and-vocabulary.ts";
 import type { IssueClaim } from "./claim-runners-and-vocabulary.types.ts";
 import { readStandIns } from "./lane-stand-in.ts";
-import { inBuildReason, lookupHeldRows } from "./own-pr-health-rule.ts";
+import { inBuildReason } from "./own-pr-health-rule.ts";
+import { lookupHeldRows } from "./own-pr-health-rule/held-row-facts.ts";
 import { drainReason, laneReason, oneRowReason, runnerReason } from "./runner-rule.ts";
 import { lookupIssueBody, templateFieldsReason } from "./template-fields-rule.ts";
 

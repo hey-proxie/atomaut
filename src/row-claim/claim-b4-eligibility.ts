@@ -11,7 +11,8 @@ import { blockedByEdgeReason, lookupBlockedByEdge } from "./blocked-by-edge-rule
 import type { B4Ask, ClaimedRegionsOptions, ClaimedRegionsVerdictWhere, ClaimedRows, EligibilityDependencies, HeldBeforeB4Reads, LabelNode, OpenPrOverlapOptions, PrClosesReading, TrackerReads, WalkedPast, YieldVerdict } from "./claim-b4-eligibility.types.ts";
 import { claimGh } from "./claim-runners-and-vocabulary.ts";
 import { claimedRegionOverlapReason, fileOverlapReason, lookupClaimedRegions, lookupMyRegionFiles, lookupOpenPrFiles } from "./file-overlap-rule.ts";
-import { inBuildReason, lookupHeldRows } from "./own-pr-health-rule.ts";
+import { inBuildReason } from "./own-pr-health-rule.ts";
+import { lookupHeldRows } from "./own-pr-health-rule/held-row-facts.ts";
 
 /**
  * Whether `mySession` may start a new row right now, with the row's own `blockedBy` edge, B2 and B4 composed. `null` means proceed; a string is the refusal reason.
