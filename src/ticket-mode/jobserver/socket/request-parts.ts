@@ -28,6 +28,7 @@ const OPTIONAL: Readonly<Record<string, ValueTest>> = {
   suite: (value) => typeof value === "boolean",
   askedAt: (value) => Number.isFinite(value),
   learnCores: (value) => typeof value === "boolean",
+  ownJobs: (value) => typeof value === "boolean",
 };
 
 const isCount = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 1;
@@ -46,6 +47,7 @@ export const SHARE_PARTS: Readonly<Record<string, ValueTest>> = {
   allowedPerJobBytes: (value) => value === undefined || (Number.isFinite(value) && (value as number) > 0),
   running: (value) => Number.isSafeInteger(value) && (value as number) >= 0,
   jobs: (value) => value === undefined || isCount(value),
+  ownJobs: (value) => value === undefined || typeof value === "boolean",
 };
 
 const isBytes = (value: unknown): boolean => Number.isFinite(value) && (value as number) >= 0;
@@ -88,6 +90,7 @@ export const HOLD_PARTS: Readonly<Record<string, ValueTest>> = {
   suite: optional(isCount),
   learnt: optional(isLearntPart),
   wasFixed: optional((value) => typeof value === "boolean"),
+  ownJobs: optional((value) => typeof value === "boolean"),
   estimated: optional((value) => typeof value === "string" && value.length <= REASON_LIMIT),
 };
 

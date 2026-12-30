@@ -10,6 +10,8 @@
  *
  * WHAT IT KEEPS is the most it used in {@link IDLE_WINDOW_MS} and a margin. It grows again, a doubling at a time, when it uses nearly all it holds or its quota stops it.
  *
+ * WHAT IS NOT USED IS LENT SOONER (HEY-616, `loans.ts`): this rule reads a lender with all its cores.
+ *
  * A LEASE THAT NAMED ITS JOBS KEEPS THEM, and is only said to be mostly idle. Elastic, one-process and break-check leases, those with no scope of their own, and those whose command made scopes of its own are left alone: their use cannot be told, or
  * their holder sizes them itself.
  */
@@ -21,7 +23,8 @@ import type { ClosedLease, ClosedWindow, CoresUsed, IdleCores, LeaseSeen, UseSee
 import type { Lease, Ledger } from "./index.types.ts";
 import { scopeCores, usedCoresOf } from "./lease-memory.ts";
 import { BREAK_CHECK_LEASE, isPartOfLease } from "./lease-parts.ts";
-import { isWide } from "./ledger.ts";
+import { isWide, loanReturned } from "./ledger.ts";
+import { lentAgain } from "./loans.ts";
 import { wideOf } from "./resumed-lease.ts";
 
 /** How long a lease's use is watched before cores go back. */
@@ -48,9 +51,10 @@ export function watchedUse({ sample, ledger, now, log }: UseSeen): Lease[] {
   if ("unavailable" in sample) return [...ledger];
   let idle = standingIdle(sample);
   return ledger.map((lease) => {
-    const next = looked(lease, { sample, now, log, idle });
-    idle -= Math.max(0, usableOf(lease) - usableOf(next));
-    return next;
+    const whole = loanReturned(lease);
+    const next = looked(whole, { sample, now, log, idle });
+    idle -= Math.max(0, usableOf(whole) - usableOf(next));
+    return lentAgain(next, lease);
   });
 }
 
@@ -177,15 +181,16 @@ function narrowed(lease: ClosedLease, released: number, seen: LeaseSeen): Lease 
 }
 
 /** The leases of `ledger` that gave cores back, and those that named their jobs and are mostly idle. PURE. */
-export const idleLeases = (ledger: Ledger): IdleCores[] => ledger.flatMap(idleLease);
+export const idleLeases = (ledger: Ledger): IdleCores[] => ledger.map(loanReturned).flatMap(idleLease);
 
-/** The lease `name` of `unit` or `service` as one that holds or uses far fewer cores, as a list of one, or none: by its `jobs`, what it `asked`, whether it is `parked`, and its record `coresUsed`. PURE. */
-function idleLease({ name, unit, service, jobs, asked, parked, coresUsed }: Lease): IdleCores[] {
+/** The lease `name` of `unit` or `service` as one that holds or uses far fewer cores, as a list of one, or none: by its `jobs`, what it `asked` (not said of atomaut's `ownJobs`, which it lends, `loans.ts`), whether it is `parked`, and its record `coresUsed`. PURE. */
+function idleLease({ name, unit, service, jobs, asked, ownJobs, parked, coresUsed }: Lease): IdleCores[] {
   if (parked !== undefined || coresUsed === undefined) return [];
   const { gaveBack, last } = coresUsed;
   const who = { name, unit, ...(service !== undefined && { service }) };
   if (gaveBack !== undefined && jobs < gaveBack.of) return [{ ...who, used: gaveBack.used, cores: gaveBack.of - jobs, of: gaveBack.of }];
-  if (asked === undefined || last === undefined || keptCores(last) > jobs * MOSTLY_IDLE_SHARE) return [];
+  const isNamedByCaller = asked !== undefined && ownJobs !== true;
+  if (!isNamedByCaller || last === undefined || keptCores(last) > jobs * MOSTLY_IDLE_SHARE) return [];
   return [{ ...who, used: last, named: asked }];
 }
 

@@ -15,7 +15,7 @@ import { watchOutput } from "./output-loss.ts";
 
 const HELP_FLAGS = new Set(["--help", "-h"]);
 
-const FLAGS = ["--json", "--wait", "--single", "--elastic", "--wide", "--suite", "--name=", "--jobs=", "--min-jobs=", "--memory=", "--running=", "--help", "-h"];
+const FLAGS = ["--json", "--wait", "--single", "--elastic", "--wide", "--suite", "--own-jobs", "--name=", "--jobs=", "--min-jobs=", "--memory=", "--running=", "--help", "-h"];
 
 /** `argv` as the shell gave it: a flag of `budget`'s own that it does not read is refused, and the command after `--` keeps its flags. */
 export async function runFromShell(argv: readonly string[]): Promise<void> {

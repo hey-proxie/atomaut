@@ -107,8 +107,8 @@ function shareGiven({ id, coreCut, jobs, memoryBytes, allowedBytes, elastic, isL
 /** What the holder of the `lease` the board gave `ask` tells a board that no longer has it. PURE. */
 function heldAsBoardGave(ask: Ask, lease: Lease): HoldAsk {
   const { pid, command, scope } = ask;
-  const { name, jobs, memoryBytes, allowedBytes, at, asked, single, elastic, baselineBytes, givesBack, suite, learnt, coresUsed } = lease;
-  return { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), jobs, memoryBytes, ...(allowedBytes !== undefined && { allowedBytes }), at, ...(asked !== undefined && { asked }), ...(single !== undefined && { single }), ...(elastic !== undefined && { elastic }), baselineBytes, ...(givesBack !== undefined && { givesBack }), ...(suite !== undefined && { suite }), ...(learnt !== undefined && { learnt }), ...(coresUsed?.wasFixed === true && { wasFixed: true }) };
+  const { name, jobs, memoryBytes, allowedBytes, at, asked, ownJobs, single, elastic, baselineBytes, givesBack, suite, learnt, coresUsed } = lease;
+  return { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), jobs, memoryBytes, ...(allowedBytes !== undefined && { allowedBytes }), at, ...(asked !== undefined && { asked }), ...(ownJobs === true && { ownJobs }), ...(single !== undefined && { single }), ...(elastic !== undefined && { elastic }), baselineBytes, ...(givesBack !== undefined && { givesBack }), ...(suite !== undefined && { suite }), ...(learnt !== undefined && { learnt }), ...(coresUsed?.wasFixed === true && { wasFixed: true }) };
 }
 
 /** The board's answer to `ask` through `seams`, on the connection that holds it, telling `onWaiting` when it says the ask waits. REJECTS when the board does not answer, its connection closed: left open it would keep this process alive, and hold a late grant. */
@@ -146,10 +146,10 @@ function estimatedFigures(ask: Ask, budget: Estimate["budget"]): JobsAndMemory {
 
 /** What the holder of the local `share` of `ask` tells the board once it answers; `why` it did not. */
 function heldAsEstimated(ask: Ask, share: Share, why: string): HoldAsk {
-  const { pid, name, command, scope, jobs: asked, single, elastic, memoryBytes: named } = ask;
+  const { pid, name, command, scope, jobs: asked, ownJobs, single, elastic, memoryBytes: named } = ask;
   const { jobs, memoryBytes } = share;
   const kept = elastic === true ? { elastic: { startedJobs: jobs, perJobBytes: memoryBytes / jobs, ...(asked !== undefined && { most: asked }), ...(ask.minJobs !== undefined && { least: ask.minJobs }) } } : {};
-  return { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), jobs, memoryBytes, at: Date.now(), ...(asked !== undefined && { asked }), ...(single !== undefined && { single }), ...kept, ...(named === undefined && { givesBack: true }), estimated: why.slice(0, REASON_LIMIT) };
+  return { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), jobs, memoryBytes, at: Date.now(), ...(asked !== undefined && { asked }), ...(ownJobs === true && { ownJobs }), ...(single !== undefined && { single }), ...kept, ...(named === undefined && { givesBack: true }), estimated: why.slice(0, REASON_LIMIT) };
 }
 
 /** Do `act` with a connection to the jobserver of `seams`, and close it. REJECTS when the jobserver does not answer. */
