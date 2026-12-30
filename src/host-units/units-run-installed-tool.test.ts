@@ -22,7 +22,7 @@ import { parseHostConfig, templateValues } from "../host/host-config.ts";
 import { renderTemplate } from "../host-config/unit-templates.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { SHIPPED_DIR, shippedScriptText, shippedUnitText } from "./shipped-unit-texts-and-declarations.ts";
-import { unitsWithoutHostEnvironment, workingDirectoryOf } from "./unit-host-variable.ts";
+import { unitsWithoutHostEnvironment, workingDirectoryOf } from "./unit-drift/unit-host-variable.ts";
 
 const UNITS = { prefix: "acme-", boardReportWorkflow: "board.yml", own: [] as string[] };
 const CHECKOUT_TOOL = "/srv/acme/tools/agent-org";

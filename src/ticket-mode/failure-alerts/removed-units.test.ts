@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { parseHostConfig } from "../../host/host-config.ts";
-import { removeUnaskedUnits } from "../../host-units/unit-removal.ts";
+import { removeUnaskedUnits } from "../../host-units/unit-install/unit-removal.ts";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { GONE_START, goneLinesFor } from "../units-down/gone-units.ts";

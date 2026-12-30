@@ -9,12 +9,12 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { driftReport } from "../../host-units/host-check-report.ts";
+import { driftReport } from "../../host-units/host-check/host-check-report.ts";
 import { ghSpawnReachedFrom, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes/gh-spawn-reach.ts";
 import { supersededHostScripts } from "../../host-units/host-drift-findings-and-notes/superseded-host-scripts.ts";
-import { hostUnitDrift } from "../../host-units/installed-unit-drift.ts";
-import { missingUnitPrograms } from "../../host-units/missing-program-findings.ts";
 import { entriesFromCommand, opaqueCommands, PLUGIN_HOST_DIR, PLUGIN_HOST_SCRIPTS, programCandidates, shellCommandWords, shellSpawnsGh, SHIPPED_DIR, shippedHostScripts, unitEntryPoints } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { hostUnitDrift } from "../../host-units/unit-drift/installed-unit-drift.ts";
+import { missingUnitPrograms } from "../../host-units/unit-drift/missing-program-findings.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";

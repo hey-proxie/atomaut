@@ -3,7 +3,7 @@ import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { projectUnitsLine } from "../../host-units/host-check-report.ts";
+import { projectUnitsLine } from "../../host-units/host-check/host-check-report.ts";
 import { installedHome } from "../../install/tool-copy/host-tool.test.support.ts";
 import { fixtureGit } from "../git/git-fixture.ts";
 import { temporaryDirectory } from "../temporary-fixture.ts";

@@ -19,8 +19,8 @@ after(silentPrograms);
 
 const { reviewerDoorDrift, reviewerDoorState } = await import("../../host-units/gh-wrapper-and-notes/reviewer-door.ts");
 const { activeCodeHost } = await import("../../plugins/active.ts");
-const { driftReport } = await import("../../host-units/host-check-report.ts");
-const { hostUnitDrift } = await import("../../host-units/installed-unit-drift.ts");
+const { driftReport } = await import("../../host-units/host-check/host-check-report.ts");
+const { hostUnitDrift } = await import("../../host-units/unit-drift/installed-unit-drift.ts");
 const { reviewerDoorPath } = await import("../../reviewer/reviewer-door-path.ts");
 
 const here = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));

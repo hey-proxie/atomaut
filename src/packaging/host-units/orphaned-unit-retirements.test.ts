@@ -8,11 +8,11 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { driftReport } from "../../host-units/host-check-report.ts";
+import { driftReport } from "../../host-units/host-check/host-check-report.ts";
 import type { Finding } from "../../host-units/host-drift-findings-and-notes/index.types.ts";
 import { addedOnSomeRef, orphanOrigin, retiredHere } from "../../host-units/host-drift-findings-and-notes/orphan-origin-git.ts";
 import { orphanedUnits } from "../../host-units/host-drift-findings-and-notes/orphaned-units-findings.ts";
-import { hostUnitsInstall } from "../../host-units/unit-install-passes.ts";
+import { hostUnitsInstall } from "../../host-units/unit-install/unit-install-passes.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { directories, NEVER_SHIPPED_HERE, RETIRED_HERE } from "./host-units-fixture.ts";

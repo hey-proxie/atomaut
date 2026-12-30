@@ -5,8 +5,8 @@ import { test } from "node:test";
 
 import { absentSeats } from "../../agents/herdr-agents.ts";
 import { persistentSeatNotes } from "../../host-units/gh-wrapper-and-notes.ts";
-import { driftReport } from "../../host-units/host-check-report.ts";
-import { persistentSeatDrift } from "../../host-units/session-and-seat-drift.ts";
+import { driftReport } from "../../host-units/host-check/host-check-report.ts";
+import { persistentSeatDrift } from "../../host-units/session-drift/session-and-seat-drift.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { RECIPIENT } from "../../messaging/converse.ts";
 import { persistentRoles, roleBriefPath } from "../../project/project-roles.ts";

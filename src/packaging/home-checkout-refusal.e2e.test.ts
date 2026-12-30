@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { projectUnitsLine } from "../host-units/host-check-report.ts";
+import { projectUnitsLine } from "../host-units/host-check/host-check-report.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 
