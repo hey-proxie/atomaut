@@ -10,7 +10,8 @@ import { remainingStepOf, stalledAfterMerge } from "../ticket-mode/board-view/pl
 import { conflictingPulls, conflictNote } from "../ticket-mode/board-view/pull-conflict.ts";
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
-import { cancelledStopNote, namingItsStop, reasonOf } from "../ticket-mode/board-view/run-reason.ts";
+import { cancelledStopNote, reasonOf } from "../ticket-mode/board-view/run-reason.ts";
+import { namingItsStop } from "../ticket-mode/board-view/run-reason/stop-naming.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { openPulls } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { NO_START_MS, noStartForMs } from "../ticket-mode/instance-health/no-start.ts";
