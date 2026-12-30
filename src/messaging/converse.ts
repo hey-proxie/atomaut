@@ -40,6 +40,7 @@
  * test file says which of its cases ran against which.
  */
 
+import { readOrNull } from "../lib/unreadable.ts";
 import { homeSeatSession, liaisonTranscripts } from "../seat/seat-session.ts";
 import type { AttemptResult, ConverseCapabilities, ConverseOptions, ConverseStateFields, Delivery, DispatchResult, HerdrOrder, HostSession, LiaisonOrder, LiaisonOrderOutcome, OrderPrompt, OrderWords, QueuePort, Route, SeatSession, SentRoute, SubmitVerdict, TypeOrQueueFields } from "./converse.types.ts";
 import { capturingStderr } from "./converse/capturing-stderr.ts";
@@ -251,7 +252,7 @@ function dispatch(queuePort: QueuePort, { recipient, text }: Delivery, route: Se
 function typeOrQueue({ queuePort, delivery, route, roster, path }: TypeOrQueueFields): number {
   const { recipient, text } = delivery;
   try {
-    return queuePort.promptOrQueue({ run: queuePort.run, label: recipient, text, agents: roster, path, stance: queuePort.STANCE.ORDER, sender: route.sender, live: route.live.includes(delivery.recipient), ...queuePort.delivery });
+    return queuePort.promptOrQueue({ run: queuePort.run, label: recipient, text, agents: readOrNull(roster), path, stance: queuePort.STANCE.ORDER, sender: route.sender, live: route.live.includes(delivery.recipient), ...queuePort.delivery });
   } catch (error) {
     process.stderr.write(`${queuePort.NOT_QUEUED_PREFIX}${describeError(error)}\n`);
     return queuePort.EXIT.REFUSED;

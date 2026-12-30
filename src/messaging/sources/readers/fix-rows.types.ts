@@ -5,7 +5,7 @@ import type { Repository } from "./repository.types.ts";
 export type FixRowQuery = Repository & { key: string; };
 
 /** The fix row an incident has, with the label of the session holding it, when one does. */
-export type FixRowReading = (FixRow & { holder?: string; }) | null;
+export type FixRowReading = FixRow & { holder?: string; };
 
 /** The newest comment an org account left on a row. */
 export type OrgComment = NonNullable<FixRow["comment"]>;

@@ -1,11 +1,12 @@
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { QueuePort } from "../converse.types.ts";
 import type { createRecorder } from "./send.ts";
 
 /** One seat as the roster reports it: its label, and its status. */
 export type SeatStatus = { label: string; status: string; };
 
-/** Returns the seats and their statuses, or null when the roster cannot be read. */
-export type SeatRoster = () => SeatStatus[] | null;
+/** Returns the seats and their statuses, or why the roster cannot be read. */
+export type SeatRoster = () => SeatStatus[] | Unreadable;
 
 /** The options a self-test send is given, each optional. */
 export type SelftestOptions = { env?: Readonly<Record<string, string | undefined>>; home?: string; now?: () => number; queue?: QueuePort; queuePath?: string; agents?: SeatRoster; recorder?: ReturnType<typeof createRecorder>; };

@@ -112,7 +112,7 @@ export type LocatedPayload = { drop: string } | { kind: "message" | "button"; pa
 export type ChairmanChat = { chatId: number };
 
 /** The reading of a button's data: an option's id, or a word from the chairman's closed set. */
-export type ButtonData = { kind: "option"; id: string } | { kind: "action"; name: string } | null;
+export type ButtonData = { kind: "option"; id: string } | { kind: "action"; name: string } | { kind: "unknown" };
 
 /** The chairman the checks are made for, as the caller is configured with him. */
 export type ChairmanSite = { chairman: ChairmanIds };

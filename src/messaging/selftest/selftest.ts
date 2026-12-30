@@ -20,7 +20,7 @@ export const EXIT = Object.freeze({ ok: 0, red: 1, refused: 2, degraded: 3 });
  * @param options.err receives the error text
  * @param options.sleep waits between polls of the queue
  * @param options.queue the queue port, the real one when left out
- * @param options.agents returns the seats' labels and statuses, or null when the roster cannot be read
+ * @param options.agents returns the seats' labels and statuses, or why the roster cannot be read
  */
 export async function main(argv: string[], { home = homedir(), now = Date.now, out = console.log, err: writeError = console.error, sleep, queue, agents }: CommandDependencies = {}): Promise<number> {
   try {
