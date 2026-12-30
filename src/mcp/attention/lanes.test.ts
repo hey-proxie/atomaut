@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { ATTENTION_KINDS } from "../needs-attention.ts";
+import { ATTENTION_KINDS } from "./attention-kinds.ts";
 import { ATTENTION_LANES, countsOf, laneOf } from "./lanes.ts";
 import type { AttentionLane } from "./lanes.types.ts";
 
