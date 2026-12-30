@@ -8,7 +8,7 @@ import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../bri
 import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-text/brief-scope.ts";
 import { diffText, readLine } from "../brief-text/brief-ticket-text.ts";
-import { EVIDENCE_BUDGET_RULE } from "../brief-text/evidence-budget.ts";
+import { EVIDENCE_BUDGET_RULE } from "../brief-text/worker-rules/evidence-budget.ts";
 import { heldText } from "../ci-spend/rules.ts";
 import { changeApartFromRecords, isSameApartFromRecords, withoutBoardRecords } from "../decisions/board-records.ts";
 import { decisionsChangedSection, isLinksOnly } from "../decisions/decisions-change.ts";

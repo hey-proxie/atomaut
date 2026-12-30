@@ -1,7 +1,7 @@
 // @ts-check
 /** Every function here is pure. */
 import { parseWindow } from "../after-merge/observe/spec-parsing/window-text.ts";
-import { doneWhenOf } from "../brief-text/done-when.ts";
+import { doneWhenOf } from "../brief-text/ticket-lines/done-when.ts";
 import type { HealthFigures } from "../instance-health/health-figures.types.ts";
 import type { FigureDefinition, FigureId, FigureSpec, Parsed, Unit } from "./figures.types.ts";
 

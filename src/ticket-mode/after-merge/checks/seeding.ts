@@ -2,8 +2,8 @@
 /**
  * A check outlives its run: a listed line is copied once into a record of its own, which stays open until its runner closes it with one line of evidence. Which record stands for which line a run lists, what its ticket's plan says of it, and when a closed one is dropped.
  */
-import { ownerOf } from "../../brief-text/done-when.ts";
-import { lineKey } from "../../brief-text/line-key.ts";
+import { ownerOf } from "../../brief-text/ticket-lines/done-when.ts";
+import { lineKey } from "../../brief-text/ticket-lines/line-key.ts";
 import { isBoardMoved, isMovedLine } from "../../pool-ticket-text/after-merge-move/moved-line.ts";
 import type { CheckRecord, ChecksFile } from "../check-record.types.ts";
 import type { ListedRun, PlannedCheck, PlannedSeeding, Seeding } from "../checks.types.ts";

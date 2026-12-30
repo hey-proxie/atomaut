@@ -3,8 +3,8 @@
  * Which held filings an action names (HEY-265). An action takes an id, or a prefix of one that names exactly one filing it can act on and is at least {@link PREFIX_CHARS} characters long: a held finding's id is `found:<run key>:` and 64 hex characters. A detector item's id ends in its
  * target, so a prefix that stops inside a number names none: `…/pull/5` is not `…/pull/50`.
  */
-import { groupHeld, groupOf } from "../held.ts";
-import type { HeldEntry, HeldGroup } from "../held.types.ts";
+import { groupHeld, groupOf } from "../held/held.ts";
+import type { HeldEntry, HeldGroup } from "../held/held.types.ts";
 import type { Body, NamedGroup, NamedGroups, Refusal, Resolved, ResolvedId, Unheld } from "../route.types.ts";
 import { refuse } from "./answers.ts";
 

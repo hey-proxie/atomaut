@@ -3,7 +3,7 @@
  *
  * THE REVIEWER IS NOT TOLD THE ANSWER. The prompt carries no label, no merge state and no comment; a body that gives its own away would be a leak the set cannot show.
  */
-import { contractOf } from "../../ticket-mode/brief-text/done-when.ts";
+import { contractOf } from "../../ticket-mode/brief-text/ticket-lines/done-when.ts";
 import { decisionsOf } from "../../ticket-mode/decisions/ticket-decisions.ts";
 import type { EvalDependencies } from "./evaluate.types.ts";
 import type { PromptInputs } from "./prompt.types.ts";

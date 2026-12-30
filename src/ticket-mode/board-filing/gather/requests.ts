@@ -4,13 +4,13 @@
  */
 import { join } from "node:path";
 
+import { requestTitle, WRITER_REQUEST_FILE, writerRequestId } from "../agent-filing/writer-requests.ts";
+import type { Asked } from "../agent-filing/writer-requests.types.ts";
 import type { Run, RunFiles } from "../gather.types.ts";
-import { lastHeldAs } from "../gather-reads.ts";
 import { WRITER_REQUEST_PREFIX } from "../ledger.ts";
 import type { PassState } from "../pass-state.ts";
 import type { PendingRequest } from "../pending.types.ts";
-import { requestTitle, WRITER_REQUEST_FILE, writerRequestId } from "../writer-requests.ts";
-import type { Asked } from "../writer-requests.types.ts";
+import { lastHeldAs } from "./gather-reads.ts";
 import { holdAgain, holdUnread } from "./held-again.ts";
 import { isOpen, onceEach, sinceOf } from "./runs.ts";
 

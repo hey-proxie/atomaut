@@ -3,7 +3,7 @@ import { settledByPulls } from "../board-view/pull-settled.ts";
 import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import type { AfterMergeLine } from "../board-view/view-types-and-filters.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { afterMergeLines } from "../brief-text/done-when.ts";
+import { afterMergeLines } from "../brief-text/ticket-lines/done-when.ts";
 import type { AfterMergeDue } from "./queue-after-merge.types.ts";
 import { type Entry, type Queue, replace } from "./queue-entries-and-outcomes.ts";
 

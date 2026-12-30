@@ -13,8 +13,8 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
-import { logAgentRequest } from "./agent-requests.ts";
-import { findingHash, FOUND_FILE } from "./found.ts";
+import { logAgentRequest } from "./agent-filing/agent-requests.ts";
+import { findingHash, FOUND_FILE } from "./agent-filing/found.ts";
 import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
 import type { Calls, Options, Passes, RunPass } from "./sweep.types.ts";
 

@@ -2,7 +2,7 @@
 /**
  * What a filing route answers: a refusal, or the sentences and groups of what was done.
  */
-import type { HeldEntry } from "../held.types.ts";
+import type { HeldEntry } from "../held/held.types.ts";
 import type { Answer, DoneAction, FilingActionView } from "../route.types.ts";
 
 export const refuse = (status: number, error: string): Answer => [status, { error }];

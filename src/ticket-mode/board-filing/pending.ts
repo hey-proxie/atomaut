@@ -2,7 +2,7 @@
 /** What a filing pass has gathered and not settled yet (HEY-265): the detector items, findings and writer requests that the daily cap governs, and the groups they are filed in. PURE. */
 import { inDrainOrder, mostSerious } from "./drain-order.ts";
 import type { Severity } from "./drain-order.types.ts";
-import { groupHeld } from "./held.ts";
+import { groupHeld } from "./held/held.ts";
 import type { Pending, PendingFinding, PendingGroup, SeverityField } from "./pending.types.ts";
 
 /**

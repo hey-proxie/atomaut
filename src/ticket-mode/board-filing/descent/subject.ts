@@ -2,7 +2,7 @@
 /**
  * Whether two tickets are about the same subject (HEY-324): the same file, or the same symptom. A finding about its parent ticket's subject is parked from the second generation on. PURE.
  */
-import { doesJoin, HELD_LIKENESS, tokensOf, weightsOf } from "../held.ts";
+import { doesJoin, HELD_LIKENESS, tokensOf, weightsOf } from "../held/held.ts";
 import type { Text } from "./subject.types.ts";
 
 /** A ticket's or a finding's words. */

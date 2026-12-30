@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { afterMergeLines } from "../brief-text/done-when.ts";
+import { afterMergeLines } from "../brief-text/ticket-lines/done-when.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";

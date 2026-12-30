@@ -7,7 +7,7 @@
 import { present } from "../../../lib/present.ts";
 import { withoutAutomaticAnswers } from "../../auto-answers/entry.ts";
 import { linesOf, sectionEnd } from "../../decisions/ticket-decisions.ts";
-import { tokensOf } from "../held.ts";
+import { tokensOf } from "../held/held.ts";
 import type { ReasonedDrop } from "./declined.types.ts";
 import { pathsIn } from "./subject.ts";
 import type { Text } from "./subject.types.ts";

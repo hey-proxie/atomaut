@@ -1,9 +1,9 @@
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RepositoryOwner } from "../repo-holds/repository-owner.types.ts";
-import type { Finding, FoundRead } from "./found.types.ts";
-import type { Bound } from "./moved.types.ts";
+import type { Finding, FoundRead } from "./agent-filing/found.types.ts";
+import type { RequestsRead } from "./agent-filing/writer-requests.types.ts";
+import type { Bound } from "./gather/moved.types.ts";
 import type { PendingFinding } from "./pending.types.ts";
-import type { RequestsRead } from "./writer-requests.types.ts";
 
 /** A run whose files are read: its ticket's key and folder, and its entry, undefined once it has left the queue. */
 export type Run = Readonly<{ key: string; dir: string; entry: Entry | undefined }>;

@@ -11,7 +11,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { isSettledRun } from "../pool-base-merge/pool-restack-close.ts";
 import { clearHandMerged, releaseSettledStack, stackBaseOf } from "../pool-base-merge/pool-stack-base.ts";
-import { startStackConflictRound } from "../pool-watch/feedback-rounds.ts";
+import { startStackConflictRound } from "../pool-watch/feedback-watch/feedback-rounds.ts";
 import { isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
