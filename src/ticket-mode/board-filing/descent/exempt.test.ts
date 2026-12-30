@@ -4,8 +4,8 @@ import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
 import { loadSignals } from "../../board-signals/store.ts";
-import { loadHeld } from "../held.ts";
-import { loadMarks, saveMarks, withReleased } from "../marks.ts";
+import { loadHeld } from "../held/held.ts";
+import { loadMarks, saveMarks, withReleased } from "../held/marks.ts";
 import { chainBoard, IN_HEAD, NO_MORE_DECISION, WRONG_NAME } from "./chain.test.support.ts";
 import { findingKeys, parkedKeys } from "./chains.ts";
 import { isExempt } from "./exempt.ts";

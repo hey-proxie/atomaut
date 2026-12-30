@@ -5,7 +5,7 @@
  */
 import { loadSignals } from "../board-signals/store.ts";
 import { candidatesOf, titleOf } from "./detectors.ts";
-import type { HeldEntry } from "./held.types.ts";
+import type { HeldEntry } from "./held/held.types.ts";
 import { isFiled } from "./ledger.ts";
 import type { Settled } from "./listed-detectors.types.ts";
 

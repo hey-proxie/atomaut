@@ -9,7 +9,7 @@
  * - `health`: the board, its tracker or its monitoring store is not working as it should.
  * - `watching`: every other kind, which the managing agent acts on with the tool the item names, and a kind a newer board serves that this version does not know.
  */
-import { GATHERED_WORDS } from "../../ticket-mode/board-filing/held-words.ts";
+import { GATHERED_WORDS } from "../../ticket-mode/board-filing/held/held-words.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
 import type { AttentionLane, LaneableItem } from "./lanes.types.ts";
 

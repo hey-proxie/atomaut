@@ -11,10 +11,10 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { setSignals } from "../board-signals/store.ts";
 import { saveUpkeep, trackerUpkeepPath } from "../tracker-upkeep/state.ts";
-import { saveHeld } from "./held.ts";
-import type { HeldEntry } from "./held.types.ts";
-import { REAL_HELD } from "./held-titles.test.support.ts";
-import { loadMarks, NO_MARKS, saveMarks, withDismissed } from "./marks.ts";
+import { saveHeld } from "./held/held.ts";
+import type { HeldEntry } from "./held/held.types.ts";
+import { REAL_HELD } from "./held/held-titles.test.support.ts";
+import { loadMarks, NO_MARKS, saveMarks, withDismissed } from "./held/marks.ts";
 import { filingsRoute } from "./route.ts";
 import type { ErrorBody, FilingActionView, FilingsView } from "./route.types.ts";
 

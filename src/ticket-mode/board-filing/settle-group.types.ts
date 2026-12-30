@@ -1,8 +1,8 @@
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Offering } from "../../plugins/has-features.types.ts";
-import type { Covering } from "./covering.types.ts";
 import type { Placement } from "./descent/placement.types.ts";
 import type { PendingDetector, PendingFinding, PendingGroup } from "./pending.types.ts";
+import type { Covering } from "./settle-group/covering.types.ts";
 
 /** A group whose first member is a ticket to file, not a request to the ticket writer. */
 export type TicketGroup = PendingGroup & Readonly<{ first: PendingDetector | PendingFinding }>;

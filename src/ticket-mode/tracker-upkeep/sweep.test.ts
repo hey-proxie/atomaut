@@ -8,7 +8,7 @@ import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
-import { coveredBy } from "../board-filing/covering.ts";
+import { coveredBy } from "../board-filing/settle-group/covering.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";

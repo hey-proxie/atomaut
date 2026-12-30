@@ -3,10 +3,10 @@
  * Holding again what the last pass held, when the pass cannot work it out afresh.
  */
 import type { Run } from "../gather.types.ts";
-import { lastHeldAs } from "../gather-reads.ts";
-import type { HeldEntry } from "../held.types.ts";
-import { whyWords } from "../held-words.ts";
+import type { HeldEntry } from "../held/held.types.ts";
+import { whyWords } from "../held/held-words.ts";
 import type { PassState } from "../pass-state.ts";
+import { lastHeldAs } from "./gather-reads.ts";
 
 /**
  * Hold again what the last pass held of `run`, whose file cannot be read now: once its run has left the queue, the held filings are the only record of it.

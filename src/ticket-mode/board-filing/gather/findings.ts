@@ -4,18 +4,18 @@
  */
 import { join } from "node:path";
 
+import { findingHash,FOUND_FILE } from "../agent-filing/found.ts";
+import type { Finding } from "../agent-filing/found.types.ts";
 import { isExempt } from "../descent/exempt.ts";
 import { foundByLine } from "../descent/line.ts";
-import { findingHash,FOUND_FILE } from "../found.ts";
-import type { Finding } from "../found.types.ts";
 import type { Run, RunFiles } from "../gather.types.ts";
 import { FOUND_PREFIX } from "../ledger.ts";
-import type { Bound } from "../moved.types.ts";
 import type { PassState } from "../pass-state.ts";
 import { severityField } from "../pending.ts";
 import type { Filing, PendingFinding } from "../pending.types.ts";
 import { didSettleAside } from "./aside.ts";
 import { holdUnread } from "./held-again.ts";
+import type { Bound } from "./moved.types.ts";
 import { isOpen, onceEach, sinceOf } from "./runs.ts";
 
 /**

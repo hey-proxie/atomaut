@@ -3,16 +3,16 @@
  * Settling a finding the daily cap does not govern: a finding in an escalation item's area is held for a person before any other rule, then one that a rule of `tickets.filing.gather` matches is held as gathered (HEY-609), then one that names no rule and was seen on one page or in one reading only (HEY-523), one about another board's repository goes to that board once every run is read (`elsewhere.ts`) or is held, one that names a ticket is related to that ticket, and one
  * whose step has happened is dropped.
  */
-import type { Single } from "../found.types.ts";
+import type { Single } from "../agent-filing/found.types.ts";
 import type { Read } from "../gather.types.ts";
-import { didDropIfHappened } from "../gather-reads.ts";
-import { didGather } from "../gather-rules.ts";
-import type { HeldMeta } from "../held.types.ts";
-import { whyWords } from "../held-words.ts";
+import type { HeldMeta } from "../held/held.types.ts";
+import { whyWords } from "../held/held-words.ts";
 import type { PassState } from "../pass-state.ts";
 import { severityField } from "../pending.ts";
 import type { PendingFinding, PendingRequest } from "../pending.types.ts";
 import { relateOrRetry } from "../settle-group/relating.ts";
+import { didDropIfHappened } from "./gather-reads.ts";
+import { didGather } from "./gather-rules.ts";
 import { didSettleElsewhere } from "./other-board.ts";
 
 /**

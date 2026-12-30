@@ -1,7 +1,7 @@
 import type { Chain } from "./descent/chains.types.ts";
-import type { HeldEntry, HeldGroup } from "./held.types.ts";
+import type { HeldEntry, HeldGroup } from "./held/held.types.ts";
+import type { FilingMarks } from "./held/marks.types.ts";
 import type { Dropped } from "./ledger.types.ts";
-import type { FilingMarks } from "./marks.types.ts";
 import type { FilingState } from "./route/listing.ts";
 
 /** A group of filings as the routes answer it, with the state of its marks: held, released at a time, or dismissed at a time for a reason. */

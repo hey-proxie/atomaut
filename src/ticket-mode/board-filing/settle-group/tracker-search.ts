@@ -3,13 +3,13 @@
  * Which ticket the tracker already has that says what a group of filings says.
  */
 import { recentlyArchivedIn } from "../../tracker-upkeep/state.ts";
-import { coveredBy } from "../covering.ts";
-import type { Covering } from "../covering.types.ts";
 import type { PassState } from "../pass-state.ts";
 import { membersOf } from "../pending.ts";
 import type { PendingGroup } from "../pending.types.ts";
-import { coveringOf } from "../same-defect.ts";
 import type { TicketGroup } from "../settle-group.types.ts";
+import { coveredBy } from "./covering.ts";
+import type { Covering } from "./covering.types.ts";
+import { coveringOf } from "./same-defect.ts";
 
 /**
  * What the tracker says of `group`. A ticket covers a detector's item by naming its target, and a finding by naming its title or by a title like it; the last needs a tracker that takes comments, and never overrules a person's release.
