@@ -6,7 +6,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { currentVersionName, isProcessAlive } from "../../install/tool-copy/tool-install.ts";
+import { currentVersionName } from "../../install/tool-copy/tool-install/current-version.ts";
+import { isProcessAlive } from "../../install/tool-copy/tool-install/update-lock.ts";
 import { versionsDirectory } from "../../install/tool-copy/tool-versions.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { UpdateReads } from "./update-next.types.ts";

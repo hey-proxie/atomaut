@@ -50,7 +50,7 @@ import { areUpdatesOff, defaultServiceDependencies, serviceState, unitProblem } 
 import { readShellCommand, realShellDependencies } from "../shell-command/shell-command.ts";
 import { herdrConfigDirectory } from "../terminal.ts";
 import { toolHomeFolder } from "../tool-copy/tool-home-migration.ts";
-import { mirrorGit, mirrorTags } from "../tool-copy/tool-install.ts";
+import { mirrorGit, mirrorTags } from "../tool-copy/tool-install/git-mirror.ts";
 import { runningToolVersion, toolDirectory, versionNameOf } from "../tool-copy/tool-versions.ts";
 import { newerVersionSettings } from "../tool-copy/version-settings.ts";
 import { doesDeclareUiBuild } from "../update/ui-asset.ts";

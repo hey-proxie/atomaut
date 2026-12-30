@@ -9,7 +9,7 @@ import { hostSettings } from "./instance-queue.ts";
 import { hostFilePath, readOrNull } from "./paths.ts";
 import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
 import { TOOL_SERVICES } from "./service.ts";
-import { withUpdateLock } from "./tool-copy/tool-install.ts";
+import { withUpdateLock } from "./tool-copy/tool-install/update-lock.ts";
 import { toolDirectory } from "./tool-copy/tool-versions.ts";
 import type { ApplyFacts, MoveFacts, MoveStep, StayFacts, Target, UpdateRequest } from "./update.types.ts";
 import { UpdateRefusal } from "./update/dependencies.ts";

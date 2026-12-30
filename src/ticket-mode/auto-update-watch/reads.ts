@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 
 import type { ScheduleNames, ServiceDependencies } from "../../install/service.ts";
 import { areUpdatesMarkedOff, defaultServiceDependencies, disabledProbe, hasOldUnit, oldUnitEnvironment, oldUnitNames, serviceStateAsync, unitFor, UPDATER, UPDATER_NAMES } from "../../install/service.ts";
-import { isUpdateRunning } from "../../install/tool-copy/tool-install.ts";
+import { isUpdateRunning } from "../../install/tool-copy/tool-install/update-lock.ts";
 import { toolDirectory } from "../../install/tool-copy/tool-versions.ts";
 import { readUpdateStatus, updateStatusPath } from "../../install/update/update-safety.ts";
 import { attemptAsync } from "../../lib/attempt.ts";

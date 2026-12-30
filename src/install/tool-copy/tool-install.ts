@@ -1,94 +1,25 @@
 // @ts-check
+/** The version folders of an installed tool: building one from a release tag in the mirror, giving a release folder its UI build, and removing those nothing uses. */
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { delimiter, dirname, join, resolve } from "node:path";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
 import { pinnedPnpm } from "../programs/pnpm.ts";
-import { doesDeclareUiBuild, ensureUiBuild, hasUiBuild, releasesUrl, uiBuildAttached } from "../update/ui-asset.ts";
+import { doesDeclareUiBuild, ensureUiBuild, hasUiBuild, uiBuildAttached } from "../update/ui-asset.ts";
 import type { UiAttached, UiSource } from "../update/ui-asset.types.ts";
 import { pathAfterHomeMove } from "./tool-home-migration.ts";
-import type { Build, BuildRequest, CompleteUiBuildRequest, ErrorWithStderr, Exec, FolderBuild, Git, LockTake, ManifestDependencies, ProcessCheck, PruneRequest, ReleaseUiCheck, TextRead, UiBuildOutcome, Work } from "./tool-install.types.ts";
-import { currentLink, mirrorPath, versionFolder, versionNameOf, versionsDirectory } from "./tool-versions.ts";
+import type { Build, BuildRequest, CompleteUiBuildRequest, ErrorWithStderr, FolderBuild, ManifestDependencies, PruneRequest, ReleaseUiCheck, UiBuildOutcome } from "./tool-install.types.ts";
+import { currentVersionName } from "./tool-install/current-version.ts";
+import { mirrorUiSource } from "./tool-install/git-mirror.ts";
+import { withUpdateLock } from "./tool-install/update-lock.ts";
+import { mirrorPath, versionFolder, versionNameOf, versionsDirectory } from "./tool-versions.ts";
 
- 
 /** The dependency install every release folder is given: production dependencies only, from no lockfile, running no script. The flags `update-tool.ts` has always used. */
 export const PNPM_INSTALL = ["install", "--prod", "--no-frozen-lockfile", "--ignore-scripts", "--ignore-workspace"];
 /** Inside what a person waits for on a first install, and inside a timer's run. */
 const INSTALL_TIMEOUT_MS = 240_000;
-
-/**
- * git in `<tool>/repo.git`.
- *
- * @param tool the tool's install directory, which holds the mirror
- * @param exec runs the program, as `execFileSync` does by default
- */
-export const mirrorGit = (tool: string, exec: Exec = execFileSync): Git => (commandArguments) =>
-  String(exec("git", ["-C", mirrorPath(tool), ...commandArguments], { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024 }));
-
-/**
- * Make the mirror when there is none, from `remote` (a clone's `origin`, or the repository `install.sh` names), and say so. A mirror that is there is left as it is. A bare clone keeps no branch
- * refspec, so each fetch names what it wants (`fetchMirror`).
- *
- * @param tool the tool's install directory, where the mirror goes
- * @param remote the repository the mirror is cloned from
- * @param exec runs the clone, as `execFileSync` does by default
- */
-export function didSeedMirror(tool: string, remote: string, exec: Exec = execFileSync): boolean {
-  if (existsSync(join(mirrorPath(tool), "HEAD"))) return false;
-  mkdirSync(tool, { recursive: true });
-  exec("git", ["clone", "--bare", "--quiet", "--", remote, mirrorPath(tool)], { cwd: tool, env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
-  return true;
-}
-
-/**
- * Fetch the release tags into the mirror (`--tags` NAMES them: a release commit is reachable from no branch), and `main` on the main channel. `--force`: a tag the remote moved is the remote's word.
- *
- * @param git runs git in the mirror
- * @param channel the channel to fetch: `release`, or `main` with its branch
- */
-export function fetchMirror(git: Git, channel: "release" | "main"): void {
-  git(["fetch", "--force", "--tags", "--quiet", "origin", ...(channel === "main" ? ["+refs/heads/main:refs/heads/main"] : [])]);
-}
-
-/**
- * The tags the mirror holds.
- *
- * @param git runs git in the mirror
- */
-export const mirrorTags = (git: Git): string[] => git(["tag", "--list"]).split("\n").filter((name) => name !== "");
-
-/**
- * The short commit `main` is at in the mirror, for the main channel's folder name `main-<sha>`.
- *
- * @param git runs git in the mirror
- */
-export const mainVersionName = (git: Git): string => `main-${git(["rev-parse", "--short=8", "refs/heads/main"]).trim()}`;
-
-/**
- * Where the UI builds are fetched from: `ATOMAUT_RELEASES_URL`, else the releases of the repository the mirror was cloned from (A11-191).
- *
- * @param tool the tool's install directory, which holds the mirror
- * @param environment the environment, where `ATOMAUT_RELEASES_URL` is read
- * @param exec runs git to read the mirror's origin, as `execFileSync` does by default
- */
-export const mirrorUiSource = (tool: string, environment: NodeJS.ProcessEnv = process.env, exec: Exec = execFileSync): UiSource => ({ releases: () => releasesUrl(originOf(tool, exec), environment), exec });
-
-/**
- * The URL the mirror was cloned from, or null when it has none.
- *
- * @param tool the tool's install directory, which holds the mirror
- * @param exec runs git to read the mirror's origin
- */
-function originOf(tool: string, exec: Exec): string | null {
-  try {
-    return String(exec("git", ["-C", mirrorPath(tool), "remote", "get-url", "origin"], { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] })).trim();
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Whether the release `tag` has its UI build for this machine (A11-284): a version folder that holds the build is attached, whatever the release now answers, and any other is asked for.
@@ -221,104 +152,6 @@ function dependenciesIn(folder: string): string[] {
 }
 
 /**
- * Run `work` holding `<tool>/update.lock`, so two updates (the timer's and a person's, or the drain's forced start) never build the same folder at once. A lock whose process is gone is taken over. REFUSES,
- * naming the process, while another update holds it.
- *
- * @param tool the tool's install directory, which holds the lock
- * @param work the work to run while the lock is held
- * @param isRunning tells whether a process id is running, so an abandoned lock can be taken over
- */
-export function withUpdateLock<T>(tool: string, work: Work<T>, isRunning: ProcessCheck = isProcessAlive): T {
-  const lock = updateLock(tool);
-  mkdirSync(tool, { recursive: true });
-  takeLock(lock, isRunning);
-  return releaseAfter(lock, work);
-}
-
-/**
- * Whether an update holds `<tool>/update.lock` now.
- * @param tool the tool's install directory
- * @param read a file's text, or null when it cannot be read
- * @param isRunning whether a process id is running
- */
-export function isUpdateRunning(tool: string, read: TextRead, isRunning: ProcessCheck = isProcessAlive): boolean {
-  const holder = Number(read(updateLock(tool))?.trim());
-  return Number.isSafeInteger(holder) && holder > 0 && isRunning(holder);
-}
-
-const updateLock = (tool: string): string => join(tool, "update.lock");
-
-function takeLock(lock: string, isRunning: ProcessCheck): void {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      writeFileSync(lock, `${process.pid}\n`, { flag: "wx" });
-      break;
-    } catch (error) {
-      clearAbandonedLock(error, lock, { isRunning, attempt });
-    }
-  }
-}
-
-function clearAbandonedLock(error: unknown, lock: string, { isRunning, attempt }: LockTake): void {
-  if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-  const holder = Number(readFileSync(lock, "utf8").trim());
-  if (attempt === 0 && isRunning(holder)) throw new Error(`another atomaut update is running (pid ${holder}): ${lock}`);
-  rmSync(lock, { force: true });
-}
-
-function releaseAfter<T>(lock: string, work: Work<T>): T {
-  try {
-    return work();
-  } finally {
-    rmSync(lock, { force: true });
-  }
-}
-
-/**
- * Whether a process id is running: signal 0 only asks, and a process that exists but is not this user's still counts.
- *
- * @param pid the process id to ask about
- */
-export function isProcessAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-/** Whether the release `name`, unpacked in `folder`, declares a UI build and has none. The main channel never does: it has no Release to fetch a build from. */
-const isLackingDeclaredUiBuild = (name: string, folder: string): boolean => isReleaseTag(name) && doesDeclareUiBuild(folder) && !hasUiBuild(folder);
-
-/**
- * Point `<tool>/current` at `versions/<name>`: a new link is made beside it and renamed over it, the one atomic swap a link allows, so a service starting at any moment finds a whole tool. The target is
- * relative, so the home can move. REFUSES a version that is not built, and a release that declares a UI build and has none (A11-266): this is the one place `current` moves, so no caller can make a
- * board that shows "The UI build is missing". The main channel is exempt: it has no Release to fetch a build from (`ensureUiBuild`), and `doctor` fails on it.
- *
- * @param tool the tool's install directory
- * @param name the version to point `current` at
- */
-export function swapCurrent(tool: string, name: string): void {
-  const folder = versionFolder(tool, name);
-  if (!existsSync(join(folder, "src", "bin.ts"))) throw new Error(`versions/${name} is not built, so current stays where it is`);
-  if (isLackingDeclaredUiBuild(name, folder)) throw new Error(`versions/${name} declares a UI build and has none, so current stays where it is`);
-  const link = currentLink(tool);
-  const next = `${link}.${randomBytes(4).toString("hex")}.new`;
-  symlinkSync(join("versions", name), next, "dir");
-  renameOver(link, next);
-}
-
-function renameOver(link: string, next: string): void {
-  try {
-    renameSync(next, link);
-  } catch (error) {
-    rmSync(next, { force: true });
-    throw error;
-  }
-}
-
-/**
  * Remove each version folder nothing uses (A11-169): not `current`, not the newest older release that holds a UI build (the board's fallback while `current` has none), not the folder of the process
  * pruning, and not one a run that still has a workspace (live or parked) names. A parked run
  * counts as using its version, because an answer resumes it on its old settings. A folder is compared by its real path too: a run started before the tool home moved names it at the old
@@ -362,19 +195,6 @@ function didRemoveUnlessKept(directory: string, name: string, keep: ReadonlySet<
 
 function isKept(folder: string, keep: ReadonlySet<string>): boolean {
   return keep.has(resolve(folder)) || keep.has(safeRealpath(folder));
-}
-
-/**
- * The version `<tool>/current` names, or null when there is no link.
- *
- * @param tool the tool's install directory
- */
-export function currentVersionName(tool: string): string | null {
-  try {
-    return basename(readlinkSync(currentLink(tool)));
-  } catch {
-    return null;
-  }
 }
 
 /**

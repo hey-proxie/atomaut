@@ -7,8 +7,10 @@ import { spawn } from "node:child_process";
 import { chmodSync,cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { buildVersion, didSeedMirror, fetchMirror, mirrorGit, swapCurrent } from "../../src/install/tool-copy/tool-install.ts";
+import { buildVersion } from "../../src/install/tool-copy/tool-install.ts";
 import type { Exec } from "../../src/install/tool-copy/tool-install.types.ts";
+import { swapCurrent } from "../../src/install/tool-copy/tool-install/current-version.ts";
+import { didSeedMirror, fetchMirror, mirrorGit } from "../../src/install/tool-copy/tool-install/git-mirror.ts";
 import { captureHost } from "../../src/ticket-mode/ui-server/capture.ts";
 import type { Layout } from "../board-update-check-run.ts";
 import type { ServicePorts } from "../board-update-check-run.types.ts";

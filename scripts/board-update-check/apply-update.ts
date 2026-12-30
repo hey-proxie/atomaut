@@ -6,7 +6,10 @@ import { spawn } from "node:child_process";
 import { readlinkSync,writeFileSync } from "node:fs";
 import { basename,join } from "node:path";
 
-import { buildVersion, fetchMirror, mirrorGit, swapCurrent,withUpdateLock } from "../../src/install/tool-copy/tool-install.ts";
+import { buildVersion } from "../../src/install/tool-copy/tool-install.ts";
+import { swapCurrent } from "../../src/install/tool-copy/tool-install/current-version.ts";
+import { fetchMirror, mirrorGit } from "../../src/install/tool-copy/tool-install/git-mirror.ts";
+import { withUpdateLock } from "../../src/install/tool-copy/tool-install/update-lock.ts";
 import type { UpdateDependencies } from "../../src/install/update.ts";
 import { didUpdate } from "../../src/install/update.ts";
 import { clearDrain,drainPath, readDrain, writeDrain } from "../../src/install/update/update-drain.ts";

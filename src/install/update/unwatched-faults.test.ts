@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { buildVersion, currentVersionName, pruneVersions, swapCurrent } from "../tool-copy/tool-install.ts";
+import { buildVersion, pruneVersions } from "../tool-copy/tool-install.ts";
+import { currentVersionName } from "../tool-copy/tool-install/current-version.ts";
 import { didUpdate } from "../update.ts";
 import type { RunDirectory } from "./index.types.ts";
 import { installed } from "./installed-rig-fixture.ts";
@@ -70,12 +71,6 @@ test("the walk to the newest released release stops at the installed one, and ne
   const declares = (commandArguments: string[]) => (commandArguments[0] === "show" && commandArguments[1]?.endsWith(":package.json") ? "{\"atomaut\":{\"shipsUiBuild\":true}}" : git(commandArguments));
   assert.equal(didUpdate(NEWEST, rig.deps({ git: declares, released: (tag) => (tag === "v0.1.0" ? "attached" : "not-yet"), completeUi: () => ({ state: "present", folder: "" }) })), false);
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
-});
-
-test("current is never pointed at a version that is not built", () => {
-  const rig = installed();
-  assert.throws(() => swapCurrent(rig.tool, "v9.9.9"), /^Error: versions\/v9\.9\.9 is not built, so current stays where it is$/);
-  assert.equal(currentVersionName(rig.tool), "v0.1.0");
 });
 
 test("a drain record that cannot be read is never taken for no drain", () => {

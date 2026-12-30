@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { currentVersionName } from "../tool-copy/tool-install.ts";
+import { currentVersionName } from "../tool-copy/tool-install/current-version.ts";
 import { didUpdate, pinnedVersion, UpdateRefusal } from "../update.ts";
 import { breakingLines } from "./breaking-release.ts";
 import { readDrain, writeDrain } from "./update-drain.ts";

@@ -30,18 +30,6 @@ export type UiBuildOutcome = { line: string; failed: boolean };
 /** What pruning the version folders works from: the tool's install directory, the versions a run still uses, and the folder of the process pruning. */
 export type PruneRequest = { tool: string; inUse: readonly string[]; self: string };
 
-/** Tells whether a process id is running. */
-export type ProcessCheck = (pid: number) => boolean;
-
-/** Reads the text of a file, or null when it cannot be read. */
-export type TextRead = (path: string) => string | null;
-
-/** A piece of work that is run, and whose result is returned. */
-export type Work<T> = () => T;
-
-/** How the update lock is taken: whether a process id is running, and which attempt this is. */
-export type LockTake = { isRunning: ProcessCheck; attempt: number };
-
 /** The dependencies a `package.json` names, when it names any. */
 export type ManifestDependencies = { dependencies?: Record<string, string> };
 

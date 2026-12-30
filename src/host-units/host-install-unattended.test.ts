@@ -28,7 +28,7 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
 import { parseHostConfig } from "../host/host-config.ts";
-import { currentVersionName } from "../install/tool-copy/tool-install.ts";
+import { currentVersionName } from "../install/tool-copy/tool-install/current-version.ts";
 import { didUpdate } from "../install/update.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
