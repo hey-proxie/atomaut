@@ -42,7 +42,7 @@ function linesOf(input: StoreInput, search: Search, ask: LinesAsk): Promise<Newe
 /** The newest `limit` lines of `search`, asked as `input` says, that hold no secret, how many were hidden, and whether more matched. One line more than the limit is asked for, so that a cut is known. */
 async function newestLines(input: StoreInput, search: Search, limit: number): Promise<NewestLines> {
   const rows = await pageOf(input, search, { offset: 0, size: limit + 1 });
-  return { ...await judged(rows.slice(0, limit)), hasMore: rows.length > limit };
+  return { ...(await judged(rows.slice(0, limit))), hasMore: rows.length > limit };
 }
 
 /**
@@ -51,7 +51,7 @@ async function newestLines(input: StoreInput, search: Search, limit: number): Pr
  */
 async function searchedLines(input: StoreInput, search: Search, limit: number): Promise<NewestLines> {
   const clean = await cleanMatches(input, search, limit);
-  return { ...await judged(clean.slice(0, limit)), hidden: 0, hasMore: clean.length > limit };
+  return { ...(await judged(clean.slice(0, limit))), hidden: 0, hasMore: clean.length > limit };
 }
 
 /** The clean lines of `search`, asked as `input` says page by page until there are more than `limit` or no more pages. */
@@ -64,7 +64,7 @@ async function cleanMatches(input: StoreInput, search: Search, limit: number): P
 /** How far the search is after the page of `search`, asked as `input` says, that follows the `offset` lines passed, its clean lines added to `clean`. */
 async function afterPage(input: StoreInput, search: Search, { offset, clean }: SearchSoFar): Promise<SearchSoFar> {
   const rows = await pageOf(input, search, { offset, size: MAX_LINES + 1 });
-  return { offset: offset + Math.max(rows.length, 1), clean: [...clean, ...await cleanRows(rows)], isDone: isLastPage(rows.length, search) };
+  return { offset: offset + Math.max(rows.length, 1), clean: [...clean, ...(await cleanRows(rows))], isDone: isLastPage(rows.length, search) };
 }
 
 /**

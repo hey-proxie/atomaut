@@ -100,6 +100,11 @@ const WORDS = "an ordinary word ".repeat(15_000);
 const JWT = MADE_UP_SECRETS["json-web-token"] ?? "";
 const TOKEN = MADE_UP_SECRETS["github-token"] ?? "";
 
+/** Each long text with the `secret` made for the pattern `name` holds one, and shows none of it once replaced. */
+function assertFoundAnywhere(name: string, secret: string): void {
+  for (const [at, text] of longTexts(name, secret).entries()) assertFound(text, secret, `${name} ${at}`);
+}
+
 /** Texts of about 256 KB with `secret`, made for the pattern `name`, at the start, the middle and the end: inside one line, or as a line of its own for a key's body. */
 function longTexts(name: string, secret: string): string[] {
   const isWholeLine = lineWith(name, secret) === secret;
@@ -108,26 +113,27 @@ function longTexts(name: string, secret: string): string[] {
   return [[secret, words], [words, secret, words], [words, secret]].map((parts) => parts.join(between));
 }
 
+function assertFound(text: string, secret: string, where: string): void {
+  assert.ok(hasSecretIn([text]), where);
+  assert.ok(!replaced(text).includes(secret), where);
+}
+
 test("HEY-598: a secret of each pattern at the start, the middle and the end of a long text is found and replaced", () => {
-  for (const [name, secret] of Object.entries(MADE_UP_SECRETS)) {
-    for (const [at, text] of longTexts(name, secret).entries()) {
-      assert.ok(hasSecretIn([text]), `${name} ${at}`);
-      assert.ok(!replaced(text).includes(secret), `${name} ${at}`);
-    }
-  }
+  for (const [name, secret] of Object.entries(MADE_UP_SECRETS)) assertFoundAnywhere(name, secret);
 });
 
 test("HEY-598: a token written after other token characters is hidden, and no part of it or of what came before is shown", () => {
   for (const before of ["abc", "eyJ-makes-no-token_", "eye", "eyeyJ", TOKEN]) assert.equal(replaced(`x ${before}${JWT} y`), "x <hidden> y", before);
 });
 
+function assertHiddenWhole(line: string, value: string): void {
+  assert.ok(hasSecret(line), line);
+  assert.ok(!replaced(line).includes(value.slice(0, 8)), line);
+}
+
 test("HEY-598: a cookie with a name of 255, 256 or 300 characters is hidden, and so are 256 characters with no = after cookie:", () => {
   const value = MADE_UP_VALUE.repeat(2);
-  for (const length of [255, 256, 300]) {
-    const line = `Cookie: ${"n".repeat(length)}=${value}`;
-    assert.ok(hasSecret(line), line);
-    assert.ok(!replaced(line).includes(value.slice(0, 8)), line);
-  }
+  for (const length of [255, 256, 300]) assertHiddenWhole(`Cookie: ${"n".repeat(length)}=${value}`, value);
   assert.equal(replaced(`Cookie: ${"v".repeat(256)} then\nafter`), "<hidden>");
   assert.equal(hasSecret(`Cookie: ${"v".repeat(255)} then`), false);
 });
@@ -140,9 +146,6 @@ test("HEY-598: an empty line is no secret by itself, and is hidden inside a key 
 
 test("HEY-598: a cookie header that follows one with a very long name is not passed over, so its value is not shown", () => {
   const long = `cookie:${"x".repeat(256)}`;
-  const value = `sid=${MADE_UP_VALUE}`;
-  for (const before of [`${long}cookie: `, `${long},cookie: `, `${long}cookie:\n`, `${long}cookie: ${"y".repeat(300)}cookie:\n`, `${long} cookie: ${"y".repeat(300)}`]) {
-    const shown = replaced(`${before}${value}`);
-    assert.ok(!shown.includes(MADE_UP_VALUE.slice(0, 5)), shown);
-  }
+  const value = `sid=${MADE_UP_VALUE}`, second = `cookie: ${"y".repeat(300)}`;
+  for (const before of [`${long}cookie: `, `${long},cookie: `, `${long}cookie:\n`, `${long}${second}cookie:\n`, `${long} ${second}`]) assertHiddenWhole(`${before}${value}`, MADE_UP_VALUE);
 });

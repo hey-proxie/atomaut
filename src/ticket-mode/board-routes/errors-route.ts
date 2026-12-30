@@ -80,7 +80,7 @@ async function insteadOfDoor({ journal, now }: DoorReach, ask: ErrorsAsk, why: s
   const isOtherHost = ask.host !== undefined && ask.host !== journal.host;
   if (isOtherHost || ask.sinceMs < now - JOURNAL_REACH.backMs) return refuse(502, why);
   const [status, body] = await readOfJournal(journal, ask);
-  return status === 200 ? [200, { ...await scrubbedJournal(body as ErrorsRead), storeDown: why }] : refuse(502, `${why}. ${(body as Refusal).error}`);
+  return status === 200 ? [200, { ...(await scrubbedJournal(body as ErrorsRead)), storeDown: why }] : refuse(502, `${why}. ${(body as Refusal).error}`);
 }
 
 /** What this host's `journal` answers `ask`, or why it answers none. Another host is refused: an empty list would read as "nothing failed there". */
@@ -104,7 +104,7 @@ async function readOfJournal(journal: OwnJournal, ask: ErrorsAsk): Promise<Answe
 /** A journal's `read` checked as a store's is, its `ownHost` and `partial` kept. */
 async function scrubbedJournal(read: ErrorsRead): Promise<ErrorsRead> {
   const { ownHost, partial } = read;
-  return { ...await scrubbedErrors(read), ...(ownHost !== undefined && { ownHost }), ...(partial !== undefined && { partial }) };
+  return { ...(await scrubbedErrors(read)), ...(ownHost !== undefined && { ownHost }), ...(partial !== undefined && { partial }) };
 }
 
 /** The ask `query` names at `now` of a source that reaches `reach` back, or why it names none. PURE. */

@@ -55,7 +55,7 @@ test("vector test: a line with a secret of each pattern reaches no output, and o
 function longLines(): string[] {
   const words = "an ordinary word ".repeat(3900);
   return Object.entries(MADE_UP_SECRETS).flatMap(([name, secret]) => {
-    if (lineWith(name, secret) === secret) return [`${words}\n${secret}`];
+    if (lineWith(name, secret) === secret) return `${words}\n${secret}`;
     return [`${secret} ${words}`, `${words} ${secret} ${words}`, `${words} ${secret}`];
   });
 }

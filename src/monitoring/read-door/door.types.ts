@@ -51,6 +51,9 @@ export type Row = Readonly<Record<string, string | number>>;
 /** Gives the thread back, and resolves when it may be held again. */
 export type Turn = () => Promise<void>;
 
+/** Rows that are judged in one turn of the thread, and how many characters their texts hold together. */
+export type Slice<T> = { rows: T[]; chars: number };
+
 /** Rows after the secret check and the cut of long fields: those kept, how many were hidden, and how many had a field cut. */
 export type Judged<T> = Readonly<{ rows: T[]; hidden: number; shortened: number }>;
 

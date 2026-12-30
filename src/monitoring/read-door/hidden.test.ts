@@ -3,16 +3,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { lineWith, MADE_UP_SECRETS } from "../secrets.test.support.ts";
+import type { TextRow } from "./door.test.types.ts";
 import { cleanRows, judged } from "./hidden.ts";
 import { JUDGED_CHARS } from "./limits.ts";
 import { turnsDuring } from "./turns.test.support.ts";
 
 /** A row with no secret whose one text holds `chars` characters. */
-const rowOf = (chars: number): { text: string } => ({ text: "a ".repeat(chars).slice(0, chars) });
+const rowOf = (chars: number): TextRow => ({ text: "a ".repeat(chars).slice(0, chars) });
 const rowsOf = (count: number, chars: number) => Array.from({ length: count }, () => rowOf(chars));
 
 /** How many turns `judged` takes to read `rows`. */
-async function turnsFor(rows: readonly { text: string }[]): Promise<number> {
+async function turnsFor(rows: readonly TextRow[]): Promise<number> {
   let turns = 0;
   await judged(rows, () => {
     turns += 1;
@@ -31,7 +32,8 @@ test("HEY-598: a row of the limit is judged and kept, and a longer one is hidden
 
 test("HEY-598: a row is over the limit by the sum of its fields", async () => {
   const half = "a ".repeat(JUDGED_CHARS / 4);
-  assert.equal((await cleanRows([{ unit: half, text: half }])).length, 1);
+  const atTheLimit = await cleanRows([{ unit: half, text: half }]);
+  assert.equal(atTheLimit.length, 1);
   assert.deepEqual(await cleanRows([{ unit: half, text: `${half}a`, total: 1 }]), []);
 });
 

@@ -36,11 +36,10 @@ export function withoutSecretLines(text: string): SecretFree {
   return { text: kept.join("\n"), left: lines.length - kept.length };
 }
 
-/** For each of `lines`, whether it holds a secret or is part of a private key block. */
+/** For each of `lines`, whether it holds a secret or is part of a private key block. No pattern matches an empty line, and none is run on one: a text of nothing but line ends would run every pattern on each. */
 export function secretLines(lines: readonly string[]): boolean[] {
   let isInKey = false;
   return lines.map((line) => {
-    // No pattern matches an empty text, and a text of nothing but line ends would run every one of them on each.
     if (line === "") return isInKey;
     const isHidden = isInKey || hasSecret(line);
     const edge = line.matchAll(list().edges).toArray().at(-1)?.groups?.edge;

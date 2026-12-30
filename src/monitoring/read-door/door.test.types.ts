@@ -52,3 +52,9 @@ export type Rig = {
   metrics: Asked[];
   collector: Asked[];
 };
+
+/** A row of one text. */
+export type TextRow = { text: string };
+
+/** Something that is waited for. */
+export type Work = () => Promise<unknown>;

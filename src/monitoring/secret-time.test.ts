@@ -7,9 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { secretPatterns } from "./journal.ts";
-
-/** A line's start and the text repeated after it, to the line's length. */
-type Start = readonly [prefix: string, repeated: string];
+import type { Run, Start } from "./secret-time.types.ts";
 
 const repeats = (...units: readonly string[]): Start[] => units.map((unit) => ["", unit]);
 
@@ -48,34 +46,37 @@ const MOST_TIMES = 8;
 const SAMPLE_MICROSECONDS = 20_000;
 const SAMPLES = 3;
 
-function microsecondsOf(run: () => void, times: number): number {
+/** The time to find every match of `regex` in a line of `length` characters that begins with the start's `prefix` and goes on with its `repeated` text. */
+function timeOf(regex: RegExp, [prefix, repeated]: Start, length: number): number {
+  const line = `${prefix}${repeated.repeat(Math.ceil(length / repeated.length))}`.slice(0, length);
+  return cpuTimeOf(() => void line.matchAll(regex).toArray());
+}
+
+/** The least CPU time one call of `run` takes, of a few samples. */
+function cpuTimeOf(run: Run): number {
+  let times = 1;
+  while (microsecondsOf(run, times) < SAMPLE_MICROSECONDS) times *= 2;
+  return Math.min(...Array.from({ length: SAMPLES }, () => microsecondsOf(run, times))) / times;
+}
+
+function microsecondsOf(run: Run, times: number): number {
   const before = process.threadCpuUsage();
   for (let at = 0; at < times; at += 1) run();
   const { user, system } = process.threadCpuUsage(before);
   return user + system;
 }
 
-/** The least CPU time one call of `run` takes, of a few samples. */
-function cpuTimeOf(run: () => void): number {
-  let times = 1;
-  while (microsecondsOf(run, times) < SAMPLE_MICROSECONDS) times *= 2;
-  return Math.min(...Array.from({ length: SAMPLES }, () => microsecondsOf(run, times))) / times;
-}
-
-/** The time to find every match of `regex` in a line of `length` characters that begins as `start` says. */
-function timeOf(regex: RegExp, [prefix, repeated]: Start, length: number): number {
-  const line = `${prefix}${repeated.repeat(Math.ceil(length / repeated.length))}`.slice(0, length);
-  return cpuTimeOf(() => void line.matchAll(regex).toArray());
-}
+const inOrder = (names: readonly string[]): string[] => names.toSorted((one, two) => one.localeCompare(two));
 
 test("HEY-598: every pattern of the list has a repeated start here", () => {
-  assert.deepEqual(Object.keys(STARTS).toSorted(), secretPatterns().map(({ name }) => name).toSorted());
+  assert.deepEqual(inOrder(Object.keys(STARTS)), inOrder(secretPatterns().map(({ name }) => name)));
 });
 
 for (const { name, regex, ignoreCase } of secretPatterns()) {
   test(`HEY-598: ${name} takes time in line with the length of a line of its repeated start`, () => {
     const compiled = new RegExp(regex, ignoreCase ? "gim" : "gm");
-    for (const start of STARTS[name] ?? []) {
+    const starts = STARTS[name] ?? [];
+    for (const start of starts) {
       const short = timeOf(compiled, start, SHORT);
       for (const length of LONGER) {
         const times = timeOf(compiled, start, length) / short;
