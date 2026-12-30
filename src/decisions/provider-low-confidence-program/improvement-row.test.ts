@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { bodyFromArgv, fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
+import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
+import { bodyFromArgv } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
 import { improvementArgv, improvementBody, regionFiles, windowText } from "./improvement-row.ts";
 import { DAY, HOUR, LOW, readingOf } from "./low-confidence.test.support.ts";
 import { lowConfidenceQuestions } from "./low-questions.ts";

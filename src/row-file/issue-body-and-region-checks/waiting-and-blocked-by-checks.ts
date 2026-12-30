@@ -5,7 +5,7 @@ import { parseWaits } from "../../holds/wait-condition.ts";
 import { rows } from "../../plugins/rows.ts";
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
 import { umbrellaEdge } from "../../wait-condition/umbrella-edge.ts";
-import type { defaultRun } from "../issue-body-and-region-checks.ts";
+import type { defaultRun } from "./command-run.ts";
 import type { BlockerEdge, BlockerRead, BlockerRow } from "./waiting-and-blocked-by-checks.types.ts";
 
 /**

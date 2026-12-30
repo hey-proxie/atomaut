@@ -19,13 +19,16 @@ import { loadLanes } from "./ownership/lane-ownership.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { fetchLabels as fetchIssueLabels } from "./row-claim-program.ts";
 import type { BoardRowDependencies } from "./row-file.types.ts";
-import { ALLOW_SAME_TITLE_FLAG, bodyFromArgv, defaultRun, KIND_FLAG, KNOWN_GH_ISSUE_CREATE_FLAGS, READY_FLAG, ROADMAP_FLAG, titleFromArgv, TRACKER_FLAG } from "./row-file/issue-body-and-region-checks.ts";
+import { defaultRun } from "./row-file/issue-body-and-region-checks/command-run.ts";
+import { bodyFromArgv, titleFromArgv } from "./row-file/issue-body-and-region-checks/filing-arguments.ts";
+import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KNOWN_GH_ISSUE_CREATE_FLAGS, READY_FLAG, ROADMAP_FLAG, TRACKER_FLAG } from "./row-file/issue-body-and-region-checks/filing-flags.ts";
 import { BOARD_FLAG, boardArgvRefusal, boardExisting } from "./row-file/roadmap-and-milestone-checks/board-existing.ts";
 import { ensureLabelsOn, moveTrackerStatus } from "./row-file/roadmap-and-milestone-checks/board-writes.ts";
-import { chooseTracker, createIssue } from "./row-file/roadmap-and-milestone-checks/filing-a-row.ts";
-import { PROMOTE_FLAG } from "./row-file/roadmap-and-milestone-checks/promotion-write.ts";
+import { createIssue } from "./row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { chooseTracker } from "./row-file/roadmap-and-milestone-checks/filing-a-row/filing-tracker.ts";
+import { PROMOTE_FLAG } from "./row-file/roadmap-and-milestone-checks/promotion-write/promote-arguments.ts";
 import { promoteAndReviewRow } from "./row-file/roadmap-and-milestone-checks/spec-review.ts";
-import { fetchIssueBoardStatus } from "./row-file/title-kind-and-label-refusals.ts";
+import { fetchIssueBoardStatus } from "./row-file/title-kind-and-label-refusals/filing-read-back.ts";
 
 /**
  * The discovery guard in `cli-flags.test.ts` requires every file that reads argv to call `refuseUnknownFlags`, and this file is not exempt.

@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import type { SpawnSyncReturns } from "node:child_process";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
@@ -22,7 +22,6 @@ import { readState, RETRY_AFTER_MS, selftestPaths, TAKEN_WITHIN_MS, worthAChild 
 import { createRecorder, sendSelftest } from "./send.ts";
 import { tickSelftest } from "./tick.ts";
 
-after(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** A fresh harness built with `options`, the self-test sent through it, and the verdict once the seat has had its wait. */
 export async function judgeHarness(options?: Parameters<typeof harness>[0]) {

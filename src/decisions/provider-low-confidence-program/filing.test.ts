@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { bodyFromArgv } from "../../row-file/issue-body-and-region-checks.ts";
+import { bodyFromArgv } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
 import type { ConfidenceReading } from "../provider-confidence.types.ts";
 import type { FilerOptions, FilingIo, IoOptions, RefusedOutcome, SkippedOutcome, TrackedRow, TrackerOptions } from "../provider-low-confidence.types.ts";
 import { fileLowConfidence } from "./filing.ts";

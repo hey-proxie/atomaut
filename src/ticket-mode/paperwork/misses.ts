@@ -2,12 +2,15 @@
  * What a pull request's paperwork is missing (HEY-375). PURE: the body, the changed paths, the Region, the test titles and the acceptance file are handed in.
  * Each rule is read by the parser `pr:open`, CI and the reviewer already use, so this is no second reading of it.
  */
-import { endsInOperator, endsInsideQuote, extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
+import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
+import { endsInOperator, endsInsideQuote } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading/shell-continuation.ts";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { regionScopeOf, standingAgainstRegion } from "../../pulls/pr-open-region.ts";
 import { isPlainPath } from "../../region-paths/quoted-paths.ts";
+import { splitRegionEntry } from "../../region-paths/region-entries.ts";
+import { extractRegionSection } from "../../region-paths/region-section.ts";
 import { acceptanceFileForBranch, resolveAcceptanceSource } from "../../specs/acceptance-file.ts";
-import { declaredRegionFiles, extractRegionSection, splitRegionEntry, unreadRegionItems } from "../../specs/region-paths.ts";
+import { declaredRegionFiles, unreadRegionItems } from "../../specs/region-paths.ts";
 import type { UnreadRegionItem } from "../../specs/region-paths.types.ts";
 import { goneTitles, verdictOf } from "../../test-titles/test-titles.ts";
 import { hasAfterMergeSection, unfilledAfterMergeItems, unquotedAfterMergeLines } from "../after-merge/body-part.ts";

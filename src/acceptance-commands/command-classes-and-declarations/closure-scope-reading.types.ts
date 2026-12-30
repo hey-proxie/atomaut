@@ -1,10 +1,7 @@
 import type * as typescript from "typescript";
-import type { Node, SourceFile } from "typescript";
+import type { SourceFile } from "typescript";
 
 import type { TypescriptResolution } from "../../lib/source-reading/resolve-typescript.types.ts";
-
-/** One top-level statement of a module, as the closure walk reads it: the names it uses, and whether it is the entry guard or a function. */
-export type StatementFacts = { identifiers: string[], isGuard: boolean, functionName: string | null, isFunction: boolean };
 
 /** A file's text, and the same text with its comments blanked. */
 export type SourceText = { text: string, codeOnly: string };
@@ -23,15 +20,6 @@ export type ParsedSourceRequest = { memo: ClosureMemo; ts: typeof typescript; fi
 
 /** A module read for the names an importer uses from it: its text with comments blanked, its name, the names, and the memo. */
 export type ReachableScopeRequest = { codeOnly: string; fileName: string; imported: Set<string>; memo?: ClosureMemo; };
-
-/** The parsed module and the names reached in it, from which the bodies that cannot run are blanked. */
-export type UnkeptBlankRequest = { ts: typeof typescript; source: SourceFile; codeOnly: string; kept: Set<string>; };
-
-/** The state a walk over one parsed module keeps while it finds the bodies that cannot run. */
-export type UnkeptScan = { ts: typeof typescript; source: SourceFile; kept: Set<string>; bodies: [number, number][]; };
-
-/** A node that may carry a body, as a function or method does. */
-export type NodeWithBody = { body?: Node };
 
 /** The pattern matches already run against one scope, by pattern index. */
 export type MatchCache = { matches: Map<number, RegExpExecArray | null>; };

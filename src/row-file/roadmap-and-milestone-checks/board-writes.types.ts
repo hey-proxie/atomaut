@@ -1,5 +1,5 @@
-import type { defaultRun } from "../issue-body-and-region-checks.ts";
 import type { Tracker } from "../issue-body-and-region-checks.types.ts";
+import type { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
 
 /** The options of `moveTrackerStatus`: the `gh` call, and the tracker whose board the move happens on (the home one by default). */
 export interface MoveStatusOptions {
