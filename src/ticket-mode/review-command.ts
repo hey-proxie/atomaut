@@ -6,9 +6,9 @@
 import { herdrRun } from "../agents/herdr-agents.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
+import { reviewingBeforeActivation } from "../plugins/handed-to-plugins/reviewing-helpers.ts";
 import type { Catalog } from "../plugins/manifest.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { reviewingBeforeActivation } from "../plugins/reviewing-helpers.ts";
 import { privateBase } from "../test-host/private-temporary.ts";
 import { memoryPlaceOf } from "./memory-folder/place.ts";
 import type { Providers } from "./providers/providers.types.ts";

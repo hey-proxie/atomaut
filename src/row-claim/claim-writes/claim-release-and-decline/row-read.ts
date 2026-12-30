@@ -2,7 +2,7 @@
  * Reads a row's labels and state from its tracker, and refuses to guess when it cannot.
  */
 
-import { PluginActivationRefusal } from "../../../plugins/code-host-slot.ts";
+import { PluginActivationRefusal } from "../../../plugins/activation/code-host-slot.ts";
 import type { CodeHostRows } from "../../../plugins/contracts/code-host-rows.types.ts";
 import { rows } from "../../../plugins/rows.ts";
 import { homeProjectDeclaration } from "../../../project/project-config.ts";

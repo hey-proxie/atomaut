@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { ReviewClaimEntry, ReviewState } from "../../src/plugins/contracts/code-host/review.types.ts";
 import type { ReviewerPort } from "../../src/plugins/contracts/reviewer.types.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
-import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
+import { reviewingHelpers } from "../../src/plugins/handed-to-plugins/reviewing-helpers.ts";
 import { reviewOnDemand } from "../../src/ticket-mode/review-command.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { atomicReviewerPort as portOver } from "./port.ts";

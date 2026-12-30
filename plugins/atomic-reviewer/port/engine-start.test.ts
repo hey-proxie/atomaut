@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { present } from "../../../src/lib/present.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
-import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
+import { reviewingHelpers } from "../../../src/plugins/handed-to-plugins/reviewing-helpers.ts";
 import { readCodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.ts";
 import type { CodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.types.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";

@@ -1,7 +1,7 @@
 /**
  * The fixtures of the pull request feedback tests: the pull requests the snapshots hold, the check runs, reviews and files they carry, and the reads of the feedback over them.
  */
-import { corePolicy } from "../../../src/plugins/policy.ts";
+import { corePolicy } from "../../../src/plugins/handed-to-plugins/policy.ts";
 import { readPullFeedback as read } from "./pull-feedback.ts";
 import type { AuthorSpec, AutoMergeSpec, LinkedRunSpec, NamedRunSpec, PagesSpec, PaginationSpec, RequiredSpec, ReviewSpec, RunSpec, WrapperAsk } from "./pull-feedback.types.ts";
 import { snapshotsHolding, snapshotsOf } from "./pull-snapshot-fixture.ts";

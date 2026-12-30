@@ -1,8 +1,8 @@
 /** What the check says of `tailscale serve status`: what the host's exposure says to expect, and what is served. It is a report and never the verdict. */
 import { join } from "node:path";
 
+import { hostExposure } from "../../../plugins/activation/host-exposure.ts";
 import type { Exposure } from "../../../plugins/contracts/exposure.types.ts";
-import { hostExposure } from "../../../plugins/host-exposure.ts";
 import { replaceFile } from "../../shell-command/directory-command.ts";
 import { reasonOf, runProgram } from "../herdr-restart-scratch.ts";
 import type { RestartCheckSeams, Scratch } from "../herdr-restart-scratch.types.ts";

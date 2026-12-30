@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 
 import { thrownFields } from "../lib/thrown.ts";
-import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
+import { assertServiceManagerAllowed } from "../plugins/programs/service-manager-under-tests.ts";
 import type { RestartDependencies, RestartUnitOptions } from "../update-tool.types.ts";
 
 /**

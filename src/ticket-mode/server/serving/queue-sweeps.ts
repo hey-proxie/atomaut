@@ -2,7 +2,7 @@
 /**
  * The sweeps over a board that ask the model or the ticket writer for something, or queue a run: the retro, the idle blockers, the unrouted waits and the dependency updates.
  */
-import { realExecAsync } from "../../../plugins/real-seams.ts";
+import { realExecAsync } from "../../../plugins/programs/real-seams.ts";
 import { boardDependencySweep } from "../../dependency-updates/board.ts";
 import { log } from "../../pool/pool-state.ts";
 import { readChoice } from "../../read-routes.ts";

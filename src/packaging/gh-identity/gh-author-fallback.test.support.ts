@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { renderWrapper } from "../../../plugins/github/wrapper.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { wrapperInputsOf } from "../../plugins/host-place.ts";
+import { wrapperInputsOf } from "../../plugins/handed-to-plugins/host-place.ts";
 import { SUPPORTED_SCHEMA } from "../../project/project-config.ts";
 
 export const HOST = {

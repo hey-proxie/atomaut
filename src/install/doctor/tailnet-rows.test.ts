@@ -8,7 +8,7 @@ import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.su
 import type { Said } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { runPlugin } from "../../plugins/cli.ts";
-import { TAILSCALE_OPT_IN_ENV } from "../../plugins/real-seams.ts";
+import { TAILSCALE_OPT_IN_ENV } from "../../plugins/programs/real-seams.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { diagnose } from "./diagnose.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";

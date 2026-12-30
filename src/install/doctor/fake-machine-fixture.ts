@@ -8,8 +8,8 @@ import { join } from "node:path";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
+import { gateHelpers } from "../../plugins/handed-to-plugins/reviewing-gate.ts";
 import type { ReviewerHelpers } from "../../plugins/manifest/reviewer.types.ts";
-import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.types.ts";
 import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep/herdr-upkeep.ts";

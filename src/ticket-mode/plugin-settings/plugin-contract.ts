@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { liveToolVersion } from "../../lib/versions/tool-version.ts";
-import { CONTRACT_VERSION, doesReadMajor, majorOf } from "../../plugins/version.ts";
+import { CONTRACT_VERSION, doesReadMajor, majorOf } from "../../plugins/contract-compatibility/version.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { Comparator, Contract, ContractRead, ContractRow, ContractRowsGiven, HostFacts, ManifestReader, ManifestReaders, ParsedManifest, PluginEntryName, Point, ProvidedSkill, RowKind, SignHolds, SkillRef } from "./plugin-contract.types.ts";
 export type { ContractRow } from "./plugin-contract.types.ts";

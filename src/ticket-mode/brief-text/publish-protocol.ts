@@ -1,5 +1,5 @@
 /**
- * THE PUBLISH PROTOCOL: the brief a publish run is given, and the reading of the outcome it writes. It is a leaf on purpose: these helpers must not reach `worker-files.ts` or `pool-outcome.ts`, and `plugins/publishing-helpers-reach.test.ts` fails if they do.
+ * THE PUBLISH PROTOCOL: the brief a publish run is given, and the reading of the outcome it writes. It is a leaf on purpose: these helpers must not reach `worker-files.ts` or `pool-outcome.ts`, and `plugins/handed-to-plugins/publishing-helpers-reach.test.ts` fails if they do.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

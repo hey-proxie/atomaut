@@ -1,10 +1,10 @@
 import type { Misses } from "../../lib/text/misses-in-a-row.types.ts";
+import type { LoadResult } from "../../plugins/activation/loader.ts";
 import type { ClaudePlugins } from "../../plugins/attention.types.ts";
 import type { CheckScope } from "../../plugins/check-child.types.ts";
 import type { PluginCliDependencies } from "../../plugins/cli.types.ts";
 import type { PluginHealth } from "../../plugins/health.types.ts";
 import type { Checked } from "../../plugins/health-read.types.ts";
-import type { LoadResult } from "../../plugins/loader.ts";
 import type { Catalog, PluginDependencies } from "../../plugins/manifest.ts";
 import type { PluginCheck } from "../../plugins/manifest/doctor.types.ts";
 import type { MessagingState } from "../../plugins/view.types.ts";

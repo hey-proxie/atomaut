@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 
 import { sandboxGitEnvironment } from "../../../lib/git-environment.ts";
-import { realExecAsync } from "../../../plugins/real-seams.ts";
+import { realExecAsync } from "../../../plugins/programs/real-seams.ts";
 import { repositoryOfClone } from "../../../project/declared-clone.ts";
 import { reviewerGate } from "../gate-modules.ts";
 import type { Clock, OriginReader,OriginRun } from "../reviewer-port.types.ts";

@@ -1,16 +1,16 @@
 // @ts-check
 import "../rows.ts";
 
-import { coreRowsHelpers } from "../code-host-slot.ts";
+import { coreRowsHelpers } from "../activation/code-host-slot.ts";
+import { corePolicy } from "../handed-to-plugins/policy.ts";
 import type { ExecResult, PluginDependencies } from "../manifest/dependencies.types.ts";
 import type { MessagingHelpers } from "../manifest/messaging.types.ts";
 import type { PublishingHelpers } from "../manifest/publishing.types.ts";
 import type { ReviewerHelpers } from "../manifest/reviewer.types.ts";
-import { corePolicy } from "../policy.ts";
 
 const NO_PROGRAM: ExecResult = { status: null, stdout: "", stderr: "no program is injected" };
 
-const GATE_NOT_INJECTED = "the reviewer gate is not injected: a test that needs it gives `reviewing: gateHelpers()` (src/plugins/reviewing-gate.ts)";
+const GATE_NOT_INJECTED = "the reviewer gate is not injected: a test that needs it gives `reviewing: gateHelpers()` (src/plugins/handed-to-plugins/reviewing-gate.ts)";
 
 /**
  * The reviewer's helpers a test is given: none of the gate. The gate's modules are most of the core, so handing them out would put every plugin's test in the closure of all of it.

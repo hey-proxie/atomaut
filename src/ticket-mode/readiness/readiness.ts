@@ -6,7 +6,7 @@ import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
-import { realExecAsync } from "../../plugins/real-seams.ts";
+import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { askHeadless } from "./headless-claude.ts";
 import type { ClaudeBounds } from "./headless-claude.types.ts";

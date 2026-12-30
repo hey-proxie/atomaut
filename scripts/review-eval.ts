@@ -5,8 +5,8 @@
 import { execFileSync } from "node:child_process";
 
 import { present } from "../src/lib/present.ts";
+import { importPlugin } from "../src/plugins/activation/loader.ts";
 import type { RowsRun } from "../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
-import { importPlugin } from "../src/plugins/loader.ts";
 import { defaultCatalog } from "../src/plugins/registry.ts";
 import { rows } from "../src/plugins/rows.ts";
 import { main } from "../src/review/review-eval.ts";

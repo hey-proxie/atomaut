@@ -4,17 +4,17 @@
 
 import { defaultStateDirectory } from "../../host/default-state-directory.ts";
 import { messagingHelpers } from "../../messaging/providers/plugin-helpers.ts";
+import { settingsOfBlock } from "../../plugins/activation/loader.ts";
+import type { LoadResult } from "../../plugins/activation/loader.types.ts";
 import { coreRowsHelpers, realMode, realPlace, realProbe } from "../../plugins/active.ts";
 import type { ProviderBlock } from "../../plugins/concerns.ts";
 import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, PROVIDER_BLOCKS } from "../../plugins/concerns.ts";
-import { settingsOfBlock } from "../../plugins/loader.ts";
-import type { LoadResult } from "../../plugins/loader.types.ts";
+import { corePolicy } from "../../plugins/handed-to-plugins/policy.ts";
+import { publishingHelpers } from "../../plugins/handed-to-plugins/publishing-helpers.ts";
+import { gateHelpers } from "../../plugins/handed-to-plugins/reviewing-gate.ts";
 import type { PluginDependencies } from "../../plugins/manifest.ts";
 import type { CatalogPlugin } from "../../plugins/manifest.types.ts";
 import type { OnboardStep, OnboardStepDependencies, PluginSettings, StepResult } from "../../plugins/manifest/module.types.ts";
-import { corePolicy } from "../../plugins/policy.ts";
-import { publishingHelpers } from "../../plugins/publishing-helpers.ts";
-import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import type { Providers } from "../../ticket-mode/providers/providers.types.ts";
 import type { BlockReport } from "../../ticket-mode/providers/setting-reads.types.ts";
 import { agentOrgHome } from "../paths.ts";

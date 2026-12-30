@@ -9,7 +9,7 @@
  * PreToolUse hook is a process started for every tool call and must not import a plugin to answer one (the hook reads it from the registry).
  *
  * 1.18 changes the TYPES of a `Ticket`'s `assignee` and `projectSummary`: none is now said by leaving the field out, and no longer as `null`. A 1.17 tracker still passes and keeps working: core reads its `null` as the field left out
- * (`src/plugins/tracker-answers.ts`).
+ * (`src/plugins/contract-compatibility/tracker-answers.ts`).
  *
  * 1.17 (HEY-420) ADDS the optional `alike` of `search`'s options: the caller compares the open tickets with the words by likeness, so a tracker whose search matches every word, as GitHub's does, answers every open ticket. It is optional, so a 1.16
  * tracker still passes: a differently worded ticket is then found only where its search answers it.

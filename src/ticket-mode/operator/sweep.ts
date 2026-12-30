@@ -18,7 +18,7 @@ import { readAsks, readBoardSignals, readHealth, readQueue } from "../../mcp/boa
 import type { QueueRead } from "../../mcp/board/board-reads.types.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
-import { realExecAsync } from "../../plugins/real-seams.ts";
+import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { log } from "../pool/pool-state.ts";
 import { recordRun, runsAfter } from "../queue-store/operator-runs.ts";

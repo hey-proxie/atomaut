@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "n
 
 import { hostConfigPath, HostConfigRefusal } from "../../host/host-config.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
-import { wrapperInputsOf } from "../../plugins/host-place.ts";
+import { wrapperInputsOf } from "../../plugins/handed-to-plugins/host-place.ts";
 import type { GhWrapperWriteOptions } from "../gh-wrapper-and-notes.types.ts";
 import { requiredWrapper } from "../host-drift-findings-and-notes/identity-files-findings.ts";
 import { writeOwnedFile } from "../owned-file-write.ts";

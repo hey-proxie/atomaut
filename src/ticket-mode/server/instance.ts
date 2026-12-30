@@ -6,9 +6,9 @@ import { join } from "node:path";
 
 import { startBackgroundWrites } from "../../lib/state-files/kept-writes.ts";
 import { activatePlugins, realPluginDependencies } from "../../plugins/active.ts";
-import { startProgramThread } from "../../plugins/program-thread.ts";
+import { reviewingBeforeActivation } from "../../plugins/handed-to-plugins/reviewing-helpers.ts";
+import { startProgramThread } from "../../plugins/programs/program-thread.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { reviewingBeforeActivation } from "../../plugins/reviewing-helpers.ts";
 import { slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import { privateBase } from "../../test-host/private-temporary.ts";
 import { liveAutoUpdateSeams } from "../auto-update-watch/reads.ts";

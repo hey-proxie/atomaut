@@ -1,4 +1,4 @@
-import type { realExecAsync } from "../../plugins/real-seams.ts";
+import type { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 
 /** The environment a Claude reviewer starts from, whose variables may move an engine's folder. */

@@ -1,7 +1,7 @@
 /** What a described pull request reads as in a fake code host: its feedback, its checks and the files it changes. */
 import { present } from "../../../lib/present.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
-import { corePolicy } from "../../../plugins/policy.ts";
+import { corePolicy } from "../../../plugins/handed-to-plugins/policy.ts";
 import type { Described, Node } from "./pull-feedback-fixture.test.support.types.ts";
 
 /**

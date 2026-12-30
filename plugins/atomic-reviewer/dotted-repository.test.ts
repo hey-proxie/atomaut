@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { CodeHost } from "../../src/plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
-import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
+import { reviewingHelpers } from "../../src/plugins/handed-to-plugins/reviewing-helpers.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import { reviewerInstance } from "../../src/review/review-attribution/reviewer-instance.ts";
 import { INSIDE } from "../../src/review/review-trust.ts";

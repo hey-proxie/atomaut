@@ -15,7 +15,7 @@ import type { FakeRow } from "../../../src/packaging/row-state/rows-by-label-fix
 import { forgetActivation, substituteCodeHost } from "../../../src/plugins/active.ts";
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
-import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
+import { rowsReadHelpers } from "../../../src/plugins/handed-to-plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";
 import { addLabelAsync, commentOnRowAsync, issueCommentsAsync, messagingRows, openPullChecksAsync, pullReviewDecisionAsync, readRowAsync, removeLabelAsync, restGetAsync } from "./messaging-rows.ts";
 import type { FixtureFailures, FixtureRow, RowAddress } from "./messaging-rows.types.ts";

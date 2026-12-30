@@ -5,7 +5,7 @@ import { HERDR_AGENT_NAME, herdrAgentName } from "../../src/herdr-agents/agent-s
 import { present } from "../../src/lib/present.ts";
 import type { CodeHost } from "../../src/plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
-import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
+import { reviewingHelpers } from "../../src/plugins/handed-to-plugins/reviewing-helpers.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import type { HerdrRun, StatusEntry } from "./long-seat-name.types.ts";

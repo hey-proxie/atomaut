@@ -4,25 +4,25 @@ import { homedir } from "node:os";
 import { messagingHelpers } from "../messaging/providers/plugin-helpers.ts";
 import { isActive } from "../ticket-mode/providers/providers.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
+import { activatedHost, forgetSlot, lightPluginDependencies, PluginActivationRefusal, setActivated, substitutedHost, substituteHost } from "./activation/code-host-slot.ts";
+import { loadDefault, loadEnabled } from "./activation/loader.ts";
+import type { LoadResult } from "./activation/loader.types.ts";
 import type { ActivationMemo, ActivationOptions, Active, BuiltBlocks, ExposureDefaultInput, ImplementationInput, LoadedForBlocks, OptionalImplementationInput, RealPluginDependenciesOptions } from "./active.types.ts";
-import { receivingCodeHost } from "./code-host-answers.ts";
-import { activatedHost, forgetSlot, lightPluginDependencies, PluginActivationRefusal, setActivated, substitutedHost, substituteHost } from "./code-host-slot.ts";
 import { PROVIDER_BLOCKS } from "./concerns.ts";
+import { receivingCodeHost } from "./contract-compatibility/code-host-answers.ts";
+import { trackerAnswersRead } from "./contract-compatibility/tracker-answers.ts";
 import type { CodeHost } from "./contracts/code-host.types.ts";
 import type { Exposure } from "./contracts/exposure.types.ts";
 import type { Publisher } from "./contracts/publisher.types.ts";
 import type { Reviewer } from "./contracts/reviewer.types.ts";
 import type { TicketSource } from "./contracts/tracker.types.ts";
+import { publishingHelpers } from "./handed-to-plugins/publishing-helpers.ts";
 import type { RefusalOptions } from "./index.types.ts";
-import { loadDefault, loadEnabled } from "./loader.ts";
-import type { LoadResult } from "./loader.types.ts";
 import type { Catalog, LoadedPlugin } from "./manifest.types.ts";
 import type { PluginDependencies } from "./manifest/dependencies.types.ts";
-import { publishingHelpers } from "./publishing-helpers.ts";
 import { scrubbedRefusals, storedSecrets } from "./stored-secrets.ts";
-import { trackerAnswersRead } from "./tracker-answers.ts";
-export { coreRowsHelpers, loadedCodeHost, PluginActivationRefusal } from "./code-host-slot.ts";
-export { realExec, realExecAsync, realMode, realPlace, realProbe } from "./real-seams.ts";
+export { coreRowsHelpers, loadedCodeHost, PluginActivationRefusal } from "./activation/code-host-slot.ts";
+export { realExec, realExecAsync, realMode, realPlace, realProbe } from "./programs/real-seams.ts";
 
 
 

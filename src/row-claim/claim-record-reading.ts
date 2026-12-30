@@ -3,7 +3,7 @@
  */
 import { CLAIM_LABEL, CLAIM_RECORD_MARKER, STARTED_LABEL } from "../claims/claim-labels.ts";
 import { claimedScopeOf } from "../claims/claim-scope.ts";
-import { PluginActivationRefusal } from "../plugins/code-host-slot.ts";
+import { PluginActivationRefusal } from "../plugins/activation/code-host-slot.ts";
 import type { CodeHostRows } from "../plugins/contracts/code-host-rows.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";

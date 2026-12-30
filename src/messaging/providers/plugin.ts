@@ -1,13 +1,13 @@
 // @ts-check
 import { homedir } from "node:os";
 
+import { importPlugin } from "../../plugins/activation/loader.ts";
 import { realPluginDependencies } from "../../plugins/active.ts";
-import { importPlugin } from "../../plugins/loader.ts";
+import { gateHelpers } from "../../plugins/handed-to-plugins/reviewing-gate.ts";
 import type { Catalog, CatalogPlugin } from "../../plugins/manifest.types.ts";
 import type { PluginDependencies } from "../../plugins/manifest/dependencies.types.ts";
 import type { PluginModule, PluginSettings } from "../../plugins/manifest/module.types.ts";
 import { defaultCatalog, pluginNamed } from "../../plugins/registry.ts";
-import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { stateDirectoryOfHostFile } from "../../ticket-mode/jobserver/ticket-state-directory.ts";
 import type { MessagingOn } from "../config.types.ts";
 import { knownProviders } from "../config/key.ts";

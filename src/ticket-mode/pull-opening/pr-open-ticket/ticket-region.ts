@@ -9,8 +9,8 @@ import { activatePlugins, realPluginDependencies } from "../../../plugins/active
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { DEFAULT_KEYWORDS } from "../../../plugins/contracts/tracker-records.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
+import { gateHelpers } from "../../../plugins/handed-to-plugins/reviewing-gate.ts";
 import { defaultCatalog } from "../../../plugins/registry.ts";
-import { gateHelpers } from "../../../plugins/reviewing-gate.ts";
 import { afterMergeRunsOf } from "../../after-merge/body-part.ts";
 import type { TicketFacts } from "../../paperwork/misses.types.ts";
 import { pathsAsRegion } from "../../plan-claims/overlap.ts";

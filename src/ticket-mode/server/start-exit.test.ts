@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import { after, test } from "node:test";
 
-import { PluginActivationRefusal } from "../../plugins/code-host-slot.ts";
+import { PluginActivationRefusal } from "../../plugins/activation/code-host-slot.ts";
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 import { onListenFailure, startExitCode } from "./start-exit.ts";
 

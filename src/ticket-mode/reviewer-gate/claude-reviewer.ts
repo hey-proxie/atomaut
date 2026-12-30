@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { realExecAsync } from "../../plugins/real-seams.ts";
+import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import { defaultTrustDirectories } from "../run-environment/claude-trust.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 import type { ClaudeReviewerEnvironmentOptions, ClaudeReviewerOptions, PrepareSeams, ReviewerEnvironment, TrustWrite } from "./claude-reviewer.types.ts";

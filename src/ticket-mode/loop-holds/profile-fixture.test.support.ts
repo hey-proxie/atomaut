@@ -20,7 +20,7 @@ const FUNCTIONS: Record<string, readonly [string, string, number]> = {
   two: ["two", "file:///checkout/src/two.ts", 0],
   three: ["three", "file:///checkout/src/three.ts", 0],
   ledger: ["timed", new URL("../instance-health/blocking-ledger.ts", import.meta.url).href, 87],
-  seam: ["run", new URL("../../plugins/real-seams.ts", import.meta.url).href, 9],
+  seam: ["run", new URL("../../plugins/programs/real-seams.ts", import.meta.url).href, 9],
   execFileSync: ["execFileSync", "node:child_process", 1],
   tick: ["tick", new URL("watcher.ts", import.meta.url).href, 0],
 };

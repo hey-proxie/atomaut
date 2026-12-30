@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { attempt } from "../../lib/attempt.ts";
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { assertServiceManagerAllowed, SERVICE_UNITS_ENV } from "../../plugins/service-manager-under-tests.ts";
+import { assertServiceManagerAllowed, SERVICE_UNITS_ENV } from "../../plugins/programs/service-manager-under-tests.ts";
 import { liveDependencies } from "../jobserver/budget-host.ts";
 import { verbatimArguments } from "../jobserver/leased-command/command-cap.ts";
 import { runUnitName } from "../run-scope/scope.ts";

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
+import { reviewingHelpers } from "../../../src/plugins/handed-to-plugins/reviewing-helpers.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { atomicReviewerPort } from "../port.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";

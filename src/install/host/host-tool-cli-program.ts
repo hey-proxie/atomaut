@@ -9,9 +9,9 @@ import { wrapperFile, wrapperOf } from "../../host-units/host-drift-findings-and
 import { keepPrevious } from "../../host-units/keep-previous.ts";
 import { textOf } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { wrapperToolRefusal } from "../../host-units/wrapper-tool-rule.ts";
-import { activateCodeHost } from "../../plugins/activate-host.ts";
+import { activateCodeHost } from "../../plugins/activation/activate-host.ts";
 import type { CodeHostWrapper } from "../../plugins/contracts/code-host.ts";
-import { wrapperInputsOf } from "../../plugins/host-place.ts";
+import { wrapperInputsOf } from "../../plugins/handed-to-plugins/host-place.ts";
 import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
 import { spliceJson } from "../../ticket-mode/settings-view/json-edit.ts";
 import { editHostFile } from "../doctor/doctor-repair/real-repair-seams.ts";

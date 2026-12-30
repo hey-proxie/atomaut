@@ -6,7 +6,7 @@ import { herdrAnswer, herdrRun } from "../../agents/herdr-agents.ts";
 import { herdrAgentName } from "../../herdr-agents/agent-start.ts";
 import type { ServiceDependencies, Unit } from "../../install/service.ts";
 import { hasOldUnit, oldUnitNames, serviceState, unitFor } from "../../install/service.ts";
-import { realExecAsync } from "../../plugins/real-seams.ts";
+import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import { outsideClient } from "../outside-calls/outside-client.ts";
 import type { Herdr, HerdrAsync, HerdrExecResult, HerdrServerCommand, HerdrService, HerdrThroughClientOptions } from "./pool-herdr.types.ts";
 export { herdrRefusal } from "../../agents/herdr-agents.ts";

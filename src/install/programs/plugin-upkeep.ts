@@ -1,10 +1,10 @@
+import { importEnabled, settingsOfBlock } from "../../plugins/activation/loader.ts";
 import { realPluginDependencies } from "../../plugins/active.ts";
 import { blockOf } from "../../plugins/concerns.ts";
-import { importEnabled, settingsOfBlock } from "../../plugins/loader.ts";
+import { gateHelpers } from "../../plugins/handed-to-plugins/reviewing-gate.ts";
 import type { PluginDependencies } from "../../plugins/manifest.ts";
 import type { StepResult } from "../../plugins/manifest/module.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { providersOfText } from "../../ticket-mode/providers/providers.ts";
 import type { TicketSettings } from "../../ticket-mode/settings/index.types.ts";
 import type { LoadedPlugin, PluginUpkeepSeams, UpkeepSteps } from "./plugin-upkeep.types.ts";

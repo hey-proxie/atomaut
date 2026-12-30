@@ -11,15 +11,15 @@ import { delimiter, join } from "node:path";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { isReleaseTag } from "../../lib/versions/release-tag.ts";
+import { loadedCodeHost } from "../../plugins/activation/code-host-slot.ts";
+import { loadEnabled } from "../../plugins/activation/loader.ts";
 import { realExec, realExecAsync, realPlace, realProbe } from "../../plugins/active.ts";
-import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { CurrentName } from "../../plugins/contracts/code-host/repository-access.types.ts";
-import { loadEnabled } from "../../plugins/loader.ts";
+import { gateHelpers } from "../../plugins/handed-to-plugins/reviewing-gate.ts";
 import type { DeclaredProject } from "../../plugins/manifest/doctor.types.ts";
 import { messagingChecksOfFile, messagingStateOfFile } from "../../plugins/messaging-state.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { loadSignals } from "../../ticket-mode/board-signals/store.ts";
 import { longWaits } from "../../ticket-mode/board-view/long-waits.ts";
 import type { HealthFigures } from "../../ticket-mode/instance-health/health-figures.types.ts";
