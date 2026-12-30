@@ -2,10 +2,12 @@
 /** The machine's own reads and calls for a run's scope (HEY-141): `busctl` and `/proc` */
 import { execFile } from "node:child_process";
 import { readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 
 import { attempt } from "../../lib/attempt.ts";
 import { liveUnitSeams } from "../ticket-process/machine.ts";
+import { AGENT_GROUP, COMMANDS_GROUP, unitNameOfCgroup } from "./commands-limit.ts";
 import type { ProcessSeams, ProcInfo } from "./end-left-processes.types.ts";
 import type { AskManager, ListingBasis, ProcStat, ReadText, ReadValue } from "./live.types.ts";
 import type { ScopeSeams, SliceScope } from "./scope.types.ts";
@@ -38,7 +40,16 @@ const systemctl = (commandArguments: readonly string[]): Promise<string> => new 
 const resetFailed = async (unit: string): Promise<void> => void (await systemctl(["reset-failed", unit]));
 
 export function liveScopeSeams(): ScopeSeams {
-  return { resetFailed, busctl, isLoaded: isUnitLoaded, read: (path) => readFileSync(path, "utf8"), list: (path) => readdirSync(path), write: (path, text) => writeFileSync(path, text), wait: (ms) => wait(ms), scopes: async () => scopesOf(await showScopes()), processes: liveUnitSeams() };
+  return { resetFailed, busctl, isLoaded: isUnitLoaded, read: (path) => readFileSync(path, "utf8"), list: (path) => readdirSync(path), write: (path, text) => writeFileSync(path, text), makeGroup, wait: (ms) => wait(ms), scopes: async () => scopesOf(await showScopes()), processes: liveUnitSeams() };
+}
+
+/** Make the control group at `path`. Not recursive: a scope that is gone must not be made again as a bare control group. */
+async function makeGroup(path: string): Promise<void> {
+  try {
+    await mkdir(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
 }
 
 /** Whether the user manager, asked through `ask`, still has the unit `unit` loaded; rejects when it cannot be asked. */
@@ -69,11 +80,14 @@ function failureOf(block: string): Pick<SliceScope, "failed"> {
 
 /** The scope `name` of the cgroup `group` as `read` shows it: none of its processes for a list that cannot be read, and nothing of a process whose file cannot be. */
 function scopeOf(name: string, group: string, read: ReadText): SliceScope {
-  const pids = group === "" ? [] : (orNull(() => read(`${CGROUP_ROOT}${group}/cgroup.procs`)) ?? "").split("\n").filter(Boolean);
+  const pids = group === "" ? [] : pidsIn(`${CGROUP_ROOT}${group}`, read);
   const sessions = new Set(pids.flatMap((pid) => sessionsIn(orNull(() => read(`/proc/${pid}/environ`)) ?? "")));
   const commands = pids.flatMap((pid) => orNull(() => read(`/proc/${pid}/comm`).trim()) ?? []);
   return { name, processes: pids.length, sessions: [...sessions], commands };
 }
+
+/** The pids in the scope at `directory` and in its groups, each list read through `read`; one that cannot be read, as of a group that is not there, adds none. */
+const pidsIn = (directory: string, read: ReadText): string[] => [directory, `${directory}/${AGENT_GROUP}`, `${directory}/${COMMANDS_GROUP}`].flatMap((at) => (orNull(() => read(`${at}/cgroup.procs`)) ?? "").split("\n").filter(Boolean));
 
 /** The herdr sessions the environment text `environ` names. No other variable of it is kept. PURE. */
 const sessionsIn = (environ: string): string[] => environ.split("\0").filter((entry) => entry.startsWith(SESSION_ENTRY)).map((entry) => entry.slice(SESSION_ENTRY.length));
@@ -127,10 +141,9 @@ function procInfo(pid: number, { own, boot }: ListingBasis): ProcInfo | null {
   return { pid, ppid: stat.ppid, started: stat.started, startedMs: boot + (stat.started / CLOCK_TICKS) * 1000, tty: stat.tty !== 0, cwd: orNull(() => readlinkSync(`/proc/${pid}/cwd`)), orphan: isOrphan, group: groupOf(pid) };
 }
 
-/** The name of the cgroup `pid` is in, the last part of its path; empty when it cannot be read. */
+/** The name of the unit of the cgroup `pid` is in; empty when it cannot be read. */
 function groupOf(pid: number): string {
-  const path = orNull(() => /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))?.[1]) ?? "";
-  return path.slice(path.lastIndexOf("/") + 1);
+  return unitNameOfCgroup(orNull(() => /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))?.[1]) ?? "");
 }
 
 /** What `read` gives, or null when it throws: a file that is not there, or a process that ended while it was read. */

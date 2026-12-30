@@ -165,6 +165,7 @@ test("HEY-143: a process is in the run its cgroup's scope is named after", () =>
   const slice = "/user.slice/user-1000.slice/user@1000.service/agent.slice/agent-org-runs.slice";
   assert.equal(unitOfProcess(5, cgroup(`${slice}/agent-org-run-HEY_1-123.scope`)), "agent-org-run-HEY_1");
   assert.equal(unitOfProcess(5, cgroup(`${slice}/agent-org-run-HEY_1-cmd-9.scope`)), "agent-org-run-HEY_1");
+  for (const group of ["agent", "commands"]) assert.equal(unitOfProcess(5, cgroup(`${slice}/agent-org-run-HEY_1-123.scope/${group}`)), "agent-org-run-HEY_1", `HEY-612: in ${group}`);
   assert.equal(unitOfProcess(5, cgroup("/user.slice/session-3.scope")), null);
   assert.equal(unitOfProcess(5, () => { throw new Error("gone"); }), null);
 });

@@ -18,6 +18,7 @@ test("the settings file holds the permission mode, the model, the repositories t
   assert.equal(settings.model, "sonnet", "a resumed session, which loses its flags, keeps its model");
   assert.equal("env" in settings, false, "a `CLAUDE_ENV_FILE` the host names is not replaced (HEY-430)");
   assert.match(String(settings.hooks.SessionStart[0].hooks[0].args.at(-1)), /\/worker-files\/closed-input\.sh$/, "each Bash command runs it first, and has no input (HEY-430)");
+  assert.match(String(settings.hooks.SessionStart[0].hooks[1].args.at(-1)), /\/worker-files\/commands-group\.sh$/, "and moves into its run's group for bare commands (HEY-612)");
   assert.equal(settings.permissions.defaultMode, "bypassPermissions");
   assert.deepEqual(settings.permissions.additionalDirectories, ["/state/tickets/NBF-1270", "/work/nbl-ui-netbox", "/work/nbl-ui-platform-libs"]);
   assert.deepEqual(settings.hooks.Stop[0].hooks[0], { type: "command", command: "/usr/bin/node", args: ["/tool/src/bin.ts", "ticket:hook", "stop", "/state/tickets/NBF-1270"], timeout: 30 });

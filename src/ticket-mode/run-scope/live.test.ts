@@ -2,9 +2,12 @@
  * HEY-292: what the machine's read of the runs' slice says of each scope.
  */
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
-import { isUnitLoaded, scopesOf } from "./live.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { isUnitLoaded, liveScopeSeams, scopesOf } from "./live.ts";
 
 const FILES: Record<string, string> = {
   "/sys/fs/cgroup/slice/a.scope/cgroup.procs": "10\n11\n12\n",
@@ -51,4 +54,20 @@ const unreachable = async (): Promise<string> => {
 
 test("HEY-484: a unit whose load state cannot be asked is neither loaded nor not: the call rejects", async () => {
   await assert.rejects(isUnitLoaded("a.scope", unreachable), /Failed to connect to bus/);
+});
+
+test("HEY-612: a scope's processes are those of its `agent` and `commands` groups too", () => {
+  const files: Record<string, string> = { "/sys/fs/cgroup/s/a.scope/cgroup.procs": "", "/sys/fs/cgroup/s/a.scope/agent/cgroup.procs": "10\n", "/sys/fs/cgroup/s/a.scope/commands/cgroup.procs": "11\n", "/proc/10/comm": "claude\n", "/proc/11/comm": "node\n" };
+  const [scope] = scopesOf("Id=a.scope\nControlGroup=/s/a.scope\n", (path) => files[path] ?? read(path + ".absent"));
+  assert.deepEqual([scope.processes, scope.commands], [2, ["claude", "node"]]);
+});
+
+test("HEY-612: the machine's own group call keeps a group that is there, and makes none under a scope that is gone", async () => {
+  const { makeGroup } = liveScopeSeams();
+  assert.ok(makeGroup);
+  const scope = temporaryDirectory("group-");
+  await makeGroup(join(scope, "agent"));
+  await makeGroup(join(scope, "agent"));
+  assert.ok(existsSync(join(scope, "agent")));
+  await assert.rejects(makeGroup(join(scope, "gone.scope", "agent")), /ENOENT/);
 });

@@ -183,6 +183,28 @@ function shell(): MadeHost {
   return host;
 }
 
+test("HEY-612: a lease whose holder sits in its run's `commands` group is never charged with another command's memory, though it was alone there before", async () => {
+  const commands = `${RUN}/commands`;
+  const host = madeHost();
+  host.process(10, { ppid: 1, cgroup: commands, anon: 40 * MB });
+  host.cgroup(commands, { current: 500 * MB });
+  const trees = leaseTrees(host.procs);
+  const alone = await trees([lease()]);
+  assert.deepEqual([holderOf(alone), outsideOf(alone)], [40 * MB, 0], "its own processes, not the group");
+  host.process(99, { ppid: 1, cgroup: commands, anon: 3000 * MB });
+  const beside = await trees([lease()]);
+  assert.deepEqual([holderOf(beside), outsideOf(beside)], [40 * MB, 0]);
+});
+
+test("HEY-612: the `commands` group of a lease's run is the run's: a lease with no scope counts none of it as what it uses", async () => {
+  const commands = `${RUN}/commands`;
+  const host = madeHost();
+  host.process(10, { ppid: 1, cgroup: commands, anon: 40 * MB });
+  host.cgroup(commands, { current: 500 * MB });
+  const uses = await leaseTrees(host.procs)([lease({ unit: "agent-org-run-HEY_1" })]);
+  assert.deepEqual(uses.l1 && "isRunOnly" in uses.l1 ? [uses.l1.isRunOnly, uses.l1.inRun] : uses.l1, [true, { bytes: 40 * MB, swapBytes: 0 }]);
+});
+
 /** Whether the use of the lease on `host` is marked as leaving CPU time out. */
 async function isMarked(host: MadeHost): Promise<boolean> {
   const { l1 } = await read(host);
@@ -196,4 +218,13 @@ test("HEY-603: a cgroup elsewhere that is shared, or has no CPU figure, marks th
   const own = withPass(800 * MB);
   assert.deepEqual(await Promise.all([shared, withPass(undefined), own].map(isMarked)), [true, true, false]);
   assert.ok(holderOf(await read(own)) > 0, "the holder's shell is shared");
+});
+
+test("HEY-612: the run of a lease with no scope does not hold what runs in another lease's scope", async () => {
+  const host = madeHost();
+  host.process(10, { ppid: 1, cgroup: `${RUN}/commands`, anon: 40 * MB });
+  host.process(11, { ppid: 10, cgroup: OWN, anon: 7 * MB });
+  host.cgroup(OWN, { current: 600 * MB });
+  const uses = await leaseTrees(host.procs)([lease({ unit: "agent-org-run-HEY_1" }), lease({ id: "l2", pid: 900, unit: "agent-org-run-HEY_1", scope: "agent-org-run-HEY_1-cmd-1.scope" })]);
+  assert.deepEqual(uses.l1 && "inRun" in uses.l1 ? uses.l1.inRun : uses.l1, { bytes: 40 * MB, swapBytes: 0 });
 });

@@ -1,8 +1,10 @@
 // @ts-check
 /** A fake host for a run's scope (HEY-141): a process tree in `/proc`, and a `busctl` that moves its processes as the manager does */
+import { dirname } from "node:path";
+
 import { present } from "../../lib/present.ts";
 import type { ScopeSeams } from "./scope.types.ts";
-import type { FakeProcess, Refusing } from "./scope-fixture.types.ts";
+import type { FakeProcess, MadeGroups, Refusing } from "./scope-fixture.types.ts";
 
 export const HERDR_CGROUP = "/user.slice/app.slice/atomaut-herdr.service";
 const SLICE_CGROUP = "/user.slice/agent.slice/agent-org.slice/agent-org-runs.slice";
@@ -10,8 +12,8 @@ const SLICE_CGROUP = "/user.slice/agent.slice/agent-org.slice/agent-org-runs.sli
 /** A process of a pane that is still in herdr's cgroup, at the score every process of a user unit has, with these `children`. */
 export const inHerdr = (...children: number[]): FakeProcess => ({ cgroup: HERDR_CGROUP, score: 200, children });
 
-/** A host of `processes`, whose `busctl` refuses a call when `refuse` gives a reason, and which has every unit loaded unless `isLoaded` says otherwise. */
-export function fakeHost(processes: Record<number, FakeProcess>, { refuse, isLoaded = async () => true }: Refusing = {}) {
+/** A host of `processes`, whose `busctl` refuses a call when `refuse` gives a reason, and which has every unit loaded unless `isLoaded` says otherwise. It makes no control group unless `hasGroups` asks for that, and then keeps in `files` what is written to each, refusing a write that `refuseWrite` gives a reason against. */
+export function fakeHost(processes: Record<number, FakeProcess>, { refuse, isLoaded = async () => true, hasGroups = false, refuseWrite }: Refusing = {}) {
   const calls: (readonly string[])[] = [];
   const busctl = async (commandArguments: readonly string[]) => {
     calls.push(commandArguments);
@@ -19,15 +21,41 @@ export function fakeHost(processes: Record<number, FakeProcess>, { refuse, isLoa
     if (why !== undefined) throw new Error(why);
     move(processes, commandArguments);
   };
+  const made: MadeGroups = { processes, files: new Map(), groups: [], refuseWrite };
   const seams: ScopeSeams = { busctl, isLoaded, ...procOf(processes), wait: async () => {} };
-  return { seams, calls, processes };
+  return { seams: hasGroups ? withGroups(seams, made) : seams, calls, processes, files: made.files, groups: made.groups };
+}
+
+const CGROUP_ROOT = "/sys/fs/cgroup";
+
+/** `seams` with a made-up cgroup file system over the `processes` of `tree`: a group's `cgroup.procs` lists and takes them, and a scope that holds one of its own hands down no controller, as the kernel has it. */
+function withGroups(seams: ScopeSeams, tree: MadeGroups): ScopeSeams {
+  return {
+    ...seams,
+    makeGroup: async (path) => void tree.groups.push(path.slice(CGROUP_ROOT.length)),
+    read: (path) => (path.startsWith(CGROUP_ROOT) ? pidsAt(tree.processes, dirname(path.slice(CGROUP_ROOT.length))) : seams.read(path)),
+    write: (path, text) => (path.startsWith(CGROUP_ROOT) ? writeGroup(tree, path.slice(CGROUP_ROOT.length), text) : seams.write(path, text)),
+  };
+}
+
+/** The `cgroup.procs` text of `group` among `processes`. PURE. */
+const pidsAt = (processes: Record<number, FakeProcess>, group: string): string => Object.entries(processes).filter(([, made]) => made.cgroup === group).map(([pid]) => `${pid}\n`).join("");
+
+/** Write `text` to the cgroup file `path` of the tree of `processes`, `files` and `refuseWrite`. THROWS for a refused write, and for a controller asked of a group that holds processes. */
+function writeGroup({ processes, files, refuseWrite }: MadeGroups, path: string, text: string): void {
+  const why = refuseWrite?.(path);
+  if (why !== undefined) throw new Error(why);
+  if (path.endsWith("/cgroup.procs")) return void (processAt(processes, text).cgroup = dirname(path));
+  if (path.endsWith("/cgroup.subtree_control") && pidsAt(processes, dirname(path)) !== "") throw new Error("EBUSY");
+  files.set(path, text);
 }
 
 /** Move the process of `processes` that the call `commandArguments` names into the scope it names. */
 function move(processes: Record<number, FakeProcess>, commandArguments: readonly string[]): void {
   if (commandArguments.includes("SetUnitProperties") || commandArguments.includes("KillUnit")) return;
   const start = commandArguments.indexOf("StartTransientUnit");
-  const scope = commandArguments[(start === -1 ? commandArguments.indexOf("AttachProcessesToUnit") : start) + 2];
+  const attach = commandArguments.indexOf("AttachProcessesToUnit");
+  const scope = start === -1 ? `${commandArguments[attach + 2]}${commandArguments[attach + 3]}` : commandArguments[start + 2];
   const pid = start === -1 ? present(commandArguments.at(-1), "the last argument of the systemd call") : commandArguments[commandArguments.indexOf("PIDs") + 3];
   processAt(processes, pid).cgroup = `${SLICE_CGROUP}/${scope}`;
 }

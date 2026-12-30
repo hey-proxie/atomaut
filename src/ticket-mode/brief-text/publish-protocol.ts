@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { PUBLISHED_FILE } from "../../plugins/contracts/publisher.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
-import { MISSING_SKILL, STALLING_COMMANDS } from "./brief-common.ts";
+import { MISSING_SKILL, WORKER_STALLING_COMMANDS } from "./brief-common.ts";
 import { instructionText } from "./instruction-text.ts";
 import type { PublishedLinksFile, PublishResult, PublishRun } from "./publish-protocol.types.ts";
 
@@ -40,7 +40,7 @@ Post each pull request once. Change no code, and open, edit or merge no pull req
 
 ${MISSING_SKILL}
 
-${STALLING_COMMANDS}`;
+${WORKER_STALLING_COMMANDS}`;
 }
 
 function publishFilesText(directory: string): string {
