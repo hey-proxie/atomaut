@@ -9,7 +9,7 @@ import type { GateHolder, GateState, ReviewerGate } from "./gate-modules.types.t
 export const held: GateHolder = { gate: null };
 
 /** The gate's modules as a settled load: the modules, or the refusal the load threw, kept rather than thrown. */
-export async function settleGate(): Promise<NonNullable<GateState>> {
+export async function settleGate(): Promise<GateState> {
   try {
     return { ok: true, modules: await importReviewerGate() };
   } catch (error: unknown) {

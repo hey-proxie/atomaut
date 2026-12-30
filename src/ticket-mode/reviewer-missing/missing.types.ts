@@ -11,4 +11,4 @@ export type LookAtGate = () => Promise<GateLook>;
 export type Said = Readonly<{ sentence: string; at: number }>;
 
 /** The last line of the gate's child, read as JSON. */
-export type ChildAnswer = Readonly<{ refusal?: unknown }> | null;
+export type ChildAnswer = Readonly<{ refusal?: unknown }>;

@@ -36,14 +36,14 @@ export function gateLookOf(answer: ExecResult): GateLook {
 /** The refusal the child's last line `line` holds, or undefined when the line is no answer. PURE. */
 function refusalOn(line: string) {
   try {
-    return refusalIn(JSON.parse(line) as ChildAnswer);
+    return refusalIn(JSON.parse(line) as ChildAnswer | null);
   } catch {
     return undefined;
   }
 }
 
 /** The refusal `answer` holds, or undefined when it holds none of the right type. PURE. */
-function refusalIn(answer: ChildAnswer) {
+function refusalIn(answer: ChildAnswer | null) {
   const refusal = answer?.refusal;
   return refusal === null || typeof refusal === "string" ? refusal : undefined;
 }
