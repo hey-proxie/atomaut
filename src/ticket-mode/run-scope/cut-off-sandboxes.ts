@@ -9,12 +9,11 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { attemptAsync } from "../../lib/attempt.ts";
 import { signalProcess } from "../host-pressure/run-processes.ts";
 import type { SliceDirectory } from "../host-pressure/run-processes.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
-import { innermostPid } from "../jobserver/sandbox-pid.ts";
-import type { CutOffSeams, Reading } from "./cut-off-sandboxes.types.ts";
+import { innermostPid, readOr } from "../jobserver/sandbox-pid.ts";
+import type { CutOffSeams } from "./cut-off-sandboxes.types.ts";
 
 /** What the unit of a review starts with. */
 export const REVIEWER_UNIT = "agent-org-run-reviewer_";
@@ -24,7 +23,7 @@ export async function endCutOffSandboxes(seams: CutOffSeams, sample: Sample): Pr
   if ("unavailable" in sample) return;
   const reviews = sample.scopes.filter((each) => each.unit.startsWith(REVIEWER_UNIT));
   if (reviews.length === 0) return;
-  const directory = await textOf(() => seams.sliceDir());
+  const directory = await readOr(() => seams.sliceDir(), null);
   if (directory === null) return;
   for (const { scope } of reviews) await endIn(seams, join(directory, scope), scope);
 }
@@ -32,16 +31,10 @@ export async function endCutOffSandboxes(seams: CutOffSeams, sample: Sample): Pr
 /** This machine's reads and kill, for the runs' slice at `sliceDirectory`, saying what was ended to `log`. */
 export const liveCutOffSeams = (sliceDirectory: SliceDirectory, log: CutOffSeams["log"]): CutOffSeams => ({ sliceDir: sliceDirectory, read: (path) => readFile(path, "utf8"), kill: (pid) => signalProcess(pid, "SIGKILL"), log });
 
-/** What `read` answers, or null when it fails. */
-async function textOf<T>(read: Reading<T>): Promise<T | null> {
-  const done = await attemptAsync(read);
-  return done.ok ? done.value : null;
-}
-
 /** End, over `seams`, the cut-off sandboxes of the `scope` whose cgroup is at `directory`. */
 async function endIn(seams: CutOffSeams, directory: string, scope: string): Promise<void> {
-  const listed = await textOf(() => seams.read(join(directory, "cgroup.procs")));
-  const pids = (listed ?? "").split("\n").filter(Boolean).map(Number);
+  const listed = await readOr(() => seams.read(join(directory, "cgroup.procs")), "");
+  const pids = listed.split("\n").filter(Boolean).map(Number);
   for (const pid of pids) {
     if (await isCutOff(seams, pid, scope)) end(seams, pid, scope);
   }
@@ -49,10 +42,10 @@ async function endIn(seams: CutOffSeams, directory: string, scope: string): Prom
 
 /** Whether `seams` show that `pid` is the first process of a pid namespace and its parent is outside `scope`. */
 async function isCutOff(seams: CutOffSeams, pid: number, scope: string): Promise<boolean> {
-  const status = await textOf(() => seams.read(`/proc/${pid}/status`));
-  if (status === null || !isFirstOfNamespace(status)) return false;
+  const status = await readOr(() => seams.read(`/proc/${pid}/status`), "");
+  if (!isFirstOfNamespace(status)) return false;
   const parent = /^PPid:\s+(\d+)$/m.exec(status)?.[1];
-  const cgroup = await textOf(() => seams.read(`/proc/${parent}/cgroup`));
+  const cgroup = await readOr(() => seams.read(`/proc/${parent}/cgroup`), null);
   return cgroup !== null && !cgroup.trim().split("/").includes(scope);
 }
 

@@ -48,7 +48,7 @@ export function innermostPid(status: string): number | null {
 }
 
 /** What `read` answers, or `otherwise` when it cannot. */
-async function readOr<T>(read: Read<T>, otherwise: T): Promise<T> {
+export async function readOr<T>(read: Read<T>, otherwise: T): Promise<T> {
   const done = await attemptAsync(read);
   return done.ok ? done.value : otherwise;
 }

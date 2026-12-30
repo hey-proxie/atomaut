@@ -5,6 +5,3 @@ export type CutOffSeams = Readonly<{
   kill: (pid: number) => void;
   log: (line: string) => void;
 }>;
-
-/** A read of the host, which may reject. */
-export type Reading<T> = () => Promise<T>;
