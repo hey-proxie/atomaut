@@ -9,7 +9,8 @@ import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { conflictLine, conflictsIn } from "../worker-files/worker-files.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import { find, isLive, isReviewable, isWriterLive, LIVE, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
+import { find, isLive, isReviewable, isWriterLive, LIVE, replace } from "./queue-entries-and-outcomes.ts";
+import { reviewRound } from "./queue-entries-and-outcomes/resumed-rounds.ts";
 import { loggedPersonRound } from "./queue-person-round.ts";
 import { respondRefusal } from "./queue-respond-refusal.ts";
 import type { HoldOptions, ObservedStatus, RespondOptions, RunningPlace, StartAnywayOptions, StartingOptions } from "./queue-transitions.types.ts";
