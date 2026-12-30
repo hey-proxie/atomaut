@@ -16,9 +16,9 @@ import { fakeBoard } from "./board/fake-board.test.support.ts";
 import type { Routes } from "./board/fake-board.test.support.types.ts";
 import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import type { ToolAnswer } from "./protocol.types.ts";
-import type { CallOptions } from "./read-tools.test.types.ts";
-import { HOST_READ_MS, readTools } from "./read-tools.ts";
-import type { HeldGroupSpec, LanedKindItems, NeedsAttentionDetail, Omitted, QueueOnly, QueueWithFinishedRuns, QueueWithOmitted, RunLogItems, RunLogWithOmitted } from "./read-tools.types.ts";
+import type { CallOptions, HeldGroupSpec, LanedKindItems, NeedsAttentionDetail, Omitted, QueueOnly, QueueWithFinishedRuns, QueueWithOmitted, RunLogItems, RunLogWithOmitted } from "./read-tools.test.types.ts";
+import { readTools } from "./read-tools.ts";
+import { HOST_READ_MS } from "./read-tools/board-status-tool.ts";
 
 const CONFIG = { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0", max: 2 };
 /** The host on 2026-12-04 (A11-478): loaded past its 16 cores, every service running, a release behind, auto-update 7 minutes ago. */

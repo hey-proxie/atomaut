@@ -5,8 +5,8 @@
  * THE BOARD'S ROUTE DOES THE MOVE (`ticket-mode/repo-holds/move-route.ts`): it files the ticket on the owning board, then comments on it here, records the move in its Decisions, cancels it and takes its run, when it has one, off the board. A refusal is the
  * board's own sentence, unchanged. It is the person's: one of the tools the ticket hook refuses to every run under any server name (`tool-names.ts`).
  */
-import { actionTool } from "../action-tools.ts";
-import type { ActionDependencies } from "../action-tools.types.ts";
+import { actionTool } from "../action-tools/action-tool.ts";
+import type { ActionDependencies } from "../action-tools/action-tool.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";

@@ -45,8 +45,10 @@ const runCounter = { next: 0 };
  */
 async function loadReal(): Promise<RealLoad> {
   try {
-    const [session, wake] = await Promise.all([import("../../sessions/prompt-session-program.ts"), import("../../ticket-mode/seat-prompt/handoff-queue.ts")]);
-    return { port: { session, wake } };
+    const [identity, stances, depth, delivery, queueing, codes, wake] = await Promise.all([
+      import("../../prompt-session/sender-identity.ts"), import("../../prompt-session/stance-declaration.ts"), import("../../prompt-session/queue-depth-refusals.ts"),
+      import("../../prompt-session/deliver-or-queue.ts"), import("../../prompt-session/queue-order.ts"), import("../../prompt-session/exit-codes.ts"), import("../../ticket-mode/seat-prompt/handoff-queue.ts")]);
+    return { port: { session: { ...identity, ...stances, ...depth, ...delivery, ...queueing, ...codes }, wake } };
   } catch (error) {
     return { reason: `the real queue cannot load here: ${messageOf(error).split("\n", 1)[0]}` };
   }

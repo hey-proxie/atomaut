@@ -10,7 +10,8 @@ import { importPlugin } from "../src/plugins/loader.ts";
 import { defaultCatalog } from "../src/plugins/registry.ts";
 import { rows } from "../src/plugins/rows.ts";
 import { main } from "../src/review/review-eval.ts";
-import type { EvalDependencies, ReviewerWordsModule } from "../src/review/review-eval.types.ts";
+import type { ReviewerWordsModule } from "../src/review/review-eval.types.ts";
+import type { EvalDependencies } from "../src/review/review-eval/evaluate.types.ts";
 import { codexReview } from "../src/run-eval/codex-reviewer.ts";
 
 const BIG_BUFFER = 256 * 1024 * 1024;

@@ -13,7 +13,7 @@ import type { ToldPull } from "../../ticket-mode/pull-routes/unqueued-route.type
 import { agoWords, clockOf, fitLines, oneLine } from "../cap.ts";
 import { loadLine, versionLine } from "../logs/host-lines.ts";
 import type { LanedItem } from "../needs-attention.types.ts";
-import { gatheredWords, unreadWords } from "../read-tools.ts";
+import { gatheredWords, unreadWords } from "../read-tools/needs-attention-tool.ts";
 import { movedWords, reasonWords, startChecksWords } from "../tickets/queue-words.ts";
 import { autoAnswersPart } from "./check-in-auto-answers.ts";
 import type { Part } from "./check-in-reads.types.ts";

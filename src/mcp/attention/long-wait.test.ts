@@ -4,7 +4,8 @@ import { test } from "node:test";
 
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { HOUR, MINUTE, NOW } from "../board/board-cases.test.support.ts";
-import { ATTENTION_KINDS, attentionItems } from "../needs-attention.ts";
+import { attentionItems } from "../needs-attention.ts";
+import { ATTENTION_KINDS } from "./attention-kinds.ts";
 import { LONG_WAIT_MINUTES } from "./long-wait.ts";
 
 const KEY = "A11-613";

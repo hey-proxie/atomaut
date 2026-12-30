@@ -4,7 +4,7 @@
  * THE BOARD'S ROUTES DECIDE AND ACT (`pull-hold-route.ts`); these tools only ask and word the answer. A refusal is the route's own sentence, unchanged. A RUN NEVER REACHES THEM, as it reaches no tool of this server.
  */
 import type { HeldOnPurpose, Recorded, Released } from "../../ticket-mode/pull-routes/pull-hold-route.types.ts";
-import { actionTool } from "../action-tools.ts";
+import { actionTool } from "../action-tools/action-tool.ts";
 import { oneLine } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "../tool-arguments.ts";

@@ -5,7 +5,7 @@ import { lineKey } from "../brief-text/line-key.ts";
 import { escalationItem } from "../decisions/escalation.ts";
 import { isBoardMoved, isMovedLine } from "../pool-ticket-text/after-merge-move/moved-line.ts";
 import type { CheckRecord, ChecksFile, Closer, RecordedRunner, Runner } from "./check-record.types.ts";
-import type { CheckAudit, CloseOptions, ListedRun, OrgCounts, PlannedCheck, PlannedSeeding, Seeding, Transition } from "./checks.types.ts";
+import type { CheckAudit, CloseOptions, ListedRun, OrgCounts, PlannedCheck, PlannedSeeding, Seeding, Transition, Unanswered } from "./checks.types.ts";
 import { followUpOf, isFollowUpDecided } from "./follow-up.ts";
 import { windowEnd } from "./observe/watch-model.ts";
 
@@ -232,6 +232,22 @@ const CLOSER_WORDS: Readonly<Record<Closer, string>> = { board: "the board", age
 
 /** What an act on a closed `check` is refused with: how it closed, by whom and on what evidence. PURE. */
 export const closedSentence = (check: CheckRecord): string => `${check.id} is already ${check.state}, closed by ${CLOSER_WORDS[check.closedBy ?? "person"]}: ${check.result ?? ""}`;
+
+/**
+ * Close an open check failed by the board as one that got no result: nobody saw the line not hold, and its follow-up says so. The `evidence` is cut to {@link EVIDENCE_CHARS}. A check that is missing or closed already leaves `file` as it was. PURE.
+ * @param file the checks on record
+ * @param id the id of the check
+ * @param close why no result came, and the time of the close
+ * @param close.evidence the one line the check is closed with
+ * @param close.now the time of the close
+ */
+export function closeUnanswered(file: ChecksFile, id: string, { evidence, now }: Unanswered): ChecksFile {
+  const check = file.checks[id];
+  if (check === undefined) return file;
+  const unanswered: ChecksFile = { checks: { ...file.checks, [id]: { ...check, noResult: true } } };
+  const closed = closeCheck(unanswered, id, { request: { result: "failed", evidence: evidence.slice(0, EVIDENCE_CHARS), by: "board" }, now });
+  return closed.ok ? closed.file : file;
+}
 
 /**
  * Close an open check with its result and evidence. A check closed already is refused (409), naming how it closed, and so is a check the file does not hold (404). PURE.
