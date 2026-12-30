@@ -14,3 +14,9 @@ export type GrowthOptions = { environment?: NodeJS.ProcessEnv; reads?: GrowthRea
 
 /** The files a change added to the baseline, and how the judgement was made (against the base, or the first baseline only). */
 export type GrowthJudgement = { grown: string[]; judged: string };
+
+/** Each module's synchronous calls, by its path from the root. */
+export type CallCounts = Readonly<Record<string, number>>;
+
+/** The counts of the base, and those of the change. */
+export type CountsChange = Readonly<{ earlier: CallCounts; current: CallCounts }>;

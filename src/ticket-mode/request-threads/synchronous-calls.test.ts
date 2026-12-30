@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { synchronousCalls } from "./synchronous-calls.test.support.ts";
+import { callCounts, synchronousCalls } from "./synchronous-calls.test.support.ts";
 
 /** Each way a synchronous call is written, with how many it is. */
 const COUNTED: Readonly<Record<string, readonly [string, number]>> = {
@@ -26,6 +26,7 @@ const COUNTED: Readonly<Record<string, readonly [string, number]>> = {
   "a defaulted seam and each call through it": ['import { execFileSync } from "node:child_process";\nexport const go = (run = execFileSync) => { run("a"); run("b"); };\n', 3],
   "a destructured default and its call": ['import { readFileSync } from "node:fs";\nexport const go = ({ read = readFileSync }) => read("a");\n', 2],
   "a defaulted seam taken from the module": ['import * as cp from "node:child_process";\nexport const go = (run = cp.execFileSync) => run("a");\n', 2],
+  "a variable that holds one, and its call": ['import { execFileSync } from "node:child_process";\nconst exec: Exec = execFileSync;\nexec("a");\n', 2],
   "an import passed on by the module": ['import { readFileSync } from "node:fs";\nexport { readFileSync };\n', 1],
   "a renamed re-export beside a type": ['export { type rmSync, readFileSync as read } from "node:fs";\n', 1],
   "a database closed": ['database.close();\nthis.#db.close();\n', 2],
@@ -50,4 +51,24 @@ const NOT_COUNTED: Readonly<Record<string, string>> = {
 test("each form of a synchronous call is counted, and nothing else", () => {
   for (const [form, [text, count]] of Object.entries(COUNTED)) assert.equal(synchronousCalls("a.ts", text), count, form);
   for (const [form, text] of Object.entries(NOT_COUNTED)) assert.equal(synchronousCalls("a.ts", text), 0, form);
+});
+
+/** A module that gives `existsSync` the name `exists` and hands it to `use`, the other modules of `parts` beside it. */
+const countsWith = (parts: Readonly<Record<string, string>>): Record<string, number> => {
+  const files: Record<string, string> = { "src/a.ts": 'import { existsSync } from "node:fs";\nexport const go = (exists = existsSync) => use(exists);\n', ...parts };
+  return callCounts(Object.keys(files), (file) => files[file]);
+};
+const USES_WHAT_IT_IS_HANDED = 'export const use = (exists) => exists("a") && exists("b");\n';
+
+test("a call does not leave the count by moving to a part of its module that is handed the function under its other name", () => {
+  assert.deepEqual(countsWith({ "src/a/use.ts": USES_WHAT_IT_IS_HANDED }), { "src/a.ts": 2, "src/a/use.ts": 2 });
+  assert.deepEqual(countsWith({ "src/a/b/use.ts": USES_WHAT_IT_IS_HANDED }), { "src/a.ts": 2, "src/a/b/use.ts": 2 }, "a part of a part");
+  const fromPart = { "src/a.ts": USES_WHAT_IT_IS_HANDED, "src/a/given.ts": 'import { existsSync as exists } from "node:fs";\nexport const given = () => use(exists);\n', "src/a/other.ts": USES_WHAT_IT_IS_HANDED };
+  assert.deepEqual(countsWith(fromPart), { "src/a.ts": 2, "src/a/given.ts": 1, "src/a/other.ts": 2 }, "the name is given in one part, and used in the module and in another part");
+});
+
+test("CONTROL: the same name is no synchronous call in another module, nor in a part that declares or imports its own", () => {
+  assert.deepEqual(countsWith({ "src/b.ts": USES_WHAT_IT_IS_HANDED, "src/b/use.ts": USES_WHAT_IT_IS_HANDED }), { "src/a.ts": 2 });
+  assert.deepEqual(countsWith({ "src/a/own.ts": 'function exists(path) { return known.has(path); }\nexport const use = () => exists("a");\n' }), { "src/a.ts": 2 });
+  assert.deepEqual(countsWith({ "src/a/own.ts": 'import { exists } from "../known.ts";\nexport const use = () => exists("a");\n' }), { "src/a.ts": 2 });
 });
