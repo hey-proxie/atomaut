@@ -4,8 +4,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { readEpisodeStart } from "./episode-start.ts";
-import { KEY, ledgerOf, line } from "./fix-rows.test.ts";
-import { fakeGithub, freshDirectory, readersFor } from "./readers-fixture.test.support.ts";
+import { fakeGithub, freshDirectory, KEY, ledgerOf, line, readersFor } from "./readers-fixture.test.support.ts";
 
 describe("readEpisodeStart", () => {
   test("is when the chairman was first told of the open episode, not the later update or reminder", () => {

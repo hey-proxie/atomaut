@@ -1,26 +1,14 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { assertReadOnlyGh } from "../../watch-program.ts";
-import type { LedgerLineInput } from "./fix-rows.test.types.ts";
 import { readFixRow } from "./fix-rows.ts";
-import { commentsPath, DOWN, fakeGithub, freshDirectory, INCIDENTS, readersFor, REPO } from "./readers-fixture.test.support.ts";
+import { commentsPath, DOWN, fakeGithub, INCIDENTS, KEY, readersFor, REPO } from "./readers-fixture.test.support.ts";
 
 const fixRowIssue = (number: number, key: string | null, more: Record<string, unknown> = {}) =>
   ({ number, labels: [{ name: "incident" }], body: key === null ? "no marker here" : `## What\n\nIncident: ${key}\n\nmore`, comments: 0, ...more });
 
 const commentOf = (login: string, at: string, body: string) => ({ user: { login }, created_at: at, body });
-export const KEY = "incident:trunk-red";
-
-export const ledgerOf = (...lines: Record<string, unknown>[]) => {
-  const path = join(freshDirectory(), "ledger.jsonl");
-  writeFileSync(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
-  return path;
-};
-
-export const line = ({ ts, kind, status = "sent", key = KEY }: LedgerLineInput) => ({ key, kind, status, ts });
 
 describe("readFixRow", () => {
   test("an open `incident` row whose body names the key, with no comment yet, is just its number", async () => {

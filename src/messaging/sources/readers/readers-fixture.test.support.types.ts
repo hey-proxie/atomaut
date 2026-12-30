@@ -13,3 +13,6 @@ export type FleetFilePaths = { fleetStatePath: string; fleetDriftPath: string; }
 
 /** Hands out 1, 2, 3 and so on, one per call. */
 export type NextNumber = () => number;
+
+/** One line of the delivery ledger a test writes, with the status and key it defaults to. */
+export type LedgerLineInput = { ts: string; kind: string; status?: string; key?: string; };
