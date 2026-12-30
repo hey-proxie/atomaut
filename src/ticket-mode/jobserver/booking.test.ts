@@ -44,7 +44,7 @@ const figures = (lease: Lease) => [lease.jobs, lease.memoryBytes, lease.allowedB
 const gb = (bytes: number): number => Math.round((bytes / GB) * 10) / 10;
 
 const SMALL = peaks([4, 8], [5, 8], [4, 8]);
-const APART = { capsApart: true } as const;
+const APART = { capsApart: true, scope: "run-cmd-1.scope" } as const;
 
 test("HEY-446: an ask that names far more than its command's history is booked at its worst peak with a margin, and allowed what it named", () => {
   const lease = leaseFor(SMALL, { ...APART, jobs: 8, memoryBytes: 16 * GB });
@@ -217,4 +217,12 @@ test("HEY-552: a figure for each job is not multiplied past the worst peak seen 
   assert.equal(two.memoryBytes, Math.ceil(3.98 * GB * 1.2));
   assert.equal(allowed(two), allowed(leaseFor(kept, { jobs: 2 })), "the cap is what it was");
   assert.ok(leaseFor(kept, { jobs: 8, ...APART }).memoryBytes > 8 * 2.8 * GB, "no run with 8 jobs was measured");
+});
+
+test("HEY-610: a command with no scope is booked at all it is allowed, never at a lower measured peak: fixed, single, a total and elastic", () => {
+  const unscoped = { capsApart: true } as const;
+  assert.deepEqual(figures(leaseFor(SMALL, { ...unscoped, jobs: 8, memoryBytes: 16 * GB })), [8, 16 * GB, undefined]);
+  assert.deepEqual(figures(leaseFor(SMALL, { ...unscoped, single: true, memoryBytes: 16 * GB })), [1, 16 * GB, undefined]);
+  assert.equal(leaseFor(SMALL, { ...unscoped, memoryBytes: 64 * GB }).allowedBytes, undefined);
+  assert.equal(leaseFor(SMALL, { ...unscoped, jobs: 8, memoryBytes: 16 * GB, elastic: true }).allowedBytes, undefined);
 });
