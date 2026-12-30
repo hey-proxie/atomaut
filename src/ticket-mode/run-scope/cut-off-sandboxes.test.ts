@@ -67,6 +67,7 @@ test("HEY-610: a read that fails ends nothing", async () => {
   const noScope = host({}, CUT_OFF.statuses, CUT_OFF.cgroups);
   await endCutOffSandboxes(noScope.seams, lookAt(SCOPE));
   await endCutOffSandboxes({ ...noScope.seams, sliceDir: async () => null }, lookAt(SCOPE));
+  await endCutOffSandboxes({ ...noScope.seams, sliceDir: () => Promise.reject(new Error("no slice")) }, lookAt(SCOPE));
   await endCutOffSandboxes(noScope.seams, { at: 0, unavailable: "no", cores: 1, freeBytes: 0 });
   assert.deepEqual([...noParent.killed, ...noStatus.killed, ...noScope.killed], []);
 });
