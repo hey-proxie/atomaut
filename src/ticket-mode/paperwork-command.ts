@@ -17,7 +17,8 @@ import { readPaperwork } from "./paperwork/read.ts";
 import type { ReadSeams } from "./paperwork/read.types.ts";
 import type { PaperworkAsk } from "./paperwork-command.types.ts";
 import { ticketPaperworkOf } from "./pull-opening/pr-open-ticket/ticket-region.ts";
-import { gateReviewJudge, loadReviewerGate } from "./reviewer-port/reviewer-port.ts";
+import { gateReviewJudge } from "./reviewer-port/gate-modules.ts";
+import { loadReviewerGate } from "./reviewer-port/reviewer-port.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
 import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
 

@@ -26,7 +26,7 @@ import type { MoveRouteDependencies } from "../repo-holds/move-route.types.ts";
 import { fileOnOwningBoard, movedRepositoryNamed, owningBoardDependencies } from "../repo-holds/owning-board.ts";
 import type { OwningBoardDependencies } from "../repo-holds/owning-board.types.ts";
 import { reviewLimitsReaderOf } from "../review-limits/board-reader.ts";
-import { realOriginRun, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { realOriginRun, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/clone-repositories.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import { hostTreeOf } from "../settings/unknown-settings.ts";
 import { runKnowledge } from "../settings-view/run-knowledge.ts";

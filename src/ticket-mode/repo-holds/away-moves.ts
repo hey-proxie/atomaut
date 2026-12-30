@@ -10,7 +10,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { boardKeyPath } from "../remote-access/board-key.ts";
-import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/clone-repositories.ts";
 import { accessVerdict, unpushableOf } from "./access-verdict.ts";
 import type { Unpushable, VerdictFacts } from "./access-verdict.types.ts";
 import type { AwayRun, MoveAnswer, MoveTarget, ReportedAnswer } from "./away-moves.types.ts";

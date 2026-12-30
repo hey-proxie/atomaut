@@ -12,7 +12,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reposOfEntry } from "../repo-holds/holds.ts";
 import { movedRepositoryOf, ownerWanted } from "../repo-holds/owning-board.ts";
 import { namedRepositories, repositoryOwner } from "../repo-holds/repository-owner.ts";
-import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { warmOrigins } from "../reviewer-port/clone-repositories.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { declinedIn } from "./descent/declined.ts";
 import { isExempt } from "./descent/exempt.ts";

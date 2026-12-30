@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { realOriginRun } from "../reviewer-port/reviewer-port.ts";
+import { realOriginRun } from "../reviewer-port/clone-repositories.ts";
 
 test("a clone's origin URL is printed with status 0, and a repository with no origin ends with another status", async () => {
   const directory = temporaryDirectory("origin-run-");

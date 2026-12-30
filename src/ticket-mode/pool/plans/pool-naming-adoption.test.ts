@@ -12,7 +12,8 @@ import { closed, logged, parkedNeedsHuman, PR, QUESTION, run, seedMerged, seedPu
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { recordPullStates } from "../../queue/queue-transitions.ts";
 import { logEvent } from "../../queue/run-log.ts";
-import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/clone-repositories.ts";
+import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
 import type { Clock } from "../index.types.ts";
 import type { Reviewing } from "./pool-naming-adoption.types.ts";

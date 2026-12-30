@@ -19,7 +19,7 @@ import { moveRoute } from "../repo-holds/move-route.ts";
 import type { MoveRequest } from "../repo-holds/move-route.types.ts";
 import { repositoryHoldRoute } from "../repo-holds/release-route.ts";
 import { lessonsRoute } from "../retro/lessons-route.ts";
-import { realOriginRun, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { realOriginRun, warmOrigins } from "../reviewer-port/clone-repositories.ts";
 import { sessionAnswerRoute } from "../session-asks/session-answers.ts";
 import { sessionAsksRoute } from "../session-asks/session-asks.ts";
 import { isObject } from "../settings-view/json-value.ts";

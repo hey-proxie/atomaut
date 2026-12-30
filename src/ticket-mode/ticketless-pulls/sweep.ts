@@ -23,7 +23,7 @@ import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/clone-repositories.ts";
 import { answerCancelledGate } from "./cancelled-gate.ts";
 import { repositoryLead, ticketlessLead, ticketlessSignal } from "./detect.ts";
 import { HandOffs } from "./hand-off-sweep.ts";

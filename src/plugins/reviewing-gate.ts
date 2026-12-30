@@ -1,6 +1,7 @@
 // @ts-check
 import { codexLimitHelpers } from "../ticket-mode/review-limits/review-limits.ts";
-import { loadReviewerGate, reviewerGate, reviewerRefusal } from "../ticket-mode/reviewer-port/reviewer-port.ts";
+import { reviewerGate } from "../ticket-mode/reviewer-port/gate-modules.ts";
+import { loadReviewerGate, reviewerRefusal } from "../ticket-mode/reviewer-port/reviewer-port.ts";
 import type { ReviewerHelpers } from "./manifest.types.ts";
 
 /** What a process that is not a board says when a reviewer asks for the board's collaborators. */

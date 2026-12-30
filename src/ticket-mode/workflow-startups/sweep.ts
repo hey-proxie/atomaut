@@ -15,7 +15,7 @@ import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
-import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/clone-repositories.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import { declaredEvents, STARTUP_FAILURE, stillStuck, withoutUndeclared, workflowTarget } from "./detect.ts";
 import type { DeclaredEvents, DeclaredIn, StuckWorkflow } from "./detect.types.ts";

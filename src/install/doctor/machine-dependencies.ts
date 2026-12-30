@@ -30,7 +30,8 @@ import { flakesPath, flakesViewOf } from "../../ticket-mode/pull-reading/flakes.
 import { runVersions } from "../../ticket-mode/queue/queue-pins.ts";
 import { loadWatches, reliabilityWatchesPath } from "../../ticket-mode/reliability/store.ts";
 import type { Watch } from "../../ticket-mode/reliability/watch.types.ts";
-import { readReviewerMemory, realOriginRun, reviewerMemoryPath, splitHeadKey, warmOrigins } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
+import { realOriginRun, warmOrigins } from "../../ticket-mode/reviewer-port/clone-repositories.ts";
+import { readReviewerMemory, reviewerMemoryPath, splitHeadKey } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
 import { buildCandidates, findBuild, UI_BUILD_DIR } from "../../ticket-mode/ui-server/ui-build.ts";
 import { readOrganisation, unclonedOf } from "../../ticket-mode/worktree-ready/org-repos.ts";
 import { readHerdrCopies } from "../herdr/herdr-copies.ts";

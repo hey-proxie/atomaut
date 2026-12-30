@@ -7,7 +7,8 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { type Entry, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { finish } from "../queue/queue-transitions.ts";
-import { loadReviewerGate, realOriginRun, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { realOriginRun, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/clone-repositories.ts";
+import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Fixture, Host, HostWithRepository } from "./opened-pulls.types.ts";
 

@@ -10,7 +10,7 @@ import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { realOriginRun } from "../reviewer-port/reviewer-port.ts";
+import { realOriginRun } from "../reviewer-port/clone-repositories.ts";
 import { CLONE, NEW, OLD } from "./transfer-check.test.support.ts";
 
 test("HEY-109: the board's background start reads make the check: a clone whose real origin names a moved repository is held on the next pass", async () => {

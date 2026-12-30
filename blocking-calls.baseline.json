@@ -259,7 +259,7 @@
     "src/ticket-mode/reviewer-gate/reviewer-start-async/removal.ts": 4,
     "src/ticket-mode/reviewer-gate/reviewer-start-async/token.ts": 4,
     "src/ticket-mode/reviewer-port/reviewer-memory-file.ts": 4,
-    "src/ticket-mode/reviewer-port/reviewer-port.ts": 1,
+    "src/ticket-mode/reviewer-port/clone-repositories.ts": 1,
     "src/ticket-mode/reviewer-stall/first-attempt.ts": 1,
     "src/ticket-mode/run-environment/claude-trust.ts": 11,
     "src/ticket-mode/run-environment/host-alerts.ts": 2,

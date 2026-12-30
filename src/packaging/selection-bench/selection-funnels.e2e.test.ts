@@ -33,7 +33,8 @@ const GRAPH_FILE = /^(src|plugins|scripts)\/.*\.(ts|tsx|mjs|js)$/;
 const NOT_RUNTIME = /\.test\.|(?:^|\/)(?:fixtures|fakes)\/|-fixture\.ts$|(?:^|\/)fake-[^/]*$/;
 
 const GATE_DIRECTORY = "src/ticket-mode/reviewer-gate/";
-const GATE_PORT = "src/ticket-mode/reviewer-port/reviewer-port.ts";
+/** The port and the parts of it. */
+const GATE_PORTS: ReadonlySet<string> = new Set(["src/ticket-mode/reviewer-port/reviewer-port.ts", "src/ticket-mode/reviewer-port/gate-modules.ts", "src/ticket-mode/reviewer-port/clone-repositories.ts", "src/ticket-mode/reviewer-port/started-words.ts"]);
 const GATE_SYNC = "src/reviewer/reviewer-gate-sync.ts";
 /** Row mode's `rows` contract, and the directory of its claim readings. */
 const ROWS_FILES = ["src/claim-stall/", "src/plugins/rows.ts"] as const;
@@ -63,7 +64,7 @@ function chainsFrom(graph: Forward, entries: readonly string[], isFunnel: IsFunn
 
 const under = (...prefixes: readonly string[]) => (path: string): boolean => prefixes.some((prefix) => path.startsWith(prefix));
 const runtimeFilesUnder = (prefix: string): string[] => forward.keys().filter((path) => path.startsWith(prefix) && !NOT_RUNTIME.test(path)).toArray();
-const isGate = (path: string): boolean => path === GATE_PORT || path === GATE_SYNC || path.startsWith(GATE_DIRECTORY);
+const isGate = (path: string): boolean => GATE_PORTS.has(path) || path === GATE_SYNC || path.startsWith(GATE_DIRECTORY);
 const isHelperSource = (path: string): boolean => path === "src/ticket-mode/brief-text/publish-protocol.ts" || path === "src/ticket-mode/ticket-source/outcome.ts" || path.startsWith("src/messaging/");
 const isContractOrFake = (path: string): boolean => (path.startsWith("src/plugins/contracts/") && path !== "src/plugins/contracts/versions.ts") || path === "src/plugins/fakes/tracker.ts";
 

@@ -11,7 +11,8 @@ import { fakePluginDependencies } from "../../../plugins/fakes/dependencies.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
 import { corePolicy } from "../../../plugins/policy.ts";
 import { isSettledGreenOf, unrequiredRedOf } from "../../reviewer-gate/verdict-orders.ts";
-import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/clone-repositories.ts";
+import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
 import { poolFixture } from "../pool-fixture.ts";
 
