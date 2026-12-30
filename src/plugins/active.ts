@@ -17,10 +17,10 @@ import type { Publisher } from "./contracts/publisher.types.ts";
 import type { Reviewer } from "./contracts/reviewer.types.ts";
 import type { TicketSource } from "./contracts/tracker.types.ts";
 import { publishingHelpers } from "./handed-to-plugins/publishing-helpers.ts";
+import { scrubbedRefusals, storedSecrets } from "./health-report/stored-secrets.ts";
 import type { RefusalOptions } from "./index.types.ts";
 import type { Catalog, LoadedPlugin } from "./manifest.types.ts";
 import type { PluginDependencies } from "./manifest/dependencies.types.ts";
-import { scrubbedRefusals, storedSecrets } from "./stored-secrets.ts";
 export { coreRowsHelpers, loadedCodeHost, PluginActivationRefusal } from "./activation/code-host-slot.ts";
 export { realExec, realExecAsync, realMode, realPlace, realProbe } from "./programs/real-seams.ts";
 

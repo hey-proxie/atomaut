@@ -17,8 +17,8 @@ import { realExec, realExecAsync, realPlace, realProbe } from "../../plugins/act
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { CurrentName } from "../../plugins/contracts/code-host/repository-access.types.ts";
 import { gateHelpers } from "../../plugins/handed-to-plugins/reviewing-gate.ts";
+import { messagingChecksOfFile, messagingStateOfFile } from "../../plugins/management/messaging-state.ts";
 import type { DeclaredProject } from "../../plugins/manifest/doctor.types.ts";
-import { messagingChecksOfFile, messagingStateOfFile } from "../../plugins/messaging-state.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { loadSignals } from "../../ticket-mode/board-signals/store.ts";
 import { longWaits } from "../../ticket-mode/board-view/waits/long-waits.ts";

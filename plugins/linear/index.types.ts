@@ -1,5 +1,5 @@
 import type { ServiceCall } from "../../src/plugins/manifest/dependencies.types.ts";
-import type { CallLog } from "./call-log.types.ts";
+import type { CallLog } from "./calls/call-log.types.ts";
 
 /** The fetch that sends a request to Linear. */
 export type Fetch = typeof fetch;

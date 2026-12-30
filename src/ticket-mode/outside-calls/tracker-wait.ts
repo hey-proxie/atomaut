@@ -6,7 +6,7 @@
  * by side count once: a span starts when the count of calls out goes from 0 to 1 and ends when it returns to 0. Every hold counts, but a free loop on a long call still adds up many small delays, and those are
  * no holds.
  *
- * A hold is seen by a timer that runs only while a span is open, the method of `plugins/linear/loop-delay.ts`: the core imports no plugin, so it has its own copy. A timer more than HOLD_LATE_MS late was held, and
+ * A hold is seen by a timer that runs only while a span is open, the method of `plugins/linear/calls/loop-delay.ts`: the core imports no plugin, so it has its own copy. A timer more than HOLD_LATE_MS late was held, and
  * the whole time since it last ran is charged: the hold may have begun at any moment of it, so a hold is never read as shorter than it was.
  */
 import { AsyncLocalStorage } from "node:async_hooks";

@@ -4,9 +4,9 @@
  * @module
  */
 import { countMiss, forgetMisses } from "../../lib/text/misses-in-a-row.ts";
-import { lateWords, MESSAGING_LATE } from "../../plugins/health-read.ts";
-import type { Checked, Late } from "../../plugins/health-read.types.ts";
-import type { MessagingState } from "../../plugins/view.types.ts";
+import { lateWords, MESSAGING_LATE } from "../../plugins/health-report/health-read.ts";
+import type { Checked, Late } from "../../plugins/health-report/health-read.types.ts";
+import type { MessagingState } from "../../plugins/management/view.types.ts";
 import type { LateHeld, LateMiss, LateRules, Rerun, SecretRead } from "./late-checks.types.ts";
 import type { Held, LateState } from "./plugins-api.types.ts";
 

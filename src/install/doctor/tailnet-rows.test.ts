@@ -7,7 +7,7 @@ import { createTailscale, freshState, type TailscaleState } from "../../../plugi
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Said } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { runPlugin } from "../../plugins/cli.ts";
+import { runPlugin } from "../../plugins/management/cli.ts";
 import { TAILSCALE_OPT_IN_ENV } from "../../plugins/programs/real-seams.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { diagnose } from "./diagnose.ts";

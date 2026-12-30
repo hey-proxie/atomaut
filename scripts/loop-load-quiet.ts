@@ -45,7 +45,7 @@ function noServeChecks(done: ExecFileArguments[3], into: string): unknown {
 
 /** `spawn`, but for the plugins' check child, which is answered without being started and noted in the file at `into`. */
 function pluginChecksStoodIn(spawn: SpawnCall, into: string): SpawnCall {
-  return (...call) => (isNamed(call[1], "/plugins/check-child.ts") ? noPluginChecks(into) : spawn(...call));
+  return (...call) => (isNamed(call[1], "/plugins/health-report/check-child.ts") ? noPluginChecks(into) : spawn(...call));
 }
 
 /** A child that was never started, noted in the file at `into`: it prints the error of a board that makes no plugin checks, and closes once that has been read. */
