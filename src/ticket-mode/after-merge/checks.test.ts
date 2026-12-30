@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { closeCheck, decideFollowUp, emptyChecks, EVIDENCE_CHARS,followUpText } from "./checks.ts";
+import { closeCheck, decideFollowUp, emptyChecks, EVIDENCE_CHARS, followUpText } from "./checks.ts";
 import { closed,run } from "./checks/records.test.support.ts";
 import { seedChecks } from "./checks/seeding.ts";
 

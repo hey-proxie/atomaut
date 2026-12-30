@@ -3,7 +3,7 @@
  * Applying a migration pass's answers to the checks file.
  */
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
-import { type CheckRecord, type ChecksFile,closeCheck } from "../checks.ts";
+import { type CheckRecord, type ChecksFile, closeCheck } from "../checks.ts";
 import type { PlannedCheck } from "../checks.types.ts";
 import { isUnmigrated } from "../checks/standing.ts";
 import type { MigrationEntry } from "../verify.types.ts";

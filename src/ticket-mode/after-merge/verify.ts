@@ -3,7 +3,7 @@
  * The verifier run of an After-merge check: the request it is queued with, and its outcome as read.
  */
 import { CAPABILITY_CHARS, capabilityOf } from "./capability.ts";
-import { type CheckRecord,evidenceRefusal } from "./checks.ts";
+import { type CheckRecord, evidenceRefusal } from "./checks.ts";
 import type { VerifyOutcome } from "./verify.types.ts";
 import { WAITS_FOR_SHAPE, waitsForOf } from "./wait-event.ts";
 import { WORK_TITLE_CHARS, workTitleOf } from "./work.ts";

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { closeCheck,emptyChecks } from "../checks.ts";
+import { closeCheck, emptyChecks } from "../checks.ts";
 import { claimPost, closeComment, markUnpostable, releasePost } from "./posting.ts";
 import { closed,run } from "./records.test.support.ts";
 import { seedChecks } from "./seeding.ts";

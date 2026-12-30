@@ -1,4 +1,5 @@
-import { emptyChecks, seedChecks } from "../../../src/ticket-mode/after-merge/checks.ts";
+import { emptyChecks } from "../../../src/ticket-mode/after-merge/checks.ts";
+import { seedChecks } from "../../../src/ticket-mode/after-merge/checks/seeding.ts";
 import type { ListedRun } from "../../../src/ticket-mode/after-merge/checks.types.ts";
 import type { ViewEntry } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { afterMergeChecks as afterMergeChecksOf } from "../../../src/ticket-mode/queue-view/board-view.ts";
