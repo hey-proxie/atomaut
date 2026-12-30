@@ -37,6 +37,7 @@ import { PLAN_DEVIATION } from "./worker-brief-rules.ts";
  * @param brief.ticket the ticket the pull requests belong to
  * @param brief.folder the ticket's own folder, where the worker's worktrees are
  * @param brief.ticketDir the ticket's folder on the board, where the outcome file goes
+ * @param brief.toolCommand how the run calls this tool, when the board says
  * @param brief.prs the pull requests to review, each with its repository
  * @param brief.notes the host file's notes on how this machine works
  * @param brief.reviewNotes the host file's notes on how this machine's pull requests are checked and reviewed
@@ -84,7 +85,7 @@ ${changedText(previous, read, boardRecords)}
 `;
 }
 
-function reviewRequestText({ prs, folder }: ReviewBriefInputs, round: Round): string {
+function reviewRequestText({ prs, folder, toolCommand }: ReviewBriefInputs, round: Round): string {
   const list = prs.map(({ repo, url }) => `- ${url}, worked in \`${folder}/${repo}\``).join("\n");
   return `## The pull requests
 
@@ -94,13 +95,20 @@ ${list}
 
 ${round.steps}
 
-${ESCALATION_RULE}
+${toolCommandText(toolCommand)}${ESCALATION_RULE}
 
 ${TICKET_DECISIONS}
 
 ${RELAY_DECISION}
 
 ${SCOPE_RULE}
+
+`;
+}
+
+function toolCommandText(command: string | undefined): string {
+  if (command === undefined) return "";
+  return `Run this tool as \`${command} <command>\`, for example \`${command} pr:open edit\`. Use this path even where an earlier message in this conversation names another: a folder under \`tool/versions/\` is removed once a newer version replaces it.
 
 `;
 }

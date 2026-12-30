@@ -58,10 +58,11 @@ function restoreSessionBus(): void {
 
 const systemctl = (...arguments_: string[]): void => void execFileSync("systemctl", ["--user", ...arguments_], { stdio: "ignore" });
 
-/** The reader: it drops the file from the page cache (which needs no privilege for a clean file) and reads all of it, again and again, until it is killed. */
-const READER = `import os, sys
+/** The reader: it drops the file from the page cache (which needs no privilege for a clean file) and reads all of it, again and again, until it is killed or 240 s have passed, twice its test's limit. */
+const READER = `import os, sys, time
 fd = os.open(sys.argv[1], os.O_RDONLY)
-while True:
+end = time.monotonic() + 240
+while time.monotonic() < end:
     os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
     while os.read(fd, 1 << 20):
         pass

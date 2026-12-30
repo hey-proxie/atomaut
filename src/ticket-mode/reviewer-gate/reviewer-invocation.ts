@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { agentStartArguments, herdrReason, herdrStartRefusal } from "../../agents/herdr-agents.ts";
+import { herdrReason, herdrStartRefusal } from "../../agents/herdr-agents.ts";
+import { agentStartArguments } from "../../herdr-agents/agent-start.ts";
 import { reviewerInstance } from "../../review/review-attribution.ts";
 import type { Depth } from "../../review/review-depth.types.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";

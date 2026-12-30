@@ -4,7 +4,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
-import { readRepository } from "../../readings/dora.ts";
+import { readRepository } from "../../readings/dora/repository-reading.ts";
 
 const FIRST = "a11ign/first";
 const HUNG = "a11ign/hung";

@@ -161,7 +161,7 @@ async function startRun(tickets: Record<string, unknown>): Promise<RunStart> {
 
 test("A11-440: a run on a machine with the review on is briefed to run it before it opens a pull request and is given the mark pr:open reads; a machine with it off gets neither", async () => {
   const on = await startRun({ localReview: true });
-  assert.ok(on.brief.includes(localReviewStep("/node /tool/versions/v0.273.0/src/bin.ts ticket:review-local")), "the brief carries step 5b with the board's own command");
+  assert.ok(on.brief.includes(localReviewStep("/node /tool/current/src/bin.ts ticket:review-local")), "the brief carries step 5b with the board's own command");
   assert.ok(on.brief.indexOf("5b. Before you open a pull request") < on.brief.indexOf("6. Push the branch"), "before the pull request step");
   assert.equal(on.marked, true);
   const off = await startRun({});

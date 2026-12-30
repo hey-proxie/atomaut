@@ -12,10 +12,13 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { present } from "../../lib/present.ts";
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { lockFileOf, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { NICE_LEVEL, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { noBoard } from "./suite-board.test.support.ts";
 import type { Ending, RefusalReport, RstestRun, TwoLoads } from "./suite-slot-refused.types.ts";
+
+const SKIP = { skip: needsProc() };
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const SELF = join(REPO, "src", "suite-slots/suite-slot-hold-program.ts");
@@ -110,13 +113,13 @@ ${body}
 }
 
 describe("a suite slot refused because ionice failed", () => {
-  test("stops a real rstest run, which prints the refusal", () => {
+  test("stops a real rstest run, which prints the refusal", SKIP, () => {
     const { status, output } = rstestRun(fresh("slots"));
     assert.match(output, REFUSAL);
     assert.equal(status, 1, output);
   });
 
-  test("stops it too when the other slot is another process's, without waiting", async () => {
+  test("stops it too when the other slot is another process's, without waiting", SKIP, async () => {
     const directory = fresh("slots");
     await holdSlotOf(directory, 0);
     const { status, output } = rstestRun(directory);
@@ -132,13 +135,13 @@ describe("a suite slot refused because ionice failed", () => {
     assert.match(refusal, REFUSAL);
   });
 
-  test("leaves no slot held, no slot variable and no record of a run", () => {
+  test("leaves no slot held, no slot variable and no record of a run", SKIP, () => {
     const { seen } = twoLoadsOnce();
     assert.match(seen.first, REFUSAL);
     assert.deepEqual([seen.refused.variable, seen.refused.locked, seen.refused.runs], [null, 0, 0]);
   });
 
-  test("gives a proper run to a second load when the failure was passing", () => {
+  test("gives a proper run to a second load when the failure was passing", SKIP, () => {
     const { seen, directory, calls } = twoLoadsOnce();
     assert.match(seen.first, REFUSAL);
     assert.deepEqual([seen.second, seen.variable, runsLogged(directory)], [null, "0", 1]);
@@ -154,7 +157,7 @@ describe("a suite slot refused because ionice failed", () => {
     assert.match(refusal, /`ionice` failed \(.*ENOENT.*\), so this suite is NOT being run/);
   });
 
-  test("frees the slot on an error that is no refusal, and throws that error", () => {
+  test("frees the slot on an error that is no refusal, and throws that error", SKIP, () => {
     const directory = fresh("slots");
     const seen = inChild(directory, stubIonice("exit 0"), `
 import os from "node:os";

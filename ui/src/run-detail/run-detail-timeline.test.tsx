@@ -5,7 +5,7 @@ import type { RunFields } from "../../test/run-detail/run-detail-stand.types.ts"
 import type { RunEntry } from "../runs/index.types.ts";
 import { pageFor, screen, textOf, within } from "./run-detail-harness.tsx";
 import { timelineOf } from "./run-timeline-model.ts";
-import type { WakeEvent } from "./run-timeline-model.types.ts";
+import type { WakeEvent } from "./run-timeline-model/wake-row.types.ts";
 const MINUTE = 60_000;
 const NOW = 1000 * MINUTE;
 const PULL = "https://github.com/a11ign/lab/pull/150";

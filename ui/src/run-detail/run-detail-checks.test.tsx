@@ -1,8 +1,8 @@
 import { present } from "../../../src/lib/present.ts";
 import { detailStand, RUNS_OF } from "../../test/run-detail/run-detail-stand.ts";
 import type { TicketCheck } from "../api/types.ts";
+import { checkRowsOf } from "./after-merge-check-rows.ts";
 import { pageFor, screen, textOf, waitFor, within } from "./run-detail-harness.tsx";
-import { checkRowsOf } from "./run-detail-model.ts";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;

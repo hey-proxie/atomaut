@@ -41,9 +41,9 @@ update says `are both there`: compare the two by hand, and move away the one you
 
 **Kept up to date.** The auto-update service runs `atomaut update` every ten minutes, following `release` or, when `~/.atomaut/update-channel`
 says `main`, `main`. A tag fetch with nothing new restarts nothing. A new release is built into `tool/versions/<tag>` and `tool/current` is pointed at it; the
-instance, the ui and the listener restart onto it at once, whatever is live, because **a run is pinned to the version it started on**: its hooks and its brief's commands (the Stop
-hook, `pr:open`, `ticket:worktree`) name that version's folder, written at each start and each round. A run that started on `v0.273` keeps calling `v0.273` until it
-ends; a new round of it (a review round, an answer, a re-queue) picks up the newest. An answered park and a talk session keep the version they had. A folder is
+instance, the ui and the listener restart onto it at once, whatever is live, because **a run's hooks are pinned to the version it started on**: the Stop hook and the others name
+that version's folder, written at each start and each round. A run that started on `v0.273` keeps those hooks until it ends. The commands its brief tells it to type
+(`pr:open`, `ticket:worktree`, `ticket:review-local`) go through `tool/current`, so they still work after its round ends and that folder is removed. A new round of it (a review round, an answer, a re-queue) picks up the newest. An answered park and a talk session keep the version they had. A folder is
 pruned only once no run that is live or parked names it (and never `current`, nor the folder of the process pruning). `doctor` lists each such run's version.
 The first update from a checkout install (the clone `install.sh` used to make, or a hand-made one) seeds the mirror from the checkout's remote, builds the first folder, and rewrites the
 units, the launcher and the host file's `tool` once to run through `tool/current`; the checkout is left as it is, and runs that started on it keep calling it.

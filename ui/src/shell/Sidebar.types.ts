@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import type { ViewConnection } from "../api/types.ts";
 import type { Page } from "./routes.types.ts";
-import type { ConnectionSwitcher } from "./ShellProvider.types.ts";
+import type { ConnectionSwitcher } from "./ShellProvider/use-chosen-connection.types.ts";
 
 /** The props of a nav link: where it goes, whether it is the current page, its icon, its label and what trails it. */
 export type NavLinkProps = Readonly<{ href: string; current: boolean; icon: ReactNode; label: string; trailing?: ReactNode }>;

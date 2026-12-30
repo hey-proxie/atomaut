@@ -14,7 +14,9 @@ import { test } from "node:test";
 import type { PromotionRecords, Readers, Release, Repository } from "../../dora/index.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { present } from "../../lib/present.ts";
-import { dora, measureRepository, renderDora, waitOf } from "../../readings/dora.ts";
+import { dora, waitOf } from "../../readings/dora.ts";
+import { renderDora } from "../../readings/dora/report-text.ts";
+import { measureRepository } from "../../readings/dora/repository-reading.ts";
 import { numbersOf } from "../../readings/dora-reading.test.support.ts";
 
 const NOW = Date.parse("2026-10-07T00:00:00Z");

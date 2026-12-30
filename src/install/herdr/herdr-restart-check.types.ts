@@ -1,46 +1,13 @@
 /**
- * Types of `herdr-restart-check.ts` and its test: what a stand-in run showed, what the restart observed, and what the check judged.
+ * Types of `herdr-restart-check.ts` and its test: how a started herdr is checked, and the test's fake machine.
  * @module
  */
-import type { ServedPorts } from "../../plugins/contracts/exposure.types.ts";
 import type { ExecOptions, ExecResult } from "../../plugins/manifest.ts";
-import type { Entry } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import type { RestartCheckSeams } from "./herdr-restart-scratch.types.ts";
 import type { ScratchResult } from "./herdr-scratch.types.ts";
 
-/** An agent as `agent list` gives it: only the workspace is read, the rest is written to the evidence as it came. */
-export type AgentRow = Readonly<{ workspace_id?: string }>;
-
-/** What one stand-in run showed at one moment. */
-export type RunState = Readonly<{ agent: unknown; screen: string | null; entry: Entry; prompts: readonly string[] }>;
-
-/** What the restart and the board's pass over it showed. */
-export type Observation = Readonly<{
-  herdrStartedAt: Readonly<{ before: string | null; after: string | null }>;
-  runs: Readonly<Record<string, Readonly<{ before: RunState; after: RunState }>>>;
-  log: readonly string[];
-}>;
-
-/** What the host's exposure says to expect of `tailscale serve status`: the ports it serves on, none when it serves on loopback only, or why it could not be read. */
-export type Expected = Readonly<{ ports: ServedPorts | null } | { unreadable: string }>;
-
-/** What the report says of the serves: the text of `serve-status.txt`, and the serve line of the summary. */
-export type ServeReport = Readonly<{ status: string; line: string }>;
-
 /** The check of a started herdr: what it returns once it has run. */
 export type ScratchCheck = () => Promise<ScratchResult>;
-
-/** The workspace a stand-in run was opened in: its root pane and its workspace id. */
-export type StandInWorkspace = { pane: string; workspace: string };
-
-/** A piece of work whose standard error is collected rather than written. */
-export type CollectedWork = () => Promise<void>;
-
-/** What the summary says of a check: its text, and the parts of the resume that are missing. */
-export type Judgement = { summary: string; missing: string[] };
-
-/** What the summary says of one stand-in run: its line, and the parts of the resume it lacks. */
-export type JudgedRun = { line: string; missing: string[] };
 
 /** A call the test's fake machine received: the program, its arguments and the options it was run with. */
 export type Call = Readonly<{ program: string; args: readonly string[]; options: ExecOptions }>;

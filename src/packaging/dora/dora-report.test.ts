@@ -9,8 +9,11 @@ import { COMMANDS } from "../../commands.ts";
 import type { Readers, Repository } from "../../dora/index.types.ts";
 import { present } from "../../lib/present.ts";
 import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../../project/project-config.ts";
-import { dora, DORA_METRICS, LOOKBACK_DAYS, measureRepository, metricState, MIN_RELEASES_FOR_A_RATE, NEVER_PUBLISHED, renderDora } from "../../readings/dora.ts";
+import { dora, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, NEVER_PUBLISHED } from "../../readings/dora.ts";
 import type { RepositoryReading } from "../../readings/dora.types.ts";
+import { DORA_METRICS, metricState } from "../../readings/dora/metric-table.ts";
+import { renderDora } from "../../readings/dora/report-text.ts";
+import { measureRepository } from "../../readings/dora/repository-reading.ts";
 import type { CommitRange, MergedSince, PullRequestFixture, ReleaseFixture, World } from "./dora-report.types.ts";
 
 const NOW = Date.parse("2026-10-03T12:00:00Z");

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { HERDR_AGENT_NAME, herdrAgentName } from "./agents/herdr-agents.ts";
 import { cloneKeys, derivedName, HERDR_AGENT_RULE, isReviewerKey, REVIEWER_KEY_RULE } from "./derived-name.ts";
+import { HERDR_AGENT_NAME, herdrAgentName } from "./herdr-agents/agent-start.ts";
 import { present } from "./lib/present.ts";
 import { reviewerInstance, reviewerSeat } from "./review/review-attribution.ts";
 

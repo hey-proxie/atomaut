@@ -14,7 +14,7 @@ import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
 import { hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
 import { spliceJson } from "../ticket-mode/settings-view/json-edit.ts";
-import { editHostFile } from "./doctor/doctor-repair.ts";
+import { editHostFile } from "./doctor/doctor-repair/real-repair-seams.ts";
 import type { Check } from "./doctor/rows/check-row.types.ts";
 import { hostToolCheck } from "./doctor/rows/host-tool-row.ts";
 import type { JudgedHost, MendableHostTool, ToolCheckIo, ToolCheckOutcome, WrapperPlan } from "./host-tool-cli.types.ts";

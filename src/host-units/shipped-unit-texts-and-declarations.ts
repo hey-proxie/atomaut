@@ -2,8 +2,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { homeHostConfig, hostConfigPath, HostConfigRefusal, leadsWorkspacesText, LONG_RUNNING_TEMPLATES, primarySettingsOf, readUnitsDeclaration, renderedName, renderTemplate, settingsOf, TEMPLATE_SUFFIX, templateValues } from "../host/host-config.ts";
+import { homeHostConfig, hostConfigPath, HostConfigRefusal, primarySettingsOf, readUnitsDeclaration, settingsOf, templateValues } from "../host/host-config.ts";
 import { parseDeclarationJson, readDeclaration } from "../host-config/declaration-fields.ts";
+import { leadsWorkspacesText, LONG_RUNNING_TEMPLATES, renderedName, renderTemplate, TEMPLATE_SUFFIX } from "../host-config/unit-templates.ts";
 import { agentOrgHome, hostFilePath } from "../install/paths.ts";
 import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
 import { exposureSettings } from "../plugins/exposure-settings.ts";

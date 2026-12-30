@@ -12,9 +12,12 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { END_GRACE_MS, MAX_HOLD_MS, WATCH_SCRIPT, watchArguments } from "../../suite-slots/suite-slots-program.ts";
 import { environment, freed, freshIn, isGone, killAll, overruns, pause, pidIn, procText, slotLock, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { isLockFree } from "../slot-ceiling/slot-lock.test.support.ts";
+
+const SKIP = { skip: needsProc() };
 
 
 const HOLD = fileURLToPath(new URL("../../suite-slots/suite-slot-hold-program.ts", import.meta.url));
@@ -74,7 +77,7 @@ describe("a run that holds a slot past its ceiling is ended, with what it starte
     ["one that exits from its own handler, which kills its holder", "exits", [3, null]],
     ["one that ignores the SIGTERM", "stays", [null, "SIGKILL"]],
   ] as const) {
-    test(`${name}: it and its child are gone, the slot is free, and the run says why`, async () => {
+    test(`${name}: it and its child are gone, the slot is free, and the run says why`, SKIP, async () => {
       const directory = fresh("ceiling");
       const hung = await hungRun(directory, onTerm);
       assert.equal(isLockFree(slotLock(directory)), false, "CONTROL: held while the run is under its ceiling");
@@ -89,7 +92,7 @@ describe("a run that holds a slot past its ceiling is ended, with what it starte
     });
   }
 
-  test("a reader of the run that has gone away does not stop the ending", async () => {
+  test("a reader of the run that has gone away does not stop the ending", SKIP, async () => {
     const directory = fresh("no-reader");
     const hung = await hungRun(directory, "dies");
     hung.run.stderr?.destroy();
@@ -98,7 +101,7 @@ describe("a run that holds a slot past its ceiling is ended, with what it starte
     assert.equal(overruns(directory).length, 1);
   });
 
-  test("a reader of the run that has stopped reading does not keep the slot", async () => {
+  test("a reader of the run that has stopped reading does not keep the slot", SKIP, async () => {
     const directory = fresh("full-reader");
     const caller = spawn("sleep", ["60"], { stdio: "ignore" });
     started.push(caller);
@@ -109,14 +112,14 @@ describe("a run that holds a slot past its ceiling is ended, with what it starte
     assert.equal(overruns(directory).length, 1);
   });
 
-  test("a run that ends on its own before the ceiling is not recorded as ended", async () => {
+  test("a run that ends on its own before the ceiling is not recorded as ended", SKIP, async () => {
     const directory = fresh("in-time");
     const run = spawnSync(process.execPath, [HUNG, "unused", "ends"], { env: environment(directory), encoding: "utf8" });
     await pause(3500);
     assert.deepEqual([run.status, run.stderr, overruns(directory)], [0, "", []]);
   });
 
-  test("a config's run is held to 60 minutes, with 30 s between the signals", async () => {
+  test("a config's run is held to 60 minutes, with 30 s between the signals", SKIP, async () => {
     assert.deepEqual([MAX_HOLD_MS, END_GRACE_MS], [3_600_000, 30_000]);
     const directory = fresh("default-ceiling");
     const script = `import(${JSON.stringify(pathToFileURL(HOLD).href)}).then((m) => m.holdSuiteSlot({ label: "plain" })).then(() => process.stdin.resume())`;

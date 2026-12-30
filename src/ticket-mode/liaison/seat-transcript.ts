@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { claudeTurns } from "../../accounts/token-audit.ts";
+import { claudeTurns } from "../../accounts/token-audit/transcript-turns.ts";
 import type { LastTurn } from "./index.types.ts";
 import type { LiaisonContext } from "./seat-transcript.types.ts";
 

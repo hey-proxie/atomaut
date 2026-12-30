@@ -2,9 +2,9 @@
  * The checks for waits stated in prose, and for edges onto multi-done-when rows that were added after the filing tool began to refuse them.
  */
 import { READY_LABEL } from "../claims/claim-labels.ts";
-import { umbrellaEdge } from "../holds/wait-condition.ts";
 import { proseBlockers } from "../holds/waiting-condition.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
+import { umbrellaEdge } from "../wait-condition/umbrella-edge.ts";
 import { ghRun, issuePages, listUntilShort, rowName, trackerRepository } from "./tracker-walk.ts";
 import type { IssueWithWaits, RowWithEdges, UmbrellaEdge, UmbrellaEdgeInput } from "./waits-and-umbrella-edges.types.ts";
 

@@ -1,7 +1,8 @@
 /**
  * How an order is typed into a seat's terminal: the window is cleared or kept first, then the prompt goes in, and the text says who asked.
  */
-import { herdrAgentName, ORG_SESSION } from "../agents/herdr-agents.ts";
+import { herdrAgentName } from "../herdr-agents/agent-start.ts";
+import { ORG_SESSION } from "../herdr-agents/org-session.ts";
 import { thrownFields } from "../lib/thrown.ts";
 import { prepareContext } from "../ticket-mode/seat-prompt/context-reset.ts";
 import { CONTEXT_ACTION } from "../ticket-mode/seat-prompt/context-window.ts";

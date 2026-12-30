@@ -11,7 +11,7 @@ import { after, test } from "node:test";
 
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { carryBranch } from "../../worktree/carry-branch.ts";
+import { carryBranch } from "../../worktree/carry-branch/detached-carry.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
 import type { CarriedDiffstat } from "./carry-branch.types.ts";
 
