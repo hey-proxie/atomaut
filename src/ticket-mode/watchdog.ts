@@ -5,7 +5,7 @@ import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { attempt } from "../lib/attempt.ts";
 import { levelLine } from "../lib/text/level-line.ts";
 import { reportPressure } from "./host-memory/report.ts";
-import { liveSampleSeams, takeSample } from "./host-pressure/sample.ts";
+import { liveSampleSeams } from "./host-pressure/sample.ts";
 import { DEFECT_RESTARTS, emptyRecord, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
 import type { WatchdogRecord } from "./instance-health/watchdog-record.types.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
@@ -62,7 +62,7 @@ async function runCommand({ readSettings, err: reportError = (line) => process.s
   const dependencies = service.defaultServiceDependencies();
   const key = keyOf(() => readBoardKey(boardKeyPath(settings.stateDir)), logWithTime);
   return exitCodeOf(() => runWatchdog({ now: Date.now, probe: () => probeHealth(settings.port, PROBE_MS, { key: key ?? undefined }), activeForMs: () => service.activeForMs("instance", dependencies, uptime() * 1000), restart: () => service.restartService("instance", dependencies),
-    recordPath: watchdogPath(settings.stateDir), log: logWithTime, sample: () => takeSample(liveSampleSeams()) }));
+    recordPath: watchdogPath(settings.stateDir), log: logWithTime, seams: liveSampleSeams() }));
 }
 
 /**

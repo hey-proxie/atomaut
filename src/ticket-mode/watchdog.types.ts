@@ -1,4 +1,5 @@
-import type { Sample } from "./host-pressure/sample.types.ts";
+import type { Pause } from "./host-pressure/lone-sample.types.ts";
+import type { SampleSeams } from "./host-pressure/sample.types.ts";
 import type { HealthFigures } from "./instance-health/health-figures.ts";
 import type { WatchdogReason } from "./instance-health/watchdog-record.types.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
@@ -26,8 +27,10 @@ export type WatchdogDependencies = Readonly<{
   restart: () => void;
   recordPath: string;
   log: (line: string) => void;
-  /** The host's sample (HEY-143), for what it says of pressure; absent reads none. */
-  sample?: () => Promise<Sample>;
+  /** How the host is read (HEY-143), for what it says of pressure; absent reads none. */
+  seams?: SampleSeams;
+  /** Waits between the two readings of the processors (HEY-605); absent, a real wait. */
+  pause?: Pause;
 }>;
 
 /** What the command reads its settings with and says a refusal to; a test hands in both. */
