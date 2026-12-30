@@ -5,7 +5,9 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { createInbound, DROP_REASON, isAccepted, optionData } from "./inbound.ts";
+import { createInbound, isAccepted } from "./inbound.ts";
+import { optionData } from "./inbound/button-data.ts";
+import { DROP_REASON } from "./inbound/drop-reason.ts";
 import type { VoiceIdentity } from "./inbound-events.types.ts";
 import { CHAIRMAN, freshLedgerPath, PASSWORD_LINE, scratchDirectory, update } from "./inbound-fixture.ts";
 import { asWritten, createLedger, readLedgerLines } from "./ledger/ledger.ts";

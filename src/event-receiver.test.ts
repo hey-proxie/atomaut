@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import type { HeartbeatFiles, HeartbeatStep, PostReply, QueueLine, ReceiverHandle, RefusalCase, RefusedStartCase, ServeAnswerCase, SetClock } from "./event-receiver.types.ts";
-import { handedSocket, HEARTBEAT_MS, MAX_BODY_BYTES, MAX_QUEUE_BYTES, openLedger, parseArguments, receiveDelivery, refuseForeignSocket, SEEN_LIMIT, serve } from "./event-receiver-program.ts";
+import { handedSocket } from "./event-receiver/socket.ts";
+import { HEARTBEAT_MS, MAX_BODY_BYTES, MAX_QUEUE_BYTES, openLedger, receiveDelivery, SEEN_LIMIT, serve } from "./event-receiver-program.ts";
 
 const SECRET = "s3cr3t-DISTINCTIVE-value-0451";
 /** Does nothing: the log a test does not read. */
@@ -161,17 +162,6 @@ test("the ledger keeps the newest ids up to its bound and is read again at start
   assert.equal(SEEN_LIMIT, 10_000);
 });
 
-test("parseArgs takes the three flags in both spellings and has no way to name an address", () => {
-  const ok = parseArguments(["--port", "8080", "--secret-file=/a/secret", "--queue", "/a/queue"]);
-  assert.deepEqual(ok, { port: 8080, secretFile: "/a/secret", queue: "/a/queue" });
-  for (const bad of [["--host", "0.0.0.0"], ["--host=0.0.0.0"], ["--address=0.0.0.0"], ["--bind", "::"]]) {
-    assert.throws(() => parseArguments([...bad, "--port=1", "--secret-file=/a", "--queue=/b"]), /unknown argument/);
-  }
-  assert.throws(() => parseArguments(["--port=1", "--secret-file=rel", "--queue=/b"]), /absolute/);
-  assert.throws(() => parseArguments(["--port=1", "--queue=/b"]), /--secret-file is required/);
-  assert.throws(() => parseArguments(["--port=99999", "--secret-file=/a", "--queue=/b"]), /not a port/);
-});
-
 test("serve: binds 127.0.0.1, queues a signed delivery once, refuses a wrong signature and an oversize body", async () => {
   const directory = scratch();
   const secretFile = join(directory, "secret");
@@ -322,12 +312,4 @@ test("HEY-414: with no socket handed, or one handed to another process, the rece
   const address = started.server.address();
   assert.ok(typeof address === "object" && address?.address === "127.0.0.1" && address.port > 0);
   await started.stop();
-});
-
-test("HEY-414: more than one handed socket, and one on another address or port, are refused by name", () => {
-  assert.throws(() => handedSocket({ LISTEN_PID: "42", LISTEN_FDS: "2" }, 42), /LISTEN_FDS is 2/);
-  assert.throws(() => refuseForeignSocket({ address: "0.0.0.0", family: "IPv4", port: 8787 }, 8787), /listens on 0\.0\.0\.0:8787, not 127\.0\.0\.1:8787/);
-  assert.throws(() => refuseForeignSocket({ address: "127.0.0.1", family: "IPv4", port: 9000 }, 8787), /listens on 127\.0\.0\.1:9000/);
-  assert.throws(() => refuseForeignSocket("/run/some.sock", 8787), /some\.sock/);
-  assert.doesNotThrow(() => refuseForeignSocket({ address: "127.0.0.1", family: "IPv4", port: 8787 }, 8787));
 });

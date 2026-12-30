@@ -15,7 +15,7 @@ import { createFakeProvider } from "../providers/fake-provider.ts";
 import type { OutgoingMessage } from "../providers/fake-provider.types.ts";
 import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
 import type { RequestRow } from "../sources/requests.types.ts";
-import { runWatch } from "../watch-program.ts";
+import { runWatch } from "./pass.ts";
 import type { ButtonAction, ListenerHalf, WatcherInput } from "./watch-buttons.types.ts";
 
 const REPO = "a11ign/a11ign";

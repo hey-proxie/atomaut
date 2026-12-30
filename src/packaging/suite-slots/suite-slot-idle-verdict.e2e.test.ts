@@ -25,13 +25,13 @@ const fresh = freshIn(scratch);
 const started: ChildProcess[] = [];
 after(() => killAll(started, scratch));
 
-/** Three test files of which `c` never ends, under the toolchain's config; `held` is what the config does before the run, to take a slot. */
+/** Three test files of which `c` never ends, under the toolchain's config; `held` is what the config does before the run, to take a slot. The worker of `c` outlives the slot's SIGTERM, which reaches it too: one that died first would leave `c` a failed result, and nothing unfinished to name. */
 function checkout(held: string): string {
   const root = fresh("repo");
   symlinkSync(MODULES, join(root, "node_modules"));
   written(root, "package.json", JSON.stringify({ name: "fixture", type: "module" }));
   for (const name of ["a", "b"]) written(root, `src/${name}.test.ts`, `test("${name}", () => {});\n`);
-  written(root, "src/c.test.ts", `test("c", () => new Promise(() => {}), 300_000);\n`);
+  written(root, "src/c.test.ts", `test("c", () => { process.on("SIGTERM", () => {}); return new Promise(() => {}); }, 300_000);\n`);
   written(root, "scripts/rstest/rstest.config.ts", `import { fileURLToPath } from "node:url";
 import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
 ${held}

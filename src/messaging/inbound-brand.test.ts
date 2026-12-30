@@ -9,7 +9,8 @@ import { pathToFileURL } from "node:url";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { withoutTestSupport } from "../lib/source-reading/test-support-files.ts";
 import { readBackFromJson } from "../lib/values/read-back-from-json.test.support.ts";
-import { acceptUpdate, createInbound, isAccepted } from "./inbound.ts";
+import { createInbound, isAccepted } from "./inbound.ts";
+import { acceptUpdate } from "./inbound/update-identity.ts";
 import type { ExportedValue, NativeModule } from "./inbound-brand.types.ts";
 import { CHAIRMAN, freshLedgerPath, GITHUB_TOKEN, harness, mintedOf, PASSWORD_LINE, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
 import { createLedger } from "./ledger/ledger.ts";
@@ -64,7 +65,7 @@ describe("no other module can produce the branded value (done-when 5)", () => {
       if (minters.length > 0) mintersByModule[name] = minters;
     }
     assert.deepEqual(mintersByModule, { "inbound.ts": ["createInbound"] });
-    assert.deepEqual(Object.keys(native).toSorted(compareCodeUnits), ["BUTTON_ACTIONS", "DROP_REASON", "acceptUpdate", "actionData", "chatsSeen", "createInbound", "isAccepted", "optionData", "parseButtonData"], "a new export of inbound.ts is a decision, and this list is where it is made");
+    assert.deepEqual(Object.keys(native).toSorted(compareCodeUnits), ["createInbound", "isAccepted"], "a new export of inbound.ts is a decision, and this list is where it is made");
   });
 
 });

@@ -1,5 +1,5 @@
 /** What the command's exit status says. */
-import { MessagingConfigRefusal } from "../../config.ts";
+import { MessagingConfigRefusal } from "../../config/refusal.ts";
 import { SecretFileRefusal } from "../../providers/secret.ts";
 
 /** Refused is what a retry cannot mend. */

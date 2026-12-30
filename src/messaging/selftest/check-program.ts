@@ -3,8 +3,9 @@ import { resolve } from "node:path";
 
 import { hostFilePath } from "../../install/paths.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
+import { hostMessagingConfig, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import type { MessagingOn, MessagingSite } from "../config.types.ts";
+import { MessagingConfigRefusal } from "../config/refusal.ts";
 import { secretFileProblem } from "../providers/secret.ts";
 import { MilestonesRefusal, readMilestonesFile } from "../sources/milestones.ts";
 import type { CheckPlace, CheckPorts, CheckUid, Judged, MessagingCheckInput, Verdict } from "./check.types.ts";

@@ -1,7 +1,7 @@
 // @ts-check
 /** The machine `atomaut budget` acts on (HEY-143): its jobserver's socket, its own figures, `systemd-run` and its processes. */
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readlinkSync } from "node:fs";
 
 import { attempt } from "../../lib/attempt.ts";
 import { clearLeaseWait, labelWithTicket, recordLeaseWait } from "../../suite-slots/suite-slot-record.ts";
@@ -23,7 +23,7 @@ const PROBE_MS = 10_000;
 /** This machine's jobserver, figures, `systemd-run` and processes, for a caller with `environment`, whose command an `output` that is lost interrupts. */
 export function liveDependencies(environment: NodeJS.ProcessEnv = process.env, output: Output = UNWATCHED): CommandDependencies {
   return {
-    env: environment, pid: process.pid, now: Date.now,
+    env: environment, pid: process.pid, ...ownPidNamespace(), now: Date.now,
     out: (line) => void process.stdout.write(`${line}\n`),
     ...liveShareSeams(environment, () => hostSettingsOf(environment).stateDir),
     canScope, leaseWait: () => namedLeaseWait(environment), suiteWait: (reason, reasonNow) => recordedSuiteWait(environment, reason, reasonNow), unleasedHolders: () => unleasedHoldersIn(slotDirectory(environment), Date.now()),
@@ -32,6 +32,12 @@ export function liveDependencies(environment: NodeJS.ProcessEnv = process.env, o
     systemctl: userManager,
     run: (argv, commandEnvironment, stopRest) => runInterruptibly(argv, commandEnvironment, { output, stopRest }),
   };
+}
+
+/** The pid namespace of this process, as `pidNamespace`; nothing where `/proc` does not say. */
+function ownPidNamespace(): Pick<CommandDependencies, "pidNamespace"> {
+  const read = attempt(() => readlinkSync("/proc/self/ns/pid"));
+  return read.ok ? { pidNamespace: read.value } : {};
 }
 
 /** Record in the suite-slot folder of `environment` that this process waits for a lease; the answer says the wait is over. */

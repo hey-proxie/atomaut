@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { PROJECT_FILE } from "../../messaging/config.ts";
+import { PROJECT_FILE } from "../../messaging/config/refusal.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";

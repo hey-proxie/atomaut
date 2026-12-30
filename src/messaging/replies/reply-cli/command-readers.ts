@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { completionPath } from "../../../lib/state-files/tick-completion.ts";
 import { describeError } from "../../ledger/ledger.ts";
 import { trackerRepository } from "../../ledger/state.ts";
-import { createGhReaders } from "../../placeholders.ts";
+import { createGhReaders } from "../../placeholders/gh-readers.ts";
 import type { CommandDependencies, FleetStatePaths, HostFiles, HostFilesInput, HostPathInput } from "../reply-cli.types.ts";
 import { commandSite } from "./command-site.ts";
 

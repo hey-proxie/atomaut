@@ -13,8 +13,8 @@ import type { Offer, Offering, StartGiven, StartWalk, WalkReading } from "../que
 import { isAwaitingOnlyReads, isKeepingSlot, isStartable } from "./held-back.ts";
 
 /**
- * The queued entries to start now, in queue order: none while the queue is paused, the host is loaded past its cores (the `hostLoadRefusal` rule, where
- * exactly equal does not refuse), and otherwise as many as the free slots allow. An entry still waiting on a blocker, or on a path another run holds
+ * The queued entries to start now, in queue order: none while the queue is paused or the `load` given is past the `cores` (exactly equal does not refuse),
+ * and otherwise as many as the free slots allow. An entry still waiting on a blocker, or on a path another run holds
  * ({@link overlapWait}), or is held back by the reservation of an older run that has waited on overlap for long ({@link reservedBy}, A11-556), is passed over, and holds no slot. So is one whose plan could not be downloaded (`pathsFailure`): it takes no slot another
  * run could use (A11-125). And so is a review round or talk session that a working agent's session holds back (`sessionWait`, A11-154). A batch is one run, so its tickets take one slot between them, live or starting.
  * An entry this call starts holds its paths against the entries after it, as a live run would, so overlapping runs never start in the same pass: the later one waits for the first to push a branch, and is stacked on it in a later pass.
@@ -28,6 +28,7 @@ import { isAwaitingOnlyReads, isKeepingSlot, isStartable } from "./held-back.ts"
  * THE FREE SLOTS GO BY PRIORITY (HEY-276): the runs are offered them in the order of {@link inStartOrder}, and an urgent run that has just been planned keeps its planner's slot until its first reads end ({@link isKeepingSlot}).
  * A FINDING THE BOARD QUEUED STARTS AFTER EVERY RUN WITH A PRIORITY (HEY-324, `self-queued/after-priority.ts`), and not while one of those waits only for its first reads.
  * A STACK IS A PRIORITY WITHIN ONE LEVEL (A11-370): a queued run whose pull request has another stacked on it ({@link keysWithStackAbove}) starts before the other queued runs of its level and model, since that run is waiting for it.
+ * THE BOARD GIVES THE HELD LOAD (HEY-451): that of `heldLoadAfter` (`host-pressure/state.ts`), which is not past the cores while a fresh look shows that the processors are not full.
  * The chosen runs come back in queue order, since the caller starts a batch under its first member, and that is the queue's order, not the start order.
  * @param queue the board's queue of runs
  * @param given the host's load and cores, the pool's clock when it gives one, and whether a run fits the host

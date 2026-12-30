@@ -1,7 +1,7 @@
 // @ts-check
 import { attempt } from "../lib/attempt.ts";
 import { singleQuoted } from "../lib/text/single-quoted.ts";
-import { CORE_MESSAGING_SETTINGS } from "../messaging/config.ts";
+import { CORE_MESSAGING_SETTINGS } from "../messaging/config/key.ts";
 import { concernSettingsOf, DEFAULT_PROVIDER, isActive } from "../ticket-mode/providers/providers.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
