@@ -108,10 +108,14 @@ describe("when the limit applies", () => {
   });
 });
 
-/** A server that takes every connection, and hands each to `take` with its number, listening on a free port. */
+/** A server that takes every connection, and hands each to `take` with its number, listening on a free port. A client that gives up resets its connection, which is no error here. */
 async function listening(take: ConnectionTaker): Promise<Server> {
   let count = 0;
-  const server = createServer((socket) => { count += 1; take(socket, count); });
+  const server = createServer((socket) => {
+    socket.on("error", () => {});
+    count += 1;
+    take(socket, count);
+  });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   return server;
 }
