@@ -152,7 +152,7 @@ export function newEntries(base: readonly LockEntry[], head: readonly LockEntry[
  */
 export function lockEntriesOf(text: string): readonly LockEntry[] {
   const lock: unknown = parse(text);
-  const packages = (lock as LockfileShape)?.packages ?? {};
+  const packages = (lock as LockfileShape | null)?.packages ?? {};
   return Object.entries(packages).map(([key, value]) => entryOf(key, value?.resolution ?? {}));
 }
 
@@ -192,7 +192,7 @@ export function verdictLines(verdict: Verdict, windowMinutes: number = RELEASE_A
 export function registryPublishedAt(fetchJson: JsonFetch = fetchRegistryJson, registry = "https://registry.npmjs.org", now: Clock = Date.now): PublishedAt {
   const read = packumentReader(fetchJson, registry, now);
   return async (name, version) => {
-    const published = ((await read(name)) as PackumentTimes)?.time?.[version];
+    const published = ((await read(name)) as PackumentTimes | null)?.time?.[version];
     if (published === undefined) throw new Error(`the registry names no publish time for ${name}@${version}`);
     return published;
   };
@@ -249,6 +249,6 @@ function errorText(error: unknown): string {
  * @returns the code, or none
  */
 function codeOf(error: unknown): ErrorCode {
-  const code = (error as CodedError)?.code ?? (error as CauseCode)?.cause?.code;
+  const code = (error as CodedError | null)?.code ?? (error as CauseCode | null)?.cause?.code;
   return typeof code === "string" ? { code } : {};
 }

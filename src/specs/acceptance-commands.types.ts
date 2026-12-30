@@ -13,7 +13,7 @@ export type OrgSidePullRequest = {
 export type OrgSideVerdict = { kind: "pass" | "fail" | "not-run"; head: string | null; lines: string[]; why: string; };
 
 /** The project's outside switches as the caller read them: absent when none was read. */
-export type OutsideSwitches = Readonly<Record<string, unknown>> | null;
+export type OutsideSwitches = Readonly<Record<string, unknown>>;
 
 /** `agree`: the same pass or fail as the job. `disagree`: the two differ, which the canary counts. `not-compared`: the home did not run, or the job's verdict was not read. */
 export type ShadowAcceptance =
@@ -22,7 +22,7 @@ export type ShadowAcceptance =
 
 /** The shadow verdict's options: the switches, the job's own verdict, a caller's verdict seam, and the org side's seams. */
 export type ShadowAcceptanceOptions = {
-  switches: OutsideSwitches; job?: "pass" | "fail";
+  switches: OutsideSwitches | null; job?: "pass" | "fail";
   verdictOf?: (pr: OrgSidePullRequest | null) => OrgSideVerdict;
 } & Parameters<typeof orgSideAcceptanceVerdict>[1];
 

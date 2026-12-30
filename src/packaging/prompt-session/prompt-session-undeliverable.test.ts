@@ -63,5 +63,5 @@ test("an order to a busy seat the chat listener does not serve is REFUSED and no
 
 test("a declared decision is refused the same way, and so is an order whose seat could not be looked up: neither has anything to deliver it", () => {
   assert.match(refusedFor("reviewer-2", { stance: "decision" }), /THIS ORDER WAS NOT SENT/);
-  assert.match(refusedFor("ceo", { agents: null, why: "could not ask herdr" }), /NOT QUEUED: could not ask herdr\. THIS ORDER WAS NOT SENT/);
+  assert.match(refusedFor("ceo", { agents: { unreadable: "could not ask herdr" }, why: "could not ask herdr" }), /NOT QUEUED: could not ask herdr\. THIS ORDER WAS NOT SENT/);
 });

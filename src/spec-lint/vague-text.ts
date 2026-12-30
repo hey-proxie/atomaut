@@ -39,7 +39,7 @@ function vaguePhrasesIn(text: string) {
  * @param value the value to walk
  * @param path the path to this value, `""` at the top
  */
-function stringsOf(value: SpecValue, path: string): [string, string][] {
+function stringsOf(value: SpecValue | null, path: string): [string, string][] {
   if (typeof value === "string") return [[path, value]];
   if (Array.isArray(value)) return value.flatMap((item, index) => stringsOf(item, `${path}[${index}]`));
   if (isMap(value)) return Object.entries(value).flatMap(([key, item]) => stringsOf(item, path === "" ? key : `${path}.${key}`));

@@ -44,11 +44,11 @@ function claimInTracker(ask: ClaimAsk, { flags, rest }: ClaimInTrackerArguments,
   if (isRefusedByTracker(ask, { rest, worktree })) return;
   const key = trackerKeyOf(rest);
   const cloned = claimCloneFor(key, { branch, worktree });
-  if (cloned !== null && "refusal" in cloned) {
+  if (cloned !== "own checkout" && "refusal" in cloned) {
     refuseClaim(cloned.refusal);
     return;
   }
-  const clone = cloned === null ? {} : { clone: cloned.clone };
+  const clone = cloned === "own checkout" ? {} : { clone: cloned.clone };
   attemptClaim({ ask, flags, key }, clone, claimOrDispatch);
 }
 

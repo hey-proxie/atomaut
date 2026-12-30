@@ -40,8 +40,8 @@ export type LabelRelease = Pick<TakenBack, "issueNumber" | "mySession" | "run" |
 /** The clone option of a claim in a keyed tracker: the function that finds its clone. */
 export type CloneOfOption = { cloneOf?: typeof cloneOfKey; };
 
-/** Where a keyed claim's worktree is made from: the clone's path, or the refusal why there is none. */
-export type ClaimClone = { clone: string; } | { refusal: string; } | null;
+/** Where a keyed claim's worktree is made from: the clone's path, the refusal why there is none, or the process's own checkout. */
+export type ClaimClone = "own checkout" | { clone: string; } | { refusal: string; };
 
 /** The facts an implicit adoption is read from: the tree, the asking session, and how each is found out. */
 export type ImplicitAdoptionFacts = {

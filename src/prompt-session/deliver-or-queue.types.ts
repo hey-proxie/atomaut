@@ -19,7 +19,7 @@ export type LedgerAndClock = { ledger?: LedgerIo; now?: number };
  * ONE ORDER, ONE RECORD: an order leaves a queue entry ({@link queueOrLose}) or a direct line
  * ({@link recordDirectDelivery}), never both, and the direct line is written only once the prompt landed.
  *
- * @param {{run: (args: string[]) => string, label: string, text: string, agents: {label: string, status: string}[] | null,
+ * @param {{run: (args: string[]) => string, label: string, text: string, agents: {label: string, status: string}[] | {unreadable: string},
  *          path: string, stance: Stance, sender: string | null, sleep?: (ms: number) => void,
  *          checkout?: CheckoutDependencies, contextRoot?: string, clock?: OrderClock}} order
  *   `live` types it into a working seat of {@link LIVE_SEATS} (HEY-69), `clock` is the seat's last-order record, beside the queue by default (#3440), and `contextRoot` the transcript root it is read against; `sleep` is the clear's settle, passed to {@link clearThenPrompt} (#2546); `checkout` is {@link repointedForReviewer}'s seams

@@ -4,6 +4,7 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 import { thrownFields } from "../lib/thrown.ts";
+import { isUnreadable } from "../lib/unreadable.ts";
 import { DECLARED_STATES } from "./declaration-shapes.ts";
 import type { DeclarationFileArguments, DeclarationsOnDisk, ListedDirectory } from "./declaration-store.types.ts";
 import type { Declaration } from "./index.types.ts";
@@ -25,7 +26,7 @@ export const declarationPath = (directory: string, session: string): string => `
  */
 export function readDeclarations(directory: string): DeclarationsOnDisk | null {
   const listing = listDirectory(directory);
-  if (listing === null) return null;
+  if (isUnreadable(listing)) return null;
   if ("absent" in listing) return { byClaimant: new Map(), unreadable: [] };
   const byClaimant = new Map<string, Declaration>();
   const unreadable: string[] = [];
@@ -40,7 +41,8 @@ function listDirectory(directory: string): ListedDirectory {
   try {
     return { names: readdirSync(directory) };
   } catch (error) {
-    return thrownFields(error).code === "ENOENT" ? { absent: true } : null;
+    const { code, message } = thrownFields(error);
+    return code === "ENOENT" ? { absent: true } : { unreadable: `could not list ${directory}: ${String(message ?? error)}` };
   }
 }
 

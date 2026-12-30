@@ -45,7 +45,7 @@ const dependencies = (over: Partial<LintDependencies> = {}): LintDependencies =>
  */
 const casesAsPairs = (field: string, value: unknown): unknown => (field === "cases" ? (value as object[]).map((each) => Object.entries(each)) : value);
 
-const parsed = (text: string): SpecValue => {
+const parsed = (text: string): SpecValue | null => {
   const result = parseSpec(text);
   if (!result.ok) throw new Error(`fixture does not parse, line ${result.line}: ${result.reason}`);
   return result.value;

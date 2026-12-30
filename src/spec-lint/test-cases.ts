@@ -26,7 +26,7 @@ function checkCases(tests: SpecMap, report: SpecLintReport): void {
   for (const [index, entry] of tests.cases.entries()) checkCase(entry, index, report);
 }
 
-function checkCase(entry: SpecValue, index: number, report: SpecLintReport): void {
+function checkCase(entry: SpecValue | null, index: number, report: SpecLintReport): void {
   const base = `tests.cases[${index}]`;
   if (!isMap(entry)) {
     report.findings.push(finding(base, "missing", "a case is a mapping with `given:`, `when:` and `then:`"));
@@ -38,7 +38,7 @@ function checkCase(entry: SpecValue, index: number, report: SpecLintReport): voi
   checkThen(entry.then, base, report);
 }
 
-function checkThen(then: SpecValue, base: string, report: SpecLintReport): void {
+function checkThen(then: SpecValue | null, base: string, report: SpecLintReport): void {
   if (typeof then === "string" && then.trim() !== "" && !CONCRETE_VALUE.test(then)) {
     report.findings.push(finding(`${base}.then`, "no-assertion",
       "names no value, string, count or exit code a test could compare; write the exact assertion (`returns null`, `exit code 1`, a quoted message)"));

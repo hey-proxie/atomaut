@@ -17,8 +17,8 @@ export type Reading = { position: number; label: Label; asked: Label | null; con
 /** What the run cost, as the API reported it. `unreported` counts replies that carried no `usage`, so a total over fewer replies is not read as a total over all of them. */
 export type Usage = { requests: number; inputTokens: number; outputTokens: number; unreported: number };
 
-/** The input and output tokens one reply reported, or `undefined` when it reported none. */
-export type ReportedTokens = { input: number; output: number; } | undefined;
+/** The input and output tokens one reply reported. */
+export type ReportedTokens = { input: number; output: number; };
 
 /** What `wakeWith` reads: the row, why it was not routed, and any fields of the reading it keeps. */
 export type WakeWithInput = { row: SheetRow; outcome: Reading["outcome"]; reason: string; rest?: Partial<Reading>; };
@@ -51,7 +51,7 @@ export type RawJevAnswer = { choice?: unknown; confidence?: unknown; };
 export type TokenTally = { usage: Usage; tally: TokenCounter; };
 
 /** Adds one reply's reported tokens to the usage. */
-export type TokenCounter = (tokens: ReportedTokens) => void;
+export type TokenCounter = (tokens: ReportedTokens | undefined) => void;
 
 /** The fetch of the counted provider, beside the usage it adds to. */
 export type CountedFetch = { fetch: typeof fetch; usage: Usage; };

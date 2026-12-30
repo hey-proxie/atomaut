@@ -12,4 +12,4 @@ export type Held = Readonly<{ name: string; reason: string }>;
 export type HeldBannerProps = Readonly<{ held: Held | null }>;
 
 /** The props of the banner over a ticket opened from search: the search view the ticket was opened from. */
-export type FromSearchBannerProps = Readonly<{ view: NonNullable<FromSearch> }>;
+export type FromSearchBannerProps = Readonly<{ view: FromSearch }>;

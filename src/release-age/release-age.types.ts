@@ -23,7 +23,7 @@ export type Answer = Readonly<{ kind: "answer"; key: string; when: string | null
 export type CheckReleaseAgeArguments = { base: string; head: string; published: PublishedAt; now: number; exclude?: readonly string[]; windowMinutes?: number };
 
 /** The part of a parsed lockfile this check reads: its `packages:` map, each entry with its resolution. */
-export type LockfileShape = { packages?: Record<string, { resolution?: Record<string, unknown> }> } | null;
+export type LockfileShape = { packages?: Record<string, { resolution?: Record<string, unknown> }> };
 
 /** The clock: the time now, in milliseconds. */
 export type Clock = () => number;
@@ -41,16 +41,16 @@ export type PackumentReader = (name: string) => Promise<unknown>;
 export type KeptPackument = { at: number; read: Promise<unknown> };
 
 /** The `time` map of a packument, which gives a publish time for each version. */
-export type PackumentTimes = { time?: Record<string, string> } | null;
+export type PackumentTimes = { time?: Record<string, string> };
 
 /** The network code of a failed read, when the error had one. */
 export type ErrorCode = { code?: string };
 
 /** An error as a registry read may throw it: with a code on itself, or on its cause. */
-export type CodedError = { code?: unknown; cause?: { code?: unknown } } | null;
+export type CodedError = { code?: unknown; cause?: { code?: unknown } };
 
 /** An error's cause, when the cause may carry a network code. */
-export type CauseCode = { cause?: { code?: unknown } } | null;
+export type CauseCode = { cause?: { code?: unknown } };
 
 /** The result of one run of the CLI in a test: its exit code, and the lines it said. */
 export type CliRun = { code: number; said: string[] };

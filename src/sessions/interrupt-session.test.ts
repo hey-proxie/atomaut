@@ -83,7 +83,7 @@ test("a herdr that throws is a failure with 1, and the error is said", () => {
 });
 
 test("a roster herdr will not give is `failed`, never `absent`", () => {
-  assert.equal(interruptSession({ label: "liaison", agents: () => null, run: () => "" }).outcome, "failed");
+  assert.equal(interruptSession({ label: "liaison", agents: () => ({ unreadable: "herdr did not say which seats exist" }), run: () => "" }).outcome, "failed");
 });
 
 /** A herdr that answers `workspace list` with a working liaison and records every call; `calls()` is what it was asked. */
