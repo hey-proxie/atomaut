@@ -8,12 +8,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
 
-import { buttonData, createAnswers, STEPS } from "../answers.ts";
+import { buttonData, createAnswers } from "../answers.ts";
 import type { Answered, RowRef } from "../answers.types.ts";
 import { createInbound } from "../inbound.ts";
 import type { Handled } from "../inbound.types.ts";
 import { createLedger, deliveryLine, readLedgerLines, STATUS } from "../ledger/ledger.ts";
 import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
+import { STEPS } from "./answer-writes.ts";
 import type { AcceptedUpdate, FixtureLedger, FixtureOrder, FixtureRow, FixtureSession, FixtureWorld, GithubCall, GithubState, HarnessOptions, JsAnswersFactory, LedgerOpener, OrdersOutcome, PressOptions, Reply, ReplyOptions } from "./answers-fixture.types.ts";
 
 

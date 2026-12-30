@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { SNOOZE_MS, snoozedUntil } from "../answers.ts";
 import { actionData } from "../inbound.ts";
 import { STATUS } from "../ledger/ledger.ts";
 import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
 import { ASK_REF, harness, KEY, openRow, press, REPO, stepsDone } from "./answers-fixture.test.support.ts";
+import { SNOOZE_MS, snoozedUntil } from "./snooze.ts";
 
 describe("approve and done are answers in their own words (done-when 4's counterpart: they RESOLVE)", () => {
   for (const [name, label] of [["approve", "Approve"], ["done", "Done"]]) {

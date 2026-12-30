@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { ACTION_LABELS, buttonData, requestActions, STEPS } from "./answers.ts";
+import { ACTION_LABELS, buttonData, requestActions } from "./answers.ts";
+import { STEPS } from "./answers/answer-writes.ts";
 import { ANSWER_LABEL, harness, harnessFailingOn, lastCommentOf, press, REMINDER_REF, reply, stepsDone } from "./answers/answers-fixture.test.support.ts";
 import { parseButtonData } from "./inbound.ts";
 import { NEEDS_CHAIRMAN } from "./sources/requests.ts";
