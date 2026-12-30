@@ -2,11 +2,11 @@
 
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { isToBeAdopted } from "../after-merge/adopted.ts";
-import { routeParked } from "../after-merge/capability.ts";
 import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
 import { isUnmigrated } from "../after-merge/checks/standing.ts";
 import { evidencePlaces } from "../after-merge/evidence-places.ts";
 import { checkRunnersOf } from "../after-merge/journal-runners.ts";
+import { closeSpentRouted, routeWithTry } from "../after-merge/spent-tries.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
 import { verifierRequest } from "../after-merge/verify.ts";
 import { isWaitingOnCapability, MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, MIGRATION_BATCH, VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify/check-runs.ts";
@@ -47,15 +47,15 @@ function verifyRunBrief(file: ChecksFile, id: string, { directory, settings }: V
 }
 
 /**
- * The file with the checks closed failed before their window could end opened again, the checks parked on a capability routed to a runner that has it, and each check with a delay due that long after its change is installed. PURE.
+ * The file with the checks closed failed before their window could end opened again, the checks parked on a capability routed to a runner that has it (one with no try left gets one), and each check with a delay due that long after its change is installed. PURE.
  * @param file the checks file
  * @param by whether a check's change is installed, the time, and the runners parked checks are routed to
  */
-const scheduled = (file: ChecksFile, by: Scheduling): ChecksFile => scheduleWindows(routeParked(reopenClosedTooSoon(file), by.runners), by.isInstalled, by.now);
+const scheduled = (file: ChecksFile, by: Scheduling): ChecksFile => scheduleWindows(routeWithTry(reopenClosedTooSoon(file), by.runners), by.isInstalled, by.now);
 
 /**
  * One pass over the checks the board runs by agents (A11-302). `isInstalled` says whether a check's change is in a release installed on this host: an `agent` check is given to a verifier run only then. A check whose run ended with no result is
- * given to another, and after {@link MAX_RUN_TRIES} runs is closed failed, saying how the last ended, which files a follow-up like any failure. The checks still on the retired session runner are given to a migration pass, and after
+ * given to another, and after {@link MAX_RUN_TRIES} runs is closed failed, saying how the last ended, which files a follow-up like any failure. So is a routed check that has no try left (`spent-tries.ts`). The checks still on the retired session runner are given to a migration pass, and after
  * {@link MAX_RUN_TRIES} passes to an agent. At most {@link MAX_BOARD_CHECK_RUNS} check runs are unfinished at once, and a free place goes to the run that carries the check listed longest ago, whichever kind it is (HEY-25). Each
  * open `agent` check no run holds then records why ({@link whyNoRun}).
  *
@@ -68,6 +68,7 @@ export function queueCheckRuns(context: PoolContext, isInstalled: InstalledTest)
   const path = afterMergeChecksPath(context.settings.stateDir);
   changeChecks(path, (file) => scheduled(file, { isInstalled, now: context.now(), runners: checkRunnersOf(context) }));
   settleEndedVerifiers(context, path);
+  changeChecks(path, (file) => closeSpentRouted(file, context.now()));
   handOverSpentMigrations(context, path);
   queueOldestFirst(context, [...migrationRuns(context, path), ...verifierRuns(context, path, isInstalled)]);
   changeChecks(path, (file) => withWhyNoRun(file, isInstalled, context.now()));

@@ -4,7 +4,7 @@
  */
 
 import type { CheckRecord, ChecksFile } from "../../after-merge/checks.ts";
-import { closeCheck } from "../../after-merge/checks.ts";
+import { closeUnanswered } from "../../after-merge/checks.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../../after-merge/store.ts";
 import { isCheckRun, MAX_RUN_TRIES } from "../../after-merge/verify/check-runs.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
@@ -72,7 +72,5 @@ export function dismissOldCheckRuns(context: PoolContext): void {
  */
 function closeResult(closing: CloseResult): ChecksFile {
   const { file, check, why, now } = closing;
-  const unanswered: ChecksFile = { checks: { ...file.checks, [check.id]: { ...file.checks[check.id], noResult: true } } };
-  const closed = closeCheck(unanswered, check.id, { request: { result: "failed", evidence: `the verifier run ended without a result after ${check.verifier?.tries ?? 0} tries: ${why}`.slice(0, 300), by: "board" }, now });
-  return closed.ok ? closed.file : file;
+  return closeUnanswered(file, check.id, { evidence: `the verifier run ended without a result after ${check.verifier?.tries ?? 0} tries: ${why}`, now });
 }
