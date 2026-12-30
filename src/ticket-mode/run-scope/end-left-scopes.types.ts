@@ -1,17 +1,11 @@
 import type { Phase } from "../queue/queue-entries-and-outcomes.ts";
 import type { SliceScope } from "./scope.types.ts";
 
-/** The name of a scope of the runs' slice, read: its unit, the time in ms it was made, and whether it is a command's. */
-export type ScopeName = Readonly<{ unit: string; time: number; command: boolean }>;
-
 /** What a board's passes keep: the lines it has said once (`said`), the run scopes it saw hold an open pane's shell (`seen`) and the scopes its last completed pass found left (`leftLast`). */
 export type Memory = { said: Set<string>; seen: ReadonlySet<string>; leftLast: ReadonlySet<string> };
 
 /** What the open panes show: the run scopes their shells are in, and the units their environments name that are in no run scope. */
 export type OpenPanes = Readonly<{ scopes: ReadonlySet<string>; unscopedUnits: ReadonlySet<string> }>;
-
-/** What one open pane's shell shows: the run scope it is in, or else the units its environment names. */
-export type PaneShell = Readonly<{ scope: string | null; units: readonly string[] }>;
 
 /**
  * What the board knows of its runs: the units it has a run folder for, the units of the runs its queue holds as live or parked, its herdr session, and the run scopes this instance saw hold an open pane's shell.
