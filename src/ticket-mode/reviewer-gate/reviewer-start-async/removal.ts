@@ -2,7 +2,7 @@
 /** A review tree removed, with its line in the removal log and its private refs; and what a tree holds uncommitted. */
 
 import { existsSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { access, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { firstLine } from "../../../agents/herdr-agents.ts";
@@ -12,17 +12,7 @@ import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath } from "../reviewer-environmen
 import type { CheckoutDependenciesAsync, GitAsync } from "../reviewer-start-async.types.ts";
 import { removalLine, REVIEW_GIT, UNCOMMITTED_STATUS,uncommittedPathsIn } from "../reviewer-start-steps.ts";
 import { defaultGitAsync } from "./real-programs.ts";
-import type { CheckoutRemoval, LoggedRemoval, RemovalFailure,RemoveCheckoutRequest, TreeOnDisk, TreeRemoval } from "./removal.types.ts";
-
-/**
- * Whether the folder at `path` is what an interrupted `git worktree remove` left: it is there, and its `.git` is not. A stop of the board ends the git it started, and git may have deleted `.git` by then:
- * git can no longer read the folder nor remove it, and what it held uncommitted was judged before that removal began.
- *
- * @param tree the tree to judge
- * @param tree.path the tree's folder
- * @param tree.exists tells whether a path exists
- */
-const isHalfRemoved = ({ path, exists }: TreeOnDisk): boolean => exists(path) && !exists(join(path, ".git"));
+import type { CheckoutRemoval, LoggedRemoval, RemovalFailure,RemoveCheckoutRequest, TreeRemoval } from "./removal.types.ts";
 
 /**
  * REMOVE `session`'s tree and its private refs, and answer `null` when nothing is left, or WHY it could not.
@@ -58,7 +48,7 @@ async function removeOrReasonAsync(request: TreeRemoval): Promise<string | null>
 }
 
 async function removeTreeAsync({ pr, path, session, key, git, exists, repoRoot, record }: TreeRemoval): Promise<string | null> {
-  if (exists(path)) await removeLoggedCheckoutAsync({ path, session, git, exists, repoRoot, record });
+  if (exists(path)) await removeLoggedCheckoutAsync({ path, session, git, repoRoot, record });
   if (exists(path)) return `${path} is still there after \`git worktree remove\``;
   for (const ref of reviewRefsOf(pr, key)) await git("git", ["-C", repoRoot, ...REVIEW_GIT.dropRef(ref)]);
   return null;
@@ -75,14 +65,13 @@ async function removeTreeAsync({ pr, path, session, key, git, exists, repoRoot, 
  * @param request.path the tree to remove
  * @param request.session the reviewer's session, which the removal's line names
  * @param request.git runs git and answers its output
- * @param request.exists tells whether a path exists
  * @param request.repoRoot the clone the tree is a worktree of
  * @param request.record writes a removal's line to the log
  */
-async function removeLoggedCheckoutAsync({ path, session, git, exists, repoRoot, record }: LoggedRemoval): Promise<void> {
+async function removeLoggedCheckoutAsync({ path, session, git, repoRoot, record }: LoggedRemoval): Promise<void> {
   const line = removalLine(path, session);
   record({ ...line, event: "removing" });
-  const failure = await removeCheckoutOrCauseAsync({ path, git, exists, repoRoot });
+  const failure = await removeCheckoutOrCauseAsync({ path, git, repoRoot });
   if (failure !== null) {
     record({ ...line, event: "failed", detail: firstLine(failure.cause) });
     throw failure.cause;
@@ -92,7 +81,7 @@ async function removeLoggedCheckoutAsync({ path, session, git, exists, repoRoot,
 
 async function removeCheckoutOrCauseAsync(removal: CheckoutRemoval): Promise<RemovalFailure | null> {
   try {
-    await (isHalfRemoved(removal) ? finishRemovalAsync(removal) : removal.git("git", ["-C", removal.repoRoot, ...REVIEW_GIT.remove(removal.path)]));
+    await removeOrFinishAsync(removal);
     return null;
   } catch (error) {
     return { cause: error };
@@ -100,7 +89,24 @@ async function removeCheckoutOrCauseAsync(removal: CheckoutRemoval): Promise<Rem
 }
 
 /**
- * Deletes what an interrupted removal left, and has the clone forget the worktree: `git worktree remove` refuses a tree with no `.git`.
+ * Has git remove the tree. When git refuses because an earlier removal was interrupted, deletes what that one left and has the clone forget the worktree.
+ *
+ * @param removal the tree to remove
+ * @param removal.path the tree's folder
+ * @param removal.git runs git and answers its output
+ * @param removal.repoRoot the clone the tree is a worktree of
+ */
+async function removeOrFinishAsync({ path, git, repoRoot }: CheckoutRemoval): Promise<void> {
+  try {
+    await git("git", ["-C", repoRoot, ...REVIEW_GIT.remove(path)]);
+  } catch (error) {
+    if (!await isHalfRemovedAsync(path)) throw error;
+    await finishRemovalAsync({ path, git, repoRoot });
+  }
+}
+
+/**
+ * Deletes the folder an interrupted removal left, and has the clone forget its worktree.
  *
  * @param removal the tree to finish removing
  * @param removal.path the tree's folder, which is deleted
@@ -113,6 +119,23 @@ async function finishRemovalAsync({ path, git, repoRoot }: CheckoutRemoval): Pro
 }
 
 /**
+ * Whether the folder at `path` is what an interrupted `git worktree remove` left: it is there, and its `.git` is not. A restart of the board ends the git it started, and git may have deleted `.git` by then:
+ * git can no longer read the folder nor remove it, and what it held uncommitted was judged before that removal began.
+ */
+const isHalfRemovedAsync = async (path: string): Promise<boolean> => await isThereAsync(path) && !await isThereAsync(join(path, ".git"));
+
+/** Whether `path` exists, asked without holding the board's thread. Only a path that is not there is answered as gone: a disk that cannot say is an error. */
+async function isThereAsync(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+/**
  * The paths a review checkout has uncommitted changes in, as `git status --porcelain` names them: the tree's own changes, and each untracked path it holds.
  * It rejects when git cannot read the tree, so a caller that removes a tree never removes one it could not inspect. What an interrupted removal left has none: they were judged when that removal began.
  *
@@ -120,6 +143,10 @@ async function finishRemovalAsync({ path, git, repoRoot }: CheckoutRemoval): Pro
  * @param git runs git and answers its output; the real git by default
  */
 export async function uncommittedPathsOfAsync(path: string, git: GitAsync = defaultGitAsync): Promise<string[]> {
-  if (isHalfRemoved({ path, exists: existsSync })) return [];
-  return uncommittedPathsIn(await git("git", ["-C", path, ...UNCOMMITTED_STATUS]));
+  try {
+    return uncommittedPathsIn(await git("git", ["-C", path, ...UNCOMMITTED_STATUS]));
+  } catch (error) {
+    if (await isHalfRemovedAsync(path)) return [];
+    throw error;
+  }
 }

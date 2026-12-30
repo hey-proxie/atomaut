@@ -5,6 +5,6 @@ Acceptance:
 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/reviewer-gate/reviewer-start-async/removal.test.ts
 ```
 
-Mutation: have `isHalfRemoved` answer false, and the first and third tests fail.
+Mutation: have `isHalfRemovedAsync` answer false, and the first and third tests fail.
 
 Consumer-declaration: none -- no host file key or contract changes.
