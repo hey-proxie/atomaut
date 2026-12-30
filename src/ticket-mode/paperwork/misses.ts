@@ -13,7 +13,8 @@ import { acceptanceFileForBranch, resolveAcceptanceSource } from "../../specs/ac
 import { declaredRegionFiles, unreadRegionItems } from "../../specs/region-paths.ts";
 import type { UnreadRegionItem } from "../../specs/region-paths.types.ts";
 import { goneTitles, verdictOf } from "../../test-titles/test-titles.ts";
-import { hasAfterMergeSection, unfilledAfterMergeItems, unquotedAfterMergeLines } from "../after-merge/body-part.ts";
+import { unquotedAfterMergeLines } from "../after-merge/body-part.ts";
+import { hasAfterMergeSection, unfilledAfterMergeItems } from "../after-merge/body-part/filled-items.ts";
 import { partialLineOf } from "../board-view/plan-steps.ts";
 import { isLeavingTicketOpen } from "../brief-text/closing-word.ts";
 import { stepRegionName, stepRegionOf } from "../plan-claims/step-region.ts";
