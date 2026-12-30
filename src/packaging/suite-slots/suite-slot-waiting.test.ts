@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { startTimeOf, waitersIn, WAITING_PREFIX } from "../../suite-slots/suite-slot-record.ts";
+import { startTimeOf, waitersIn } from "../../suite-slots/suite-slot-record.ts";
+import { WAITING_PREFIX } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { waitReport } from "../../suite-slots/suite-slots-program.ts";
 
 const scratch = temporaryDirectoryForFile("suite-waiting-");

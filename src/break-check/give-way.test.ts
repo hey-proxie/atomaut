@@ -4,7 +4,8 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
-import { recordWaiting, startTimeOf, WAITING_PREFIX } from "../suite-slots/suite-slot-record.ts";
+import { recordWaiting, startTimeOf } from "../suite-slots/suite-slot-record.ts";
+import { WAITING_PREFIX } from "../suite-slots/suite-slot-record/slot-folder.ts";
 import type { JobserverClient, WaitingAsk } from "../ticket-mode/jobserver/index.types.ts";
 import type { HandoverPart, MadeUpCheck, MadeUpCores } from "./give-way.test.types.ts";
 import { gateOf, gaveWayNotes, tallyOf } from "./give-way.ts";

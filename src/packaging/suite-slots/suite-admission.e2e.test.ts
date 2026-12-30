@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
-import { IDLE_ENDS_LOG, NAMED_RUN, SLOT_ENV } from "../../suite-slots/suite-slot-record.ts";
+import { IDLE_ENDS_LOG, NAMED_RUN, SLOT_ENV } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { runUnderSlot } from "../../suite-slots/suite-slots-program.ts";
 import { connectJobserver } from "../../ticket-mode/jobserver/client.ts";
 import { closedAfter, madeUpDesk, socketStateDirectory } from "../../ticket-mode/jobserver/desk.test.support.ts";

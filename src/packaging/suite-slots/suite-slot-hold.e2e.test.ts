@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { slotReport } from "../../suite-slots/suite-slot-hold-program.ts";
-import { HOLDER_NAME, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
+import { HOLDER_NAME, RUNS_LOG } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { isLockFree, lockFreedWithin, locksAreListed } from "../slot-ceiling/slot-lock.test.support.ts";
 import { noBoard, servedBoard } from "./suite-board.test.support.ts";

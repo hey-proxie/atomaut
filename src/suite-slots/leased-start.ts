@@ -19,7 +19,8 @@ import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 import type { Granted, LeasedStart, Marking, SendSignal, ShareWait, Waited } from "./leased-start.types.ts";
 import { isNamedFilesRun, isRstestRun } from "./named-files.ts";
-import { SLOT_ENV, slotDirectory, slotHeldByAncestor } from "./suite-slot-record.ts";
+import { slotHeldByAncestor } from "./suite-slot-record.ts";
+import { SLOT_ENV, slotDirectory } from "./suite-slot-record/slot-folder.ts";
 
 /** Where a run that started itself again under `budget run` writes that it has started. */
 export const STARTED_ENV = "ATOMAUT_LEASED_START";

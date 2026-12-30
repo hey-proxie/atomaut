@@ -18,7 +18,8 @@ import { isNamedFilesRun } from "./named-files.ts";
 import { admitSuite } from "./parked-lease.ts";
 import type { Admission } from "./parked-lease.types.ts";
 import type { FreeSlot, Hold, HoldRequest, LowRun, SlotRelease, SlotReportOptions } from "./suite-slot-hold.types.ts";
-import { HOLDER_NAME, IDLE_ENDS_LOG, isSlotLocked, labelWithTicket, lockFileOf, NAMED_RUN, OVERRUNS_LOG, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
+import { isSlotLocked, labelWithTicket, recordRun, runsOutsideSlot, slotHeldByAncestor } from "./suite-slot-record.ts";
+import { HOLDER_NAME, IDLE_ENDS_LOG, lockFileOf, NAMED_RUN, OVERRUNS_LOG, RUNS_LOG, SLOT_ENV, WAITS_LOG } from "./suite-slot-record/slot-folder.ts";
 import { CONFLICT_EXIT, END_GRACE_MS, IDLE_MS, IONICE_CLASS, isInsideSlot, MAX_HOLD_MS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_DIR_MODE, slotDirectory, span, SuiteSlotRefusal, WAIT_POLL_MS, WAIT_REPORT_MS, WATCH_SCRIPT, watchArguments } from "./suite-slots-program.ts";
 
 const MAX_NICE = 19;

@@ -8,7 +8,8 @@ import type { CeilingEnd, CeilingOptions, KillStep, Start, Watched } from "./hol
 import { endedIdle, IDLE_FUNCTIONS, IDLE_MS, idleArguments } from "./idle-holder.ts";
 import type { TextWriter } from "./index.types.ts";
 import { signalEach } from "./suite-slot-end.ts";
-import { descendantsOf, IDLE_ENDS_LOG, NAMED_RUN, OVERRUNS_LOG, recordOverrun } from "./suite-slot-record.ts";
+import { descendantsOf, recordOverrun } from "./suite-slot-record.ts";
+import { IDLE_ENDS_LOG, NAMED_RUN, OVERRUNS_LOG } from "./suite-slot-record/slot-folder.ts";
 import { span } from "./suite-slot-wait-report.ts";
 export type { Start } from "./hold-ceiling.types.ts";
 

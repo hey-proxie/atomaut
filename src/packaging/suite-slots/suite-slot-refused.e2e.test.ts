@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { present } from "../../lib/present.ts";
 import { needsProc } from "../../lib/test-runs/needs-proc.ts";
-import { lockFileOf, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
+import { lockFileOf, RUNS_LOG } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { NICE_LEVEL, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { noBoard } from "./suite-board.test.support.ts";
 import type { Ending, RefusalReport, RstestRun, TwoLoads } from "./suite-slot-refused.types.ts";

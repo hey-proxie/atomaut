@@ -53,7 +53,8 @@ import type { Admission } from "./parked-lease.types.ts";
 import { EndOnSignal } from "./suite-slot-end.ts";
 import { Interrupts, SIGNALS } from "./suite-slot-interrupts.ts";
 import type { StopHanding } from "./suite-slot-interrupts.types.ts";
-import { isSlotLocked, labelWithTicket, lockFileOf, recordRun, SLOT_ENV, slotDirectory, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
+import { isSlotLocked, labelWithTicket, recordRun, slotHeldByAncestor } from "./suite-slot-record.ts";
+import { lockFileOf, SLOT_ENV, slotDirectory, WAITS_LOG } from "./suite-slot-record/slot-folder.ts";
 import type { CloseHolderInput, Closing, ListeningRun, PreparedRun, RecordWaitOptions, RunAsIsOptions, RunSetup, RunUnderSlotOptions, SlotAttempt, SlotTools, SlotTries, SpawnedHolder, StartedHolder, TryOnceOptions, TryOutcome } from "./suite-slots.types.ts";
 export { overrunMessage, type Start, WATCH_SCRIPT, watchArguments } from "./hold-ceiling.ts";
 
@@ -73,7 +74,7 @@ export const MAX_HOLD_MS = 3_600_000;
 /** How long a run that is being ended has after `SIGTERM` before it is sent `SIGKILL`. */
 export const END_GRACE_MS = 30_000;
 export { IDLE_MS } from "./idle-holder.ts";
-export { SLOT_DIR_ENV, SLOT_ENV, slotDirectory, WAITS_LOG } from "./suite-slot-record.ts";
+export { SLOT_DIR_ENV, SLOT_ENV, slotDirectory, WAITS_LOG } from "./suite-slot-record/slot-folder.ts";
 export { describeSlot, span, waitReport } from "./suite-slot-wait-report.ts";
 
 /** `flock`'s own exit code for "the lock is held" (`--conflict-exit-code`): a command that exits it is still told apart, because `held` is read from the command having started, not from this code. */

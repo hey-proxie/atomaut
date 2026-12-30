@@ -5,7 +5,8 @@
 import { join } from "node:path";
 
 import type { IdleArgumentsInput, IdleRun } from "./idle-holder.types.ts";
-import { IDLE_ENDS_LOG, NAMED_RUN, ON_LEASE_PREFIX, textOf, WAITING_PREFIX } from "./suite-slot-record.ts";
+import { textOf } from "./suite-slot-record.ts";
+import { IDLE_ENDS_LOG, NAMED_RUN, ON_LEASE_PREFIX, WAITING_PREFIX } from "./suite-slot-record/slot-folder.ts";
 import { span } from "./suite-slot-wait-report.ts";
 
 /** How long a holder may do nothing before it is ended. There is no environment override, which a hung run could inherit. */

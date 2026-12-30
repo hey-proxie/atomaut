@@ -7,7 +7,8 @@ import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
 
 import type { LooksOptions, Take } from "./suite-slot-looks.types.ts";
-import { hasLockFile, isSlotLocked, lockFileOf } from "./suite-slot-record.ts";
+import { hasLockFile, isSlotLocked } from "./suite-slot-record.ts";
+import { lockFileOf } from "./suite-slot-record/slot-folder.ts";
 
 /** The shell becomes the `flock`, `$0`, which waits for the lock of `$1` and runs nothing of its own after it. */
 const WAIT_SCRIPT = 'exec "$0" --no-fork "$1" true';
