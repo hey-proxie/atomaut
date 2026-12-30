@@ -18,7 +18,8 @@ import { fetchLabels, trackerSpelling } from "./claim-release-and-decline.ts";
 import { claimGh } from "./claim-runners-and-vocabulary.ts";
 import type { Tracker } from "./claim-runners-and-vocabulary.types.ts";
 import type { B4Reads, ChairmanRowsDependencies, ChairmanRowsRead, ChairmanYieldInputs, ClaimedB4Row, ClaimedHalfDependencies, ClaimedHalfInputs, ClaimedReads, ClaimedRowPrint, EmergencyRowsDependencies, EmergencyRowsRead, OtherPr, SpawnFailure, StatusFacts, StatusRecord, TrackerLookup, TrackerStatusInputs, UnclaimedRow } from "./claim-status-report.types.ts";
-import { fileOverlapReason, lookupClaimedRegions, lookupMyRegionFiles, lookupOpenPrFiles } from "./file-overlap-rule.ts";
+import { fileOverlapReason, lookupOpenPrFiles } from "./file-overlap-rule.ts";
+import { lookupClaimedRegions, lookupMyRegionFiles } from "./file-overlap-rule/region-reads.ts";
 import type { TrackerDeclaration } from "./index.types.ts";
 import { lookupIssueBody } from "./template-fields-rule.ts";
 

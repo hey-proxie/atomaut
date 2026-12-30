@@ -17,7 +17,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { lookupClaimedRegions } from "../../row-claim/file-overlap-rule.ts";
+import { lookupClaimedRegions } from "../../row-claim/file-overlap-rule/region-reads.ts";
 import { readClosedRows } from "../../trace/reports/haiku-tier-report-program.ts";
 import type { AskedRead, HeldRow, MergedRecorder } from "./no-search-reads.types.ts";
 
