@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { type ChecksFile, closeCheck, decideFollowUp, emptyChecks, seedChecks } from "../after-merge/checks.ts";
+import { type ChecksFile, closeCheck, decideFollowUp, emptyChecks } from "../after-merge/checks.ts";
+import { seedChecks } from "../after-merge/checks/seeding.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { runActions } from "./pull-status-and-notes/run-actions.ts";
 import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";

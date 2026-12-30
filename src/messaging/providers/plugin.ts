@@ -7,8 +7,8 @@ import type { Catalog, CatalogPlugin, PluginDependencies, PluginModule, PluginSe
 import { defaultCatalog, pluginNamed } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { stateDirectoryOfHostFile } from "../../ticket-mode/jobserver/ticket-state-directory.ts";
-import { knownProviders } from "../config.ts";
 import type { MessagingOn } from "../config.types.ts";
+import { knownProviders } from "../config/key.ts";
 import { messagingStateDirectory } from "../ledger/ledger-path.ts";
 import type { LoadedMessaging, MessagingContext, ProviderFactory, ProviderListOptions } from "./plugin.types.ts";
 import { messagingHelpers } from "./plugin-helpers.ts";

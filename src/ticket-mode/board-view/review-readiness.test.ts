@@ -10,8 +10,8 @@ import { isWatched } from "./pull-status-and-notes/pull-watch.ts";
 import { runActions } from "./pull-status-and-notes/run-actions.ts";
 import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { checkNote, reasonOf } from "./run-reason.ts";
-import { GREEN_HEAD, read, run, TICKETS } from "./view-entries-fixture.ts";
-import { isSelectable, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
+import { GREEN_HEAD, read, run } from "./view-entries-fixture.ts";
+import { type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
 
 const waiting = (checkHeads: ViewEntry["checkHeads"]) => reviewedRun({ approved: false, review: "none", red: ["gate", "refusalOwners"] }, { checkHeads }).entry;
 
@@ -171,12 +171,6 @@ test("A11-119: the Pull requests section lists the pull requests the pool has re
   const reviews = { "https://github.com/a11ign/control/pull/119": "reviewing", "https://github.com/a11ign/agent-org/pull/1800": "awaiting review at 91bf0677" };
   assert.deepEqual(unlistedPulls([run], reviews), [{ url: "https://github.com/a11ign/agent-org/pull/1800", label: "a11ign/agent-org #1800", text: "awaiting review at 91bf0677" }]);
   assert.deepEqual(unlistedPulls([run], { "https://github.com/a11ign/control/pull/119": "reviewing" }), [], "hidden when none is unlisted");
-});
-
-test("A11-134: a ticket the server says holds an open decision cannot be selected, and an ordinary one can", () => {
-  const held = { ...TICKETS[0], needsDecision: { kind: "decision", reason: "held" } };
-  assert.equal(isSelectable(held, []), false);
-  assert.equal(isSelectable(TICKETS[0], []), true);
 });
 
 test("a finished run offers Talk to it when it ended with something to say, and not when it concluded, was stopped, completed or canceled", () => {

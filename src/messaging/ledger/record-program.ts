@@ -4,7 +4,8 @@ import { parseArgs } from "node:util";
 
 import { hostFilePath } from "../../install/paths.ts";
 import type { GithubWriter, RowRef } from "../answers.types.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
+import { hostMessagingConfig, messagingOffPlace, messagingSiteOf } from "../config.ts";
+import { MessagingConfigRefusal } from "../config/refusal.ts";
 import { createGithubWriter } from "../replies/github-writer.ts";
 import { requestKey } from "../sources/requests/request-key.ts";
 import { asWritten, createLedger, describeError } from "./ledger.ts";

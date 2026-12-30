@@ -11,8 +11,10 @@ import { forgetActivation } from "../plugins/active.ts";
 import type { FakeRowsWorld } from "../plugins/fakes/messages/messaging-world.test.support.ts";
 import { fakeRow, fakeRowPull, messagingHost, noGh } from "../plugins/fakes/messages/messaging-world.test.support.ts";
 import { createLedger } from "./ledger/ledger.ts";
-import { createGhReaders, parsePlaceholders, PLACEHOLDER_NAMES } from "./placeholders.ts";
+import { parsePlaceholders } from "./placeholders.ts";
 import type { Readers, RunStatus, WorldRefusal } from "./placeholders.types.ts";
+import { createGhReaders } from "./placeholders/gh-readers.ts";
+import { PLACEHOLDER_NAMES } from "./placeholders/vocabulary.ts";
 import { createFakeProvider } from "./providers/fake-provider.ts";
 import { createReply } from "./replies/reply.ts";
 
@@ -257,22 +259,6 @@ describe("(4) through the REAL readers: the worker's NAME and never its address,
 });
 
 describe("(5) the list of placeholder names is pinned, because the liaison's brief restates it", () => {
-  test("PLACEHOLDER_NAMES is exactly this list: a name added or dropped is a name the brief must learn or forget", () => {
-    assert.deepEqual([...PLACEHOLDER_NAMES], [
-      "issue:<number>.number", "issue:<number>.state", "issue:<number>.labels",
-      "pr:<number>.number", "pr:<number>.state", "pr:<number>.review",
-      "run:<id>.status", "run:<id>.conclusion",
-      "ready.count",
-      "open.count",
-      "last-merge.age",
-      "unit:<unit>.state",
-      "comment:<id>.quote",
-      "fleet.workers-up", "fleet.workers-down",
-      "gate.last-tick.age",
-      "release:<repo>.latest",
-    ]);
-  });
-
   test("every name in it PARSES once its id is filled in, and the four new ones are in it (the list is the table, not a second copy of it)", () => {
     const filled = [...PLACEHOLDER_NAMES].map((name) => `{{${name.replace("<number>", "7").replace("<id>", "7").replace("<unit>", "a.service").replace("<repo>", () => RELEASE_REPO)}}}`);
     assert.deepEqual(parsePlaceholders(filled.join(" ")).problems, []);

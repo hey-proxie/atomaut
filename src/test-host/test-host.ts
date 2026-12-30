@@ -26,45 +26,21 @@
  * NOTHING HERE MAY IMPORT `project-config.ts` OR WHAT REACHES IT: that module resolves the project from `ATOMAUT_HOST` AS IT LOADS, before the override.
  */
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "../lib/state-files/settings-root.ts";
 import { browsersPath, namedFolder } from "../lib/test-runs/playwright-browsers-path.ts";
 import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-runs/test-run-state.ts";
 import { SLOT_DIR_ENV } from "../suite-slots/suite-slot-record.ts";
-import { CORES_ENV, JOBS_ENV, MEMORY_ENV, RUN_ENV, SHARE_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { markRunRefused } from "./run-refusal.ts";
-import type { AmendLaidHost, BrowsersEnvironment, ChangedFiles, LaidHost, LayStep, NamedTreeTarget, RemoveLaid } from "./test-host.types.ts";
+import type { AmendLaidHost, BrowsersEnvironment, LaidHost, LayStep, NamedTreeTarget, RemoveLaid } from "./test-host.types.ts";
+import { dropAgentRunVariables, dropRunVariables, TEST_HOST_LAID_ENV } from "./test-host/run-variables.ts";
+import { changedLine, failOn, watchRun } from "./test-host/sentinel.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 import type { Git } from "./test-host-project-tree.types.ts";
-
-/** The host file the run laid. A process whose `ATOMAUT_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
-export const TEST_HOST_LAID_ENV = "ATOMAUT_TEST_HOST_LAID";
-/** A ticket worker's other name for the live host file (`ticket-mode/worktree-command.ts`): taken out of a test run, not replaced. */
-const TICKET_HOST_ENV = "ATOMAUT_TICKET_HOST";
-/**
- * A TICKET RUN'S VARIABLES THAT NEVER REACH A TEST (A11-587), taken out of the run's environment and never replaced. CI has none of them. A test that finds
- * `ATOMAUT_TICKET` runs `project-config.ts` in ticket-only mode, and one that finds `GH_CONFIG_DIR` runs its `gh` as the workers' account.
- */
-const TICKET_RUN_ENV = [TICKET_HOST_ENV, "ATOMAUT_TICKET", "GH_CONFIG_DIR"] as const;
-/**
- * WHAT `atomaut budget run` TELLS ITS COMMAND (HEY-546), taken out of the environment of a run as it is laid. CI has none of it, and a whole run is now under a lease however it was started: a test that found these
- * took itself to be inside that lease. They are taken out only when a host is laid, so that a test may still give them to a process of its own.
- */
-const BUDGET_RUN_ENV = [RUN_ENV, JOBS_ENV, CORES_ENV, MEMORY_ENV, SHARE_ENV] as const;
-/**
- * WHAT THE `gh` WRAPPER ROUTES BY BESIDES `GH_CONFIG_DIR` (HEY-133), taken out of the run's environment the same way. On the agents host the `gh` first on `PATH` is
- * `plugins/github/wrapper/gh`: a call with no `GH_CONFIG_DIR` goes to the workers' App when `HERDR_WORKSPACE_ID` is set, and `ATOMAUT_GH_ROLE` names a role's App
- * outright. With `GH_CONFIG_DIR` and the workspace id both gone the wrapper refuses before `gh-real` and before its ledger. CI has neither variable.
- */
-const GH_ROUTING_ENV = ["HERDR_WORKSPACE_ID", "ATOMAUT_GH_ROLE"] as const;
-/** WHAT A REVIEWER'S SEAT CARRIES: the instance its verdict door claims as. A test that runs the door with it sees one `gh` call more than CI does. */
-const REVIEWER_SEAT_ENV = ["ATOMAUT_INSTANCE"] as const;
 /**
  * WHAT A RUN READS FROM THE MACHINE'S HOME THAT IS NOT THE MACHINE'S STATE (A11-587): variable -> the path under the machine's home that it names when the
  * caller names none. They are caches the run reads, and a `HOME` of the run's own would hide them: `pnpm --offline` finds neither its corepack copy nor its
@@ -146,72 +122,6 @@ function exitOnRefusal(error: unknown): never {
 }
 
 /**
- * Watch the live host and the named checkout `env` leads to. Returns what names the files that differ now, each once.
- * @param environment the environment the run is watched under
- */
-async function watchRun(environment: NodeJS.ProcessEnv): Promise<ChangedFiles> {
-  const live = await watchLiveHost(environment);
-  const named = watchNamedTree(environment);
-  return () => [...new Set([...live(), ...named()])];
-}
-
-/** Say each of `paths`, the watched files that changed, and fail this process when there is one. */
-function failOn(paths: readonly string[]): void {
-  if (paths.length === 0) return;
-  console.error(paths.map(changedLine).join("\n"));
-  process.exitCode = 1;
-}
-
-/**
- * Fingerprint the files of the live host `env` leads to: the host file the tool would read (`ATOMAUT_HOST`, or when unset its fallbacks under
- * `home`), the one a ticket run is given, and each one's project declarations. Returns what names the files that differ now. The host a run laid is
- * not live and is not watched. With `ATOMAUT_HOST` unset the instance's host file is watched too: the launcher may export `<home>/host.json`
- * while the fallbacks answer with the file a `host:install` unit names. `install/paths.ts` is imported here and not above: it reaches the plugin
- * registry, which a worker that is already laid must not load ahead of its test file.
- * @param environment the environment whose live host is watched
- */
-export async function watchLiveHost(environment: NodeJS.ProcessEnv, home: string = homedir()): Promise<ChangedFiles> {
-  const { hostFilePath, instanceHostFilePath } = await import("../install/paths.ts");
-  const instance = environment.ATOMAUT_HOST ? undefined : instanceHostFilePath(environment, home);
-  const hosts = [hostFilePath(environment, home), instance, environment[TICKET_HOST_ENV]].filter((host): host is string => Boolean(host) && host !== environment[TEST_HOST_LAID_ENV]);
-  return watchFiles(new Set(hosts.flatMap((host) => [host, ...declarationsOf(host)])));
-}
-
-/**
- * Fingerprint the declarations of the checkout `env` names on purpose, which may be a live project's own. The run is given a clone, so a change here
- * came past it. Returns what names the files that differ now.
- * @param environment the environment that names the checkout to watch
- */
-export function watchNamedTree(environment: NodeJS.ProcessEnv): ChangedFiles {
-  const tree = namedTreeIn(environment);
-  return watchFiles(tree === null ? [] : [join(tree, DECLARATION_IN_SETTINGS), join(tree, SETTINGS_FOLDER, "host.json")]);
-}
-
-/** Fingerprint `paths` as they are now, and return what names those that differ when it is called. */
-function watchFiles(paths: Iterable<string>): ChangedFiles {
-  const before = [...paths].map((path) => ({ path, was: fingerprintOf(path) }));
-  return () => before.filter(({ path, was }) => fingerprintOf(path) !== was).map(({ path }) => path);
-}
-
-/** The `project.json` of every project `hostFile` names. A file that cannot be read names none. */
-function declarationsOf(hostFile: string): string[] {
-  try {
-    return settingsRootsIn(readFileSync(hostFile, "utf8")).map(({ root }) => join(root, DECLARATION_IN_SETTINGS));
-  } catch {
-    return [];
-  }
-}
-
-/** The contents of `path` as one comparable word, read through any symlink. A file that is not there, or cannot be read, is a state of its own. */
-function fingerprintOf(path: string): string {
-  try {
-    return createHash("sha256").update(readFileSync(path)).digest("hex");
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT" ? "absent" : "unreadable";
-  }
-}
-
-/**
  * Point `env` at a fixture host laid in a new temporary directory, and away from the live one. When `env` names a checkout, the host's project is a
  * clone of it. `git` commits the fixture and clones, the machine's when absent. Returns what removes the directory.
  * @param environment the environment the fixture host is laid into
@@ -250,20 +160,6 @@ function layTestHostIn(scratch: string, environment: NodeJS.ProcessEnv, git: Git
   giveRunStateDirectory(environment, hostFile, join(scratch, "state"));
   Object.assign(environment, { [SLOT_DIR_ENV]: join(scratch, "slots") });
   dropRunVariables(environment);
-}
-
-/** Take out of `environment` what an agent's run carries, and what a `budget run` told its command. */
-function dropRunVariables(environment: NodeJS.ProcessEnv): void {
-  dropAgentRunVariables(environment);
-  for (const name of BUDGET_RUN_ENV) Reflect.deleteProperty(environment, name);
-}
-
-/**
- * Take out of `env` what an agent's run carries and no test may see: a ticket run's variables, the ones `gh` is routed by, and a reviewer seat's.
- * @param environment the environment to take the agent's run variables out of
- */
-function dropAgentRunVariables(environment: NodeJS.ProcessEnv): void {
-  for (const name of [...TICKET_RUN_ENV, ...GH_ROUTING_ENV, ...REVIEWER_SEAT_ENV]) Reflect.deleteProperty(environment, name);
 }
 
 /**
@@ -353,10 +249,4 @@ function machineGit(root: string, commandArguments: readonly string[]): string {
   const result = spawnSync("git", commandArguments, { cwd: root, env: sandboxGitEnvironment(), encoding: "utf8" });
   if (result.status !== 0) throw new Error(`git ${commandArguments.join(" ")} failed: ${result.stderr.trim()}`);
   return result.stdout;
-}
-
-/** What the run says of a watched file at `path` that changed. It does not say the run wrote it: the board, an update and a person write these files too. */
-function changedLine(path: string): string {
-  return `${path} changed while the tests ran, and no test may write it: it is a file of this machine's live host, or of the checkout the run was named. `
-    + "Something else may have written it (the board, `doctor --fix`, an update, a person): compare it with what it should hold before you undo anything.";
 }

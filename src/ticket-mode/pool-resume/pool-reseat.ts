@@ -13,7 +13,7 @@ import type { Entry, Queue, ResumeNote } from "../queue/queue-entries-and-outcom
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { retryClosedRun } from "./pool-crash-retry.ts";
 import type { FinishRestartGiven, KeepMissingGiven, RestartRun } from "./pool-reseat.types.ts";
-import { resumeRun } from "./pool-resume.ts";
+import { resumeRun } from "./pool-resume/send-resume.ts";
 import { settleResumed } from "./restart-reading.ts";
 import { recordWake } from "./restart-wake.ts";
 import { resumePrompt } from "./resume-prompt.ts";

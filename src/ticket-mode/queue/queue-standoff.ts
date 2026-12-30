@@ -4,7 +4,8 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { countStandoffSettled } from "./interventions.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import { find, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
+import { find, replace } from "./queue-entries-and-outcomes.ts";
+import { reviewRound } from "./queue-entries-and-outcomes/resumed-rounds.ts";
 import type { Contest, PlannerDecisionAt, RereviewRecord, Standoff, StandoffEntry, StandoffRound } from "./queue-standoff.types.ts";
 import { logEvent, REREVIEW_REASONS_MAX, shortReason } from "./run-log.ts";
 

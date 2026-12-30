@@ -1,7 +1,7 @@
 import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import type { DigestEntry, DigestPart } from "./answers/digest-text.types.ts";
 import type { createAsks } from "./asks/asks.ts";
-import type { resolveConfig } from "./core.ts";
+import type { resolveConfig } from "./core/config.ts";
 import type { GiveUpPlan } from "./give-up.types.ts";
 import type { createLedger, foldLedger } from "./ledger/ledger.ts";
 import type { KeyRecord, LedgerLine } from "./ledger/ledger.types.ts";

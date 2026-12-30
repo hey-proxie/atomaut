@@ -8,7 +8,7 @@
  */
 import { homedir } from "node:os";
 
-import { MessagingConfigRefusal } from "../config.ts";
+import { MessagingConfigRefusal } from "../config/refusal.ts";
 import { describeError } from "../ledger/ledger.ts";
 import { isSpokenProvider, pluginProviders } from "../providers/plugin.ts";
 import type { CommandDependencies, LineWriter, ProviderFactory } from "./reply-cli.types.ts";

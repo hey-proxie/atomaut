@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { isCheckRun } from "../after-merge/verify.ts";
+import { isCheckRun } from "../after-merge/verify/check-runs.ts";
 import { hasLoginHold } from "../claude-account/claude-login.ts";
 import { notQueued } from "../queue/queue-after-writing.ts";
 import type { Queue, WriterRun, WriterTicket } from "../queue/queue-entries-and-outcomes.ts";

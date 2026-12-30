@@ -1,5 +1,5 @@
 /** What `queue` says the board recorded for each key. */
-import { pullNumberOf } from "../../ticket-mode/board-view/plan-steps.ts";
+import { pullNumberOf } from "../../ticket-mode/board-view/plan-steps/card-lines.ts";
 import type { QueuedChoice } from "../../ticket-mode/queue/queue-rechoose.types.ts";
 import { phaseOf } from "./run-phase.ts";
 

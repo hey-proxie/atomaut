@@ -1,7 +1,7 @@
 /** What the check judges of an observation, and the files it writes into its directory. */
 import { join } from "node:path";
 
-import { resumeLine } from "../../../ticket-mode/board-view/run-reason.ts";
+import { resumeLine } from "../../../ticket-mode/board-view/run-reason/worker-words.ts";
 import { RESUME_PROMPT } from "../../../ticket-mode/pool-resume/resume-prompt.ts";
 import { replaceFile } from "../../shell-command/directory-command.ts";
 import { CheckFailed } from "../herdr-restart-scratch.ts";

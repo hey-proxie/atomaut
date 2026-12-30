@@ -6,8 +6,8 @@
 import { join } from "node:path";
 
 import { startBackgroundWrites, writeKept } from "../../lib/state-files/kept-writes.ts";
-import { startStoppable } from "../server.ts";
 import type { Instance } from "./instance.types.ts";
+import { startStoppable } from "./serving/stop-signals.ts";
 
 const [directory, moment] = process.argv.slice(2) as [string, "starting" | "stopping"];
 const save = (name: string): void => void writeKept(join(directory, name), `${name} saved`);

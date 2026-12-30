@@ -1,8 +1,9 @@
 import type { CSSProperties } from "react";
 import { useEffect, useRef } from "react";
 
-import { childrenNote, isParentTicket, isSelectable, missingPlan, parentTick, projectOf, QUEUE_CHILDREN, QUEUE_CHILDREN_TITLE, ticketCount } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { TicketNode } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
+import { childrenNote, isParentTicket, missingPlan, projectOf, QUEUE_CHILDREN, QUEUE_CHILDREN_TITLE } from "../../../src/ticket-mode/board-view/view-types-and-filters/pick-filters.ts";
+import { isSelectable, parentTick, ticketCount } from "../../../src/ticket-mode/board-view/view-types-and-filters/ticket-tree.ts";
 import { GRILL, GRILL_TITLE, NEEDS_DECISION, safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { ownerName } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { groupTags } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";

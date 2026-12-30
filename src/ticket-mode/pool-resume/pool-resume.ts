@@ -13,82 +13,35 @@
  * WHAT A BOOT OR A HERDR RESTART OWES OUTLIVES THE INSTANCE (HEY-357). `restarts.json` lists the runs still to be resumed ({@link owedAfter}) until each is dealt with, and a later pass, a new instance's included,
  * judges each by the restart that owes it, not by its own start. After a boot or a herdr restart a run's own background shells are gone, so only a declared wait on something outside the host keeps it waiting, and a run whose shell ended so is told (HEY-398, restart-wake.ts).
  * The look at the reviewers such a restart took is owed the same way, until it ends (HEY-382).
- *
- * A PANE THAT LOST THE RUN'S ENVIRONMENT IS STARTED AGAIN BEFORE IT IS PROMPTED (A11-279). herdr restores a pane's directory and session, not the `--env` the board gave `workspace create`, and a prompt cannot give a running Claude its
- * `ATOMAUT_TICKET`. So a run about to be resumed has its Claude process's environment read ({@link lostEnvironment}); one that lacks a key of {@link runEnvironmentOf} is queued for `reseatRuns` (pool-reseat.ts), which starts it again
- * in the same folder with `--resume` and the resume prompt. A run that is working is only noted, and started again when its agent first sits at a prompt. A read that fails leaves the run alone.
- *
- * AN IDLE RUN IS NEVER SHOWN AS RUNNING. A running run whose agent has sat idle for {@link IDLE_RESUME_MS} with no outcome but a `working` note is resumed once, and its card says since when. Still idle as long
- * again after that, it ends `needs-human` with its pane kept, so the chairman's session can answer it there. A run on a declared wait still inside its `until`, or with background work running ({@link hasBackgroundWork}), is waiting, not idle; one the board already woke for its wait keeps A11-245's one wake and its stall.
+
+
  */
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { isBackgroundShown } from "../background-work/background-work.ts";
 import { IDLE_RESUME_MS } from "../background-work/idle-limit.ts";
-import { transcriptBackground } from "../background-work/transcript-background.ts";
-import { escalationReason } from "../decisions/escalation.ts";
 import { frozenMatcher } from "../host-pressure/relief.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
-import { end } from "../pool-settle/pool-settle.ts";
-import type { Entry, Queue, ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
-import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { BACKGROUND_WAIT_MS, deadlineOf } from "../wait-on/wait-note.ts";
+import { runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import { readScreen, SENT_AGAIN, SENT_ONCE } from "./agent-pane.ts";
 import { isAwaitingOutcome } from "./awaits-outcome.ts";
-import { lostEnvironment, noteLostEnvironment } from "./lost-environment.ts";
-import { outsideWaitAnswer } from "./outside-wait.ts";
+import { noteLostEnvironment } from "./lost-environment.ts";
 import { lookAtReviewers } from "./owed-look.ts";
 import { hasRefusedSince, hasResumedSince, isRestartable, isStillOwed, isTriedAgain, judgedBy } from "./owed-runs.ts";
 import type { OwedRun, RestartRead } from "./owed-runs.types.ts";
 import { isUntoldDecline } from "./pool-decline.ts";
-import { freshAgentOnce } from "./pool-fresh-agent.ts";
-import type { AtPrompt, IdleTailPr, JudgedRun, PromptAtPr, PromptOnePr, ReseatPr, ResumeOrReseatPr, ResumeOverPr, ResumeRunGiven, RunFolderAndOwed, ScreenRead, WatchedRun } from "./pool-resume.types.ts";
+import type { JudgedRun, PromptOnePr, ResumeOverPr, RunFolderAndOwed } from "./pool-resume.types.ts";
+import { dropResume, idleCleared, idleTail, isNotIdle, reseatLostEnvironment } from "./pool-resume/idle-resume.ts";
+import { atPrompt } from "./pool-resume/restart-prompt.ts";
+import { isRefusedJustNow, isResumable, resumeOrReseat } from "./pool-resume/send-resume.ts";
 import { readRestartOwed, settleOwed, settleResumed, settleRun } from "./restart-reading.ts";
-import { isOwed, isOwedAfterBoot, noteWorkingOnce, recordWake, staysOwed, wakeOf, wakeStillOwed } from "./restart-wake.ts";
-import { answeredResumeMenu, MENU_WATCH_MS, onResumeMenu, watchBoardRunMenus, watchForResumeMenu } from "./resume-menu.ts";
-import { resumePrompt, utcClock } from "./resume-prompt.ts";
+import { noteWorkingOnce, staysOwed, wakeOf } from "./restart-wake.ts";
+import { MENU_WATCH_MS, watchBoardRunMenus, watchForResumeMenu } from "./resume-menu.ts";
 export { IDLE_RESUME_MS } from "../background-work/idle-limit.ts";
 export { agentTargetAsync, offerToAgentAsync, readScreen, sendToAgentAsync, SENT_AGAIN, SENT_ONCE } from "./agent-pane.ts";
 export { reseatMoved } from "./moved-workspaces.ts";
 export { LIVE_RESTART_READS, readRestart, RESTARTS_FILE } from "./restart-reading.ts";
-
-
-
-
-/** The one line the board sends a run a restart or an idle spell left at a prompt. One line, RESUME_PROMPT, resumePrompt, utcClock };
-
-
-/** What the pane of an interrupted Claude Code session shows: `Interrupted · What should Claude do instead?`. */
-const INTERRUPTED = "Interrupted";
-
-/**
- * Record the board's resume of a run on every ticket of it, as `note`, and its idle clock as it was. PURE.
- * @param queue The queue as the store holds it.
- * @param key The ticket's key.
- */
-const recordResume = (queue: Queue, key: string, note: ResumeNote): Queue => replace(queue, key, (entry) => ({ ...entry, resume: note }));
-
-/**
- * A run the board may resume: a live ticket run with no person at its terminal. PURE.
- * @param entry The run's queue entry.
- */
-const isResumable = (entry: Entry): boolean => entry.phase === "running" && entry.talk !== true;
-
-/**
- * Whether the run of `entry` is still one the board may resume, in the queue as it is now: a pane was read meanwhile without holding the loop, and the run may have ended.
- * @param context The pool context.
- */
-const isStillResumable = (context: PoolContext, entry: Entry): boolean => {
-  const held = context.store.get().entries.find((error) => error.ticket.key === entry.ticket.key);
-  return held !== undefined && isResumable(held);
-};
-
-/** Whether the run of `entry`, as `context` holds it now, has the idle clock it had at `since`: a person's typing (HEY-5) clears it while herdr is asked, and the run is then not resumed as well. */
-const isStillIdleSince = (context: PoolContext, entry: Entry, since: number): boolean => context.store.get().entries.find((error) => error.ticket.key === entry.ticket.key)?.idleSince === since;
 
 /**
  * After a restart, every running run whose agent is idle (or done) at a prompt, or whose pane shows it was interrupted, and that has written no outcome but a `working` note, is sent the resume prompt once. A run
@@ -206,131 +159,6 @@ async function promptIfAtPrompt(pr: PromptOnePr, run: JudgedRun, seen: string | 
 }
 
 /**
- * Whether the run of `entry` at `place`, seen as `seen` this pass, is at a prompt the restart resumes: one that sits (idle or done), or one whose pane says it was
- * interrupted. A working one, or one on a dialog, is not; one on the resume menu has it answered ({@link answeredResumeMenu}); an instance restart does not prompt a run kept waiting on its own wait, nor a boot or a herdr restart one waiting on something outside the host ({@link outsideWaitAnswer});
- * and a run that stopped being resumable while the screen was read is not prompted. An `unknown` agent, which herdr may not read for an interrupted session, is resumed when its pane says it was interrupted.
- * @param pr the pool, the restart, the run, its place and the status this pass read for it
- */
-async function atPrompt(pr: PromptAtPr): Promise<AtPrompt> {
-  const { ctx: context, entry, place, seen } = pr;
-  const isSitting = seen === "idle" || seen === "done";
-  if (!isSitting && seen !== "unknown") return "not-yet";
-  const screen = await readScreen(context, place);
-  if (await answeredResumeMenu(context, entry, { screen, name: place.name })) return "menu";
-  const isInterrupted = screen?.includes(INTERRUPTED) === true;
-  if (!isSitting && !isInterrupted) return "not-yet";
-  const left = isInterrupted ? null : await leftOnItsWait(pr, screen);
-  if (left !== null) return left;
-  return isStillResumable(context, entry) ? "prompt" : "not-yet";
-}
-
-/**
- * What the restart of `pr` answers for its run, at a prompt and not interrupted, when it leaves it unprompted, or null when it is to be prompted: nothing is typed yet on a run waiting for a person whose pane cannot be read, an instance's own start leaves a run kept waiting
- * ({@link isKeptWaiting}, over the `screen` already read), a boot or a herdr restart one waiting outside the host ({@link outsideWaitAnswer}).
- */
-async function leftOnItsWait(pr: PromptAtPr, screen: string | null): Promise<"waits" | "not-yet" | null> {
-  const { ctx: context, restart, entry } = pr;
-  if (screen === null && entry.waiting === true) return "not-yet";
-  if (restart === "instance") return await isKeptWaiting(context, entry, screen) ? "waits" : null;
-  return outsideWaitAnswer(context, pr);
-}
-
-/** Whether the run of `entry` in `context`, which an instance's restart did not interrupt, is waiting, not stuck: on its wait ({@link isOnItsWait}), or on background work ({@link hasBackgroundWork}, over the `screen` already read). */
-const isKeptWaiting = async (context: PoolContext, entry: Entry, screen: string | null): Promise<boolean> => isOnItsWait(context, entry) || hasBackgroundWork(context, entry, () => screen);
-
-/**
- * Whether a run is on its declared wait: still inside its `until`, or stalled after the board woke it for it. That wake is A11-245's one prompt, after which the card says the run is stalled on the wait: a second
- * prompt would undo its "once".
- * @param context The pool context.
- * @param entry The run's queue entry.
- */
-const isOnItsWait = (context: PoolContext, entry: Entry): boolean => doesWaitInside(context, entry) || entry.working?.woke !== undefined;
-
-/**
- * Whether a run's `working` note names a wait still inside its `until`: the run is waiting on it, not idle.
- * @param context The pool context.
- * @param entry The run's queue entry.
- */
-const doesWaitInside = (context: PoolContext, entry: Entry): boolean => {
-  const note = entry.working;
-  return note !== undefined && (note.waits !== undefined || note.waitingOn !== undefined) && context.now() < deadlineOf(note);
-};
-
-/**
- * Whether the idle watch leaves a run alone: it works, it wrote an outcome other than `working`, it is on its wait ({@link isOnItsWait}), it has a decline it was not yet told of, or a refused wake the restart's own pass tries again.
- * @param pr The arguments of the call.
- */
-const isNotIdle = (pr: WatchedRun): boolean =>
-  pr.seen === "working" || !isAwaitingOutcome(pr.entry, pr.dir) || isOnItsWait(pr.ctx, pr.entry) || isUntoldDecline(pr.ctx, pr.entry) || wakeStillOwed(pr.ctx, pr.entry);
-
-/**
- * Whether a run noted as lacking its environment while it worked now sits at a prompt with nothing to tell it first: it is started again with the environment ({@link watchIdle}), unless it has background work running ({@link hasBackgroundWork}), which a new Claude would end.
- * @param pr The arguments of the call.
- */
-const isLostEnvironmentAtPrompt = (pr: WatchedRun): boolean =>
-  pr.ctx.envLost.has(runPlace(pr.ctx, pr.entry).name) && (pr.seen === "idle" || pr.seen === "done") && isAwaitingOutcome(pr.entry, pr.dir) && !isUntoldDecline(pr.ctx, pr.entry);
-
-/**
- * Resume a run at a prompt: send it the resume prompt where it is, or, when its pane lacks the environment the board set at start ({@link lostEnvironment}), queue it for `reseatRuns`, which starts it again with the
- * environment and the prompt. A run restarted is not prompted twice. The environment was read without holding the loop: a run stopped meanwhile is neither prompted nor started again.
- * @param pr the pool, the run, its place and the note the resume records
- */
-async function resumeOrReseat(pr: ResumeOrReseatPr): Promise<void> {
-  const { ctx: context, entry, place, note } = pr;
-  const lost = await lostEnvironment(context, entry, place);
-  if (!isStillResumable(context, entry)) return;
-  if (lost.length === 0) return resumeRun(context, entry, { place, note });
-  context.envLost.delete(place.name);
-  context.reseating.set(place.name, { key: entry.ticket.key, note });
-  log(`${entry.batch ?? entry.ticket.key}'s pane lost ${lost.join(", ")}, so it is started again with them before it is resumed`);
-}
-
-/**
- * Send a run the resume prompt and record it on its card: the time, why, and herdr's refusal when it would not take it.
- * @param context The pool context.
- * @param entry The run's queue entry.
- * @param given The run's place and the note the resume records.
- * @param given.place The run's place.
- * @param given.note The note the resume records.
- */
-export async function resumeRun(context: PoolContext, entry: Entry, given: ResumeRunGiven): Promise<void> {
-  const { place, note } = given;
-  const who = entry.batch ?? entry.ticket.key;
-  const prompt = resumePrompt(entry, note);
-  const sender = isResumeSentAgain(context, entry, note) ? SENT_AGAIN : SENT_ONCE;
-  const refused = await sender.send(context, place, prompt);
-  if (refused === null) recordWake(context, entry, { note, prompt });
-  updateEach(context, runMembers(context, entry), (queue, key) => recordResume(queue, key, refused === null ? note : { ...note, refused }));
-  const what = note.after === "restart" ? `after a restart at ${utcClock(note.at)}` : `idle since ${utcClock(note.idleSince ?? note.at)}, at ${utcClock(note.at)}`;
-  log(refused === null ? `${who} was sent the resume prompt ${what}` : sender.levelled(`${who} could not be prompted ${what}: ${refused}`, refused));
-}
-
-/**
- * Whether a resume prompt herdr refuses is sent again (HEY-426): the idle watch tries an idle resume and, unless the run is on its wait, a restart's; the restart's own pass tries a boot's and a background wait's wake. PURE but for the boot's record.
- * @param context The pool context.
- * @param entry The run's queue entry.
- * @param note The note the resume records.
- */
-const isResumeSentAgain = (context: PoolContext, entry: Entry, note: ResumeNote): boolean =>
-  note.after === "idle" || note.restart !== undefined || !isOnItsWait(context, entry) || isOwedAfterBoot(context, entry.ticket.key);
-
-/** How long the board waits before it tries again a resume prompt herdr refused. */
-const RETRY_REFUSED_MS = 60_000;
-
-/**
- * Whether herdr refused the board's last resume prompt to a run less than {@link RETRY_REFUSED_MS} ago: it is not tried again yet. PURE.
- * @param resume The run's newest resume note, when it has one.
- * @param now The pass's clock, in milliseconds.
- */
-const isRefusedJustNow = (resume: ResumeNote | undefined, now: number): boolean => resume?.refused !== undefined && now - resume.at < RETRY_REFUSED_MS;
-
-/**
- * Whether the board's resume of a run counts as its one resume: there is one, and herdr took it. A refused one does not count. PURE.
- * @param resume The run's newest resume note, when it has one.
- */
-const isSpentResume = (resume: ResumeNote | undefined): resume is ResumeNote => resume !== undefined && resume.refused === undefined;
-
-/**
  * The idle watch of one running run, on the status this pass read: its idle clock starts when it is first seen idle with no outcome but a `working` note, and stops when it works. Idle for {@link IDLE_RESUME_MS}, it is
  * resumed once; idle as long again after the board's resume, with no outcome written since, its agent is replaced by a fresh one once ({@link freshAgentOnce}, A11-490), and after that it ends `needs-human`, its pane kept. A resume is spent by a newer outcome file, or by the run working on for
  * {@link IDLE_RESUME_MS} after it, so a run that went on is resumed again the next time it sits idle. A resume herdr refused is not one: it is tried again, at most once a minute. A run on a declared wait inside its
@@ -354,57 +182,6 @@ export async function watchIdle(context: PoolContext, entry: Entry, seen: string
 }
 
 /**
- * A run noted as lacking its environment while it works, now at a prompt: started again with the environment ({@link resumeOrReseat}) when nothing runs in its pane, and left to the
- * watch's rest when it works. Answers whether the watch is done with the run: it was started again, or it stopped being resumable while the pane was read.
- * @param pr the pool, the run, its place, the status this pass read and the pass's clock
- */
-async function reseatLostEnvironment(pr: ReseatPr): Promise<boolean> {
-  const { ctx: context, current, place, seen } = pr;
-  if (!isLostEnvironmentAtPrompt({ ctx: context, entry: current, dir: place.dir, seen }) || isOwed(context, current)) return false;
-  const busy = await hasBackgroundWork(context, current, () => readScreen(context, place));
-  if (!isStillResumable(context, current)) return true;
-  if (busy) return false;
-  context.envLost.delete(place.name);
-  await resumeOrReseat({ ctx: context, entry: current, place, note: { at: pr.now, after: "restart" } });
-  return true;
-}
-
-/**
- * The idle tail of the watch: the run's idle clock starts when it has none, and the run is due for its resume when it sat idle long enough and neither a newer outcome
- * nor a resume herdr refused stands against it ({@link resumeIdleRun} does the rest).
- * @param pr the pool, the run, its place and the pass's clock
- */
-async function idleTail(pr: IdleTailPr): Promise<void> {
-  const { ctx: context, current, now } = pr;
-  const since = current.idleSince ?? now;
-  if (current.idleSince === undefined) updateEach(context, runMembers(context, current), idleFrom(since));
-  const resume = context.store.get().entries.find((error) => error.ticket.key === current.ticket.key)?.resume;
-  const isSpent = isSpentResume(resume);
-  const from = Math.max(since, isSpent ? resume.at : 0);
-  if (now - from < IDLE_RESUME_MS || isRefusedJustNow(resume, now)) return;
-  await resumeIdleRun(pr, since, resume);
-}
-
-/**
- * The idle run that is due: its background work is marked or unmarked, it is left alone when any runs, resumed once when no resume is spent, and ended `needs-human` when the
- * fresh agent also failed to start it ({@link freshAgentOnce}, A11-490). The transcript and the pane were read without holding the loop (A11-282): the run may have ended or been stopped meanwhile.
- * @param pr the pool, the run, its place and the pass's clock
- * @param since the start of its idle clock
- * @param resume its newest resume note, when the board has one
- */
-async function resumeIdleRun(pr: IdleTailPr, since: number, resume: ResumeNote | undefined): Promise<void> {
-  const { ctx: context, current, place, now } = pr;
-  const isSpent = isSpentResume(resume);
-  const background = await hasIdleBackgroundWork(context, current, resume);
-  if (!isStillResumable(context, current) || !isStillIdleSince(context, current, since)) return;
-  updateEach(context, runMembers(context, current), background ? markBackground : unmarkBackground);
-  if (background || await onResumeMenu(context, current, place) || !isStillResumable(context, current)) return;
-  if (!isSpent) return resumeOrReseat({ ctx: context, entry: current, place, note: { at: now, after: "idle", idleSince: since } });
-  if (freshAgentOnce(context, current, { site: "idle-after-resume", why: "it sat idle at a prompt after the board's resume prompt" })) return;
-  end(context, current, { kind: "needs-human", reason: escalationReason(undefined, `idle at a prompt since ${utcClock(since)}; the board's resume prompt at ${utcClock(resume.at)} did not start it`) });
-}
-
-/**
  * Whether a run's resume is over: it wrote an outcome after it, or it is working {@link IDLE_RESUME_MS} or more after it. The prompt's own short turn does not spend it.
  * @param pr The arguments of the call.
  */
@@ -422,60 +199,3 @@ function outcomeWrittenAt(directory: string): number | null {
   const path = join(directory, OUTCOME_FILE);
   return existsSync(path) ? statSync(path).mtimeMs : null;
 }
-
-/**
- * Whether the run of `entry` has background work running: what its transcript, found through `context`, shows (`over`, or `live` until {@link transcriptLiveUntil}), else what its pane shows, which
- * `screen` gives and is not asked for while the transcript answers. A pane that cannot be read shows none.
- */
-async function hasBackgroundWork(context: PoolContext, entry: Entry, screen: ScreenRead): Promise<boolean> {
-  const transcript = await transcriptBackground(context, entry);
-  if (transcript === "over") return false;
-  if (transcript === "live" && context.now() < transcriptLiveUntil(entry)) return true;
-  return doesScreenShowBackground(await screen());
-}
-
-/**
- * Until when a transcript's `live` keeps a run waiting: the deadline of its `working` note, as the stall watch and the card say it, or, with no note, {@link BACKGROUND_WAIT_MS} after `idleSince`, the
- * start of its idle clock; with no clock yet, no end. Work of an earlier Claude process is not `live` once the board can read the current process's start time
- * ({@link transcriptBackground}); where it cannot, a shell or agent whose end notice never reached the file stays `live`, and this is the only bound. PURE.
- */
-export function transcriptLiveUntil({ working, idleSince }: Pick<Entry, "working" | "idleSince">): number {
-  if (working !== undefined) return deadlineOf(working);
-  return idleSince === undefined ? Infinity : idleSince + BACKGROUND_WAIT_MS;
-}
-
-/** Whether the pane text `screen` counts background work; a pane that could not be read shows none. PURE. */
-const doesScreenShowBackground = (screen: string | null): boolean => screen !== null && isBackgroundShown(screen);
-
-/**
- * Whether the idle watch finds background work for the run of `entry`, read through `context`. A restart's prompt that herdr refused (`resume`) is still owed, and the restart may have killed work the
- * transcript goes on showing as `live`, so the pane alone answers then.
- */
-async function hasIdleBackgroundWork(context: PoolContext, entry: Entry, resume: ResumeNote | undefined): Promise<boolean> {
-  const screen = () => readScreen(context, runPlace(context, entry));
-  const isOwed = resume?.after === "restart" && resume.refused !== undefined;
-  return isOwed ? doesScreenShowBackground(await screen()) : hasBackgroundWork(context, entry, screen);
-}
-
-/** A run first seen idle at a prompt: its idle clock starts at `since`. PURE. */
-const idleFrom = (since: number) => (queue: Queue, key: string): Queue => replace(queue, key, (entry) => ({ ...entry, idleSince: since }));
-
-/**
- * A run seen working, waiting, or answered by a person (HEY-5), has no idle clock. Written only when it had one. PURE.
- * @param queue The queue as the store holds it.
- * @param key The ticket's key.
- */
-export const idleCleared = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => entry.idleSince === undefined ? entry : withoutKeys(entry, "idleSince", "idleBackground"));
-
-/** An idle run with background work running: kept on the run, so `needs_attention` does not list it as idle (HEY-5). Written only when it was not marked: `queue` with the run of `key` so marked. PURE. */
-const markBackground = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => (entry.idleBackground === true ? entry : { ...entry, idleBackground: true }));
-
-/** An idle run with no background work now. Written only when it was marked: `queue` with the run of `key` so unmarked. PURE. */
-const unmarkBackground = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => (entry.idleBackground === true ? withoutKeys(entry, "idleBackground") : entry));
-
-/**
- * A run's resume is over ({@link isResumeOver}): it is spent, and its card no longer says it. PURE.
- * @param queue The queue as the store holds it.
- * @param key The ticket's key.
- */
-const dropResume = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => withoutKeys(entry, "resume"));

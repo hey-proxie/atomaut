@@ -5,7 +5,10 @@
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { hasMergedStepPull, isIdleOnNote, isReadForThisWait, isWaitingOutside } from "../board-view/file-release.ts";
 import type { FileRelease, OutPath } from "../board-view/file-release.types.ts";
-import { holderClaimOf, isHolding, isLive, repositoryPath, sharedPaths } from "../board-view/overlap-hold.ts";
+import { holderClaimOf, isLive } from "../board-view/overlap-hold/claims.ts";
+import { repositoryPath } from "../board-view/overlap-hold/counted-paths.ts";
+import { isHolding } from "../board-view/overlap-hold/holding-runs.ts";
+import { sharedPaths } from "../board-view/overlap-hold/path-overlap.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

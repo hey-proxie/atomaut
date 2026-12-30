@@ -1,18 +1,18 @@
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { Blocker, StateMove, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import type { StateMove, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { isParked } from "../board-view/crashed-blockers.ts";
 import { isBeingPublished } from "../board-view/pull-status-and-notes/publish-state.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { heldDecisionsOf } from "./held-decisions.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";
-import type { ChildOrder, EnqueueOptions, EntryChange, PlanFirst, RetryOptions } from "./queue-entries-and-outcomes.types.ts";
+import type { EnqueueOptions, EntryChange, PlanFirst, RetryOptions } from "./queue-entries-and-outcomes.types.ts";
+import { carriedFields } from "./queue-entries-and-outcomes/carried-fields.ts";
 import type { Entry } from "./queue-entries-and-outcomes/queue-entry.types.ts";
 import type { RunChoice } from "./queue-entries-and-outcomes/queue-entry/plan.types.ts";
 import type { Phase } from "./queue-entries-and-outcomes/queue-entry/run.types.ts";
 import type { Queue } from "./queue-entries-and-outcomes/queue-record.types.ts";
-import type { ProposedEdit, PullRequest } from "./queue-entries-and-outcomes/run-outcome.types.ts";
+import type { ProposedEdit } from "./queue-entries-and-outcomes/run-outcome.types.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
-import { planReadOf } from "./queue-ticket-text.ts";
 import { logEvent, logOf } from "./run-log.ts";
 import type { EventBody, PlanKept, RequeueWhy } from "./run-log.types.ts";
 export { declaredRemains } from "../ticket-source/declared-remains.ts";
@@ -46,58 +46,6 @@ export const find = (queue: Queue, key: string): Entry | undefined => queue.entr
 
 /** The most tickets one planning run plans. A larger batch is split into runs of this many, in queue order. */
 export const PLAN_BATCH_MAX = 8;
-
-/**
- * The order to queue a parent's open sub-issues in. PURE.
- *
- * BLOCKING ORDER WHERE THE TRACKER GIVES ONE. `blockers` is the tracker's "blocked by" for each child, as `TicketSource.blockers` reads it, or
- * null for a source that cannot say. A child blocked by a sibling goes after that sibling; a blocker that is not one of the siblings orders
- * nothing here, because the queue holds a run back on it anyway (`board-view.ts`'s `waitsOn`). Among children free to go, identifier order
- * decides, so the same relations always give the same order. Where the tracker gives no order at all, or its relations go round in a cycle,
- * the rest go in identifier order and the note says so, so the person is never told an order is the tracker's when it is not.
- * @param children the parent's open sub-issues, by key
- * @param blockers each child's blockers, or null when the tracker cannot say
- */
-export function childOrder(children: readonly string[], blockers: ReadonlyMap<string, readonly Pick<Blocker, "key">[]> | null): ChildOrder {
-  const keys = [...new Set(children)].toSorted(byIdentifier);
-  if (blockers === null) return { keys, note: "the tracker gives no blocking order, so they are queued in identifier order" };
-  const siblings = new Set(keys);
-  const waitsFor = new Map(keys.map((key) => [key, new Set((blockers.get(key) ?? []).map(({ key: blocker }) => blocker).filter((b) => siblings.has(b) && b !== key))]));
-  return orderFreeFirst(keys, waitsFor);
-}
-
-function orderFreeFirst(keys: readonly string[], waitsFor: ReadonlyMap<string, ReadonlySet<string>>): ChildOrder {
-  const ordered: string[] = [];
-  const left = new Set(keys);
-  while (left.size > 0) {
-    if (!moveFreeKey(ordered, left, waitsFor)) return cycleOrder(ordered, [...left]);
-  }
-  return { keys: ordered, note: null };
-}
-
-function moveFreeKey(ordered: string[], left: Set<string>, waitsFor: ReadonlyMap<string, ReadonlySet<string>>): boolean {
-  const free = waitsFor.entries().find(([key, blockers]) => left.has(key) && [...blockers].every((blocker) => !left.has(blocker)));
-  if (free === undefined) return false;
-  const [key] = free;
-  ordered.push(key);
-  left.delete(key);
-  return true;
-}
-
-function cycleOrder(ordered: readonly string[], rest: readonly string[]): ChildOrder {
-  return { keys: [...ordered, ...rest], note: `the blocking relations among ${rest.join(", ")} go round in a cycle, so those are queued in identifier order` };
-}
-
-/**
- * Two tracker keys in identifier order: by team, then by number as a number, so `A11-9` comes before `A11-10`. PURE.
- * @param left the first key
- * @param right the second key
- */
-export function byIdentifier(left: string, right: string): number {
-  const [, teamLeft = left, numberLeft = "0"] = /^(.*)-(\d+)$/.exec(left) ?? [];
-  const [, teamRight = right, numberRight = "0"] = /^(.*)-(\d+)$/.exec(right) ?? [];
-  return teamLeft.localeCompare(teamRight) || Number(numberLeft) - Number(numberRight) || left.localeCompare(right);
-}
 
 /**
  * Add each ticket not already on the queue, after the last entry. A ticket already there is left as it is. Each ticket `planFirst` names is
@@ -325,84 +273,6 @@ const boardsFallbacks = (fallbacks: Entry["fallbacks"], why: RequeueWhy): Pick<E
  */
 export const isReviewable = (entry: Entry): boolean =>
   entry.phase === "finished" && !isParked(entry) && !SETTLED.has(entry.trackerState ?? "") && openPulls(entry).length > 0;
-
-/**
- * A review run of `entry`'s ticket for `prs`, queued at `now`, resuming its worker. A Slack message already posted for them stays its link, and the
- * run keeps its footprint: its paths and the files of its pull requests, so it still holds them while it is live.
- */
-export function reviewRound(entry: Entry, prs: readonly PullRequest[], now: number): Entry {
-  const { ticket, repos, model, effort, planned, session, published, overlapOverride } = entry;
-  return { ticket, repos, model, effort, ...(planned && { planned }), ...(session && { session }), ...(published && { published }),
-    ...(overlapOverride && { overlapOverride }), ...carriedFields(entry), ...planReadOf(entry), review: prs, phase: "queued", queuedAt: now };
-}
-
-/**
- * What a talk session with a planner's round keeps of it, so that the session is still that round: `cycleRound`, the wait cycle's run to give back (A11-497), `capRound`, the round cap's, whose decision is read as the session ends, and `plannerRead`, the text its planner read, which its plan is checked against (HEY-253). PURE.
- */
-const roundOfItsOwn = ({ cycleRound, capRound, plannerRead }: Entry) => ({ ...(cycleRound && { cycleRound }), ...(capRound && { capRound }), ...(plannerRead && { plannerRead }) });
-
-/**
- * A talk session for `entry`'s finished run, queued at `now`: the same ticket, session, batch and pull requests, so the run ends as the first one did. The run it
- * replaces is kept as `talkFrom`, and goes back on the board if the session cannot start. PURE.
- * The session resumes the run's own settings, which name the version folder it was prepared with: the pin goes with it. The pull requests the finished run listed stay with the session as its `review`, so they stay linked while its agent waits for a person.
- * @param entry the finished run a talk session is for
- * @param now the clock the session is queued at
- */
-export function talkRound(entry: Entry, now: number): Entry {
-  const before = withoutKeys(entry, "talkFrom");
-  const { ticket, repos, model, effort, plan, planned, session, batch, published, overlapOverride, toolRoot, toolVersion, pluginCopy } = entry;
-  const pin = { ...(toolRoot !== undefined && { toolRoot }), ...(toolVersion !== undefined && { toolVersion }), ...(pluginCopy !== undefined && { pluginCopy }) };
-  const review = entry.review ?? (entry.outcome && "prs" in entry.outcome ? entry.outcome.prs : undefined);
-  return { ticket, repos, model, effort, ...(plan && { plan }), ...(planned && { planned }), ...(session && { session }), ...(batch && { batch }),
-    ...(review && { review }), ...(published && { published }), ...(overlapOverride && { overlapOverride }), ...carriedFields(entry), ...planReadOf(entry), ...pin,
-    ...roundOfItsOwn(entry),
-    talk: true, talkFrom: before, phase: "queued", queuedAt: now };
-}
-
-/**
- * The fields a review round carries from the run it continues, its `continues` (HEY-225), the ticket text it was briefed with, its paths, pull request files, partial declaration and what its pull requests declared, merged plan steps, the open step it is stacked on (`stepBase`, A11-557), the plan's step count, the After-merge lines listed and posted, the heads its red checks and the merge queue's removals were answered at, when its CI count began and what its next round is told of the ticket's CI spend (A11-261), and the next step a conflict round holds back (A11-286), and the `fallbacks` the board took (A11-490), and the rounds started on each finding (`findingRounds`, HEY-83): only those the run has set. PURE.
- * @param fields the run's fields, as the entry holds them
- */
-const carriedFields = (fields: Pick<Entry, "continues" | "findingRounds" | "fallbacks" | "outcomeRun" | "brokenBlockers" | "regionPaths" | "overlapStack" | "pushed" | "conflictRounds" | "conflictBase" | "blockAsked" | "opened" | "autoAnswer" | "capPlans" | "freeRounds" | "standoff" | "plannedWith" | "paths" | "stepPaths" | "plannedRepo" | "projectRepo" | "hasNoProjectRepo" | "pullFiles" | "partial" | "declared" | "partialOverruled" | "steps" | "stepBase" | "planSteps" | "afterMerge" | "afterMergePosted" | "afterMergePassedOver" | "stackBase" | "checkHeads" | "queueHeads" | "briefedAgainst" | "boardRecords" | "ciSince" | "ciTold" | "afterRound">) => ({ ...carriedPlanFields(fields), ...carriedStepFields(fields), ...carriedTailFields(fields) });
-
-/**
- * The first thirteen fields a review round carries: the ticket text it was briefed with, the board's own entries in it, its paths, pull request files, the partial declaration and what its pull requests declared, and the merged plan steps. Only those the run has set. PURE.
- * @param fields the run's fields, as the entry holds them
- */
-function carriedPlanFields(fields: Pick<Entry, "briefedAgainst" | "boardRecords" | "paths" | "stepPaths" | "plannedRepo" | "projectRepo" | "hasNoProjectRepo" | "pullFiles" | "partial" | "declared" | "partialOverruled" | "steps" | "stepBase" | "planSteps">) {
-  const { briefedAgainst, boardRecords, paths, stepPaths, plannedRepo, projectRepo, hasNoProjectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps } = fields;
-  return {
-    ...(briefedAgainst && { briefedAgainst }), ...(boardRecords && { boardRecords }), ...(paths && { paths }), ...(stepPaths && { stepPaths }), ...(plannedRepo !== undefined && { plannedRepo }), ...(projectRepo !== undefined && { projectRepo }), ...(hasNoProjectRepo && { hasNoProjectRepo }), ...(pullFiles && { pullFiles }),
-    ...(partial !== undefined && { partial }), ...(declared && { declared }), ...(partialOverruled && { partialOverruled }), ...(steps && { steps }), ...(stepBase && { stepBase }), ...(planSteps !== undefined && { planSteps }),
-  };
-}
-
-/**
- * The next twelve fields a review round carries: the After-merge lines listed and posted, the heads its red checks and the merge queue's removals were answered at, when its CI count began and what its next round is told of the ticket's CI spend (A11-261), the plan it was written with and its round caps. Only those the run has set. PURE.
- * @param fields the run's fields, as the entry holds them
- */
-function carriedStepFields(fields: Pick<Entry, "afterMerge" | "afterMergePosted" | "afterMergePassedOver" | "stackBase" | "checkHeads" | "queueHeads" | "ciSince" | "ciTold" | "afterRound" | "standoff" | "plannedWith" | "capPlans" | "freeRounds">) {
-  const { afterMerge, afterMergePosted, afterMergePassedOver, stackBase, checkHeads, queueHeads, ciSince, ciTold, afterRound, standoff, plannedWith, capPlans, freeRounds } = fields;
-  return {
-    ...(afterMerge && { afterMerge }), ...(afterMergePosted && { afterMergePosted }), ...(afterMergePassedOver && { afterMergePassedOver }), ...(stackBase && { stackBase }), ...(checkHeads && { checkHeads }), ...(queueHeads && { queueHeads }),
-    ...(ciSince !== undefined && { ciSince }), ...(ciTold && { ciTold }), ...(afterRound && { afterRound }), ...(standoff && { standoff }), ...(plannedWith && { plannedWith }),
-    ...(capPlans !== undefined && { capPlans }), ...(freeRounds !== undefined && { freeRounds }),
-  };
-}
-
-/**
- * The last fields a review round carries: the next step a conflict round holds back (A11-286), its outcome record and the steps it broke on, the region and overlap stacks, the `fallbacks` the board took (A11-490), the rounds started on each finding (`findingRounds`, HEY-83) and its `continues` (HEY-225). Only those the run has set. PURE.
- * @param fields the run's fields, as the entry holds them
- */
-function carriedTailFields(fields: Pick<Entry, "continues" | "blockAsked" | "opened" | "outcomeRun" | "brokenBlockers" | "regionPaths" | "overlapStack" | "pushed" | "conflictRounds" | "conflictBase" | "fallbacks" | "findingRounds" | "autoAnswer">) {
-  const { autoAnswer, continues, blockAsked, opened, outcomeRun, brokenBlockers, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, fallbacks, findingRounds } = fields;
-  return {
-    ...(blockAsked && { blockAsked }), ...(opened && { opened }),
-    ...(outcomeRun && { outcomeRun }), ...(brokenBlockers && { brokenBlockers }), ...(regionPaths && { regionPaths }), ...(overlapStack && { overlapStack }), ...(pushed && { pushed }), ...(conflictRounds && { conflictRounds }), ...(conflictBase && { conflictBase }),
-    ...(fallbacks && { fallbacks }), ...(findingRounds && { findingRounds }), ...(continues && { continues }),
-    ...(autoAnswer?.pull && { autoAnswer }),
-  };
-}
 
 /** The tracker states a finished run can end in, after which its ticket is not read again. */
 export const SETTLED = new Set(["completed", "canceled", "duplicate"]);

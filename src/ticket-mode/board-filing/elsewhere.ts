@@ -10,8 +10,9 @@ import type { Bound, BoundGroup, Sent } from "./moved.types.ts";
 import type { PassState } from "./pass-state.ts";
 import { groupsOf, membersOf } from "./pending.ts";
 import type { PendingFinding } from "./pending.types.ts";
-import { runKeysOf, withAlso } from "./settle-group.ts";
 import type { TicketGroup } from "./settle-group.types.ts";
+import { withAlso } from "./settle-group/filing-ticket.ts";
+import { runKeysOf } from "./settle-group/tracker-search.ts";
 
 /**
  * Send what `bound` holds to the boards that own its repositories, one filing for each defect, and hold what they have not taken.

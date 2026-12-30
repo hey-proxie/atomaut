@@ -124,14 +124,17 @@ describe("its output holds no token", () => {
 describe("it has no route to the secret", () => {
   const SOURCE = readFileSync(fileURLToPath(new URL("chats-program.ts", import.meta.url)), "utf8");
 
+  const REACHES = /(^|\/)((secret|config|project-config|host-config)\.ts|config\/[\w-]+\.ts)$/;
+
   test("the scan finds the imports it is looking for: the control for the absence below", () => {
     assert.ok(importsOf(SOURCE).includes("./ledger/ledger.ts"));
-    assert.ok(importsOf(SOURCE).includes("./inbound.ts"));
+    assert.ok(importsOf(SOURCE).includes("./inbound/chat-notices.ts"));
     assert.deepEqual(importsOf('import { x } from "./providers/secret.ts";\nimport y from "./config.ts";'), ["./providers/secret.ts", "./config.ts"]);
+    assert.ok(REACHES.test("./config/file-references.ts"), "a part of the configuration's module is the configuration's");
   });
 
   test("it imports neither the secret's module nor the configuration's", () => {
-    const reaching = importsOf(SOURCE).filter((path) => /(^|\/)(secret|config|project-config|host-config)\.ts$/.test(path));
+    const reaching = importsOf(SOURCE).filter((path) => REACHES.test(path));
     assert.deepEqual(reaching, []);
   });
 });

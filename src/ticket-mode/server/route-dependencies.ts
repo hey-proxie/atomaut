@@ -17,7 +17,7 @@ import { forgetMissing } from "../missing-tickets/post.ts";
 import { messageOf } from "../pool/pool-state.ts";
 import { releaseWait } from "../queue/queue-blocker-wait.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { forgetTrackerState } from "../queue/queue-next-step.ts";
+import { forgetTrackerState } from "../queue/queue-next-step/early-completion.ts";
 import { heldRuns } from "../queue/queue-pins.ts";
 import type { BlockersUnread, LinkWrite } from "../queue/queue-start-reads.types.ts";
 import { readRoute } from "../read-routes.ts";

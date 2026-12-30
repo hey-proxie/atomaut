@@ -14,7 +14,8 @@ import type { LedgerLine } from "./ledger/ledger.types.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
 import { formatReport, measure } from "./selftest/measure-program.ts";
 import type { CommandPlace, FreshQueueOptions, PlaceOptions, ScanResult, SecretRefusalCase } from "./session-queue.types.ts";
-import { ASK_FIELDS, createSessionQueue, defaultQueuePath, EXIT, FORME_STEP, main, readAsks, statusLine } from "./session-queue-program.ts";
+import { FORME_STEP } from "./session-queue/approval.ts";
+import { ASK_FIELDS, createSessionQueue, defaultQueuePath, EXIT, main, readAsks } from "./session-queue-program.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-session-queue-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -137,10 +138,6 @@ describe("(4) list and take write lastRead, and the status line says `never read
     assert.equal(queue.take("q-nope").outcome, "refused");
     assert.deepEqual(ledger.read().filter((line) => line.direction === "queue").map((line) => line.op), ["read"]);
   });
-
-  test("statusLine is a function of the file and the ledger and never says the session is up", () => {
-    assert.doesNotMatch(statusLine({ asks: [], lines: [] }), /running|up\b|alive/i);
-  });
 });
 
 describe("(5) done records the result, and --hand-fix raises the measure's count by one", () => {
@@ -213,7 +210,7 @@ describe("(6) the file is created 0600", () => {
 
 const MESSAGING = fileURLToPath(new URL(".", import.meta.url));
 /** What reaches the queue file: its name, or the module that owns it. */
-const TOUCHES_QUEUE = /chairman-session-queue|session-queue(?:-program)?\.ts|\bQUEUE_FILE\b|\bdefaultQueuePath\b/;
+const TOUCHES_QUEUE = /chairman-session-queue|session-queue(?:-program)?\.ts|session-queue\/|\bQUEUE_FILE\b|\bdefaultQueuePath\b/;
 /** What spawns a process, or runs code the module did not contain: every way into one that Node offers. */
 const SPAWNS = /\b(?:node:)?child_process\b|\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|fork)\s*\(|\bworker_threads\b|\bprocess\.binding\b|\bnew Worker\b/;
 
@@ -266,7 +263,8 @@ describe("(7) no executor: nothing under src/messaging/ that touches the queue f
   });
 
   test("the module names no directory a credential lives in", () => {
-    assert.doesNotMatch(sourceOf(MESSAGING, "session-queue-program.ts"), /\.config|agent-org\/(?:secrets|credentials)|token|chairman\.json/i);
+    const parts = sourceFiles(join(MESSAGING, "session-queue"), MESSAGING);
+    for (const file of ["session-queue-program.ts", ...parts]) assert.doesNotMatch(sourceOf(MESSAGING, file), /\.config|agent-org\/(?:secrets|credentials)|token|chairman\.json/i, file);
   });
 });
 

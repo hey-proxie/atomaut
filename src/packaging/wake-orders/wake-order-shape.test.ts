@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { sessionOf } from "../../accounts/token-audit/transcript-turns.ts";
 import { addressed, engineerBriefAbsolute } from "../../ticket-mode/seat-prompt/delivered-text.ts";
-import { CALM_FINISH_PARAGRAPH } from "../../worker-profile.ts";
+import { CALM_FINISH_PARAGRAPH } from "../../worker-profile/arms.ts";
 import type { SpawnedOrderOptions } from "./wake-order-shape.test.types.ts";
 
 /** The engineer brief's path from the repository root. */

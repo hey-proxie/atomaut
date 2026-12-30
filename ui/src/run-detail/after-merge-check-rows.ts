@@ -1,7 +1,7 @@
 /**
  * The After-merge checks of a ticket as the Run detail draws them: one row per check, with its line, who runs it, where it stands and what is known of it.
  */
-import { ageOf } from "../../../src/ticket-mode/after-merge/checks.ts";
+import { ageOf } from "../../../src/ticket-mode/after-merge/checks/standing.ts";
 import type { TicketCheck } from "../api/types.ts";
 import type { CheckRow, CheckStateWords } from "./after-merge-check-rows.types.ts";
 const CHECK_RUNNER: Readonly<Record<TicketCheck["runner"], string>> = { board: "the board", agent: "a verifier run", ticket: "a follow-up ticket", person: "a person", session: "the person's session (retired)" };

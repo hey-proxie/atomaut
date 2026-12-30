@@ -7,7 +7,7 @@
  */
 import { ZERO_DATE } from "../../../ci/newest-check-run.ts";
 import type { RollupEntry } from "../../../ci/newest-check-run.types.ts";
-import { STUCK_MINUTES } from "../../../mcp/needs-attention.ts";
+import { STUCK_MINUTES } from "../../../mcp/attention/stuck-limit.ts";
 import type { Review, ReviewState } from "../../../plugins/contracts/code-host/review.types.ts";
 import { loadSignals, setSignals } from "../../board-signals/store.ts";
 import type { BoardSignal } from "../../board-signals/store.types.ts";

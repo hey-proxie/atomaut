@@ -2,6 +2,8 @@
 /**
  * The jobserver's Unix socket at `<stateDirectory>/jobserver.sock`, mode 0600 (HEY-143), with the ops `budget`, `acquire`, `share`, `hold`, `stopped`, `release`, `heartbeat`, `park`, `resume` and `suite`.
  *
+ * A PID IS TURNED INTO THE HOST'S ONCE, as its request arrives (HEY-610, `sandbox-pid.ts`): the desk and everything after it know only the host's.
+ *
  * A SOCKET AND NOT THE HTTP API, because a run never holds the person's board key, and because a lease then ends when its holder's connection closes, as a token of `make`'s jobserver does.
  *
  * A SOCKET THAT HAS JUST STARTED TO LISTEN KEEPS EVERY `acquire` AND `suite` for a while (HEY-339), so the commands that run are back on the ledger, by `hold`, before any core is given out. It then answers them in the order they say they first asked (HEY-552).
@@ -14,11 +16,13 @@ import { attempt, messageOf } from "../../lib/attempt.ts";
 import { present } from "../../lib/present.ts";
 import type { Desk } from "./desk.ts";
 import { idleLeases } from "./idle-cores.ts";
-import type { Ask, HoldAsk, Message, ShareAsk, StoppedAsk } from "./index.types.ts";
+import type { Ask, HoldAsk, Message, ShareAsk, StoppedAsk, WaitingAsk } from "./index.types.ts";
 import { learntLines } from "./learnt-cores.ts";
 import { readLines, sendLine } from "./lines.ts";
 import { parkedIn } from "./parking.ts";
-import type { Call, CallHandler, Held, JobserverSocket, KeptAnswer, KeptRequest, Serving, ValueTest } from "./socket.types.ts";
+import { sandboxPids } from "./sandbox-pid.ts";
+import type { HostPidOf } from "./sandbox-pid.types.ts";
+import type { Call, CallHandler, Held, JobserverSocket, KeptAnswer, KeptRequest, LineHandler, Serving, ValueTest } from "./socket.types.ts";
 
 /** The socket of the instance whose state is at `stateDirectory`. */
 export const jobserverSocket = (stateDirectory: string): string => join(stateDirectory, "jobserver.sock");
@@ -30,14 +34,14 @@ const UNKNOWN_REQUEST = "a request is one JSON object a line, with an op of budg
 
 /**
  * Serve `desk` on the socket at `path`, over one a stopped instance left there, telling `onError` of an error of the listening socket, such as a connection it cannot accept. REJECTS when it cannot listen there, or when
- * another jobserver answers on it. An `acquire` that arrives in the first `settleMs` of listening is answered once they pass. `onAsk` is told of each `acquire` just before the desk sizes it.
+ * another jobserver answers on it. An `acquire` that arrives in the first `settleMs` of listening is answered once they pass. `onAsk` is told of each `acquire` just before the desk sizes it, and `hostPidOf` turns a sandboxed pid into the host's.
  */
-export async function serveJobserver(path: string, desk: Desk, { onError = () => {}, settleMs = 0, onAsk }: Serving = {}): Promise<JobserverSocket> {
+export async function serveJobserver(path: string, desk: Desk, { onError = () => {}, settleMs = 0, onAsk, hostPidOf = sandboxPids() }: Serving = {}): Promise<JobserverSocket> {
   if (await isServed(path)) throw new Error(`a jobserver already answers on ${path}`);
   rmSync(path, { force: true });
   const open = new Set<Socket>();
   const gate = new Gate(settleMs);
-  const server = createServer((socket) => serveConnection({ desk, gate, onAsk }, tracked(socket, open)));
+  const server = createServer((socket) => serveConnection({ desk, gate, onAsk, hostPidOf }, tracked(socket, open)));
   await listening(server, path);
   gate.opensLater();
   server.on("error", onError);
@@ -127,12 +131,33 @@ const closing = (server: Server, open: ReadonlySet<Socket>): Promise<void> => ne
   for (const socket of open) socket.destroy();
 });
 
-/** Answer the requests of one connection to `desk` over `socket`, telling `onAsk` of each `acquire` and keeping at `gate` those that must wait, and give back what it holds when it closes. */
-function serveConnection({ desk, gate, onAsk }: Pick<Call, "desk" | "gate" | "onAsk">, socket: Socket): void {
+/** Answer the requests of one connection to `desk` over `socket`, telling `onAsk` of each `acquire` and keeping at `gate` those that must wait, with each pid turned into the host's by `hostPidOf`, and give back what it holds when it closes. */
+function serveConnection({ desk, gate, onAsk, hostPidOf }: Pick<Call, "desk" | "gate" | "onAsk"> & Required<Pick<Serving, "hostPidOf">>, socket: Socket): void {
   const held: Held = { leases: new Set(), pending: [], parked: new Set() };
   socket.on("error", () => socket.destroy());
   socket.on("close", () => giveBack(desk, held));
-  readLines(socket, (message) => answerRequest({ desk, gate, socket, held, onAsk }, message));
+  const to = { desk, gate, socket, held, onAsk };
+  readLines(socket, inTurn(to, hostPidOf));
+}
+
+/** What answers each request of the connection `to` in the order it came: a sandboxed pid takes a look at the host, by `hostPidOf`, and nothing overtakes it. A connection that closed meanwhile is given nothing. */
+function inTurn(to: Omit<Call, "message">, hostPidOf: HostPidOf): LineHandler {
+  let last = Promise.resolve();
+  const answerAfter = async (previous: Promise<void>, message: Message | null): Promise<void> => {
+    await previous;
+    const translated = message === null ? null : await onHost(message, hostPidOf);
+    if (!to.socket.destroyed) answerRequest(to, translated);
+  };
+  return (message) => {
+    last = answerAfter(last, message);
+  };
+}
+
+/** `message` with the host's pid, which `hostPidOf` gives, for the one it names in its `pidNamespace`, and that one kept as `askedPid`; as it is when it says neither. */
+async function onHost({ askedPid: _unused, ...message }: Message, hostPidOf: HostPidOf): Promise<Message> {
+  const { pid, pidNamespace } = message;
+  if (typeof pidNamespace !== "string" || !isPid(pid)) return message;
+  return { ...message, pid: await hostPidOf(pid, pidNamespace), askedPid: pid };
 }
 
 /** Answer the `message` of the connection `to`. A request that throws is refused: nothing that is sent here may end the instance. */
@@ -185,7 +210,7 @@ const OPS: Readonly<Record<string, CallHandler>> = {
 /** Answer the `budget` of the `message` from the `desk` on `socket`, with what is held, what each lease has booked and uses, the leases that hold too little, those their CPU quota holds back, those booked at what their command was seen to use, those that use far fewer cores than they have or had, those that give cores back and the asks that wait when there are any. */
 function budget({ desk, socket, message }: Call): void {
   const small = desk.small();
-  const waiting = desk.waiting();
+  const waiting = asAsked(desk.waiting(), message);
   const heldBack = desk.heldBack();
   const parked = parkedIn(desk.leases());
   const givingBack = desk.givingBack();
@@ -194,6 +219,10 @@ function budget({ desk, socket, message }: Call): void {
   const learnt = learntLines(desk.leases());
   sendLine(socket, { ok: true, ...(givingBack.length > 0 && { givingBack }), budget: desk.budget(isPid(message.pid) ? message.pid : null), held: desk.held(), ...(small.length > 0 && { small }), ...(heldBack.length > 0 && { heldBack }), ...(waiting.length > 0 && { waiting }), ...(parked.length > 0 && { parked }), ...(idleCores.length > 0 && { idleCores }), ...(leases.length > 0 && { leases }), ...(learnt.length > 0 && { learnt }) });
 }
+
+/** `waiting`, with the asks of the caller, whose host's pid is `pid`, named by the `askedPid` it sent, by which a sandboxed one finds its own. PURE. */
+const asAsked = (waiting: WaitingAsk[], { pid, askedPid }: Message): WaitingAsk[] =>
+  (askedPid === undefined ? waiting : waiting.map((each) => (each.pid === pid ? { ...each, pid: askedPid as number } : each)));
 
 /** Put the `share` of the `message` to the `desk` and answer on `socket`. The connection holds nothing by it: the lease is the holder's. */
 function share({ desk, socket, message }: Call): void {

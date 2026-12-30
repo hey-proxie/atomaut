@@ -3,7 +3,7 @@
  * The tickets a new-ticket run made, as the board shows them: read back from the tracker and checked against the record the hook kept (A11-135).
  */
 
-import { hasPlan } from "../../board-view/view-types-and-filters.ts";
+import { hasPlan } from "../../board-view/view-types-and-filters/pick-filters.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import type { RunPlace } from "../../pool/pool-paths.types.ts";
 import { log, messageOf, writerPlace } from "../../pool/pool-state.ts";

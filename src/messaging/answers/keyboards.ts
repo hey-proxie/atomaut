@@ -1,7 +1,7 @@
 /**
  * The buttons a request message and a walk step carry, and the words each one says: the closed set of the chairman's point 5.
  */
-import { actionData, optionData } from "../inbound.ts";
+import { actionData, optionData } from "../inbound/button-data.ts";
 import { RETRY_BUTTONS, STEP_BUTTONS } from "../watch/walk.ts";
 import type { ActionButton, KeyboardOption, WalkActionOptions } from "./keyboards.types.ts";
 

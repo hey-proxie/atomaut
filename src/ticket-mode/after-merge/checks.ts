@@ -1,237 +1,40 @@
 // @ts-check
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { ownerOf, RUNNER_PREFIX } from "../brief-text/done-when.ts";
-import { lineKey } from "../brief-text/line-key.ts";
-import { escalationItem } from "../decisions/escalation.ts";
-import { isBoardMoved, isMovedLine } from "../pool-ticket-text/after-merge-move/moved-line.ts";
-import type { CheckRecord, ChecksFile, Closer, RecordedRunner, Runner } from "./check-record.types.ts";
-import type { CheckAudit, CloseOptions, ListedRun, OrgCounts, PlannedCheck, PlannedSeeding, Seeding, Transition } from "./checks.types.ts";
+/**
+ * The After-merge checks on record, and what a runner or a person does to one: it is closed with one line of evidence, and a failed one has its follow-up decided.
+ */
+import type { CheckRecord, ChecksFile } from "./check-record.types.ts";
+import type { CloseOptions, Transition, Unanswered } from "./checks.types.ts";
+import { CLOSER_WORDS } from "./checks/closer-words.ts";
 import { followUpOf, isFollowUpDecided } from "./follow-up.ts";
-import { windowEnd } from "./observe/watch-model.ts";
 
 export { lineKey } from "../brief-text/line-key.ts";
 export type { CheckRecord, CheckResult, ChecksFile, CheckState, Closer, RecordedRunner, Runner } from "./check-record.types.ts";
-
-const RUNNER_PHRASE: Readonly<Record<RecordedRunner, string>> = { board: "run by the board", agent: "run by an agent", ticket: "answered by a follow-up ticket", person: "run by the person", session: "run by the session (retired)" };
-/**
- * The words a row says for a check whose line names no one: who its `runner` is. PURE.
- * @param runner the check's runner
- */
-export const runnerPhrase = (runner: RecordedRunner): string => RUNNER_PHRASE[runner];
-
-/**
- * The owner a row may print: `owner` unless it is absent or the word "Runner", which older records hold for a `Runner: agent.` line and which names nobody. Null when it names no one. PURE.
- * @param owner the owner the line names, or null when it names none
- */
-export const namedOwner = (owner: string | null): string | null => (owner === null || owner === RUNNER_PREFIX ? null : owner);
 
 export const emptyChecks = (): ChecksFile => ({ checks: {} });
 
 /** The longest line of evidence a check is closed with. */
 export const EVIDENCE_CHARS = 300;
-/** How long a closed check is kept once its run no longer lists it, so a repeated close is answered from it. */
-export const CLOSED_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
-
-/**
- * A check's id: its ticket and its 1-based place in the run's After-merge list, or a place past every one taken when an earlier run's check holds that one. PURE.
- * @param key the ticket key
- * @param place the 1-based place of the line in the run's list
- */
-export const checkIdOf = (key: string, place: number): string => `${key}#${place}`;
-
-/** Whether an owner names a session or a host the session works on ("Chairman session", "On the agents host"). Such an owner runs nothing any more (A11-302): a line that names one is given a runner by the plan. */
-export const SESSION_OWNER = /\bsession\b|^On\s/i;
-
-/**
- * Who runs a line no plan names a runner for: an agent. A verifier run reads the line and does what it says, or closes it superseded with its reason; the person's session is no runner (A11-302), and a `person` runner needs an item of
- * the escalation list, which only a plan names.
- */
-export const UNPLANNED_RUNNER: Runner = "agent";
-
-/** Whether an owner names the person themself. */
-const PERSON_OWNER = /^(?:the\s+)?(?:chairman|person)$/i;
-
-/**
- * Whether a line with this owner must be given its runner by the plan: it names nobody, a session or a host the session works on, or the person, so an older check waited on the session or the person. Any other named role
- * ("The release manager") runs as an agent unless the plan says otherwise. PURE.
- * @param owner the owner the line names, or null when it names none
- */
-export const isPlannedRunnerNeeded = (owner: string | null): boolean => owner === null || SESSION_OWNER.test(owner) || PERSON_OWNER.test(owner);
-
-/**
- * Each line a run listed, with the id of the check it is.
- * @param run the run that listed the lines
- */
-const listedLines = (run: ListedRun) => (run.afterMerge ?? []).map(({ line }, index) => ({ id: checkIdOf(run.ticket.key, index + 1), line }));
-
-/**
- * Whether the After-merge `line` is the Before-merge `quoted` line as the board moved it, compared by {@link lineKey} so a copy with other quotes still names it. PURE.
- * @param line the After-merge line
- * @param quoted the Before-merge line the plan quotes
- */
-const isMovedLoosely = (line: string, quoted: string): boolean => isBoardMoved(line) && lineKey(line).startsWith(`${lineKey(quoted).replace(/\.$/, "")}. `);
-
-/**
- * Whether a plan's `quoted` line names the After-merge `line`: it is the line, in the spelling {@link lineKey} compares, or the Before-merge line the board moved to it. PURE.
- * @param quoted the line the plan quotes
- * @param line the After-merge line
- */
-export const doesNameLine = (quoted: string, line: string): boolean => lineKey(quoted) === lineKey(line) || isMovedLine(line, quoted) || isMovedLoosely(line, quoted);
-
-/**
- * The plan's word on a listed line: the last bullet that names it. Undefined for a line the plan does not name. PURE.
- * @param line the listed line
- * @param planned the planned checks of the ticket
- */
-const plannedFor = (line: string, planned: readonly PlannedCheck[]): PlannedCheck | undefined => planned.findLast((check) => doesNameLine(check.line, line));
-
-/**
- * What a planned line gives its record: the plan's runner, its escalation item, what the board watches for from `now`, and what would close it. PURE.
- * @param planned the plan's word on the line
- * @param planned.runner the runner the plan names
- * @param planned.escalation the escalation item of a person's check, when the plan names one
- * @param planned.observe what the board watches for, when the plan names it
- * @param planned.evidence what would close the check
- * @param planned.window how long after release the check may first run, in milliseconds
- * @param planned.ticket the title of the work a `ticket` check needs
- * @param now the time the board starts to watch
- */
-const plannedFields = ({ runner, escalation, observe, evidence, window, ticket }: PlannedCheck, now: number): Pick<CheckRecord, "runner" | "escalation" | "observe" | "evidence" | "windowMs" | "work"> =>
-  ({ runner, ...(ticket !== undefined && { work: { title: ticket, from: "plan" as const } }), ...(escalation !== undefined && { escalation }), ...(observe !== undefined && { observe: { spec: observe, from: now } }), evidence, ...(window !== undefined && { windowMs: window }) });
-
-/**
- * Whether the check `existing` was closed before `run` finished, so its record is an earlier run's and not this run's line. PURE.
- * @param existing the check on record
- * @param run the run that lists the line
- */
-const isClosedBeforeRun = (existing: CheckRecord, run: ListedRun): boolean => existing.closedAt !== undefined && run.finishedAt !== undefined && run.finishedAt > existing.closedAt;
-
-/**
- * The record in `file` of each line `run` lists, in the run's order, or null while one of them has none of this run's: it is not copied yet. PURE.
- * @param file the checks on record
- * @param run the run whose lines are read
- */
-export function recordsOfListed(file: ChecksFile, run: ListedRun): CheckRecord[] | null {
-  const records = listedLines(run).map((listed) => file.checks[idOfListed(file.checks, run, listed)]);
-  return records.every((record) => record !== undefined && !isClosedBeforeRun(record, run)) ? records : null;
-}
-
-/**
- * Whether a run lists its line anew over the check `existing`: the ticket was run again and merged after the check was closed, and that close is posted (or cannot be), so the new run's line is a new check and
- * the old close is not lost. PURE.
- * @param existing the check on record
- * @param run the run that lists the line
- */
-const isListedAnew = (existing: CheckRecord, run: ListedRun): boolean => existing.posted !== undefined && isClosedBeforeRun(existing, run);
-
-/** A line as a run listed it, at the id of its place in the run's list. */
-type ListedLine = ReturnType<typeof listedLines>[number];
-
-const placeOf = (id: string): number => Number(id.slice(id.lastIndexOf("#") + 1));
-
-/**
- * The id of the check in `checks` that stands for the `line` `run` lists at the place `id` names: `id`, unless a check of another line holds that place and is not replaced by this run. An earlier run's check is never written over while it
- * is open, so the line is then the ticket's check that holds it, or a new one past every place taken. PURE.
- * @param checks the checks on record, by id
- * @param run the run that lists the line
- * @param given the listed line
- * @param given.id the id of the place the run lists the line at
- * @param given.line the line as the run lists it
- */
-function idOfListed(checks: ChecksFile["checks"], run: ListedRun, { id, line }: ListedLine): string {
-  const there = checks[id];
-  if (there === undefined || lineKey(there.line) === lineKey(line)) return id;
-  const own = Object.values(checks).filter((check) => check.key === run.ticket.key);
-  const held = own.find((check) => lineKey(check.line) === lineKey(line) && !isClosedBeforeRun(check, run));
-  if (held !== undefined) return held.id;
-  if (isListedAnew(there, run)) return id;
-  return checkIdOf(run.ticket.key, Math.max((run.afterMerge ?? []).length, ...own.map((check) => placeOf(check.id))) + 1);
-}
-
-/**
- * The ids of every check in `file` that the `runs` list, and of every place they list one at, so an earlier run's check there is not copied over once pruned. PURE.
- * @param file the checks on record
- * @param runs the runs whose lines are read
- */
-export const listedIds = (file: ChecksFile, runs: readonly ListedRun[]): Set<string> =>
-  new Set(runs.flatMap((run) => listedLines(run).flatMap((listed) => [listed.id, idOfListed(file.checks, run, listed)])));
-
-/**
- * The tickets whose runs list a line {@link seedChecks} would copy: the ones whose plans it needs. PURE.
- * @param file the checks on record
- * @param runs the runs whose lines are read
- */
-export const ticketsToSeed = (file: ChecksFile, runs: readonly ListedRun[]): Set<string> =>
-  new Set(runs.filter((run) => listedLines(run).some((listed) => isUnseeded(file.checks, run, listed))).map((run) => run.ticket.key));
-
-/**
- * Whether a seeding copies the line `run` lists at `listed`: `checks` holds no check for it, or only one closed and posted before this run finished. PURE.
- * @param checks the checks on record, by id
- * @param run the run that lists the line
- * @param listed the listed line
- */
-function isUnseeded(checks: ChecksFile["checks"], run: ListedRun, listed: ListedLine): boolean {
-  const held = checks[idOfListed(checks, run, listed)];
-  return held === undefined || isListedAnew(held, run);
-}
-
-/**
- * Copy every listed After-merge line that has no record yet into one, open, and every line of a run that merged again after its check was closed. Its owner is read again from the line, since an older run record
- * holds the owner its old reader gave. A line its ticket's plan names (`planned`, by ticket) takes the plan's runner, escalation item, watch and evidence; any other line runs as its owner says. Returns
- * `file` itself when nothing is new. PURE.
- * A check outlives its run: a listed line is copied once into a record of its own, which stays open until its runner closes it with one line of evidence.
- * @param file the checks on record
- * @param runs the runs whose listed lines are copied
- * @param seeding the time of the seeding, and the planned checks
- * @param seeding.now the time of the seeding
- * @param seeding.planned the planned checks of each ticket, by ticket key
- */
-export function seedChecks(file: ChecksFile, runs: readonly ListedRun[], seeding: Seeding): ChecksFile {
-  const { now, planned = new Map() } = seeding;
-  const checks: Record<string, CheckRecord> = { ...file.checks };
-  for (const run of runs) {
-    const unseeded = listedLines(run).filter((each) => isUnseeded(checks, run, each));
-    for (const listed of unseeded) {
-      const id = idOfListed(checks, run, listed);
-      checks[id] = recordOf({ id, line: listed.line }, run, { now, planned });
-    }
-  }
-  return ticketsToSeed(file, runs).size === 0 ? file : { checks };
-}
-
-/**
- * The open record `id` that a seeding at `now` makes of the `line` `run` lists, with what its ticket's plan in `planned` says of it. PURE.
- * @param given the listed line
- * @param given.id the id of the check
- * @param given.line the line as the run lists it
- * @param run the run that lists the line
- * @param options the seeding's time and plans
- * @param options.now the time of the seeding
- * @param options.planned the planned checks of each ticket, by ticket key
- */
-function recordOf({ id, line }: ListedLine, run: ListedRun, { now, planned }: PlannedSeeding): CheckRecord {
-  const plan = plannedFor(line, planned.get(run.ticket.key) ?? []);
-  return { id, key: run.ticket.key, url: run.ticket.url ?? null, line, owner: ownerOf(line), runner: UNPLANNED_RUNNER, ...(plan !== undefined && plannedFields(plan, now)), listedAt: run.finishedAt ?? now, state: "open" };
-}
-
-/**
- * Drop the checks closed more than {@link CLOSED_KEPT_MS} ago that no run lists any more: one a run still lists would be copied again, open. Returns `file` itself when none goes. PURE.
- * @param file the checks on record
- * @param now the time of the pruning
- * @param listed the ids that a run still lists
- */
-export function pruneChecks(file: ChecksFile, now: number, listed: ReadonlySet<string>): ChecksFile {
-  const kept = Object.values(file.checks).filter((check) => check.closedAt === undefined || now - check.closedAt <= CLOSED_KEPT_MS || listed.has(check.id));
-  return kept.length === Object.keys(file.checks).length ? file : { checks: Object.fromEntries(kept.map((check) => [check.id, check])) };
-}
 
 const refused = (status: 400 | 404 | 409, error: string): Transition => ({ ok: false, status, error });
 
-/** The words of who closed a check, as the ticket's comment and a refusal say them. */
-const CLOSER_WORDS: Readonly<Record<Closer, string>> = { board: "the board", agent: "a verifier run", session: "the person's session", person: "a person" };
-
 /** What an act on a closed `check` is refused with: how it closed, by whom and on what evidence. PURE. */
 export const closedSentence = (check: CheckRecord): string => `${check.id} is already ${check.state}, closed by ${CLOSER_WORDS[check.closedBy ?? "person"]}: ${check.result ?? ""}`;
+
+/**
+ * Close an open check failed by the board as one that got no result: nobody saw the line not hold, and its follow-up says so. The `evidence` is cut to {@link EVIDENCE_CHARS}. A check that is missing or closed already leaves `file` as it was. PURE.
+ * @param file the checks on record
+ * @param id the id of the check
+ * @param close why no result came, and the time of the close
+ * @param close.evidence the one line the check is closed with
+ * @param close.now the time of the close
+ */
+export function closeUnanswered(file: ChecksFile, id: string, { evidence, now }: Unanswered): ChecksFile {
+  const check = file.checks[id];
+  if (check === undefined) return file;
+  const unanswered: ChecksFile = { checks: { ...file.checks, [id]: { ...check, noResult: true } } };
+  const closed = closeCheck(unanswered, id, { request: { result: "failed", evidence: evidence.slice(0, EVIDENCE_CHARS), by: "board" }, now });
+  return closed.ok ? closed.file : file;
+}
 
 /**
  * Close an open check with its result and evidence. A check closed already is refused (409), naming how it closed, and so is a check the file does not hold (404). PURE.
@@ -285,134 +88,4 @@ export function decideFollowUp(file: ChecksFile, id: string, writer: string | nu
 export function followUpText(check: Pick<CheckRecord, "key" | "line" | "result" | "noResult">): string {
   const happened = check.noResult === true ? "got no result" : "failed";
   return [`Follow-up to ${check.key}: its after-merge check ${happened}.`, "", `The check: ${check.line}`, `What was seen: ${check.result ?? ""}`, "", `Related: ${check.key}.`].join("\n");
-}
-
-/**
- * The closed checks whose close is still to be posted on the ticket. PURE.
- * @param file the checks on record
- */
-export const unpostedChecks = (file: ChecksFile): CheckRecord[] => Object.values(file.checks).filter((check) => check.state !== "open" && check.posted === undefined);
-
-/**
- * Claim a closed check's post: marked posted when it is still to be posted, so a sweep beside this one leaves it. Returns `file` itself when it is not to be posted (any more). PURE.
- * @param file the checks on record
- * @param id the id of the check
- */
-export function claimPost(file: ChecksFile, id: string): ChecksFile {
-  const check = file.checks[id];
-  return check === undefined || check.state === "open" || check.posted !== undefined ? file : withPosted(file, id, true);
-}
-
-/**
- * The file with `id`'s `posted` mark set to `posted`, or removed when it is undefined.
- * @param file the checks on record
- * @param id the id of the check
- * @param posted the mark to set, or undefined to remove it
- */
-function withPosted(file: ChecksFile, id: string, posted: boolean | undefined): ChecksFile {
-  const check = withoutKeys(file.checks[id], "posted");
-  return { checks: { ...file.checks, [id]: posted === undefined ? check : { ...check, posted } } };
-}
-
-/**
- * Release a claimed post that failed, so the next sweep tries it again. PURE.
- * @param file the checks on record
- * @param id the id of the check
- */
-export const releasePost = (file: ChecksFile, id: string): ChecksFile => (file.checks[id] === undefined ? file : withPosted(file, id, undefined));
-
-/**
- * Mark a closed check's close as one this tracker cannot post: it stays on the board alone. PURE.
- * @param file the checks on record
- * @param id the id of the check
- */
-export const markUnpostable = (file: ChecksFile, id: string): ChecksFile => (file.checks[id] === undefined ? file : withPosted(file, id, false));
-
-/**
- * The comment a close is posted on its ticket with: what closed, the evidence (or the reason, for a superseded check), and who closed it. PURE.
- * @param check the closed check
- */
-export function closeComment(check: CheckRecord): string {
-  const label = check.state === "superseded" ? "Reason" : "Evidence";
-  return [`After-merge check ${check.state}: ${check.line}`, `${label}: ${check.result ?? ""}`, `Closed by ${CLOSER_WORDS[check.closedBy ?? "person"]} on the ticket board.`].join("\n");
-}
-
-
-
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
-
-/**
- * How old a row is, in its largest whole unit: "12 min", "5 h", "3 d". PURE.
- * @param listedAt when the check was listed
- * @param now the time the age is read at
- */
-export function ageOf(listedAt: number, now: number): string {
-  const ms = Math.max(0, now - listedAt);
-  if (ms >= DAY_MS) return `${Math.floor(ms / DAY_MS)} d`;
-  return ms >= HOUR_MS ? `${Math.floor(ms / HOUR_MS)} h` : `${Math.floor(ms / MINUTE_MS)} min`;
-}
-
-/** How long an open check of the org's may stand before the pool bar counts it (A11-302). */
-export const ORG_STALE_MS = 3 * DAY_MS;
-
-/**
- * Whether an open check is the org's to settle: any check that does not wait on the person for an item of the escalation list. That includes a record still on the retired `session` runner, and a `person` record naming no
- * item, which the one-time migration rewrites. PURE.
- * @param check a check record, as the file holds it
- */
-export const isOrgCheck = (check: CheckRecord): boolean => check.runner !== "person" || escalationItem(check.escalation) === undefined;
-
-/**
- * Whether an open check still has the runner an older record had: the retired `session`, or a `person` that names no item of the escalation list. The one-time migration rewrites it. PURE.
- * @param check a check record, as the file holds it
- */
-export const isUnmigrated = (check: CheckRecord): boolean => check.state === "open" && check.migrated === undefined && (check.runner === "session" || (check.runner === "person" && escalationItem(check.escalation) === undefined));
-
-/**
- * When an org check's clock started: its listing, or the migration that gave it a runner, whichever is later. PURE.
- * @param check a check record, as the file holds it
- */
-const orgSince = (check: CheckRecord): number => Math.max(check.listedAt, check.migrated?.at ?? 0);
-
-/**
- * Whether `now` is inside a check's window: the board watches it and its window is not closed, or an agent's check is scheduled for a due time that has not come. PURE.
- * @param check a check record, as the file holds it
- * @param now the time it is read at
- */
-const isInsideWindow = (check: CheckRecord, now: number): boolean =>
-  (check.observe !== undefined && check.runner === "board" && windowEnd(check.observe) > now) || (check.runner === "agent" && check.dueAt !== undefined && check.dueAt > now);
-
-/**
- * Whether a check cannot run on this host, or needs work first, and the ticket for that is filed: it waits on that ticket, which no sweep can hurry, so the pool bar does not count it stale. PURE.
- * @param check a check record, as the file holds it
- */
-const isAwaitingFiledTicket = (check: CheckRecord): boolean => typeof check.needs?.request === "string" || (check.runner === "ticket" && check.work?.request !== undefined);
-
-/**
- * The open org checks older than {@link ORG_STALE_MS} and not inside their watched window, which the pool bar counts. PURE.
- * @param file the checks on record
- * @param now the time the staleness is read at
- */
-export const staleOrgChecks = (file: ChecksFile, now: number): CheckRecord[] =>
-  Object.values(file.checks).filter((check) => check.state === "open" && isOrgCheck(check) && now - orgSince(check) > ORG_STALE_MS && !isInsideWindow(check, now) && !isAwaitingFiledTicket(check));
-
-/**
- * How many org checks are open, and how many of them the pool bar counts as stale. PURE.
- * @param file the checks on record
- * @param now the time the counts are read at
- */
-export const orgCounts = (file: ChecksFile, now: number): OrgCounts =>
-  ({ open: Object.values(file.checks).filter((check) => check.state === "open" && isOrgCheck(check)).length, stale: staleOrgChecks(file, now).length });
-
-/**
- * The audit of a file of checks at `now`. It holds when every open check has a runner of the org's (or the person's, on an item of the list) and none of the org's is overdue. PURE.
- * @param file the checks on record
- * @param now the time of the audit
- */
-export function auditChecks(file: ChecksFile, now: number): CheckAudit {
-  const unmigrated = Object.values(file.checks).filter(isUnmigrated).map(({ id }) => id);
-  const stale = staleOrgChecks(file, now).map(({ id }) => id);
-  return { ok: unmigrated.length === 0 && stale.length === 0, unmigrated, stale };
 }

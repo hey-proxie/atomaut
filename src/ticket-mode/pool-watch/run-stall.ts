@@ -13,7 +13,7 @@ import { underWay } from "../pool/work-under-way.ts";
 import type { Entry, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { BACKGROUND_GONE, BACKGROUND_GONE_MS } from "../queue/queue-entries-and-outcomes.ts";
 import type { Background } from "../queue/queue-entries-and-outcomes.types.ts";
-import { watchWorking } from "../queue/queue-transitions.ts";
+import { watchWorking } from "../queue/queue-transitions/working-note.ts";
 import { sessionResultsFrom } from "../session-asks/session-answers.ts";
 import { keptByOthers } from "../wait-on/box-wait.ts";
 import type { Wait } from "../wait-on/index.types.ts";

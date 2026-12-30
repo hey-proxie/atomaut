@@ -16,6 +16,7 @@ export const GROUPS: Record<GroupName, readonly string[]> = {
   shipping: [
     "src/monitoring/tunnel.host.test.ts",
     "src/monitoring/vector.host.test.ts",
+    "src/ticket-mode/jobserver/sandboxed-lease.host.e2e.test.ts",
   ],
   stores: [
     "src/monitoring/collector-restart.host.test.ts",
