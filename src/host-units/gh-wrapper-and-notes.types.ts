@@ -4,7 +4,8 @@ import type { recordFailures } from "../failures/failure-ledger.ts";
 import type { GithubRole } from "../host/host-config.ts";
 import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
 import type { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
-import type { ghWrapperDivergence, writeGhWrapper } from "./gh-wrapper-and-notes.ts";
+import type { ghWrapperDivergence } from "./gh-wrapper-and-notes/wrapper-start-up.ts";
+import type { writeGhWrapper } from "./gh-wrapper-and-notes/wrapper-write.ts";
 import type { ownedIdentityFiles } from "./host-drift-findings-and-notes/identity-files-findings.ts";
 import type { HostConfig } from "./shipped-unit-texts-and-declarations.ts";
 

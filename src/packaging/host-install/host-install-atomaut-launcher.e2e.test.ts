@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
+import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes/identity-install.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { toolNodeModules } from "../tool-copy/tool-node-modules.ts";
 import { installInto, scratch, stubTool, UNKNOWN_COMMAND_EXIT, where } from "./host-install-atomaut-launcher.test.support.ts";

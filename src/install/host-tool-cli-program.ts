@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 
 import { type HostConfig, parseHostConfig } from "../host/host-config.ts";
-import { writeGhWrapper } from "../host-units/gh-wrapper-and-notes.ts";
+import { writeGhWrapper } from "../host-units/gh-wrapper-and-notes/wrapper-write.ts";
 import { wrapperFile, wrapperOf } from "../host-units/host-drift-findings-and-notes/identity-files-findings.ts";
 import { keepPrevious } from "../host-units/keep-previous.ts";
 import { textOf } from "../host-units/shipped-unit-texts-and-declarations.ts";

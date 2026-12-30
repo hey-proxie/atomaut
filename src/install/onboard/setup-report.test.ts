@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import type { Check } from "../doctor/rows/check-row.types.ts";
 import { onboard } from "../onboard.ts";
-import { KEY, onboardWorld, options, seedProfile } from "./onboard-world-fixture.ts";
+import { KEY, onboardWorld, options } from "./onboard-world-fixture.ts";
+import { seedProfile } from "./onboard-world-fixture/example-plugin.ts";
 import type { ServicesToStart, VerboseOutput } from "./setup-report.types.ts";
 
 test("onboard ends with a clear line that this machine is set up and the commands to run next, whether or not services start", async () => {

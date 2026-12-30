@@ -6,7 +6,7 @@
  * (the last test), so the others cannot be passing because the renderer prints nothing at all.
  *
  * A11-160, STEP 8: THE TRACKERS' ISSUES ARE THE CODE HOST'S ROWS (`issuePageOf`), so the readers run on the fake code host: the other tracker's rows are held in its repository, and a tracker the code host refuses
- * is one `refusals` names. The GraphQL page and its `after` variable are the plugin's (`plugins/github/rows/board-rows.test.ts`).
+ * is one `refusals` names. The GraphQL page and its `after` variable are the plugin's (`plugins/github/rows/board-rows/issue-listings.test.ts`).
  */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";

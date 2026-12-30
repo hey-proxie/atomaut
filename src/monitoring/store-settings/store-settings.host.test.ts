@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { composeArguments, defaultPlace, writeStoreFiles } from "../install-program.ts";
+import { defaultPlace } from "../install-program.ts";
+import { composeArguments, writeStoreFiles } from "../install-program/store-files.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { freePort, until, WAIT_MS } from "../store-fixture.ts";
 import { refreshStoreSettings } from "./store-settings.ts";

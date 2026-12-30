@@ -33,7 +33,7 @@ import { didUpdate } from "../install/update.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
+import { hostIdentityInstall } from "./gh-wrapper-and-notes/identity-install.ts";
 import type { ChildHandle, PendingFixtureOptions, ReceiverFixture } from "./host-install-unattended.types.ts";
 import { hostInstallPending } from "./installed-unit-drift.ts";
 import { missingUnitPrograms } from "./missing-program-findings.ts";

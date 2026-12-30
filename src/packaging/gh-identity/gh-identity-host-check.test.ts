@@ -9,7 +9,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
+import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes/identity-install.ts";
 import { driftReport } from "../../host-units/host-check-report.ts";
 import { hostIdentityNotes } from "../../host-units/host-drift-findings-and-notes/git-identity-notes.ts";
 import { hostIdentityDrift, ownedIdentityFiles, WORKERS_README } from "../../host-units/host-drift-findings-and-notes/identity-files-findings.ts";

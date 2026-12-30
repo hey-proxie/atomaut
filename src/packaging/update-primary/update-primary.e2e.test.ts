@@ -12,7 +12,8 @@ import { fileURLToPath } from "node:url";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { present } from "../../lib/present.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
-import { readPrimaryDrift, updatePrimary } from "../../update-primary-program.ts";
+import { readPrimaryDrift } from "../../update-primary/primary-drift.ts";
+import { updatePrimary } from "../../update-primary-program.ts";
 import type { OriginAndPrimary } from "./update-primary.e2e.test.types.ts";
 
 /** An origin with `a.txt`, and a clone of it standing at `origin/main`. */

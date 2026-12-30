@@ -225,7 +225,8 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
  * (`RowsHelpers`), and the arming call's verb is GitHub's own: neither is this project's vocabulary.
  */
 const DECLARED_PLUGIN_HITS: Declaration[] = [
-  ...nonVocabulary("adapter.ts", ['"backlog"', '"ready"', '"in-progress"', '"lane:'], "the port's state and flag names, as the keys of the adapter's mapping table (ADR 0046 decision 5); the labels they map to are read from the vocabulary"),
+  ...nonVocabulary("adapter/flags.ts", ['"lane:'], "the port's flag name, as the adapter's mapping spells it (ADR 0046 decision 5); the label it maps to is read from the vocabulary"),
+  ...nonVocabulary("adapter/states.ts", ['"backlog"', '"ready"', '"in-progress"'], "the port's state names, as the keys of the adapter's mapping table (ADR 0046 decision 5); the labels they map to are read from the vocabulary"),
   ...nonVocabulary("outside-arm-calls.ts", ['"ready"'], "GitHub's own `gh pr ready` CLI verb, not the row `ready` label"),
   ...nonVocabulary("gate/gate-row-writes.ts", ['"ready"'], "GitHub's own `gh pr ready` CLI verb, which the gate runs to flip a reviewed draft, not the row `ready` label"),
 ];

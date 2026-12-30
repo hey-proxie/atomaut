@@ -9,7 +9,8 @@ import { refreshDashboards } from "../monitoring/project-dashboards/refresh-dash
 import { refreshDoor } from "../monitoring/read-door/install-door.ts";
 import { refreshReleaseScript, refreshRules } from "../monitoring/refresh.ts";
 import { refreshStoreSettings } from "../monitoring/store-settings/store-settings.ts";
-import { hostIdentityInstall, reviewerDoorInstall } from "./gh-wrapper-and-notes.ts";
+import { hostIdentityInstall } from "./gh-wrapper-and-notes/identity-install.ts";
+import { reviewerDoorInstall } from "./gh-wrapper-and-notes/reviewer-door.ts";
 import { projectUnitsLine } from "./host-check-report.ts";
 import type { Finding } from "./host-drift-findings-and-notes/index.types.ts";
 import { defaultGit } from "./host-drift-findings-and-notes/orphan-origin-git.ts";

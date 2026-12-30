@@ -3,33 +3,11 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { FAKES } from "./built-in.ts";
-import { blockSettings, buildCatalog, defaultCatalog, doesOwnConnector, isTrackerConnector, pluginNamed, pluginsOfConcern, trackerWritingOf } from "./registry.ts";
-import type { PackageFiles } from "./registry.types.ts";
-
-const entry = (key: string) => ({ key, file: "host.json", group: "Tracker", type: "text", absent: "unset", default: null, explanation: "e", breaks: "b", edit: { editable: false, why: "w" } });
-
-const ROOT = "/checkout";
-
-const manifest = (over: Record<string, unknown> = {}) => ({ name: "@agent-org/plugin-example", private: true, agentOrg: { concern: "tracker", contract: "1.0", description: "An example tracker.", entry: "index.ts", ...over } });
-const catalogOf = (packages: Record<string, unknown>) => buildCatalog({ root: ROOT, files: checkout(packages) });
-
-/** An in-memory checkout: `packages` maps a plugin's directory to its package.json (an object, or text for one that is not JSON); `files` lists the other files in it. */
-function checkout(packages: Readonly<Record<string, unknown>>, files: readonly string[] = ["index.ts"]): PackageFiles {
-  const texts = new Map(Object.entries(packages).map(([name, manifest]) => [`${ROOT}/plugins/${name}/package.json`, typeof manifest === "string" ? manifest : JSON.stringify(manifest)]));
-  return {
-    directories: (path) => (path === `${ROOT}/plugins` ? Object.keys(packages).toSorted(compareCodeUnits) : []),
-    text: (path) => texts.get(path) ?? null,
-    isFile: (path) => files.some((file) => Object.keys(packages).some((name) => path === `${ROOT}/plugins/${name}/${file}`)),
-  };
-}
-const refusalOf = (catalog: ReturnType<typeof buildCatalog>, plugin: string) => catalog.refusals.find((refusal) => refusal.plugin === plugin)?.why;
-const refusalFor = (packages: Record<string, unknown>, plugin: string): string => refusalOf(catalogOf(packages), plugin) ?? "";
-const pluginOf = (packages: Record<string, unknown>, plugin: string) => pluginNamed(catalogOf(packages), plugin);
+import { buildCatalog, defaultCatalog, doesOwnConnector, isTrackerConnector, pluginNamed, pluginsOfConcern, trackerWritingOf } from "./registry.ts";
+import { catalogOf, manifest, refusalFor, refusalOf, ROOT, writing } from "./registry/manifest-catalog.test.support.ts";
 
 test("with no bundled plugin the catalog is the fakes alone, each tagged with where its code lives", () => {
   const catalog = catalogOf({});
@@ -47,26 +25,10 @@ test("a bundled package with an agentOrg field is a plugin, read without importi
   assert.deepEqual(pluginsOfConcern(catalog, "tracker").map(({ name }) => name), ["example", "fake-tracker"]);
 });
 
-test("agentOrg.setUp is the plugin's setup words when present, and is optional", () => {
-  const catalog = catalogOf({ words: manifest({ setUp: "Example connected as the tracker" }), plain: manifest() });
-  assert.equal(pluginNamed(catalog, "words")?.setUp, "Example connected as the tracker");
-  assert.equal(pluginNamed(catalog, "plain")?.setUp, undefined, "a plugin with none is said by its description");
-  assert.equal("setUp" in (pluginNamed(catalog, "plain") ?? {}), false);
-});
-
 test("a package with no agentOrg field is not a plugin and is skipped, and a folder with no package.json too", () => {
   const catalog = catalogOf({ tools: { name: "tools" }, empty: "{}" });
   assert.equal(pluginNamed(catalog, "tools"), undefined);
   assert.deepEqual(catalog.refusals, []);
-});
-
-test("a bundled plugin declares its settings as schema entries, keyed under its block", () => {
-  const entry = { key: "tickets.providers.tracker.token", file: "host.json", group: "Tracker", type: "text", absent: "unset", default: null, explanation: "The token.", breaks: "Nothing reads.", edit: { editable: false, why: "secret" } };
-  const catalog = catalogOf({ example: manifest({ settings: { token: entry } }) });
-  assert.deepEqual(Object.keys(pluginNamed(catalog, "example")?.settings ?? {}), ["token"]);
-  const wrongKey = catalogOf({ example: manifest({ settings: { token: { ...entry, key: "tickets.providers.codeHost.token" } } }) });
-  assert.match(refusalOf(wrongKey, "example") ?? "", /agentOrg\.settings\.token\.key must be tickets\.providers\.tracker\.token/);
-  assert.equal(pluginNamed(wrongKey, "example"), undefined, "a refused package is not in the catalog");
 });
 
 test("a malformed manifest is refused by name, with the field, and is a refusal in the catalog and not an error", () => {
@@ -89,34 +51,11 @@ test("a malformed manifest is refused by name, with the field, and is a refusal 
   assert.match(refusalFor({ bad: { agentOrg: "tracker" } }, "bad"), /agentOrg must be an object/);
 });
 
-test("a bundled package that declares dependencies is refused by name, since a host's install would not install them", () => {
-  const catalog = catalogOf({ example: { ...manifest(), dependencies: { "left-pad": "1.3.0", zod: "3.0.0" } } });
-  assert.equal(pluginNamed(catalog, "example"), undefined);
-  assert.equal(refusalOf(catalog, "example"), "plugin example: package.json declares dependencies (left-pad, zod), which a host's install does not install: a bundled plugin imports core's types only and declares none (ADR 0001)");
-  assert.notEqual(pluginOf({ example: { ...manifest(), dependencies: {} } }, "example"), undefined, "an empty dependencies object declares none");
-});
-
 test("two plugins of one name are refused by name: the one found first stays", () => {
   const catalog = catalogOf({ "fake-publisher": manifest({ concern: "publisher" }) });
   assert.equal(pluginNamed(catalog, "fake-publisher")?.where, "bundled", "the bundled package is first");
   assert.match(refusalOf(catalog, "fake-publisher") ?? "", /plugin fake-publisher is named twice, and plugin names are unique: the fake plugin is refused, and the one found first stays/);
   assert.equal(catalog.plugins.filter(({ name }) => name === "fake-publisher").length, 1);
-});
-
-test("A11-161: agentOrg.name gives a package's plugin its name, the directory's is the default, a name that cannot be one is refused, and a clash is refused by name", () => {
-  const catalog = catalogOf({ "atomic-reviewer": manifest({ concern: "reviewer", name: "atomic" }), slack: manifest({ concern: "publisher" }) });
-  const atomic = pluginNamed(catalog, "atomic");
-  assert.deepEqual([atomic?.where, atomic?.dir, pluginNamed(catalog, "atomic-reviewer")], ["bundled", `${ROOT}/plugins/atomic-reviewer`, undefined], "the plugin is `atomic`, from a folder that is not named so");
-  assert.equal(pluginNamed(catalog, "slack")?.dir, `${ROOT}/plugins/slack`, "with no name, the directory's is the plugin's");
-  assert.match(refusalFor({ other: manifest({ name: "Atomic" }) }, "Atomic"), /its agentOrg\.name must be lower-case letters, digits and hyphens/);
-  assert.match(refusalFor({ other: manifest({ name: 7 }) }, "other"), /agentOrg\.name must be the plugin's name as text/);
-  const clash = catalogOf({ "atomic-reviewer": manifest({ concern: "reviewer", name: "atomic" }), "atomic-two": manifest({ concern: "reviewer", name: "atomic" }) });
-  assert.match(refusalOf(clash, "atomic") ?? "", /plugin atomic is named twice, and plugin names are unique: the bundled plugin is refused, and the one found first stays/);
-  assert.equal(pluginNamed(clash, "atomic")?.dir, `${ROOT}/plugins/atomic-reviewer`, "the one found first stays");
-});
-
-test("a plugin's name is its directory name, and a name that cannot be one is refused", () => {
-  assert.match(refusalFor({ Example: manifest() }, "Example"), /its directory name must be lower-case letters, digits and hyphens/);
 });
 
 test("this checkout's catalog is read once, holds no refusal, and reads a real plugins folder from disk", () => {
@@ -157,39 +96,6 @@ test("a plugins folder or a package.json that exists and cannot be read is refus
   assert.deepEqual(buildCatalog({ root }).refusals, []);
 });
 
-const writing = {
-  label: "Example", createTool: "mcp__example__create", attachTools: ["mcp__example__attach"], filingTools: "^mcp__example__(?:create|attach)$",
-  refusedInputs: [{ input: "id", refusal: "is called with an id" }], attachTicketInput: "ticket", createdKey: { wrapper: null, fields: ["key"] },
-  priorities: { urgent: 1, high: 2, medium: 3, low: 4, none: 0 }, readTools: ["mcp__example__get"], briefNote: "Use the example tools.",
-};
-
-test("a tracker declares what a new-ticket run files with as manifest data (contract 1.1), and a malformed declaration is refused by name", () => {
-  const catalog = catalogOf({ example: manifest({ contract: "1.1", tooling: { mcpServers: ["example"], connectors: ["^mcp__example__get"], skills: [], connectorServers: ["example", "example_app"], writer: writing } }) });
-  const tooling = pluginNamed(catalog, "example")?.tooling;
-  assert.deepEqual(tooling?.writer, writing);
-  assert.deepEqual(tooling?.connectorServers, ["example", "example_app"]);
-  const cases: [string, Record<string, unknown>, RegExp][] = [
-    ["a writer that is not an object", { writer: "yes" }, /agentOrg\.tooling\.writer must be an object/],
-    ["a create tool that is no tool name", { writer: { ...writing, createTool: "create" } }, /writer\.createTool must be a tool name starting "mcp__"/],
-    ["a filing pattern that does not cover a granted tool", { writer: { ...writing, filingTools: "^mcp__example__create$" } }, /writer\.filingTools must match every tool the writer is granted, and does not match mcp__example__attach/],
-    ["a filing pattern that is not anchored", { writer: { ...writing, filingTools: "mcp__example__" } }, /writer\.filingTools must be a regular expression anchored with \^ and \$/],
-    ["a priority left out", { writer: { ...writing, priorities: { urgent: 1 } } }, /writer\.priorities must give a number for each of urgent, high, medium, low, none/],
-    ["no created-key fields", { writer: { ...writing, createdKey: { wrapper: null, fields: [] } } }, /writer\.createdKey must be \{ wrapper, fields \}/],
-    ["server names that are not a list", { connectorServers: "example" }, /agentOrg\.tooling\.connectorServers must be a list of server names/],
-  ];
-  for (const [what, tooling, pattern] of cases) assert.match(refusalFor({ bad: manifest({ tooling }) }, "bad"), pattern, what);
-  assert.match(refusalFor({ bad: manifest({ concern: "publisher", tooling: { writer: writing } }) }, "bad"), /agentOrg\.tooling\.writer is a tracker's: publisher plugins file no tickets/);
-});
-
-test("a setting named with a dot is a part of the setting before it, which the manifest must declare, and the block does not hold it", () => {
-  const settings = { key: entry("tickets.providers.tracker.key"), "key.path": entry("tickets.providers.tracker.key.path") };
-  const catalog = catalogOf({ example: manifest({ settings }) });
-  const plugin = pluginNamed(catalog, "example");
-  assert.deepEqual(Object.keys(plugin?.settings ?? {}), ["key", "key.path"], "both are drawn on the Settings page");
-  assert.deepEqual(blockSettings(present(plugin, "the example plugin of the catalog")), ["key"], "and the block takes only the first");
-  assert.match(refusalFor({ bad: manifest({ settings: { "key.path": settings["key.path"] } }) }, "bad"), /agentOrg\.settings\.key\.path is a part of key, which the manifest does not declare/);
-});
-
 test("a connector pattern is a tracker's when it names a server its tooling declares, and the catalog's tracker plugins are asked", () => {
   const catalog = catalogOf({ example: manifest({ tooling: { mcpServers: ["example"], connectors: [], skills: [], connectorServers: ["example", "example_app"] } }) });
   assert.equal(isTrackerConnector(catalog, "^mcp__example__(get|list)_"), true);
@@ -207,45 +113,6 @@ test("the writer a host names is the tracker plugin's, and a tracker that declar
   assert.throws(() => trackerWritingOf(providers("bare"), catalog), /the tracker bare declares no writer tooling \(tracker contract 1\.1\), so a new-ticket run cannot file a ticket with it/);
 });
 
-test("A11-163: a manifest's secret setting must declare the command that sets it, since the Settings page shows it and never takes a secret", () => {
-  const entry = { key: "tickets.providers.tracker.token", file: "host.json", group: "Tracker", type: "text", absent: "unset", default: null, secret: "path", explanation: "e", breaks: "b", edit: { editable: false, why: "w" } };
-  assert.match(refusalFor({ bad: manifest({ settings: { token: entry } }) }, "bad"),
-    /agentOrg\.settings\.token is a secret \(path\) and must declare setCommand, the exact command that sets it/);
-  assert.match(refusalFor({ bad: manifest({ settings: { token: { ...entry, setCommand: "" } } }) }, "bad"), /must declare setCommand/, "an empty command is none");
-  assert.match(refusalFor({ bad: manifest({ settings: { token: { ...entry, secret: undefined, setCommand: 7 } } }) }, "bad"), /agentOrg\.settings\.token\.setCommand must be the command as text/);
-  const good = pluginOf({ ok: manifest({ settings: { token: { ...entry, setCommand: "pass insert example" } } }) }, "ok");
-  assert.equal(good?.settings.token.setCommand, "pass insert example");
-});
-
-test("A11-445: a setting entered on the page must be a secret, entered as a token, whose command names where it goes by default", () => {
-  const entry = { key: "tickets.providers.tracker.token", file: "host.json", group: "Tracker", type: "text", absent: "unset", default: null, secret: "path", setCommand: "write {value|~/.config/agent-org/x.key}", explanation: "e", breaks: "b", edit: { editable: false, why: "w" } };
-  const refusal = (over: Record<string, unknown>) => refusalFor({ bad: manifest({ settings: { token: { ...entry, ...over } } }) }, "bad");
-  assert.match(refusal({ enter: "file" }), /agentOrg\.settings\.token\.enter must be "token", not "file"/);
-  assert.match(refusal({ enter: "token", secret: undefined }), /agentOrg\.settings\.token\.enter is for a secret/);
-  assert.match(refusal({ enter: "token", setCommand: "write {value}" }), /agentOrg\.settings\.token\.enter needs setCommand to name where the secret goes by default/);
-  assert.equal(pluginOf({ ok: manifest({ settings: { token: { ...entry, enter: "token" } } }) }, "ok")?.settings.token.enter, "token");
-});
-
-test("HEY-239: a setting the page asks for at install must give the value it suggests as non-empty text, and the bundled telegram asks for its two files", () => {
-  const entry = { key: "tickets.providers.tracker.token", file: "host.json", group: "Tracker", type: "text", absent: "unset", default: null, explanation: "e", breaks: "b", edit: { editable: false, why: "w" } };
-  const refusal = (atInstall: unknown) => refusalFor({ bad: manifest({ settings: { token: { ...entry, atInstall } } }) }, "bad");
-  for (const atInstall of ["", 7, true, null, ["x"]]) assert.match(refusal(atInstall), /agentOrg\.settings\.token\.atInstall must be the value the page suggests, as non-empty text/, JSON.stringify(atInstall));
-  assert.equal(pluginOf({ ok: manifest({ settings: { token: { ...entry, atInstall: "~/x" } } }) }, "ok")?.settings.token.atInstall, "~/x");
-  const telegram = present(pluginNamed(defaultCatalog(), "telegram"), "the bundled telegram plugin");
-  assert.deepEqual(Object.entries(telegram.settings).filter(([, setting]) => setting.atInstall !== undefined).map(([name, setting]) => [name, setting.atInstall]),
-    [["tokenFile", "~/.config/agent-org/telegram-token"], ["chairmanFile", "~/.config/agent-org/telegram-chairman.json"]]);
-});
-
-test("HEY-268: a placeholder must be text in angle brackets, and not beside atInstall", () => {
-  const entry = { key: "tickets.providers.tracker.token", file: "host.json", group: "Tracker", type: "text", absent: "unset", default: null, explanation: "e", breaks: "b", edit: { editable: false, why: "w" } };
-  const refusal = (over: Record<string, unknown>) => refusalFor({ bad: manifest({ settings: { token: { ...entry, ...over } } }) }, "bad");
-  for (const placeholder of ["", "your value", "<your value", "your value>", 7, true, null, ["<x>"]]) {
-    assert.match(refusal({ placeholder }), /agentOrg\.settings\.token\.placeholder must be text in angle brackets/, JSON.stringify(placeholder));
-  }
-  assert.match(refusal({ placeholder: "<x>", atInstall: "~/x" }), /agentOrg\.settings\.token declares both atInstall and placeholder/);
-  assert.equal(pluginOf({ ok: manifest({ settings: { token: { ...entry, placeholder: "<x>" } } }) }, "ok")?.settings.token.placeholder, "<x>");
-});
-
 test("A11-445: the bundled plugins take the Linear key and the Telegram bot token on the page, and nothing else", () => {
   const entered = defaultCatalog().plugins.flatMap((plugin) => Object.entries(plugin.settings).filter(([, entry]) => entry.enter !== undefined).map(([name]) => `${plugin.name} ${name}`));
   assert.deepEqual(entered, ["linear key.path", "linear key.keychain", "telegram tokenFile"]);
@@ -255,12 +122,4 @@ test("A11-163: every secret setting of this checkout's bundled plugins declares 
   const secrets = defaultCatalog().plugins.flatMap((plugin) => Object.entries(plugin.settings).filter(([, entry]) => entry.secret !== undefined).map(([name, entry]) => [plugin.name, name, entry.setCommand]));
   assert.ok(secrets.length >= 6, "linear, github and telegram each declare secrets");
   for (const [plugin, name, command] of secrets) assert.equal(typeof command === "string" && command !== "", true, `${plugin} ${name} declares setCommand`);
-});
-
-test("HEY-285: renamed tools are a tracker's, and a malformed table refuses the plugin", () => {
-  const renamedTools = { mcp__example__New: { as: "mcp__example__get" } };
-  const whyOf = (over: Record<string, unknown>) => refusalOf(catalogOf({ example: manifest(over) }), "example");
-  assert.deepEqual(pluginOf({ example: manifest({ tooling: { renamedTools } }) }, "example")?.tooling.renamedTools, renamedTools);
-  assert.match(String(whyOf({ concern: "publisher", tooling: { renamedTools } })), /renamedTools is a tracker's/);
-  assert.match(String(whyOf({ tooling: { renamedTools: { mcp__example__New: {} } } })), /renamedTools\.mcp__example__New must be/);
 });

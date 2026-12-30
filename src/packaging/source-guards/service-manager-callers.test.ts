@@ -13,7 +13,7 @@ import { defaultRun, runWithin } from "../../install/service/command-runs.ts";
 import { runShown } from "../../monitoring/install-program.ts";
 import { runQuietly } from "../../monitoring/refresh.ts";
 import { liveUnitSeams } from "../../ticket-mode/ticket-process/machine.ts";
-import { restartLongRunning } from "../../update-tool-program.ts";
+import { restartLongRunning } from "../../update-tool/long-running-restart.ts";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
@@ -26,7 +26,7 @@ const ROUTED = [
   "src/monitoring/install-program.ts",
   "src/monitoring/refresh.ts",
   "src/ticket-mode/ticket-process/machine.ts",
-  "src/update-tool-program.ts",
+  "src/update-tool/long-running-restart.ts",
 ];
 
 /** The modules that start a manager and need not ask, and why. */
