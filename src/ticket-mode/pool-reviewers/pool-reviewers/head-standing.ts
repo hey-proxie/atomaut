@@ -10,7 +10,7 @@ import { bodyChangeSince, decisionsLookOf } from "../rereview-starts/answers-sin
 import type { ReviewedHead } from "../reviewer-start-attempts.types.ts";
 import { isReviewBlocked } from "../reviewer-start-attempts/head-holds.ts";
 import { decisionsChangeSince } from "../reviewer-start-attempts/rereview-brief.ts";
-import { hasWrittenVerdictSinceStart, shouldKeepBlock } from "../unposted-verdicts.ts";
+import { hasWrittenVerdictSinceStart, shouldKeepBlock } from "../unposted-verdicts/blocked-review.ts";
 
 /**
  * Keeps the word of the reviewer of the head of `on` that it can give no verdict (HEY-275) when no sweep has seen it yet, and answers whether the head is blocked. For the pass after a restart, which would take that reviewer for a lost one: one still at work may yet

@@ -37,7 +37,9 @@ import { reviewerWait, reviewLabel } from "./reviewer-start-attempts/fit-wait.ts
 import { isStillBlockedAt, paperworkHoldOf } from "./reviewer-start-attempts/head-holds.ts";
 import { rememberReviewers } from "./reviewer-start-attempts/memory-file.ts";
 import { startWith } from "./reviewer-start-attempts/recorded-start.ts";
-import { closeEndedReviewer, isAwaitingAnswer, keepRefusedAsk, unpostedOf } from "./unposted-verdicts.ts";
+import { unpostedOf } from "./unposted-verdicts.ts";
+import { closeEndedReviewer } from "./unposted-verdicts/ended-pane.ts";
+import { isAwaitingAnswer, keepRefusedAsk } from "./unposted-verdicts/kept-ask.ts";
 export { recordReview, reviewsRecorded } from "./review-token-record.ts";
 
 

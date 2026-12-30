@@ -21,7 +21,9 @@ export { reviewLabel } from "./reviewer-start-attempts/fit-wait.ts";
 export { isReviewBlocked, isStillBlockedAt } from "./reviewer-start-attempts/head-holds.ts";
 export { adoptRememberedReviewers, rememberReviewers } from "./reviewer-start-attempts/memory-file.ts";
 export { REVIEW_START_LIMIT_MS } from "./reviewer-start-attempts/recorded-start.ts";
-export { isRefusedOverEarlier, MAX_REPOST_ATTEMPTS, rereviewAgain, rereviewOnAsk, VERDICT_RETRY_MS } from "./unposted-verdicts.ts";
+export { rereviewAgain, rereviewOnAsk } from "./unposted-verdicts/asked-rereview.ts";
+export { isRefusedOverEarlier } from "./unposted-verdicts/kept-ask.ts";
+export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS } from "./unposted-verdicts/verdict-lines.ts";
 
 /**
  * The reviewer for each open pull request of a watched run, when the machine starts one (`reviewPull`): a `not-convinced` verdict on a head asks the worker to
