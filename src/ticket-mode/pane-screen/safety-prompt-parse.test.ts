@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
-import { declineMessage, readSafetyPrompt } from "./safety-prompt.ts";
+import { readSafetyPrompt } from "./safety-prompt.ts";
+import { declineMessage } from "./safety-prompt/decline-message.ts";
 import { MAIN_RM, PANE_COLUMNS, PARSE_COMMAND, PARSE_RM, PARSE_WARNING_TEXT } from "./safety-prompt-fixture.ts";
 
 test("A11-509: the 2.1.337 parse-safety prompt reads as a safety prompt, with its command and its warning, and without the countdown", () => {

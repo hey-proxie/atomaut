@@ -7,7 +7,7 @@ import type { ReviewState } from "../../plugins/contracts/code-host/review.types
 import { isSettledPull } from "../../pulls/settled-pull.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import type { Blocked, Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { isReviewerAuthor } from "../reviewer-port/reviewer-port.ts";

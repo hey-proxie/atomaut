@@ -18,8 +18,12 @@ import { SPOKEN_PERSONA } from "../../messaging/answers/spoken.ts";
 import { RECIPIENT } from "../../messaging/converse.ts";
 import { until } from "../pool-settle/pool-settled-fixture.ts";
 import { boardSeat, createOf, logged, projectBoard, SESSION, startOf, VOICE, writesOf } from "./seat.test.support.ts";
-import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, LIAISON_EVERY_MS, LIAISON_ROSTER, LIAISON_SEAT, liaisonMcpConfig, liaisonPaneEnvironment, liaisonSeatSettled, liaisonTierOf, TERMINAL_LINE_BYTES } from "./seat.ts";
+import { keepLiaisonSeat, LIAISON_EVERY_MS, liaisonSeatSettled } from "./seat.ts";
 import type { AsyncBody, BriefTools, HostShape, ShippedRoster } from "./seat.types.ts";
+import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, isLiaisonAssistant, LIAISON_ASSISTANT_BRIEF, TERMINAL_LINE_BYTES } from "./seat/assistant.ts";
+import { LIAISON_SEAT } from "./seat/name.ts";
+import { LIAISON_ROSTER } from "./seat/roster.ts";
+import { liaisonMcpConfig, liaisonPaneEnvironment, liaisonTierOf } from "./seat/start-line.ts";
 const BRIEF = fileURLToPath(new URL("brief.md", import.meta.url));
 
 /**

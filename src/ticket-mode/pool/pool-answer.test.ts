@@ -8,8 +8,8 @@ import { logOf } from "../queue/run-log.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { answerFixture } from "./fixtures/pool-answer-fixture.ts";
 import { AnswerNotDelivered } from "./pool.ts";
-import { ANSWER_CHARS } from "./pool-answer.ts";
 import type { AnswerEvent, RefusalCase } from "./pool-answer.types.ts";
+import { ANSWER_CHARS } from "./pool-answer/answer-refusals.ts";
 
 const QUESTION = "Which wording should the round cap use: keep the current one, or the shorter one?";
 const ASKED = { kind: "needs-human", reason: QUESTION, escalation: "reserved" };

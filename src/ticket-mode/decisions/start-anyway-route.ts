@@ -1,7 +1,8 @@
 // @ts-check
 /** module: a Start anyway that says why (HEY-297): the reason is recorded in the ticket's Decisions, and then the run starts past its overlap */
 import { present } from "../../lib/present.ts";
-import { ANSWER_CHARS, isBadName } from "../pool/pool-answer.ts";
+import { isBadName } from "../pool/pool-answer.ts";
+import { ANSWER_CHARS } from "../pool/pool-answer/answer-refusals.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { heldOverlap, startAnywayWith } from "../queue/queue-transitions.ts";
 import { WHO_CHARS } from "./answer-decision.ts";

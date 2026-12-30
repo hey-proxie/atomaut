@@ -10,8 +10,8 @@ import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
-import { fileWith, LIMIT_REFUSAL } from "../board-routes/tracker-write-route.ts";
 import type { TrackerWriteDependencies } from "../board-routes/tracker-write-route.types.ts";
+import { fileWith, LIMIT_REFUSAL } from "../board-routes/tracker-write-route/ticket-creation.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import { isTicketArchived } from "../missing-tickets/archived.ts";
 import { messageOf } from "../pool/pool-state.ts";
@@ -25,6 +25,7 @@ import { declinedReason } from "./descent/declined.ts";
 import { withLine } from "./descent/line.ts";
 import { declineOf, placementOf } from "./descent/placement.ts";
 import type { Placed, Placement, PlacementReads } from "./descent/placement.types.ts";
+import { withAge } from "./finding-age.ts";
 import { alsoFoundLine, alsoFoundLines } from "./held-pass.ts";
 import { withDescent, withDropped, withFiled } from "./ledger.ts";
 import type { FilingLedger } from "./ledger.types.ts";
@@ -288,7 +289,7 @@ export function withAlso(state: PassState, group: TicketGroup): Filing {
  */
 async function fileFor(state: PassState, group: TicketGroup, placement: Placement | null): Promise<string | null> {
   const { id } = group.first;
-  const filing = withAlso(state, group);
+  const filing = withAge(withAlso(state, group), group.first, { now: state.at, staleDays: state.ctx.settings.filing.staleDays });
   const description = placement === null ? filing.description : withLine(filing.description, placement.line);
   const [status, answer] = await fileWith(writeDependenciesOf(state), { ...filing, description, priority: "none", parent: null });
   if (status !== 200) return refused(state, group, (answer as ErrorBody).error);

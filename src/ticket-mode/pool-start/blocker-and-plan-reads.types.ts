@@ -18,9 +18,6 @@ export type HeadRead = Promise<readonly [string, string | null]>;
 /** The head reads of one queued run's blockers. */
 export type HeadReads = Readonly<{ entry: Entry; reads: HeadRead[] }>;
 
-/** The paths a plan declares, and the paths of each of its steps. */
-export type PlanPaths = { paths: string[]; stepPaths: Record<string, string[]> };
-
 /** The answer to one read of blockers: the keys it asked for, and what was found or the failure. */
 export type BlockerAnswer = Readonly<{ keys: readonly string[]; found: ReadonlyMap<string, readonly Blocker[]> }> | Readonly<{ keys: readonly string[]; failure: string }>;
 

@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
+import { retargetStacked } from "../pool-tracker/pool-tracker/retarget-stacked.ts";
 import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";

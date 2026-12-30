@@ -6,7 +6,7 @@ import type { HeldRun, PoolFigures, RunFigures } from "../instance-health/health
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { startReadHold } from "../queue/start-reads.ts";
-import { nextStarts } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import { repositoryHoldReason } from "../repo-holds/holds.ts";
 import { reviewerRestartFigures } from "../reviewer-port/reviewer-restarts.ts";
 

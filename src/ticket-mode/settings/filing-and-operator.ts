@@ -1,19 +1,34 @@
 /** The board's own settings read from the `tickets` block: the filing of detector items, the idle fill and the operator run, each with its defaults. */
+import { gatherRulesOf } from "./filing-gather.ts";
 import type { FilingSettings, IdleFillSettings, OperatorSettings } from "./index.types.ts";
 import { DEFAULT_FILING_AFTER_HOURS, DEFAULT_FILING_DAILY_CAP, DEFAULT_IDLE_FILL, DEFAULT_OPERATOR } from "./setting-defaults.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { isObject, nonNegativeInteger, positiveInteger } from "./value-readers.ts";
 
+const FILING_KEYS: ReadonlySet<string> = new Set(["afterHours", "dailyCap", "gather", "staleDays"]);
+
 /**
- * `tickets.filing`: absent, or an object with an optional `afterHours`, a number of hours above 0 (a fraction is allowed), and an optional `dailyCap`, a whole number of 0 or more (0 files nothing). Any other key, a value that is
- * not an object, and a value of the wrong kind are each refused by name (A11-554).
+ * `tickets.filing`: absent, or an object with an optional `afterHours`, a number of hours above 0 (a fraction is allowed), an optional `dailyCap`, a whole number of 0 or more (0 files nothing), an optional `gather` (`filing-gather.ts`)
+ * and an optional `staleDays`, a number of days above 0 (HEY-609). Any other key, a value that is not an object, and a value of the wrong kind are each refused by name (A11-554).
  * @param value the setting as the host file holds it
  */
 export function filingOf(value: unknown): FilingSettings {
   if (value === undefined) return Object.freeze({ afterHours: DEFAULT_FILING_AFTER_HOURS, dailyCap: DEFAULT_FILING_DAILY_CAP });
   const field = "tickets.filing";
-  if (!isObject(value) || Object.keys(value).some((key) => key !== "afterHours" && key !== "dailyCap")) throw new TicketSettingsRefusal(field, `must be { "afterHours": <hours>, "dailyCap": <tickets> }, each optional, not ${JSON.stringify(value)}`);
-  return Object.freeze({ afterHours: filingHours(value.afterHours), dailyCap: nonNegativeInteger(value.dailyCap, `${field}.dailyCap`, DEFAULT_FILING_DAILY_CAP) });
+  if (!isObject(value) || Object.keys(value).some((key) => !FILING_KEYS.has(key))) throw new TicketSettingsRefusal(field, `must be { "afterHours": <hours>, "dailyCap": <tickets>, "gather": <rules>, "staleDays": <days> }, each optional, not ${JSON.stringify(value)}`);
+  const gather = gatherRulesOf(value.gather);
+  const staleDays = filingStaleDays(value.staleDays);
+  return Object.freeze({ afterHours: filingHours(value.afterHours), dailyCap: nonNegativeInteger(value.dailyCap, `${field}.dailyCap`, DEFAULT_FILING_DAILY_CAP), ...(gather !== undefined && { gather }), ...(staleDays !== undefined && { staleDays }) });
+}
+
+/**
+ * `tickets.filing.staleDays`: a number of days above 0, or undefined when it is absent.
+ * @param value the setting as the host file holds it
+ */
+function filingStaleDays(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new TicketSettingsRefusal("tickets.filing.staleDays", `must be a number of days above 0, not ${JSON.stringify(value)}`);
+  return value;
 }
 
 /**

@@ -2,7 +2,7 @@
  * HEY-318: a worker's finding goes to the board that owns the repository it is about: this board's is filed here, another board's is filed there, and an unknown one is held.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -63,6 +63,10 @@ function boardOf(found: unknown, connections: readonly Connection[] = [OWNER]) {
     pass: () => syncBoardFiling(context, (line) => { said.push(line); }, owning),
     leave: () => { queue.entries = []; },
     list: (next: readonly Connection[]) => { listed = next; },
+    age: (days: number) => {
+      const writtenAt = new Date(NOW - days * 24 * 60 * 60 * 1000);
+      utimesSync(join(ticketDirectory(settings as never, "X-1"), FOUND_FILE), writtenAt, writtenAt);
+    },
     filedHere: () => tracker.ticketOf("FAKE-1")?.title,
     ledger: () => loadLedger(stateDirectory),
     held: () => loadSignals(stateDirectory).filter(({ kind }) => kind === "filing-held"),
@@ -168,4 +172,11 @@ test("HEY-318: an escalation item is held for a person before the repository is 
   await board.pass();
   assert.deepEqual(board.sent, []);
   assert.deepEqual(board.heldWhy(), ["escalation"]);
+});
+
+test("HEY-609: an old finding sent to the board that owns its repository says its age", async () => {
+  const board = boardOf(finding({ repository: THEIRS }));
+  board.age(3);
+  await board.pass();
+  assert.match(JSON.parse(board.sent[0].body ?? "").description, /^Found 3 days ago, on 2026-12-20: check first that it still happens\./);
 });

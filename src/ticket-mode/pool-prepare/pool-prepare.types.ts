@@ -12,9 +12,6 @@ export type PreparedRun = { folder: string; dir: string; resume?: string };
 /** The folder of a run, and the run folder inside it. */
 export type RunFolders = { folder: string; dir: string };
 
-/** A description's change, from one text to the next. */
-export type DescriptionChange = Readonly<{ from: string; to: string }>;
-
 /** The gathered facts of a run, as the pool reads them to write its brief. */
 export type GatheredRun = Awaited<ReturnType<typeof gatherRun>>;
 

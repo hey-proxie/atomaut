@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { CodeHostPolicy } from "../../src/plugins/manifest.types.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
-import { ServiceUnavailable } from "../../src/ticket-mode/outside-calls/outside-client.ts";
+import { ServiceUnavailable } from "../../src/ticket-mode/outside-calls/outside-client/service-unavailable.ts";
 import { readCheckLog, readCheckLogAsync, rerunFailedChecks, rerunFailedChecksAsync } from "./checks/check-runs.ts";
 import { readDefaultBranchRed, readDefaultBranchRedAsync } from "./checks/default-branch-checks.ts";
 import { readClosedWork, readClosedWorkAsync } from "./closed-work.ts";

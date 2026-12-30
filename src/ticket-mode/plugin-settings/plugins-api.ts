@@ -1,84 +1,28 @@
 // @ts-check
-
-/**
- * A secret is taken, never given: the answer holds no secret, a secret being a command that sets it or a write-only field with the place it is stored. A refusal from storing is scrubbed of the value before it leaves, and the checks
- * come back from `plugins/health-read.ts` already scrubbed of every stored secret.
- */
-import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 
 import { liveSwitchListener } from "../../install/listener-switch.ts";
-import { agentOrgHome } from "../../install/paths.ts";
 import type { Secret } from "../../messaging/providers/secret.types.ts";
 import { attentionOf } from "../../plugins/attention.ts";
-import type { ClaudePlugins } from "../../plugins/attention.types.ts";
-import type { CheckScope } from "../../plugins/check-child.types.ts";
-import { foundInChild, pageDependencies } from "../../plugins/check-child-program.ts";
 import type { PluginCliDependencies } from "../../plugins/cli.types.ts";
-import { CHECK_MS, checkEnabled, checkPlugins, healthOf, loadPlugins, toolVersionOf } from "../../plugins/health-read.ts";
-import type { Checked, HealthSources, OutOfProcess } from "../../plugins/health-read.types.ts";
-import { loadEnabled } from "../../plugins/loader.ts";
-import type { Catalog } from "../../plugins/manifest.types.ts";
-import { messagingStateOfFile } from "../../plugins/messaging-state.ts";
+import { checkEnabled, checkPlugins, healthOf,loadPlugins, toolVersionOf } from "../../plugins/health-read.ts";
+import type { Checked, HealthSources } from "../../plugins/health-read.types.ts";
 import { actionRequestOf, runAction } from "../../plugins/page-actions.ts";
 import type { ActionDone } from "../../plugins/page-actions.types.ts";
-import { defaultCatalog } from "../../plugins/registry.ts";
 import type { MessagingState } from "../../plugins/view.types.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
-import { callOutcomes } from "../outside-calls/call-outcomes.ts";
-import { PROVIDER_BLOCKS, providersOfText, resolveKnownProviders } from "../providers/providers.ts";
-import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
-import type { TicketSettings } from "../settings/index.types.ts";
-import { parseTicketSettings } from "../settings/settings-parse.ts";
-import { knownHostFile } from "../settings/unknown-settings.ts";
-import { SecretRefusal, secretRequestOf, storeSecret, withoutValue } from "../settings-view/secrets.ts";
-import type { SecretDependencies, SecretRequest, Stored } from "../settings-view/secrets.types.ts";
-import { baseOf } from "../settings-view/settings-edit.ts";
-import type { EditFile } from "../settings-view/settings-edit.types.ts";
-import { ticketFolder } from "../ticket-source/ticket-paths.ts";
-import { holdLate, lateStateOf, runAgainLater, unreadByPlugin, unreadSecretWords } from "./late-checks.ts";
-import { hostFactsOf, pluginName } from "./plugin-contract.ts";
+import { PROVIDER_BLOCKS, providersOfText } from "../providers/providers.ts";
+import { secretRequestOf } from "../settings-view/secrets.ts";
+import { holdLate, runAgainLater, unreadByPlugin,unreadSecretWords } from "./late-checks.ts";
 import { sayRowChanges } from "./plugin-row-changes.ts";
-import { pluginProblems } from "./plugins.ts";
-import type { PluginProblems } from "./plugins.types.ts";
-import type { BaseOptions, Held, PluginsAnswer, PluginsOptions, PluginsSeam, ReachOptions, ReadOptions, SecretChecked } from "./plugins-api.types.ts";
+import type { Held, PluginsAnswer,PluginsOptions, PluginsSeam, ReadOptions, SecretChecked } from "./plugins-api.types.ts";
+import type { Page } from "./plugins-api/page-setup.ts";
+import { boardLog, FRESH_MS,setupOf } from "./plugins-api/page-setup.ts";
+import { basesOf, claudeOf, hostNote } from "./plugins-api/read-page.ts";
+import { saveSecret } from "./plugins-api/secrets.ts";
+
 export type { PluginsAnswer } from "./plugins-api.types.ts";
-
-
-/** How long `security` may take: a locked Keychain that waits on a prompt nobody sees is stopped, and the page says why. */
-const SECURITY_MS = 30_000;
-
-/**
- * `security -i` with `input` on its standard input: the value is never an argument of a process. Asynchronous, so the instance answers other requests meanwhile.
- * @param input the commands `security -i` reads, the value among them
- */
-const runSecurity: SecretDependencies["security"] = (input) => new Promise((done) => {
-  const child = spawn("security", ["-i"], { stdio: ["pipe", "pipe", "pipe"], timeout: SECURITY_MS });
-  let stdout = "";
-  let stderr = "";
-  child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString("utf8"); });
-  child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
-  child.on("error", (error) => done({ status: null, stdout, stderr: error.message }));
-  child.on("close", (status, signal) => done({ status, stdout, stderr: signal === null ? stderr : `it did not answer within ${SECURITY_MS / 1000} s (is the Keychain locked?)` }));
-  child.stdin.end(input);
-});
-
-/** How long the last checks are answered before a read starts them again. A page left open does not run them more than once a minute. */
-export const FRESH_MS = 60_000;
-
-const UNCHECKED: Checked = { checks: {}, messagingFailure: null, late: [] };
-
-/** How long past its time limit a child running a plugin's checks is killed: the limit's own row is answered first. */
-const KILL_GRACE_MS = 1000;
-
-/**
- * The board's log, where it says what it found (`ticket:serve: …` on its stderr, as the server's own lines are).
- * @param line what the board found, written after the `ticket:serve:` prefix
- */
-const boardLog = (line: string): void => { process.stderr.write(`ticket:serve: ${line}\n`); };
-
-const messageOf = (error: unknown): string => (Error.isError(error) ? error.message : String(error));
 
 /**
  * The page's plugins: `read` and `act`, and `check` to run the checks now. With `warm` (the board, at its start) the first run of the checks starts when this is made, so the first read
@@ -107,93 +51,20 @@ export function pluginsApi(options: PluginsOptions) {
   };
 }
 
-function setupOf(options: PluginsOptions) {
-  const { hostPath, settings, seam = {} } = options;
-  const catalog = seam.catalog ?? defaultCatalog();
-  const scope = scopeOf(settings);
-  const dependencies = seam.deps ?? pageDependencies(scope);
-  const load = seam.load ?? ((providers, cat, pluginDependencies) => loadEnabled(providers, cat, { deps: pluginDependencies }));
-  const limitMs = seam.limitMs ?? CHECK_MS;
-  const reach = reachOf({ hostPath, scope, seam, limitMs });
-  const state = checkStateOf();
-  return { hostPath, settings, seam, catalog, deps: dependencies, load, limitMs, rerunMs: seam.rerunMs ?? FRESH_MS, late: lateStateOf(), reads: new RepeatedReads({ now: seam.now ?? Date.now, calls: callOutcomes, log: seam.log ?? boardLog }), messaging: reach.messaging, outOfProcess: reach.outOfProcess, now: seam.now ?? Date.now, state, withheld: new Set<Secret>() };
-}
+/** The listener switch a test names in `seam`, or this machine's. */
+const switchListenerOf = (seam: PluginsSeam): PluginCliDependencies["switchListener"] => seam.switchListener ?? liveSwitchListener(process.platform, homedir());
 
 /**
- * What one page's checks hold, read and changed through the functions it returns: the last checks held, the run in progress, how many fresh checks were asked for, and how many secrets wait to start their run.
+ * Runs the action asked for.
+ * @param page the plugins page the action is taken on
+ * @param body the request's body, which names the action
  */
-function checkStateOf() {
-  let held: Held | null = null;
-  let running: Promise<void> | null = null;
-  let asks = 0;
-  let waitingSecrets = 0;
-  return {
-    held: () => held, hold: (next: Held) => { held = next; },
-    running: () => running, setRunning: (next: Promise<void> | null) => { running = next; },
-    asks: () => asks, ask: () => { asks += 1; },
-    isSecretWaiting: () => waitingSecrets > 0, startWaiting: () => { waitingSecrets += 1; }, stopWaiting: () => { waitingSecrets -= 1; },
-  };
+async function actOn(page: Page, body: Json): Promise<ActionDone> {
+  const cliDependencies: PluginCliDependencies = { hostPath: page.hostPath, catalog: page.catalog, log: () => undefined, error: () => undefined, projectPath: page.seam.projectPath, outgoing: page.seam.outgoing, switchListener: switchListenerOf(page.seam) };
+  return runAction(actionRequestOf(body), cliDependencies);
 }
 
-function scopeOf(settings: TicketSettings): CheckScope {
-  return { stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, dependencyEpic: settings.dependencyEpic };
-}
-
-/**
- * The checks a child answered with, as the page keeps them.
- * @param found what the child answered
- */
-const checksOfChild = (found: Awaited<ReturnType<typeof foundInChild>>) => found.checks;
-
-function reachOf(options: ReachOptions) {
-  const { hostPath, scope, seam, limitMs } = options;
-  const inChild = (plugin: string | null) => foundInChild({ ...scope, hostPath, plugin }, limitMs + KILL_GRACE_MS);
-  const messaging = seam.messaging ?? { state: () => messagingStateOfFile(hostPath, seam.projectPath), checks: async () => checksOfChild(await inChild(null)) };
-  const outOfProcess: OutOfProcess | null = seam.load === undefined ? { checkOf: async (plugin) => checksOfChild(await inChild(plugin)), messagingOf: () => inChild(null) } : null;
-  return { messaging, outOfProcess };
-}
-
-type Page = ReturnType<typeof setupOf>;
-
-async function readPage(page: Page, options: ReadOptions = {}): Promise<PluginsAnswer> {
-  if (options.check === true) askAgain(page);
-  const text = readText(page.hostPath);
-  const bases = await basesOf({ hostPath: page.hostPath, projectPath: page.seam.projectPath });
-  const sources = sourcesOf(page, text);
-  const loaded = await loadPlugins(sources);
-  if (isStale(page, text)) void startChecks(page);
-  const last = page.state.held();
-  const health = healthOf(sources, loaded, accounted(page, last, loaded.messaging));
-  const claude = claudeOf(page, text);
-  return { ...health, claude, attention: attentionOf(health, claude), note: hostNote(text, page.catalog), bases, checkedAt: last === null ? null : new Date(last.at).toISOString(), checking: page.state.running() !== null };
-}
-
-/** The checks the account is made of: the `last` held, or none, with why each plugin not read yet is not, as `limitMs` and `messaging` word it. */
-const accounted = ({ limitMs }: Page, last: Held | null, messaging: MessagingState): Checked => ({ ...(last?.checked ?? UNCHECKED), unread: unreadByPlugin(last?.unread ?? [], messaging, limitMs) });
-
-function claudeOf(page: Page, text: string | null): ClaudePlugins {
-  const current = settingsOfText(text, page.settings, page.catalog);
-  return claudePluginsOf(pluginProblems({ wanted: current.plugins, folder: ticketFolder(current, "<ticket>"), host: hostFactsOf(current) }, page.seam.claude));
-}
-
-function sourcesOf(page: Page, text: string | null): HealthSources {
-  return { catalog: page.catalog, providers: providersOfText(text, page.catalog), blocks: PROVIDER_BLOCKS, deps: page.deps, load: (providers, cat, { deps }) => page.load(providers, cat, deps),
-    messaging: page.messaging, version: page.seam.version ?? toolVersionOf(), limitMs: page.limitMs, providersNow: () => providersOfText(readText(page.hostPath), page.catalog),
-    alsoWithheld: () => [...page.withheld].map((secret) => secret.reveal()), platform: page.seam.secrets?.platform, home: page.seam.secrets?.home };
-}
-
-function isStale(page: Page, text: string | null): boolean {
-  const held = page.state.held();
-  return held === null || held.text !== text || held.asks !== page.state.asks() || page.now() - held.at >= FRESH_MS;
-}
-
-function startChecks(page: Page): Promise<void> {
-  const current = page.state.running();
-  if (current !== null) return current;
-  const started = runAndClear(page);
-  page.state.setRunning(started);
-  return started;
-}
+export type PluginsApi = ReturnType<typeof pluginsApi>;
 
 async function runAndClear(page: Page): Promise<void> {
   try {
@@ -232,30 +103,30 @@ async function checksOn(page: Page, text: string | null): Promise<Checked> {
   return page.outOfProcess === null ? checkPlugins(sources, await loadPlugins(sources)) : checkEnabled(sources, page.outOfProcess);
 }
 
-/**
- * Asks for fresh checks, started once the run under way has ended. A secret waiting for that run starts one next, which answers this ask too: a run of the ask's own would make the save wait for one more.
- * @param page the plugins page that runs the checks
- */
-function askAgain(page: Page): void {
-  page.state.ask();
-  void Promise.resolve(page.state.running()).then(() => (!page.state.isSecretWaiting() && isStale(page, readText(page.hostPath)) ? startChecks(page) : undefined));
+export function sourcesOf(page: Page, text: string | null): HealthSources {
+  return { catalog: page.catalog, providers: providersOfText(text, page.catalog), blocks: PROVIDER_BLOCKS, deps: page.deps, load: (providers, cat, { deps }) => page.load(providers, cat, deps),
+    messaging: page.messaging, version: page.seam.version ?? toolVersionOf(), limitMs: page.limitMs, providersNow: () => providersOfText(readText(page.hostPath), page.catalog),
+    alsoWithheld: () => [...page.withheld].map((secret) => secret.reveal()), platform: page.seam.secrets?.platform, home: page.seam.secrets?.home };
 }
 
-/** The listener switch a test names in `seam`, or this machine's. */
-const switchListenerOf = (seam: PluginsSeam): PluginCliDependencies["switchListener"] => seam.switchListener ?? liveSwitchListener(process.platform, homedir());
-
-/**
- * Runs the action asked for.
- * @param page the plugins page the action is taken on
- * @param body the request's body, which names the action
- */
-async function actOn(page: Page, body: Json): Promise<ActionDone> {
-  const cliDependencies: PluginCliDependencies = { hostPath: page.hostPath, catalog: page.catalog, log: () => undefined, error: () => undefined, projectPath: page.seam.projectPath, outgoing: page.seam.outgoing, switchListener: switchListenerOf(page.seam) };
-  return runAction(actionRequestOf(body), cliDependencies);
+export function startChecks(page: Page): Promise<void> {
+  const current = page.state.running();
+  if (current !== null) return current;
+  const started = runAndClear(page);
+  page.state.setRunning(started);
+  return started;
 }
 
-async function saveSecret(page: Page, body: Json): Promise<Stored> {
-  return storeScrubbed(secretRequestOf(body), secretDependenciesOf(page.hostPath, page.catalog, page.seam));
+/**
+ * The text of the host file, or null when it cannot be read.
+ * @param path the host file's path
+ */
+export function readText(path: string): string | null {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -263,7 +134,7 @@ async function saveSecret(page: Page, body: Json): Promise<Stored> {
  * @param page the plugins page that runs the checks
  * @param body the request's body, which names the plugin and holds the value
  */
-async function checkSecret(page: Page, body: Json): Promise<SecretChecked> {
+export async function checkSecret(page: Page, body: Json): Promise<SecretChecked> {
   const { name, value } = secretRequestOf(body);
   return checkWithheld(page, name, value);
 }
@@ -307,110 +178,34 @@ async function heldOfOwnRun(page: Page): Promise<Held | null> {
   return after === before ? null : after;
 }
 
-/**
- * The Claude plugins as the page draws them, from what `pluginProblems` found: each one's install, its fix sentence, the contract it declares and its contract rows.
- * @param problems what `pluginProblems` found
- * @param problems.states each Claude plugin's install state
- * @param problems.contracts the contract each plugin declares
- * @param problems.rows the contract rows of each plugin
- */
-export function claudePluginsOf({ states, contracts, rows }: PluginProblems): ClaudePlugins {
-  return {
-    readable: states.readable,
-    plugins: states.plugins.map(({ plugin, installs, loads, why }) => {
-      const declared = contracts.find(({ entry }) => entry === plugin);
-      return { entry: plugin, name: declared?.name ?? pluginName(plugin), loads, why, installs, contract: declared?.contract ?? null, rows: rows.filter((row) => row.plugin === plugin) };
-    }),
-  };
+const UNCHECKED: Checked = { checks: {}, messagingFailure: null, late: [] };
+
+export async function readPage(page: Page, options: ReadOptions = {}): Promise<PluginsAnswer> {
+  if (options.check === true) askAgain(page);
+  const text = readText(page.hostPath);
+  const bases = await basesOf({ hostPath: page.hostPath, projectPath: page.seam.projectPath });
+  const sources = sourcesOf(page, text);
+  const loaded = await loadPlugins(sources);
+  if (isStale(page, text)) void startChecks(page);
+  const last = page.state.held();
+  const health = healthOf(sources, loaded, accounted(page, last, loaded.messaging));
+  const claude = claudeOf(page, text);
+  return { ...health, claude, attention: attentionOf(health, claude), note: hostNote(text, page.catalog), bases, checkedAt: last === null ? null : new Date(last.at).toISOString(), checking: page.state.running() !== null };
+}
+
+export function isStale(page: Page, text: string | null): boolean {
+  const held = page.state.held();
+  return held === null || held.text !== text || held.asks !== page.state.asks() || page.now() - held.at >= FRESH_MS;
 }
 
 /**
- * What the host file says now of the keys the Claude plugins are checked against. A file that does not parse as a whole (for any key, not only the plugins') falls back to the settings the board
- * started with, so the list shown is then the one the board started with, not the file's.
- * @param text the host file's text, or null when it cannot be read
- * @param started the settings the board started with
- * @param catalog the catalog the host file is read against
+ * Asks for fresh checks, started once the run under way has ended. A secret waiting for that run starts one next, which answers this ask too: a run of the ask's own would make the save wait for one more.
+ * @param page the plugins page that runs the checks
  */
-function settingsOfText(text: string | null, started: TicketSettings, catalog: Catalog): TicketSettings {
-  try {
-    return text === null ? started : parseTicketSettings(knownHostFile(JSON.parse(text), catalog).host, { home: undefined, machine: undefined, catalog });
-  } catch {
-    return started;
-  }
+export function askAgain(page: Page): void {
+  page.state.ask();
+  void Promise.resolve(page.state.running()).then(() => (!page.state.isSecretWaiting() && isStale(page, readText(page.hostPath)) ? startChecks(page) : undefined));
 }
 
-/**
- * The bases of the files a change may write: the host file, and the project's declaration when this machine has one. The bases are the files as they were when the plugins were read, so a file that
- * changes after is refused by the next action, not passed on stale information.
- * @param options the host file, and the project's declaration when this machine has one
- */
-async function basesOf(options: BaseOptions): Promise<Partial<Record<EditFile, string>>> {
-  const bases: Partial<Record<EditFile, string>> = {};
-  for (const file of ["host.json", "project.json"] as const) {
-    try {
-      bases[file] = await baseOf(options, file);
-    } catch {
-      // A file that cannot be read has no base, and nothing is written to it.
-    }
-  }
-  return bases;
-}
-
-/**
- * Why the reader refuses the host file, or null when it reads: the plugins are then shown as their defaults, and the page says so.
- * @param text the host file's text, or null when it cannot be read
- * @param catalog the catalog the host file is read against
- */
-function hostNote(text: string | null, catalog: Catalog): string | null {
-  if (text === null) return "the host file cannot be read, so the plugins are shown as their defaults";
-  return refusalOf(text, catalog);
-}
-
-function refusalOf(text: string, catalog: Catalog): string | null {
-  try {
-    resolveKnownProviders(JSON.parse(text), catalog);
-    return null;
-  } catch (error) {
-    return `the host file is refused, so the plugins are shown as their defaults: ${messageOf(error)}`;
-  }
-}
-
-/**
- * The text of the host file, or null when it cannot be read.
- * @param path the host file's path
- */
-function readText(path: string): string | null {
-  try {
-    return readFileSync(path, "utf8");
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Stores the secret; a refusal, whatever said it, leaves with the value scrubbed out.
- * @param request the secret the page sent
- * @param dependencies where and how the secret is stored
- */
-async function storeScrubbed(request: SecretRequest, dependencies: SecretDependencies): Promise<Stored> {
-  try {
-    const stored = await storeSecret(request, dependencies);
-    return { ...stored, said: withoutValue(request.value)(stored.said) };
-  } catch (error) {
-    throw new SecretRefusal(withoutValue(request.value)(messageOf(error)));
-  }
-}
-
-/**
- * What a secret is stored through: this machine's home, platform, user and `security`, unless the seam names a test's own.
- * @param hostPath the host file's path
- * @param catalog the catalog the host file is read against
- * @param seam the seam the page was made with
- */
-function secretDependenciesOf(hostPath: string, catalog: Catalog, seam: PluginsSeam): SecretDependencies {
-  const own = seam.secrets ?? {};
-  return { hostPath, projectPath: seam.projectPath, catalog, outgoing: seam.outgoing, home: own.home ?? homedir(), agentOrgHome: own.agentOrgHome ?? agentOrgHome(),
-    platform: own.platform ?? process.platform, user: own.user ?? process.env.USER, uid: own.uid ?? process.getuid?.() ?? -1, security: own.security ?? runSecurity };
-}
-
-export type PluginsApi = ReturnType<typeof pluginsApi>;
+/** The checks the account is made of: the `last` held, or none, with why each plugin not read yet is not, as `limitMs` and `messaging` word it. */
+const accounted = ({ limitMs }: Page, last: Held | null, messaging: MessagingState): Checked => ({ ...(last?.checked ?? UNCHECKED), unread: unreadByPlugin(last?.unread ?? [], messaging, limitMs) });

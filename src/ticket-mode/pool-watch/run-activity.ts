@@ -6,7 +6,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { transcriptOf } from "../claude-account/allowance.ts";
+import { transcriptOf } from "../claude-account/allowance/transcript.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 

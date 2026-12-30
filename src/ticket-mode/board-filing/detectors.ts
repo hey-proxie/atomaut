@@ -10,7 +10,7 @@
  * AN ITEM IS (kind, target). The target is what the signal says it is about (`BoardSignal.target`), else its key, else the first line of its reason: that covers a signal written before the field existed.
  */
 import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
-import { TITLE_CHARS } from "../board-routes/tracker-write-route.ts";
+import { TITLE_CHARS } from "../board-routes/tracker-write-route/request-checks.ts";
 import type { BoardSignalKind } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";

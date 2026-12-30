@@ -1,6 +1,7 @@
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+
 /** What the route is given: the answer, and the name the entry is headed with when the person gives one. */
 export type Answer = Readonly<{ answer: string; who?: string }>;
 
@@ -24,9 +25,6 @@ export type SentAnswer = Readonly<{ key: string; entry: Entry; told: Told }>;
 
 /** The answer as written into the ticket: the run, the ticket as the tracker holds it, the text written, when, and whether it overrules. */
 export type WrittenAnswer = Readonly<{ entry: Entry; fresh: Ticket; description: string; at: number; after: "overruled" | "closed" | undefined }>;
-
-/** A run whose automatic answer a person may overrule. */
-export type OverrulableEntry = Entry & { autoAnswer: AutoAnswer };
 
 /** An answer event as the run log holds it: who answered. */
 export type AnswerEvent = { by?: string };

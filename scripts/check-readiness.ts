@@ -14,9 +14,11 @@ import { tokensOfResult } from "../src/run-eval/worker.ts";
 import { outcomesPath, readOutcomes } from "../src/ticket-mode/outcomes/outcome-record.ts";
 import { readQueueAt } from "../src/ticket-mode/queue-store/read.ts";
 import { askHeadless } from "../src/ticket-mode/readiness/headless-claude.ts";
-import { answerOf, READINESS_BOUNDS, readinessPrompt } from "../src/ticket-mode/readiness/readiness.ts";
+import { READINESS_BOUNDS } from "../src/ticket-mode/readiness/readiness.ts";
 import { checkPaths, historiesOf, linkOf, pickSet, publicResultOf, verdictOf } from "../src/ticket-mode/readiness/readiness-check.ts";
 import type { CheckedResult, CheckResult } from "../src/ticket-mode/readiness/readiness-check.types.ts";
+import { readinessPrompt } from "../src/ticket-mode/readiness/scores/prompt.ts";
+import { answerOf } from "../src/ticket-mode/readiness/scores/reply.ts";
 import { readTicketSettings } from "../src/ticket-mode/settings/host-file-reading.ts";
 import type { CheckedTicket, SetTicket } from "./check-readiness.types.ts";
 
