@@ -4,8 +4,8 @@
  * The planning brief: the brief of a run that plans one ticket, and of a batch of tickets planned together, with the repositories, claims and lessons it is given.
  */
 
-import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section.ts";
-import { connectorsText,MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
+import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section/format.ts";
+import { connectorsText,MISSING_SKILL, WORKER_STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { PLANNER_TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { PLANNER_SCOPE_RULE } from "../brief-text/brief-scope.ts";
 import { findingsText, readLine, replanText } from "../brief-text/brief-ticket-text.ts";
@@ -120,7 +120,7 @@ ${AFTER_MERGE_CHECKS_RULE}
 
 ${MISSING_SKILL}
 
-${STALLING_COMMANDS}
+${WORKER_STALLING_COMMANDS}
 
 The plan's files go in \`${planDir}\`, and nowhere else. The board attaches each one to the ticket under its file name. Write only markdown files there, each 1 MB or less: anything else stops the board attaching any of them.
 

@@ -23,6 +23,8 @@ export type Share = Readonly<{ lease: string; jobs: number; workers?: number; me
 /** What the command reads and does on the machine: its share seams, its unit control and its own process figures. */
 export type CommandDependencies = ShareSeams & UnitControl & CheckoutReads & Readonly<{
   env: NodeJS.ProcessEnv;
+  /** The pid namespace `pid` is in, where `/proc` says (HEY-610). */
+  pidNamespace?: string;
   out: (line: string) => void;
   /** Whether a command can be started in a scope of its own, with these `systemd-run` property arguments. */
   canScope: (properties: readonly string[]) => Promise<boolean>;
@@ -38,8 +40,10 @@ export type CommandDependencies = ShareSeams & UnitControl & CheckoutReads & Rea
   unleasedHolders?: () => readonly UnleasedHolder[];
   /** The text of the `memory.events` of the slice this process is in, or null when it cannot be read; left out, it cannot. */
   sliceMemoryEvents?: () => string | null;
-  /** Run `argv` with `env`, and answer how it ended. */
-  run: (argv: readonly string[], environment: NodeJS.ProcessEnv) => Promise<number>;
+  /** The text of `file` of the cgroup this process is in, or null when it cannot be read; left out, it cannot (HEY-610). */
+  ownCgroupFile?: (file: string) => string | null;
+  /** Run `argv` with `env`, and answer how it ended. An interrupt ends all it started, and then `stopRest`. The command starts with the out-of-memory score `oomScore`, when one is given. */
+  run: (argv: readonly string[], environment: NodeJS.ProcessEnv, how?: RunHow) => Promise<number>;
   pid: number;
   now: () => number;
 }>;
@@ -152,3 +156,6 @@ export type LeaseAsk<T> = () => Promise<T>;
 
 /** Says that a recorded wait is over. */
 export type EndWait = () => void;
+
+/** How a command is run, beside its words and environment. */
+export type RunHow = Readonly<{ stopRest?: () => Promise<unknown>; oomScore?: number }>;

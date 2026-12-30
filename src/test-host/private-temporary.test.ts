@@ -11,11 +11,9 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import {
-  BASE_ENV, createRunRoot, describeEntry, fileDirectoryName, findLeaks, finishRun, LEAK_POLICY_ENV, leakReport, makeFileDirectory, makeSuiteRun, privateBase, removeRunRoot,
-  requirePrivate, RUN_ROOT_ENV, testFileOf,
-} from "./private-temporary.ts";
+import { BASE_ENV, createRunRoot, describeEntry, fileDirectoryName, findLeaks, finishRun, LEAK_POLICY_ENV, makeFileDirectory, makeSuiteRun, privateBase, removeRunRoot, requirePrivate, RUN_ROOT_ENV, testFileOf } from "./private-temporary.ts";
 import type { LeakerDirectory, LiveSkipInput, RunnerSetupConfig } from "./private-temporary.types.ts";
+import { leakReport } from "./private-temporary/leak-report.ts";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 

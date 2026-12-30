@@ -5,9 +5,6 @@
  * `ProjectDeclarationRefusal`), the tool checkout's `.git` had 16 empty files, and every agent pane was dead. The chairman repaired it by hand in about
  * 20 minutes; this module is that repair, run by `a11ign-crash-recover.service` when the host starts.
  *
- * THE ORDER IS THE DESIGN: files first, because everything below reads `project.json`; git second; panes third, because a resumed seat reads the files;
- * `reset-failed` fourth, so the tick units failed by the broken files start again; the announcement last, so it lists what was actually repaired.
- *
  * THIS FILE DOES NOT IMPORT `host-config.ts` OR `project-config.ts` AT THE TOP, and reads `host.json` as plain JSON: a recovery that needs the
  * declarations it exists to restore would crash on exactly the boot it was written for. `seat-launch.ts` and `worker-profile.ts` (launch flags) are imported
  * by `resumeFlags`' default, which runs only after the files are back.
@@ -16,19 +13,17 @@
 import { execFileSync } from "node:child_process";
 import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { herdrRun } from "./agents/herdr-agents.ts";
-import type { BootReadings, CrashStep, Detection, GitReading, HostFile, HostStateOptions, IncidentRecord, PaneNote, Ports, Report, SessionRoster, StatePortsOptions, UnitSpawner } from "./crash-recover.types.ts";
-import { repairGit, restoreTruncated } from "./crash-recover/git-repair.ts";
-import { importLaunchModules, launchFlags } from "./crash-recover/launch-flags.ts";
-import type { LaunchModules } from "./crash-recover/launch-flags.types.ts";
-import { planPaneActions, resumeCommand } from "./crash-recover/pane-plan.ts";
+import type { GitReading, HostFile, HostStateOptions, Ports, SessionRoster, StatePortsOptions, UnitSpawner } from "./crash-recover.types.ts";
+import { UNCLEAN_MARK } from "./crash-recover/boot-detection.ts";
+import { withLaunchFlags } from "./crash-recover/launch-flags.ts";
 import type { LaunchProfile } from "./crash-recover/pane-plan.types.ts";
+import { recover } from "./crash-recover/recovery.ts";
+import { lastTurnProfiles } from "./crash-recover/turn-profiles.ts";
 import { recordFailures } from "./failures/failure-ledger.ts";
-import { attempt, attemptAsync } from "./lib/attempt.ts";
 import { sandboxGitEnvironment } from "./lib/git-environment.ts";
-import { present } from "./lib/present.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 
 export { emptyGitFiles, moveAside, repairGit, restoreTruncated, truncatedTracked } from "./crash-recover/git-repair.ts";
@@ -37,11 +32,6 @@ export { planPaneActions, resumeCommand } from "./crash-recover/pane-plan.ts";
 export type { HerdrAgent, LaunchProfile, PaneAction } from "./crash-recover/pane-plan.types.ts";
 
 export const HARD_CRASH_CLASS = "host-hard-crash";
-const WEEK_MS = 7 * 24 * 3_600_000;
-const UNCLEAN_MARK = "uncleanly shut down";
-const DIAGNOSTIC_TAIL_LINES = 20;
-
-const EMPTY_REPORT = (detection: Detection): Report => ({ detection, restored: [], git: [], resumed: [], closed: [], skipped: [], repeat: false, resetFailed: false });
 
 const PSTORE_DIR = "/var/lib/systemd/pstore";
 
@@ -58,21 +48,6 @@ export async function main(): Promise<number> {
   const report = await recover(withLaunchFlags(ports, host.tool ?? ""));
   process.stderr.write(`crash-recover: ${JSON.stringify({ ...report, detection: report.detection.reasons })}\n`);
   return 0;
-}
-
-/**
- * Launch flags need `seat-launch.ts` and `worker-profile.ts`, which read the declarations: imported only here, after the files are restored. The host path comes from `host-config.ts`, the resolver `spawnEnvironment` calls, for the same reason.
- * @param ports the ports the recovery runs on, with the launch flags and the host path added
- * @param tool the tool checkout whose modules are imported
- */
-export function withLaunchFlags(ports: Ports, tool: string): Ports {
-  const modules: LaunchModules = {};
-  return {
-    ...ports,
-    prepare: () => importLaunchModules(modules, tool),
-    hostPath: () => present(modules.hostConfig, "the tool's host-config module").hostConfigPath(),
-    flagsFor: (action) => launchFlags(modules, action),
-  };
 }
 
 function readJson<T>(path: string, fallback: T): T {
@@ -275,32 +250,6 @@ function syncDirectory(path: string): void {
   }
 }
 
-/**
- * The last model/effort per transcript id, from the trace's `turn` events. A line that is not JSON is a torn write from the crash and is skipped.
- * @param ndjson the trace file's text, one JSON event per line
- */
-export function lastTurnProfiles(ndjson: string): Map<string, LaunchProfile> {
-  const last = new Map<string, LaunchProfile>();
-  for (const line of ndjson.split("\n")) {
-    if (!line.includes('"kind":"turn"')) continue;
-    noteTurnProfile(line, last);
-  }
-  return last;
-}
-
-function noteTurnProfile(line: string, last: Map<string, LaunchProfile>): void {
-  const turn = parseTurnLine(line);
-  if (turn !== null && turn.transcript) last.set(turn.transcript, { model: turn.model, effort: turn.effort });
-}
-
-function parseTurnLine(line: string) {
-  try {
-    return JSON.parse(line);
-  } catch {
-    return null;
-  }
-}
-
 function realGit(cwd: string, arguments_: string[]): GitReading {
   try {
     return { ok: true, out: execFileSync("git", arguments_, { cwd, encoding: "utf8", timeout: 300_000, env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 }) };
@@ -315,138 +264,4 @@ function realGit(cwd: string, arguments_: string[]): GitReading {
  */
 export function isCrashRecoverEnabled(host: HostFile): boolean {
   return host.crashRecover !== false;
-}
-
-/**
- * The boot-time procedure. An error in one step is logged and does not stop the next: a half repair that resumes the seats beats a clean abort.
- * @param ports the reads, writes and actions the procedure runs on
- */
-export async function recover(ports: Ports): Promise<Report> {
-  const report = EMPTY_REPORT(detectBoot(ports));
-  if (!report.detection.unclean) { ports.log("clean boot: nothing to repair"); return report; }
-  runStep(ports, "restore", () => restoreEveryCheckout(ports, report));
-  runStep(ports, "git-repair", () => repairEveryCheckout(ports, report));
-  await prepareLaunch(ports);
-  runStep(ports, "panes", () => resumePanes(ports, report));
-  runStep(ports, "reset-failed", () => (report.resetFailed = isResetFailedUnitsDone(ports)));
-  runStep(ports, "crashes", () => (report.repeat = isRepeatFlagged(ports, report.detection)) && wakeRepeatCrash(ports));
-  runStep(ports, "announce", () => ports.announce(announcement(report)));
-  return report;
-}
-
-function detectBoot(ports: Ports): Detection {
-  const seen = new Set(ports.readSeen().map(({ id }) => id));
-  return detectUncleanBoot({ pstoreIds: ports.pstoreIds(), seen, journalText: ports.journalText() });
-}
-
-function runStep(ports: Ports, name: string, run: CrashStep): void {
-  const done = attempt(run);
-  if (!done.ok) ports.log(`${name} failed: ${String((done.error as Error).message).split("\n", 1)[0]}`);
-}
-
-function restoreEveryCheckout(ports: Ports, report: Report): void {
-  for (const c of ports.checkouts()) report.restored.push(...restoreTruncated(c, ports.git).map((p) => `${basename(c)}:${p}`));
-}
-
-function repairEveryCheckout(ports: Ports, report: Report): void {
-  for (const c of ports.checkouts()) report.git.push(repairGit({ checkout: c, git: ports.git, aside: ports.asideDir }));
-}
-
-async function prepareLaunch(ports: Ports): Promise<void> {
-  const prepared = await attemptAsync(() => ports.prepare());
-  if (!prepared.ok) ports.log(`prepare failed: ${String((prepared.error as Error).message).split("\n", 1)[0]}`);
-}
-
-function isResetFailedUnitsDone(ports: Ports): boolean {
-  ports.resetFailed();
-  return true;
-}
-
-function wakeRepeatCrash(ports: Ports): void {
-  ports.wakeCeo(REPEAT_CRASH_WAKE);
-}
-
-export function announcement(report: Report): string {
-  const gitMoved = report.git.reduce((n, g) => n + g.moved, 0);
-  return [
-    `The agents host restarted after an unclean shutdown (${report.detection.reasons.join("; ")}).`,
-    `Restored ${report.restored.length} truncated file(s); moved ${gitMoved} empty git file(s) aside${report.git.some((g) => g.fsck === "failed") ? " (fsck FAILED on some)" : ""}.`,
-    `Resumed ${report.resumed.length} pane(s), closed ${report.closed.length} reviewer pane(s), could not resume ${report.skipped.length}.`,
-    report.repeat ? "This is the second hard crash in seven days." : "",
-  ].filter(Boolean).join("\n");
-}
-
-/**
- * A boot is unclean when journald says so OR a pstore record exists that no earlier boot recorded. Both, because the kernel can die before journald
- * writes anything (the 2026-10-11 journal ended mid-tick) and a clean-looking journal after a power cut is exactly the case pstore catches.
- * @param pstoreIds what the boot detection judges: the pstore records, the ones already handled, and the journal's word about the previous boot
- * @param pstoreIds.pstoreIds the entries of `/var/lib/systemd/pstore`
- * @param pstoreIds.seen `seen` -- the pstore records a previous run already handled
- * @param pstoreIds.journalText `journalText` -- the journal's text, searched for the unclean-shutdown mark
- */
-export function detectUncleanBoot({ pstoreIds, seen, journalText }: BootReadings): Detection {
-  const newPstore = pstoreIds.filter((id) => !seen.has(id)).toSorted(compareCodeUnits);
-  const reasons = [
-    ...(journalText.includes(UNCLEAN_MARK) ? ["journald: previous boot was uncleanly shut down"] : []),
-    ...newPstore.map((id) => `pstore record ${id}`),
-  ];
-  return { unclean: reasons.length > 0, newPstore, reasons };
-}
-
-function resumePanes(ports: Ports, report: Report): void {
-  const actions = planPaneActions({ agents: ports.herdrAgents(), seatProfiles: ports.seatProfiles(), traced: ports.traced() });
-  for (const action of actions) {
-    try {
-      notePaneAction({ action, ports, report });
-    } catch (error) {
-      report.skipped.push(`${action.name}: ${String((error as Error).message).split("\n", 1)[0]}`);
-    }
-  }
-}
-
-function notePaneAction({ action, ports, report }: PaneNote): void {
-  if (action.kind === "skip") report.skipped.push(`${action.name}: ${action.why}`);
-  else if (action.kind === "close") { ports.herdr(["pane", "close", action.paneId]); report.closed.push(action.name); }
-  else { ports.herdr(["pane", "run", action.paneId, resumeCommand(action, ports.flagsFor(action), ports.hostPath())]); report.resumed.push(action.name); }
-}
-
-const REPEAT_CRASH_WAKE = "Two hard crashes of the agents host inside seven days. Treat it as a hardware-health question (memory, disk, PSU) and brief the chairman; the pstore records are listed in the incident rows.";
-
-/**
- * Orders two strings by their UTF-16 code units, which is the order the default sort gives.
- * @param a the first string
- * @param b the second string
- */
-const compareCodeUnits = (a: string, b: string) => (a < b ? -1 : Number(a > b));
-
-/** Records the new pstore crashes `detection` found as seen through `ports`, files an incident row for each, and says whether this is a repeat: a second hard crash inside seven days. */
-function isRepeatFlagged(ports: Ports, detection: Detection): boolean {
-  const now = ports.now();
-  const seen = ports.readSeen();
-  const added = detection.newPstore.map((id) => ({ id, at: now }));
-  ports.writeSeen([...seen, ...added]);
-  for (const { id } of added) {
-    ports.fileIncident(`Hard crash of the agents host (pstore ${id})`, incidentBody({ id, recordText: ports.readPstore(id) }));
-  }
-  return isRepeatCrash([...seen, ...added].map(({ at }) => at), now);
-}
-
-/**
- * The incident text: the record's last lines, which are the kernel's own last words.
- * @param id the pstore record, with its `recordText`
- * @param id.id the pstore record's id
- * @param id.recordText the record's text
- */
-export function incidentBody({ id, recordText }: IncidentRecord): string {
-  const tail = recordText.split("\n").filter(Boolean).slice(-DIAGNOSTIC_TAIL_LINES).join("\n");
-  return `Hard crash recorded by pstore (${id}). Last lines of the record:\n${tail}`;
-}
-
-/**
- * Two hard crashes inside seven days is a hardware-health question, not two incidents.
- * @param atMs the instants of the recorded crashes
- * @param now the instant the check runs at
- */
-export function isRepeatCrash(atMs: number[], now: number): boolean {
-  return atMs.filter((at) => at >= now - WEEK_MS && at <= now).length >= 2;
 }

@@ -6,7 +6,7 @@ import { present } from "../../lib/present.ts";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { pullReviewsOf } from "../pool-reviewers/pool-reviewers.ts";
+import { pullReviewsOf } from "../pool-reviewers/pool-reviewers/board-lines.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { enqueue, find, remove, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "../queue/queue-next-step.ts";

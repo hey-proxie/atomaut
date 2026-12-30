@@ -16,7 +16,7 @@ import type { defaultExec, defaultRun } from "./claim-runners-and-vocabulary.ts"
 import { CALLER } from "./claim-runners-and-vocabulary.ts";
 import type { AdoptFlags, ClaimClone, ClaimTreeFlags, CloneOfOption, CreatedTree, CreatedTreeRemoval, CreatedWorktree, FailedCommand, ImplicitAdoptionFacts, LabelRelease, TakenBack, TreeFlagPaths, TreeProbeTools } from "./claim-worktree-creation.types.ts";
 import type { PredecessorGoneOptions } from "./claim-worktree-removal.types.ts";
-import { worktreeCleanliness } from "./worktree-git-readings.ts";
+import { worktreeCleanliness } from "./worktree-git-readings/tree-cleanliness.ts";
 
 /**
  * Refuses a claim given one of `--branch` and `--worktree`: `claim` creates the worktree from both, and recording one without the other is the half-claim a hand-written chain used to leave.

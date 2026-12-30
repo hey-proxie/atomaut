@@ -2,7 +2,7 @@
 /** What a close writes: the carry-over in the ticket's Decisions and the comment on the pull request. */
 
 import type { ClosedWork } from "../../../plugins/contracts/code-host/pull-reads.types.ts";
-import { ANSWER_CHARS } from "../../pool/pool-answer.ts";
+import { ANSWER_CHARS } from "../../pool/pool-answer/answer-refusals.ts";
 import type { PullRef } from "../index.types.ts";
 import type { CloseSaid } from "../pull-route.types.ts";
 import type { ShownCounts } from "./close-words.types.ts";

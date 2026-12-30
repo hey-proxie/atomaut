@@ -10,7 +10,8 @@ import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, PROVIDER_BLOCKS } from "../..
 import { settingsOfBlock } from "../../plugins/loader.ts";
 import type { LoadResult } from "../../plugins/loader.types.ts";
 import type { PluginDependencies } from "../../plugins/manifest.ts";
-import type { CatalogPlugin, OnboardStep, OnboardStepDependencies, PluginSettings, StepResult } from "../../plugins/manifest.types.ts";
+import type { CatalogPlugin } from "../../plugins/manifest.types.ts";
+import type { OnboardStep, OnboardStepDependencies, PluginSettings, StepResult } from "../../plugins/manifest/module.types.ts";
 import { corePolicy } from "../../plugins/policy.ts";
 import { publishingHelpers } from "../../plugins/publishing-helpers.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";

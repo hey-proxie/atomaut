@@ -22,8 +22,8 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
 import { logOf } from "../queue/run-log.ts";
-import { realOriginRun, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/clone-repositories.ts";
 import { loadReviewerGate, noReviewerMemory, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import { realOriginRun, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port/clone-repositories.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const NAME = "reviewer-nbl-ui-netbox-11";

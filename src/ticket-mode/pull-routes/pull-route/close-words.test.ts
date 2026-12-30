@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ANSWER_CHARS } from "../../pool/pool-answer.ts";
+import { ANSWER_CHARS } from "../../pool/pool-answer/answer-refusals.ts";
 import { carryOverText } from "./close-words.ts";
 
 const REPOSITORY = "a11ign/lab";

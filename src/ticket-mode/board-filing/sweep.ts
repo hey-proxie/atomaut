@@ -36,7 +36,9 @@ import { isTicketKey } from "./marks.ts";
 import { PassState } from "./pass-state.ts";
 import type { FilingContext, Say } from "./pass-state.types.ts";
 import { groupsOf } from "./pending.ts";
-import { compareHeld, fileInOrder, holdGroup, isRelated } from "./settle-group.ts";
+import { compareHeld, fileInOrder } from "./settle-group.ts";
+import { holdGroup } from "./settle-group/holding.ts";
+import { isRelated } from "./settle-group/relating.ts";
 export { QUIET_MS } from "./pass-state.ts";
 
 

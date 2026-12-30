@@ -4,6 +4,8 @@ import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts"
 import type { KeySource } from "../host-pressure/run-keys.types.ts";
 import type { HostSample, Sample, SampleSeams } from "../host-pressure/sample.types.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
+import type { CapLook } from "../review-cap/review-cap.types.ts";
+import type { Desk } from "./desk.ts";
 
 /** What the jobserver is made of: where its socket and peaks live, the board's queue and repositories, where it logs, and its reads of the machine (the real ones when absent). */
 export type JobserverOptions = Readonly<{
@@ -20,6 +22,8 @@ export type JobserverOptions = Readonly<{
   settleMs?: number;
   /** Told at each look what the scopes' CPU limits are worked out from, once the jobserver has settled and the host can be read (HEY-477). Never rejects. Absent, no limit is written. */
   limits?: (look: LimitsLook) => Promise<void>;
+  /** Told at each look, and as a lease is given, changes or ends, what the reviews' memory caps are worked out from (HEY-610). Never rejects. Absent, no cap is written. */
+  caps?: (look: CapLook) => Promise<void>;
   /** Told of each look, after it is judged. */
   onSample?: (sample: Sample, state: PressureState | null) => Promise<void>;
   /** Told of a command of the run `unit` that was stopped at its cap (HEY-467). */
@@ -40,3 +44,9 @@ export type Host = { some: number; scopes: Record<string, number>; broken?: bool
 
 /** Whether a process lives, as a test says. */
 export type Alive = () => boolean;
+
+/** What the learnt peaks take of the jobserver's options: where they are kept, and where what goes wrong is said. */
+export type PeakOptions = Pick<JobserverOptions, "stateDir" | "log">;
+
+/** What the view is made from: the desk, the host as last looked at, and how many runs are live, asked once the desk has been. */
+export type ViewLook = { desk: Desk; sample: Sample; runs: () => number };

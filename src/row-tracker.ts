@@ -4,8 +4,8 @@
  */
 import { toolRepositoryIn } from "./project/project-config.ts";
 import type { CodeRepository, Tracker } from "./project/project-config.types.ts";
+import { splitRegionEntry } from "./region-paths/region-entries.ts";
 import type { TrackerChoice, TrackerLookup } from "./row-tracker.types.ts";
-import { splitRegionEntry } from "./specs/region-paths.ts";
 import { productRegionsOf, rowKind } from "./work-gate/causes/rows-offer.ts";
 
 /**

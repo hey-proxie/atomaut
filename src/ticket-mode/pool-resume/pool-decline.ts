@@ -2,7 +2,8 @@
 import { herdrReason } from "../../agents/herdr-agents.ts";
 import { isWaitingRefusal } from "../../herdr-agents/prompt-refusals.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
-import { declineMessage, readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
+import { readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
+import { declineMessage } from "../pane-screen/safety-prompt/decline-message.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";

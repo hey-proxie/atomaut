@@ -21,6 +21,9 @@ on:
       - src/packaging/work-gate-readers/work-gate-a11ign-readers.test.ts
       - src/ci/ci-health-liveness.test.ts
       - src/test-host/test-host.ts
+      - src/test-host/test-host/run-variables.ts
+      - src/test-host/test-host/sentinel.ts
+      - src/test-host/test-host/sentinel.test.ts
       - src/test-host/test-host-setup.ts
       - src/test-host/test-host-project-tree.ts
       - src/test-host/test-host-project-tree.test.ts

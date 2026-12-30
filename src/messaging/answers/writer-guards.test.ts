@@ -3,9 +3,10 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { readBackFromJson } from "../../lib/values/read-back-from-json.test.support.ts";
-import { answerComment, buttonData, STEPS } from "../answers.ts";
+import { answerComment, buttonData } from "../answers.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger, foldLedger } from "../ledger/ledger.ts";
+import { STEPS } from "./answer-writes.ts";
 import { acceptedOf, ANSWER_LABEL, answersFromJs, CHAIRMAN, fixtureGithub, harness, KEY, press, scratch, stepsDone } from "./answers-fixture.test.support.ts";
 
 describe("the writer refuses what the inbound did not mint (done-when 5)", () => {

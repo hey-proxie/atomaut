@@ -3,7 +3,7 @@
 /** The board's completion of a worker's done: the tracker's complete or comment, the retries of a failed result write, and the review round's pull requests that decide it. */
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
-import { repeatingStepOf, stepNamed } from "../board-view/plan-steps.ts";
+import { repeatingStepOf, stepNamed } from "../board-view/plan-steps/declaration.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import { postUnlessArchived } from "../missing-tickets/archived.ts";
@@ -15,7 +15,8 @@ import { settleStep } from "../pr-state-machine/settle-and-review.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { clearMove } from "../queue/queue-entries-and-outcomes.ts";
 import { clearPartial } from "../queue/queue-next-step.ts";
-import { noteWorking, recordPullStates } from "../queue/queue-transitions.ts";
+import { recordPullStates } from "../queue/queue-transitions.ts";
+import { noteWorking } from "../queue/queue-transitions/working-note.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
 import type { TrackerWriteStep } from "../queue/run-log.types.ts";
 import type { EditOutcome } from "./index.types.ts";

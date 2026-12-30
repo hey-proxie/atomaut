@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure/body-sections-report.ts";
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 

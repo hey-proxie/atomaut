@@ -112,6 +112,11 @@ test("a run's scope with no open pane's shell, a command's scope of a run with n
   assert.ok(made.lines.some((line) => line.includes("HEY-227: ended its left scope agent-org-run-HEY_227-1797800000000.scope, which held 3 processes")), made.lines.join(""));
 });
 
+test("HEY-612: a pane whose shell is in the `agent` group of its run's scope is an open pane of that scope", async () => {
+  const made = await pass({ scopes: [HEY_237_RUN, HEY_227_RUN], shells: { "p:1": shellIn(`${HEY_237_RUN}/agent`) } });
+  assert.deepEqual(made.stopped, [HEY_227_RUN]);
+});
+
 test("a live run's scope, its newer command's scope and a parked run's are spared; so is a unit this board has no folder for", async () => {
   const made = await pass({
     scopes: [HEY_227_RUN, HEY_227_CMD, HEY_237_RUN, REVIEWER, STRANGER],

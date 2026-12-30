@@ -5,7 +5,7 @@ import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import type { Priority } from "../../../plugins/contracts/tracker-records.ts";
 import { PRIORITIES } from "../../../plugins/contracts/tracker-records.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
-import { whoOf } from "../../board-routes/tracker-write-route.ts";
+import { whoOf } from "../../board-routes/tracker-write-route/request-checks.ts";
 import { firstLine } from "../../decisions/decision-route.ts";
 import { nameOf } from "../../pool/pool-answer.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";

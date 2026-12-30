@@ -7,7 +7,8 @@ import { test } from "node:test";
 
 import { readDialogLines } from "../../sessions/pane-dialog-read.ts";
 import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
-import { declineMessage, readSafetyPrompt } from "./safety-prompt.ts";
+import { readSafetyPrompt } from "./safety-prompt.ts";
+import { declineMessage } from "./safety-prompt/decline-message.ts";
 import { ASK_USER } from "./safety-prompt-fixture.ts";
 
 const MAIN = paneFixture("safety-rm-2-1-348");

@@ -6,13 +6,14 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { resetFailedUnits } from "../../crash-recover-program.ts";
-import { realRun, REBOOT_ARGV } from "../../host-kernel-program.ts";
+import { REBOOT_ARGV } from "../../host-kernel/drained-reboot.ts";
+import { realRun } from "../../host-kernel-program.ts";
 import { defaultSystemctl } from "../../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
 import { defaultRun, runWithin } from "../../install/service/command-runs.ts";
 import { runShown } from "../../monitoring/install-program.ts";
 import { runQuietly } from "../../monitoring/refresh.ts";
 import { liveUnitSeams } from "../../ticket-mode/ticket-process/machine.ts";
-import { restartLongRunning } from "../../update-tool-program.ts";
+import { restartLongRunning } from "../../update-tool/long-running-restart.ts";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
@@ -25,14 +26,14 @@ const ROUTED = [
   "src/monitoring/install-program.ts",
   "src/monitoring/refresh.ts",
   "src/ticket-mode/ticket-process/machine.ts",
-  "src/update-tool-program.ts",
+  "src/update-tool/long-running-restart.ts",
 ];
 
 /** The modules that start a manager and need not ask, and why. */
 const EXEMPT: Readonly<Record<string, string>> = {
   "src/messaging/host-readers.ts": "reads: `--user show`",
   "src/messaging/replies/reply-cli-program.ts": "reads: `assertReadOnlySystemctl` refuses the rest",
-  "src/messaging/watch/watch-list-program.ts": "reads: `assertReadOnlySystemctl` refuses the rest",
+  "src/messaging/watch/watch-list/real-readers.ts": "reads: `assertReadOnlySystemctl` refuses the rest",
   "src/monitoring/load-program.ts": "reads: `show`",
   "src/ticket-mode/board-routes/host-route.ts": "reads: the state probes of `service-state.ts`, and `show` for `units-down`",
   "src/ticket-mode/host-memory/reading.ts": "reads: `show`",

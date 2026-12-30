@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import type { Git } from "../../worktree-ready/index.types.ts";
 import { defaultGit } from "../../worktree-ready/worktree.ts";
-import { moveBlockerOn, stackedRepository } from "./pull-and-reviewer-fixture.test.support.ts";
+import { moveBlockerOn, stackedRepository } from "./pull-and-reviewer-fixture/stacked-repositories.test.support.ts";
 import type { StackSide, Step } from "./stacked-repo-stand-in.e2e.types.ts";
 import { stackedRepositoryStandIn } from "./stacked-repository-stand-in.test.support.ts";
 

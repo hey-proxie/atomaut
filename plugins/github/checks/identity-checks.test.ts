@@ -4,7 +4,9 @@ import { test } from "node:test";
 
 import type { WrapperInputs } from "../../../src/plugins/contracts/code-host.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
-import type { CodeHostPolicy, HostPlaceReading, PluginDependencies } from "../../../src/plugins/manifest.types.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest/code-host-policy.types.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest/dependencies.types.ts";
+import type { HostPlaceReading } from "../../../src/plugins/manifest/doctor.types.ts";
 import { createWrapper } from "../wrapper.ts";
 import { inputsOfSettings } from "../wrapper/identity-settings.ts";
 import { wrapperChecks } from "./identity-checks.ts";

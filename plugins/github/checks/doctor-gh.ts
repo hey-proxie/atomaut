@@ -9,7 +9,7 @@
  * A RATE-LIMITED REFUSAL SAYS WHEN TO ASK AGAIN. `gh` prints no time, so `gh api rate_limit` is asked, which GitHub does not charge to the primary limit. It only finds a time: it never decides a limit is over.
  */
 import type { ExecOptions, ExecResult, PluginDependencies } from "../../../src/plugins/manifest.ts";
-import type { PluginCheck } from "../../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../../src/plugins/manifest/doctor.types.ts";
 import { rateLimitedUntilIn, rateLimitedWords, UNTIMED_WAIT_MS } from "../app-token/rate-limit.ts";
 import type { Environment, RateLimitPools } from "./doctor-gh.types.ts";
 

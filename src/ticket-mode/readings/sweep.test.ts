@@ -7,7 +7,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import { createFakeProvider } from "../../messaging/providers/fake-provider.ts";
-import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";
+import { AUDIENCE } from "../../messaging/providers/provider-contract/audience.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -99,7 +99,7 @@ function boardOver({ declaration = DECLARED as Record<string, unknown>, reposito
   const context = { codeHost, settings: { stateDir: stateDirectory }, now: () => clock.ms } as unknown as PoolContext;
   const reads: ReadingReads = {
     repositories: async () => repositories, queued: queuedFiles, say: (line) => { said.push(line); },
-    announce: (readings) => announceReadings(readings, { checkout, home, now: () => clock.ms, say: (line) => { said.push(line); }, said: new Set(), providerFor: async (config) => { built.push(config); return provider as never; } }),
+    announce: (readings) => announceReadings(readings, { checkout, home, env: {}, now: () => clock.ms, say: (line) => { said.push(line); }, said: new Set(), providerFor: async (config) => { built.push(config); return provider as never; } }),
   };
   return {
     stateDir: stateDirectory, provider, artifacts, asked, said, built, clock, ctx: context, reads,

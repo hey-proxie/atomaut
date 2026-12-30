@@ -4,13 +4,15 @@
  * differently is sent once, and the outcome of that send (`moved.ts`) is each member's.
  */
 import { present } from "../../lib/present.ts";
+import { withAge } from "./finding-age.ts";
 import { fileMovedGroup, movedMeta } from "./moved.ts";
 import type { Bound, BoundGroup, Sent } from "./moved.types.ts";
 import type { PassState } from "./pass-state.ts";
 import { groupsOf, membersOf } from "./pending.ts";
 import type { PendingFinding } from "./pending.types.ts";
-import { runKeysOf, withAlso } from "./settle-group.ts";
 import type { TicketGroup } from "./settle-group.types.ts";
+import { withAlso } from "./settle-group/filing-ticket.ts";
+import { runKeysOf } from "./settle-group/tracker-search.ts";
 
 /**
  * Send what `bound` holds to the boards that own its repositories, one filing for each defect, and hold what they have not taken.
@@ -53,7 +55,7 @@ async function sendGroup(state: PassState, group: TicketGroup, members: BoundGro
  * @param group findings of one defect, the one that stands for them first
  */
 function sentFor(state: PassState, group: TicketGroup): Sent {
-  const filing = withAlso(state, group);
+  const filing = withAge(withAlso(state, group), group.first, { now: state.at, staleDays: state.ctx.settings.filing.staleDays });
   return group.released === true ? filing : { ...filing, foundBy: runKeysOf(group) };
 }
 

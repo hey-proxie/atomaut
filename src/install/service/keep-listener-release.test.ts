@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { ListenOptions } from "../../messaging/providers/provider-contract.ts";
+import type { ListenOptions } from "../../messaging/providers/provider-contract.types.ts";
 import { listenUntilReplaced, NOTE_FRESH_MS, RESTART_NOTE_FILE, restartsItself } from "../../messaging/watch/release-watch.ts";
 import type { Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { pruneVersions } from "../tool-copy/tool-install.ts";

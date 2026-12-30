@@ -31,8 +31,9 @@ export { ticketClosesReport } from "../ticket-source/ticket-references.ts";
  * @param dependencies.exists whether a file exists
  * @param dependencies.read reads the local review's record
  * @param dependencies.pulls reads a branch's pull requests, for a tree built on another branch
+ * @param dependencies.head reads a pull request's head, for the same tree
  */
-export async function readTicketContext(environment: TicketEnvironment, { settings = () => hostSettingsOf(environment), source = trackerOf, git, exists = existsSync, read, pulls }: TicketReadDependencies): Promise<TicketContext> {
+export async function readTicketContext(environment: TicketEnvironment, { settings = () => hostSettingsOf(environment), source = trackerOf, git, exists = existsSync, read, pulls, head }: TicketReadDependencies): Promise<TicketContext> {
   const key = environment[TICKET_ENV.key] ?? "";
   const branch = environment[TICKET_ENV.branch] ?? "";
   if (branch === "") throw new Error(`${TICKET_ENV.branch} is unset, so the branch the ticket's worktrees are made on is not known`);
@@ -42,7 +43,7 @@ export async function readTicketContext(environment: TicketEnvironment, { settin
   if (ticket === null) throw new Error(`the tracker has no ticket ${key}`);
   const region = await regionOf(tracker, ticket, host.plan);
   const tree = gitOrNull(git, ["rev-parse", "--show-toplevel"]);
-  return withStackedBase(contextOf({ key, branch, host, tracker, region, tree, exists, read }), host, pulls);
+  return withStackedBase(contextOf({ key, branch, host, tracker, region, tree, exists, read }), host, { pulls, head });
 }
 
 /**

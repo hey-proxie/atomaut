@@ -16,7 +16,7 @@ import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { CurrentName } from "../../plugins/contracts/code-host/repository-access.types.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
-import type { DeclaredProject } from "../../plugins/manifest.types.ts";
+import type { DeclaredProject } from "../../plugins/manifest/doctor.types.ts";
 import { messagingChecksOfFile, messagingStateOfFile } from "../../plugins/messaging-state.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
@@ -30,8 +30,8 @@ import { flakesPath, flakesViewOf } from "../../ticket-mode/pull-reading/flakes.
 import { runVersions } from "../../ticket-mode/queue/queue-pins.ts";
 import { loadWatches, reliabilityWatchesPath } from "../../ticket-mode/reliability/store.ts";
 import type { Watch } from "../../ticket-mode/reliability/watch.types.ts";
-import { realOriginRun, warmOrigins } from "../../ticket-mode/reviewer-port/clone-repositories.ts";
 import { readReviewerMemory, reviewerMemoryPath, splitHeadKey } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
+import { realOriginRun, warmOrigins } from "../../ticket-mode/reviewer-port/reviewer-port/clone-repositories.ts";
 import { buildCandidates, findBuild, UI_BUILD_DIR } from "../../ticket-mode/ui-server/ui-build.ts";
 import { readOrganisation, unclonedOf } from "../../ticket-mode/worktree-ready/org-repos.ts";
 import { readHerdrCopies } from "../herdr/herdr-copies.ts";

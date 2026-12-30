@@ -3,7 +3,7 @@ import type { BrowserContext, Route } from "playwright-core";
 import { attentionOf } from "../../../src/plugins/attention.ts";
 import type { ClaudePlugin, ClaudePlugins } from "../../../src/plugins/attention.types.ts";
 import { pluginHealth } from "../../../src/plugins/health.ts";
-import type { PluginCheck } from "../../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../../src/plugins/manifest/doctor.types.ts";
 import { defaultCatalog } from "../../../src/plugins/registry.ts";
 import { defaultSchema } from "../../../src/plugins/schema.ts";
 import type { MessagingState } from "../../../src/plugins/view.types.ts";

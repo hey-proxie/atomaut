@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { PROJECT_FILE } from "../../messaging/config.ts";
+import { PROJECT_FILE } from "../../messaging/config/refusal.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
@@ -11,8 +11,9 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { LastTurn } from "./index.types.ts";
 import type { SeatFixture } from "./seat.test.support.types.ts";
-import { keepLiaisonSeat, LIAISON_CONTEXT, LIAISON_FOLDER, liaisonSeatSettled } from "./seat.ts";
+import { keepLiaisonSeat, LIAISON_FOLDER, liaisonSeatSettled } from "./seat.ts";
 import type { AsyncBody, BoardSeatOptions, Cleanup, HerdrRun, HostShape, LastTurnHolder, ListingFailures, ProjectShape, SeatOpening, SeatParts, TestAgentListing, TestWorkspaceListing } from "./seat.types.ts";
+import { LIAISON_CONTEXT } from "./seat-transcript.ts";
 
 export const SESSION = "board-x";
 export const VOICE = { provider: "voice", liveDelivery: ["liaison"] };

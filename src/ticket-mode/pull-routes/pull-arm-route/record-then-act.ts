@@ -1,7 +1,7 @@
 // @ts-check
 /** The decision recorded first, then what it decided: the hand hold ended, or the arm bot asked. */
 
-import { whoOf } from "../../board-routes/tracker-write-route.ts";
+import { whoOf } from "../../board-routes/tracker-write-route/request-checks.ts";
 import { firstLine,recordDecision } from "../../decisions/decision-route.ts";
 import type { Answer, Body, HeadingField,PullRouteDependencies } from "../index.types.ts";
 import type { Armed,Arming, ArmingDependencies, ArmingHost, HandHeld, HandHoldEnded } from "../pull-arm-route.types.ts";

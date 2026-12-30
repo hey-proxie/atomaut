@@ -1,16 +1,18 @@
 /** The faults tried in copies of the checkout, which are gone when the trying ends, however it ends. */
 import { execFile } from "node:child_process";
 import { readFile, rm } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { present } from "../lib/present.ts";
-import { hasSlotHolderBelow, slotDirectory } from "../suite-slots/suite-slot-record.ts";
+import { hasSlotHolderBelow } from "../suite-slots/suite-slot-record.ts";
+import { slotDirectory } from "../suite-slots/suite-slot-record/slot-folder.ts";
 import { MEMORY_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import { verbatimArguments } from "../ticket-mode/jobserver/command-cap.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
+import { sliceCgroupOf } from "../ticket-mode/run-scope/commands-limit.ts";
 import { RUN_UNIT_ENV } from "../ticket-mode/run-scope/scope.ts";
 import { makeCopy, makeRunDirectory, treeOfCopy } from "./copies.ts";
 import { CopyUse, readCopyUnder } from "./copy-use.ts";
@@ -23,8 +25,11 @@ import type { Gate } from "./give-way.types.ts";
 import { leaseOf, whoWaits } from "./give-way-board.ts";
 import { heldBy } from "./held-cores.ts";
 import type { Held } from "./held-cores.types.ts";
-import type { Copying, Jobs, LookNow, Timing } from "./in-copies.types.ts";
-import type { BreakCheckDependencies, Copied, CopyTrial, Fault, Found, Journal, Keeping, OnSettled, Options, Plan, Remaining, Reported, Run, ScopeName, Selection, Team, TrialResults, Tried, Trying } from "./index.types.ts";
+import type { Copied, Copying, CopyTrial, Jobs, Keeping, LookNow, Remaining, Reported, Timing, Trying } from "./in-copies.types.ts";
+import type { Fault, OnSettled, Run, Selection, Tried } from "./index.types.ts";
+import type { BreakCheckDependencies, Found, Options, Plan } from "./index/command.types.ts";
+import type { Journal } from "./index/journal.types.ts";
+import type { ScopeName } from "./index/runner.types.ts";
 import { isolationOf, unsafeWithoutSandbox } from "./isolation.ts";
 import { openJournal } from "./journal.ts";
 import { scopeProperties } from "./limited-run.ts";
@@ -36,6 +41,7 @@ import { scopeNameOf } from "./scope-name.ts";
 import { heldJobs } from "./share.ts";
 import { progressWords, reportOf, stoppedWords } from "./table.ts";
 import { runTrials } from "./trials.ts";
+import type { Team, TrialResults } from "./trials.types.ts";
 
 const MS_PER_MINUTE = 60_000;
 const LOOK_EVERY_MS = 5000;
@@ -168,7 +174,8 @@ function readerOf({ dependencies, scopeName }: CopyTrial): ReadCopy | null {
   if (scopeName === null) return null;
   const own = dependencies.cgroup?.();
   if (!own) return null;
-  return dependencies.shares?.read ?? readCopyUnder(join(CGROUPS, dirname(own)));
+  const slice = sliceCgroupOf(own);
+  return dependencies.shares?.read ?? readCopyUnder(join(CGROUPS, slice));
 }
 
 /** What the journal of the `plan`, whose tree the copy `first` holds, leaves to be tried; `dependencies` says where the journal is. */

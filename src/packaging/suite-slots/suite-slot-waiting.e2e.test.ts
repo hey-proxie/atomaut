@@ -7,7 +7,8 @@ import { after, test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { needsProc } from "../../lib/test-runs/needs-proc.ts";
-import { holdersIn, waitersIn, WAITING_PREFIX } from "../../suite-slots/suite-slot-record.ts";
+import { holdersIn, waitersIn } from "../../suite-slots/suite-slot-record.ts";
+import { WAITING_PREFIX } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, waitReport } from "../../suite-slots/suite-slots-program.ts";
 import { heldHost } from "./suite-board.test.support.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";

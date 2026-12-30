@@ -28,3 +28,9 @@ export type NodeVisit = (node: Node) => void;
 
 /** A module's text by its path from the root, null when there is none. */
 export type ReadModule = (file: string) => string | null;
+
+/** The other names each module gives synchronous functions, by its path from the root. */
+export type ModuleAliases = ReadonlyMap<string, ReadonlySet<string>>;
+
+/** The names the parts of the split modules `file` belongs to give synchronous functions. */
+export type SharedAliases = (file: string) => ReadonlySet<string>;

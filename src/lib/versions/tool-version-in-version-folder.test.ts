@@ -1,8 +1,8 @@
 /**
  * HEY-110: A TOOL RUN FROM A VERSION FOLDER READS ITS VERSION FROM THE FOLDER'S NAME.
  *
- * The units now run `<tool>/current`, a version folder that holds no git checkout, so `git tag --points-at HEAD` there fails and every tick would have printed `atomaut (version unreadable: ...)`
- * and skipped the messaging self-test. The module under test is copied into a real `<tool>/versions/<name>/src/lib` layout and run by a child `node` whose working directory is no git repository.
+ * The units now run `<tool>/current`, a version folder that holds no git checkout, so `git tag --points-at HEAD` there fails and every report would have said
+ * `atomaut (version unreadable: ...)`. The module under test is copied into a real `<tool>/versions/<name>/src/lib` layout and run by a child `node` whose working directory is no git repository.
  */
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync } from "node:fs";

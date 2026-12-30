@@ -2,8 +2,8 @@
  * Nothing here reads a row, a ticket or a git tree: the callers hand over every fact.
  */
 import { CHANGESET_SCAFFOLD } from "../host/scaffold-directories.ts";
+import { regionCovers, regionCoversIn, splitRegionEntry } from "../region-paths/region-entries.ts";
 import { ACCEPTANCE_DIR } from "../specs/acceptance-file.ts";
-import { regionCovers, regionCoversIn, splitRegionEntry } from "../specs/region-paths.ts";
 import type { OutsideRegionDeclaration, OutsideRegionDeclarations, RegionPassInput, RegionRefusalInput, RegionStandingInput } from "./pr-open-region.types.ts";
 
 /**
@@ -11,7 +11,7 @@ import type { OutsideRegionDeclaration, OutsideRegionDeclarations, RegionPassInp
  * author's declaration of what they will change; these three change without anyone deciding to, so a Region naming
  * them would be padding and a refusal over them a false one. One entry per reason, because an author who is told
  * a path is exempt should be told why: an exemption nobody can argue with is a hole nobody can close.
- * `entry` is spelled as `region-paths.ts`'s `regionCovers` reads it: a trailing `/` is a directory.
+ * `entry` is spelled as `region-entries.ts`'s `regionCovers` reads it: a trailing `/` is a directory.
  */
 export const REGION_EXEMPT = [
   { entry: "pnpm-lock.yaml",

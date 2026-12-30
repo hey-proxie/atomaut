@@ -5,11 +5,13 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { PluginDependencies, PluginModule } from "../../plugins/manifest.types.ts";
+import type { PluginDependencies } from "../../plugins/manifest/dependencies.types.ts";
+import type { PluginModule } from "../../plugins/manifest/module.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
-import { claudePluginsOf, FRESH_MS, pluginsApi } from "./plugins-api.ts";
+import { pluginsApi } from "./plugins-api.ts";
 import type { ApiParts, ClaudeFacts, Clock, Gate, GatedSeam, Script } from "./plugins-api.types.ts";
+import { FRESH_MS } from "./plugins-api/page-setup.ts";
 
 const RECORD = "/record.json";
 const CACHE = "/cache/a11ign/1.0.0";
@@ -95,11 +97,6 @@ test("A11-274: the board says a failing plugin row once on its log, though the c
   await api.check();
   assert.equal(said.length, 2);
   assert.match(said[1], /a11ign\/new/);
-});
-
-test("A11-201: claudePluginsOf keeps a plugin without a readable contract, named by its entry", () => {
-  const states = { readable: true, plugins: [{ plugin: "nbl-ui@applied-ai", installs: [], loads: false, why: "x", installPath: null }] };
-  assert.deepEqual(claudePluginsOf({ states, unreachable: ["x"], rows: [], contracts: [] }), { readable: true, plugins: [{ entry: "nbl-ui@applied-ai", name: "nbl-ui", loads: false, why: "x", installs: [], contract: null, rows: [] }] });
 });
 
 const LINEAR = present(defaultCatalog().plugins.find(({ name }) => name === "linear"), "the linear plugin in the catalog");

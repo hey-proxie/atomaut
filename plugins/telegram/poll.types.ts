@@ -1,5 +1,5 @@
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
-import type { RedactingFetch } from "../../src/plugins/manifest.types.ts";
+import type { RedactingFetch } from "../../src/plugins/manifest/messaging.types.ts";
 import type { LinePrinter } from "./index.types.ts";
 import type { createTelegramPollingProvider } from "./poll.ts";
 import type { Caller } from "./poll/bot-caller.types.ts";

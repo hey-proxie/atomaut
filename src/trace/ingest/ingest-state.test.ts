@@ -10,7 +10,8 @@ import { parseLedger } from "../../readings/wakes-per-row.ts";
 import type { TraceEvent } from "../store.ts";
 import { readStore } from "../store.ts";
 import { QUIET_MS } from "../store/transcript/settled-boundary.ts";
-import { ingestTranscripts, render } from "../trace.ts";
+import { render } from "../trace.ts";
+import { ingestTranscripts } from "../trace/ingest-run.ts";
 import { emptyState, fingerprint, HEAD_BYTES, loadState, planRead, saveState, STATE_VERSION, stateFileFor } from "./ingest-state.ts";
 import type { StatOf } from "./ingest-state.types.ts";
 

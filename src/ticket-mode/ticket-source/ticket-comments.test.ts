@@ -4,13 +4,14 @@ import { test } from "node:test";
 import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { TicketComment } from "../../plugins/contracts/tracker-records.types.ts";
-import { closeCheck, emptyChecks, seedChecks } from "../after-merge/checks.ts";
+import { closeCheck, emptyChecks } from "../after-merge/checks.ts";
+import { seedChecks } from "../after-merge/checks/seeding.ts";
 import { afterMergeComment } from "../after-merge/list-comment.ts";
 import { cycleSentence } from "../board-view/wait-cycles.ts";
 import { commentOf } from "../brief-text/closed-work.ts";
 import { doneComment } from "../pool-settle/pool-outcome.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { earlyCompletionComment } from "../queue/queue-next-step.ts";
+import { earlyCompletionComment } from "../queue/queue-next-step/early-completion.ts";
 import { commentsText, isBoardComment, MAX_COMMENT_CHARS, MAX_COMMENTS, readTicketComments } from "./ticket-comments.ts";
 import type { CommentsRead, CommentsReadOptions } from "./ticket-comments.types.ts";
 

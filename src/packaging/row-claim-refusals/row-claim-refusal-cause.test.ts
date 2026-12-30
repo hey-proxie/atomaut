@@ -1,85 +1,26 @@
 import assert from "node:assert/strict";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync,rmSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
 
-import type { ThrowingCall } from "../../lib/processes/thrown-by.types.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fetchLabels, recordClaimRefusal } from "../../row-claim-program.ts";
-import type { GhStandIn } from "./row-claim-refusal-cause.types.ts";
+import { forgetActivation } from "../../plugins/active.ts";
+import { recordClaimRefusal } from "../../row-claim-program.ts";
+import { ghThatRefuses, RATE,refusalOf } from "./row-claim-refusal-cause.test.support.ts";
 
 const SCRATCH = temporaryDirectoryForFile("row-claim-refusal-cause-");
+
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
+
 afterEach(() => forgetActivation());
+
 const NOW = Date.UTC(2026, 9, 12, 22, 0);
-const REPO = "a11ign/agent-org";
-const RATE = "GraphQL: API rate limit already exceeded";
-const NOT_THROWN = Symbol("not thrown");
-
-/**
- * A `run` that fails as `defaultRun` does when `gh` fails: it throws what `execFileSync` throws, carrying the child's stderr. `row-claim-refusal-cause.e2e.test.ts` holds a real child's error to the same shape.
- * @param stderr the text `gh` wrote to its stderr before it failed
- */
-const ghThatRefuses = (stderr: string) => (): string => {
-  const written = stderr && `${stderr}\n`;
-  throw Object.assign(new Error(`Command failed: gh api\n${written}`), { status: 1, stderr: written });
-};
-
-/**
- * The message a refused read throws, which is the refusal the claim prints: the code host's read fails with what the child threw, and the claim words the refusal.
- * @param run the stand-in `gh`, which throws when it fails
- */
-function refusalOf(run: GhStandIn): string {
-  substituteCodeHost(hostRefusingReads(run));
-  const error = errorOrNotThrown(() => fetchLabels(1246, { repo: REPO }));
-  if (error === NOT_THROWN) assert.fail("a refused read must throw, not guess");
-  return (error as Error).message;
-}
-
-function hostRefusingReads(run: GhStandIn) {
-  const host = createFakeCodeHost();
-  host.rowsWorld.repo = REPO;
-  host.rowsWorld.failures.set("readRestRow", thrownBy(run) as Error);
-  return host;
-}
-
-/**
- * The error `gh` would have thrown: the failed child's, with its stderr.
- * @param run the call to make, which is expected to throw
- */
-function thrownBy(run: GhStandIn): unknown {
-  const error = errorOrNotThrown(run);
-  if (error === NOT_THROWN) assert.fail("the stand-in for gh must fail");
-  return error;
-}
-
-/**
- * The error `run` throws, or `NOT_THROWN` when it returns.
- * @param run the call to make
- */
-function errorOrNotThrown(run: ThrowingCall): unknown {
-  try {
-    run();
-    return NOT_THROWN;
-  } catch (error) {
-    return error;
-  }
-}
 
 /**
  * A ledger path of the test's own, so each test reads back only the line it wrote.
  * @param name the test's own name for its ledger file
  */
 const ledgerFor = (name: string): string => join(SCRATCH, `${name}.ledger`);
-
-test("POSITIVE CONTROL: a refused read says what gh said, on the refusal's first line", () => {
-  const refusal = refusalOf(ghThatRefuses(RATE));
-  const first = refusal.split("\n", 1)[0];
-  assert.match(first, /rate limit/, refusal);
-  assert.match(first, /gh said: GraphQL: API rate limit already exceeded/, refusal);
-});
 
 test("POSITIVE CONTROL: the failure ledger line carries the cause", () => {
   const logPath = ledgerFor("rate-limit");

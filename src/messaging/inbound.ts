@@ -1,7 +1,11 @@
-import { createHash } from "node:crypto";
-
-import { classifyText, VERDICT } from "./classify.ts";
-import type { Acceptance, Accepted, AcceptedEventSite, AcceptedUpdateSite, ButtonData, ChairmanChat, ChairmanIds, ChairmanSite, ChatSeen, ContentDescription, ContentDropSite, EventCheck, EventContent, Facts, Handled, IdentifiedUpdate, IdentityDropSite, InboundBook, InboundBookSite, InboundPorts, LocatedFactsSite, LocatedPayload, UpdateCheck, UpdatePart, VerdictLine, VerdictRecord } from "./inbound.types.ts";
+import { classifyText,VERDICT } from "./classify.ts";
+import type { Accepted, ChairmanIds, ChatSeen, Facts, Handled, InboundBook, InboundBookSite, InboundPorts, VerdictLine, VerdictRecord } from "./inbound.types.ts";
+import { parseButtonData } from "./inbound/button-data.ts";
+import { CHAT_SEEN, chatNotice, chatsSeen } from "./inbound/chat-notices.ts";
+import { DROP_REASON } from "./inbound/drop-reason.ts";
+import { acceptEvent } from "./inbound/event-identity.ts";
+import { acceptUpdate } from "./inbound/update-identity.ts";
+import { checkedChairman, isObject, safeId } from "./inbound/wire-values.ts";
 import { asWritten } from "./ledger/ledger.ts";
 import type { LedgerLine } from "./ledger/ledger.types.ts";
 import type { InboundEvent } from "./providers/provider-contract.types.ts";
@@ -9,61 +13,6 @@ import type { InboundEvent } from "./providers/provider-contract.types.ts";
 const BRAND = Symbol("chairman-accepted-update");
 /** What was minted, and for whom. */
 const MINTED: WeakMap<object, ChairmanIds> = new WeakMap();
-
-/** The reasons an update is dropped on identity or shape. Distinct, so a ledger reader can tell a stranger from an edit. */
-export const DROP_REASON = Object.freeze({
-  malformed: "malformed",
-  unsupportedType: "unsupported-type",
-  edited: "edited",
-  channelPost: "channel-post",
-  noSender: "no-sender",
-  wrongUser: "wrong-user",
-  notPrivateChat: "not-private-chat",
-  wrongChat: "wrong-chat",
-  forwarded: "forwarded",
-  notText: "not-text",
-  unknownCallbackData: "unknown-callback-data",
-  noIdentity: "no-identity",
-  wrongIdentity: "wrong-identity",
-});
-
-const OPTION_PREFIX = "ans:";
-const ACTION_PREFIX = "act:";
-/** The same shape `parseChairmanOptions` accepts for an option id (`sources/requests.ts` `OPTION_ID`); `inbound.test.mjs` pins the two together, because this module is a leaf and does not import it. */
-const OPTION_ID_SHAPE = /^[A-Za-z0-9_-]{1,16}$/;
-/** The fixed words a button may carry beside an option id: the closed set of the chairman's point 5 (Approve, Done, Stuck, Later, Explain more, Do it for me). */
-export const BUTTON_ACTIONS = Object.freeze(["approve", "done", "stuck", "later", "explain", "forme"]);
-
-/**
- * What a button offering that option carries as `callback_data`.
- * @param optionId the option's id
- */
-export function optionData(optionId: string): string {
-  return `${OPTION_PREFIX}${optionId}`;
-}
-
-/**
- * What a button for that word (one of `BUTTON_ACTIONS`) carries as `callback_data`.
- * @param action one of `BUTTON_ACTIONS`
- */
-export function actionData(action: string): string {
-  return `${ACTION_PREFIX}${action}`;
-}
-
-const KNOWN_CHAT_TYPES = new Set<unknown>(["private", "group", "supergroup", "channel"]);
-const FORWARD_FIELDS = ["forward_origin", "forward_date", "forward_from", "forward_from_chat", "forward_sender_name", "forward_from_message_id"];
-const EDIT_TYPES = new Set(["edited_message"]);
-const CHANNEL_TYPES = new Set(["channel_post", "edited_channel_post"]);
-/** The updates that say a CHAT exists and carry nothing anybody said in it for this module to act on. */
-const CHAT_NOTICE_TYPES = new Set<unknown>(["my_chat_member", "channel_post"]);
-/** A private chat is the chairman's or a stranger's, and `acceptUpdate` judges it; only a place the bot was put is worth remembering. */
-const NOTICED_CHAT_TYPES = new Set<unknown>(["group", "supergroup", "channel"]);
-/** What `my_chat_member.new_chat_member.status` says when the bot is no longer in the chat: a chat it left is not one to post to. */
-const GONE_STATUSES = new Set<unknown>(["left", "kicked"]);
-/** Telegram's own limit on a chat title; a longer one did not come from Telegram. */
-const TITLE_LIMIT = 128;
-/** The ledger line's `direction`. Not `in`: it is no message, so nothing that counts or dedupes inbound messages sees it. */
-const CHAT_SEEN = "chat-seen";
 
 /**
  * The check the chairman-attributed writer makes: this module minted it, after classifying it, for THIS chairman.
@@ -81,31 +30,6 @@ export function isAccepted(value: unknown, chairman: ChairmanIds): value is Acce
   if (!isObject(value)) return false;
   const minted = MINTED.get(value);
   return minted !== undefined && minted.userId === userId && minted.chatId === chatId && (value as Record<symbol, unknown>)[BRAND] === true;
-}
-
-function isObject(value: unknown): value is UpdatePart {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-/**
- * @throws {TypeError} when the chairman's ids are not both safe integers: with an id missing, "the sender's id equals the chairman's" would
- *   be `null === undefined`-shaped and an update with no sender could be accepted by accident.
-  * @param need what is checked
-  * @param need.chairman the ids the caller is configured with
- */
-function checkedChairman({ chairman }: ChairmanSite) {
-  if (!isObject(chairman) || safeId(chairman.userId) === null || safeId(chairman.chatId) === null) {
-    throw new TypeError("acceptUpdate: chairman.userId and chairman.chatId must both be integers");
-  }
-  return chairman;
-}
-
-/**
- * An id only when it is a safe integer; anything else is attacker text and is not recorded.
- * @param value what was read from the update
- */
-function safeId(value: unknown): number | null {
-  return Number.isSafeInteger(value) ? value as number : null;
 }
 
 /**
@@ -218,171 +142,6 @@ function inboundLine({ updateId, userId, chatId, chatType, kind, length, sha256,
 }
 
 /**
- * The identity check for an `InboundEvent`, the counterpart of `acceptUpdate`, for a provider with no user and chat id: the `event`'s `from` must be the
- * `declared` one. What it mints is for `chairman`, so `isAccepted` and everything after it are unchanged, and also carries `from`: no user or chat was
- * checked. The line's `from` is the DECLARED identity, never the event's, since what a drop claimed to be is a stranger's text. A button press gets no
- * `messageId`, so it can point at no message the organisation sent.
- */
-function acceptEvent(event: unknown, { declared, chairman }: EventCheck): Acceptance {
-  const content = eventContent(event);
-  const updateId = isObject(event) ? safeId(event.id) : null;
-  const facts: Facts = { updateId, userId: null, chatId: null, chatType: null, kind: content?.kind ?? null, event: { from: declared }, ...describeContent(content?.words) };
-  if (updateId === null || content === null) return { ok: false, reason: DROP_REASON.malformed, facts };
-  if (declared === null) return { ok: false, reason: DROP_REASON.noIdentity, facts };
-  if ((event as Record<string, unknown>).from !== declared) return { ok: false, reason: DROP_REASON.wrongIdentity, facts };
-  return { ok: true, facts, accepted: acceptedEventOf(content, { updateId, chairman, declared }) };
-}
-
-/**
- * What an event says, as the chairman's own words.
- * @param content the event's kind and words
- * @param content.kind whether a message or a button press
- * @param content.words a message's text, or a button's data
- * @param site what the event was checked against
- * @param site.updateId the event's id
- * @param site.chairman the ids the chairman is configured with
- * @param site.declared the identity the provider declares, which the event's sender is
- */
-function acceptedEventOf({ kind, words }: EventContent, { updateId, chairman, declared }: AcceptedEventSite): Accepted {
-  const base = { updateId, userId: chairman.userId, chatId: chairman.chatId, replyToMessageId: null, from: declared };
-  if (kind === "button") return Object.freeze({ ...base, kind, messageId: null, data: words, callbackQueryId: null });
-  return Object.freeze({ ...base, kind, messageId: updateId, text: words });
-}
-
-/** The kind of `event` and its words (a message's text, a button's data), or null when it is not a well-formed event. */
-function eventContent(event: unknown): EventContent | null {
-  if (!isObject(event) || typeof event.from !== "string") return null;
-  if (event.kind !== "message" && event.kind !== "button") return null;
-  const words = event.kind === "message" ? event.text : event.data;
-  return typeof words === "string" && words !== "" ? { kind: event.kind, words } : null;
-}
-
-/**
- * Identity, and nothing else: whether this update is the chairman speaking in the chairman's own private chat. **Not the classifier, and
- * what it returns is NOT `isAccepted`**: only `createInbound(...).handle` mints, and only after the classifier has said forward.
- *
- * Dropped, each with its own reason: a message from anyone but the chairman; the chairman in a group, supergroup or channel; the
- * chairman in a private chat that is not the paired one; an edit; a forward; a channel post; and every other update type.
- *
- * `update` is one entry of a provider's `updates`, Telegram's shape.
-  * @param update one entry of a provider's updates, in Telegram's shape
-  * @param options what the update is checked against
-  * @param options.chairman the ids the chairman is configured with
-  * @param options.chairman.userId the chairman's user id
-  * @param options.chairman.chatId the chairman's chat id
- */
-export function acceptUpdate(update: unknown, options: UpdateCheck): Acceptance {
-  const chairman = checkedChairman(options);
-  const updateId = isObject(update) ? safeId(update.update_id) : null;
-  const located = locatePayload(update);
-  const facts: Facts = { updateId, userId: null, chatId: null, chatType: null, kind: "kind" in located ? located.kind : null, length: null, sha256: null };
-  if ("drop" in located) return { ok: false, reason: located.drop, facts };
-  return identifiedUpdate({ updateId, chairman, facts, kind: located.kind, payload: located.payload });
-}
-
-function identifiedUpdate({ updateId, chairman, facts, kind, payload }: IdentifiedUpdate): Acceptance {
-  const message = kind === "button" ? payload.message : payload;
-  const chat = isObject(message) ? message.chat : undefined;
-  Object.assign(facts, locatedFacts({ kind, payload, sender: payload.from, chat }));
-  const reason = identityDrop({ sender: payload.from, chat, message, payload, kind, chairman });
-  if (reason !== null || !isObject(message)) return { ok: false, reason: reason ?? DROP_REASON.malformed, facts };
-  return { ok: true, accepted: acceptedUpdateOf({ kind, updateId, chairman, message, payload }), facts };
-}
-
-function locatedFacts({ kind, payload, sender, chat }: LocatedFactsSite) {
-  return {
-    userId: isObject(sender) ? safeId(sender.id) : null,
-    chatId: isObject(chat) ? safeId(chat.id) : null,
-    chatType: isObject(chat) && KNOWN_CHAT_TYPES.has(chat.type) ? String(chat.type) : null,
-    ...describeContent(kind === "button" ? payload.data : payload.text),
-  };
-}
-
-function acceptedUpdateOf({ kind, updateId, chairman, message, payload }: AcceptedUpdateSite): Accepted {
-  const base = { updateId, userId: chairman.userId, chatId: chairman.chatId, messageId: safeId(message.message_id), replyToMessageId: replyTarget(kind, message) };
-  if (kind === "button") return Object.freeze({ ...base, kind, data: String(payload.data), callbackQueryId: String(payload.id) });
-  return Object.freeze({ ...base, kind, text: String(payload.text) });
-}
-
-/**
- * Why this is not the chairman, or null when it is. A button's data and query id are what the answer acts on, so a press whose either is not a string is malformed.
-  * @param need what the identity check reads
-  * @param need.sender the sender of the update
-  * @param need.chat the chat of the update
-  * @param need.message the message of the update
-  * @param need.payload the payload of the update
-  * @param need.kind whether a message or a button press
-  * @param need.chairman the ids the chairman is configured with
- */
-function identityDrop({ sender, chat, message, payload, kind, chairman }: IdentityDropSite): string | null {
-  if (!isObject(sender) || safeId(sender.id) === null) return DROP_REASON.noSender;
-  if (sender.id !== chairman.userId) return DROP_REASON.wrongUser;
-  if (!isObject(chat)) return DROP_REASON.malformed;
-  const wrongChat = chatDrop(chat, chairman);
-  if (wrongChat !== null) return wrongChat;
-  if (!isObject(message)) return DROP_REASON.malformed;
-  if (FORWARD_FIELDS.some((field) => Object.hasOwn(message, field))) return DROP_REASON.forwarded;
-  return contentDrop({ kind, message, payload });
-}
-
-function contentDrop({ kind, message, payload }: ContentDropSite): string | null {
-  const isNotText = kind === "message" && (typeof message.text !== "string" || message.text === "");
-  if (isNotText) return DROP_REASON.notText;
-  const isMalformedButton = kind === "button" && (typeof payload.data !== "string" || payload.data === "" || typeof payload.id !== "string");
-  if (isMalformedButton) return DROP_REASON.malformed;
-  return null;
-}
-
-/**
- * The reason this chat is not the chairman's.
-  * @param chat the chat the update names
-  * @param chairman the ids the chairman is configured with
-  * @param chairman.userId the chairman's user id
-  * @param chairman.chatId the chairman's chat id
- */
-function chatDrop(chat: UpdatePart, chairman: ChairmanIds): string | null {
-  if (chat.type !== "private") return DROP_REASON.notPrivateChat;
-  return chat.id === chairman.chatId ? null : DROP_REASON.wrongChat;
-}
-
-/**
- * The bot message a chairman's reply points at, so the answer to a request is routed from the value alone. Only a MESSAGE can be a reply: a press
- * sits under its message and says so with `messageId`. A target that is not a safe integer is attacker-shaped text and is null, as in `safeId`.
-  * @param kind whether a message or a button press
-  * @param message the message the update carries
- */
-function replyTarget(kind: string, message: UpdatePart): number | null {
-  return kind === "message" && isObject(message.reply_to_message) ? safeId(message.reply_to_message.message_id) : null;
-}
-
-/**
- * What the ledger may hold about it: never the text.
- * @param content the text or data to describe
- */
-function describeContent(content: unknown): ContentDescription {
-  if (typeof content !== "string") return { length: null, sha256: null };
-  return { length: content.length, sha256: createHash("sha256").update(content, "utf8").digest("hex") };
-}
-
-/**
- * What an update is, before anyone is asked who sent it.
-  * No integer id means no dedupe, so a replay would act twice.
-  * An update carries one payload: zero is nothing to act on, and two is not something the provider sends, so neither is guessed at.
-  * @param update the update as the provider sent it
- */
-function locatePayload(update: unknown): LocatedPayload {
-  if (!isObject(update)) return { drop: DROP_REASON.malformed };
-  if (safeId(update.update_id) === null) return { drop: DROP_REASON.malformed };
-  const payloads = Object.keys(update).filter((key) => key !== "update_id");
-  if (payloads.length !== 1) return { drop: DROP_REASON.malformed };
-  const [type] = payloads;
-  if (EDIT_TYPES.has(type)) return { drop: DROP_REASON.edited };
-  if (CHANNEL_TYPES.has(type)) return { drop: DROP_REASON.channelPost };
-  if (type !== "message" && type !== "callback_query") return { drop: DROP_REASON.unsupportedType };
-  return isObject(update[type]) ? { kind: type === "message" ? "message" : "button", payload: update[type] } : { drop: DROP_REASON.malformed };
-}
-
-/**
  * The accepted value. Frozen, branded, registered against the chairman it was minted for. Called only by `handle`, after the classifier.
   * @param fields the fields the value holds
   * @param target the chairman the value is minted for
@@ -394,74 +153,4 @@ function mint(fields: Accepted, { userId, chatId }: ChairmanIds): Accepted {
   Object.defineProperty(value, BRAND, { value: true, enumerable: false });
   MINTED.set(value, { userId, chatId });
   return Object.freeze(value);
-}
-
-/**
- * The chats the ledger has recorded, in the order they were first seen. THE ONE READER of the `chat-seen` line, beside its one writer
- * (`createInbound`), so `messaging:chats` and the dedupe below cannot disagree about what a line is.
-  * @param lines the ledger lines, in the order they were written
- */
-export function chatsSeen(lines: LedgerLine[]): ChatSeen[] {
-  const found = new Map<number, ChatSeen>();
-  for (const line of lines) {
-    const seen = chatSeenBy(line);
-    if (seen !== null && !found.has(seen.chatId)) found.set(seen.chatId, seen);
-  }
-  return found.values().toArray();
-}
-
-/**
- * The chat one ledger line records, or null when it is no `chat-seen` line.
- * @param line one line of the ledger
- */
-function chatSeenBy(line: LedgerLine): ChatSeen | null {
-  const chatId = safeId(line.chatId);
-  if (chatId === null || line.direction !== CHAT_SEEN || typeof line.type !== "string") return null;
-  return { chatId, type: line.type, title: typeof line.title === "string" ? line.title : null };
-}
-
-/**
- * The chat a notice names, or null when the update is not a notice or names nothing worth remembering. PURE, and it reads the chat and
- * nothing else: not the post's text, not who sent it. Null is not a verdict: it hands the update to `acceptUpdate`, whose reasons
- * (`channel-post`, `unsupported-type`, `malformed`) are exactly what they were before a notice was recognised.
-  * The chairman's own chat is `acceptUpdate`'s, whatever an update calls it.
-  * @param update the update as the provider sent it
-  * @param need what the notice is read against
-  * @param need.chatId the chairman's own chat id
- */
-function chatNotice(update: unknown, { chatId: chairmanChatId }: ChairmanChat): ChatSeen | null {
-  if (!isObject(update) || safeId(update.update_id) === null) return null;
-  const types = Object.keys(update).filter((key) => key !== "update_id");
-  if (types.length !== 1 || !CHAT_NOTICE_TYPES.has(types[0])) return null;
-  const notice = update[types[0]];
-  if (!isObject(notice) || !isObject(notice.chat) || !NOTICED_CHAT_TYPES.has(notice.chat.type)) return null;
-  if (isObject(notice.new_chat_member) && GONE_STATUSES.has(notice.new_chat_member.status)) return null;
-  const chatId = safeId(notice.chat.id);
-  if (chatId === null || chatId === chairmanChatId) return null;
-  return { chatId, type: String(notice.chat.type), title: safeTitle(notice.chat.title) };
-}
-
-/**
- * A title as text a terminal can show: a string, without control characters, and no longer than Telegram allows. It is a stranger's to choose.
- * @param value the title as Telegram sent it
- */
-function safeTitle(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const text = value.replaceAll(/\p{Cc}/gu, " ").trim().slice(0, TITLE_LIMIT);
-  return text === "" ? null : text;
-}
-
-/**
- * The one reading of a button's data. PURE, and null for everything outside the vocabulary: no prefix, an id of the wrong shape, a word not in the set.
-  * Button data is read back from Telegram, so it is the chat's and not the organisation's: a press the organisation never drew must reach nothing.
-  * @param data the button's callback data
- */
-export function parseButtonData(data: unknown): ButtonData {
-  if (typeof data !== "string") return null;
-  if (data.startsWith(OPTION_PREFIX)) {
-    const id = data.slice(OPTION_PREFIX.length);
-    return OPTION_ID_SHAPE.test(id) ? { kind: "option", id } : null;
-  }
-  const name = data.startsWith(ACTION_PREFIX) ? data.slice(ACTION_PREFIX.length) : null;
-  return name !== null && BUTTON_ACTIONS.includes(name) ? { kind: "action", name } : null;
 }

@@ -4,15 +4,15 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
-import type { ExecOptions } from "../../plugins/manifest.types.ts";
+import type { ExecOptions } from "../../plugins/manifest/dependencies.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import type { Program, ProgramRunner } from "../gh-account.types.ts";
 import type { OnboardDependencies, OnboardOptions } from "../onboard.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { Prompts } from "../prompts.types.ts";
 import type { RunResult } from "../service.ts";
-import type { ProfileRepository } from "./onboard-profile.types.ts";
-import type { CallRecord, Fake, HomeOf, Marketplace, OnboardedHost,ProgramCall, RunOverride, RunProgram, Seen } from "./onboard-world-fixture.types.ts";
+import type { CallRecord, Fake, OnboardedHost, ProgramCall, RunOverride, RunProgram, Seen } from "./onboard-world-fixture.types.ts";
+import { OK } from "./onboard-world-fixture/program-results.ts";
 
 export const STACK_LISTED = "gh stack  github/gh-stack  v0.2.1\n";
 /** The GitHub CLI as the tests see it by default: the stack extension is listed, and nothing else is asked. */
@@ -22,7 +22,6 @@ export const STACK_LISTED = "gh stack  github/gh-stack  v0.2.1\n";
  */
 const listGhStacks = (commandArguments: string[]): Program => ({ status: 0, stdout: commandArguments[1] === "list" ? STACK_LISTED : "", stderr: "" });
 const listedGh = (): ProgramRunner => listGhStacks;
-const OK: RunResult = { status: 0, stdout: "", stderr: "" };
 /**
  * The lines onboard printed, without the indent a ✓ or ✗ line puts on its details, so a sentence is compared as it was written.
  * @param lines the lines onboard printed, as the test receives them
@@ -31,64 +30,11 @@ export const trimmed = (lines: readonly string[]): string[] => lines.map((line) 
 
 export const KEY = "lin_api_SECRETSECRETSECRET";
 export const PEM = "-----BEGIN PRIVATE KEY-----\nSECRETPEMSECRET\n-----END PRIVATE KEY-----\n";
-export const PLUGIN = "example@example-marketplace";
-const REPO = "example-org/example-plugin";
 export const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
 export const options = (over: Partial<OnboardOptions> = {}): OnboardOptions => ({
   repos: [], keychain: undefined, keyFile: undefined, profile: undefined, start: true, terminal: true, autoUpdate: true, updateChannel: undefined, verbose: false, ...over,
 });
 export const PLUGINS = JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/.config/herdr/plugins/github/devswha.herdr-web-ui-1" }]);
-/** The contract the example plugin declares in its installed manifest (A11-137): a planner and a writer, both the same skill. */
-const MANIFEST = {
-  name: "example", version: "1.0.0",
-  metadata: { agentOrg: { contract: "1.0", agentOrg: ">=0.258.0 <1.0.0", provides: { planner: { skill: "example:create-ticket", planFile: "<issue-id>-0001-plan-<slug>.md" }, writer: { skill: "example:create-ticket" } }, needs: { connectors: [], commands: [] } } },
-};
-/**
- * A profile with invented names, as the README's example shows one: no secret, and the App's identity, which is not one.
- * @param repository the repository the profile lists under `repos`
- */
-export const profileOf = (repository: ProfileRepository) => ({
-  schema: 1,
-  tracker: { provider: "linear", pick: { team: "ZZ" }, workingState: "In Progress", plannedState: "Planned" },
-  codeHost: { provider: "github", reviewerApp: { slug: "example-reviewer", appId: 111, installationId: 222 } },
-  publish: { provider: "none" }, reviewer: { provider: "atomic" }, exposure: { provider: "local" },
-  conventions: { plugin: PLUGIN, marketplace: REPO }, repos: [repository],
-});
-
-/**
- * A stand-in for `claude` and `gh` for the example plugin: the marketplace and the install record live in the fake home, as Claude Code keeps them. `homeOf`
- * is read when a program runs, since the home is made by `onboardWorld` after this is.
- */
-export function pluginWorld(homeOf: HomeOf) {
-  const calls: string[] = [];
-  const marketplaces: Marketplace[] = [];
-  const runOver = (file: string, commandArguments: string[]): RunResult | undefined => {
-    const line = [file, ...commandArguments].join(" ");
-    if (!line.startsWith("gh repo view") && !line.startsWith("claude plugin")) return undefined;
-    calls.push(line);
-    return pluginAnswer(line, marketplaces, homeOf);
-  };
-  return { calls, runOver };
-}
-
-function pluginAnswer(line: string, marketplaces: Marketplace[], homeOf: HomeOf): RunResult {
-  if (line === "claude plugin marketplace list --json") return { status: 0, stdout: JSON.stringify(marketplaces), stderr: "" };
-  if (line === `claude plugin marketplace add ${REPO}`) {
-    marketplaces.push({ name: "example-marketplace", source: "github", repo: REPO });
-    return OK;
-  }
-  if (line === `claude plugin install ${PLUGIN} --scope user`) recordInstall(homeOf());
-  return OK;
-}
-
-/** Writes the example plugin and its install record into `home`, as Claude Code's install does. */
-function recordInstall(home: string): void {
-  const installPath = join(home, ".claude", "plugins", "cache", "example", "1.0.0");
-  mkdirSync(join(installPath, ".claude-plugin"), { recursive: true });
-  writeFileSync(join(installPath, ".claude-plugin", "plugin.json"), JSON.stringify(MANIFEST));
-  mkdirSync(join(home, ".claude", "plugins"), { recursive: true });
-  writeFileSync(join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { [PLUGIN]: [{ scope: "user", installPath }] } }));
-}
 
 /** Both Chromium builds start, which is what onboard finds on a machine that can capture: the default of these tests. */
 export const BROWSERS_READY: ChromiumReport = {
@@ -292,16 +238,6 @@ export function snapshot(directory: string): Record<string, string> {
     if (statSync(path).isFile()) files[name] = readFileSync(path, "utf8");
   }
   return files;
-}
-
-/**
- * A profile for the example laptop in `home`, naming `repository` as its one checkout.
- * @param home the fake home the profile is written into
- * @param repository the checkout the profile names
- */
-export function seedProfile(home: string, repository: string): void {
-  mkdirSync(join(home, ".atomaut", "profiles"), { recursive: true });
-  writeFileSync(join(home, ".atomaut", "profiles", "example-laptop.json"), JSON.stringify(profileOf({ name: "example-app", path: repository })));
 }
 
 export const seedExposure = (home: string, exposure: Record<string, unknown>) => {

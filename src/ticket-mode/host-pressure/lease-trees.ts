@@ -2,29 +2,19 @@
 /**
  * What each lease's process tree holds (HEY-584, `docs/adr/0045-a-leases-memory-is-that-of-its-process-tree.md`): the descendants of its holder, by the parent links of one listing of `/proc`, and every cgroup they run in. A
  * command that starts its work in a scope of its own (`systemd-run --user --scope`) is otherwise read as the little its own scope holds.
- *
- * A CGROUP IS THE LEASE'S WHOLE when every process in it and below it is of the tree, and it stays so while it lives, since a helper whose parent has ended is adopted elsewhere. In a shared one, and one with no memory controller,
- * only the private memory (`RssAnon`) and swap of the lease's own processes count, which leaves out shared and tmpfs pages: it can read low and never charges the lease with somebody else's memory.
- *
- * GONE IS NOT UNREAD: a process or cgroup that ends during the look is left out. Anything else that cannot be read makes the lease's use unread for this look, never 0.
  */
 import { basename, dirname, join } from "node:path";
 
 import { attemptAsync } from "../../lib/attempt.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { isOfLease } from "../jobserver/lease-parts.ts";
-import type { CgroupCpu, CgroupUse, Counting, LeaseUse, LeaseUses, Parent, PlacedProcess, Processes, Reader, ReadTrees, Tree, TreeCgroups, TreeFigures, TreeLease, TreeLook } from "./lease-trees.types.ts";
-import { parseStat } from "./run-processes.ts";
+import { unitNameOfCgroup } from "../run-scope/commands-limit.ts";
+import type { CgroupCpu, CgroupUse, Counting, LeaseUse, LeaseUses, PlacedProcess, Reader, ReadTrees, TreeCgroups, TreeFigures, TreeLease, TreeLook } from "./lease-trees.types.ts";
+import { cgroupUse } from "./lease-trees/cgroup-use.ts";
+import { privateUse, sumOf } from "./lease-trees/memory-figures.ts";
+import { readOrGone } from "./lease-trees/proc-reading.ts";
+import { processesOf, treesOf } from "./lease-trees/process-tree.ts";
 import type { ProcSeams } from "./run-processes.types.ts";
-import { heldBytes } from "./sample.ts";
-
-const CGROUP_ROOT = "/sys/fs/cgroup";
-
-/** How many processes are read at once: every process of the host at once would run out of file descriptors. */
-const AT_ONCE = 64;
-
-const GONE = new Set(["ENOENT", "ESRCH", "ENODEV"]);
-const REFUSED = new Set(["EACCES", "EPERM"]);
 
 const UNREAD: LeaseUse = { unread: true };
 
@@ -61,70 +51,6 @@ function seenOf({ whole }: Reader, id: string): Set<string> {
   return seen;
 }
 
-/** Every process of the host with its parent, read through `procs`. THROWS when `/proc` cannot be listed, or one of the `holders` cannot be read. */
-async function processesOf(procs: ProcSeams, holders: ReadonlySet<number>): Promise<Processes> {
-  const names = await procs.children(procs.procRoot);
-  const pids = names.filter((name) => /^\d+$/.test(name)).map(Number);
-  const processes: Processes = new Map();
-  const add = (pid: number): Promise<void> => addProcess(processes, pid, holders.has(pid) ? parentOf(procs, pid) : strangerParentOf(procs, pid));
-  for (let from = 0; from < pids.length; from += AT_ONCE) await Promise.all(pids.slice(from, from + AT_ONCE).map(add));
-  return processes;
-}
-
-/** Keep in `processes` what `read` says of `pid`, when it is there. */
-async function addProcess(processes: Processes, pid: number, read: Promise<Parent | null>): Promise<void> {
-  const parent = await read;
-  if (parent !== null) processes.set(pid, parent);
-}
-
-/** The parent of `pid` as `procs` read it, or null when it is gone. THROWS when it cannot be read. */
-async function parentOf(procs: ProcSeams, pid: number): Promise<Parent | null> {
-  const text = await readOrGone(procs, join(procs.procRoot, String(pid), "stat"));
-  const stat = text === null ? null : parseStat(text);
-  return stat === null ? null : { ppid: stat.ppid, ended: /\) [ZX] [^)]*$/.test(text ?? "") };
-}
-
-/** As {@link parentOf} of a `pid` that is no holder, read through `procs`: one that is refused is left out too, since whose it is cannot then be told. */
-async function strangerParentOf(procs: ProcSeams, pid: number): Promise<Parent | null> {
-  const read = await attemptAsync(() => parentOf(procs, pid));
-  if (read.ok) return read.value;
-  if (REFUSED.has(codeOf(read.error))) return null;
-  throw read.error;
-}
-
-/** The text of `path` read through `procs`, or null when what it belongs to is gone. THROWS when it cannot be read for another reason. */
-async function readOrGone(procs: ProcSeams, path: string): Promise<string | null> {
-  const read = await attemptAsync(() => procs.read(path));
-  if (read.ok) return read.value;
-  if (GONE.has(codeOf(read.error))) return null;
-  throw read.error;
-}
-
-/** The code of the system `error`, or "". PURE. */
-const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? "";
-
-/** The tree of each of the `leases` whose holder is in `processes`: a process under two of the `holders`, a parked lease's among them, is the nearer one's. PURE. */
-function treesOf(processes: Processes, leases: readonly TreeLease[], holders: ReadonlySet<number>): Tree[] {
-  const childrenOf = Map.groupBy(processes, ([, { ppid }]) => ppid);
-  const living = leases.filter((lease) => processes.has(lease.pid));
-  const firstOfEach = new Map(living.toReversed().map((lease) => [lease.pid, lease]));
-  return firstOfEach.values().map((lease) => ({ lease, members: descendantsOf(lease.pid, childrenOf, holders) })).toArray();
-}
-
-/** `holder` and every process below it in `childrenOf` that no other of the `holders` has. PURE. */
-function descendantsOf(holder: number, childrenOf: ReadonlyMap<number, readonly (readonly [number, Parent])[]>, holders: ReadonlySet<number>): ReadonlySet<number> {
-  const members = new Set([holder]);
-  const waiting = [holder];
-  const isNew = (child: number): boolean => !holders.has(child) && !members.has(child);
-  const take = (pid: number): void => {
-    const below = (childrenOf.get(pid) ?? []).map(([child]) => child).filter(isNew);
-    for (const child of below) members.add(child);
-    waiting.push(...below);
-  };
-  for (let pid = waiting.pop(); pid !== undefined; pid = waiting.pop()) take(pid);
-  return members;
-}
-
 /** What the tree of `look` holds, unread when it cannot be read, or null for nothing. */
 async function useOfTree(look: TreeLook): Promise<LeaseUse | null> {
   const read = await attemptAsync(() => useOf(look));
@@ -145,7 +71,7 @@ async function useOf(look: TreeLook): Promise<LeaseUse | null> {
  * lease uses, and they are added to what it is learnt at, which is else a part of it.
  */
 async function inRunOf({ procs, tree, leases }: TreeLook, { byCgroup }: TreeCgroups): Promise<TreeFigures | null> {
-  const isOfRun = (cgroup: string): boolean => isRunScope(tree.lease, basename(cgroup)) && leases.every((lease) => !isOfLease(basename(cgroup), lease.scope));
+  const isOfRun = (cgroup: string): boolean => isRunScope(tree.lease, unitNameOfCgroup(cgroup)) && leases.every((lease) => !isOfLease(unitNameOfCgroup(cgroup), lease.scope));
   const pids = [...byCgroup].filter(([cgroup]) => isOfRun(cgroup)).flatMap(([, own]) => own);
   return pids.length === 0 ? null : privateUse(procs, pids);
 }
@@ -194,7 +120,7 @@ async function count({ counted, whole }: Counting, read: Promise<CgroupUse | nul
  */
 function isCountedElsewhere({ tree, leases }: TreeLook, cgroup: string, holders: string | null): boolean {
   const { scope, unit } = tree.lease;
-  const name = basename(cgroup);
+  const name = unitNameOfCgroup(cgroup);
   if (leases.some((lease) => isOfLease(name, lease.scope))) return true;
   return scope === undefined ? isRunScope({ scope, unit }, name) : cgroup === holders;
 }
@@ -210,97 +136,11 @@ function isBelow({ leases }: TreeLook, cgroup: string, whole: ReadonlySet<string
   return false;
 }
 
-/** The `counted` cgroups as a lease's use, the holder's own (`holders`) apart. PURE. */
+/** The `counted` cgroups as a lease's use, the holder's own (`holders`) apart. A shared cgroup of the holder's has no CPU time and leaves no mark: it holds the waiting shell, not the work. PURE. */
 function useFrom(counted: readonly CgroupUse[], holders: string | null): LeaseUse {
   const own = counted.filter((each) => each.cgroup === holders);
   const others = counted.filter((each) => each.cgroup !== holders);
   const cpu = counted.filter((each): each is CgroupUse & CgroupCpu => each.usec !== null).map(({ cgroup, usec }) => ({ cgroup, usec }));
-  return { holder: sumOf(own), outside: sumOf(others), cpu, isElsewhere: others.length > 0 };
+  const isCpuPartial = others.some((each) => each.usec === null);
+  return { holder: sumOf(own), outside: sumOf(others), cpu, isElsewhere: others.length > 0, ...(isCpuPartial && { isCpuPartial }) };
 }
-
-/** What `all` hold together. PURE. */
-const sumOf = (all: readonly TreeFigures[]): TreeFigures => ({ bytes: all.reduce((sum, each) => sum + each.bytes, 0), swapBytes: all.reduce((sum, each) => sum + each.swapBytes, 0) });
-
-/** What `cgroup`, in which the processes `own` of the tree of `look` run, holds for the lease; null when it is gone. */
-async function cgroupUse(look: TreeLook, cgroup: string, own: readonly number[]): Promise<CgroupUse | null> {
-  const isWhole = await wholeness(look, cgroup);
-  if (isWhole === null) return null;
-  const read = isWhole ? await wholeUse(look.procs, cgroup) : "no memory figures";
-  if (read !== "no memory figures") return read;
-  return { ...(await privateUse(look.procs, own)), cgroup, usec: null, isWhole: false };
-}
-
-/** Whether every process in `cgroup` is of the tree of `look`, or it was seen so before; null when it is gone. */
-async function wholeness(look: TreeLook, cgroup: string): Promise<boolean | null> {
-  const pids = await pidsIn(look.procs, cgroup);
-  if (pids === null) {
-    look.seen.delete(cgroup);
-    return null;
-  }
-  const isWhole = look.seen.has(cgroup) || (await areAllOfTree(look, pids));
-  if (isWhole) look.seen.add(cgroup);
-  return isWhole;
-}
-
-/** The pids in `cgroup` and below it as `procs` read them, or null when it is gone. THROWS when it cannot be read. */
-async function pidsIn(procs: ProcSeams, cgroup: string): Promise<number[] | null> {
-  const directory = join(CGROUP_ROOT, cgroup);
-  const own = await readOrGone(procs, join(directory, "cgroup.procs"));
-  const names = own === null ? null : await listedOrGone(procs, directory);
-  if (own === null || names === null) return null;
-  const below = await Promise.all(names.map((name) => pidsIn(procs, join(cgroup, name))));
-  const listed = own.split("\n").filter((line) => /^\d+$/.test(line)).map(Number);
-  return [...listed, ...below.flatMap((pids) => pids ?? [])];
-}
-
-/** The directories of `directory` as `procs` list them, or null when it is gone. THROWS when it cannot be listed. */
-async function listedOrGone(procs: ProcSeams, directory: string): Promise<readonly string[] | null> {
-  const listed = await attemptAsync(() => procs.children(directory));
-  if (listed.ok) return listed.value;
-  if (GONE.has(codeOf(listed.error))) return null;
-  throw listed.error;
-}
-
-/** Whether each of the `pids` is of the tree of `look`. */
-async function areAllOfTree(look: TreeLook, pids: readonly number[]): Promise<boolean> {
-  for (const pid of pids) {
-    if (!(await isOfTree(look, pid))) return false;
-  }
-  return true;
-}
-
-/** Whether `pid`, listed in a cgroup, is of the tree of `look`, or started after `/proc` was listed under one that is. A process that is gone or ended is nobody's, so it is taken to be. */
-async function isOfTree(look: TreeLook, pid: number): Promise<boolean> {
-  const { procs, processes, tree } = look;
-  if (tree.members.has(pid)) return true;
-  if (processes.has(pid)) return processes.get(pid)?.ended === true;
-  const parent = await strangerParentOf(procs, pid);
-  if (parent === null) return !(await isThere(procs, pid));
-  return parent.ended || isOfTree(look, parent.ppid);
-}
-
-/** Whether `pid` still has a `stat` that `procs` read, or are refused. */
-async function isThere(procs: ProcSeams, pid: number): Promise<boolean> {
-  const read = await attemptAsync(() => readOrGone(procs, join(procs.procRoot, String(pid), "stat")));
-  return !read.ok || read.value !== null;
-}
-
-/** What the whole `cgroup` holds as `procs` read it, read as a scope is; null when it is gone. */
-async function wholeUse(procs: ProcSeams, cgroup: string): Promise<CgroupUse | "no memory figures" | null> {
-  const read = (file: string): Promise<string | null> => readOrGone(procs, join(CGROUP_ROOT, cgroup, file));
-  const [current, stat, swap, cpu] = await Promise.all([read("memory.current"), read("memory.stat"), read("memory.swap.current"), read("cpu.stat")]);
-  if (current === null) return "no memory figures";
-  if (stat === null) return null;
-  if (!/^\d+\s*$/.test(current)) throw new Error(`the memory of ${cgroup} cannot be read`);
-  const usage = /^usage_usec (\d+)$/m.exec(cpu ?? "")?.[1];
-  return { cgroup, bytes: heldBytes(Number(current), stat), swapBytes: Number(swap ?? 0), usec: usage === undefined ? null : Number(usage), isWhole: true };
-}
-
-/** The private memory and the swap of the processes `pids`, as `procs` read them. */
-async function privateUse(procs: ProcSeams, pids: readonly number[]): Promise<TreeFigures> {
-  const statuses = await Promise.all(pids.map((pid) => readOrGone(procs, join(procs.procRoot, String(pid), "status"))));
-  return sumOf(statuses.map((status) => ({ bytes: kilobytesOf(status ?? "", "RssAnon"), swapBytes: kilobytesOf(status ?? "", "VmSwap") })));
-}
-
-/** The bytes of the line `name` of a `/proc/<pid>/status` text `status`, 0 for one it does not have. PURE. */
-const kilobytesOf = (status: string, name: string): number => Number(new RegExp(String.raw`^${name}:\s+(\d+) kB$`, "m").exec(status)?.[1] ?? 0) * 1024;

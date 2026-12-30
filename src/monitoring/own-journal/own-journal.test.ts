@@ -9,7 +9,10 @@ import { parse } from "yaml";
 import { scopeNameOf } from "../../break-check/scope-name.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { MONITORING_DIR } from "../journal.ts";
-import { EVENT_CASES, MEMORY_KILLS, memoryKillLines, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "../line-cases.test.support.ts";
+import { NOT_ERRORS, STILL_ERRORS, WARNINGS } from "../line-cases.test.support.ts";
+import { EVENT_CASES } from "../line-cases/event-cases.test.support.ts";
+import { TERMINAL_FAILED, TERMINAL_RECOVERED } from "../line-cases/journal-messages.test.support.ts";
+import { MEMORY_KILLS, memoryKillLines } from "../line-cases/memory-kills.test.support.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES } from "../secrets.test.support.ts";
 import type { VectorTemplate } from "./own-journal.types.ts";
 import { endOf } from "./reader.ts";
@@ -164,4 +167,10 @@ test("a child that could not be started at all, with no streams, is refused with
   const ended = endOf(child as Parameters<typeof endOf>[0]);
   child.emit("error", new Error("spawn EMFILE"));
   await assert.rejects(ended, { message: "spawn EMFILE" });
+});
+
+test("HEY-598: a line too long for a pattern to be run on appears nowhere, and the tally goes on", () => {
+  const unjudgeable = "ex".repeat(8 * 1024 * 1024);
+  const read = tallyOf([said("a.service", unjudgeable, { PRIORITY: "3" }), said("b.service", "it broke", { PRIORITY: "3" })]);
+  assert.deepEqual(read.errors.map(({ unit }) => unit), ["b.service"]);
 });

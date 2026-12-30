@@ -5,8 +5,9 @@ import type { BrowserContext, Page } from "playwright-core";
 
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import type { ViewConnection } from "../../src/api/types.ts";
-import { boardSizedStand, HERE, PERSONAL, queueOf } from "../fixtures.ts";
+import { boardSizedStand, PERSONAL } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
+import { HERE, queueOf } from "../fixtures/stand-defaults.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";

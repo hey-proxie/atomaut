@@ -1,8 +1,10 @@
 import type { SwitchListener } from "../install/listener-switch.types.ts";
 import type { saveEdit } from "../ticket-mode/settings-view/settings-edit.ts";
 import type { Change } from "../ticket-mode/settings-view/settings-edit.types.ts";
+import type { ImportModule } from "./loader.types.ts";
 import type { Plan, PlanContext } from "./manage.types.ts";
-import type { Catalog, CatalogPlugin, PluginSettings, StepResult } from "./manifest.types.ts";
+import type { Catalog, CatalogPlugin } from "./manifest.types.ts";
+import type { PluginSettings, StepResult } from "./manifest/module.types.ts";
 
 /** A plugin that is about to stop being the enabled one of its concern, loaded: the name it answers to on this machine (null when it has none), and its release. */
 export type Outgoing = Readonly<{
@@ -11,6 +13,9 @@ export type Outgoing = Readonly<{
   /** Puts back what `release` removed, when the change is refused after it ran. Absent for a plugin that has none to put back. */
   restore?: (released: StepResult) => StepResult;
 }>;
+
+/** Where an outgoing plugin is loaded to run: the state directory it keeps its files in, and how its module is imported. */
+export type OutgoingMachine = Readonly<{ stateDir: string; importModule?: ImportModule }>;
 
 /** When each change is in force, and the file the save kept: null when nothing was saved. */
 export type Written = Readonly<{ inForce: readonly string[]; backup: string | null }>;
@@ -33,7 +38,7 @@ export type PluginCliDependencies = Readonly<{
   /** The project's declaration, when it is not the primary's (a test's). */
   projectPath?: string;
   /** Loads a plugin that a change switches off, given the settings it has. The default imports its module and builds it for this machine; a test passes its own. */
-  outgoing?: (plugin: CatalogPlugin, settings: PluginSettings) => Promise<Outgoing>;
+  outgoing?: (plugin: CatalogPlugin, settings: PluginSettings, machine: OutgoingMachine) => Promise<Outgoing>;
   /** Starts or stops the listener as a change turns messaging on or off (HEY-374). Absent, nothing is switched. */
   switchListener?: SwitchListener;
 }>;

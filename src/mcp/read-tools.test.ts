@@ -16,9 +16,9 @@ import { fakeBoard } from "./board/fake-board.test.support.ts";
 import type { Routes } from "./board/fake-board.test.support.types.ts";
 import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import type { ToolAnswer } from "./protocol.types.ts";
-import type { CallOptions } from "./read-tools.test.types.ts";
-import { HOST_READ_MS, readTools } from "./read-tools.ts";
-import type { HeldGroupSpec, LanedKindItems, NeedsAttentionDetail, Omitted, QueueOnly, QueueWithFinishedRuns, QueueWithOmitted, RunLogItems, RunLogWithOmitted } from "./read-tools.types.ts";
+import type { CallOptions, HeldGroupSpec, LanedKindItems, NeedsAttentionDetail, Omitted, QueueOnly, QueueWithFinishedRuns, QueueWithOmitted, RunLogItems, RunLogWithOmitted } from "./read-tools.test.types.ts";
+import { readTools } from "./read-tools.ts";
+import { HOST_READ_MS } from "./read-tools/board-status-tool.ts";
 
 const CONFIG = { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0", max: 2 };
 /** The host on 2026-12-04 (A11-478): loaded past its 16 cores, every service running, a release behind, auto-update 7 minutes ago. */
@@ -488,7 +488,7 @@ test("HEY-265: with 85 groups held, the concise answer still shows the backlog i
 test("HEY-160: needs_attention with detail: true carries each item's lane and the counts", async () => {
   const { text } = await call("needs_attention", { commandArguments: { detail: true }, routes: QUIET_BOARD });
   const { counts, items } = JSON.parse(text) as NeedsAttentionDetail;
-  assert.deepEqual(counts, { "needs-you": 0, "findings-waiting": 0, watching: 0, health: 0 });
+  assert.deepEqual(counts, { "needs-you": 0, "findings-waiting": 0, watching: 0, health: 0, gathered: 0 });
   assert.deepEqual(items, []);
   const withAskAnswer = await call("needs_attention", { commandArguments: { detail: true }, routes: { ...ROUTES } });
   const withAsk = JSON.parse(withAskAnswer.text) as LanedKindItems;

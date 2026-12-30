@@ -1,5 +1,5 @@
 import type { Secret } from "../../../src/messaging/providers/secret.types.ts";
-import type { RedactingFetch } from "../../../src/plugins/manifest.types.ts";
+import type { RedactingFetch } from "../../../src/plugins/manifest/messaging.types.ts";
 
 /** The options of a Bot API method call: the signal that cancels it and its time limit in milliseconds. */
 export type CallOptions = { signal?: AbortSignal; timeoutMs?: number; };

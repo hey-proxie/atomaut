@@ -6,7 +6,8 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { defaultPlace, writeStoreFiles } from "../install-program.ts";
+import { defaultPlace } from "../install-program.ts";
+import { writeStoreFiles } from "../install-program/store-files.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { expectedRuns, missedRunRules } from "../render.ts";
 import { refreshAlertRules } from "./refresh-alert-rules.ts";

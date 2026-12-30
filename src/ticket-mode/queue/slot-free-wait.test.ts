@@ -8,8 +8,9 @@ import { emptyQueue } from "../queue-store/queue.ts";
 import type { Entry, Queue, WorkingNote } from "./queue-entries-and-outcomes.ts";
 import { enqueue } from "./queue-entries-and-outcomes.ts";
 import { choice, ticket } from "./queue-fixture.ts";
-import { markResumed, markStarting, noteWorking, observe, slotsHeld, watchWorking } from "./queue-transitions.ts";
+import { markResumed, markStarting, observe, slotsHeld } from "./queue-transitions.ts";
 import type { ObservedStatus } from "./queue-transitions.types.ts";
+import { noteWorking, watchWorking } from "./queue-transitions/working-note.ts";
 import { SLOT_FREED_AFTER_MS, withSlotMark } from "./slot-free-wait.ts";
 
 const NOW = 100 * SLOT_FREED_AFTER_MS;

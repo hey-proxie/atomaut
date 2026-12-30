@@ -3,7 +3,7 @@
  */
 import type { ReviewBrief, ReviewClosing, ReviewStep } from "../../plugins/contracts/reviewer.types.ts";
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
-import { partialLineOf, partialStepOf } from "../board-view/plan-steps.ts";
+import { partialLineOf, partialStepOf } from "../board-view/plan-steps/declaration.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { closedWorkLines, closedWorkOf } from "../brief-text/closed-work-account.ts";
 import { closingWordOf, isLeavingTicketOpen } from "../brief-text/closing-word.ts";
@@ -13,12 +13,12 @@ import { judgedStepOf } from "../brief-text/judged-step.ts";
 import { escalationList } from "../decisions/escalation.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import { planDecisions, planStepSection } from "../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
+import { isWaitingOnlyForReview } from "./pool-approval-coverage/waiting-for-review.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
 import type { BriefClosing, ClosingRequest, PullAndHold, PullBody, TicketPart } from "./review-brief.types.ts";
 

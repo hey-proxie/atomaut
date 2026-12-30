@@ -10,7 +10,7 @@ import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
-import { readFailed } from "../pool-merge-queue/pool-merge-queue.ts";
+import { readFailed } from "../pool-merge-queue/pool-merge-queue/merge-group-reads.ts";
 import { failedTestOf } from "../pr-state-machine/failure-words.ts";
 import type { ReadJob } from "../pr-state-machine/merge-queue-types.types.ts";
 import { armBotRefusal, holdRefusal, readRemovalFailure } from "../queue-returns/asks.ts";

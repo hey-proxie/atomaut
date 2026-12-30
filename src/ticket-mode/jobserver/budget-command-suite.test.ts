@@ -9,7 +9,8 @@ import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { pressureOn } from "../../packaging/suite-slots/suite-board.test.support.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
-import { waitersIn, WAITS_LOG } from "../../suite-slots/suite-slot-record.ts";
+import { waitersIn } from "../../suite-slots/suite-slot-record.ts";
+import { WAITS_LOG } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { command } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
@@ -81,6 +82,13 @@ test("HEY-552: a plan of a test run runs no test, so it asks as no suite", async
 test("HEY-552: a run of a few named test files asks as no suite", async () => {
   const ask = await askedOf(["pnpm", "exec", "rstest", "run", "src/lib/attempt.test.ts"]);
   assert.equal(ask.suite, undefined);
+});
+
+test("HEY-599: a bare `rstest` asks as a suite, and one of a named test file as none", async () => {
+  const bare = await askedOf(["pnpm", "exec", "rstest"]);
+  assert.equal(bare.suite, true);
+  const named = await askedOf(["pnpm", "exec", "rstest", "src/lib/attempt.test.ts"]);
+  assert.equal(named.suite, undefined);
 });
 
 /** What the desk is asked by `budget run` of `argv`, started in the repository. */

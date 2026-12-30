@@ -42,7 +42,7 @@ const CALL_END = "\n--end of call--\n";
 function forwardSpokenMessage(host: TicketHost, status: string): ForwardedSpokenMessage {
   const herdr = recordingHerdr(host.directory, status);
   const script = join(host.directory, "forward.mjs");
-  writeFileSync(script, forwardScript(defaultLedgerPath(host.home), join(host.directory, "queue")));
+  writeFileSync(script, forwardScript(defaultLedgerPath(host.home, { ATOMAUT_HOST: host.hostPath }), join(host.directory, "queue")));
   const ran = spawnSync(process.execPath, [script], { env: childEnvironment(host, herdr.path), encoding: "utf8", timeout: 60_000 });
   assert.equal(ran.status, 0, ran.stderr);
   return { ...(JSON.parse(ran.stdout.trim().split("\n").at(-1) as string) as ForwardedRun), calls: herdr.calls() };
@@ -116,14 +116,14 @@ test("a spoken message to a working liaison is typed into it at once, in the hos
 test("`chairman:reply --to <the inbound's ref>` on a ticket-only host sends through the voice provider and exits 0", async () => {
   const { host, sent: forwarded } = idleForward();
   assert.equal(forwarded.result.outcome, "delivered");
-  const inbound = readLedgerLines(defaultLedgerPath(host.home)).find((line) => line.direction === "in" && line.messageRef !== undefined);
+  const inbound = readLedgerLines(defaultLedgerPath(host.home, { ATOMAUT_HOST: host.hostPath })).find((line) => line.direction === "in" && line.messageRef !== undefined);
   assert.ok(inbound);
   assert.equal(inbound.messageRef, "event-41");
   const sent = await replyOn(host, ["--to", inbound.messageRef, `My read: ${LIAISON_REPLY}`]);
   assert.equal(sent.code, 0, sent.err);
   assert.deepEqual(sent.provider.sent.map(({ replyTo }) => replyTo), ["event-41"]);
   assert.ok(sent.provider.sent[0].text.includes(LIAISON_REPLY));
-  assert.deepEqual(readLedgerLines(defaultLedgerPath(host.home)).filter((line) => line.direction === "reply").map((line) => line.replyTo), ["event-41"]);
+  assert.deepEqual(readLedgerLines(defaultLedgerPath(host.home, { ATOMAUT_HOST: host.hostPath })).filter((line) => line.direction === "reply").map((line) => line.replyTo), ["event-41"]);
 });
 
 test("`chairman:reply` as a process on a ticket-only host with no `tickets.messaging` refuses, naming the host file and the key", () => {

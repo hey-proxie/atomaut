@@ -16,7 +16,7 @@ import { homedir } from "node:os";
 
 import type { MessagingOn } from "../../messaging/config.types.ts";
 import type { messagingProvider } from "../../messaging/providers/plugin.ts";
-import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";
+import { AUDIENCE } from "../../messaging/providers/provider-contract/audience.ts";
 import type { AnnounceSeams, Declaration, Messaging, MessengerDecision, OnRefusal, Sending } from "./announce.types.ts";
 import type { Reading } from "./reading.ts";
 
@@ -70,11 +70,11 @@ async function tellAll(readings: readonly Reading[], seams: AnnounceSeams): Prom
 
 /** The messaging modules a reading is told with, loaded together. */
 export async function loadMessaging() {
-  const [config, core, ledger, plugin, secret, state] = await Promise.all([
-    import("../../messaging/config.ts"), import("../../messaging/core.ts"), import("../../messaging/ledger/ledger.ts"),
+  const [config, refusal, core, ledger, plugin, secret, state] = await Promise.all([
+    import("../../messaging/config.ts"), import("../../messaging/config/refusal.ts"), import("../../messaging/core.ts"), import("../../messaging/ledger/ledger.ts"),
     import("../../messaging/providers/plugin.ts"), import("../../messaging/providers/secret.ts"), import("../../messaging/ledger/state.ts"),
   ]);
-  return { config, core, ledger, plugin, secret, state };
+  return { config, refusal, core, ledger, plugin, secret, state };
 }
 
 /** The project's messaging declaration when it is on, or why it is not, from the `seams` and the loaded `messaging` modules (null for none, when there is no checkout): no checkout to read it from, a declaration that is refused, or messaging not configured or switched off. A failure that is none of these THROWS. */
@@ -92,9 +92,9 @@ function readDeclaration({ checkout, home }: AnnounceSeams, messaging: Messaging
   }
 }
 
-/** Why a declaration was refused, when `error` is its refusal (of the config module of `messaging`); any other failure THROWS. */
+/** Why a declaration was refused, when `error` is its refusal (of the refusal module of `messaging`); any other failure THROWS. */
 function refusedDeclaration(error: unknown, messaging: Messaging): Declaration {
-  if (!(error instanceof messaging.config.MessagingConfigRefusal)) throw error;
+  if (!(error instanceof messaging.refusal.MessagingConfigRefusal)) throw error;
   return { config: null, why: `the messaging declaration was refused: ${error.message}` };
 }
 
@@ -107,8 +107,8 @@ function notSent(readings: readonly Reading[], seams: AnnounceSeams, why: string
 async function sendThrough(config: MessagingOn, readings: readonly Reading[], sending: Sending): Promise<ReadonlySet<string>> {
   const provider = await providerOf(config, readings, sending);
   if (provider === null) return new Set();
-  const { seams: { now, home = homedir(), config: kinds = READING_CONFIG }, messaging: { core, ledger, state } } = sending;
-  const messenger = core.createMessenger({ provider, ledger: ledger.createLedger({ path: state.defaultLedgerPath(home), now }), now, config: kinds });
+  const { seams: { now, home = homedir(), env: environment = process.env, config: kinds = READING_CONFIG }, messaging: { core, ledger, state } } = sending;
+  const messenger = core.createMessenger({ provider, ledger: ledger.createLedger({ path: state.defaultLedgerPath(home, environment), now }), now, config: kinds });
   const events = readings.map((reading) => eventOf(reading, now()));
   const decisions = await messenger.tick(events);
   reportUnsent(events, decisions, sending.seams);

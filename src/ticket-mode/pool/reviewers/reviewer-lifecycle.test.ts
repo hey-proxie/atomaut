@@ -19,10 +19,15 @@ import { corePolicy } from "../../../plugins/policy.ts";
 import { isSettledGreenOf, unrequiredRedOf } from "../../reviewer-gate/verdict-orders.ts";
 import type { ReviewerPort, ReviewerRef } from "../../reviewer-port/reviewer-port.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
-import { fakeReviewer, feedbackPull, ghFor, readyRun, REVIEWING, roundStarted, startedFor, watchRound } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { approvedPr, at, captureStderr, endedOn, setup, SWEPT_OTHER_PR, SWEPT_REPO, sweptPr } from "../fixtures/run-setup-fixture.test.support.ts";
+import { readyRun, startedFor } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { feedbackPull, ghFor } from "../fixtures/pull-and-reviewer-fixture/described-pulls.test.support.ts";
+import { roundStarted, watchRound } from "../fixtures/pull-and-reviewer-fixture/feedback-rounds.test.support.ts";
+import { fakeReviewer, REVIEWING } from "../fixtures/pull-and-reviewer-fixture/reviewer-port-fakes.test.support.ts";
+import { at, captureStderr, endedOn, setup } from "../fixtures/run-setup-fixture.test.support.ts";
 import type { World } from "../fixtures/run-setup-fixture.types.ts";
-import { reviewerWith, reviewOn } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { approvedPr, SWEPT_OTHER_PR, SWEPT_REPO, sweptPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
+import { reviewOn } from "../fixtures/tracker-and-writer-fixture/review-records.test.support.ts";
+import { reviewerWith } from "../fixtures/tracker-and-writer-fixture/reviewer-ports.test.support.ts";
 import type { CheckRunTiming, ReviewStatePull } from "./reviewer-lifecycle.types.ts";
 
 test("a reviewer is closed once its verdict on its head is posted, and is not started again for that head", async () => {

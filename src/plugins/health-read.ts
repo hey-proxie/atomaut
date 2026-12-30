@@ -11,7 +11,7 @@ import type { Failure, PluginHealth } from "./health.types.ts";
 import type { Checked, CheckRun, Deferred, HealthSources, Late, Loaded, MessagingCheck, MessagingChecked, OutOfProcess, PluginFound, ScrubText, Target, Task } from "./health-read.types.ts";
 import { settingsOfBlock } from "./loader.ts";
 import type { LoadResult } from "./loader.types.ts";
-import type { PluginCheck } from "./manifest.types.ts";
+import type { PluginCheck } from "./manifest/doctor.types.ts";
 import { pluginNamed } from "./registry.ts";
 import { cutOut, scrubbedRefusals, storedSecrets, withheldWords } from "./stored-secrets.ts";
 import type { StoredSecrets } from "./stored-secrets.types.ts";

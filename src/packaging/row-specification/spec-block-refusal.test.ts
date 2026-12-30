@@ -6,7 +6,9 @@ import { test } from "node:test";
 
 import { parse } from "yaml";
 
-import { fileRefusalReason, parseSpecYaml, specBlockFlagOf, specBlockRefusal } from "../../row-file/issue-body-and-region-checks.ts";
+import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
+import { specBlockFlagOf, specBlockRefusal } from "../../row-file/issue-body-and-region-checks/spec-block-reading.ts";
+import { parseSpecYaml } from "../../row-file/issue-body-and-region-checks/spec-yaml-reading.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 
 /** #1603: the packages/ rows read the project's own tracked `packages/` tree (docs/project-tree-dependency.md, row 1603). Skipped only where that tree is absent. */

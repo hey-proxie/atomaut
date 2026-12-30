@@ -1,6 +1,7 @@
 import type { RoleIdentity } from "../../../src/plugins/contracts/code-host.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
-import type { DeclaredProject, PluginSettings } from "../../../src/plugins/manifest.types.ts";
+import type { DeclaredProject } from "../../../src/plugins/manifest/doctor.types.ts";
+import type { PluginSettings } from "../../../src/plugins/manifest/module.types.ts";
 import type { OwnerInstallation } from "../app-token/installation-reads.types.ts";
 import type { AsyncGh } from "../index.types.ts";
 

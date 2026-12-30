@@ -29,7 +29,7 @@ export const ROW_MODE = ["src/work-gate", "src/wake", "src/row-claim", "src/row-
 export const TICKET_SIDE = ["src/ticket-mode/", "src/plugins/", "src/install/", "src/messaging/", "src/host-units", "plugins/", "src/host-kernel", "src/host/host-pnpm.ts", "src/sessions/prompt-session"] as const;
 
 /** The seams already cut: these files, and every runtime file of these directories, reach no row-mode module at any depth. `prompt-session.ts` is a seat's own door, `seat-drain.ts` is the liaison's early delivery, and `seat-prompt/` holds what they take. `outcomes/` holds the cost tracing (ADR 0019 step 3): the price table, the token split and the Codex reader. Local review takes `pr:open`'s base rule from `lib/git/diff-base.ts` (HEY-131). */
-const CLOSED = ["src/ticket-mode/reviewer-port/reviewer-port.ts", "src/ticket-mode/reviewer-port/gate-modules.ts", "src/ticket-mode/reviewer-port/clone-repositories.ts", "src/ticket-mode/reviewer-port/started-words.ts", "src/ticket-mode/reviewer-gate/", "src/plugins/reviewing-gate.ts", "src/plugins/reviewing-helpers.ts", "plugins/atomic-reviewer/", "src/sessions/prompt-session.ts", "src/seat/seat-drain.ts", "src/ticket-mode/seat-prompt/", "src/ticket-mode/outcomes/", "src/ticket-mode/pull-opening/local-review.ts", "src/ticket-mode/local-review-command.ts", "src/ticket-mode/pull-opening/local-review-record.ts"] as const;
+const CLOSED = ["src/ticket-mode/reviewer-port/reviewer-port.ts", "src/ticket-mode/reviewer-port/gate-modules.ts", "src/ticket-mode/reviewer-port/reviewer-port/clone-repositories.ts", "src/ticket-mode/reviewer-port/started-words.ts", "src/ticket-mode/reviewer-gate/", "src/plugins/reviewing-gate.ts", "src/plugins/reviewing-helpers.ts", "plugins/atomic-reviewer/", "src/sessions/prompt-session.ts", "src/seat/seat-drain.ts", "src/ticket-mode/seat-prompt/", "src/ticket-mode/outcomes/", "src/ticket-mode/pull-opening/local-review.ts", "src/ticket-mode/local-review-command.ts", "src/ticket-mode/pull-opening/local-review-record.ts"] as const;
 /** Every import of row mode the ticket side still reaches, with what removes it. A line leaves this list in the pull request that cuts its seam, and no line joins it. */
 const KNOWN_SEAMS: Readonly<Record<string, string>> = {};
 /** A test, a test's support, a fixture or a fake: not part of the runtime graph, so no walk starts there. */
@@ -42,7 +42,7 @@ const startsWithOneOf = (prefixes: readonly string[]) => (path: string): boolean
 const isRowMode = startsWithOneOf(ROW_MODE);
 
 /** One edge of each side that stays, as `[imported, importer]`. */
-const CONTROL_EDGES = [["src/work-gate/vocabulary.ts", "src/work-gate/causes/rows-offer.ts"], ["src/messaging/converse.ts", "src/messaging/answers.ts"]] as const;
+const CONTROL_EDGES = [["src/work-gate/vocabulary.ts", "src/work-gate/causes/rows-offer.ts"], ["src/messaging/converse.ts", "src/messaging/answers/liaison-order.ts"]] as const;
 
 /** THE CONTROL: a graph with no edges has no cycle and no seam, so `importers` and `forward` must each hold {@link CONTROL_EDGES}. */
 function assertTheGraphHoldsEdges({ importers, forward }: Graphs): void {

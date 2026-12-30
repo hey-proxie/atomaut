@@ -8,8 +8,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
+import { EXIT } from "./listen/exit-codes.ts";
 import type { Result, Site } from "./listen-exit-codes.types.ts";
-import { acquireLock, EXIT, main, stateDirectory } from "./listen-program.ts";
+import { acquireLock, main, stateDirectory } from "./listen-program.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "listen-launchd-exit-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -53,7 +54,7 @@ function assertRefused(refused: Result, reason: RegExp): void {
   assert.match(refused.said, reason);
 }
 
-const holdingTheLock = (site: Site) => acquireLock(join(stateDirectory(site.home), "listener.lock"), { pid: process.ppid });
+const holdingTheLock = (site: Site) => acquireLock(join(stateDirectory(site.home, {}), "listener.lock"), { pid: process.ppid });
 
 test("a listener already holding the lock is a refusal", async () => {
   const site = installation();
@@ -79,8 +80,8 @@ test("a messaging config that is refused (a malformed project.json) is a refusal
 
 test("a failure that is not a refusal exits 1", async () => {
   const site = installation();
-  mkdirSync(dirname(stateDirectory(site.home)), { recursive: true });
-  writeFileSync(stateDirectory(site.home), "not a directory");
+  mkdirSync(dirname(stateDirectory(site.home, {})), { recursive: true });
+  writeFileSync(stateDirectory(site.home, {}), "not a directory");
   const failed = await runAt(site, withAccount({}));
   assert.equal(failed.code, EXIT.failed, failed.said);
 });

@@ -3,7 +3,7 @@
  * Whether the reviewer's gate loads now (HEY-66). The board keeps the first answer for the life of its process (`loadReviewerGate`), so only a new process can tell: a child of this Node, which the board waits for without holding its loop.
  */
 import { realExecAsync } from "../../plugins/active.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
 import type { ChildAnswer, GateLook } from "./missing.types.ts";
 
 /** The program the child runs: it loads the gate and prints `{ refusal }` as JSON on its last line. */

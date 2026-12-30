@@ -12,7 +12,7 @@
  * reviewer, and reaches this plugin through `deps.reviewing` (a plugin imports core's types only, ADR 0001). The reviewer posts as the reviewer App the host declares (`a11ign-reviewer` when it declares none).
  */
 import type { CloseAnswer, PromptAnswer, RetireAnswer, RetireHow, ReviewerPort, ReviewerRef } from "../../src/plugins/contracts/reviewer.types.ts";
-import type { ReviewerHelpers } from "../../src/plugins/manifest.types.ts";
+import type { ReviewerHelpers } from "../../src/plugins/manifest/reviewer.types.ts";
 import { blockedFileIn } from "./blocked-file.ts";
 import type { GateRefusal, HoldingSeatOptions, LoadGate, StartOnceOptions } from "./port.types.ts";
 import { readyAt } from "./port/checkout-ready.ts";

@@ -34,7 +34,8 @@ const { REGION_FIXTURE_TREE, standInProjectTree } = await import("../../region-p
 standInProjectTree(REGION_FIXTURE_TREE);
 process.chdir(PROJECT);
 
-const { sessionEligibility, claimRow } = await import("../../row-claim-program.ts");
+const { sessionEligibility } = await import("../../row-claim-program.ts");
+const { claimRow } = await import("../../row-claim/claim-writes/label-claim.ts");
 const { CHAIRMAN_LOGINS, CHAIRMAN_PRIORITY_LABEL } = await import("../../work-gate/vocabulary.ts");
 const { EMERGENCY_PRIORITY_LABEL, EMERGENCY_SETTER_LOGINS } = await import("../../work-gate/causes/rows-offer.ts");
 

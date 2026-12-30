@@ -17,7 +17,7 @@ import { openPane } from "../herdr-agents/open-pane.ts";
 import type { AppIdentity } from "../host/host-config.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
-import { reviewerInstance } from "../review/review-attribution.ts";
+import { reviewerInstance } from "../review/review-attribution/reviewer-instance.ts";
 import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
 import type { LinkResult, TreeAndClone } from "../ticket-mode/reviewer-gate/index.types.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";

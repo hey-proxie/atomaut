@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-import { HERE } from "../../test/fixtures.ts";
 import type { Stand } from "../../test/fixtures.types.ts";
+import { HERE } from "../../test/fixtures/stand-defaults.ts";
 import { pluginsFetch, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { modelsConfig } from "../../test/settings/settings-stand.ts";
 import type { PageOptions, RequestRecord } from "./plugins-harness.types.ts";

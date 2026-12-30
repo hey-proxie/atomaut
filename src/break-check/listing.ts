@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { changedFilesOf, wholeFileHunk } from "./diff.ts";
 import { emittedOf, faultsOf } from "./faults.ts";
 import { gitIn, pathsOf } from "./git.ts";
-import type { ChangedFile, Fault, Listing } from "./index.types.ts";
+import type { Fault } from "./index.types.ts";
+import type { ChangedFile, Listing } from "./index/fault-making.types.ts";
 
 /** The sources a fault can be made in: TypeScript, not its declarations. */
 const SOURCE = /(?<!\.d)\.tsx?$/;

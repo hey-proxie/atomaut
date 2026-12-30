@@ -7,7 +7,8 @@ import { basename } from "node:path";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { declaredRegionFiles, regionCovers } from "../../specs/region-paths.ts";
+import { regionCovers } from "../../region-paths/region-entries.ts";
+import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import type { AbsentPath, PathDependencies, PathExists, PathsReasonDependencies, RegionPathDependencies, TrackedFilesMemo, UnresolvedPath } from "./acceptance-path-existence.types.ts";
 import { acceptancePathTokens } from "./acceptance-path-tokens.ts";
 import type { PathTokenOptions } from "./acceptance-path-tokens.types.ts";

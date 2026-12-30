@@ -53,3 +53,11 @@ test("HEY-160: the raw signals stay when the held filings could not be read, and
   const released: FilingGroupView = { ...viewOf(REAL_HELD.slice(0, 1)).groups[0], state: "released", at: 1 };
   assert.deepEqual(withGroupedFilings(items, { at: 0, state: "all", groups: [released] }), [other]);
 });
+
+test("HEY-609: a gathered finding is in the gathered lane, and its act names the merge, the release and the dismissal by its id", () => {
+  const entry: HeldEntry = { id: "found:A11-1:aa", title: "page 18141", runKey: "A11-1", why: "gathered", escalation: null, since: 5, rule: "saved page" };
+  const [item] = withGroupedFilings([], viewOf([entry]));
+  assert.equal(item.lane, "gathered");
+  assert.match(item.reason, /^gathered for a rule, not filed one by one: would file "page 18141"$/);
+  assert.match(item.act, /^filing_merge\(ids: \["found:A11-1:aa", …\], into: .*filing_release\(id: "found:A11-1:aa".*filing_dismiss\(id: "found:A11-1:aa"/);
+});

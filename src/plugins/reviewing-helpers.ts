@@ -10,13 +10,14 @@ import { firstLine, herdrRunAsync, readAgents, readAgentsAsync } from "../agents
 import { cloneKeys } from "../derived-name.ts";
 import { herdrAgentName } from "../herdr-agents/agent-start.ts";
 import { ORG_SESSION } from "../herdr-agents/org-session.ts";
-import { reviewerInstance, reviewerSeat } from "../review/review-attribution.ts";
+import { reviewerInstance } from "../review/review-attribution/reviewer-instance.ts";
+import { reviewerSeat } from "../review/review-attribution/seat-names.ts";
 import { headMatches, reviewVerdict } from "../review/review-verdict.ts";
 import { readDialogLines } from "../sessions/pane-dialog-read.ts";
 import { isReviewerAuthor } from "../ticket-mode/reviewer-port/reviewer-port.ts";
 import { claimHead, othersSeenIn, releasedDescriptionOf, REVIEW_LEASE_MS } from "../ticket-port/review-claim.ts";
 import type { Active } from "./active.types.ts";
-import type { ReviewerBoard, ReviewerHelpers } from "./manifest.types.ts";
+import type { ReviewerBoard, ReviewerHelpers } from "./manifest/reviewer.types.ts";
 import { gateHelpers } from "./reviewing-gate.ts";
 import type { BoardCollaborators, ReviewingBeforeActivation } from "./reviewing-helpers.types.ts";
 

@@ -6,9 +6,10 @@ import { request as httpsRequest } from "node:https";
 import { basename } from "node:path";
 
 import { RUN_ROOT_ENV } from "../test-host/private-temporary.ts";
-import { countProgram } from "../ticket-mode/outside-calls/outside-client.ts";
+import { countProgram } from "../ticket-mode/outside-calls/outside-client/count-program.ts";
 import { blankRepositoryIn, blankRepositoryRefusal } from "./blank-repository.ts";
-import type { ExecOptions, ExecResult, HostPlaceReading, ProbeRequest } from "./manifest.types.ts";
+import type { ExecOptions, ExecResult, ProbeRequest } from "./manifest/dependencies.types.ts";
+import type { HostPlaceReading } from "./manifest/doctor.types.ts";
 import { askProgramThread, hasProgramThread } from "./program-thread.ts";
 import type { ElsewhereRun, ExecAsyncOutcome, ExecFailure, SignalField } from "./real-seams.types.ts";
 import { refuseServiceManager } from "./service-manager-under-tests.ts";

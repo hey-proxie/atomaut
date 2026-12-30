@@ -1,5 +1,5 @@
 import type { HostPlace, RoleIdentity, WrapperInputs } from "../../../src/plugins/contracts/code-host.ts";
-import type { PluginSettings } from "../../../src/plugins/manifest.types.ts";
+import type { PluginSettings } from "../../../src/plugins/manifest/module.types.ts";
 import { GITHUB_ROLES } from "../app-token/roles.ts";
 import type { RoleApp } from "./identity-settings.types.ts";
 

@@ -1,7 +1,7 @@
 // @ts-check
 
 import { MS_PER_SECOND } from "./attach-retry.ts";
-import { failureKindOf, isTransient } from "./outside-client.ts";
+import { failureKindOf, isTransient } from "./outside-client/failure-kind.ts";
 
 const MS_PER_MINUTE = 60 * MS_PER_SECOND;
 

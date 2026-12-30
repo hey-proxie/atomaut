@@ -5,23 +5,24 @@
  * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in the install, and atomaut works the same without it. An update brings the collector's rules and its unit (`refresh.ts`), the store's `compose.yaml` (`store-settings/`), the alert rules (`alert-rules/`) and the dashboards (`project-dashboards/`) up to date, and only those.
  * @module
  */
+
 import { execFileSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
 import { clearAlertRulesRecord } from "./alert-rules/refresh-alert-rules.ts";
-import type { Downloader, GivenKeys, Options, Place, Prepared, PutFilesInput, Seams, Spawner, VectorArchive } from "./install.types.ts";
-import { MONITORING_DIR, secretPatterns } from "./journal.ts";
+import type { GivenKeys, Options, Place, Prepared, PutFilesInput, Seams, Spawner } from "./install.types.ts";
+import { checkStillRunning, installedUnits, removeServices, replaceServices, unitsOf } from "./install-program/services.ts";
+import { composeArguments, writeStoreFiles } from "./install-program/store-files.ts";
+import { fetchVector, VECTOR_VERSION } from "./install-program/vector-release.ts";
+import { secretPatterns } from "./journal.ts";
 import { PROJECT } from "./place.ts";
-import { PROJECTS, refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
-import { FLOOR_FILE, writeFloor } from "./read-door/floor.ts";
-import { doorUnit, proveDoor, stopDoor } from "./read-door/install-door.ts";
-import { DOOR_UNIT } from "./read-door/unit-name.ts";
-import { collectorUnit, expectedRuns, INGEST_PORTS, missedRunRules, receiveConfig, removedRules, serviceText, vectorConfig } from "./render.ts";
+import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
+import { FLOOR_FILE } from "./read-door/floor.ts";
+import { INGEST_PORTS, receiveConfig, vectorConfig } from "./render.ts";
 import { scanJournal } from "./scan-program.ts";
 import { clearStoreSettingsRecord } from "./store-settings/store-settings.ts";
 import { installReleaseScript, KEY_NAME, prepareStoreTunnel, publicKey, shipperLines, writeStoreTunnel } from "./tunnel.ts";
@@ -30,22 +31,11 @@ import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
 
 export { defaultPlace, PROJECT } from "./place.ts";
 
-export const VECTOR_VERSION = "0.64.0";
-
-/** The release archives of Vector, with the SHA-256 its release lists for each. */
-export const VECTOR_ARCHIVES: Partial<Record<NodeJS.Architecture, VectorArchive>> = {
-  x64: { target: "x86_64-unknown-linux-musl", sha256: "1f686cb0a3765cf1603e6520805b8101760307a21d0fe5acc503777e8fda57a3" },
-  arm64: { target: "aarch64-unknown-linux-musl", sha256: "3be6f8185d735d74013403620b11c8abc1af2fa7c7ebf0da4081dc2438922982" },
-};
-
 const SETTLE_MS = 10_000;
 const GRAFANA_URL = "http://127.0.0.1:3300";
 const USAGE = "usage: node src/monitoring/install.ts --role=store|shipper [--tunnel-to=<ssh target>] [--host-key=<shipper's host key>] [--tunnel-key=<store's public key>] [--dry-run] [--uninstall]";
 /** An ssh target as `ssh` takes one, with nothing that could be read as an option or split the unit's command line. */
 const SSH_TARGET = /^[A-Za-z0-9_][A-Za-z0-9_.@-]*$/;
-
-const EVERY_UNIT = ["monitoring-vector.service", DOOR_UNIT, "monitoring-tunnel.service"] as const;
-type Unit = (typeof EVERY_UNIT)[number];
 
 export function optionsOf(argv: readonly string[]): Options {
   const { values } = parseArgs({
@@ -130,12 +120,6 @@ function checkBeforeInstalling(options: Options, place: Place, seams: Seams): Pr
   return { tunnel, lines };
 }
 
-/** A restart succeeds as soon as the process is forked, and both services restart for ever: so each unit `options` installs is asked again after a wait, and `seams.run` (of `seams`) throws for one that is not active. */
-async function checkStillRunning(options: Options, seams: Seams): Promise<void> {
-  await seams.settle();
-  for (const unit of unitsOf(options)) seams.run("systemctl", ["--user", "is-active", unit]);
-}
-
 /** Removes the services and the containers of `place`. The data (the volumes, the password and Vector's checkpoints) stays. `options` says whether to only say it; the store is removed wherever one was installed, whatever role is given. `seams` runs the commands. */
 function uninstall(options: Options, place: Place, seams: Seams): void {
   const units = installedUnits(place);
@@ -149,21 +133,8 @@ function uninstall(options: Options, place: Place, seams: Seams): void {
   if (existsSync(key)) seams.say(`The tunnel's key is left: ${key}.`);
 }
 
-function installedUnits(place: Place): Unit[] {
-  return EVERY_UNIT.filter((unit) => existsSync(join(place.unitDir, unit)));
-}
-
 function describeRemoval(removed: readonly string[], seams: Seams): void {
   seams.say(`--dry-run: nothing was changed. It would remove ${removed.join(", ") || "nothing"}.`);
-}
-
-/** Stops and deletes the `units` of `place`, running through `seams`. */
-function removeServices(units: readonly Unit[], place: Place, seams: Seams): void {
-  for (const unit of units) {
-    seams.run("systemctl", ["--user", "disable", "--now", unit]);
-    rmSync(join(place.unitDir, unit));
-  }
-  seams.run("systemctl", ["--user", "daemon-reload"]);
 }
 
 function describe(options: Options, place: Place, seams: Seams): void {
@@ -200,105 +171,6 @@ function startStore(place: Place, seams: Seams): void {
   seams.run("docker", [...composeArguments(place), "up", "--detach", "--force-recreate"]);
   clearStoreSettingsRecord(place.dir);
   clearAlertRulesRecord(place.dir);
-}
-
-/**
- * Puts everything the Compose stack mounts in `directory`, for a Grafana that runs as `uid`. The replay test starts its throwaway store from the same files.
- * @param directory the folder the files are put in
- * @param uid the user the Grafana runs as
- */
-export function writeStoreFiles(directory: string, uid: number): void {
-  cpSync(join(MONITORING_DIR, "compose.yaml"), join(directory, "compose.yaml"));
-  const missedRules = join(directory, "grafana/provisioning/alerting/should-have-run.yaml");
-  const rules = missedRulesText(missedRules);
-  removeStoreGrafana(join(directory, "grafana"));
-  cpSync(join(MONITORING_DIR, "grafana"), join(directory, "grafana"), { recursive: true });
-  writeFileSync(missedRules, rules);
-  writeFileSync(join(directory, ".env"), `MONITORING_UID=${uid}\n`);
-  writeAdminPassword(join(directory, "admin_password"));
-}
-
-/**
- * This release's `should-have-run.yaml`, which also deletes each rule the one at `installed` held or deleted and this release no longer makes.
- * @param installed the file of the store, which need not be there
- */
-export function missedRulesText(installed: string): string {
-  const removed = existsSync(installed) ? removedRules(readFileSync(installed, "utf8")) : [];
-  return missedRunRules(expectedRuns(), removed);
-}
-
-/** Removes what the install puts in `folder`, all but the projects' dashboards: they stay while the code host cannot be read. */
-function removeStoreGrafana(folder: string): void {
-  const dashboards = join(folder, "dashboards");
-  const kept = existsSync(dashboards) ? readdirSync(dashboards).filter((name) => name !== PROJECTS) : [];
-  for (const name of kept) rmSync(join(dashboards, name), { recursive: true, force: true });
-  rmSync(join(folder, "provisioning"), { recursive: true, force: true });
-}
-
-/** Makes the password file at `path` once, and never prints it. Grafana reads it only when it first creates its database. */
-function writeAdminPassword(path: string): void {
-  if (!existsSync(path)) writeFileSync(path, randomBytes(24).toString("base64url"), { mode: 0o600 });
-  chmodSync(path, 0o600);
-}
-
-/** What every `docker compose` call on the store in `place` starts with, reading `file`: the installed one, or one staged beside it. */
-export function composeArguments(place: Place, file: string = join(place.dir, "compose.yaml")): string[] {
-  return ["compose", "--project-name", PROJECT, "--project-directory", place.dir, "--file", file];
-}
-
-function replaceServices(options: Options, place: Place, seams: Seams): void {
-  mkdirSync(place.unitDir, { recursive: true });
-  const units = unitsOf(options);
-  const dropped = installedUnits(place).filter((unit) => !units.includes(unit));
-  if (dropped.length > 0) removeServices(dropped, place, seams);
-  for (const unit of units) writeFileSync(join(place.unitDir, unit), unitText(unit, options, place));
-  seams.run("systemctl", ["--user", "daemon-reload"]);
-  startUnits(units, place, seams);
-}
-
-/** Starts each of `units` in `place` through `seams`. A door that does not answer is stopped and fails the install only after the rest is started: the tunnel carries the lines without it. */
-function startUnits(units: readonly Unit[], place: Place, seams: Seams): void {
-  let doorFailure: Error | null = null;
-  for (const unit of units) {
-    if (unit === DOOR_UNIT) doorFailure = startDoorUnit(place, seams);
-    else enableAndRestart(unit, seams);
-  }
-  if (doorFailure !== null) throw doorFailure;
-}
-
-/** Starts the door of `place` through `seams`, its floor written first, and returns why it does not answer. It is asked before the tunnel, which ends at it, is started. */
-function startDoorUnit(place: Place, seams: Seams): Error | null {
-  writeFloor(place.dir);
-  enableAndRestart(DOOR_UNIT, seams);
-  return doorProblem(place, seams);
-}
-
-/** Why the door of `place`, asked through `seams`, does not answer, after it is stopped; null when it does. */
-function doorProblem(place: Place, seams: Seams): Error | null {
-  try {
-    proveDoor(place.dir, seams);
-    return null;
-  } catch (error) {
-    stopDoor(place.dir, seams);
-    return error as Error;
-  }
-}
-
-/** What the file of `unit` holds for an install with `options` in `place`. */
-function unitText(unit: Unit, options: Options, place: Place): string {
-  if (unit === "monitoring-vector.service") return collectorUnit({ directory: place.dir, isReceiving: options.tunnelTo !== null });
-  if (unit === DOOR_UNIT) return doorUnit(place.dir);
-  return serviceText(unit, { DIR: place.dir, TARGET: options.tunnelTo ?? "" });
-}
-
-function unitsOf(options: Options): Unit[] {
-  return options.tunnelTo === null ? ["monitoring-vector.service"] : ["monitoring-vector.service", DOOR_UNIT, "monitoring-tunnel.service"];
-}
-
-/** Restarted and not only started, so that a second install runs the files it has just written for `unit`, through `seams`. */
-function enableAndRestart(unit: Unit, seams: Seams): void {
-  seams.run("systemctl", ["--user", "enable", unit]);
-  seams.run("systemctl", ["--user", "restart", unit]);
 }
 
 /** Says `lines` through `seams` as one block, and nothing for none. */
@@ -356,47 +228,6 @@ export function runShown(command: string, arguments_: readonly string[], spawn: 
  */
 function printedBy(command: string, arguments_: readonly string[]): string {
   return execFileSync(command, [...arguments_], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
-}
-
-/**
- * Downloads the release archive with `download`, refuses it unless its SHA-256 is the one pinned for `architecture`, and puts its binary at `path`.
- */
-export async function fetchVector(path: string, download: Downloader = downloadOf, architecture: NodeJS.Architecture = process.arch): Promise<void> {
-  const archive = VECTOR_ARCHIVES[architecture];
-  if (archive === undefined) throw new Error(`no Vector archive is pinned for ${architecture}`);
-  const name = `vector-${VECTOR_VERSION}-${archive.target}.tar.gz`;
-  const bytes = await download(`https://github.com/vectordotdev/vector/releases/download/v${VECTOR_VERSION}/${name}`);
-  refuseUnpinned(name, bytes, archive.sha256);
-  unpackBinary(bytes, `./vector-${archive.target}/bin/vector`, path);
-}
-
-async function downloadOf(url: string): Promise<Buffer> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
-}
-
-/** Throws unless `bytes`, downloaded as `name`, hash to the `pinned` SHA-256. */
-function refuseUnpinned(name: string, bytes: Buffer, pinned: string): void {
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
-  if (sha256 !== pinned) throw new Error(`${name} has SHA-256 ${sha256}, not the pinned ${pinned}: nothing was installed`);
-}
-
-/** Puts the file `member` of the `archive` at `path`. It is moved into place, so a running Vector keeps its own file and a half-unpacked one is never there. */
-function unpackBinary(archive: Buffer, member: string, path: string): void {
-  const unpacked = mkdtempSync(`${path}-unpack-`);
-  try {
-    renameSync(extracted(archive, member, unpacked), path);
-  } finally {
-    rmSync(unpacked, { recursive: true, force: true });
-  }
-}
-
-/** The path of `member`, unpacked from `archive` inside `folder`. */
-function extracted(archive: Buffer, member: string, folder: string): string {
-  writeFileSync(join(folder, "archive.tar.gz"), archive);
-  execFileSync("tar", ["-xzf", join(folder, "archive.tar.gz"), "-C", folder, member]);
-  return join(folder, member);
 }
 
 async function scanSummary(): Promise<string> {

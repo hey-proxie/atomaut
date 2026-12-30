@@ -44,3 +44,6 @@ export const DEFAULT_FILING_AFTER_HOURS = 6;
 
 /** The tickets the board and the workers file together per UTC day, when `tickets.filing.dailyCap` names none (A11-554). */
 export const DEFAULT_FILING_DAILY_CAP = 10;
+
+/** The age in days past which a finding's ticket says how old it is, when `tickets.filing.staleDays` names none (HEY-609). */
+export const DEFAULT_STALE_DAYS = 2;

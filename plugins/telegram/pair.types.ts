@@ -1,5 +1,5 @@
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
-import type { RedactingFetch } from "../../src/plugins/manifest.types.ts";
+import type { RedactingFetch } from "../../src/plugins/manifest/messaging.types.ts";
 import type { LinePrinter } from "./index.types.ts";
 import type { PairingSession } from "./pair/pairing-session.types.ts";
 import type { UpdatesPoll } from "./pair/updates.types.ts";

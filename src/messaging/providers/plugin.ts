@@ -1,14 +1,17 @@
 // @ts-check
 import { homedir } from "node:os";
 
-import { defaultStateDirectory } from "../../host/default-state-directory.ts";
 import { realPluginDependencies } from "../../plugins/active.ts";
 import { importPlugin } from "../../plugins/loader.ts";
-import type { Catalog, CatalogPlugin, PluginDependencies, PluginModule, PluginSettings } from "../../plugins/manifest.types.ts";
+import type { Catalog, CatalogPlugin } from "../../plugins/manifest.types.ts";
+import type { PluginDependencies } from "../../plugins/manifest/dependencies.types.ts";
+import type { PluginModule, PluginSettings } from "../../plugins/manifest/module.types.ts";
 import { defaultCatalog, pluginNamed } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-import { knownProviders } from "../config.ts";
+import { stateDirectoryOfHostFile } from "../../ticket-mode/jobserver/ticket-state-directory.ts";
 import type { MessagingOn } from "../config.types.ts";
+import { knownProviders } from "../config/key.ts";
+import { messagingStateDirectory } from "../ledger/ledger-path.ts";
 import type { LoadedMessaging, MessagingContext, ProviderFactory, ProviderListOptions } from "./plugin.types.ts";
 import { messagingHelpers } from "./plugin-helpers.ts";
 import type { MessagingProvider } from "./provider-contract.types.ts";
@@ -79,9 +82,11 @@ export function pluginSettingsOf(config: MessagingOn, extra: PluginSettings = {}
  * @param context.log where the plugin's lines go, the real log when absent
  * @param context.env the environment variables, `process.env` by default
  * @param context.home the home folder, the user's own by default
+ * @param context.hostPath the host file whose `stateDir` the plugin keeps its files in; the one that owns the messaging state when absent
  */
-export function messagingPluginDependencies({ fetch: fetchImpl, sleep, log, env: environment = process.env, home = homedir() }: MessagingContext = {}): PluginDependencies {
-  const base = realPluginDependencies({ reviewing: gateHelpers(), env: environment, stateDir: defaultStateDirectory(home), pick: "assigned" });
+export function messagingPluginDependencies({ fetch: fetchImpl, sleep, log, env: environment = process.env, home = homedir(), hostPath }: MessagingContext = {}): PluginDependencies {
+  const stateDirectory = hostPath === undefined ? messagingStateDirectory(home, environment) : stateDirectoryOfHostFile(hostPath, home);
+  const base = realPluginDependencies({ reviewing: gateHelpers(), env: environment, stateDir: stateDirectory, pick: "assigned" });
   return { ...base, fetch: fetchImpl ?? base.fetch, log: log ?? base.log, messaging: messagingHelpers(sleep) };
 }
 

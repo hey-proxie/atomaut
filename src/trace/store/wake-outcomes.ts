@@ -5,7 +5,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { isShaped } from "../../lib/shaped.ts";
 import type { TraceEvent } from "./event-types.ts";
 import type { WakeOutcome } from "./index.types.ts";
-import { GH_WRITE_VERBS } from "./turn-reading.ts";
+import { GH_WRITE_VERBS } from "./turn-reading/writes.ts";
 import type { CountedHoursInput, Evidence, HourNamer, LoggedSend,OutcomeOfWakeInput, OutcomeRow, OutcomeSplit, OutcomeSplitInput, OutcomeWindow, PromptRecord, Send, SenderOf, SentBy, WakeOutcomesInput, WakeWindowInput } from "./wake-outcomes.types.ts";
 
 const MS_PER_SECOND = 1000;

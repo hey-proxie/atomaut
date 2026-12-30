@@ -1,5 +1,5 @@
 import type { Active } from "./active.types.ts";
-import type { ReviewerBoard, ReviewerHelpers } from "./manifest.types.ts";
+import type { ReviewerBoard, ReviewerHelpers } from "./manifest/reviewer.types.ts";
 /** What a board names of itself: the rest of a {@link ReviewerBoard} is core's own functions. */
 export type BoardCollaborators = Pick<ReviewerBoard, "session" | "run" | "codeHost" | "clones" | "instance" | "heads"> & Partial<Pick<ReviewerBoard, "seen" | "tmpBase" | "memoryFolders" | "scopePane" | "runAsync">>;
 

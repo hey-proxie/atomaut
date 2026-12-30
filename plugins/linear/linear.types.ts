@@ -1,4 +1,4 @@
-import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
+import type { ServiceCall } from "../../src/plugins/manifest/dependencies.types.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 import type { Fetch } from "./index.types.ts";
 

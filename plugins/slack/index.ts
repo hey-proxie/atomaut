@@ -4,7 +4,8 @@
  */
 import type { Publisher } from "../../src/plugins/contracts/publisher.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginCheck, PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest/doctor.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest/module.types.ts";
 import { slackChecks } from "./checks.ts";
 export { ONBOARD_STEPS as onboardSteps } from "./onboard.ts";
 

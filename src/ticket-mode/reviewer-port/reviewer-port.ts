@@ -7,7 +7,7 @@
  * pool needs whichever reviewer runs: THE GATE (`reviewer-gate/`, `reviewer-gate-sync.ts`, `review-trust.ts`, `project-config.ts`, the door path and `host-config.ts`), loaded once (`gate-modules.ts`) and handed to the
  * plugin through `deps.reviewing` (`src/plugins/reviewing-helpers.ts`); the pool's own memory of its reviewers (`readReviewerMemory`, `writeReviewerMemory`, in `reviewer-port/reviewer-memory-file.ts`); and the readers of a reviewer's
  * reviews, which the pool and the board's lines use. The reviewer posts as the reviewer App the host declares (`a11ign-reviewer` when it declares none), and its verdict is what the pool reads back to decide whether the worker goes round again.
- * The repositories the host's clones are checkouts of are in `clone-repositories.ts`.
+ * The repositories the host's clones are checkouts of are in `reviewer-port/clone-repositories.ts`.
  */
 
 import type { Review } from "../../plugins/contracts/code-host/review.types.ts";

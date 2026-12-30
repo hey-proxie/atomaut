@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from "@testing-library/react";
 
-import { queueOf } from "../../test/fixtures.ts";
+import { queueOf } from "../../test/fixtures/stand-defaults.ts";
 import type { QueueView } from "../api/types.ts";
 import { answers, pageOn, standOf } from "./tickets-harness.tsx";
 

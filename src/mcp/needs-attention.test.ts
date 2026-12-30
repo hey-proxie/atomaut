@@ -10,11 +10,12 @@ import type { FilingGroupView, FilingsView } from "../ticket-mode/board-filing/r
 import type { BoardSignal } from "../ticket-mode/board-signals/store.types.ts";
 import type { PullHead, ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { WatchdogReason } from "../ticket-mode/instance-health/watchdog-record.types.ts";
-import { trustSentence } from "../ticket-mode/pane-screen/safety-prompt.ts";
+import { trustSentence } from "../ticket-mode/pane-screen/safety-prompt/trust.ts";
 import { defectSentence } from "../ticket-mode/run-environment/trust-defect.ts";
 import { ATTENTION_LANES } from "./attention/lanes.ts";
+import { STUCK_MINUTES } from "./attention/stuck-limit.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, GATE_NOTE, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board/board-cases.test.support.ts";
-import { attentionItems, STUCK_MINUTES } from "./needs-attention.ts";
+import { attentionItems } from "./needs-attention.ts";
 import type { LanedItem } from "./needs-attention.types.ts";
 
 const quiet = healthOf({});
@@ -396,13 +397,13 @@ const laneCounts = (items: readonly Pick<LanedItem, "lane">[]) => Object.fromEnt
 
 test("HEY-160: of 51 held filings, 2 long waits and 1 workflow that does not start, only the 7 held for an escalation item are needs you", () => {
   const { reads } = heldHost();
-  assert.deepEqual(laneCounts(attentionItems(reads, NOW)), { "needs-you": 7, "findings-waiting": 44, watching: 2, health: 1 });
+  assert.deepEqual(laneCounts(attentionItems(reads, NOW)), { "needs-you": 7, "findings-waiting": 44, watching: 2, health: 1, gathered: 0 });
 });
 
 test("HEY-160: with the held filings read, the same defect found by four workers is one item, so 48 are listed, and the 7 stay needs you", () => {
   const { reads, filings } = heldHost();
   const items = attentionItems({ ...reads, filings }, NOW);
-  assert.deepEqual(laneCounts(items), { "needs-you": 7, "findings-waiting": 41, watching: 3, health: 1 }, "the third watching item says that 41 groups wait");
+  assert.deepEqual(laneCounts(items), { "needs-you": 7, "findings-waiting": 41, watching: 3, health: 1, gathered: 0 }, "the third watching item says that 41 groups wait");
   assert.equal(items.filter(({ kind }) => kind === "filing-held").length, 48);
 });
 

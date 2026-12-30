@@ -1,4 +1,4 @@
-import type { PluginCheck } from "../../plugins/manifest.types.ts";
+import type { PluginCheck } from "../../plugins/manifest/doctor.types.ts";
 
 /** The failing rows the board has said, by `<plugin>/<row>`, with the detail said of each. */
 export type Said = Readonly<Record<string, string>>;

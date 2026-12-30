@@ -3,7 +3,7 @@
  * CHECK HERDR: installed, version, where it runs, integrations and plugins.
  */
 
-import type { Repair, RepairResult } from "../../../plugins/manifest.types.ts";
+import type { Repair, RepairResult } from "../../../plugins/manifest/doctor.types.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import { herdrCopiesChecks } from "../../herdr/herdr-copies.ts";
 import { handInstallCommand, TOOL_HERDR_VERSION } from "../../herdr/herdr-install.ts";
@@ -11,8 +11,10 @@ import { wantedIntegrations } from "../../herdr/herdr-integrations-wanted.ts";
 import type { HerdrPlace } from "../../herdr/herdr-place.types.ts";
 import type { InstalledPlugin } from "../../herdr/herdr-plugins.types.ts";
 import { isUnknownToHerdr } from "../../herdr/herdr-status.ts";
-import type { HerdrIntegration, HerdrStatusFile } from "../../herdr-upkeep.ts";
-import { describeInstalled, describeMissing, HERDR_INTEGRATIONS, HERDR_PLUGINS, herdrVersionOf, integrationInstallCommand, integrationStates, isBehind, isHerdrBehind, isInstallCommand, missingBuild, pluginEntries, pluginInstallCommand, pluginUninstallCommand } from "../../herdr-upkeep.ts";
+import type { HerdrStatusFile } from "../../herdr-upkeep.ts";
+import { describeInstalled, describeMissing, HERDR_PLUGINS, herdrVersionOf, isBehind, isHerdrBehind, isInstallCommand, missingBuild, pluginEntries, pluginInstallCommand, pluginUninstallCommand } from "../../herdr-upkeep.ts";
+import type { HerdrIntegration } from "../../herdr-upkeep/integrations.ts";
+import { HERDR_INTEGRATIONS, integrationInstallCommand, integrationStates } from "../../herdr-upkeep/integrations.ts";
 import type { ServiceState } from "../../service.ts";
 import { startRepair, toolRepair, updateRepair } from "../atomaut-repairs.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";

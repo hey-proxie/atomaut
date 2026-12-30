@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { ATTENTION_KINDS } from "../needs-attention.ts";
+import { ATTENTION_KINDS } from "./attention-kinds.ts";
 import { ATTENTION_LANES, countsOf, laneOf } from "./lanes.ts";
 import type { AttentionLane } from "./lanes.types.ts";
 
@@ -36,12 +36,16 @@ test("HEY-160: a held filing is in needs you when it is held for an escalation i
   assert.equal(laneOf(item("filing-held", "held because the tracker is near or at its issue limit: would file a defect")), "findings-waiting");
 });
 
+test("HEY-609: a gathered finding read from the signals alone is in the gathered lane, by the words of its hold", () => {
+  assert.equal(laneOf(item("filing-held", "A11-1027's worker found \"x\": gathered for a rule, not filed one by one (saved page)")), "gathered");
+});
+
 test("HEY-160: an item a source placed itself keeps its lane, whatever its kind", () => {
   assert.equal(laneOf({ ...item("filing-held"), lane: "needs-you" }), "needs-you");
 });
 
 test("HEY-160: the counts have a number for each lane, in the lanes' order", () => {
   const counts = countsOf([{ lane: "needs-you" }, { lane: "watching" }, { lane: "watching" }, { lane: "health" }]);
-  assert.deepEqual(counts, { "needs-you": 1, "findings-waiting": 0, watching: 2, health: 1 });
+  assert.deepEqual(counts, { "needs-you": 1, "findings-waiting": 0, watching: 2, health: 1, gathered: 0 });
   assert.deepEqual(Object.keys(counts), [...ATTENTION_LANES]);
 });

@@ -32,8 +32,8 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
     'passes the string "git" to `onlyResolves()`, a local predicate standing in for the injected '
     + "`commandExists` seam -- the file imports node:test, node:assert/strict and the module under test, "
     + "and has no node:child_process import at all (the project's own #446, trunk red 2026-09-08T08:00:30Z)",
-  "src/row-claim-program.ts":
-    '`git` is passed to an injected `run` whose default is `defaultRun` in `./row-claim/claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
+  "src/row-claim/claim-writes/worktree-claim.ts":
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `../claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
   "src/row-claim/claim-worktree-creation.ts":
     '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
@@ -41,9 +41,21 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
   "src/row-claim/claim-worktree-removal.ts":
     '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
-  "src/row-claim/worktree-git-readings.ts":
-    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
-    + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
+  "src/row-claim/worktree-git-readings/git-refs.ts":
+    '`git` is passed to an injected `run` the caller hands in, whose default is `defaultRun` in `../claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of worktree-git-readings.ts)",
+  "src/row-claim/worktree-git-readings/local-branch.ts":
+    '`git` is passed to an injected `run` the caller hands in, whose default is `defaultRun` in `../claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of worktree-git-readings.ts)",
+  "src/row-claim/worktree-git-readings/origin-branches.ts":
+    '`git` is passed to an injected `run` the caller hands in, whose default is `defaultRun` in `../claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of worktree-git-readings.ts)",
+  "src/row-claim/worktree-git-readings/tree-cleanliness.ts":
+    '`git` is passed to an injected `run` the caller hands in, whose default is `defaultRun` in `../claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of worktree-git-readings.ts)",
+  "src/row-claim/worktree-git-readings/worktree-cap.ts":
+    '`git` is passed to an injected `run` the caller hands in, whose default is `defaultRun` in `../claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of worktree-git-readings.ts)",
 };
 
 /**
@@ -60,6 +72,12 @@ export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
     "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/worktree/carry-branch/command-run.ts`, which spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn",
   "src/worktree/carry-branch/scratch-removal.ts":
     "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/worktree/carry-branch/command-run.ts`, which spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn",
+  "src/ticket-mode/reviewer-gate/reviewer-start-async/checkout.ts":
+    "`git` is passed to an injected `git`; the scrubbed default is `defaultGitAsync` in `reviewer-gate/reviewer-start-async/real-programs.ts`, which takes off every `GIT_*` as `sandboxGitEnvironment()` does; the file imports no node:child_process, so nothing here can spawn",
+  "src/ticket-mode/reviewer-gate/reviewer-start-async/diff.ts":
+    "`git` is passed to an injected `git`; the scrubbed default is `defaultGitAsync` in `reviewer-gate/reviewer-start-async/real-programs.ts`, which takes off every `GIT_*` as `sandboxGitEnvironment()` does; the file imports no node:child_process, so nothing here can spawn",
+  "src/ticket-mode/reviewer-gate/reviewer-start-async/removal.ts":
+    "`git` is passed to an injected `git`; the scrubbed default is `defaultGitAsync` in `reviewer-gate/reviewer-start-async/real-programs.ts`, which takes off every `GIT_*` as `sandboxGitEnvironment()` does; the file imports no node:child_process, so nothing here can spawn",
 };
 
 /**
@@ -70,9 +88,11 @@ export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
  * the entry names where the value comes from. The verdict stays with the file: an exempted file must not spawn anything that can be git.
  */
 export const COMMAND_IS_NOT_GIT: Record<string, string> = {
+  "src/row-file/issue-body-and-region-checks/command-run.ts": "the runner of a filing's GitHub calls: every caller hands it to the code host's `argumentsRunOf`, which names `gh`; the one git read of the row file is a literal spawn with its own scrubbed environment",
   "src/break-check/limited-run.ts": "the command is the test command a repository's `scripts/tests-reaching.ts` names, in its bubblewrap sandbox, or the systemd launcher around it, given the environment `runner.ts` scrubbed with `sandboxGitEnvironment()`; neither is git",
   "src/ticket-mode/reviewer-gate/claude-reviewer-shell.e2e.test.ts": "the command is the reviewer's shell script, `claude-reviewer-shell.sh`, given an environment of its own with no `GIT_*`; the other start is the literal bwrap",
-  "src/update-tool-program.ts": "`execService`, the default `exec` of `restartLongRunning`, whose one caller names `systemctl`; the git calls go through `gitIn`",
+  "src/update-primary/tool-run.ts": "`runTool` refuses any tool but `pnpm` and starts what `pnpmCliInvocation` answers for it; it starts no git",
+  "src/update-tool/long-running-restart.ts": "`execService`, the default `exec` of `restartLongRunning`, whose one caller names `systemctl`; it starts no git",
   "src/monitoring/install-program.ts": "`seams.run` is called only with the literals \"docker\", \"sh\", \"ssh-keygen\" and \"systemctl\", `seams.output` with \"ssh\", \"ssh-keygen\" and \"ip\", and the Vector binary the installer has just put at `<dir>/vector.new`; none is git",
   "src/monitoring/refresh.ts": "the default of `RefreshSeams.run` is called only with the literal \"systemctl\" and the Vector binary the installer put at `<dir>/vector`; neither is git",
   "src/monitoring/tunnel.host.test.ts": "a host test nothing runs without ATOMAUT_HOST_TESTS; the one command that is not a literal is a shell script the test itself writes, or /bin/sleep",
@@ -81,17 +101,17 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/monitoring/idle-connections-fixture.ts": "the command is the Vector binary `ATOMAUT_VECTOR_BIN` names, run with `--config <file>`, for a host test nothing runs without it; the other command is the literal docker",
   "src/install/shell-command/shell-command/login-shell.ts": "the commands are the person's login shell (`$SHELL`, run as `-lic 'type agent-org'` or `-n <file>`), which is a shell and never git",
   "src/compile-cache/nodes-in-use.ts": "`askVersion` runs `<path> --version` only on a path whose basename is `node`: a PATH or install directory joined with it, an ExecStart word of that name, or a `/proc/<pid>/exe` link that points at one; never git",
-  "src/host-kernel-program.ts": "the privileged command is REBOOT_ARGV (sudo systemctl reboot), compared by value before the spawn; the other argv literals are systemctl",
+  "src/host-kernel-program.ts": "the privileged command is REBOOT_ARGV (sudo systemctl reboot), compared by value in `host-kernel/drained-reboot.ts` before the spawn; the other argv literals are systemctl",
   "src/host/host-pnpm.ts": "the command is a PATH entry joined with \"pnpm\", so its basename is always pnpm",
-  "src/suite-slots/suite-slot-hold-program.ts": "`ionice` is the PATH entry `requiredTools` found by that name, and the other spawn is the literal /bin/sh; never git",
+  "src/suite-slots/suite-slot-hold-program/own-priority.ts": "`ionice` is the PATH entry `requiredTools` found by that name; never git",
   "src/plugins/program-thread-worker.ts": "starts, on a thread of its own, the program `execAsync` of `real-seams.ts` asks for, in the environment that file built: the same programs as that file's, never git",
   "src/plugins/real-seams.ts": "`realExec` (moved out of `active.ts` in A11-160) runs the program a bundled plugin asks for through its deps: the Linear plugin's `security` (the Keychain) and `claude` (its MCP); never git",
   "src/install/programs/plugin-install.ts": "`runProgram` is called only with the literals \"claude\" (plugin marketplace and install) and \"gh\" (repo view): every deps.run call in plugin-install.ts names one of them",
   "src/install/service/command-runs.ts": "the seam's default is only called with the literals launchctl, systemctl, systemd-analyze or tailscale",
   "src/messaging/asks/ask-ceo-program.ts": "pnpmCliInvocation returns process.execPath, a PATH file named pnpm, or corepack, and throws otherwise; never git",
   "src/review/review-trust.ts": "the command is the pr-review-verdict file under the reviewer bin directory; the env var sets only the directory, not the basename",
-  "src/ticket-mode/capture-command.ts": "`spawn`'s command is always process.execPath (node), running this checkout's own src/bin.ts with ticket:serve or ticket:ui; never git",
-  "src/ticket-mode/jobserver/budget-host.ts": "`budget run` runs the caller's own command with the caller's own environment, as a shell would; scrubbing `GIT_*` would change what the caller asked for",
+  "src/ticket-mode/capture-command/real-dependencies.ts": "`spawn`'s command is always process.execPath (node), running this checkout's own src/bin.ts with ticket:serve or ticket:ui; never git",
+  "src/ticket-mode/jobserver/interrupted-command.ts": "`budget run` runs the caller's own command with the caller's own environment, as a shell would; scrubbing `GIT_*` would change what the caller asked for",
   "src/ticket-mode/pair-command.ts":"the command is the bun binary findBun returns: bunHomePath, or a PATH entry joined with bun",
   "src/ticket-mode/pool/pool-herdr.ts": "herdrServerCommand returns only the literals herdr or systemd-run, and the other execFile is the literal herdr",
   "src/ticket-mode/ticket-process/machine.ts": "`run`'s program is typed as the literals systemctl and systemd-run; never git",
@@ -120,5 +140,5 @@ export const COMMAND_SUPPLIED_BY_OPERATOR: Record<string, string> = {
   "src/ticket-mode/fleet-boxes/read.ts": "the fleet client is `tickets.fleetCommand`, the argv the operator names in the host file (`fleet` by default), run with `status --json`; scrubbing GIT_* from it would change the client's own environment",
   "src/ticket-mode/fleet-trial-waits/call.ts": "the fleet client is `tickets.fleetCommand`, the argv the operator names in the host file (`fleet` by default), run with `trial ...`; scrubbing GIT_* from it would change the client's own environment",
   "src/ticket-mode/wait-on/wait-read/fleet-client.ts": "the fleet job service's client is `tickets.fleetCommand`, the argv the operator names in the host file (`fleet` by default); scrubbing GIT_* from it would change the client's own environment",
-  "src/suite-slots/suite-slots-program.ts": "the `run -- <command>` argv is the command the operator types after `--`; scrubbing it would change the operator's own environment",
+  "src/suite-slots/suite-slots-program/run-as-is.ts": "`runAsIs` runs the caller's own command as it is, such as the argv the operator types after `run -- ` or `low -- `; scrubbing it would change the operator's own environment",
 };

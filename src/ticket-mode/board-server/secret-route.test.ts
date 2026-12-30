@@ -9,7 +9,7 @@ import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { PluginModule } from "../../plugins/manifest.types.ts";
+import type { PluginModule } from "../../plugins/manifest/module.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { readJson } from "../board-routes/local-http.ts";
 import { createBoard } from "../server.ts";

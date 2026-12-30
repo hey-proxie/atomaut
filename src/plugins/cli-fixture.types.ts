@@ -1,5 +1,6 @@
-import type { Outgoing } from "./cli.types.ts";
-import type { CatalogPlugin, PluginSettings } from "./manifest.types.ts";
+import type { Outgoing, OutgoingMachine } from "./cli.types.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
+import type { PluginSettings } from "./manifest/module.types.ts";
 
 export type Run = Readonly<{ status: number; out: string; err: string }>;
 
@@ -27,4 +28,4 @@ export type Scratch = {
 };
 
 /** Makes the outgoing plugin's release and restore, for the plugin a command leaves, given its catalog entry and settings. */
-export type OutgoingFactory = (plugin: CatalogPlugin, settings: PluginSettings) => Promise<Outgoing>;
+export type OutgoingFactory = (plugin: CatalogPlugin, settings: PluginSettings, machine: OutgoingMachine) => Promise<Outgoing>;

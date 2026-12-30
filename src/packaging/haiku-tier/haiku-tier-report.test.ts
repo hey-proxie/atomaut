@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { effortOfTurns, firstHaikuStart, measuresOf, MIN_RATE_ROWS, reportLines, type RowMeasures, stopRule } from "../../trace/reports/haiku-tier-report-program.ts";
+import { type RowMeasures } from "../../trace/reports/haiku-tier-report.types.ts";
+import { firstHaikuStart, reportLines } from "../../trace/reports/haiku-tier-report-program/report-lines.ts";
+import { effortOfTurns, measuresOf } from "../../trace/reports/haiku-tier-report-program/row-measures.ts";
+import { stopRule } from "../../trace/reports/haiku-tier-report-program/stop-rule.ts";
+import { MIN_RATE_ROWS } from "../../trace/reports/haiku-tier-report-program/summary.ts";
 import { eventsOfTranscript, type TraceEvent } from "../../trace/store.ts";
 import { repriceEvents } from "../../trace/store/spend/reprice.ts";
 import { HAIKU_MODEL_ID } from "../../worker-profile.ts";

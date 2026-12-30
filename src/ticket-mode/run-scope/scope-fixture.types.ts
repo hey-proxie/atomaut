@@ -4,4 +4,10 @@ import type { IsLoaded } from "./scope.types.ts";
 export type FakeProcess = { cgroup: string; score: number; children: number[] };
 
 /** The options of a fake host: `refuse` gives the reason a `busctl` call is refused, or nothing when it is not; `isLoaded` says whether a unit is still loaded. */
-export type Refusing = Readonly<{ refuse?: (commandArguments: readonly string[]) => string | undefined; isLoaded?: IsLoaded }>;
+export type Refusing = Readonly<{ refuse?: (commandArguments: readonly string[]) => string | undefined; isLoaded?: IsLoaded; hasGroups?: boolean; refuseWrite?: RefuseWrite }>;
+
+/** The reason a write to a cgroup file is refused, or nothing when it is not. */
+export type RefuseWrite = (path: string) => string | undefined;
+
+/** The made-up control groups of a fake host: its processes, what was written to each file, and the groups that were made. */
+export type MadeGroups = Readonly<{ processes: Record<number, FakeProcess>; files: Map<string, string>; groups: string[]; refuseWrite: RefuseWrite | undefined }>;

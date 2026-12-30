@@ -1,4 +1,4 @@
-import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDependencies } from "../../src/plugins/manifest/module.types.ts";
 
 /** Whether a terminal is there for an onboard step, and whether a profile answered it. */
 export type StepFlags = { interactive: boolean; answered: boolean };

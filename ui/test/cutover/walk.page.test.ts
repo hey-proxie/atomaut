@@ -3,8 +3,9 @@
  * The CSS says `align-items: flex-start`, and Chromium 158 and later may report it as `flow-start`, so either is accepted.
  */
 
-import { boardSizedStand, HERE } from "../fixtures.ts";
+import { boardSizedStand } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
+import { HERE } from "../fixtures/stand-defaults.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { modelsConfig, routeSettings, standOf as settingsOf } from "../settings/settings-stand.ts";
 import { launchBrowser, startSite } from "../site.ts";

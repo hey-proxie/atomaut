@@ -1,4 +1,4 @@
-import type { measuresOf } from "../trace/reports/haiku-tier-report-program.ts";
+import type { measuresOf } from "../trace/reports/haiku-tier-report-program/row-measures.ts";
 import type { eventsForRow } from "../trace/store/subjects/events-for-row.ts";
 
 /** One row's reading from the decision log: its route and window, its outcome, and whether it was verdicted too small. */

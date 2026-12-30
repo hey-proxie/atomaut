@@ -9,7 +9,8 @@ import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.suppo
 import type { Asked } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { onboard } from "../onboard.ts";
 import { newTrackerTeam, projectWithoutABoard, seedNewMachine, TRACKER_ROWS } from "./onboard-doctor-fixture.ts";
-import { hostOf, options, seedProfile } from "./onboard-world-fixture.ts";
+import { hostOf, options } from "./onboard-world-fixture.ts";
+import { seedProfile } from "./onboard-world-fixture/example-plugin.ts";
 
 after(standInForFile(gitWhileOnboarding));
 

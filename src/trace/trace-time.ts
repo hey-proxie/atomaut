@@ -15,3 +15,9 @@ export function clock(ms: number) {
   const seconds = Math.round(ms / MS_PER_SECOND);
   return `${Math.floor(seconds / SECONDS_PER_MINUTE)}m${String(seconds % SECONDS_PER_MINUTE).padStart(2, "0")}s`;
 }
+
+/**
+ * The minute of an instant, as `YYYY-MM-DDTHH:MM` in UTC.
+ * @param ms the instant, in milliseconds
+ */
+export const isoMinute = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DDTHH:MM".length);

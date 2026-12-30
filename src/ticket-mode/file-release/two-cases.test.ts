@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { overlapWait } from "../board-view/overlap-hold.ts";
-import { nextStarts } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import { readReleases, takeReleaseToRead } from "./read.ts";
 import { contextOf, FILE, gitHolding, idle, queueOf, REPO, url, waitingOn } from "./release-fixture.test.support.ts";
 import type { Case } from "./release-fixture.test.support.types.ts";

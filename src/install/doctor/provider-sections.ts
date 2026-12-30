@@ -8,7 +8,7 @@ import { sectionHeader, sectionPlugins } from "../../plugins/health.ts";
 import type { ConcernEntry, PluginEntry, PluginHealth } from "../../plugins/health.types.ts";
 import { readPluginHealth, toolVersionOf } from "../../plugins/health-read.ts";
 import type { PluginDependencies } from "../../plugins/manifest.ts";
-import type { HostPlaceReading, PluginRepairs } from "../../plugins/manifest.types.ts";
+import type { HostPlaceReading, PluginRepairs } from "../../plugins/manifest/doctor.types.ts";
 import { corePolicy, reviewClaimIdentities } from "../../plugins/policy.ts";
 import { publishingHelpers } from "../../plugins/publishing-helpers.ts";
 import { messagingPlaceWords, PROJECT_MESSAGING, sourceWords } from "../../plugins/view.ts";

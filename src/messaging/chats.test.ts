@@ -38,7 +38,7 @@ function freshHome(): string {
  * @param updates what Telegram sent the listener, handled as the listener handles them
  */
 function listenerSaw(home: string, updates: unknown[]): void {
-  const inbound = createInbound({ ledger: createLedger({ path: defaultLedgerPath(home), now: () => Date.parse("2026-10-10T10:00:00Z") }), chairman: CHAIRMAN });
+  const inbound = createInbound({ ledger: createLedger({ path: defaultLedgerPath(home, {}), now: () => Date.parse("2026-10-10T10:00:00Z") }), chairman: CHAIRMAN });
   for (const update of updates) inbound.handle(update);
 }
 
@@ -63,7 +63,7 @@ function assertArgumentRefused(home: string, argv: string[]) {
 function run(home: string, argv: string[] = []): ChatsRun {
   const out: string[] = [];
   const error: string[] = [];
-  const code = main(argv, { home, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
+  const code = main(argv, { home, env: {}, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
   return { code, out, err: error };
 }
 
@@ -95,7 +95,7 @@ describe("its output holds no token", () => {
     mkdirSync(dirname(tokenFile), { recursive: true });
     writeFileSync(tokenFile, `${TOKEN}\n`, { mode: 0o600 });
     listenerSaw(home, [added(1, { title: TOKEN })]);
-    appendFileSync(defaultLedgerPath(home), `${JSON.stringify({ direction: "chat-seen", chatId: GROUP_ID, type: "group", title: TOKEN, error: `fetch ${tokenFile} ${TOKEN}` })}\n`);
+    appendFileSync(defaultLedgerPath(home, {}), `${JSON.stringify({ direction: "chat-seen", chatId: GROUP_ID, type: "group", title: TOKEN, error: `fetch ${tokenFile} ${TOKEN}` })}\n`);
     const { code, out, err } = run(home);
     assert.equal(code, EXIT.ok);
     assert.deepEqual(out, [`${CHANNEL_ID}\tchannel`, `${GROUP_ID}\tgroup`], "the control: the chats ARE listed, so the absences below are not an empty output");
@@ -105,8 +105,8 @@ describe("its output holds no token", () => {
 
   test("a ledger it cannot read is reported without the token or the line, and exits 1", () => {
     const home = freshHome();
-    mkdirSync(dirname(defaultLedgerPath(home)), { recursive: true });
-    writeFileSync(defaultLedgerPath(home), `{"direction":"chat-seen"}\nnot json ${TOKEN}\n`);
+    mkdirSync(dirname(defaultLedgerPath(home, {})), { recursive: true });
+    writeFileSync(defaultLedgerPath(home, {}), `{"direction":"chat-seen"}\nnot json ${TOKEN}\n`);
     const { code, out, err } = run(home);
     assert.equal(code, EXIT.failed);
     assert.deepEqual(out, []);
@@ -124,14 +124,17 @@ describe("its output holds no token", () => {
 describe("it has no route to the secret", () => {
   const SOURCE = readFileSync(fileURLToPath(new URL("chats-program.ts", import.meta.url)), "utf8");
 
+  const REACHES = /(^|\/)((secret|config|project-config|host-config)\.ts|config\/[\w-]+\.ts)$/;
+
   test("the scan finds the imports it is looking for: the control for the absence below", () => {
     assert.ok(importsOf(SOURCE).includes("./ledger/ledger.ts"));
-    assert.ok(importsOf(SOURCE).includes("./inbound.ts"));
+    assert.ok(importsOf(SOURCE).includes("./inbound/chat-notices.ts"));
     assert.deepEqual(importsOf('import { x } from "./providers/secret.ts";\nimport y from "./config.ts";'), ["./providers/secret.ts", "./config.ts"]);
+    assert.ok(REACHES.test("./config/file-references.ts"), "a part of the configuration's module is the configuration's");
   });
 
   test("it imports neither the secret's module nor the configuration's", () => {
-    const reaching = importsOf(SOURCE).filter((path) => /(^|\/)(secret|config|project-config|host-config)\.ts$/.test(path));
+    const reaching = importsOf(SOURCE).filter((path) => REACHES.test(path));
     assert.deepEqual(reaching, []);
   });
 });

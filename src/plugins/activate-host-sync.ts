@@ -8,7 +8,8 @@ import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.t
 import type { CodeHostLoadOptions, HostPlugin, PluginDependenciesSource } from "./activate-host-sync.types.ts";
 import type { CodeHost } from "./contracts/code-host.types.ts";
 import { isPluginModule, refusalOf, settingsOfBlock } from "./loader.ts";
-import type { Catalog, CatalogPlugin, PluginModule } from "./manifest.types.ts";
+import type { Catalog, CatalogPlugin } from "./manifest.types.ts";
+import type { PluginModule } from "./manifest/module.types.ts";
 import { defaultCatalog, pluginNamed } from "./registry.ts";
 
 /** A code host that cannot be loaded here: the reason, naming the plugin. */

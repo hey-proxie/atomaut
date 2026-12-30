@@ -9,7 +9,8 @@ import { isAccessRefusal } from "../pool-settle/pool-push-check.ts";
 import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
-import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import { heldRepositoryOf, holdRepository, holdWords, releaseRepos, releaseRepository, releaseSettledPushHolds, repositoryHoldReason, reposOfEntry } from "./holds.ts";
 
 const PUSH: RepositoryHold = { kind: "push", reason: "remote: denied", since: 10, by: "NBF-1" };

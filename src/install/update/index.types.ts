@@ -1,7 +1,7 @@
 /**
  * What an update moves and repairs with: the dependencies its move and upkeep run on (`UpdateDependencies`), the lock it takes (`UpdateLock`), the release channel (`Channel`), and the refusal it throws when it cannot move (`UpdateRefusal`).
  */
-import type { StepResult } from "../../plugins/manifest.types.ts";
+import type { StepResult } from "../../plugins/manifest/module.types.ts";
 import type { RepairableRow } from "../doctor/doctor-repair.types.ts";
 import type { HerdrUpkeep } from "../herdr-upkeep.types.ts";
 import type { Move } from "../host/host-check-history.types.ts";

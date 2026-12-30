@@ -3,38 +3,30 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { attempt } from "../../lib/attempt.ts";
 import { numberIn } from "../../lib/values/number-in.ts";
-import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { afterMergeChecksPath, changeChecks } from "../after-merge/store.ts";
-import { recordWorkTickets } from "../after-merge/work.ts";
-import { hasPlan } from "../board-view/view-types-and-filters.ts";
-import { withoutBoardRecords } from "../decisions/board-records.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import { isPublishRetryable, isWriterRetryable, retryIdOf, retryPublish, retryWriter } from "../outside-calls/failed-retry.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { RunPlace } from "../pool/pool-paths.types.ts";
-import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import { forgetRun, isWriterAgentRunning, log, messageOf, publishPlace, update, writerPlace } from "../pool/pool-state.ts";
 import { underWayStillReported } from "../pool/work-under-way.ts";
 import { QUESTION_CHARS } from "../pool-settle/pool-outcome.ts";
 import { notQueued } from "../queue/queue-after-writing.ts";
-import type { AfterWriting } from "../queue/queue-after-writing.types.ts";
-import type { PublishRun, WriterRun, WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
+import type { PublishRun, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { publishDone, publishFailed } from "../queue/queue-transitions.ts";
 import { joined, writerEnded, writerFiled, writerOf, writerWaiting } from "../queue-store/queue.ts";
-import { fileRunTickets, FILING_FILE } from "../run-filing/file.ts";
+import { fileRunTickets,FILING_FILE } from "../run-filing/file.ts";
 import { endNothingToFile } from "../run-filing/nothing-to-file.ts";
 import type { NothingToFile } from "../run-filing/nothing-to-file.types.ts";
 import { DECISIONS_FILE, parseWriterOutcome } from "../run-filing/writer.ts";
-import { CREATED_FILE, readCreatedKeys } from "../run-filing/writer/created-tickets.ts";
-import { isInPickScope } from "../ticket-picking/pick-scope.ts";
-import { sectionsNeeded, settledDescription } from "../ticket-source/open-decisions.ts";
-import { noteFiled } from "../tracker-upkeep/sweep.ts";
+import { sectionsNeeded } from "../ticket-source/open-decisions.ts";
 import { ASKED_FILE, OUTCOME_FILE, PUBLISHED_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, WAITING_FILE } from "../worker-files/worker-files.ts";
-import type { AddTicketsRequest, AskPerson, EndWithTickets, FiledOf, FiledTickets, FoundTicket, GrillAnswers, GrillSettle, Made, MadeTicket, PublishResult, QueueAfterWritingRequest, QueueKeysRequest, WriterFinish, WriterOutcome } from "./pool-board-runs.types.ts";
-import { readBack } from "./ticket-read-back.ts";
+import type { AskPerson, EndWithTickets, FiledTickets, GrillSettle, PublishResult, WriterFinish, WriterOutcome } from "./pool-board-runs.types.ts";
+import { closeWriter } from "./pool-board-runs/close-writer.ts";
+import { countFiled, noteWorkTickets } from "./pool-board-runs/filed-records.ts";
+import { endGrillSettled, readFreshTicket, writeGrillAnswers } from "./pool-board-runs/grill-answers.ts";
+import { queueAfterWriting } from "./pool-board-runs/queue-after-writing.ts";
+import { filedOf, ticketsMade } from "./pool-board-runs/tickets-made.ts";
 
 /**
  * The run's outcome, read once its agent is idle (A11-135). The run filed its own tickets, so the outcome names the keys it made: each is checked against
@@ -126,18 +118,6 @@ async function fileAndEnd(context: PoolContext, run: WriterRun, { dir: directory
 }
 
 /**
- * Each ticket the board filed counts against the tracker's limit at once (HEY-293), not only at the next count. A record that cannot be written is said in the board's log.
- * @param stateDirectory the board's state directory
- * @param keys the tickets filed
- */
-function countFiled(stateDirectory: string, keys: readonly string[]): void {
-  for (const key of keys) {
-    const unrecorded = noteFiled(stateDirectory);
-    if (unrecorded !== null) log(`board filing: ${key}: ${unrecorded}`);
-  }
-}
-
-/**
  * End the run with the tickets it made: failed when it gave a reason or a ticket has a problem. The tickets are queued before the run is closed, so the run's record says how it went. A run stopped while its tickets are read queues none (`queueAfterWriting`).
  * @param context the pool
  * @param run the run to close
@@ -153,123 +133,6 @@ async function endWithTickets(context: PoolContext, run: WriterRun, { made, reas
   update(context, (queue) => writerEnded(queue, run.id, { ended: { tickets: made.tickets, failure: failure === "" ? undefined : failure, afterWriting }, now: context.now() }));
   noteWorkTickets(context, run, made.tickets);
   retryWriterOnce(context, run.id, made.problems.length === 0 ? null : made.problems.join("; "));
-}
-
-/**
- * Record the tickets of a run on the After-merge checks that wait on its request (HEY-470), as it ends: a finished run can be dismissed before the next sweep reads it. A checks file that cannot be written is logged, and the sweep copies them.
- * @param context the pool
- * @param run the run that ended
- * @param tickets the tickets it made
- */
-function noteWorkTickets(context: PoolContext, run: WriterRun, tickets: readonly WriterTicket[]): void {
-  if (tickets.length === 0) return;
-  const filed = new Map([[run.retryOf?.id ?? run.id, tickets.map(({ key }) => key)]]);
-  const noted = attempt(() => changeChecks(afterMergeChecksPath(context.settings.stateDir), (file) => recordWorkTickets(file, filed)));
-  if (!noted.ok) log(`the tickets of ${run.id} could not be recorded on the After-merge checks: ${messageOf(noted.error)}`);
-}
-
-/**
- * Queue the tickets a run filed, when its request asked for that (A11-420), all or nothing: a run that did not end cleanly, or filed a ticket the board could not read back, queues
- * none, and the record says why. The queue's refusal, or its throw, is recorded the same way, since the tickets are filed whatever happens here: the run still ends done. Undefined
- * for a run whose request did not ask, which keeps its tickets in the backlog, and for one stopped already, whose stop recorded it. `tickets` are in the order the run made them. A
- * stop that arrives while the tracker is read is asked again just before the add, so a stopped run queues none.
- * @param context the pool
- * @param ending the run that ended, the tickets it made and why it failed
- * @param ending.run the run that ended
- * @param ending.tickets the tickets it made, in the order it made them
- * @param ending.failure why the run failed, or an empty string when it did not
- */
-async function queueAfterWriting(context: PoolContext, { run, tickets, failure }: QueueAfterWritingRequest): Promise<AfterWriting | undefined> {
-  const after = run.queueAfter;
-  if (after === undefined) return undefined;
-  if (failure !== "") return notQueued(`the run ended with a problem (${failure})`);
-  const unread = tickets.find(({ url }) => url === null);
-  if (unread !== undefined) return notQueued(`${unread.key} could not be read back from the tracker`);
-  if (tickets.length === 0) return { queued: 0 };
-  return addTickets(context, { run, keys: tickets.map(({ key }) => key), after });
-}
-
-/**
- * Add the keys of a run's tickets to the queue, when the run is still running and the board can queue them.
- * @param context the pool
- * @param adding the run, the ticket keys and the queueing it asks for
- * @param adding.run the run that ended
- * @param adding.keys the keys of its tickets, in the order it made them
- * @param adding.after how the tickets are queued
- */
-async function addTickets(context: PoolContext, { run, keys, after }: AddTicketsRequest): Promise<AfterWriting | undefined> {
-  const { queueWritten } = context.deps;
-  if (queueWritten === undefined) return notQueued("this board cannot queue a request's tickets");
-  const isStillRunning = (): boolean => isWriterAgentRunning(context, run.id);
-  if (!isStillRunning()) return undefined;
-  return queueKeys(queueWritten, { keys, after, isStillRunning });
-}
-
-/**
- * The queue's answer to the add of `keys`: how many it queued, or why it did not. A throw is said the same way.
- * @param queueWritten the board's way to queue written tickets
- * @param adding the keys, the queueing and the check that the run is still running
- * @param adding.keys the keys of the tickets to queue
- * @param adding.after how the tickets are queued
- * @param adding.isStillRunning asked again by the queue before it adds them
- */
-async function queueKeys(queueWritten: NonNullable<PoolDependencies["queueWritten"]>, { keys, after, isStillRunning }: QueueKeysRequest): Promise<AfterWriting> {
-  try {
-    const result = await queueWritten(keys, after, isStillRunning);
-    return "refused" in result ? notQueued(result.refused) : { queued: result.queued };
-  } catch (error) {
-    return notQueued(`could not add them to the queue: ${messageOf(error).split("\n", 1)[0]}`);
-  }
-}
-
-/** The tickets a run made, as read back, and what is wrong with them. */
-
-/**
- * The tickets a new-ticket run made, as the board shows them (A11-135). The run's record names each ticket the hook saw it create, and each is read back
- * from the tracker for its address, title, priority and project. When `tickets.plan` is set, each must have a plan attached. A key the outcome names that the record does not hold is
- * a problem, and is not shown: the run named a ticket it did not create. A record that cannot be read shows nothing and is the problem.
- * @param context the pool
- * @param place the run's folder
- * @param named the ticket keys the run's outcome names
- */
-async function ticketsMade(context: PoolContext, place: Pick<RunPlace, "dir">, named: readonly string[]): Promise<Made> {
-  const recorded = readCreatedKeys(place.dir);
-  if (recorded === null) return { tickets: [], problems: [`${CREATED_FILE} cannot be read, so the tickets it made cannot be checked`] };
-  const unrecorded = named.filter((key) => !recorded.includes(key)).map((key) => `it names ${key}, a ticket it did not create`);
-  const checked = await Promise.all([...new Set(recorded)].map((key) => madeTicket(context, key)));
-  return { tickets: checked.map(({ ticket }) => ticket), problems: [...unrecorded, ...checked.flatMap(({ problem }) => (problem === null ? [] : [problem]))] };
-}
-
-/**
- * One ticket the run made, read back from the tracker, and the problem with it, if it has one. A ticket the run filed is filed whether or not it can be read back (A11-359, A11-361): when every try of the read-back fails the ticket is shown by
- * its key alone and is no problem, so its card reads Done naming the key the writer reported. A tracker that answers it holds no such ticket, or one with no plan, is a problem.
- * @param context the pool
- * @param key the ticket's key
- */
-async function madeTicket(context: PoolContext, key: string): Promise<MadeTicket> {
-  const { settings } = context;
-  const unread: WriterTicket = { key, url: null, inPick: false };
-  const read = await readBackLogged(context, key);
-  if (read === null) return { ticket: unread, problem: null };
-  if (read.found === null) return { ticket: unread, problem: `${key} is not in the tracker` };
-  const found = read.found;
-  const ticket: WriterTicket = { key, url: found.url, inPick: isInPickScope(settings.pick, found), title: found.title, priority: found.priority, project: found.project ?? undefined };
-  if (settings.plan !== null && !hasPlan(found, new RegExp(settings.plan))) return { ticket, problem: `${key} has no plan attached` };
-  return { ticket, problem: null };
-}
-
-/**
- * The ticket read back by {@link readBack}, or null when every try threw: that is logged, and the ticket's card shows the key alone.
- * @param context the pool
- * @param key the ticket's key
- */
-async function readBackLogged(context: PoolContext, key: string): Promise<FoundTicket | null> {
-  try {
-    return { found: await readBack(context, key) };
-  } catch (error) {
-    log(`${key}: the writer reported it filed, and it could not be read back from the tracker, so its card shows the key alone: ${messageOf(error).split("\n", 1)[0]}`);
-    return null;
-  }
 }
 
 /**
@@ -291,60 +154,7 @@ async function settleGrill(context: PoolContext, { run, place, key }: GrillSettl
   if (fresh === null) return endWriter(context, run, `${key} is not in the tracker`);
   const needed = sectionsNeeded(fresh);
   if (needed.length === 0) return endGrillSettled(context, run);
-  return writeGrillAnswers(context, run, { key, fresh, needed, answers });
-}
-
-/**
- * The ticket as the tracker holds it now: its value, null when it does not hold it, or the sentence that says why it cannot be read.
- * @param context the pool
- * @param key the ticket's key
- */
-async function readFreshTicket(context: PoolContext, key: string): Promise<Ticket | string | null> {
-  try {
-    return await context.source.read(key);
-  } catch (error) {
-    return `${key} could not be read from the tracker: ${messageOf(error).split("\n", 1)[0]}`;
-  }
-}
-
-/**
- * Ends a Grill whose ticket needs no answer: the run ends with no tickets, and nothing is written.
- * @param context the pool
- * @param run the Grill run
- */
-function endGrillSettled(context: PoolContext, run: WriterRun): void {
-  const { now } = context;
-  if (!isWriterAgentRunning(context, run.id)) return;
-  closeWriter(context, run);
-  update(context, (queue) => writerEnded(queue, run.id, { ended: { tickets: [] }, now: now() }));
-}
-
-/**
- * Writes the Grill's answers under the ticket's old text, once the answers and the ticket are checked, and ends the run with no tickets.
- * @param context the pool
- * @param run the Grill run
- * @param writing the ticket, what it still needs and the answers written
- * @param writing.key the ticket the Grill started from
- * @param writing.fresh the ticket as the tracker holds it now
- * @param writing.needed the sections the ticket still needs
- * @param writing.answers the Grill's answers, as read
- */
-async function writeGrillAnswers(context: PoolContext, run: WriterRun, { key, fresh, needed, answers }: GrillAnswers): Promise<void> {
-  const { now, source } = context;
-  const missing = needed.filter((section) => !new RegExp(String.raw`^## ${section}\s*$`, "m").test(answers));
-  if (missing.length > 0) return endWriter(context, run, `${DECISIONS_FILE} has no ${missing.map((section) => `## ${section}`).join(" or ")} section, which ${key} still needs`);
-  if (!isStillGrilledText(context, run.id, fresh.description)) return endWriter(context, run, `${key} changed while it was grilled, so nothing was written: Grill it again`);
-  if (source.updateTicketText === undefined) return endWriter(context, run, `this tracker cannot edit ${key}'s text`);
-  if (!isWriterAgentRunning(context, run.id)) return;
-  await source.updateTicketText(key, { description: settledDescription(fresh.description, answers) });
-  closeWriter(context, run);
-  update(context, (queue) => writerEnded(queue, run.id, { ended: { tickets: [] }, now: now() }));
-}
-
-/** Whether `description` is still the text the Grill `id` started from, the board's own entries aside. `context` is the pool: its record is read now, since one may have been written while the ticket was read. */
-function isStillGrilledText(context: PoolContext, id: string, description: string): boolean {
-  const run = context.store.get().writers?.find((writer) => writer.id === id);
-  return run?.startedFrom !== undefined && withoutBoardRecords(description, run.boardRecords) === withoutBoardRecords(run.startedFrom, run.boardRecords);
+  return writeGrillAnswers(context, run, { key, fresh, needed, answers, end: endWriter });
 }
 
 /**
@@ -392,17 +202,6 @@ function stopMarkTime(directory: string): number | undefined {
 }
 
 /**
- * Close a new-ticket run's workspace, and forget its run.
- * @param context the pool
- * @param run the run to close
- */
-function closeWriter(context: PoolContext, run: WriterRun): void {
-  const { name } = writerPlace(context, run);
-  if (run.workspace) closeWorkspaceLater(context, run.workspace);
-  forgetRun(context, name);
-}
-
-/**
  * Close a new-ticket run's workspace and record why it failed. The tickets it filed before it failed stay, and are shown, unqueued (A11-420).
  * @param context the pool
  * @param run the run that failed
@@ -447,19 +246,6 @@ function queueAgain(context: PoolContext, run: WriterRun): string {
   });
   const outcome = refused === undefined ? `: queued again once as ${retryIdOf(run.id)}` : `, and was not queued again: ${refused}`;
   return `new-ticket run ${run.id} failed (${run.failure})${outcome}`;
-}
-
-/**
- * The tickets a run's record holds, for a run that ends without its outcome read (A11-135): the agent filed them before it ended, so they are shown as
- * made. No tracker call is made on this path, so each is shown by key, without its address, and without a Pick claim (`inPick` is null). A record that
- * cannot be read is named as the problem, since the tickets it made cannot then be shown.
- * @param context the pool
- * @param run the ended writer run
- */
-export function filedOf(context: PoolContext, run: WriterRun): FiledOf {
-  const keys = readCreatedKeys(writerPlace(context, run).dir);
-  if (keys === null) return { tickets: [], problem: `${CREATED_FILE} cannot be read, so the tickets it filed cannot be shown` };
-  return { tickets: keys.map((key) => ({ key, url: null, inPick: null })), problem: null };
 }
 
 /**

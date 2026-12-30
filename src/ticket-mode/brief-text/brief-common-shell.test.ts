@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { briefText } from "../worker-files/worker-files.ts";
-import { BOTH_SHELLS_LINE, SEARCHES_LINE, STALLING_COMMANDS } from "./brief-common.ts";
+import { FAKE_TRACKER_WRITING } from "../../plugins/fakes/tracker.ts";
+import { briefText, planBriefText, publishBriefText, reviewBriefText, writerBriefText } from "../worker-files/worker-files.ts";
+import { BARE_COMMANDS_LINE, BOTH_SHELLS_LINE, SEARCHES_LINE, STALLING_COMMANDS } from "./brief-common.ts";
 
 const ticket = { key: "A11-1", title: "t", description: "d", url: "https://linear.app/x/issue/A11-1", branch: "a11-1", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 1 } as Ticket;
 
@@ -56,4 +57,16 @@ test("HEY-326: the searches line, one line of the worker brief, keeps a search t
   for (const said of [/search inside your own worktree, never the folder that holds the clones, the worktree root or your home/, /use `git grep` or `git ls-files` in that one repository/, /stalls the host's disk, .*stop it and search a narrower folder/]) assert.match(SEARCHES_LINE, said);
   const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
   assert.ok(work.includes(SEARCHES_LINE), "the worker brief says it");
+});
+
+test("HEY-612: a worker's, a planner's, a writer's and a publish run's brief say the bare commands share 4 GiB, what exit code 137 means and how to start a larger one; a reviewer's does not", () => {
+  assert.match(BARE_COMMANDS_LINE, /^\*\*Bare commands share 4 GiB\*\*: all the commands you and your subagents start without `atomaut budget run` share 4 GiB of memory, apart from your own\. Exit code 137 or `Killed` means one outgrew it: start such a command under `atomaut budget run --name=<what it is> --memory=<size, such as 8G> -- <command>`/);
+  assert.match(BARE_COMMANDS_LINE, /A typecheck or typed lint of a whole program, or a check that runs both, can outgrow the 4 GiB: run it that way\.$/);
+  const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
+  const plan = planBriefText({ ticket, ticketDir: "/d", planDir: "/d/plan", attachments: [], clones: { a: "/a" }, run: "plan {key} into {dir}" });
+  const publish = publishBriefText({ dir: "/d", prs: [], run: "r" });
+  const writer = writerBriefText({ run: "write {request}", request: "a ticket", mode: "quick", placement: "auto", form: {}, clones: { a: "/a" }, dir: "/d", pickTeam: null, writing: FAKE_TRACKER_WRITING });
+  const briefs = Object.entries({ work, plan, publish, writer });
+  for (const [name, brief] of briefs) assert.ok(brief.includes(`\n\n${BARE_COMMANDS_LINE}`), name);
+  assert.ok(!reviewBriefText({ ticket, folder: "/f", ticketDir: "/d", prs: [], resumed: true }).includes(BARE_COMMANDS_LINE));
 });

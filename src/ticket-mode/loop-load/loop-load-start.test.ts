@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { describeReadError, exitOf, onOtherPortsWhenTaken, OutputTail, startFailure, timedRead } from "../../../scripts/loop-load-program.ts";
+import { onOtherPortsWhenTaken } from "../../../scripts/loop-load-program/instance.ts";
+import { OutputTail } from "../../../scripts/loop-load-program/output-tail.ts";
+import { describeReadError, timedRead } from "../../../scripts/loop-load-program/reads.ts";
+import { exitOf, startFailure } from "../../../scripts/loop-load-program/start-wait.ts";
 import { deadPort } from "./loop-load-start.test.support.ts";
 
 const FACTS = { waitedMs: 60_000, lastRead: "ECONNREFUSED", exit: null, port: 41_001, uiPort: 41_002, output: "" } as const;

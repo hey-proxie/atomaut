@@ -8,31 +8,16 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { isCheckRun } from "../after-merge/verify.ts";
-import { overlapWait } from "../board-view/overlap-hold.ts";
-import { reservedBy } from "../board-view/overlap-reserve.ts";
-import { overlapRecordOf, overlapStackOf } from "../board-view/overlap-stack.ts";
-import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
-import { keysWithStackAbove } from "../board-view/stack-wait.ts";
-import { isStepPaused } from "../board-view/step-stack.ts";
-import { isCiHeld } from "../ci-spend/hold.ts";
+import { isCheckRun } from "../after-merge/verify/check-runs.ts";
 import { hasLoginHold } from "../claude-account/claude-login.ts";
 import { notQueued } from "../queue/queue-after-writing.ts";
-import { isCyclePlanner } from "../queue/queue-cycle.ts";
-import type { Entry, Queue, WriterRun, WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
+import type { Queue, WriterRun, WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
 import { MAX_WRITER_RUNS, replace } from "../queue/queue-entries-and-outcomes.ts";
 import type { ToolPin } from "../queue/queue-pins.types.ts";
-import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
-import { logOf } from "../queue/run-log.ts";
-import { isPathsUnread, startReadHold } from "../queue/start-reads.ts";
-import { heldRepositoryOf } from "../repo-holds/holds.ts";
-import { placementOf } from "../run-filing/writer-placement.ts";
-import { afterPriority, hasPriority, isSelfQueuedFinding } from "../self-queued/after-priority.ts";
-import { isAwaitingReadsAfterPlanning } from "../start-order/kept-slot.ts";
-import { approvedRoundsAhead, inStartOrder, isApprovedRound } from "../start-order/order.ts";
-import { isPassedOver } from "./passed-over.ts";
-import type { LegacyDraft, LegacyRun, Offer, Offering, SavedQueue, SpentAllowance, StartGiven, StartWalk, WalkReading, WriterChange, WriterEndedGiven, WriterFailedGiven, WriterPlace, WriterStoppedGiven, WriterWaitingGiven } from "./queue.types.ts";
+import { slotsHeld } from "../queue/queue-transitions.ts";
+import type { SavedQueue, WriterChange, WriterEndedGiven, WriterFailedGiven, WriterPlace, WriterStoppedGiven, WriterWaitingGiven } from "./queue.types.ts";
+import { isAllowanceHolding } from "./queue/allowance-hold.ts";
+import { writerAsRead } from "./queue/saved-writer.ts";
 import { entryAsRead, runLogAsRead, writtenForm } from "./written-form.ts";
 
 /**
@@ -41,161 +26,6 @@ import { entryAsRead, runLogAsRead, writtenForm } from "./written-form.ts";
  * @param key the key of the finished run whose ticket the board completed
  */
 export const recordClosedByBoard = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => ({ ...entry, closedByBoard: true }));
-
-/**
- * The queued entries to start now, in queue order: none while the queue is paused, the host is loaded past its cores (the `hostLoadRefusal` rule, where
- * exactly equal does not refuse), and otherwise as many as the free slots allow. An entry still waiting on a blocker, or on a path another run holds
- * ({@link overlapWait}), or is held back by the reservation of an older run that has waited on overlap for long ({@link reservedBy}, A11-556), is passed over, and holds no slot. So is one whose plan could not be downloaded (`pathsFailure`): it takes no slot another
- * run could use (A11-125). And so is a review round or talk session that a working agent's session holds back (`sessionWait`, A11-154). A batch is one run, so its tickets take one slot between them, live or starting.
- * An entry this call starts holds its paths against the entries after it, as a live run would, so overlapping runs never start in the same pass: the later one waits for the first to push a branch, and is stacked on it in a later pass.
- * OVERLAP MEANS STACK, NOT WAIT (A11-374): a queued run that overlaps a run it can stack on is not passed over. It is returned with the run it stacks on as its `overlapStack`, and starts on that run's branch.
- * A run whose blockers or plan paths are not known holds back like the rest, and takes no slot (A11-364), but for a Decisions round, which needs no blockers read (HEY-135): `startReadHold` says which (never read; or read longer ago than `BLOCKERS_MAX_AGE_MS` before `now`), so a run left unread never
- * takes a slot from one that can start. So is every run but a talk session while the Claude allowance is spent until a reset still ahead of `now` ({@link isAllowanceHolding}, A11-434), or while the host's Claude login is expired ({@link hasLoginHold}, HEY-120). The pool gives `now`; without it nothing about what was read is judged, and a run is held back for the other reasons alone.
- * A STEP STACKED ON THE OPEN PULL REQUEST OF THE STEP BELOW IT IS PAUSED while that pull request reads changes requested at its head (A11-557, {@link stepPaused}): it, and the next round of a run that has started, is passed over and holds no slot, until the head no longer reads so. A talk session is a person's, and is not held. A worker already running is not stopped.
- * A RUN THAT DOES NOT FIT THE HOST IS PASSED OVER (HEY-143): `fits`, asked once for a run that everything else lets start, says so. It takes no slot and holds no path, so a smaller run behind it may start.
- * ROOM IS KEPT FOR A ROUND ON AN OPEN PULL REQUEST (HEY-450): once one that is ready to start does not fit, no new work after it in the order starts in this pass (`passed-over.ts`, {@link isPassedOver}), urgent tickets and talk
- * sessions aside, so smaller new work cannot take the memory the round waits for. It is worked out in each pass and not stored.
- * THE FREE SLOTS GO BY PRIORITY (HEY-276): the runs are offered them in the order of {@link inStartOrder}, and an urgent run that has just been planned keeps its planner's slot until its first reads end ({@link isKeepingSlot}).
- * A FINDING THE BOARD QUEUED STARTS AFTER EVERY RUN WITH A PRIORITY (HEY-324, `self-queued/after-priority.ts`), and not while one of those waits only for its first reads.
- * A STACK IS A PRIORITY WITHIN ONE LEVEL (A11-370): a queued run whose pull request has another stacked on it ({@link keysWithStackAbove}) starts before the other queued runs of its level and model, since that run is waiting for it.
- * The chosen runs come back in queue order, since the caller starts a batch under its first member, and that is the queue's order, not the start order.
- * @param queue the board's queue of runs
- * @param given the host's load and cores, the pool's clock when it gives one, and whether a run fits the host
- * @param given.load the host's load
- * @param given.cores the host's number of cores
- * @param given.now the pool's clock, when it gives one
- * @param given.fits whether a run fits the host, asked once for a run that everything else lets start
- */
-export function nextStarts(queue: Queue, given: StartGiven): Entry[] {
-  const { load, cores, now, fits = () => true } = given;
-  if (queue.paused || load > cores) return [];
-  const { walked, kept, stacks } = walkStarts(queue, { free: queue.max - slotsHeld(queue), now, fits });
-  const started = new Set(walked.filter((entry) => !kept.has(entry)));
-  return queue.entries.filter((entry) => started.has(entry)).map((entry) => (stacks.has(entry.ticket.key) ? { ...entry, overlapStack: stacks.get(entry.ticket.key) } : entry));
-}
-
-/**
- * Offer the free slots of `reading` to the queued runs of `queue` in start order (HEY-276, `start-order/order.ts`), as {@link nextStarts} says which may take one. An urgent run that has just been planned takes its slot in its turn and is
- * `kept`, not started ({@link isKeepingSlot}), so no run after it in the order has that slot. PURE.
- */
-export function walkStarts(queue: Queue, reading: WalkReading): StartWalk {
-  const { now } = reading;
-  const kept = new Set(queue.entries.filter((entry) => isKeepingSlot(entry, queue, now)));
-  const ready = new Set(queue.entries.filter((entry) => isStartable(entry, queue, now)));
-  const offering = { queue, now, kept, ready };
-  const ordered = afterPriority(inStartOrder(queue.entries, { now, ready }), queue);
-  const { walked, stacks } = offerSlots(withApprovedRoundsAhead(offering, ordered), offering, reading);
-  return { walked, kept, ready, stacked: keysWithStackAbove(queue.entries), stacks };
-}
-
-/**
- * `ordered`, offered from `offering`, with the approved rounds moved ahead of the new tickets of their priority that could start (`approvedRoundsAhead`, HEY-325). Which could is asked with no limit on slots, of the runs the host was not last found unable to take: `fits` keeps
- * what it admits, so it is asked only of the order slots are offered in. PURE.
- */
-function withApprovedRoundsAhead(offering: Offering, ordered: readonly Entry[]): readonly Entry[] {
-  if (!ordered.some(isApprovedRound)) return ordered;
-  const { walked } = offerSlots(ordered, offering, { free: Infinity, fits: (entry) => entry.fitWait === undefined });
-  return approvedRoundsAhead(ordered, new Set(walked));
-}
-
-/** Offer the `free` slots to the runs of `ordered` in turn, from `queue` at `now`: those `ready` that take one or have one `kept` and `fits` the host, and the overlap stack of each that starts on one. */
-function offerSlots(ordered: readonly Entry[], { queue, now, kept, ready }: Offering, { free, fits }: WalkReading): Pick<StartWalk, "walked" | "stacks"> {
-  const offer: Offer = { queue, now, kept, ready, free, fits, runs: new Set<string>(), unfit: new Set<string>(), roomFor: new Set<string>(), walked: [], stacks: new Map<string, Entry["overlapStack"]>(), awaited: queue.entries.some((entry) => isAwaitingOnlyReads(entry, queue, now)) };
-  for (const entry of ordered) {
-    if (hasSlot(offer, entry) && isKeptOrCanStart(offer, entry)) takeSlot(offer, entry);
-  }
-  return { walked: offer.walked, stacks: offer.stacks };
-}
-
-function hasSlot(offer: Offer, entry: Entry): boolean {
-  return offer.runs.has(runOf(entry)) || offer.runs.size < offer.free;
-}
-
-function isKeptOrCanStart(offer: Offer, entry: Entry): boolean {
-  return offer.kept.has(entry) || canStart(offer, entry);
-}
-
-function takeSlot(offer: Offer, entry: Entry): void {
-  offer.walked.push(entry);
-  offer.runs.add(runOf(entry));
-}
-
-function canStart(offer: Offer, entry: Entry): boolean {
-  const waitsForPriority = offer.awaited && isSelfQueuedFinding(entry, offer.queue);
-  if (waitsForPriority || !offer.ready.has(entry)) return false;
-  const holders = [...offer.queue.entries, ...offer.walked.filter((taken) => !offer.kept.has(taken)).map(asStarting)];
-  if (overlapWait(entry, holders) !== null || reservedBy(entry, holders) !== null || isPassedOver(offer, entry)) return false;
-  recordStackOf(offer, entry, holders);
-  return true;
-}
-
-function recordStackOf(offer: Offer, entry: Entry, holders: Entry[]): void {
-  const stack = overlapStackOf(entry, holders);
-  if (stack !== null) offer.stacks.set(entry.ticket.key, overlapRecordOf(stack));
-}
-
-/** Whether the queued run `entry` of `queue` has a priority and waits at `now` for nothing but the board's own reads of its blockers and plan, none of which has failed. PURE. */
-const isAwaitingOnlyReads = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
-  now !== undefined && entry.phase === "queued" && hasPriority(entry) && startReadHold(entry, { now }) !== null && entry.blockersFailure === undefined && entry.pathsFailure === undefined
-  && entry.fitWait === undefined && !isHeldByWhatIsKnown(entry, queue) && !isStepPaused(entry) && !isBoardHoldingStarts(queue, now) && isClearOfOverlap(entry, queue);
-
-/** Whether no other run's paths hold the queued `entry` of `queue`, as far as is known: a run whose paths are unread claims its whole repository, so none is asked. PURE. */
-const isClearOfOverlap = (entry: Entry, queue: Queue): boolean => {
-  if (isPathsUnread(entry)) return true;
-  return overlapWait(entry, queue.entries) === null && reservedBy(entry, queue.entries) === null;
-};
-
-/** How many slots of `queue` are kept at `now` for urgent runs that have just been planned (HEY-276): none while it is paused, when plans are not read and a keep would last as long as the pause. PURE. */
-export const keptSlots = (queue: Queue, now: number): number => (queue.paused ? 0 : queue.entries.filter((entry) => isKeepingSlot(entry, queue, now)).length);
-
-/**
- * Whether the queued run `entry` of `queue` keeps, at `now`, the slot its planner held until its first reads end ({@link isAwaitingReadsAfterPlanning}): nothing else that is known holds it. Overlap is asked only once its plan's paths are read, since a run whose paths are unread
- * claims its whole repository. Without a clock no read is waited for, so none is kept. PURE.
- */
-const isKeepingSlot = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
-  now !== undefined && isAwaitingReadsAfterPlanning(entry, logOf(queue, entry.ticket.key)) && !isHeldByWhatIsKnown(entry, queue) && !isStepPaused(entry) && !isBoardHoldingStarts(queue, now)
-  && isClearOfOverlap(entry, queue);
-
-/**
- * Whether a queued entry is held back for a reason of its own: its blockers or plan are not known (A11-364), its plan could not be downloaded, a session holds it, a blocker has not let go, the board holds it for its ticket's CI spend (A11-261), or the repository it works in is held (HEY-109). PURE.
- * @param entry the queued run
- * @param queue the board's queue of runs
- * @param now the pool's clock, when it gives one
- */
-const isHeldBack = (entry: Entry, queue: Queue, now?: number): boolean =>
-  !isCyclePlanner(entry) && isHeldForItsOwnReasons(entry, queue, now);
-
-/**
- * Whether a queued entry is held back for its own reasons ({@link isHeldBack}). The planner's round for a wait cycle (A11-497) has none: it is there because the run it replaced waits on its blockers, and it plans, so it needs neither its blockers nor its plan read. PURE.
- * @param entry the queued run
- * @param queue the board's queue of runs
- * @param now the pool's clock, when it gives one
- */
-const isHeldForItsOwnReasons = (entry: Entry, queue: Queue, now?: number): boolean =>
-  entry.pathsFailure !== undefined || (now !== undefined && startReadHold(entry, { now }) !== null) || isHeldByWhatIsKnown(entry, queue);
-
-/** Whether something already known holds the queued `entry` of `queue`, whatever is still to be read: a session, its ticket's CI spend, a blocker that has not let go, or its held repository. PURE. */
-const isHeldByWhatIsKnown = (entry: Entry, queue: Queue): boolean =>
-  entry.sessionWait !== undefined || isCiHeld(entry) || waitsOn(entry, queue.entries).length > 0 || heldRepositoryOf(entry, queue) !== undefined;
-
-/** Whether the spent Claude allowance (A11-434) or the host's expired Claude login (HEY-120) holds every start of `queue` at `now` but a talk session's. PURE. */
-const isBoardHoldingStarts = (queue: Queue, now: number | undefined): boolean => isAllowanceHolding(queue, now) || hasLoginHold(queue);
-
-/**
- * Whether a queued entry may start on what holds it alone: nothing holds it back, and neither the spent Claude allowance (A11-434) nor the host's expired Claude login (HEY-120) holds it. A talk session is a person at the run's terminal, who
- * can see the limit and act on it, so the allowance holds every start but that one. PURE.
- * @param entry the queued run
- * @param queue the board's queue of runs
- * @param now the pool's clock, when it gives one
- */
-export const isStartable = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
-  entry.phase === "queued" && (entry.talk === true || !isStepPaused(entry)) && !isHeldBack(entry, queue, now) && (entry.talk === true || !isBoardHoldingStarts(queue, now));
-
-/**
- * The entry as it is once a start is recorded: starting, so it holds what a live run holds.
- * @param entry the queued run
- */
-const asStarting = (entry: Entry): Entry => ({ ...entry, phase: "starting" });
 
 /** A queue as a board saved it: an older one's writer runs may hold fields this board no longer writes. */
 /** The queue in the one file at `path`, or an empty one with `max` when there is no file yet. A board's own state is in its database: `queue-store/read.ts` reads either. */
@@ -244,45 +74,6 @@ const findWriter = (queue: Queue, id: string): WriterRun | undefined => (queue.w
  */
 const notWaiting = ({ waiting: _answered, ...run }: WriterRun): WriterRun => run;
 
-/** The failure an older board's review left, which this board no longer offers: the request is failed, and nothing is created from its drafts. */
-export const LEGACY_REVIEW_FAILURE = "this request was left for review by an older board, and the review screen is gone: dismiss it and ask again";
-/** The failure of a run an older board was making tickets for: this board files none from drafts, so the tracker is checked before the request is asked again. */
-export const LEGACY_CREATING_FAILURE = "the board no longer makes tickets from drafts: check the tracker before you ask again";
-
-/**
- * A writer run as this board reads it (A11-135). The tickets an older board made from its drafts are kept, as made. A run with a draft an older board left
- * for review is failed, so no ticket is made from it. A run an older board was making tickets for is failed too, saying to check the tracker. A grill
- * run `waiting` on its question is running again: its agent is still in its terminal, and its clock starts again, since the grill limit counts from the
- * resume. PURE.
- * @param run the writer run as an older board or this one wrote it
- */
-export function writerAsRead(run: LegacyRun): WriterRun {
-  const { drafts = [], tickets: filed = [], placement = placementOf(run.form), ...others } = withoutKeys(run, "rejected");
-  const rest = { ...others, placement };
-  const tickets = ticketsAsRead(filed, drafts);
-  if (drafts.some(({ status }) => status === "pending" || status === "discarded")) {
-    return { ...rest, phase: "finished", tickets, failure: LEGACY_REVIEW_FAILURE, finishedAt: run.finishedAt ?? run.queuedAt };
-  }
-  if (run.phase === "creating") return { ...rest, phase: "finished", tickets, ...creatingFailure(drafts), finishedAt: run.finishedAt ?? run.queuedAt };
-  if (run.phase === "waiting") return { ...rest, phase: "running", tickets, startedAt: undefined };
-  return { ...rest, phase: run.phase, tickets };
-}
-
-function ticketsAsRead(filed: readonly WriterTicket[], drafts: readonly LegacyDraft[]): WriterTicket[] {
-  const made: WriterTicket[] = [];
-  for (const { status, created } of drafts) {
-    if (status === "created" && created !== undefined) made.push({ key: created.key, url: created.url, inPick: created.inPick !== false });
-  }
-  return [...filed.map(writerTicketAsRead), ...made];
-}
-
-/** The `saved` ticket a writer run made, as this board holds it: an older queue holds `project: null` for a ticket in none, which is left out. */
-const writerTicketAsRead = (saved: WriterTicket): WriterTicket => (saved.project === null ? withoutKeys(saved, "project") : saved);
-
-function creatingFailure(drafts: readonly LegacyDraft[]) {
-  return drafts.some(({ status }) => status !== "created") ? { failure: LEGACY_CREATING_FAILURE } : {};
-}
-
 /**
  * Add a new-ticket request, queued, with the model and effort it runs on. At most {@link MAX_WRITER_RUNS} are unfinished at once: a fourth is refused,
  * naming why, so a person clears one first. The board's own After-merge check runs are not new-ticket requests: they neither count toward the cap nor are held by it. PURE.
@@ -306,40 +97,6 @@ export function writerToStart(queue: Queue, now?: number): WriterRun | undefined
   if (slotsHeld(queue) >= queue.max) return undefined;
   return (queue.writers ?? []).find((run) => run.phase === "queued" && !(((queue.paused && run.mode !== "here") || isAllowanceHolding(queue, now) || hasLoginHold(queue)) && (isCheckRun(run.mode) || run.retryOf !== undefined)));
 }
-
-/**
- * How long after the reset a message names the board still treats the allowance as spent: the reset is named to the minute, and a run started or told to carry on a moment early is refused
- * again with the same words, which then name the next day's reset (A11-434).
- */
-export const ALLOWANCE_GRACE_MS = 2 * 60_000;
-
-/** Whether the allowance is still spent at `now` on a hold that names the reset `until`: until {@link ALLOWANCE_GRACE_MS} after it. PURE. */
-export const isStillSpent = (until: number, now: number): boolean => now < until + ALLOWANCE_GRACE_MS;
-
-/**
- * Whether the spent Claude allowance holds starts at `now` (A11-434): the board saw a run refused with a reset still ahead. Without `now` it holds nothing, as a caller with no clock judges
- * nothing by time. PURE.
- * @param queue the board's queue of runs
- * @param now the pool's clock, when it gives one
- */
-export const isAllowanceHolding = (queue: Queue, now?: number): boolean => now !== undefined && queue.allowance !== undefined && isStillSpent(queue.allowance.until, now);
-
-/**
- * The queue with no hold on starts: a run held on the allowance answered again, so the allowance is back before its reset (credits, or an early reset). PURE.
- * @param queue the board's queue of runs
- */
-export const releaseStarts = (queue: Queue): Queue => {
-  if (queue.allowance === undefined) return queue;
-  return withoutKeys(queue, "allowance");
-};
-
-/**
- * The queue with the allowance seen spent until `spent.until`, unless it already holds starts as long or longer: one run's earlier reset never shortens another's. PURE.
- * @param queue the board's queue of runs
- * @param spent the allowance's message text and the time it is spent until
- */
-export const holdStarts = (queue: Queue, spent: SpentAllowance): Queue =>
-  queue.allowance !== undefined && queue.allowance.until >= spent.until ? queue : { ...queue, allowance: { text: spent.text, until: spent.until } };
 
 export const markWriterStarting = (queue: Queue, id: string, now: number): Queue =>
   replaceWriter(queue, id, (run) => ({ ...run, phase: "starting", startedAt: now }));

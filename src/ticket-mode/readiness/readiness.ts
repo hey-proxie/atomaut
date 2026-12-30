@@ -5,13 +5,14 @@ import { dirname, join } from "node:path";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
-import { objectIn, replyOf } from "../retro/retro-prompt.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { askHeadless } from "./headless-claude.ts";
 import type { ClaudeBounds } from "./headless-claude.types.ts";
-import type { KeptFile, KeptRecords, RawScoreReply, ReadinessAnswer, ReadinessBoard, ReadinessDependencies, ReadinessRecord, ReadinessRequest, ReadinessView, ScoreFailure, ScoreJob, ScoreReply, ScoreResult } from "./readiness.types.ts";
+import type { KeptFile, KeptRecords,ReadinessDependencies, ReadinessRecord, ReadinessView, ScoreJob } from "./readiness.types.ts";
+import { readinessPrompt } from "./scores/prompt.ts";
+import { answerOf, MAX_SCORE,REASON_CHARS } from "./scores/reply.ts";
 
 /** The longest one score may take before its run is cut. */
 const READINESS_TIMEOUT_MS = 120_000;
@@ -26,43 +27,6 @@ export const LOW_READINESS = 60;
 
 /** How many scores are asked of the model at once. */
 const READINESS_PARALLEL = 2;
-
-/** The highest score: a ticket ready to build. */
-const MAX_SCORE = 100;
-
-/** The most reasons a score keeps, and the longest each is kept. */
-const MAX_REASONS = 3;
-const REASON_CHARS = 200;
-
-/** The longest part of a description the model is given: a longer one is cut, and the score is still kept by the whole description's hash. */
-const DESCRIPTION_CHARS = 20_000;
-
-/**
- * The file the scores are kept in.
- *
- * @param stateDirectory the board's state folder
- */
-export const readinessPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "readiness.json");
-
-/** Whether `value` is a plain object, as the file's `scores` must be. PURE. */
-const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** Whether `kept` is what the board writes: a plain object with an own `scores` that is a plain object. `{}` and `{ scores: null }` are not. PURE. */
-const isHoldingScores = (kept: unknown): kept is KeptFile => isPlainObject(kept) && Object.hasOwn(kept, "scores") && isPlainObject(kept.scores);
-
-/** The fields a scored record has, and a failed one: a record has exactly one of these sets, and nothing else. */
-const SCORED_FIELDS = ["at", "hash", "reasons", "score"] as const;
-const FAILED_FIELDS = ["at", "failed", "hash"] as const;
-
-/** Whether `value` is a finite number from 0 to {@link MAX_SCORE}. PURE. */
-const isScore = (value: unknown): boolean => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_SCORE;
-
-/**
- * The first line of what a failed run said, for its kept reason. PURE.
- *
- * @param answer the headless run's result, whose status and output say what failed
- */
-const failureOf = (answer: ExecResult): string => `the model's answer could not be read (exit ${String(answer.status)}): ${(answer.stderr || answer.stdout).trim().split("\n", 1)[0] ?? ""}`.slice(0, REASON_CHARS);
 
 export type Readiness = ReturnType<typeof createReadiness>;
 
@@ -190,34 +154,6 @@ async function idle(state: Scorer): Promise<void> {
   while (state.settling.size > 0) await Promise.all(state.settling);
 }
 
-function writeRecords(stateDirectory: string, records: ReadonlyMap<string, ReadinessRecord>): void {
-  const path = readinessPath(stateDirectory);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify({ scores: Object.fromEntries(records) })}\n`);
-}
-
-const READINESS_TASK = [
-  "You score how ready a ticket is for a coding agent to build it unattended, with nobody to answer its questions.",
-  "Check three things:",
-  "1. Acceptance criteria: the ticket says how to tell it is done, in terms a test or a check can prove.",
-  "2. Scope: what is in and what is out is clear enough that two people would build the same thing.",
-  "3. Repository: the codebase the work lands in is named, in the description or by the project.",
-  "",
-  `Answer with JSON only, no prose: {"score": <0 to 100, where 100 is ready to build>, "reasons": ["<what is missing or vague, one short sentence each>"]}. Give at most ${MAX_REASONS} reasons, and none when nothing is missing.`,
-  "",
-];
-
-/** What the model is asked about `ticket`: the three things a ticket needs to be worked unattended, and the ticket. PURE. */
-export function readinessPrompt(ticket: Pick<Ticket, "key" | "title" | "project" | "description">): string {
-  return [
-    ...READINESS_TASK,
-    `Ticket ${ticket.key}: ${ticket.title}`,
-    `Project: ${ticket.project ?? "(none)"}`,
-    "Description:",
-    ticket.description.slice(0, DESCRIPTION_CHARS),
-  ].join("\n");
-}
-
 /**
  * A kept record as the page is told it. PURE.
  *
@@ -228,32 +164,34 @@ function viewOf(record: ReadinessRecord): ReadinessView {
   return { state: "scored", score: record.score, reasons: record.reasons, low: record.score < LOW_READINESS };
 }
 
-/** What a headless run's `answer` comes to: the score and reasons its reply holds, or why it holds none. The board's scorer and the offline check (`scripts/check-readiness.ts`) both read it so. PURE. */
-export function answerOf(answer: ExecResult): ScoreResult | ScoreFailure {
-  const reply = answer.status === 0 ? replyOf(answer.stdout) : null;
-  return (reply === null ? null : scoreOf(reply)) ?? { failed: failureOf(answer) };
-}
-
-/** The score and reasons in the model's `reply`, checked: a whole number from 0 to 100, and at most {@link MAX_REASONS} reasons, each on one line. Null when the reply holds no score. PURE. */
-export function scoreOf(reply: string): ScoreResult | null {
-  const answer = objectIn(reply) as RawScoreReply | null;
-  if (!isHoldingScore(answer)) return null;
-  const score = Math.min(MAX_SCORE, Math.max(0, Math.round(answer.score)));
-  const listed = Array.isArray(answer.reasons) ? answer.reasons : [];
-  const reasons = listed.filter((reason): reason is string => typeof reason === "string").map((reason) => reason.replaceAll(/\s+/g, " ").trim().slice(0, REASON_CHARS)).filter(Boolean);
-  return { score, reasons: reasons.slice(0, MAX_REASONS) };
-}
-
 /**
- * Whether the model's answer is an object with a finite number for its score. PURE.
+ * The file the scores are kept in.
  *
- * @param answer the model's answer, or null when there is none
+ * @param stateDirectory the board's state folder
  */
-function isHoldingScore(answer: RawScoreReply | null): answer is ScoreReply {
-  return answer !== null && typeof answer === "object" && typeof answer.score === "number" && Number.isFinite(answer.score);
+export const readinessPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "readiness.json");
+
+/** Whether `value` is a plain object, as the file's `scores` must be. PURE. */
+const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Whether `kept` is what the board writes: a plain object with an own `scores` that is a plain object. `{}` and `{ scores: null }` are not. PURE. */
+const isHoldingScores = (kept: unknown): kept is KeptFile => isPlainObject(kept) && Object.hasOwn(kept, "scores") && isPlainObject(kept.scores);
+
+/** The fields a scored record has, and a failed one: a record has exactly one of these sets, and nothing else. */
+const SCORED_FIELDS = ["at", "hash", "reasons", "score"] as const;
+
+const FAILED_FIELDS = ["at", "failed", "hash"] as const;
+
+/** Whether `value` is a finite number from 0 to {@link MAX_SCORE}. PURE. */
+const isScore = (value: unknown): boolean => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_SCORE;
+
+export function writeRecords(stateDirectory: string, records: ReadonlyMap<string, ReadinessRecord>): void {
+  const path = readinessPath(stateDirectory);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify({ scores: Object.fromEntries(records) })}\n`);
 }
 
-class KeptScores {
+export class KeptScores {
   readonly #deps: Pick<ReadinessDependencies, "stateDir" | "log">;
   #records: Map<string, ReadinessRecord> | null = null;
   #saidUnreadable: string | null = null;
@@ -289,7 +227,7 @@ function reportedUnreadable(dependencies: Pick<ReadinessDependencies, "log">, sa
  *
  * @param dependencies the state folder the scores are kept in, and the log
  */
-function keptScores(dependencies: Pick<ReadinessDependencies, "stateDir" | "log">): KeptScores {
+export function keptScores(dependencies: Pick<ReadinessDependencies, "stateDir" | "log">): KeptScores {
   return new KeptScores(dependencies);
 }
 
@@ -343,30 +281,4 @@ export function recordFault(record: unknown): string | null {
   if (!isScore(record.score)) return `score is not a number from 0 to ${MAX_SCORE}`;
   if (!Array.isArray(record.reasons)) return "reasons is not a list";
   return record.reasons.every((reason) => typeof reason === "string") ? null : "reasons holds something that is not a string";
-}
-
-/** The most tickets one request may name. */
-const MAX_KEYS = 1000;
-
-/**
- * `POST /api/readiness` with `{ keys }`: each named ticket's readiness, from the page's own copy of it (`known`). Off, it answers `on: false` and asks nothing; a ticket the page has no copy of
- * is left out. Any other route is not this one's. The feature ships off, and turns on only when the offline check shows low scores go with more rounds, re-plans or Needs-you.
- *
- * @param board whether the feature is on, the scorer, and the tickets the page has a copy of by key
- * @param request the request: its HTTP method, path and parsed body
- * @param request.method the request's HTTP method
- * @param request.path the request's path
- * @param request.body the parsed JSON body, which names the tickets as `keys`
- */
-export function readinessRoute(board: ReadinessBoard, request: ReadinessRequest): [number, ReadinessAnswer] | undefined {
-  const { method, path, body } = request;
-  if (method !== "POST" || path !== "/api/readiness") return undefined;
-  if (!Array.isArray(body.keys) || body.keys.length > MAX_KEYS || body.keys.some((key) => typeof key !== "string")) throw new Error(`keys must be a list of at most ${MAX_KEYS} ticket keys`);
-  if (!board.on) return [200, { on: false, scores: {} }];
-  const scores: Record<string, ReadinessView> = {};
-  for (const key of body.keys as string[]) {
-    const ticket = board.known.get(key);
-    if (ticket !== undefined) scores[key] = board.readiness.readinessOf(ticket);
-  }
-  return [200, { on: true, scores }];
 }

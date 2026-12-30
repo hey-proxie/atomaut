@@ -12,6 +12,7 @@ A command under `budget run` with no `--jobs` booked every free core until it en
 
 ## Consequences
 
+- What a lease uses is what its own scope and its process tree use (ADR 0045), so a command that works in a scope it made itself is not idle. While the tree's CPU time cannot be told, because a cgroup of it elsewhere is shared or has no figure, nothing goes back and the 3 minutes begin again.
 - A command that is quiet for over 3 minutes and then starts many workers has them on few cores until it grows. A lease grows only on a host that has been calm for 60 seconds. `--jobs` prevents this.
 - `$ATOMAUT_BUDGET_JOBS` stays what it was at the start, so it can be more than the lease holds.
 - No more goes back at a look than the processors that stand idle, so work outside the scope, in a container say, is not booked twice. On a host whose processors are all in use, nothing goes back.

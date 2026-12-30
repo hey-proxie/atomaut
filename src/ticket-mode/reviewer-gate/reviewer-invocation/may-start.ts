@@ -4,7 +4,7 @@
  * @module
  */
 
-import { reviewerInstance } from "../../../review/review-attribution.ts";
+import { reviewerInstance } from "../../../review/review-attribution/reviewer-instance.ts";
 import { INSIDE, OUTSIDE } from "../../../review/review-trust.ts";
 import type { ReviewerEntry,WorkspaceAgent } from "../reviewer-invocation.types.ts";
 import type { AgentStatusHolder, LabelledWorkspaceAgent, ReviewerInstanceOrder, ReviewerStartAnswer, ReviewerStartOrder, SessionCauseOrder,StartedReviewer } from "./may-start.types.ts";

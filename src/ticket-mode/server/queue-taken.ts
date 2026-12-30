@@ -3,8 +3,8 @@
  */
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { childOrder } from "../queue/queue-entries-and-outcomes.ts";
-import { hasRun } from "../read-routes.ts";
+import { childOrder } from "../queue/queue-entries-and-outcomes/child-order.ts";
+import { hasRun } from "../read-routes/claims.ts";
 import { isInWork, takenRefusal, takenState } from "../ticket-picking/pick-taken.ts";
 import type { Board } from "./board-types.types.ts";
 import type { AddFoundGiven, Found, Refusal, TakenBoard, TakenCheck, TicketCopyRead, TicketHolder } from "./queue-taken.types.ts";

@@ -8,7 +8,12 @@ import { fileURLToPath } from "node:url";
 
 import { CHAIRMAN_SENDER, createConverse, FALLBACK_RECIPIENT, inHostSession, RECIPIENT } from "./converse.ts";
 import type { HerdrOrder, TestBody } from "./converse.types.ts";
-import { CHAIRMAN, chairmanUpdate, entries, fakeQueue, harness, real, realModules, ROSTER, scratch, skipReason, START } from "./converse/converse-fixture.test.support.ts";
+import { harness } from "./converse/converse-fixture.test.support.ts";
+import { CHAIRMAN, chairmanUpdate, ROSTER } from "./converse/converse-fixture/chairman-and-seats.test.support.ts";
+import { entries, START } from "./converse/converse-fixture/queue-file.test.support.ts";
+import { fakeQueue } from "./converse/converse-fixture/queue-ports.test.support.ts";
+import { real, realModules, skipReason } from "./converse/converse-fixture/real-queue-modules.test.support.ts";
+import { scratch } from "./converse/converse-fixture/scratch.test.support.ts";
 import { createLedger } from "./ledger/ledger.ts";
 
 describe("the queue file, when the listener names none", () => {
@@ -91,6 +96,13 @@ describe("done-when 1: no queue entry is ever addressed to anyone but the liaiso
     writeFileSync(join(fixture, "second-caller.ts"), 'import { queueOrLose } from "../sessions/prompt-session-program.ts";\nqueueOrLose({ label: "ceo", text: "x" });\n');
     assert.deepEqual(queueCallersIn(fixture), ["converse.ts", "second-caller.ts"]);
     assert.notDeepEqual(queueCallersIn(fixture), ["converse.ts"], "the assertion above would fail on this directory");
+  });
+
+  test("no part of converse.ts names a recipient or passes a label: both are converse.ts's own", () => {
+    const parts = sourceFiles(join(MESSAGING, "converse"), MESSAGING).filter((file) => !file.includes(".test."));
+    assert.ok(parts.length > 0, "the walk reached the parts");
+    const codeOf = (file: string) => withoutComments(readFileSync(join(MESSAGING, file), "utf8"));
+    for (const file of parts) assert.doesNotMatch(codeOf(file), /\blabel:|"ceo"|"liaison"/, file);
   });
 
   test("its one call names the recipient by a constant: the liaison first, ceo only as the fallback, each written once and no other label anywhere in its code", () => {

@@ -1,7 +1,7 @@
 /**
  * The route table: each request is answered by the first route group that names its method and path, and a path none names is a 404.
  */
-import { PluginCommandRefusal } from "../../plugins/manage.ts";
+import { PluginCommandRefusal } from "../../plugins/manage/refusal.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";
 import { filingsRoute } from "../board-filing/route.ts";
 import { budgetRoute } from "../board-routes/budget-route.ts";
@@ -19,7 +19,7 @@ import { moveRoute } from "../repo-holds/move-route.ts";
 import type { MoveRequest } from "../repo-holds/move-route.types.ts";
 import { repositoryHoldRoute } from "../repo-holds/release-route.ts";
 import { lessonsRoute } from "../retro/lessons-route.ts";
-import { realOriginRun, warmOrigins } from "../reviewer-port/clone-repositories.ts";
+import { realOriginRun, warmOrigins } from "../reviewer-port/reviewer-port/clone-repositories.ts";
 import { sessionAnswerRoute } from "../session-asks/session-answers.ts";
 import { sessionAsksRoute } from "../session-asks/session-asks.ts";
 import { isObject } from "../settings-view/json-value.ts";

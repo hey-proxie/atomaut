@@ -6,3 +6,6 @@ export type LeaseOf = Readonly<{ unit: string | null; scope: string | undefined 
 
 /** What the metric and the `budget` tool say a lease uses. */
 export type Said = Readonly<{ metric: number | undefined; tool: string }>;
+
+/** The time of a rig's host. */
+export type Clock = { now: number };

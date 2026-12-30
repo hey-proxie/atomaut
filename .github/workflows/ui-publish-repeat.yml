@@ -12,6 +12,7 @@ on:
       - ui/test/publish/**
       - ui/test/instance-routes.ts
       - ui/test/fixtures.ts
+      - ui/test/fixtures/**
       - .github/workflows/ui-publish-repeat.yml
 
 permissions:

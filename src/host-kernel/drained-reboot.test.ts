@@ -3,11 +3,13 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
 import { readUnitsDeclaration } from "../host/host-config.ts";
-import { DRAIN_BOUND_MS, DRAIN_POLL_MS, drainedReboot, REBOOT_ARGV, type RebootHost, rebootReport, rebootUnits, runPrivileged } from "../host-kernel-program.ts";
+import { DRAIN_BOUND_MS, DRAIN_POLL_MS, type RebootHost, rebootUnits } from "../host-kernel-program.ts";
 import { shippedUnits } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { present } from "../lib/present.ts";
 import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
+import { drainedReboot, REBOOT_ARGV, runPrivileged } from "./drained-reboot.ts";
 import { host, hostKernelSource, HOUR, idleReads, liveQueue, NOW, ORG, REBOOT_SERVICE, sudoCalls, TICKETS, unitStateCalls } from "./fake-host.test.support.ts";
+import { rebootReport } from "./reboot-report.ts";
 
 /**
  * The outcome of one drained reboot try, as the try reports it.
@@ -157,7 +159,7 @@ describe("HEY-344: the units carry the host's own prefix", () => {
   });
 
   test("the code of the reboot spells no `a11ign-` unit name, comments excluded", () => {
-    const sources = ["../host-kernel-program.ts", "./reboot-record.ts", "./deferral-streak.ts", "../install/update/reboot-drain.ts", "../install/update/reboot-read-back.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8"));
+    const sources = ["../host-kernel-program.ts", "./drained-reboot.ts", "./loop-guard.ts", "./reboot-report.ts", "./reboot-record.ts", "./deferral-streak.ts", "../install/update/reboot-drain.ts", "../install/update/reboot-read-back.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8"));
     const code = sources.join("\n").split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line));
     assert.ok(code.some((line) => line.includes("kernel-reboot.service")), "the control: the code is read");
     assert.deepEqual(code.filter((line) => /["'`]a11ign-/.test(line)), []);

@@ -4,7 +4,7 @@ import type { TraceEvent } from "./store/event-types.ts";
 import type { carriedOf } from "./store/transcript/carried-state.ts";
 import type { settledReadOf } from "./store/transcript/settled-boundary.ts";
 import type { placeWakes } from "./store/transcript/wake-placing.ts";
-import type { callsBeforeOf } from "./store/turn-reading.ts";
+import type { callsBeforeOf } from "./store/turn-reading/calls-before.ts";
 
 /** The inputs of one transcript read: its text, its file, the ledger, the row repository, the carried state and the time. */
 export type TranscriptInput = { text: string; file: string; ledger: LedgerEntry[]; rowRepo: string; carry?: Carry; now?: number };

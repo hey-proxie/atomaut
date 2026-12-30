@@ -10,7 +10,7 @@ import { keptAnswer } from "../retro-figures/kept-answers.ts";
 import { DAY_MS } from "../retro-figures/record.ts";
 import { DEFAULT_DAYS } from "../retro-figures/route.ts";
 import { reviewLimitsReaderOf } from "../review-limits/board-reader.ts";
-import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/clone-repositories.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port/clone-repositories.ts";
 import { deployOf } from "./deploy-time.ts";
 import type { Due, FlowKept, FlowPart, FlowReads, PartRead } from "./flow-figures.types.ts";
 import { ownAnswerOffThread } from "./stages-off-thread.ts";

@@ -12,7 +12,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { runLow } from "../../suite-slots/suite-slot-hold-program.ts";
-import { NICE_LEVEL, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
+import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
+import { NICE_LEVEL } from "../../suite-slots/suite-slots-program/holder-terms.ts";
 import type { PollCondition } from "./suite-slot-hold-cli.types.ts";
 
 const SKIP = { skip: needsProc() };

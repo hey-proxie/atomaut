@@ -12,9 +12,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { needsProc } from "../../lib/test-runs/needs-proc.ts";
-import { slotReport } from "../../suite-slots/suite-slot-hold-program.ts";
-import { HOLDER_NAME, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
-import { NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
+import { slotReport } from "../../suite-slots/suite-slot-hold-program/slot-report.ts";
+import { HOLDER_NAME, RUNS_LOG } from "../../suite-slots/suite-slot-record/slot-folder.ts";
+import { runUnderSlot, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
+import { NICE_LEVEL } from "../../suite-slots/suite-slots-program/holder-terms.ts";
 import { isLockFree, lockFreedWithin, locksAreListed } from "../slot-ceiling/slot-lock.test.support.ts";
 import { noBoard, servedBoard } from "./suite-board.test.support.ts";
 import type { Condition, FullHost, FullHostMemo, Run, StartRunOptions, UnreapedRun } from "./suite-slot-hold.types.ts";
@@ -28,6 +29,8 @@ const MAX_NICE = 19;
 const RELEASE_LIMIT_MS = 3000;
 /** How often a waiting stub looks again. */
 const POLL_MS = 500;
+/** How long a stub waits for its release at most, which is far longer than a case takes. */
+const STUB_LIMIT_MS = 60_000;
 const scratch = temporaryDirectoryForFile("suite-slot-hold-e2e-");
 const started: ChildProcess[] = [];
 after(() => {
@@ -43,7 +46,7 @@ const fresh = (name: string): string => {
 };
 
 /**
- * The stub config: take a slot, say which in the file it was given, and stay until the release file exists.
+ * The stub config: take a slot, say which in the file it was given, and stay until the release file exists, or for {@link STUB_LIMIT_MS}: the test that would write it may be gone.
  * The file appears whole, by rename, so a reader that sees it never reads it empty (HEY-229: `writeFileSync`
  * creates the file before it writes the content).
  */
@@ -55,7 +58,9 @@ await holdSuiteSlot({ label: "stub", pollMs: ${POLL_MS} });
 const [proceeded, release] = process.argv.slice(2).filter((arg) => arg !== "list");
 writeFileSync(proceeded + ".tmp", process.env.${SLOT_ENV} ?? "none");
 renameSync(proceeded + ".tmp", proceeded);
-while (!existsSync(release)) await new Promise((done) => setTimeout(done, 10));
+const stopAt = Date.now() + ${STUB_LIMIT_MS};
+while (!existsSync(release) && Date.now() < stopAt) await new Promise((done) => setTimeout(done, 10));
+if (!existsSync(release)) process.exitCode = 1;
 `);
 
 /** The environment of a ticket's run on this host that shares the slot directory `directory`, with `extra` over it. */

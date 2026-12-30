@@ -7,7 +7,8 @@ import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts
 import { releasedNote, waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { duePullWaits } from "../pool/waiting/ended-pull-waits.ts";
 import { expiredWaitsOf } from "../pool/waiting/ended-ticket-waits.ts";
-import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import { doesResumeStoppedSession, pullWaitsDue, recordPullReads, recordRelations, recordStoppedStates, releaseWait, requeueBehindBlocker, unlistedKeysDue } from "./queue-blocker-wait.ts";
 import { cycleDecided, cycleRoundStarted } from "./queue-cycle.ts";
 import { enqueue, type Queue } from "./queue-entries-and-outcomes.ts";

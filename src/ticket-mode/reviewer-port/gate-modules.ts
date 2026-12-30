@@ -1,7 +1,7 @@
 // @ts-check
 /** The gate's modules, loaded only when asked for, kept or refused, and read from here once loaded. */
 
-import type { ReviewJudge } from "../../plugins/manifest.types.ts";
+import type { ReviewJudge } from "../../plugins/manifest/code-host-policy.types.ts";
 import type { SearchHookFor } from "../reviewer-gate/search-hook.types.ts";
 import type { GateHolder, GateState, ReviewerGate } from "./gate-modules.types.ts";
 

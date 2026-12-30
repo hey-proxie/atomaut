@@ -5,11 +5,13 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { PluginDependencies, PluginModule } from "../../plugins/manifest.types.ts";
+import type { PluginDependencies } from "../../plugins/manifest/dependencies.types.ts";
+import type { PluginModule } from "../../plugins/manifest/module.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
-import { FRESH_MS, pluginsApi } from "./plugins-api.ts";
+import { pluginsApi } from "./plugins-api.ts";
 import type { PluginsSeam, Quoting } from "./plugins-api.types.ts";
+import { FRESH_MS } from "./plugins-api/page-setup.ts";
 
 const LINEAR = present(defaultCatalog().plugins.find(({ name }) => name === "linear"), "the linear plugin in the catalog");
 const BLOCKS = { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", port: 5000 } };

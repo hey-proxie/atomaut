@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { agentEnded, agentStarted, LONE_AGENT_PANE } from "../background-work/background-transcript-fixture.ts";
-import { resumeLine } from "../board-view/run-reason.ts";
+import { resumeLine } from "../board-view/run-reason/worker-words.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { herdrName } from "../pool/pool.ts";
 import { runEnvironmentOf } from "../run-environment/run-environment.ts";
@@ -166,12 +166,6 @@ test("A11-279: a run a person stops while the board starts it again keeps the st
   const isClosed = run.herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("close")).map((arguments_) => arguments_[arguments_.indexOf("close") + 1]);
   assert.ok(isClosed.includes("w2"), `the new workspace was closed (${isClosed.join(", ")})`);
   assert.notEqual(run.entry("NBF-1").phase, "running");
-});
-
-test("A11-279: a card whose prompt herdr refused still says the environment is missing", async () => {
-  const run = await liveRuns(["NBF-1"]);
-  const entry = { ...run.entry("NBF-1"), resume: { at: T0, after: "restart" as const, refused: "agent target w1:p1 is busy", environment: "missing" as const } };
-  assert.equal(resumeLine(entry as never), "could not be prompted: agent target w1:p1 is busy; environment missing: the gh wrapper will refuse its pull request until it is restarted");
 });
 
 test("A11-279: a pane that holds another run's ticket is started again with its own: the environment is checked by value, as the board set it at start", async () => {

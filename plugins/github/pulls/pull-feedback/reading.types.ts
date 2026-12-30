@@ -1,5 +1,5 @@
 import type { ReviewCommentMatcher } from "../../../../src/plugins/contracts/review-comments.types.ts";
-import type { CodeHostPolicy } from "../../../../src/plugins/manifest.types.ts";
+import type { CodeHostPolicy } from "../../../../src/plugins/manifest/code-host-policy.types.ts";
 import type { failingChecks } from "../pull-check-reading.ts";
 import type { Check } from "../pull-check-reading.types.ts";
 import type { PullNode } from "../pull-snapshot.types.ts";

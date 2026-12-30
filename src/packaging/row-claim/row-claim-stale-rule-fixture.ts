@@ -9,7 +9,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { workTreeOf } from "../../row-claim/stale-rule-guard.ts";
+import { workTreeOf } from "../../row-claim/stale-rule-guard/git-comparison.ts";
 import type { CommitFileOptions, GitRunner, SyntheticRepository, TestSteps } from "./row-claim-stale-rule-fixture.types.ts";
 
 /**

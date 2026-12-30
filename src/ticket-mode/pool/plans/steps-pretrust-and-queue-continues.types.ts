@@ -1,4 +1,5 @@
-import type { CallLog, TrustRecord } from "../fixtures/run-setup-fixture.types.ts";
+import type { TrustRecord } from "../fixtures/run-setup-fixture.types.ts";
+import type { CallLog } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.types.ts";
 
 /** The checks of a pull request as a test gives them: whether they have settled, and the red ones the pull request does not require. */
 export type ChecksState = { settled: boolean; unrequiredRed?: string[] };

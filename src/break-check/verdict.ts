@@ -1,5 +1,6 @@
 /** What a run of the tests with a fault says beside the run without it. PURE. */
-import type { Observed, StatusPredicate, TestReport, Verdict } from "./index.types.ts";
+import type { TestReport } from "./index.types.ts";
+import type { Observed, StatusPredicate, Verdict } from "./index/verdict.types.ts";
 
 /** The tests of `report` by how each ended; null is a run that wrote no report. */
 export function observedOf(report: TestReport | null): Observed {

@@ -5,7 +5,7 @@
  */
 import { delimiter, isAbsolute, join } from "node:path";
 
-import { HERDR_INTEGRATIONS, type HerdrIntegration } from "../herdr-upkeep.ts";
+import { HERDR_INTEGRATIONS, type HerdrIntegration } from "../herdr-upkeep/integrations.ts";
 import type { OpencodeHost } from "./herdr-integrations-wanted.types.ts";
 
 /** The integrations of `HERDR_INTEGRATIONS` that `host` wants. PURE. */

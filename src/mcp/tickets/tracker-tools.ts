@@ -1,9 +1,9 @@
 // @ts-check
 import { LINK_KINDS, PRIORITIES } from "../../plugins/contracts/tracker-records.ts";
-import { LINK_WORDS } from "../../ticket-mode/board-routes/tracker-write-route.ts";
+import { LINK_WORDS } from "../../ticket-mode/board-routes/tracker-write-route/relations.ts";
 import type { BlockersUnread } from "../../ticket-mode/queue/queue-start-reads.types.ts";
 import { retryTime } from "../../ticket-mode/queue/start-reads.ts";
-import { actionTool } from "../action-tools.ts";
+import { actionTool } from "../action-tools/action-tool.ts";
 import { oneLine } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "../tool-arguments.ts";

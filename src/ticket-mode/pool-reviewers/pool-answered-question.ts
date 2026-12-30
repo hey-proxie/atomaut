@@ -7,12 +7,14 @@ import { openPulls, type ViewEntry } from "../board-view/view-types-and-filters.
 import { isStartedAfter, standingOfQuestion } from "../decisions/answered-question.ts";
 import type { Question, QuestionStanding } from "../decisions/answered-question.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { heldBy, wasRefusedSince } from "../pool/standoff/pool-standoff.ts";
+import { wasRefusedSince } from "../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import { startOfLook } from "../reviewer-port/reviewer-memory-file.ts";
 import type { AnsweredQuestionAt, JudgedLook, LookedQuestion } from "./pool-answered-question.types.ts";
 import { isRepeatSince } from "./pool-rereview-unposted.ts";
-import { sessionAnswersSince } from "./rereview-starts.ts";
-import { decisionsChangeSince, rememberReviewers } from "./reviewer-start-attempts.ts";
+import { sessionAnswersSince } from "./rereview-starts/answers-since.ts";
+import { rememberReviewers } from "./reviewer-start-attempts/memory-file.ts";
+import { decisionsChangeSince } from "./reviewer-start-attempts/rereview-brief.ts";
 
 /**
  * The pool's reads with what a person owes on each open pull request of `entry` judged now: a read made before the answer still carries the question. `context` is the pool.

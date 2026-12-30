@@ -5,7 +5,7 @@
 
 import { statSync } from "node:fs";
 
-import type { Repair } from "../../../plugins/manifest.types.ts";
+import type { Repair } from "../../../plugins/manifest/doctor.types.ts";
 import type { ProviderBlock } from "../../../ticket-mode/providers/providers.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import { parseTicketSettings } from "../../../ticket-mode/settings/settings-parse.ts";

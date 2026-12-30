@@ -1,4 +1,4 @@
-import type { PluginCheck, PluginRepairs, Repair } from "../../../../src/plugins/manifest.types.ts";
+import type { PluginCheck, PluginRepairs, Repair } from "../../../../src/plugins/manifest/doctor.types.ts";
 import type { Edit } from "../../../../src/ticket-mode/settings-view/json-edit.types.ts";
 import type { Board, Reach, TrackerEntry } from "../preflight-checks.types.ts";
 import type { AbsentRowContext, BoardAnswer, BoardListAnswer, BoardRepairContext, MadeBoardAnswer, Numbered } from "./absent-board.types.ts";

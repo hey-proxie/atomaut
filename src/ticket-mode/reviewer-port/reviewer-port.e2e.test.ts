@@ -9,10 +9,10 @@ import { test } from "node:test";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { cloneKeyForRepository, realOriginRun, warmOrigins } from "./clone-repositories.ts";
 import { APP } from "./reviewer-port.test.support.ts";
 import { loadReviewerGate } from "./reviewer-port.ts";
 import type { Clock } from "./reviewer-port.types.ts";
+import { cloneKeyForRepository, realOriginRun, warmOrigins } from "./reviewer-port/clone-repositories.ts";
 
 test("A11-360: cloneKeyForRepository names the key a repository's clone is listed under, and the reader warmOrigins answers keeps a read origin for a while and says nothing for a path that is no clone", async () => {
   await loadReviewerGate();

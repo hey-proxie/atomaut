@@ -7,8 +7,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { createGhReaders } from "../../../src/messaging/placeholders.ts";
-import { assertReadOnlyGh as assertReadOnlyReply } from "../../../src/messaging/replies/reply-cli-program.ts";
+import { createGhReaders } from "../../../src/messaging/placeholders/gh-readers.ts";
+import { assertReadOnlyGh as assertReadOnlyReply } from "../../../src/messaging/replies/reply-cli/read-only-commands.ts";
 import { assertReadOnlyGh as assertReadOnlyWatch, createGhReader } from "../../../src/messaging/watch-program.ts";
 import { readsRowsSince, sinceAnswer } from "../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import type { FakeRow } from "../../../src/packaging/row-state/rows-by-label-fixtures.types.ts";

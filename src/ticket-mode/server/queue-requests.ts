@@ -3,7 +3,8 @@
  */
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
-import { childOrder, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { childOrder } from "../queue/queue-entries-and-outcomes/child-order.ts";
 import type { QueuedOrigin } from "../queue/run-log.types.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import { clearRemovals } from "../removals/removals.ts";

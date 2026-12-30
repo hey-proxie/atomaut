@@ -3,15 +3,23 @@
  */
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { homeHostConfig } from "../host/host-config.ts";
-import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE, writeOwnedFile } from "./gh-wrapper-and-notes.ts";
 import type { Finding } from "./host-drift-findings-and-notes/index.types.ts";
 import { keepPrevious, textIfThere } from "./keep-previous.ts";
+import { writeOwnedFile } from "./owned-file-write.ts";
 import type { RowReviewPathSeams, RowReviewSkillInstallOptions, RowReviewSkillState, RowReviewSkillText, RowReviewStateSeams, SkillFileSeams } from "./row-review-skill.types.ts";
 import { textOf } from "./shipped-unit-texts-and-declarations.ts";
 
-
+/**
+ * The skill as the repository ships it: a directory, copied whole. `LICENSE` is upstream's MIT text, which the adaptation must carry.
+ * `host:check` reports a copy that is missing or differs from it, so the order's sentence and the file it names cannot be two things.
+ * Installing it changes nothing a reviewer reads until `review.rowReviewSkill` is on.
+ */
+export const ROW_REVIEW_SKILL_SOURCE = fileURLToPath(new URL("../skills/row-review/", import.meta.url));
+/** The files of the skill, by name: a file there that is not listed is not the skill's and is neither compared nor written. */
+export const ROW_REVIEW_SKILL_FILES: readonly string[] = Object.freeze(["SKILL.md", "LICENSE"]);
 
 /**
  * Install the skill: each file written ATOMICALLY (a temp file, then a rename, as every owned file is) into the directory THIS file decided, so the check and the

@@ -1,6 +1,7 @@
 // @ts-check
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginCheck, PluginRepairs, PluginSettings, Repair } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck, PluginRepairs, Repair } from "../../src/plugins/manifest/doctor.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest/module.types.ts";
 import type { Service, ServicePort } from "./checks.types.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });

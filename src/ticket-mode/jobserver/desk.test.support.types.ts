@@ -7,7 +7,7 @@ import type { Answer, Lease } from "./index.types.ts";
 import type { WaitingStart } from "./waiting-starts.types.ts";
 
 /** What the desk of a test reads, each field moved by the test itself. `dead` processes are gone. */
-export type World = { sample: Sample; state: PressureState | null; runs: number; peaks: Peaks; now: number; units: Record<number, string>; services: Record<number, string>; dead: Set<number>; logged: string[]; stopped: [string, CommandStoppedBody][]; starts?: WaitingStart[]; filled?: (string | null)[] };
+export type World = { sample: Sample; state: PressureState | null; runs: number; peaks: Peaks; now: number; units: Record<number, string>; services: Record<number, string>; dead: Set<number>; logged: string[]; stopped: [string, CommandStoppedBody][]; starts?: WaitingStart[]; filled?: (string | null)[]; changed?: () => void };
 
 /** A desk made up for a test, with the world it reads, which the test moves. */
 export type MadeDesk = Readonly<{ desk: Desk; world: World }>;

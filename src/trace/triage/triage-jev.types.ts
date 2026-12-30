@@ -1,5 +1,5 @@
 import type { Label, ProviderQuestion, TriageDependencies } from "../../routes/triage-provider.types.ts";
-import type { loadLabels } from "./triage-sample-program.ts";
+import type { loadLabels } from "./triage-sample-program/wake-labels.ts";
 
 /** The labelled sheet, as `loadLabels` reads it. */
 export type Sheet = ReturnType<typeof loadLabels>;

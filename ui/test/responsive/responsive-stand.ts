@@ -1,8 +1,9 @@
 import type { BrowserContext } from "playwright-core";
 
 import type { QueueView } from "../../src/api/types.ts";
-import { HERE, PERSONAL } from "../fixtures.ts";
+import { PERSONAL } from "../fixtures.ts";
 import type { InstanceAnswers, Stand } from "../fixtures.types.ts";
+import { HERE } from "../fixtures/stand-defaults.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { RUNS, writingStand } from "../new-ticket/new-ticket-stand.ts";
 import type { Run } from "../new-ticket/new-ticket-stand.types.ts";

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { liftCapsArguments, paneIdsOf, PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell, shellPidOf, startScopeArguments } from "./scope.ts";
-import type { IsLoaded } from "./scope.types.ts";
+import type { IsLoaded, RunShell } from "./scope.types.ts";
 import { fakeHost, HERDR_CGROUP, inHerdr } from "./scope-fixture.ts";
 
 const RUN = { unit: "agent-org-run-HEY_141", at: 100, shellPid: 10 };
@@ -148,4 +148,84 @@ test("HEY-465: a shell that ended before the scope was asked for is nothing to p
 
 test("HEY-465: a shell that cannot be read and was refused for another reason is not in a scope", async () => {
   assert.equal(await saidOfEndedShell("Failed to connect to bus"), "run scope not made (Failed to connect to bus); the run is not in a scope");
+});
+
+const REVIEW: RunShell = { unit: "agent-org-run-reviewer_3173", at: 9, shellPid: 10 };
+
+test("HEY-610: a reviewer's scope starts capped at 6 GB with no swap, and keeps its cap at the next pass; a ticket run's does neither", async () => {
+  const host = fakeHost({ 10: inHerdr() });
+  assert.equal(await scopeShell(host.seams, REVIEW), null);
+  const [started] = host.calls;
+  const property = (name: string) => started.slice(started.indexOf(name) + 1, started.indexOf(name) + 3);
+  assert.deepEqual([property("MemoryMax"), property("MemorySwapMax")], [["t", String(6 * 1024 ** 3)], ["t", "0"]]);
+  assert.equal(started[started.indexOf("fail") + 1], "8", "the count of its properties holds the two");
+  assert.equal(await scopeShell(host.seams, REVIEW), null);
+  assert.equal(host.calls.length, 1, "no cap is lifted");
+  assert.ok(!startScopeArguments(SCOPE, 10).includes("MemoryMax"));
+});
+
+const RUNS = "/user.slice/agent.slice/agent-org.slice/agent-org-runs.slice";
+const GROUP = `${RUNS}/${SCOPE}`;
+const LIMITS = [[`${GROUP}/cgroup.subtree_control`, "+memory"], [`${GROUP}/commands/memory.max`, "4294967296"], [`${GROUP}/commands/memory.swap.max`, "2147483648"]];
+
+test("HEY-612: a run's scope gets an `agent` group, with all that runs in it, and a `commands` group of 4 GiB and 2 GiB of swap", async () => {
+  const host = fakeHost({ 10: inHerdr(11), 11: inHerdr() }, { hasGroups: true });
+  assert.equal(await scopeShell(host.seams, RUN), null);
+  assert.deepEqual(host.groups, [`${GROUP}/agent`, `${GROUP}/commands`]);
+  assert.deepEqual([...host.files], LIMITS);
+  assert.deepEqual([host.processes[10].cgroup, host.processes[11].cgroup], [`${GROUP}/agent`, `${GROUP}/agent`]);
+});
+
+test("HEY-612: a second pass, over a shell in a group of the scope, makes no second scope and leaves its commands where they are", async () => {
+  const host = fakeHost({ 10: inHerdr(11), 11: inHerdr() }, { hasGroups: true });
+  await scopeShell(host.seams, RUN);
+  host.processes[11].cgroup = `${GROUP}/commands`;
+  host.calls.length = 0;
+  assert.equal(await scopeShell(host.seams, { ...RUN, at: 200 }), null);
+  assert.deepEqual(host.calls, [liftCapsArguments(SCOPE)]);
+  assert.equal(host.processes[11].cgroup, `${GROUP}/commands`);
+});
+
+test("HEY-612: a process left in herdr's cgroup is attached to the scope's `agent` group", async () => {
+  const host = fakeHost({ 10: { cgroup: `${GROUP}/agent`, score: 500, children: [11] }, 11: inHerdr() }, { hasGroups: true });
+  assert.equal(await scopeShell(host.seams, RUN), null);
+  assert.equal(host.processes[11].cgroup, `${GROUP}/agent`);
+  assert.deepEqual(host.calls.at(-1)?.slice(5), ["AttachProcessesToUnit", "ssau", SCOPE, "/agent", "1", "11"]);
+});
+
+test("HEY-612: a scope an earlier release made gets its groups at the next pass", async () => {
+  const host = fakeHost({ 10: { cgroup: GROUP, score: 500, children: [] } }, { hasGroups: true });
+  assert.equal(await scopeShell(host.seams, RUN), null);
+  assert.equal(host.processes[10].cgroup, `${GROUP}/agent`);
+  assert.deepEqual([...host.files], LIMITS);
+});
+
+test("HEY-612: a reviewer's scope gets no groups: its cap is the whole scope's (HEY-610)", async () => {
+  const host = fakeHost({ 10: inHerdr() }, { hasGroups: true });
+  assert.equal(await scopeShell(host.seams, { ...RUN, unit: "agent-org-run-reviewer_7" }), null);
+  assert.equal(await scopeShell(host.seams, { ...RUN, unit: "agent-org-run-reviewer_7" }), null);
+  assert.deepEqual([host.groups, [...host.files]], [[], []]);
+  assert.equal(host.processes[10].cgroup, `${RUNS}/agent-org-run-reviewer_7-100.scope`);
+});
+
+const noMemory = (path: string): string | undefined => (path.endsWith("/cgroup.subtree_control") ? "ENOENT: no memory controller" : undefined);
+
+test("HEY-612: groups that cannot be made are said, and what runs under the shell is still in the scope", async () => {
+  const host = fakeHost({ 10: inHerdr(11), 11: inHerdr() }, { hasGroups: true, refuseWrite: noMemory });
+  assert.equal(await scopeShell(host.seams, RUN), "the run's bare commands have no memory limit (ENOENT: no memory controller)");
+  assert.ok(host.processes[11].cgroup.startsWith(GROUP));
+  host.processes[11].cgroup = HERDR_CGROUP;
+  assert.equal(await scopeShell(host.seams, RUN), "the run's bare commands have no memory limit (ENOENT: no memory controller)");
+  assert.equal(host.processes[11].cgroup, GROUP, "and, with no groups, a process left outside joins the scope itself");
+});
+
+test("HEY-612: groups that cannot be made for a scope that is gone are not said", async () => {
+  const host = fakeHost({ 10: { cgroup: GROUP, score: 500, children: [] } }, { hasGroups: true, refuseWrite: noMemory, isLoaded: async (unit) => unit !== SCOPE });
+  assert.equal(await scopeShell(host.seams, RUN), null);
+});
+
+test("HEY-612: a process that stays outside the scope is said, and the scope still gets its groups", async () => {
+  const host = fakeHost({ 10: inHerdr(11), 11: inHerdr() }, { hasGroups: true, refuse: (commandArguments) => (commandArguments.includes("AttachProcessesToUnit") ? "Access denied" : undefined) });
+  assert.equal(await scopeShell(host.seams, RUN), "a process of the run stayed outside its run scope (Access denied), so it is not in a scope");
+  assert.deepEqual([...host.files], LIMITS);
 });

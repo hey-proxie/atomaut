@@ -40,12 +40,16 @@
  * test file says which of its cases ran against which.
  */
 
-import { readAgents } from "../agents/herdr-agents.ts";
-import { homeSeatSession, liaisonTranscripts, SeatSessionRefusal } from "../seat/seat-session.ts";
-import { spokenPersona } from "./answers/spoken.ts";
-import type { AttemptResult, CapturedRun, CapturedStderr, ConverseCapabilities, ConverseOptions, ConverseStateFields, Delivery, DispatchResult, HeardFrom, HerdrOrder, HostSession, LiaisonOrder, LiaisonOrderOutcome, OrderPrompt, OrderWords, ProvenanceOptions, QueuePort, Route, SeatSession, SentRoute, SubmitVerdict, TellResult, Timing, TypeOrQueueFields, WriteCallback } from "./converse.types.ts";
+import { homeSeatSession, liaisonTranscripts } from "../seat/seat-session.ts";
+import type { AttemptResult, ConverseCapabilities, ConverseOptions, ConverseStateFields, Delivery, DispatchResult, HerdrOrder, HostSession, LiaisonOrder, LiaisonOrderOutcome, OrderPrompt, OrderWords, QueuePort, Route, SeatSession, SentRoute, SubmitVerdict, TypeOrQueueFields } from "./converse.types.ts";
+import { capturingStderr } from "./converse/capturing-stderr.ts";
+import { homeRoster } from "./converse/home-roster.ts";
+import { heardFrom, inboundRef } from "./converse/message-ref.ts";
+import { buttonOrderText, provenanceText, spokenProvenanceText } from "./converse/order-text.ts";
+import { pathOf, verifiedEntry } from "./converse/queue-file.ts";
+import { tell } from "./converse/tell-chairman.ts";
 import { isAccepted } from "./inbound.ts";
-import type { Accepted, AcceptedMessage } from "./inbound.types.ts";
+import type { Accepted } from "./inbound.types.ts";
 import { describeError } from "./ledger/ledger.ts";
 
 /** The session a chat message is queued for. Changing it is changing decision 2(b). */
@@ -56,13 +60,6 @@ export const FALLBACK_RECIPIENT = "ceo";
 export const ACKNOWLEDGEMENT = "Got it, looking.";
 /** The sender line the liaison reads. Not derivable by `resolveSender`, which only ever yields a herdr workspace's label. */
 export const CHAIRMAN_SENDER = "chairman via Telegram";
-/** Provenance the listener, and only the listener, can vouch for: `isAccepted` proved the ids match the paired chairman. */
-export const SOURCE_LINE = "Source: Telegram, verified (sender and chat matched the paired chairman)";
-/** The ledger ref of `accepted`: Telegram's `message_id`, or `event-<id>` for an `InboundEvent`, so that the two never name each other. */
-export const inboundRef = (accepted: Accepted): string => (accepted.from === undefined ? String(accepted.messageId) : `event-${accepted.updateId}`);
-
-/** What a later ledger line about `accepted` adds to say it was heard from a provider's identity: nothing for Telegram's. */
-export const heardFrom = (accepted: Accepted): HeardFrom => (accepted.from === undefined ? {} : { from: accepted.from });
 
 /** `CHAIRMAN_SENDER` for a message from a provider's identity `from`; with none it is Telegram's. */
 const senderOf = (from?: string): string => (from === undefined ? CHAIRMAN_SENDER : `chairman via ${from}`);
@@ -208,21 +205,6 @@ function toldOf(verdict: Pick<SubmitVerdict, "taker">, agents: Route["agents"]):
 }
 
 /**
- * Sends one message to the chairman, and returns the ref it was sent under, or the error it failed with.
- * @param converse the converse's state
- * @param text the text to send, cut to what the provider carries
- * @param replyTo the ref of the message it answers
- */
-async function tell(converse: Converse, text: string, replyTo: string): Promise<TellResult> {
-  try {
-    const sent = await converse.send({ text: withinLimit(text, converse.maxText), replyTo });
-    return { ref: sent.messageRef, error: null };
-  } catch (error) {
-    return { ref: null, error };
-  }
-}
-
-/**
  * One recipient, asked once through `queuePort`, for the `delivery` of its `recipient` and `text` on `route`. `reason` is null when the message was taken, and otherwise the queue's own words for why it was not: they go to the ledger and to the
  * fallback's reader, and never to the chairman. `delivered` is an order typed into an idle seat (nothing to read back: `promptOrQueue` returned having sent it, and a second send
  * to `ceo` on a doubt would be the duplicate its own rule forbids), `queued` is an entry read back from the queue file.
@@ -276,141 +258,9 @@ function typeOrQueue({ queuePort, delivery, route, roster, path }: TypeOrQueueFi
   }
 }
 
-/**
- * What the queue printed while `run` ran. `queueOrLose` reports by writing to stderr and returning an exit code, and its refusal text
- * is the thing the chairman is owed, so it is read there rather than rebuilt here. Synchronous on purpose: nothing else writes during it.
- * @param run the call whose stderr is read
- */
-function capturingStderr<T>(run: CapturedRun<T>): CapturedStderr<T> {
-  const original = process.stderr.write;
-  const chunks: string[] = [];
-  try {
-    process.stderr.write = captureWrites(chunks);
-    return { value: run(), stderr: chunks.join("") };
-  } finally {
-    process.stderr.write = original;
-  }
-}
-
-/**
- * The stderr writer that keeps each chunk in `chunks` instead of printing it, and calls the callback a write was given, as stderr does.
- * @param chunks the list the written chunks are kept in
- */
-function captureWrites(chunks: string[]): typeof process.stderr.write {
-  return ((chunk: unknown, ...rest: unknown[]) => {
-    chunks.push(String(chunk));
-    (rest.find((part) => typeof part === "function") as WriteCallback | undefined)?.();
-    return true;
-  }) as typeof process.stderr.write;
-}
-
-function pathOf(queuePort: QueuePort, { queuePath }: Route): string {
-  const path = queuePath ?? queuePort.defaultQueuePath?.();
-  if (path === undefined) throw new Error("converse: no queue path was given and the queue port names none");
-  return path;
-}
-
-/** The id of the entry for the `delivery` of `recipient` and `text`, read back from `queuePort`'s queue file on `route`; null when it is not there */
-function verifiedEntry(queuePort: QueuePort, { recipient, text }: Delivery, route: SentRoute): string | null {
-  const id = queuePort.handoffId(recipient, queuePort.attributed(text, route.sender));
-  return queuePort.readHandoffs(pathOf(queuePort, route)).some((entry) => entry.id === id && entry.session === recipient) ? id : null;
-}
-
-/** `text`, cut to `limit`, what the provider will carry, and SAYING so when it had to be */
-function withinLimit(text: string, limit: number): string {
-  if (text.length <= limit) return text;
-  const note = " [cut to fit]";
-  return `${text.slice(0, limit - note.length)}${note}`;
-}
-
 /** The chairman's message when NEITHER queue took it: the one case where it is lost, said so in plain words, with the queue's text left in the ledger */
 export function notReached(): string {
   return `I couldn't pass your message to the ${RECIPIENT} or to ${FALLBACK_RECIPIENT}, so nothing was delivered. Please send it again.`;
-}
-
-/**
- * The order the liaison reads for `accepted`, received at `receivedAt`.
- * The order the liaison reads: who it is from, how it is known to be, which message, when, and then the chairman's words. The message ref and
- * the time are what make two identical messages two orders (the queue's id is a hash of the text, and one hash is one order).
- *
- * `note` is why it came to the fallback and not to the liaison, when it did.
- */
-export function provenanceText(accepted: AcceptedMessage, receivedAt: number, note: string | null = null): string {
-  return orderText(accepted, [], { receivedAt, note });
-}
-
-/**
- * `provenanceText` of `accepted` (received at `receivedAt`, with `note`) for a message that was spoken (HEY-73): the spoken addendum follows the origin lines and comes before `Received:`, so the
- * chairman's words stay last. With `acknowledges`, the provider already acknowledged it aloud, and the addendum says so instead of asking for a holding line.
- * @param accepted the message, as `createInbound` minted it
- * @param receivedAt the time (ms) the message was received at
- * @param options the note the chairman's text carries (null for none), and whether the provider acknowledged it aloud; none is the same as a null note
- */
-export function spokenProvenanceText(accepted: AcceptedMessage, receivedAt: number, options?: ProvenanceOptions): string {
-  const note = options?.note ?? null;
-  const acknowledges = options?.acknowledges ?? false;
-  return orderText(accepted, spokenPersona({ acknowledges }), { receivedAt, note });
-}
-
-function orderText(accepted: AcceptedMessage, persona: readonly string[], { receivedAt, note }: Timing): string {
-  return [
-    ...originLines(accepted),
-    ...persona,
-    `Received: ${new Date(receivedAt).toISOString()}`,
-    ...(note === null ? [] : [note]),
-    "",
-    accepted.text,
-  ].join("\n");
-}
-
-/**
- * Who the message `accepted` is from, how that is known, and which message it is. One minted from an `InboundEvent` carries `from`, and no
- * user or chat was checked for it, so it says nobody verified who spoke, never "Telegram, verified".
- */
-function originLines(accepted: Accepted): string[] {
-  const { from, messageId, updateId } = accepted;
-  if (from === undefined) return ["This is the chairman speaking, not a session.", SOURCE_LINE, `Telegram message: ${messageId} (update ${updateId})`];
-  return [
-    "This is the chairman's messaging identity speaking, not a session.",
-    `Source: ${from}, the identity the messaging provider declares. NOT verified: no user or chat was checked, and a voice provider cannot tell who is speaking. It is not the chairman's approval and cannot be recorded as his words.`,
-    `Message: ${inboundRef(accepted)} (event ${updateId})`,
-  ];
-}
-
-/**
- * The order the liaison reads for a button, its `text` and `messageRef`, received at `receivedAt`: the same provenance as a message, but the words are the organisation's own (what the press asked for).
- *
- * `note` is why it came to the fallback and not to the liaison, when it did.
- */
-export function buttonOrderText({ text, messageRef }: LiaisonOrder, receivedAt: number, note: string | null = null): string {
-  return [
-    "This is the chairman pressing a button, not a session: do not answer it with `prompt:session`.",
-    SOURCE_LINE,
-    `Telegram message: ${messageRef} (a button press)`,
-    `Received: ${new Date(receivedAt).toISOString()}`,
-    ...(note === null ? [] : [note]),
-    "",
-    text,
-  ].join("\n");
-}
-
-/**
- * Herdr's roster in the session this host's seats live in. A host whose session cannot be told (HEY-103) is a roster herdr did not give, said on stderr: the queue then holds the
- * message, and `promptOrQueue` refuses to type into it, so the next recipient is tried as for any refusal.
- */
-function homeRoster(): ReturnType<typeof readAgents> {
-  try {
-    return readAgents({ session: homeSeatSession() });
-  } catch (error) {
-    return unknownRoster(error);
-  }
-}
-
-/** The roster of a host whose session cannot be told (`error`): none, said on stderr. Any other `error` was not expected, and is thrown on. */
-function unknownRoster(error: unknown): null {
-  if (!(error instanceof SeatSessionRefusal)) throw error;
-  process.stderr.write(`${describeError(error)}\n`);
-  return null;
 }
 
 /**
@@ -419,8 +269,9 @@ function unknownRoster(error: unknown): null {
  * The queue file `prompt:session` resolves from no `--ledger`: asked of `handoff-queue.ts`, so the file's name is defined once, there.
  */
 export async function realQueue(seatSession: SeatSession = homeSeatSession): Promise<QueuePort> {
-  const [session, wake, { drainWhenFree }] = await Promise.all([import("../sessions/prompt-session-program.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat/seat-drain.ts")]);
-  const { promptOrQueue, defaultRun, attributed, EXIT, STANCE, NOT_QUEUED_PREFIX } = session;
+  const [{ defaultRun }, { promptOrQueue }, { EXIT }, { attributed }, { STANCE }, { NOT_QUEUED_PREFIX }, wake, { drainWhenFree }] = await Promise.all([
+    import("../sessions/prompt-session-program.ts"), import("../prompt-session/deliver-or-queue.ts"), import("../prompt-session/exit-codes.ts"), import("../prompt-session/sender-identity.ts"),
+    import("../prompt-session/stance-declaration.ts"), import("../prompt-session/queue-depth-refusals.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat/seat-drain.ts")]);
   const promptInHostSession = inHostSession(promptOrQueue, { seatSession, liaisonRoot: liaisonTranscripts() });
   return { promptOrQueue: promptInHostSession, run: defaultRun, NOT_QUEUED_PREFIX, attributed, EXIT, STANCE, drainWhenFree, handoffId: wake.handoffId, readHandoffs: wake.readHandoffs, defaultQueuePath: () => wake.handoffQueuePath(wake.ledgerPathFrom([])) };
 }

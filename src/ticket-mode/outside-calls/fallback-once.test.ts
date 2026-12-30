@@ -3,9 +3,11 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { enqueue, find, type Queue, replace, retry, reviewRound } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue, find, type Queue, replace, retry } from "../queue/queue-entries-and-outcomes.ts";
+import { reviewRound } from "../queue/queue-entries-and-outcomes/resumed-rounds.ts";
 import { requeueStarting } from "../queue/queue-readopt.ts";
-import { finish, markRunning, markStarting, planDone, resumeQueue } from "../queue/queue-transitions.ts";
+import { finish, markRunning, markStarting, resumeQueue } from "../queue/queue-transitions.ts";
+import { planDone } from "../queue/queue-transitions/plan-done.ts";
 import { logOf } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { feedbackAfterReplaced, isFallbackLeft, replacedLine, replacedThisStart, requeueFresh, withFallback } from "./fallback-once.ts";

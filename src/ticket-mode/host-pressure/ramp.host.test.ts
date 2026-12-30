@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { before, test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -27,6 +27,7 @@ import { ordinaryFloor } from "../jobserver/floor.ts";
 import { Jobserver, unitOfProcess } from "../jobserver/service.ts";
 import { jobserverSocket } from "../jobserver/socket.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
+import { COMMANDS_BYTES, COMMANDS_GROUP, COMMANDS_SWAP_BYTES } from "../run-scope/commands-limit.ts";
 import { liveScopeSeams } from "../run-scope/live.ts";
 import { scopeShell } from "../run-scope/scope.ts";
 import type { Allocation, Cleanup, Condition, Ramped, ScopeOptions, StartedScope } from "./ramp.host.types.ts";
@@ -289,8 +290,12 @@ test("HEY-143: a new run's scope has no memory cap, and one an earlier release c
 
   assert.equal(await scopeShell(liveScopeSeams(), { unit: "agent-org-run-HOSTTEST_9", at: stamp, shellPid: present(shell.pid, "the process id of the test shell") }), null);
   const made = cgroupOf(present(shell.pid, "the process id of the test shell"));
-  assert.match(made, /\/agent-org-runs\.slice\/agent-org-run-HOSTTEST_9-\d+\.scope$/);
+  assert.match(made, /\/agent-org-runs\.slice\/agent-org-run-HOSTTEST_9-\d+\.scope\/agent$/);
+  const scope = dirname(made);
+  assert.deepEqual(limitsOf(scope), ["max", "max"]);
   assert.deepEqual(limitsOf(made), ["max", "max"]);
+  const commands = join(scope, COMMANDS_GROUP);
+  assert.deepEqual(limitsOf(commands), [String(COMMANDS_BYTES), String(COMMANDS_SWAP_BYTES)]);
   assert.equal(cgroupOf(child), made, "the child born before the move was moved too");
   for (const pid of [present(shell.pid, "the process id of the test shell"), child]) assert.equal(readFileSync(`/proc/${pid}/oom_score_adj`, "utf8").trim(), "500");
 

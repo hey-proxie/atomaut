@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { buttonOrderText, converseFor, createConverse, provenanceText, spokenProvenanceText } from "../converse.ts";
+import { converseFor, createConverse } from "../converse.ts";
+import { buttonOrderText, provenanceText, spokenProvenanceText } from "../converse/order-text.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { listenerDependencies, wireListener } from "../listen-program.ts";
@@ -52,7 +53,7 @@ async function orderThroughListener(capabilities: OrderOptions): Promise<string>
   const queue = recordingQueue();
   const config = { enabled: true, provider: "fake", tokenFile: null, chairmanFile: null, announcementsFile: null, summary: null, milestones: null, liveDelivery: [], plugin: {} } as const;
   const dependencies = listenerDependencies({
-    home: mkdtempSync(join(scratch, "home-")), now: () => 0, err: () => {}, github: { readRow: async () => null, comment: async () => {}, removeLabel: async () => {}, addLabel: async () => {} } as never, readers: {} as never,
+    home: mkdtempSync(join(scratch, "home-")), env: {}, now: () => 0, err: () => {}, github: { readRow: async () => null, comment: async () => {}, removeLabel: async () => {}, addLabel: async () => {} } as never, readers: {} as never,
     provider: createFakeProvider({ capabilities, identity: { from: "room" } }) as never,
     conversePorts: { queue: queue.port as never, queuePath: "/nowhere/queue.jsonl", agents: () => [{ label: "liaison", status: "idle" }] },
   });
@@ -136,24 +137,6 @@ describe("HEY-73: the listener says which messages are spoken", () => {
 });
 
 describe("a provider that acknowledges each spoken message aloud", () => {
-  test("its orders swap the holding-line rule for being told the person already heard an acknowledgement; without it, the holding-line rule stays", () => {
-    const accepted = { kind: "message", updateId: 1, userId: 1, chatId: 1, messageId: 1, replyToMessageId: null, text: WORDS } as const;
-    const acknowledged = spokenProvenanceText(accepted, 0, { note: null, acknowledges: true });
-    const plain = spokenProvenanceText(accepted, 0);
-    assert.ok(acknowledged.includes(ACKNOWLEDGED_LINE));
-    assert.equal(acknowledged.includes(SPOKEN_PERSONA.at(-1) as string), false);
-    assert.ok(plain.includes(SPOKEN_PERSONA.at(-1) as string));
-    assert.equal(plain.includes(ACKNOWLEDGED_LINE), false);
-  });
-
-  test("the acknowledged addendum asks for the answer only, with no second acknowledgement and no line announcing the work, and for progress in the background only past a minute", () => {
-    const acknowledged = spokenProvenanceText({ kind: "message", updateId: 1, userId: 1, chatId: 1, messageId: 1, replyToMessageId: null, text: WORDS } as const, 0, { note: null, acknowledges: true });
-    assert.match(acknowledged, /do not acknowledge it or announce the work again/);
-    assert.match(acknowledged, /Send the answer, once, when you have it\./);
-    assert.match(acknowledged, /Only if the work runs past a minute, send one short line in the background \(run_in_background\)/);
-    assert.doesNotMatch(acknowledged, /first send a one-line reply naming what you are doing/, "the front already named the work");
-  });
-
   test("createConverse with `acknowledges` sends the liaison that order", async () => {
     const acknowledged = await orderFor({ spoken: true, acknowledges: true });
     assert.ok(acknowledged.includes(ACKNOWLEDGED_LINE));

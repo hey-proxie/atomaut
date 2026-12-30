@@ -1,6 +1,7 @@
 import { ANYONE, UNASSIGNED, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { labelChoice } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
-import { config, OTHER, queueingConfig, queueOf, ticket, unassignedTicket } from "../../test/fixtures.ts";
+import { OTHER, queueingConfig, ticket, unassignedTicket } from "../../test/fixtures.ts";
+import { config, queueOf } from "../../test/fixtures/stand-defaults.ts";
 import { ALL_GOALS_ID } from "../shell/shell-model.ts";
 import {
   ALL_ITEM, countText, emptyPanelOf, groupOfMenu, isEverythingOpen, labelMenus, NO_TICKETS_TEXT, NOTHING_ASSIGNED_TEXT, pickableIn, planMenu, priorityMenu, queueOptionsOf, scopeWords,

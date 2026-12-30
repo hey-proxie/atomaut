@@ -33,12 +33,17 @@ const liveGh: Gh = (commandArguments) => rows().runnerWith({ timeoutMs: 20_000, 
  * @param environment the variables the hook was started with
  */
 async function sessionOf(argv: string[], environment: NodeJS.ProcessEnv): Promise<string | null> {
-  let session = sessionFlag(argv);
-  if (session === null) {
-    const { resolveSender, defaultRun } = await import("../sessions/prompt-session-program.ts");
-    session = resolveSender(defaultRun, environment.HERDR_WORKSPACE_ID);
-  }
-  return session;
+  return sessionFlag(argv) ?? await workspaceSession(environment);
+}
+
+/**
+ * The sender of the herdr workspace the hook was started in.
+ * @param environment the variables the hook was started with
+ */
+async function workspaceSession(environment: NodeJS.ProcessEnv): Promise<string | null> {
+  const { defaultRun } = await import("../sessions/prompt-session-program.ts");
+  const { resolveSender } = await import("../prompt-session/sender-identity.ts");
+  return resolveSender(defaultRun, environment.HERDR_WORKSPACE_ID);
 }
 
 /** Imported in this order, which is the order the modules load in. */
@@ -47,7 +52,8 @@ export async function loadSeamModules() {
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const { ownsPr } = await import("../pulls/pr-ownership.ts");
   const { closedRefsOf } = await import("../board-truth-audit/row-readings.ts");
-  const { declaredRegionFiles, splitRegionEntry } = await import("../specs/region-paths.ts");
+  const { declaredRegionFiles } = await import("../specs/region-paths.ts");
+  const { splitRegionEntry } = await import("../region-paths/region-entries.ts");
   const { ANSWER_PREFIX, SESSION_PREFIX } = await import("../project/project-vocabulary.ts");
   return { stateEntryPath, homeProjectDeclaration, ownsPr, closedRefsOf, declaredRegionFiles, splitRegionEntry, ANSWER_PREFIX, SESSION_PREFIX };
 }

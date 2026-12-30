@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { herdrReason,herdrStartRefusal } from "../../../agents/herdr-agents.ts";
-import { reviewerInstance } from "../../../review/review-attribution.ts";
+import { reviewerInstance } from "../../../review/review-attribution/reviewer-instance.ts";
 import { reviewCloneOf } from "../review-checkout.ts";
 import type { CodexConfigRead } from "../reviewer-invocation.types.ts";
 

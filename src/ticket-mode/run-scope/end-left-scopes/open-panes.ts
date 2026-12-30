@@ -4,6 +4,7 @@
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { HERDR_CALL_MS } from "../../pool/pool-herdr.ts";
 import { isPaneGone, shellOf } from "../cap-pane.ts";
+import { unitNameOfCgroup } from "../commands-limit.ts";
 import type { OpenPanes } from "../end-left-scopes.types.ts";
 import { cgroupOf, paneIdsOf, RUN_UNIT_ENV } from "../scope.ts";
 import type { ScopeSeams } from "../scope.types.ts";
@@ -47,7 +48,7 @@ async function paneShell(context: PoolContext, seams: ScopeSeams, pane: string):
   const shellPid = await shellOf(context, pane);
   const cgroup = cgroupOf(seams, shellPid);
   if (cgroup === null) throw new Error(`the cgroup of pane ${pane}'s shell (${shellPid}) cannot be read`);
-  const name = cgroup.slice(cgroup.lastIndexOf("/") + 1);
+  const name = unitNameOfCgroup(cgroup);
   return nameOf(name) === null ? { scope: null, units: unitOfEnvironment(seams, shellPid) } : { scope: name, units: [] };
 }
 

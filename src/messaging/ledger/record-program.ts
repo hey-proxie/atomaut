@@ -4,9 +4,10 @@ import { parseArgs } from "node:util";
 
 import { hostFilePath } from "../../install/paths.ts";
 import type { GithubWriter, RowRef } from "../answers.types.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
+import { hostMessagingConfig, messagingOffPlace, messagingSiteOf } from "../config.ts";
+import { MessagingConfigRefusal } from "../config/refusal.ts";
 import { createGithubWriter } from "../replies/github-writer.ts";
-import { requestKey } from "../sources/requests.ts";
+import { requestKey } from "../sources/requests/request-key.ts";
 import { asWritten, createLedger, describeError } from "./ledger.ts";
 import type { LedgerLine } from "./ledger.types.ts";
 import type { AlreadyDoneOptions, CarryOutOptions, ChairmanMessage, FailureSink, FinishedOptions, Job, MessageCheck, MessageCheckInput, Outcome, PerformJob, RecordCommentOptions, RecorderOptions, RowRead, StepFields } from "./record.types.ts";
@@ -82,9 +83,9 @@ type CommandDependencies = ReturnType<typeof DEFAULT_DEPS>;
  * @param dependencies what the run reads from and writes to
  */
 async function performAndSay(command: Command, dependencies: CommandDependencies): Promise<number> {
-  const { home, now, stdin, github, out, err } = dependencies;
+  const { env, home, now, stdin, github, out, err } = dependencies;
   const { values, ref, row } = readCommandLine(command, dependencies);
-  const ledger = createLedger({ path: defaultLedgerPath(home), now });
+  const ledger = createLedger({ path: defaultLedgerPath(home, env), now });
   const outcome = await command.perform({ values, row, ref, text: await stdin(), ledger, github: github ?? createGithubWriter() });
   (outcome.outcome === "done" || outcome.outcome === "already" ? out : err)(`${command.name}: ${outcome.say}`);
   return { done: EXIT.ok, already: EXIT.ok, refused: EXIT.refused, failed: EXIT.failed }[outcome.outcome];

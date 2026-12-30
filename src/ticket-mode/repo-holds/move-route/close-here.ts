@@ -3,7 +3,7 @@
 
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { Answer } from "../../board-routes/index.types.ts";
-import { whoOf } from "../../board-routes/tracker-write-route.ts";
+import { whoOf } from "../../board-routes/tracker-write-route/request-checks.ts";
 import { recordDecision } from "../../decisions/decision-route.ts";
 import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { clearMove,find, isLive } from "../../queue/queue-entries-and-outcomes.ts";

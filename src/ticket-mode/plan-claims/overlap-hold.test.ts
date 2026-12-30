@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { claimOf, heldClaims, holderClaimOf, overlapHolders, overlapWait } from "../board-view/overlap-hold.ts";
+import { heldClaims, overlapHolders, overlapWait } from "../board-view/overlap-hold.ts";
+import { claimOf, holderClaimOf } from "../board-view/overlap-hold/claims.ts";
 import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
-import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const choice = { model: "opus", effort: "high" };

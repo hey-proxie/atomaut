@@ -4,11 +4,12 @@
  * The rule the page and the pool both apply is defined here once: `queue.ts` and `pool.ts` import `HANDED_BACK` and `isParked` from here rather than restating them.
  */
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { type CheckRecord, type ChecksFile, followUpText, namedOwner, runnerPhrase } from "../after-merge/checks.ts";
+import { type CheckRecord, type ChecksFile, followUpText } from "../after-merge/checks.ts";
+import { namedOwner, runnerPhrase } from "../after-merge/checks/runners.ts";
 import { personItemOf } from "../after-merge/dispatch.ts";
 import { isFollowUpDecided } from "../after-merge/follow-up.ts";
 import { windowEnd } from "../after-merge/observe/watch-model.ts";
-import { describeObserve } from "../after-merge/observe/window-steps.ts";
+import { describeObserve } from "../after-merge/observe/window-steps/spec-words.ts";
 import { dayOf, isParked } from "../after-merge/park.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls, pullsOf, type ViewEntry } from "../board-view/view-types-and-filters.ts";

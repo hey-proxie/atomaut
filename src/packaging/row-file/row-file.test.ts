@@ -5,7 +5,7 @@
 import "./declared-project.test.support.ts";
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync,writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
@@ -13,13 +13,16 @@ import { afterEach, test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { filedByLine } from "../../row-claim-program.ts";
-import { appendFiledBy, bareKeyedRegionReason, bodyFromArgv, fileRefusalReason, sessionFromArgv, withFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
-import { boardingFor, issueNumberFromUrl, laneLabelsFor, unverifiedFilingFields } from "../../row-file/title-kind-and-label-refusals.ts";
+import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
+import { appendFiledBy, bodyFromArgv, sessionFromArgv, withFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
+import { bareKeyedRegionReason } from "../../row-file/issue-body-and-region-checks/region-repository-refusals.ts";
+import { laneLabelsFor } from "../../row-file/region-lane-labels.ts";
+import { boardingFor } from "../../row-file/title-kind-and-label-refusals/board-choice.ts";
+import { issueNumberFromUrl, unverifiedFilingFields } from "../../row-file/title-kind-and-label-refusals/filing-read-back.ts";
 import type { BodyFileStep } from "./row-file.types.ts";
-import { COMPLETE_BODY, DOCS_LANE, PIPELINE_LANE } from "./row-file-fixture.ts";
+import { COMPLETE_BODY, DOCS_LANE,PIPELINE_LANE } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
-
 
 test("bodyFromArgv: --body VALUE (two separate argv entries)", () => {
   assert.equal(bodyFromArgv(["--title", "x", "--body", "hello"]), "hello");
@@ -302,13 +305,6 @@ test("unverifiedFilingFields: everything missing at once is all named, not just 
 test("#771 ACCEPTANCE: filedByLine reads the exact line appendFiledBy writes", () => {
   const augmented = appendFiledBy("## Region\nfoo", "worker-contracts");
   assert.equal(filedByLine(augmented), "worker-contracts");
-});
-
-test("#771 ACCEPTANCE, MUTATION TARGET: older prose ('Filed by `orchestrator`', no hyphen) is NEVER "
-  + "inferred as the new line -- #737 and #758's real shape, both must read as absent", () => {
-  const oldProseBody = "Found in #685's control arm. Filed by `orchestrator`; **not claimed**.\n\n"
-    + "## The measurement\n";
-  assert.equal(filedByLine(oldProseBody), null);
 });
 
 test("filedByLine is null on a body with no Filed-by line at all", () => {

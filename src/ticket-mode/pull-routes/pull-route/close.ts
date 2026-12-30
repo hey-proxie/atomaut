@@ -4,7 +4,7 @@
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { hasFeatures } from "../../../plugins/has-features.ts";
-import { commonRefusal,whoOf } from "../../board-routes/tracker-write-route.ts";
+import { commonRefusal, whoOf } from "../../board-routes/tracker-write-route/request-checks.ts";
 import { firstLine,recordDecision } from "../../decisions/decision-route.ts";
 import type { Answer, Body, PullRef,PullRouteDependencies } from "../index.types.ts";
 import { closeDecisionOf } from "../pull-close-decision.ts";

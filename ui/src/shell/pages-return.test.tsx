@@ -1,8 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { GRILL } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import { HERE, standFetch, ticket } from "../../test/fixtures.ts";
+import { standFetch, ticket } from "../../test/fixtures.ts";
 import type { Stand } from "../../test/fixtures.types.ts";
+import { HERE } from "../../test/fixtures/stand-defaults.ts";
 import { answerOf, PLUGIN_FILES, pluginsFetch, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { detailStand } from "../../test/run-detail/run-detail-stand.ts";
 import { boardRuns, runsStand, working } from "../../test/runs/runs-stand.ts";

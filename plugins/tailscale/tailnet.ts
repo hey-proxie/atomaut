@@ -2,7 +2,7 @@
 /**
  * This file runs no process: what tailscale answers is passed in as text, and the plugin runs tailscale through `deps.exec` (`exposure.ts`), so a test never reaches a real one.
  */
-import type { ExecResult } from "../../src/plugins/manifest.types.ts";
+import type { ExecResult } from "../../src/plugins/manifest/dependencies.types.ts";
 import type { Clock, PortState, Self, ServePlace, ServeStatus, Tailnet, TailnetNameRead, TailnetPort, TailnetPortPath, TailscaleResult, TailscaleRun } from "./tailnet.types.ts";
 
 /** Whether a machine's MagicDNS name is held to letters, digits, dots and dashes: it goes into a `Host` list, a URL and a template. */

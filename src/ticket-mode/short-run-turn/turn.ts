@@ -7,13 +7,15 @@
  * (`pool-start.ts`'s `fill`). A person's request is due at once, and any other run once it has waited {@link DUE_AFTER_MS}. A held run is never due.
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { isCheckRun } from "../after-merge/verify.ts";
+import { isCheckRun } from "../after-merge/verify/check-runs.ts";
 import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { stepPausedLine } from "../board-view/step-stack.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";
 import type { Entry, PublishRun, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { startReadHold } from "../queue/start-reads.ts";
-import { isAllowanceHolding, walkStarts, writerToStart } from "../queue-store/queue.ts";
+import { writerToStart } from "../queue-store/queue.ts";
+import { isAllowanceHolding } from "../queue-store/queue/allowance-hold.ts";
+import { walkStarts } from "../queue-store/queue/starts.ts";
 import { repositoryHoldReason } from "../repo-holds/holds.ts";
 import { isDecidingRound, writerRole } from "./roles.ts";
 import type { ShortRunTurn, Waiting } from "./turn.types.ts";

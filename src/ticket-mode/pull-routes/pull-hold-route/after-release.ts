@@ -2,7 +2,7 @@
 
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
 import { firstLine } from "../../decisions/decision-route.ts";
-import { HandReviewRefusal } from "../../pool-reviewers/pool-review-by-hand.ts";
+import { HandReviewRefusal } from "../../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import type { Answer } from "../index.types.ts";
 import { approvalOf } from "../pull-arm-route/approval.ts";
 import type { HoldTarget, Released } from "../pull-hold-route.types.ts";

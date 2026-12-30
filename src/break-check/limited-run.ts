@@ -10,7 +10,8 @@ import { present } from "../lib/present.ts";
 import { capArguments, scopeEnd } from "../ticket-mode/jobserver/command-cap.ts";
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
 import { YIELDING_PROPERTIES } from "../ticket-mode/jobserver/yielding.ts";
-import type { Ended, LimitedEnd, LimitedRun, Limits, OnAbort, ScopedEnd, Stop } from "./index.types.ts";
+import type { Stop } from "./index.types.ts";
+import type { Ended, LimitedEnd, LimitedRun, Limits, OnAbort, ScopedEnd } from "./index/limited-run.types.ts";
 import { keptOutput } from "./kept-output.ts";
 import { killIfRunning, killTree, treeBytes } from "./process-tree.ts";
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { isParentTicket } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import { isParentTicket } from "../../../src/ticket-mode/board-view/view-types-and-filters/pick-filters.ts";
 import { ReconnectingNote } from "../lifecycle/ReconnectingNote.tsx";
 import { NewTicket } from "../new-ticket/NewTicket.tsx";
 import { useFromSearch } from "../search/use-from-search.ts";

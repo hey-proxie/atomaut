@@ -16,7 +16,7 @@ import { BYTES_PER_GB, gigabytes, singleBytes } from "./budget.ts";
 import type { Asked, BoardTurn, ClientAct, Estimate, JobsAndMemory, OnWaiting, Outage, Reached, Refused, ShareReach } from "./budget-share.types.ts";
 import type { Ask, HoldAsk, JobserverClient, Lease, Share, ShareSeams } from "./index.types.ts";
 import { keptHeld } from "./share-hold.ts";
-import { REASON_LIMIT } from "./socket.ts";
+import { REASON_LIMIT } from "./socket/request-parts.ts";
 
 export const NOT_ANSWERING = "board not answering: local estimate";
 

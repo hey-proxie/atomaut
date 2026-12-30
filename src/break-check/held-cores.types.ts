@@ -1,6 +1,6 @@
-/** The shapes only `held-cores.ts` makes, and what a test of break-check gives it. */
+/** The shapes of the cores a check holds and how they are shared out, and what a test of break-check gives `held-cores.ts`. */
 import type { ReadCopy } from "./copy-use.types.ts";
-import type { Clock, CopyShare, Say } from "./index.types.ts";
+import type { Clock, Say } from "./index.types.ts";
 
 /** The cores the lease may have under way now, told the `running` cores of the copies and the most `jobs` it can use, where the lease names it. */
 export type AskShare = (running: number, jobs: number | undefined) => Promise<number>;
@@ -42,3 +42,9 @@ export type MadeUpLease = Readonly<{ started: number; most?: number; copies?: nu
 
 /** A lease of a test whose copies can be told they wait. */
 export type WaitingLease = Readonly<{ most?: number; copies?: number; isFixed?: boolean; jobs?: number }>;
+
+/** A copy's share of the cores break-check holds: the quota of its scope, and what its environment is told. */
+export type CopyShare = Readonly<{ quotaPercent: number; told: NodeJS.ProcessEnv }>;
+
+/** What is asked of `budget run`: room for `most` runs at once, each limited to `memoryBytes`. */
+export type Wanted = Readonly<{ memoryBytes: number; most: number }>;

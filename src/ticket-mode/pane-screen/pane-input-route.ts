@@ -7,8 +7,8 @@
  */
 import { MAX_PANE_KEYS, MAX_PANE_TEXT, PANE_KEYS, type PaneKey } from "./pane-input-limits.ts";
 import type { Body, ErrorBody, LineText, PaneType, Parsed } from "./pane-input-route.types.ts";
-import { PaneInputRefusal } from "./pool-pane-input.ts";
 import type { PaneInput } from "./pool-pane-input.types.ts";
+import { PaneInputRefusal } from "./pool-pane-input/refusal.ts";
 
 const INPUTS = ["text", "keys", "choice"] as const;
 

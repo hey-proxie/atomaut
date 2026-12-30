@@ -25,8 +25,10 @@ import { buildCatalog } from "../plugins/registry.ts";
 import { TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { parseTicketSettings } from "../ticket-mode/settings/settings-parse.ts";
 import { ticketHostMessagingRefusal } from "../ticket-mode/settings-view/settings-verdict.ts";
-import { MessagingConfigRefusal, parseMessagingConfig, readMessagingConfig, readTicketHostMessagingConfig } from "./config.ts";
-import { listenerGithub, main, stateDirectory } from "./listen-program.ts";
+import { parseMessagingConfig, readMessagingConfig, readTicketHostMessagingConfig } from "./config.ts";
+import { MessagingConfigRefusal } from "./config/refusal.ts";
+import { listenerGithub } from "./listen/github-access.ts";
+import { main, stateDirectory } from "./listen-program.ts";
 import { loadMessagingModule, messagingPluginDependencies, pluginSettingsOf } from "./providers/plugin.ts";
 import type { ConfigRead, PossiblyAsync, ProjectHost } from "./ticket-host-messaging.types.ts";
 
@@ -87,8 +89,8 @@ async function listenOn(hostPath: string, environment: Record<string, string | u
 /** A `HOME` whose messaging state directory is a file, so a listener that gets as far as its lock fails there (exit 1) before it loads a provider or opens a microphone. */
 function homeWithNoStateDirectory(): string {
   const home = freshDirectory();
-  mkdirSync(dirname(stateDirectory(home)), { recursive: true });
-  writeFileSync(stateDirectory(home), "not a directory");
+  mkdirSync(dirname(stateDirectory(home, {})), { recursive: true });
+  writeFileSync(stateDirectory(home, {}), "not a directory");
   return home;
 }
 

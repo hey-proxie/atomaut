@@ -11,6 +11,7 @@ import { homedir } from "node:os";
 import { hostFilePath } from "../paths.ts";
 import { hostAfterMove } from "../tool-copy/tool-migrate.ts";
 import { toolDirectory } from "../tool-copy/tool-versions.ts";
+import { migrateDeclaredState } from "./declared-state-migration.ts";
 import { migrateHostFormat } from "./host-format.ts";
 import type { HostFileMigration, MigrateHostFileOptions } from "./migrate-host-file.types.ts";
 
@@ -38,9 +39,11 @@ export async function main({ out = console }: MigrateHostFileOptions = {}): Prom
   }
 }
 
-/** Migrates this host's file, and says each line to `out`. */
+/** Migrates this host's file, and the state its declared directory is owed, which `update-tool` moves by this program alone (HEY-600); says each line to `out`. */
 async function printMigration(out: Required<MigrateHostFileOptions>["out"]): Promise<void> {
   const home = homedir();
-  const lines = await migrateHostFile({ home, tool: toolDirectory(process.env, home), hostPath: hostFilePath(process.env), env: process.env, warn: (line) => out.error(line) });
+  const warn = (line: string) => out.error(line);
+  const moved = migrateDeclaredState({ home, environment: process.env, warn });
+  const lines = [...moved, ...(await migrateHostFile({ home, tool: toolDirectory(process.env, home), hostPath: hostFilePath(process.env), env: process.env, warn }))];
   for (const line of lines) out.log(line);
 }

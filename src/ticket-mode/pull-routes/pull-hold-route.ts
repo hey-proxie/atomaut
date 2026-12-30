@@ -9,7 +9,7 @@
  * BOTH LIVE UNDER `/api/pulls/`, AND THE TICKET HOOK REFUSES THEM TO EVERY RUN (`BOARD_PULL_ROUTE_REFUSAL`).
  */
 
-import { commonRefusal } from "../board-routes/tracker-write-route.ts";
+import { commonRefusal } from "../board-routes/tracker-write-route/request-checks.ts";
 import { holdReasonRefusal } from "../pull-opening/held-pulls.ts";
 import type { Answer } from "./index.types.ts";
 import type { HoldRoute, PullHoldDependencies, PullHoldRequest } from "./pull-hold-route.types.ts";

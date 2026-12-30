@@ -1,7 +1,9 @@
 import type { CodeHostRows } from "../../../src/plugins/contracts/code-host-rows.types.ts";
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { AnsweringRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
-import { githubTicketAdapter, OPEN_ITEMS_QUERY, TRACKER } from "./adapter.ts";
+import { githubTicketAdapter } from "./adapter.ts";
+import { OPEN_ITEMS_QUERY } from "./adapter/open-items.ts";
+import { TRACKER } from "./adapter/tracker.ts";
 import { boardRows } from "./board-rows.ts";
 import { checkRunsOfHead, failedLogOfRun, headOfChange, jobsOfRun, redRunOfHead, rerunFailedJobsOf, stateOfRow, workflowRunsOf } from "./ci-reads.ts";
 import { classesRowsOf } from "./classes/classes-rows.ts";

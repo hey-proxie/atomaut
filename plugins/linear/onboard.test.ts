@@ -6,11 +6,12 @@ import { test } from "node:test";
 
 import { present } from "../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import type { OnboardStepDependencies, PluginSettings, StepResult } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDependencies, PluginSettings, StepResult } from "../../src/plugins/manifest/module.types.ts";
 import { CONNECTORS } from "./connectors.ts";
 import type { RunOutcome, TerminalOptions } from "./onboard.test.types.ts";
-import { ONBOARD_STEPS, withConnectors } from "./onboard.ts";
+import { ONBOARD_STEPS } from "./onboard.ts";
 import type { LinearAnswer, MachineOptions } from "./onboard.types.ts";
+import { withConnectors } from "./onboard/read-connectors.ts";
 
 const KEY = "lin_api_SECRETSECRETSECRET";
 const HOME = "/h";

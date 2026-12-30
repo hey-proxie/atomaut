@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
-import { HERE, PERSONAL } from "../../test/fixtures.ts";
+import { PERSONAL } from "../../test/fixtures.ts";
+import { HERE } from "../../test/fixtures/stand-defaults.ts";
 import { STAGES, writerBoard, writerRun } from "./new-ticket-fixtures.ts";
 import { dialog, inDialog, openDialog, pageWith, sent, strips, typeRequest, writeButton } from "./new-ticket-harness.tsx";
 

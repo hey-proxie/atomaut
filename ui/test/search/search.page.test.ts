@@ -5,8 +5,9 @@ import type { Locator, Page } from "playwright-core";
 
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import type { QueueView } from "../../src/api/types.ts";
-import { HERE, queueingConfig, ticket, unassignedTicket } from "../fixtures.ts";
+import { queueingConfig, ticket, unassignedTicket } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
+import { HERE } from "../fixtures/stand-defaults.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";

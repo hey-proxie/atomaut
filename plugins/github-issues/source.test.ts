@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { present } from "../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { hasFeatures } from "../../src/plugins/has-features.ts";
-import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
+import type { ServiceCall } from "../../src/plugins/manifest/dependencies.types.ts";
 import { FAKE_REPO, fakeGitHub, fakeIssue } from "./fake-github.ts";
 import type { FakeIssue } from "./fake-github.types.ts";
 import { create, doctorChecks } from "./index.ts";

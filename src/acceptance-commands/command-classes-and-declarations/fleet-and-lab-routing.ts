@@ -2,7 +2,7 @@
  * Which Acceptance commands need the fleet or the lab, and how a row's own answer to whether it does decides that, with the trimming that stops a bullet or a disclaimer from routing a row by accident.
  */
 import { ACCEPTANCE_FIELD, FLEET_QUESTION, RESOURCES } from "../../project/project-vocabulary.ts";
-import { extractLabeledSection } from "../../specs/region-paths.ts";
+import { extractLabeledSection } from "../../region-paths/labeled-section.ts";
 import type { DeclarationDisagreement, LazyBlock, LazyBlockState, LazyBlockStep, NoDeclarationDisagreement, ResourceDeclaration, ResourcePatterns, UntrimmedFleetMention } from "./fleet-and-lab-routing.types.ts";
 
 /**

@@ -1,0 +1,49 @@
+// @ts-check
+/**
+ * Reading a process or a cgroup that may end during the look.
+ *
+ * GONE IS NOT UNREAD: a process or cgroup that ends during the look is left out. Anything else that cannot be read makes the lease's use unread for this look, never 0.
+ */
+import { join } from "node:path";
+
+import { attemptAsync } from "../../../lib/attempt.ts";
+import type { Parent } from "../lease-trees.types.ts";
+import { parseStat } from "../run-processes.ts";
+import type { ProcSeams } from "../run-processes.types.ts";
+
+const GONE = new Set(["ENOENT", "ESRCH", "ENODEV"]);
+const REFUSED = new Set(["EACCES", "EPERM"]);
+
+/** As {@link parentOf} of a `pid` that is no holder, read through `procs`: one that is refused is left out too, since whose it is cannot then be told. */
+export async function strangerParentOf(procs: ProcSeams, pid: number): Promise<Parent | null> {
+  const read = await attemptAsync(() => parentOf(procs, pid));
+  if (read.ok) return read.value;
+  if (REFUSED.has(codeOf(read.error))) return null;
+  throw read.error;
+}
+
+/** The parent of `pid` as `procs` read it, or null when it is gone. THROWS when it cannot be read. */
+export async function parentOf(procs: ProcSeams, pid: number): Promise<Parent | null> {
+  const text = await readOrGone(procs, join(procs.procRoot, String(pid), "stat"));
+  const stat = text === null ? null : parseStat(text);
+  return stat === null ? null : { ppid: stat.ppid, ended: /\) [ZX] [^)]*$/.test(text ?? "") };
+}
+
+/** The text of `path` read through `procs`, or null when what it belongs to is gone. THROWS when it cannot be read for another reason. */
+export async function readOrGone(procs: ProcSeams, path: string): Promise<string | null> {
+  const read = await attemptAsync(() => procs.read(path));
+  if (read.ok) return read.value;
+  if (GONE.has(codeOf(read.error))) return null;
+  throw read.error;
+}
+
+/** The code of the system `error`, or "". PURE. */
+const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? "";
+
+/** The directories of `directory` as `procs` list them, or null when it is gone. THROWS when it cannot be listed. */
+export async function listedOrGone(procs: ProcSeams, directory: string): Promise<readonly string[] | null> {
+  const listed = await attemptAsync(() => procs.children(directory));
+  if (listed.ok) return listed.value;
+  if (GONE.has(codeOf(listed.error))) return null;
+  throw listed.error;
+}

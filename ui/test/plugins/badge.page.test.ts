@@ -4,8 +4,9 @@ import { join } from "node:path";
 import type { BrowserContext } from "playwright-core";
 
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
-import { boardSizedStand, HERE } from "../fixtures.ts";
+import { boardSizedStand } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
+import { HERE } from "../fixtures/stand-defaults.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { modelsConfig, routeSettings, standOf as settingsOf } from "../settings/settings-stand.ts";

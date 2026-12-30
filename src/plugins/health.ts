@@ -6,9 +6,13 @@ import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.t
 import type { Concern } from "./concerns.ts";
 import { blockOf, CONCERN_LABEL, CONCERNS, REQUIRED_CONCERNS } from "./concerns.ts";
 import type { ConcernEntry, ControlName, Controls, Drawn, Empty, Failure, FieldOfInput, Flags, HealthInput, HealthState, InstallSetting, InstallSetup, PluginEntry, PluginHealth, PluginStateFlags, SecretCommand, SecretEntry, SecretField, SecretHost } from "./health.types.ts";
-import { installCommandOf, messagingReport, planDisable, planEnable, planInstallOrSwitch, planUninstall, PluginCommandRefusal, replacementOf } from "./manage.ts";
+import { planDisable, planEnable, planInstallOrSwitch, planUninstall, replacementOf } from "./manage.ts";
 import type { PlanContext, PlanMaker } from "./manage.types.ts";
-import type { CatalogPlugin, PluginCheck } from "./manifest.types.ts";
+import { installCommandOf } from "./manage/install-command.ts";
+import { PluginCommandRefusal } from "./manage/refusal.ts";
+import { messagingReport } from "./manage/target.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
+import type { PluginCheck } from "./manifest/doctor.types.ts";
 import { pluginsOfConcern } from "./registry.ts";
 import { enableRefusal } from "./rules.ts";
 import { heldValue, isPlace, pointerOf, secretPlace } from "./secret-place.ts";

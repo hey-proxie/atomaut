@@ -69,7 +69,7 @@ function isGivenBeside(name: string, apart: Partial<Ask>): boolean {
 }
 
 test("HEY-446: on the recorded figures the 4 GB that waited beside each hey436 command is given, and nothing is booked past the floor", () => {
-  const given = Object.keys(KEPT).map((name) => [isGivenBeside(name, {}), isGivenBeside(name, { capsApart: true })]);
+  const given = Object.keys(KEPT).map((name) => [isGivenBeside(name, {}), isGivenBeside(name, { capsApart: true, scope: `${unitOf(1)}-cmd-1.scope` })]);
   assert.deepEqual(given, [[false, true], [false, true]]);
 });
 

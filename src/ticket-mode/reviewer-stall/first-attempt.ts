@@ -9,7 +9,7 @@ import { attempt } from "../../lib/attempt.ts";
 import type { ReviewerProgress } from "../../plugins/contracts/reviewer.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { reviewerUnits } from "../pool-reviewers/end-reviewer.ts";
-import { closeAnsweredReviewer } from "../pool-reviewers/reviewer-look.ts";
+import { closeAnsweredReviewer } from "../pool-reviewers/reviewer-look/answered-close.ts";
 import { attemptFirstPost } from "../pool-reviewers/unposted-verdicts.ts";
 import { isReviewPostedAt, isReviewPostedSince, type ReviewState, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import { endReviewerScopes } from "../run-scope/end-reviewer-scopes.ts";

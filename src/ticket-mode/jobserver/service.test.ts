@@ -9,80 +9,18 @@ import type { LimitsLook } from "../cpu-limits/limits.types.ts";
 import { admit } from "../host-pressure/admission.ts";
 import { loadPeaks } from "../host-pressure/peaks.ts";
 import type { SampleSeams } from "../host-pressure/sample.types.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { shareOf } from "./budget-share.ts";
-import { connectJobserver, JobserverUnreachable } from "./client.ts";
+import { connectJobserver,JobserverUnreachable } from "./client.ts";
 import { closedAfter, socketStateDirectory, UNIT_A, UNIT_B, until } from "./desk.test.support.ts";
 import type { Ask } from "./index.types.ts";
 import { isProcessLive, Jobserver, serviceOfProcess, unitOfProcess } from "./service.ts";
-import type { Alive, Host } from "./service.types.ts";
+import type { Host } from "./service.types.ts";
+import { ENTRY, keysOfQueue, made, QUEUE, seams } from "./service/made-host.test.support.ts";
 import { jobserverSocket } from "./socket.ts";
-
-const ENTRY = { phase: "running", ticket: { key: "HEY-1", description: "", projectSummary: "github.com/me/atomaut", labels: [{ name: "Feature" }] } } as unknown as Entry;
-const QUEUE = { entries: [ENTRY] } as unknown as Queue;
-
-/** What a second run of a command is given on a host of `cores`, after a first run of it, under another name, peaked at 5 GB. */
-async function secondRunBytes(cores: number): Promise<number> {
-  const scope = `${UNIT_A}-cmd-2.scope`;
-  const host = { some: 0, scopes: {} as Record<string, number>, clock: 0, cores };
-  const { jobserver, stateDirectory } = made(host);
-  await jobserver.start();
-  closedAfter(() => jobserver.close());
-  const client = await connectJobserver(jobserverSocket(stateDirectory));
-  closedAfter(() => client.close());
-  const first = await client.acquire({ pid: 1, name: "first", command: "o/r:.:abc", scope }, () => {});
-  assert.ok(first.ok);
-  host.scopes = { [scope]: 5 * 1024 ** 3 };
-  await jobserver.tick();
-  host.scopes = {};
-  await jobserver.tick();
-  await client.release(first.lease.id);
-  const second = await client.acquire({ pid: 1, name: "second", command: "o/r:.:abc" }, () => {});
-  assert.ok(second.ok);
-  return second.lease.memoryBytes;
-}
-
-/** A jobserver over `host` that keeps its socket and peaks in `stateDirectory` and asks `isAlive` of a process, and what it logs. */
-const keysOfQueue = () => ({ queue: QUEUE, clones: ["atomaut"], plans: false });
 
 /** A `/proc` cgroup file that says `path`, for a process. */
 const cgroup = (path: string) => () => `0::${path}\n`;
-
-function made(host: Host, stateDirectory: string = socketStateDirectory(), isAlive: Alive = () => true) {
-  const logged: string[] = [];
-  const jobserver = new Jobserver({ stateDir: stateDirectory, keys: keysOfQueue, log: (line) => { logged.push(line); }, seams: seams(host), unitOf: () => UNIT_A, isAlive, settleMs: 0 });
-  return { jobserver, logged, stateDirectory };
-}
-
-/** The reads of the machine `host`. */
-function seams(host: Host): SampleSeams {
-  return { ...cgroups(host), ...figures(host), pressure: async () => psiOf(host) };
-}
-
-/** The slice and its scopes, as `host` has them. */
-const cgroups = (host: Host): Pick<SampleSeams, "sliceDir" | "list" | "read"> => ({
-  sliceDir: async () => "/slice",
-  list: async () => Object.keys(host.scopes),
-  read: async (path) => {
-    if (path.endsWith("memory.current")) return `${host.scopes[path.split("/", 3)[2]]}\n`;
-    return path.endsWith("memory.stat") ? "anon 1\n" : "";
-  },
-});
-
-/** The rest of what a sample reads of `host`. */
-const figures = (host: Host): Pick<SampleSeams, "meminfo" | "load" | "cores" | "freeBytes" | "now"> => ({
-  meminfo: async () => "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n",
-  load: () => 1,
-  cores: () => host.cores ?? 8,
-  freeBytes: () => 1000,
-  now: () => host.clock,
-});
-
-/** The pressure file of a host that stalls `some` percent. Throws when it is `broken`. */
-function psiOf({ broken, some }: Host): string {
-  if (broken) throw new Error("ENOENT: no /proc/pressure");
-  return `some avg10=${some} avg60=0.00 avg300=0.00 total=0\n`;
-}
 
 test("HEY-143: the started jobserver serves its socket with the host as it was last looked at, and stops", async () => {
   const host = { some: 0, scopes: {}, clock: 0 };
@@ -99,37 +37,6 @@ test("HEY-143: the started jobserver serves its socket with the host as it was l
   assert.deepEqual([jobserver.view().budget.state, jobserver.view().runs], ["pressure", 1]);
   await jobserver.close();
   await assert.rejects(connectJobserver(jobserverSocket(stateDirectory)), JobserverUnreachable);
-});
-
-test("HEY-143: the view names the leases without their process or scope", async () => {
-  const { jobserver, stateDirectory } = made({ some: 0, scopes: {}, clock: 5 });
-  await jobserver.start();
-  closedAfter(() => jobserver.close());
-  const client = await connectJobserver(jobserverSocket(stateDirectory));
-  closedAfter(() => client.close());
-  const answer = await client.acquire({ pid: 1, name: "suite", jobs: 2, memoryBytes: 10 }, () => {});
-  assert.ok(answer.ok);
-  assert.deepEqual(jobserver.view().leases, [{ id: answer.lease.id, unit: UNIT_A, name: "suite", jobs: 2, memoryBytes: 10, at: 5 }]);
-});
-
-test("HEY-143: when a run's scopes are gone its peak is written under its kind, and a command's under its name", async () => {
-  const run = `${UNIT_A}-1.scope`;
-  const command = `${UNIT_A}-cmd-2.scope`;
-  const host = { some: 0, scopes: { [run]: 1000 } as Record<string, number>, clock: 0 };
-  const { jobserver, stateDirectory } = made(host);
-  await jobserver.start();
-  closedAfter(() => jobserver.close());
-  const client = await connectJobserver(jobserverSocket(stateDirectory));
-  closedAfter(() => client.close());
-  await client.acquire({ pid: 1, name: "suite", jobs: 1, memoryBytes: 10, scope: command }, () => {});
-  host.scopes = { [run]: 1000, [command]: 5000 };
-  await jobserver.tick();
-  host.scopes = {};
-  await jobserver.tick();
-  const peaks = loadPeaks(stateDirectory);
-  assert.deepEqual(Object.keys(peaks).toSorted((a, b) => a.localeCompare(b)), ["cmd:suite", "run:worker:atomaut/Feature"]);
-  assert.deepEqual([peaks["cmd:suite"][0].memoryBytes, peaks["run:worker:atomaut/Feature"][0].memoryBytes], [5000, 1000]);
-  assert.deepEqual([peaks["cmd:suite"][0].jobs, peaks["run:worker:atomaut/Feature"][0].jobs], [1, undefined]);
 });
 
 test("HEY-143: a host that cannot be read is said once, and everything is then granted on a local estimate", async () => {
@@ -165,6 +72,7 @@ test("HEY-143: a process is in the run its cgroup's scope is named after", () =>
   const slice = "/user.slice/user-1000.slice/user@1000.service/agent.slice/agent-org-runs.slice";
   assert.equal(unitOfProcess(5, cgroup(`${slice}/agent-org-run-HEY_1-123.scope`)), "agent-org-run-HEY_1");
   assert.equal(unitOfProcess(5, cgroup(`${slice}/agent-org-run-HEY_1-cmd-9.scope`)), "agent-org-run-HEY_1");
+  for (const group of ["agent", "commands"]) assert.equal(unitOfProcess(5, cgroup(`${slice}/agent-org-run-HEY_1-123.scope/${group}`)), "agent-org-run-HEY_1", `HEY-612: in ${group}`);
   assert.equal(unitOfProcess(5, cgroup("/user.slice/session-3.scope")), null);
   assert.equal(unitOfProcess(5, () => { throw new Error("gone"); }), null);
 });
@@ -239,19 +147,6 @@ test("HEY-291: a share that is not of its kind is refused", async () => {
   assert.deepEqual(answer, { ok: false, reason: "running is not of its kind" });
 });
 
-test("HEY-291: the view says what a small lease could hold", async () => {
-  const host = { some: 0, scopes: {}, clock: 0 };
-  const { jobserver, stateDirectory } = made(host);
-  await jobserver.start();
-  closedAfter(() => jobserver.close());
-  const client = await connectJobserver(jobserverSocket(stateDirectory));
-  closedAfter(() => client.close());
-  await client.share({ pid: 9, name: "replay", at: 0, startedJobs: 1, perJobBytes: 10, running: 1 });
-  host.clock = 600_000;
-  await jobserver.tick();
-  assert.deepEqual(jobserver.view().leases.map((lease) => [lease.name, lease.couldHold, lease.heldMinutes]), [["replay", 5, 10]]);
-});
-
 /** Whether a worker's start is admitted on a host whose disk stalls while the board is the main cause of what `looks` says at each look, in order: "starts", or why it waits. */
 async function startWhileDiskStalls(...looks: readonly (readonly "io"[])[]): Promise<string> {
   let own: readonly "io"[] = [];
@@ -312,11 +207,6 @@ test("HEY-446: the jobserver works out what each scope used over its looks, and 
   await jobserver.tick();
   assert.deepEqual([unread, jobserver.view().runs, jobserver.view().runCores], [1, 1, 3]);
 });
-
-test("HEY-467: a run's peak is learnt, and a second run of the same command under another --name is given it with 20% over, with 1 core free and with 8", async () => {
-  for (const cores of [1, 8]) assert.equal(await secondRunBytes(cores), 6 * 1024 ** 3, `${cores} cores`);
-});
-
 
 test("HEY-477: once settled, a look hands the leases, the waiting asks and the sample to the limits", async () => {
   const host = { some: 0, scopes: {}, clock: 0 };
@@ -471,17 +361,4 @@ test("HEY-528: a host that cannot be read says nothing of what its leases could 
   closedAfter(() => jobserver.close());
   await jobserver.tick();
   assert.equal(jobserver.hostView().couldHold, undefined);
-});
-
-test("HEY-560: the view says what the scope of a lease holds", async () => {
-  const scope = `${UNIT_A}-cmd-3.scope`;
-  const { jobserver, stateDirectory } = made({ some: 0, scopes: { [scope]: 1000 }, clock: 5 });
-  await jobserver.start();
-  closedAfter(() => jobserver.close());
-  const client = await connectJobserver(jobserverSocket(stateDirectory));
-  closedAfter(() => client.close());
-  const answer = await client.acquire({ pid: 1, name: "suite", jobs: 1, memoryBytes: 2000, scope }, () => {});
-  assert.ok(answer.ok);
-  const { leases } = jobserver.view();
-  assert.deepEqual(leases.map(({ memoryBytes, usedBytes }) => [memoryBytes, usedBytes]), [[2000, 1000]]);
 });

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
-import { ACTION, DEFINITIONS, GAP, isCold, NOT_DERIVABLE, renderWakeCache, wakeCache } from "./wake-cache.ts";
+import { ACTION, GAP, isCold, NOT_DERIVABLE, wakeCache } from "./wake-cache.ts";
 import type { ActionFigures } from "./wake-cache.types.ts";
+import { DEFINITIONS, renderWakeCache } from "./wake-cache/render.ts";
 
 const T0 = Date.parse("2026-10-05T00:00:00Z");
 const minute = (n: number) => T0 + n * 60_000;
@@ -235,11 +236,4 @@ test("a seat or a class with no first request prints `not derivable` for the rat
   assert.doesNotMatch(text.slice(text.indexOf("\nwindow ")), /\(0\.0%\)|\b0%/);
   const none = wakeCache({ events: EVENTS, window: { from: minute(1000), to: minute(2000) } });
   for (const each of none.seats) assert.equal(each.cold.rate, NOT_DERIVABLE, each.seat);
-});
-
-test("DEFINITIONS states the cold rule in #4055's words", () => {
-  const rule = DEFINITIONS.find((line) => line.startsWith("COLD-WAKE RATE"));
-  assert.ok(rule, "no COLD-WAKE RATE definition");
-  assert.ok(rule.includes("the share of first requests after an order whose `cache_creation_input_tokens` exceed half the context"));
-  assert.ok(DEFINITIONS.some((line) => line.startsWith("CACHE WRITES BY TTL")));
 });

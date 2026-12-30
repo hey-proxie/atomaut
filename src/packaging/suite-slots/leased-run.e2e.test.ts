@@ -1,5 +1,5 @@
 /**
- * A SUITE'S `rstest run` STARTS ITSELF AGAIN UNDER A LEASE (HEY-546). A driver calls what the rstest configs call, on a made-up desk on a served socket and a slot folder of its own: it is this run that is started
+ * A SUITE'S ONE-SHOT `rstest` STARTS ITSELF AGAIN UNDER A LEASE (HEY-546). A driver calls what the rstest configs call, on a made-up desk on a served socket and a slot folder of its own: it is this run that is started
  * again, with its flags, its output, its exit status, and the signals sent to the process that was started.
  */
 import assert from "node:assert/strict";
@@ -17,10 +17,10 @@ import { environment, freshIn, killAll, until } from "../slot-ceiling/slot-ceili
 import type { Leased } from "./leased-run.e2e.types.ts";
 
 const LEASED_START = fileURLToPath(new URL("../../suite-slots/leased-start.ts", import.meta.url));
-/** What it prints, and then it waits for `<its first argument>` to be there before it ends with status 7. */
-const DRIVER = `import { existsSync, renameSync, writeFileSync } from "node:fs";
+/** A driver that asks as `rstest` with `words`. It prints, and then waits for `<its first argument>` to be there before it ends with status 7. */
+const driverOf = (words: readonly string[]): string => `import { existsSync, renameSync, writeFileSync } from "node:fs";
 import { leaseSuiteRun } from ${JSON.stringify(pathToFileURL(LEASED_START).href)};
-await leaseSuiteRun([process.execPath, "rstest", "run"]);
+await leaseSuiteRun(${JSON.stringify(["node", "rstest", ...words])});
 const [seen] = process.argv.slice(2);
 console.log("lease " + process.env.ATOMAUT_BUDGET_RUN, "marker " + process.env.ATOMAUT_LEASED_START, "flags " + process.execArgv.join(" "));
 writeFileSync(seen + ".part", String(process.pid));
@@ -33,12 +33,12 @@ const fresh = freshIn(scratch);
 const started: ChildProcess[] = [];
 after(() => killAll(started, scratch));
 
-/** The driver, started with no lease on a made-up host, once the run under the lease has written where it is. */
-async function leasedRun(): Promise<Leased> {
+/** The driver of `words`, started with no lease on a made-up host, once the run under the lease has written where it is. */
+async function leasedRun(words: readonly string[] = ["run"]): Promise<Leased> {
   const state = socketStateDirectory();
   const directory = fresh("run");
   writeFileSync(join(directory, "host.json"), JSON.stringify({ stateDir: state, clones: { fixture: directory } }));
-  writeFileSync(join(directory, "driver.mjs"), DRIVER);
+  writeFileSync(join(directory, "driver.mjs"), driverOf(words));
   const { desk } = madeUpDesk();
   const served = await serveJobserver(jobserverSocket(state), desk);
   closedAfter(() => served.close());
@@ -65,6 +65,15 @@ test("a whole run is started again under a lease `suite`, with its flags, its ou
   assert.equal(await leased.exit, 7);
   assert.match(leased.said(), /lease \d+:suite marker undefined flags --no-deprecation/);
   assert.equal(present(leased.said().match(/^lease /gm), "the lease lines the run printed").length, 1, "the started process does not go on to run it too");
+  await until("the lease to be given back", () => leased.desk.leases().length === 0);
+});
+
+test("HEY-599: a run without the word `run` is started again under the lease too, and its exit status comes back", SKIP, async () => {
+  const leased = await leasedRun([]);
+  assert.notEqual(leased.inner, leased.run.pid);
+  assert.deepEqual(leased.desk.leases().map((lease) => lease.name), ["suite"]);
+  writeFileSync(`${leased.seen}.go`, "");
+  assert.equal(await leased.exit, 7);
   await until("the lease to be given back", () => leased.desk.leases().length === 0);
 });
 

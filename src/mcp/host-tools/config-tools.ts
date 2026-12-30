@@ -2,7 +2,7 @@
 import type { Applies } from "../../ticket-mode/config-schema/config-schema.types.ts";
 import type { NamedRun } from "../../ticket-mode/settings-view/run-knowledge.types.ts";
 import type { KeyRow, KeySet, KeysRead } from "../../ticket-mode/settings-view/settings-key-route.types.ts";
-import { actionTool } from "../action-tools.ts";
+import { actionTool } from "../action-tools/action-tool.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { DETAIL_SCHEMA, isDetailWanted, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument } from "../tool-arguments.ts";

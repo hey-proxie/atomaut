@@ -3,9 +3,10 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
-import { enqueue, find, type Queue, replace, reviewRound } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue, find, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
+import { reviewRound } from "../queue/queue-entries-and-outcomes/resumed-rounds.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
-import { nextStarts } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import { runStatus, waitsOn } from "./pull-status-and-notes/status-and-holds.ts";
 import { waitNote } from "./pull-status-and-notes/waits-text.ts";
 

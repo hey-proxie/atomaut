@@ -5,10 +5,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { CRASH_RETRIES } from "../outside-calls/crash-retry.ts";
-import { BREAKER_FAILURES, createOutsideClient, failureKindOf, isTransient, ServiceUnavailable } from "../outside-calls/outside-client.ts";
+import { createOutsideClient } from "../outside-calls/outside-client.ts";
+import { BREAKER_FAILURES } from "../outside-calls/outside-client/breaker.ts";
+import { failureKindOf, isTransient } from "../outside-calls/outside-client/failure-kind.ts";
+import { ServiceUnavailable } from "../outside-calls/outside-client/service-unavailable.ts";
 import { ensureSession } from "../pool-start/pool-start.ts";
 import { programStandIns } from "./fixtures/program-stand-ins.test.support.ts";
 import { herdrName } from "./pool.ts";

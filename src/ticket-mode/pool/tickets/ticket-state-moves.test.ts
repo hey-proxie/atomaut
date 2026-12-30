@@ -23,9 +23,14 @@ import { latestOutcomes, outcomesPath, readOutcomes } from "../../outcomes/outco
 import { releasingAfter, untilOnly } from "../../pool-settle/pool-settled-fixture.ts";
 import { replace, retry } from "../../queue/queue-entries-and-outcomes.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
-import { batchTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { BATCH, BATCH_PLANNER, closes, endedOn, plannedBatch, PLANNER, put, settled, setup, source, spendFreshPlanner, turnLine, withStderrCaptured, writeTranscript } from "../fixtures/run-setup-fixture.test.support.ts";
-import { stateTracker } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { batchTracker } from "../fixtures/plan-and-ci-fixture/batch-with-questions.test.support.ts";
+import { endedOn, plannedBatch, settled, setup, withStderrCaptured } from "../fixtures/run-setup-fixture.test.support.ts";
+import { source } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
+import { closes } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";
+import { BATCH, BATCH_PLANNER, PLANNER, put } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
+import { spendFreshPlanner } from "../fixtures/run-setup-fixture/queue-store.test.support.ts";
+import { turnLine, writeTranscript } from "../fixtures/run-setup-fixture/transcript.test.support.ts";
+import { stateTracker } from "../fixtures/tracker-and-writer-fixture/state-tracker.test.support.ts";
 import type { DenyRule } from "../index.types.ts";
 import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "../pool.ts";
 

@@ -1,4 +1,4 @@
-import type { PluginModule } from "../../plugins/manifest.types.ts";
+import type { PluginModule } from "../../plugins/manifest/module.types.ts";
 import type { PluginsAnswer } from "../plugin-settings/plugins-api.types.ts";
 import type { ToRequests } from "../thread-messages.types.ts";
 

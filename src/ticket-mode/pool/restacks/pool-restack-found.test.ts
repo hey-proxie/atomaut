@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
-import { retargetStacked } from "../../pool-tracker/pool-tracker.ts";
+import { retargetStacked } from "../../pool-tracker/pool-tracker/retarget-stacked.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { finishedRun, logged } from "../../stacked-pulls/stack-sweep-fixture.ts";
 import type { PoolContext } from "../pool-context.types.ts";

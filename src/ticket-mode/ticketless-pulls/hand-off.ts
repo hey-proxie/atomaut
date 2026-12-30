@@ -7,7 +7,7 @@
  *
  * Both are routine work a worker does on the pull request's own branch. Neither case holds when the state and the feedback were read at different heads: a push came between the two reads, and the next sweep reads again.
  */
-import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
+import { STUCK_MINUTES } from "../../mcp/attention/stuck-limit.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { reviewBody, verdictAtHead } from "./detect.ts";
@@ -20,7 +20,7 @@ const SHORT_HEAD = 7;
 /** The most characters of a review's body a ticket quotes. */
 const REVIEW_CHARS = 10_000;
 
-/** The most characters of a ticket's title: the limit of the tracker write route (`TITLE_CHARS` in `../board-routes/tracker-write-route.ts`, which this pure module does not import, since that module and the board filing import each other). */
+/** The most characters of a ticket's title: the limit of the tracker write route (`TITLE_CHARS` in `../board-routes/tracker-write-route/request-checks.ts`, which this pure module does not import, since that module and the board filing import each other). */
 const TITLE_CHARS = 200;
 
 /** The time the ticket gives its worker. */

@@ -11,7 +11,7 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import { attemptAsync } from "../lib/attempt.ts";
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
 import { gitIn, pathsOf } from "./git.ts";
-import type { CopyOptions, Places } from "./index.types.ts";
+import type { CopyOptions, Places } from "./index/copies.types.ts";
 import { clearScope } from "./limited-run.ts";
 import { sourceHashOf } from "./source-hash.ts";
 

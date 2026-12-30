@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { sessionOf } from "../../accounts/token-audit/transcript-turns.ts";
-import { clearThenPrompt as settlingClearThenPrompt, deliveredText } from "../../sessions/prompt-session-program.ts";
+import { clearThenPrompt as settlingClearThenPrompt, deliveredText } from "../../prompt-session/terminal-prompt.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
 import type { ClearThenPromptCall } from "./wake-followup-header.types.ts";
 

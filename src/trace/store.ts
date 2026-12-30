@@ -8,7 +8,8 @@ import { carriedOf, LEDGER_MEMORY_MS, sinceLastAssistant } from "./store/transcr
 import { compactionsOf } from "./store/transcript/compaction-events.ts";
 import { settledReadOf } from "./store/transcript/settled-boundary.ts";
 import { placeWakes } from "./store/transcript/wake-placing.ts";
-import { callsBeforeOf, turnsOf } from "./store/turn-reading.ts";
+import { turnsOf } from "./store/turn-reading.ts";
+import { callsBeforeOf } from "./store/turn-reading/calls-before.ts";
 export type { Tokens } from "../ticket-mode/outcomes/index.types.ts";
 export { readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
 export type { Rec } from "../ticket-mode/outcomes/jsonl-records.types.ts";
@@ -23,7 +24,7 @@ export type { Duplicates } from "./store/store-reading.types.ts";
 export { appendEvents, appendToStore, compactStore, rewriteStore } from "./store/store-writes.ts";
 export type { RewriteStage } from "./store/store-writes.types.ts";
 export { openTraceIndex } from "./store/trace-index.ts";
-export { ghCommandsOf, repositoryWriteOf, touchesOf } from "./store/turn-reading.ts";
+export { ghCommandsOf, repositoryWriteOf, touchesOf } from "./store/turn-reading/writes.ts";
 export { countedHours, hourOf, hoursNotShort, OUTCOME_QUIET_MS, outcomeSplit, sendsOfLogs, wakeOutcomes } from "./store/wake-outcomes.ts";
 export type { OutcomeRow } from "./store/wake-outcomes.types.ts";
 

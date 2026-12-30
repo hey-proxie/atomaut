@@ -1,6 +1,6 @@
 // @ts-check
 /** The runner of the doctor's repairs: which row's fix runs, which is held back, and the line said of each. */
-import type { Repair, RepairResult } from "../../plugins/manifest.types.ts";
+import type { Repair, RepairResult } from "../../plugins/manifest/doctor.types.ts";
 import type { RepairableRow, RepairAttempt, RepairOptions, Runnable } from "./doctor-repair.types.ts";
 import { messageOf } from "./doctor-repair/repair-makers.ts";
 

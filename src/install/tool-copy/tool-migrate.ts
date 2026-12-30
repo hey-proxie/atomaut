@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 
 import { toolRootsInUse } from "../../ticket-mode/queue/queue-pins.ts";
 import { readQueue } from "../instance-queue.ts";
+import { migrateDeclaredState } from "../migration/declared-state-migration.ts";
 import { finishMove } from "../migration/folder-move.ts";
 import type { Warn } from "../migration/index.types.ts";
 import { agentOrgHome } from "../paths.ts";
@@ -42,11 +43,19 @@ export function migrateInstall({ warn = console.error, ...given }: MigrateOption
   const { oldRoot, home, binDir } = install;
   const lines = moveFolders(install, warn);
   const after = afterHomeMove(install);
-  lines.push(...renameUnits({ install, after, warn }));
+  lines.push(...migrateState(home, after, warn), ...renameUnits({ install, after, warn }));
   if (versionNameOf(oldRoot) !== null || isOrgHost(after.hostPath)) return lines;
   lines.push(...leaveCheckout({ oldRoot, entry: after.entry, binDir, hostPath: after.hostPath }));
   rmSync(join(agentOrgHome(after.env, home), "plugins-deferred.json"), { force: true });
   return lines;
+}
+
+/**
+ * Move the state the declared directory is owed, before the services are renamed and started again, so they find their files where they now look.
+ * The directory is read from the host file as it stands `after` the move, under `home`, and a refusal is said on `warn`.
+ */
+function migrateState(home: string, after: ReturnType<typeof afterHomeMove>, warn: Warn): string[] {
+  return migrateDeclaredState({ home, environment: { ...after.env, ATOMAUT_HOST: after.hostPath }, warn });
 }
 
 function afterHomeMove({ tool, home, hostPath, services, env }: Install) {

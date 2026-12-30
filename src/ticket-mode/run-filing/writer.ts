@@ -5,7 +5,8 @@
  * Nothing here creates a ticket, and nothing here reads the tracker.
  */
 
-import { migrationOf,verifyOutcomeOf } from "../after-merge/verify.ts";
+import { verifyOutcomeOf } from "../after-merge/verify.ts";
+import { migrationOf } from "../after-merge/verify/migration-outcome.ts";
 import { hereOutcomeOf } from "../check-here/outcome.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
 import { writtenTicketsOf } from "./tickets.ts";

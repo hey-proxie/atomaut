@@ -10,12 +10,15 @@ export const GROUPS: Record<GroupName, readonly string[]> = {
     "src/break-check/copies.host.e2e.test.ts",
     "src/break-check/more-copies.host.e2e.test.ts",
     "src/ticket-mode/run-scope/end-reviewer-scopes.host.e2e.test.ts",
+    "src/ticket-mode/review-cap/review-cap.host.e2e.test.ts",
+    "src/ticket-mode/run-scope/commands-limit.host.e2e.test.ts",
   ],
   memory: ["src/ticket-mode/host-pressure/ramp.host.test.ts", "src/ticket-mode/jobserver/memory-replay.host.test.ts", "src/ticket-mode/jobserver/lease-tree.host.e2e.test.ts"],
   alerts: ["src/monitoring/replay.host.test.ts", "src/monitoring/stays-failed.host.test.ts", "src/monitoring/silence-rule.host.test.ts", "src/monitoring/collector-memory.host.test.ts"],
   shipping: [
     "src/monitoring/tunnel.host.test.ts",
     "src/monitoring/vector.host.test.ts",
+    "src/ticket-mode/jobserver/sandboxed-lease.host.e2e.test.ts",
   ],
   stores: [
     "src/monitoring/collector-restart.host.test.ts",

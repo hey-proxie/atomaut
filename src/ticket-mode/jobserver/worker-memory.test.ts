@@ -128,3 +128,36 @@ test("HEY-560: a suite's test run raised to its least cores is booked, and limit
   assert.deepEqual([tenths(answer.lease.memoryBytes), answer.lease.isLimitBooked, lease.isLimitBooked], [3.6, true, true]);
   assert.equal(tenths(lease.memoryBytes), tenths(3 * GB * 1.2 + (workers(lease) - 1) * GB / 4));
 });
+
+/** The lease of a test run of 13 workers of the `peaks`, on a host of 24 cores. */
+function leasedFor13(peaks: Peaks): Lease {
+  const { desk, world } = madeUpDesk();
+  world.peaks = peaks;
+  world.sample = hostSample({ cores: 24 });
+  const answer = present(asked(desk, { pid: 1, name: "sw", wide: true, jobs: 13, minJobs: 13 }).answers[0], "the desk's answer");
+  assert.ok(answer.ok, JSON.stringify(answer));
+  return answer.lease;
+}
+
+const OF_SIZE: [number, number][] = [[4.6, 13], [3, 13], [2, 13], [4.6, 8]];
+
+test("HEY-615: with three peaks of its size a run of 13 workers is booked the largest peak with 20% over, nothing added", () => {
+  const lease = leasedFor13(history(...OF_SIZE));
+  assert.deepEqual([workers(lease), tenths(lease.memoryBytes), lease.allowedBytes, lease.isLimitBooked], [13, 5.5, undefined, true]);
+});
+
+test("HEY-615: peaks made with more workers than the run count toward the three", () => {
+  const lease = leasedFor13(history([4.6, 16], [3, 15], [2, 14], [4.6, 8]));
+  assert.equal(tenths(lease.memoryBytes), 5.5);
+});
+
+test("HEY-615: with two such peaks, or three of which one is under 1 GB, each worker a peak lacked is still added", () => {
+  const two = leasedFor13(history([4.6, 13], [3, 13], [4.6, 8]));
+  const small = leasedFor13(history([4.6, 13], [3, 13], [0.9, 13], [4.6, 8]));
+  assert.deepEqual([tenths(two.memoryBytes), tenths(small.memoryBytes)], [6.8, 6.8]);
+});
+
+test("HEY-615: a peak of exactly 1 GB counts toward the three", () => {
+  const lease = leasedFor13(history([4.6, 13], [3, 13], [1, 13], [4.6, 8]));
+  assert.equal(tenths(lease.memoryBytes), 5.5);
+});

@@ -1,9 +1,9 @@
 // @ts-check
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { LedgerLine } from "../ledger/ledger.types.ts";
 
 
@@ -14,8 +14,8 @@ export const NOT_QUEUED_PREFIX = "NOT PROMPTED, AND NOT QUEUED: ";
 export const WORKING = [{ label: "liaison", status: "working" }, { label: "ceo", status: "working" }];
 export const IDLE = WORKING.map((agent) => ({ ...agent, status: "idle" }));
 
-export const scratch = mkdtempSync(join(tmpdir(), "messaging-selftest-"));
-export const directoryNumbers = (function* countFrom() {
+const scratch = temporaryDirectoryForFile("messaging-selftest-");
+const directoryNumbers = (function* countFrom() {
   let count = 1;
   while (true) yield count++;
 })();

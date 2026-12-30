@@ -1,6 +1,6 @@
 /** The two steps a hold and a release both take, neither of which throws: the pull request's draft state changed, and the decision recorded in the ticket's Decisions. */
 
-import { whoOf } from "../../board-routes/tracker-write-route.ts";
+import { whoOf } from "../../board-routes/tracker-write-route/request-checks.ts";
 import { firstLine, recordDecision } from "../../decisions/decision-route.ts";
 import type { HeadingField } from "../index.types.ts";
 import type { HoldTarget, Recorded } from "../pull-hold-route.types.ts";

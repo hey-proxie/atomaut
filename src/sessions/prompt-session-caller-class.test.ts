@@ -13,8 +13,11 @@ import { test } from "node:test";
 
 import { parseFailureLedger } from "../failures/failure-ledger.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { promptOrQueue } from "../prompt-session/deliver-or-queue.ts";
+import { EXIT } from "../prompt-session/exit-codes.ts";
+import { failureLedgerPath, orderClass } from "../prompt-session/order-records.ts";
+import { STANCE } from "../prompt-session/stance-declaration.ts";
 import type { ClassKeyed, SendOptions } from "./prompt-session-caller-class.types.ts";
-import { EXIT, failureLedgerPath, orderClass, promptOrQueue, STANCE } from "./prompt-session-program.ts";
 
 const NOW = Date.UTC(2026, 9, 9, 12);
 const agents = (status: string) => [{ label: "liaison", status }];

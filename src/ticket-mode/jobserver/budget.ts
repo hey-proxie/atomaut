@@ -90,6 +90,9 @@ function leasable(look: ReadLook): TokensAndMemory {
   return { tokens: Math.max(0, tokens - reserve.tokens), memory: isAnyLowered(look.ledger) ? memoryRoom(look) : Math.max(memory - reserve.memoryBytes, Math.floor(memory / 2)) };
 }
 
+/** The memory of `look` that one lease may take, as an ask is judged by ({@link shortOfMemory}). PURE. */
+export const leasableMemory = (look: ReadLook): number => leasable(look).memory;
+
 /** The memory of `look` that jobs may take together: what is free less the host's whole reserve, with no floor of half, so that a cut count of jobs never eats the reserve (HEY-246). PURE. */
 export const memoryRoom = (look: ReadLook): number => Math.max(0, free(look).memory - reserveOf(look.sample).memoryBytes);
 
@@ -183,9 +186,14 @@ export function shortOfMemory({ memoryBytes }: Wanted, look: ReadLook): string |
   return memoryBytes > memory ? memoryWait(memoryBytes, memory, unleasedServices(look.ledger, look.sample.services)) : null;
 }
 
+const NEEDS = "needs about";
+
+/** Whether the words of a wait for memory, `reason`, say how much the command needs: those of {@link memoryWait} do, and those of the floor do not. PURE. */
+export const isNamingNeed = (reason: string): boolean => reason.includes(NEEDS);
+
 /** The wait of a command that needs `neededBytes` with `freeBytes` free, naming what is kept for the `services` that no lease covers. PURE. */
 export function memoryWait(neededBytes: number, freeBytes: number, services: readonly ServiceSample[]): string {
-  return `${SHORT_OF_MEMORY}: needs about ${gigabytes(neededBytes)}, ${gigabytes(freeBytes)} free${servicesNote(services)}`;
+  return `${SHORT_OF_MEMORY}: ${NEEDS} ${gigabytes(neededBytes)}, ${gigabytes(freeBytes)} free${servicesNote(services)}`;
 }
 
 /** The most services a wait names; the rest are counted. */

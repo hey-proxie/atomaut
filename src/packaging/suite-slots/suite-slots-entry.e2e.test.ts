@@ -11,7 +11,8 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { needsProc } from "../../lib/test-runs/needs-proc.ts";
-import { findOnPath, IONICE_CLASS, isInsideSlot, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../../suite-slots/suite-slots-program.ts";
+import { findOnPath, isInsideSlot, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../../suite-slots/suite-slots-program.ts";
+import { IONICE_CLASS, NICE_LEVEL } from "../../suite-slots/suite-slots-program/holder-terms.ts";
 import { closedAfter, madeUpDesk, socketStateDirectory } from "../../ticket-mode/jobserver/desk.test.support.ts";
 import { jobserverSocket, serveJobserver } from "../../ticket-mode/jobserver/socket.ts";
 import { waitsFor } from "../slot-ceiling/slot-ceiling.test.support.ts";

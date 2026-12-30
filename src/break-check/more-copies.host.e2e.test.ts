@@ -17,7 +17,7 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import { listening } from "./break-check.e2e.test.support.ts";
 import { breakCheck } from "./command.ts";
-import type { BreakCheckDependencies } from "./index.types.ts";
+import type { BreakCheckDependencies } from "./index/command.types.ts";
 import type { HostTrial } from "./more-copies.host.e2e.test.types.ts";
 import { bareRepository } from "./own-forms.e2e.test.support.ts";
 

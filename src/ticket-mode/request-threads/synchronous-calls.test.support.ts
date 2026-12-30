@@ -1,12 +1,13 @@
 /**
  * Test support: how many synchronous disk, program and SQLite calls a module's own text makes. A call is known by the function's name, whatever holds it, so one made through an injected `fs` or a directory stream counts too. A reference counts where a
- * call would, so a function handed on as a default is one, and so is each use of the name it is given. Comments and types are no part of the syntax read.
+ * call would, so a function handed on as a default is one, and so is each use of the name it is given. The parts of a split module, `x.ts` and the modules in `x/`, share those names, as they did when they were one file. Comments and types are no part of the syntax read.
  */
 import * as childProcess from "node:child_process";
 import * as fs from "node:fs";
 
 import ts from "typescript";
 
+import { sharedAliases } from "./split-aliases.test.support.ts";
 import type { CallCounts, CountJudgement, NodeVisit, ReadBase, ReadModule } from "./synchronous-calls.types.ts";
 
 /** Every synchronous function of `node:fs` and `node:child_process`, and the class that opens a SQLite database. */
@@ -22,7 +23,9 @@ const DATABASE = /(?:^|\.)#?(?:db|database)$/;
  * @param read a module's text
  */
 export function callCounts(files: Iterable<string>, read: ReadModule): Record<string, number> {
-  const counted = [...files].map((file) => [file, synchronousCalls(file, read(file) ?? "")] as const);
+  const sources = new Map([...files].map((file) => [file, sourceOf(file, read(file) ?? "")]));
+  const shared = sharedAliases(new Map([...sources].map(([file, source]) => [file, aliasesIn(source)])));
+  const counted = [...sources].map(([file, source]) => [file, callsIn(source, shared(file))] as const);
   return Object.fromEntries(counted.filter(([, count]) => count > 0));
 }
 
@@ -32,12 +35,43 @@ export function callCounts(files: Iterable<string>, read: ReadModule): Record<st
  * @param text its source
  */
 export function synchronousCalls(path: string, text: string): number {
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  return callsIn(sourceOf(path, text));
+}
+
+const sourceOf = (path: string, text: string): ts.SourceFile => ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+
+/** The other names `source` gives synchronous functions. */
+function aliasesIn(source: ts.SourceFile): Set<string> {
   const aliases = new Set<string>();
   eachNode(source, (node) => noteAlias(node, aliases));
+  return aliases;
+}
+
+/**
+ * The synchronous calls of `source`. A name of `shared`, which another part of the same split module gives a synchronous function, stands for it here only where `source` is handed something under that name.
+ * @param source the module's syntax
+ * @param shared the names the other parts of its split module give synchronous functions
+ */
+function callsIn(source: ts.SourceFile, shared: ReadonlySet<string> = new Set()): number {
+  const aliases = aliasesIn(source).union(shared.intersection(namesHandedTo(source)));
   let count = 0;
   eachNode(source, (node) => { count += callsAt(node, aliases); });
   return count;
+}
+
+/** The names under which `source` is handed something: its parameters and destructured names, less those it declares or imports itself. */
+function namesHandedTo(source: ts.SourceFile): Set<string> {
+  const [handed, declared] = [new Set<string>(), new Set<string>()];
+  eachNode(source, (node) => {
+    if (ts.isParameter(node) || ts.isBindingElement(node)) noteName(node.name, handed);
+    if (ts.isImportSpecifier(node) || ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node)) noteName(node.name, declared);
+  });
+  return handed.difference(declared);
+}
+
+/** Note in `names` the text of `name`, unless it is a pattern, whose own names are noted one by one. */
+function noteName(name: ts.Node | undefined, names: Set<string>): void {
+  if (name !== undefined && ts.isIdentifier(name)) names.add(name.text);
 }
 
 /** Hand `visit` every node of the syntax under `node` that runs, types left out. Of an import declaration only the names it binds are handed on: they are where another name for a function starts. */
@@ -48,14 +82,16 @@ function eachNode(node: ts.Node, visit: NodeVisit): void {
   else ts.forEachChild(node, (child) => eachNode(child, visit));
 }
 
-/** Note in `aliases` the other name `node` gives a synchronous function: an import's or a destructuring's new name, or the parameter or binding it is the default of. */
+/** Note in `aliases` the other name `node` gives a synchronous function: an import's or a destructuring's new name, the parameter or binding it is the default of, or a variable that holds it. */
 function noteAlias(node: ts.Node, aliases: Set<string>): void {
-  if (!ts.isImportSpecifier(node) && !ts.isBindingElement(node) && !ts.isParameter(node)) return;
-  if (!ts.isIdentifier(node.name)) return;
-  const taken = ts.isParameter(node) ? undefined : node.propertyName;
+  if (!canRename(node) || !ts.isIdentifier(node.name)) return;
+  const taken = ts.isParameter(node) || ts.isVariableDeclaration(node) ? undefined : node.propertyName;
   const fallback = ts.isImportSpecifier(node) ? undefined : node.initializer;
   if (isSynchronousReference(taken) || isSynchronousReference(fallback)) aliases.add(node.name.text);
 }
+
+const canRename = (node: ts.Node): node is ts.ImportSpecifier | ts.BindingElement | ts.ParameterDeclaration | ts.VariableDeclaration =>
+  [ts.isImportSpecifier, ts.isBindingElement, ts.isParameter, ts.isVariableDeclaration].some((isKind) => isKind(node));
 
 /** Whether `node` is a synchronous function by its own name: `readFileSync` or `fs.readFileSync`. */
 function isSynchronousReference(node: ts.Node | undefined): boolean {

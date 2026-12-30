@@ -1,6 +1,6 @@
 // @ts-check
 import type { Check } from "../../install/doctor/rows/check-row.types.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
 import type { DoctorFailure, DoctorLines, ExecAsync } from "./host-doctor.types.ts";
 import type { DoctorLine } from "./observe/watch-model.types.ts";
 

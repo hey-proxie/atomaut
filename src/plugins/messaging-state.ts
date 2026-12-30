@@ -5,12 +5,12 @@ import { dirname, isAbsolute, join } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../lib/attempt.ts";
 import { DECLARATION_IN_SETTINGS } from "../lib/state-files/settings-root.ts";
 import {  parseTicketHostMessaging, readMessagingConfig } from "../messaging/config.ts";
-export {MessagingConfigRefusal} from "../messaging/config.ts";
+export { MessagingConfigRefusal } from "../messaging/config/refusal.ts";
 import { loadMessagingModule, messagingPluginDependencies, pluginSettingsOf } from "../messaging/providers/plugin.ts";
 import { hasBareShape, hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
 import { isObject } from "../ticket-mode/settings-view/json-value.ts";
 import { projectPathOf } from "../ticket-mode/settings-view/settings-read.ts";
-import type { PluginCheck } from "./manifest.types.ts";
+import type { PluginCheck } from "./manifest/doctor.types.ts";
 import type { MessagingContext } from "./messaging-state.types.ts";
 import { HOST_MESSAGING } from "./view.ts";
 import type { MessagingState } from "./view.types.ts";
@@ -93,7 +93,7 @@ export async function messagingChecksOfFile(hostPath: string, context: Messaging
   const config = await configOfHostFile(hostPath, host, context.home);
   if (!config.enabled) return [];
   const { module } = await loadMessagingModule(config.provider);
-  return module.doctorChecks(pluginSettingsOf(config), messagingPluginDependencies(context));
+  return module.doctorChecks(pluginSettingsOf(config), messagingPluginDependencies({ ...context, hostPath }));
 }
 
 /** What the messaging key of the machine says: for the parsed host file `host` at `hostPath`, a ticket-only host's `tickets.messaging`, or the primary project's `messaging`, and off for a machine that declares no project; `home` anchors the secret directory. */

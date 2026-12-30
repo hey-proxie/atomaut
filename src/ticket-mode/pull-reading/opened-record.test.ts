@@ -77,3 +77,15 @@ test("A11-550: while a test runs, the record in the board's live state directory
   recordOpenedPull(directory, { repo: "x/nbl-ui-netbox", url: FIXTURE });
   assert.deepEqual(readOpenedRecord(directory).pulls, [{ repo: "x/nbl-ui-netbox", url: FIXTURE }], "the tripwire holds the live directory alone");
 });
+
+test("HEY-600: the guard refuses a folder inside the state directory the machine's host file declares, and still one inside the default", () => {
+  const accountHome = temporaryDirectory("account-home-");
+  const declared = temporaryDirectory("declared-state-");
+  mkdirSync(join(accountHome, ".atomaut"));
+  writeFileSync(join(accountHome, ".atomaut", "host.json"), JSON.stringify({ stateDir: declared }));
+  const pull = { repo: "x/nbl-ui-netbox", url: FIXTURE };
+  assert.throws(() => recordOpenedPull(join(declared, "tickets", "A11-1"), pull, accountHome), /live state directory/);
+  assert.throws(() => recordOpenedPull(declared, pull, accountHome), /live state directory/);
+  assert.throws(() => recordOpenedPull(join(accountHome, ".local", "state", "atomaut", "tickets"), pull, accountHome), /live state directory/);
+  recordOpenedPull(temporaryDirectory("ticket-record-"), pull, accountHome);
+});

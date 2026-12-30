@@ -13,7 +13,7 @@ import { confidenceReading } from "./decisions/provider-confidence-program/confi
 import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { createLedger } from "./messaging/ledger/ledger.ts";
 import { createFakeProvider } from "./messaging/providers/fake-provider.ts";
-import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
+import { AUDIENCE } from "./messaging/providers/provider-contract/audience.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";

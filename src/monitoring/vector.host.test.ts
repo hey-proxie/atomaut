@@ -11,7 +11,10 @@ import { parse, stringify } from "yaml";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { secretPatterns } from "./journal.ts";
-import { EVENT_CASES, MEMORY_KILLS, memoryKillLines, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "./line-cases.test.support.ts";
+import { NOT_ERRORS, STILL_ERRORS, WARNINGS } from "./line-cases.test.support.ts";
+import { EVENT_CASES } from "./line-cases/event-cases.test.support.ts";
+import { TERMINAL_FAILED, TERMINAL_RECOVERED } from "./line-cases/journal-messages.test.support.ts";
+import { MEMORY_KILLS, memoryKillLines } from "./line-cases/memory-kills.test.support.ts";
 import { vectorConfig } from "./render.ts";
 import { KEY_BLOCKS, lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, NAMED_SECRET_LINES, ORDINARY_LINES, SHORT_BODY_LINE } from "./secrets.test.support.ts";
 import type { ConsoleLine, GaugeLine, RenderedConfig, SourcedTransform } from "./vector.host.types.ts";
@@ -35,6 +38,8 @@ test("vector test: a line with a secret of each pattern reaches no output, and o
     ...NAMED_SECRET_LINES,
     ...KEY_BLOCKS.flatMap((block) => [block.join("\n"), block.join(" "), [...block.slice(0, -1), SHORT_BODY_LINE, block.at(-1)].join("\n")]),
     ...KEY_BLOCKS.flat(),
+    ...longLines(),
+    `an ordinary line\n\n  \n${MADE_UP_SECRETS["key-last-line"]}`,
   ].map((line, index) => [`table ${index}`, line]);
   const dropped = [...secretLines, ...tableLines].map(([name, message]) => ({ name, inputs: logInput({ message }), no_outputs_from: ["drop_secrets", "shape"] }));
   const kept = ORDINARY_LINES.map((line, index) => outputOf(`ordinary ${index}`, { message: line, _SYSTEMD_USER_UNIT: "a.service" }, `.message == ${JSON.stringify(line)} && .unit == "a.service"`));
@@ -48,6 +53,15 @@ test("vector test: a line with a secret of each pattern reaches no output, and o
   const run = spawnSync(binary ?? "", ["test", config], { encoding: "utf8" });
   assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
 });
+
+/** A secret of each pattern at the start, the middle and the end of 64 KB of ordinary words. A key's body is a line of its own, and Vector reads an entry as one text, so it finds one at the entry's end alone. */
+function longLines(): string[] {
+  const words = "an ordinary word ".repeat(3900);
+  return Object.entries(MADE_UP_SECRETS).flatMap(([name, secret]) => {
+    if (lineWith(name, secret) === secret) return `${words}\n${secret}`;
+    return [`${secret} ${words}`, `${words} ${secret} ${words}`, `${words} ${secret}`];
+  });
+}
 
 const failed = (episode: string) => TERMINAL_FAILED.replace(/739d1fe5[0-9a-f-]+/, () => episode);
 

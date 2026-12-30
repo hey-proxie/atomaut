@@ -1,8 +1,8 @@
 // @ts-check
 /** module: `atomaut mcp`'s `check_now` (HEY-469): an After-merge check that waits for a time is due now. A run never calls it: it is this server's, so the ticket hook refuses it under any server name. */
-import { MAX_BOARD_CHECK_RUNS } from "../../ticket-mode/after-merge/verify.ts";
-import { actionTool, CHANGES } from "../action-tools.ts";
-import type { ActionDependencies } from "../action-tools.types.ts";
+import { MAX_BOARD_CHECK_RUNS } from "../../ticket-mode/after-merge/verify/check-runs.ts";
+import { actionTool, CHANGES } from "../action-tools/action-tool.ts";
+import type { ActionDependencies } from "../action-tools/action-tool.types.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";

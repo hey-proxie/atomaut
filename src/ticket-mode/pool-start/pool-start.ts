@@ -10,7 +10,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, updateEach } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { leaveBatch } from "../queue/queue-entries-and-outcomes.ts";
-import { nextStarts } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import { isAwaitingPushAnswer } from "../repo-holds/push-access.ts";
 import { nothingToOffer, startDueShortRuns, startWaitingRuns, withStarting } from "../short-run-turn/start.ts";
 import type { Starters } from "../short-run-turn/start.types.ts";
@@ -23,10 +23,12 @@ import { deliberateHold, DRAINING, fitHold, holdForDrain, holdForStop, isShutToS
 import { startBatch, startOne, startTalkBatch } from "./ticket-run-starts.ts";
 import { startPublish, startWriter } from "./writer-and-publish-starts.ts";
 export { ensureSession, isPaneShellNotReady } from "./agent-pane-start.ts";
-export { isHeadsToRead, readBlockers, readHeads, readPaths } from "./blocker-and-plan-reads.ts";
+export { isHeadsToRead, readBlockers, readHeads } from "./blocker-and-plan-reads.ts";
+export { readPaths } from "./blocker-and-plan-reads/plan-paths.ts";
 export { didAnswerStartDialog, isStartDialog, settleStart } from "./start-dialogs.ts";
 export { deliberateHold, PREFLIGHT_FAILING, whyNothingStarts } from "./start-holds.ts";
-export { start, talkTo } from "./ticket-run-starts.ts";
+export { talkTo } from "./ticket-run-starts.ts";
+export { start } from "./ticket-run-starts/open-run.ts";
 export { takeTicket, undoEarlyCompletion } from "./tracker-start-writes.ts";
 
 

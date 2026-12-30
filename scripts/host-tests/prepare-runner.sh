@@ -36,7 +36,7 @@ if [ "$group" = "memory" ]; then
 fi
 
 if [ "$group" = "shipping" ] || [ "$group" = "stores" ]; then
-  # The version and sum `src/monitoring/install-program.ts` pins.
+  # The version and sum `src/monitoring/install-program/vector-release.ts` pins.
   version=0.64.0
   sha256=1f686cb0a3765cf1603e6520805b8101760307a21d0fe5acc503777e8fda57a3
   archive="$RUNNER_TEMP/vector.tar.gz"

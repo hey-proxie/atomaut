@@ -21,10 +21,7 @@ import type { Sample } from "../host-pressure/sample.types.ts";
 import type { AskedAgain, Fits, JobsOf, MeasuredPeak, PerJob, TotalFor, TotalJobs } from "./booking.types.ts";
 import { BYTES_PER_GB, heldToHost } from "./budget.ts";
 import type { Ask, Elastic, Lease, NextAllowed, Wanted } from "./index.types.ts";
-import { isSizedByWorkers, workerBytes } from "./worker-memory.ts";
-
-/** The least peaks, each saying how many jobs made it, for a booking to be lowered. */
-export const BOOKED_FROM = 3;
+import { BOOKED_FROM, isSizedByWorkers, workerBytes } from "./worker-memory.ts";
 
 /** What a measured peak is booked with over it. */
 export const MARGIN = 1.2;
@@ -154,8 +151,8 @@ export function totalBooking(peaks: Peaks, ask: Ask, { total, jobs }: TotalJobs)
   return bookedAt(total, Math.min(total, worst ?? total));
 }
 
-/** Whether `ask` may be booked under what it is allowed: its client caps by that (`capsApart`). One that named no memory is allowed what was measured, which no booking is under. PURE. */
-const isBookedByPeak = ({ capsApart }: Ask): boolean => capsApart === true;
+/** Whether `ask` may be booked under what it is allowed: its client caps by that (`capsApart`), and it has a `scope` of its own, which holds it to it. One with none, as in a reviewer's sandbox, may take all it is allowed (HEY-610). One that named no memory is allowed what was measured, which no booking is under. PURE. */
+const isBookedByPeak = ({ capsApart, scope }: Ask): boolean => capsApart === true && scope !== undefined;
 
 /** What one job of the command of `ask` was measured to take, or null with no history: the newest of the `peaks` that say how many jobs made them, else the learnt total shared out over the `declared` jobs, which asks for the same total as before. PURE. */
 function measured(peaks: Peaks, ask: Ask, declared: number): number | null {

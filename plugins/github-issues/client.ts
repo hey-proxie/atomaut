@@ -1,5 +1,5 @@
 // @ts-check
-import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
+import type { ServiceCall } from "../../src/plugins/manifest/dependencies.types.ts";
 import type { GitHubCall, StatusCarrier } from "./client.types.ts";
 import type { Client } from "./index.types.ts";
 

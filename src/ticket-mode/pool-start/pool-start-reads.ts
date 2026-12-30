@@ -1,36 +1,32 @@
 // @ts-check
+
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { endingWith } from "../../lib/running-work.ts";
 import { readReleases, takeReleaseToRead } from "../file-release/read.ts";
 import { declaredPaths, readGenerated, takeGeneratedToRead } from "../generated-files/read.ts";
 import { readMoved, takeMovedToRead } from "../moved-paths/read.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { log, messageOf, update } from "../pool/pool-state.ts";
+import { log, update } from "../pool/pool-state.ts";
 import { underWay } from "../pool/work-under-way.ts";
 import { isSameKey } from "../queue/queue-blocker-wait.ts";
 import { isSameList } from "../queue/queue-overlap-stack.ts";
-import { dueBlockerKeys, duePaths, recordBlockersFailure, recordLinksWritten } from "../queue/queue-start-reads.ts";
+import { dueBlockerKeys, duePaths, recordLinksWritten } from "../queue/queue-start-reads.ts";
 import type { LinkWrite } from "../queue/queue-start-reads.types.ts";
-import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
+import { READ_RETRY_MS } from "../queue/start-reads.ts";
 import { isAnyRunAwaitingPushAnswer, repositoriesDueForPushCheck } from "../repo-holds/push-access.ts";
 import { checkTransfers, clonesDueForTransferCheck } from "../repo-holds/transfer-check.ts";
-import { warmOrigins } from "../reviewer-port/clone-repositories.ts";
+import { warmOrigins } from "../reviewer-port/reviewer-port/clone-repositories.ts";
 import type { AwaitedWork } from "./index.types.ts";
 import { watchLinkWrites } from "./link-watch.ts";
 import { readCommittedFiles, readPushedHeads, takeBranchesToRead, takeWorktreesToRead } from "./pool-overlap.ts";
 import { isHeadsToRead, readBlockers, readHeads, readPaths } from "./pool-start.ts";
-import type { BesideRead, BlockersReader, DueReads, KeysReadFailure, ReadFailure, Release } from "./pool-start-reads.types.ts";
+import type { BesideRead, BlockersReader, DueReads, Release } from "./pool-start-reads.types.ts";
+import { recordReadFailures, whyOf } from "./pool-start-reads/read-failures.ts";
 
 /** What `reading` holds for the blockers of the run `key`, and for its plan. */
 const blockersReading = (key: string): string => `blockers:${key}`;
-const planReading = (key: string): string => `plan:${key}`;
 
-/**
- * The first line of what went wrong, as the board says it.
- * @param text the text whose first line is wanted
- */
-const firstLine = (text: string): string => text.split("\n", 1)[0];
-const whyOf = (error: unknown): string => firstLine(messageOf(error));
+const planReading = (key: string): string => `plan:${key}`;
 
 /**
  * Bring what a start is decided on up to date, in the pass before `fill`: the runs whose blockers were never read or are too old, and the runs whose plan paths were never read, each not waiting out the retry after a failed
@@ -229,54 +225,6 @@ async function failedBlockerReads(context: PoolContext, keys: readonly string[])
   } catch (error) {
     return new Map(keys.map((key) => [key, whyOf(error)]));
   }
-}
-
-/**
- * Record each failed read on the runs it was for, and say in the log the failures that are new.
- * @param context the pool
- * @param failed the reason each failed key's read failed for
- * @param retryAt when the board asks again
- */
-function recordReadFailures(context: PoolContext, failed: ReadonlyMap<string, string>, retryAt: number): void {
-  const before = context.store.get().entries;
-  for (const [reason, failedKeys] of groupedByReason(failed)) recordReadFailure(context, { before, keys: failedKeys, reason, retryAt });
-}
-
-/**
- * Record why one group of keys failed to read, and say in the log when that is new for any of them.
- * @param context the pool
- * @param failure the failed keys, the reason they failed for, when the board asks again, and the entries before the failures were recorded
- * @param failure.before the entries before the failures were recorded
- * @param failure.keys the failed keys
- * @param failure.reason the first line of why they failed
- * @param failure.retryAt when the board asks again
- */
-function recordReadFailure(context: PoolContext, failure: ReadFailure): void {
-  const { before, keys, reason, retryAt } = failure;
-  const isNew = keys.some((key) => before.find((entry) => entry.ticket.key === key)?.blockersFailure?.error !== reason);
-  if (isNew) log(`${keys.join(", ")}: the tracker could not say which tickets block ${keys.length === 1 ? "it" : "them"} (${reason}); the board asks again at ${retryTime(retryAt)}`);
-  recordFailure(context, { keys, error: reason, retryAt });
-}
-
-/** The keys of `failed` that failed for the same reason (its first line), by reason. PURE. */
-function groupedByReason(failed: ReadonlyMap<string, string>): Map<string, string[]> {
-  const grouped = new Map<string, string[]>();
-  for (const [key, reason] of failed) grouped.set(firstLine(reason), [...(grouped.get(firstLine(reason)) ?? []), key]);
-  return grouped;
-}
-
-/**
- * Record why a read failed on the runs it was for. A queue that cannot be written is said, and the failure is not recorded: the read is asked again, as it would be.
- * @param context the pool
- * @param failure the read that failed
- * @param failure.keys the keys of the runs the read was for
- * @param failure.error the first line of why the read failed
- * @param failure.retryAt when the board asks again
- */
-function recordFailure(context: PoolContext, failure: KeysReadFailure): void {
-  const { keys, error, retryAt } = failure;
-  const recorded = attempt(() => update(context, (queue) => recordBlockersFailure(queue, keys, { error, retryAt })));
-  if (!recorded.ok) log(`${keys.join(", ")}: why their blockers could not be read was not recorded (${whyOf(recorded.error)})`);
 }
 
 /** What `reading` holds while the worktrees of the runs at work are being read (A11-452): one read at a time. */

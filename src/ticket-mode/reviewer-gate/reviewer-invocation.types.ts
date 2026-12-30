@@ -13,7 +13,7 @@ export type ReviewerEntry = { spawnedAt: number; trust?: ReviewTrust; };
 export type SpawnInvocationOptions = { pane: string; override?: { model?: string; effort?: string; }; tier?: TierProfile; claimedWorktree?: string; };
 
 /** The environment options of a reviewer's pane: the inside reviewer's environment, the directory it opens in, and its private temporary base. */
-export type PaneEnvironmentOptions = { env: Record<string, string> | undefined; cwd: string; tmpBase?: string; };
+export type PaneEnvironmentOptions = { env: Record<string, string> | undefined; cwd: string; nodeOptions?: string | undefined; tmpBase?: string; };
 
 /** Reads the codex config's text, or `null` when it cannot be read. */
 export type CodexConfigRead = () => string | null;

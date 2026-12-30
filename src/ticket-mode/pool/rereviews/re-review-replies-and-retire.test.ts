@@ -16,9 +16,14 @@ import { test } from "node:test";
 import { type Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, type ReviewerPort, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
-import { feedbackPull, finishRound, ghFor, readyRun, reviewedRun, REVIEWING, roundStarted, startedFor, watchRound } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { approvedPr, captureStderr, setup, sweptPr } from "../fixtures/run-setup-fixture.test.support.ts";
-import { BLOCK, replyAt, rereviewer, reviewAt, reviewerWith, sweptClock, TWO_PART_TICKET } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { readyRun, reviewedRun, startedFor } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { feedbackPull, ghFor } from "../fixtures/pull-and-reviewer-fixture/described-pulls.test.support.ts";
+import { finishRound, roundStarted, watchRound } from "../fixtures/pull-and-reviewer-fixture/feedback-rounds.test.support.ts";
+import { REVIEWING } from "../fixtures/pull-and-reviewer-fixture/reviewer-port-fakes.test.support.ts";
+import { captureStderr, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { approvedPr, sweptPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
+import { BLOCK, replyAt, reviewAt, TWO_PART_TICKET } from "../fixtures/tracker-and-writer-fixture/review-records.test.support.ts";
+import { rereviewer, reviewerWith, sweptClock } from "../fixtures/tracker-and-writer-fixture/reviewer-ports.test.support.ts";
 import { doorRefusedCopy } from "../standoff/pool-standoff-fixture.ts";
 import type { ReplyReadingHost } from "./re-review-replies-and-retire.types.ts";
 

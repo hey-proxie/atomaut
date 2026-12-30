@@ -23,7 +23,7 @@ export const STATUS = Object.freeze({
   givenUp: "given-up",
 });
 
-/** The open-asks list is a message of its own, never an ask: `applyLine` leaves it out of the per-key fold (`asks.ts` folds it). */
+/** The open-asks list is a message of its own, never an ask: `applyLine` leaves it out of the per-key fold (`asks/ask-fold.ts` folds it). */
 export const ASKS_LIST_KIND = "asks-list";
 
 const AS_WRITTEN = new WeakMap<LedgerLine, WrittenLine>();

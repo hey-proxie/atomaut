@@ -1,6 +1,6 @@
 import type { ServedPorts } from "../../src/plugins/contracts/exposure.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { ProbeRequest } from "../../src/plugins/manifest.types.ts";
+import type { ProbeRequest } from "../../src/plugins/manifest/dependencies.types.ts";
 import type { PortState, ServeStatus } from "./tailnet.types.ts";
 
 /** The loopback ports the served entries proxy to: the page's, and the terminal's. */

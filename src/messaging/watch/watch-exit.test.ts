@@ -12,7 +12,9 @@ import { defaultLedgerPath } from "../ledger/state.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createReaders } from "../sources/readers.ts";
 import { unreadGithub } from "../sources/requests-fixture.ts";
-import { exitCodeOf, HOST_SOURCES, main, RELEASES, runWatch } from "../watch-program.ts";
+import { exitCodeOf, main } from "../watch-program.ts";
+import { runWatch } from "./pass.ts";
+import { HOST_SOURCES, RELEASES } from "./sources.ts";
 import type { Answers, WatchOptions } from "./watch-exit.types.ts";
 
 const REPO = "example/project";
@@ -114,7 +116,7 @@ function watchWithFullHour() {
   mkdirSync(join(root, ".agent-org"));
   const messaging = { provider: "telegram", tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/telegram-chairman", summary: {} };
   writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: REPO }], messaging }));
-  const ledger = createLedger({ path: defaultLedgerPath(home), now: () => NOW });
+  const ledger = createLedger({ path: defaultLedgerPath(home, {}), now: () => NOW });
   for (let sent = 0; sent < 12; sent += 1) ledger.append({ key: `release:${sent}`, status: "sent" });
   const github = { ...unreadGithub(), issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
   const tick = async () => {

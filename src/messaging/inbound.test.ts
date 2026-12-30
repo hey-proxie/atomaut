@@ -7,12 +7,14 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { acceptUpdate, actionData, BUTTON_ACTIONS, createInbound, DROP_REASON, isAccepted, optionData, parseButtonData } from "./inbound.ts";
+import { createInbound, isAccepted } from "./inbound.ts";
 import type { Accepted } from "./inbound.types.ts";
-import { CHAIRMAN, CHANNEL_ID, GITHUB_TOKEN, GROUP_ID, harness, message, PASSWORD_LINE, press, PRIVATE_KEY_HEADER, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
+import { actionData, BUTTON_ACTIONS, optionData, parseButtonData } from "./inbound/button-data.ts";
+import { DROP_REASON } from "./inbound/drop-reason.ts";
+import { acceptUpdate } from "./inbound/update-identity.ts";
+import { CHAIRMAN, FIVE,GITHUB_TOKEN, GROUP_ID, harness, message, PASSWORD_LINE, press, PRIVATE_KEY_HEADER, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
 import { asWritten, createLedger } from "./ledger/ledger.ts";
 import type { LedgerLine } from "./ledger/ledger.types.ts";
-import { parseChairmanOptions } from "./sources/requests.ts";
 
 after(() => rmSync(scratchDirectory(), { recursive: true, force: true }));
 
@@ -23,14 +25,6 @@ function assertPressMalformed(updateId: number, fields: Record<string, unknown>)
   const run = harness();
   assert.equal(run.handle(press(updateId, fields)).action, "ignore");
   assert.equal(run.lines()[0].verdict, "drop");
-}
-
-/** Asserts that `input`, the case called `name`, is refused for `expected`, and returns the reason given. */
-function assertDroppedFor(name: string, input: unknown, expected: string) {
-  const result = acceptUpdate(input, { chairman: CHAIRMAN });
-  assert.equal(result.ok, false, `${name} was accepted`);
-  assert.equal(!result.ok && result.reason, expected, name);
-  return !result.ok && result.reason;
 }
 
 function assertIgnored(handled: ReturnType<ReturnType<typeof harness>["handle"]>, reason: string, why: string) {
@@ -44,14 +38,6 @@ function assertDroppedWithHash(line: LedgerLine) {
   assert.match(line.sha256, /^[0-9a-f]{64}$/, "logged with a hash");
 }
 
-/** The five cases of the done-when, each the clean update with one thing changed. */
-const FIVE = ([
-  ["another user id", update(10, { from: { id: STRANGER_ID }, chat: { id: STRANGER_ID, type: "private" } }), DROP_REASON.wrongUser],
-  ["the right user in a group", update(11, { chat: { id: GROUP_ID, type: "group" } }), DROP_REASON.notPrivateChat],
-  ["an edited message", { update_id: 12, edited_message: message({ text: "edited" }) }, DROP_REASON.edited],
-  ["a forward", update(13, { forward_origin: { type: "user", date: 1 } }), DROP_REASON.forwarded],
-  ["a channel post", { update_id: 14, channel_post: message({ from: undefined, chat: { id: CHANNEL_ID, type: "channel" } }) }, DROP_REASON.channelPost],
-]);
 
 describe("identity (done-when 1)", () => {
   test("the chairman's private message IS accepted, forwarded and recorded: the positive control for every drop below", () => {
@@ -88,11 +74,7 @@ describe("identity (done-when 1)", () => {
     assert.equal(acceptUpdate(press(50), { chairman: CHAIRMAN }).ok, true, "control: the clean press is accepted");
   });
 
-  test("the five cases each DROP, and each with a reason of its own", () => {
-    const reasons = new Set();
-    for (const [name, input, expected] of FIVE) reasons.add(assertDroppedFor(name, input, expected));
-    assert.equal(reasons.size, FIVE.length, "five distinct reasons");
-  });
+
 });
 
 describe("identity (done-when 1)", () => {
@@ -120,27 +102,6 @@ describe("identity (done-when 1)", () => {
     assert.equal(!inGroup.ok && inGroup.reason, DROP_REASON.notPrivateChat);
     const noMessage = acceptUpdate({ update_id: 32, callback_query: { id: "x", from: { id: CHAIRMAN.userId }, data: "approve:1" } }, { chairman: CHAIRMAN });
     assert.equal(noMessage.ok, false, "an inline-mode button has no chat to check, so it is not the chairman's private chat");
-  });
-
-  test("the rest of the update types, and the odd shapes, are dropped with a reason and never throw", () => {
-    const cases = ([
-      [{ update_id: 40, inline_query: { id: "q", from: { id: CHAIRMAN.userId }, query: "x" } }, DROP_REASON.unsupportedType],
-      [{ update_id: 41, my_chat_member: {} }, DROP_REASON.unsupportedType],
-      [{ update_id: 42, message: message(), edited_message: message() }, DROP_REASON.malformed],
-      [{ update_id: 43 }, DROP_REASON.malformed],
-      [{ update_id: 44, message: "text" }, DROP_REASON.malformed],
-      [null, DROP_REASON.malformed],
-      ["a string", DROP_REASON.malformed],
-      [update(45, { from: undefined }), DROP_REASON.noSender],
-      [update(46, { from: { id: "4242" } }), DROP_REASON.noSender],
-      [update(47, { chat: { id: 77, type: "private" } }), DROP_REASON.wrongChat],
-      [update(48, { text: undefined, photo: [{}] }), DROP_REASON.notText],
-      [update(49, { text: "" }), DROP_REASON.notText],
-    ]);
-    for (const [input, expected] of cases) {
-      const result = acceptUpdate(input, { chairman: CHAIRMAN });
-      assert.equal(!result.ok && result.reason, expected, JSON.stringify(input)?.slice(0, 60));
-    }
   });
 
   test("a chairman with an id missing refuses to run, rather than accepting an update that also has no id", () => {
@@ -339,11 +300,5 @@ describe("a button's callback_data is a closed vocabulary", () => {
     assert.ok(!run.raw().includes("approve:2885") && !run.raw().includes("act:rm"), "and never with the data itself");
   });
 
-  test("the option-id shape is the one a brief's options block accepts: they cannot drift, because this module cannot import it", () => {
-    const ids = ["A", "B", "a-1", "x_y", "0", "A".repeat(16), "A".repeat(17), "", "a b", "a;b", "é", "a.b"];
-    for (const id of ids) {
-      const isParsedByBrief = parseChairmanOptions(`<!-- chairman-options: ${id}=label -->`).options.length === 1;
-      assert.equal(parseButtonData(optionData(id)) !== null, isParsedByBrief, JSON.stringify(id));
-    }
-  });
+
 });

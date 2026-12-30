@@ -5,8 +5,9 @@ import type { Page } from "playwright-core";
 
 import { present } from "../../src/lib/present.ts";
 import { captureName } from "../../src/ticket-mode/ui-server/capture.ts";
-import { HERE, PERSONAL, ticketsBoardStand } from "./fixtures.ts";
+import { PERSONAL, ticketsBoardStand } from "./fixtures.ts";
 import type { InstanceAnswers, Stand } from "./fixtures.types.ts";
+import { HERE } from "./fixtures/stand-defaults.ts";
 import type { PageInContext } from "./index.types.ts";
 import { serveInstance } from "./instance-routes.ts";
 import { withWriter } from "./new-ticket/new-ticket-stand.ts";

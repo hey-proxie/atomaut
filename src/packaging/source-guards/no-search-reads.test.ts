@@ -10,21 +10,21 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 import { fetchReadyIssueNumbers } from "../../board-snapshot/ready-rows/ready-issue-numbers.ts";
-import { mergedPrsInWindow } from "../../close-rows-sweep.ts";
+import { mergedPrsInWindow } from "../../close-rows-sweep/merged-pull-window.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { lookupClaimedRegions } from "../../row-claim/file-overlap-rule.ts";
-import { readClosedRows } from "../../trace/reports/haiku-tier-report-program.ts";
+import { lookupClaimedRegions } from "../../row-claim/file-overlap-rule/region-reads.ts";
+import { readClosedRows } from "../../trace/reports/haiku-tier-report-program/closed-rows.ts";
 import type { AskedRead, HeldRow, MergedRecorder } from "./no-search-reads.types.ts";
 
 const TRACKER = "a11ign/a11ign";
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** A module's text, and for a module that a move left beside its folder (`src/dora/` stayed at `src/` when `dora.ts` moved), that folder's text too. */
-const SIBLING_FOLDERS: Record<string, string> = { "readings/dora.ts": "dora", "queue/ready-label-audit.ts": "ready-label-audit", "readings/sweep-window.ts": "readings/sweep-window", "decisions/provider-low-confidence.ts": "decisions/provider-low-confidence-program" };
+const SIBLING_FOLDERS: Record<string, string> = { "readings/dora.ts": "dora", "queue/ready-label-audit.ts": "ready-label-audit", "readings/sweep-window.ts": "readings/sweep-window", "decisions/provider-low-confidence.ts": "decisions/provider-low-confidence-program", "trace/reports/haiku-tier-report.ts": "trace/reports/haiku-tier-report-program" };
 const sourceOf = (file: string): string => {
   const folder = SIBLING_FOLDERS[file];
   if (folder === undefined) return moduleSource(file);
@@ -114,7 +114,7 @@ test("NEGATIVE CONTROL (source, A11-160): no reader the plugin holds for row mod
 test("POSITIVE CONTROL (source, #5074): `row-file.ts` is walked, and it still lists rows -- with a plain list, which is no search", () => {
   assert.ok(COVERED.includes("row-file.ts"), "the walk sees the file this row converted");
   const asked: Record<string, AskedRead> = {
-    "row-file/issue-body-and-region-checks.ts": { by: "newestOpenRowsText", call: /newestOpenRowsText\(/, in: "row-lifecycle/filing-rows.ts" },
+    "row-file/issue-body-and-region-checks/same-title-rows.ts": { by: "newestOpenRowsText", call: /newestOpenRowsText\(/, in: "row-lifecycle/filing-rows.ts" },
   };
   for (const [file, { by, call, in: plugin }] of Object.entries(asked)) {
     assert.match(sourceOf(file), call, `${file} asks the code host for its list by name (${by})`);

@@ -1,36 +1,13 @@
 /** HEY-143: the jobserver's socket serves budget, acquire, release and heartbeat, and a lease ends when its holder's connection closes */
 import assert from "node:assert/strict";
 import { statSync, writeFileSync } from "node:fs";
-import { createConnection } from "node:net";
 import { test } from "node:test";
 
-import { connectJobserver, JobserverUnreachable } from "./client.ts";
+import { connectJobserver,JobserverUnreachable } from "./client.ts";
 import { asked, closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
-import type { Answer } from "./index.types.ts";
+import { UNSEEN_PID } from "./sandbox-pid.ts";
 import { serveJobserver } from "./socket.ts";
-
-async function served() {
-  const path = socketPath();
-  const made = madeUpDesk();
-  const server = await serveJobserver(path, made.desk);
-  closedAfter(() => server.close());
-  return { ...made, path, server };
-}
-
-const leaseOf = (answer: Answer) => {
-  assert.ok(answer.ok, JSON.stringify(answer));
-  return answer.lease;
-};
-
-/** Send `text` on a raw connection to `path` and give the first line it answers. */
-const raw = (path: string, text: string): Promise<string> => new Promise((done, failed) => {
-  const socket = createConnection(path, () => socket.write(text));
-  socket.once("data", (chunk) => {
-    socket.destroy();
-    done(String(chunk).trim());
-  });
-  socket.once("error", failed);
-});
+import { leaseOf, raw, served } from "./socket/served-desk.test.support.ts";
 
 test("HEY-143: the socket is the owner's alone, and answers the four ops", async () => {
   const { path } = await served();
@@ -46,16 +23,6 @@ test("HEY-143: the socket is the owner's alone, and answers the four ops", async
   assert.equal(await raw(path, `${JSON.stringify({ op: "heartbeat", lease: "none" })}\n`), JSON.stringify({ ok: false }));
 });
 
-test("HEY-143: closing a connection gives back its leases, but not a detached one", async () => {
-  const { desk, path } = await served();
-  const client = await connectJobserver(path);
-  leaseOf(await client.acquire({ pid: 1, name: "held", jobs: 1 }, () => {}));
-  const detached = leaseOf(await client.acquire({ pid: 1, name: "kept", jobs: 1, detached: true }, () => {}));
-  client.close();
-  await until(() => desk.leases().length === 1);
-  assert.deepEqual(desk.leases().map(({ id }) => id), [detached.id]);
-});
-
 test("HEY-143: an acquire that waits says why, and is answered when it fits", async () => {
   const { desk, path } = await served();
   const first = asked(desk, { pid: 2, jobs: 12, memoryBytes: 1 });
@@ -69,39 +36,6 @@ test("HEY-143: an acquire that waits says why, and is answered when it fits", as
   desk.release(first.answers[0].lease.id);
   assert.equal(leaseOf(await pending).jobs, 4);
   assert.deepEqual(said, ["4 jobs need 3 of the 12 cores that leases hold; 1 can start now"]);
-});
-
-test("HEY-143: a connection that closes while it waits is given nothing", async () => {
-  const { desk, path } = await served();
-  const first = asked(desk, { pid: 2, jobs: 12, memoryBytes: 1 });
-  const client = await connectJobserver(path);
-  let isWaiting = false;
-  const pending = client.acquire({ pid: 1, name: "suite", jobs: 4, wait: true }, () => { isWaiting = true; });
-  await until(() => isWaiting);
-  client.close();
-  await assert.rejects(pending, JobserverUnreachable);
-  assert.ok(first.answers[0].ok);
-  desk.release(first.answers[0].lease.id);
-  assert.equal(desk.leases().length, 0);
-});
-
-test("HEY-143: a request that is none is refused, saying why", async () => {
-  const { path } = await served();
-  for (const line of ["not json", "[1]", "{\"op\":\"stop\"}"]) assert.match(await raw(path, `${line}\n`), /a request is one JSON object a line/);
-  const acquire = (over: Record<string, unknown>) => raw(path, `${JSON.stringify({ op: "acquire", pid: 1, name: "n", ...over })}\n`);
-  assert.match(await acquire({ pid: -1 }), /pid must be a process id/);
-  assert.match(await acquire({ name: "" }), /name must be a short non-empty text/);
-  for (const wrong of [{ jobs: 0 }, { memoryBytes: "1" }, { scope: 3 }, { wait: "yes" }, { detached: 1 }]) assert.match(await acquire(wrong), new RegExp(`${Object.keys(wrong)[0]} is not of its kind`));
-});
-
-test("HEY-143: an op or a lease that is no text is refused, and the jobserver goes on answering", async () => {
-  const { path } = await served();
-  for (const op of ["__proto__", "valueOf", "hasOwnProperty", "constructor", { toString: 1, valueOf: 1 }]) assert.match(await raw(path, `${JSON.stringify({ op })}\n`), /a request is one JSON object a line/);
-  for (const op of ["release", "heartbeat"]) {
-    const line = JSON.stringify({ op, lease: { toString: 1, valueOf: 1 } });
-    assert.equal(JSON.parse(await raw(path, `${line}\n`)).ok, false);
-  }
-  assert.match(await raw(path, `${JSON.stringify({ op: "budget", pid: 1 })}\n`), /"ok":true/);
 });
 
 test("HEY-143: an error of the listening socket is told, not thrown", async () => {
@@ -128,100 +62,14 @@ test("HEY-143: a client of no jobserver, or of one that stopped, is told it cann
   await assert.rejects(connectJobserver(path), JobserverUnreachable);
 });
 
-test("HEY-339: a hold with a field not of its kind is refused, and one that is takes a lease that ends with its connection", async () => {
-  const { desk, path } = await served();
-  const client = await connectJobserver(path);
-  const hold = { pid: 1, name: "replay", jobs: 2, memoryBytes: 10, at: 0 };
-  assert.deepEqual(await client.hold({ ...hold, jobs: 0 }), { ok: false, reason: "jobs is not of its kind" });
-  assert.deepEqual(await client.hold({ ...hold, elastic: { startedJobs: 1, perJobBytes: 0 } }), { ok: false, reason: "elastic is not of its kind" });
-  assert.equal(desk.leases().length, 0);
-  const holding = await client.hold(hold);
-  assert.equal(holding.ok, true);
-  assert.equal(desk.leases().length, 1);
-  client.close();
-  await until(() => desk.leases().length === 0);
-});
-
-test("HEY-339: an ask without --wait in the settling time is answered once it passes, and a hold is answered at once", async () => {
+test("HEY-610: a share of a pid that was not found in its sandbox makes no lease, which nothing would end", async () => {
   const path = socketPath();
   const { desk } = madeUpDesk();
-  const server = await serveJobserver(path, desk, { settleMs: 200 });
+  const server = await serveJobserver(path, desk, { hostPidOf: async () => UNSEEN_PID });
   closedAfter(() => server.close());
-  const holder = await connectJobserver(path);
-  const client = await connectJobserver(path);
-  closedAfter(() => holder.close());
-  closedAfter(() => client.close());
-  const answered: string[] = [];
-  const pending = (async () => {
-    const answer = await client.acquire({ pid: 1, name: "suite", jobs: 2 }, () => assert.fail("no --wait"));
-    answered.push("acquire");
-    return answer;
-  })();
-  await holder.hold({ pid: 2, name: "live", jobs: 12, memoryBytes: 10, at: 0 });
-  answered.push("hold");
-  const acquired = await pending;
-  assert.equal(acquired.ok, false, "the held cores are not given out");
-  assert.deepEqual(answered, ["hold", "acquire"]);
-});
-
-test("HEY-467: a stop with a field not of its kind is refused, saying which, as is a command that is no short text", async () => {
-  const { path } = await served();
-  const stop = { op: "stopped", pid: 1, scope: "s", peakBytes: 1, capBytes: 1 };
-  for (const [field, value] of [["pid", 0], ["scope", ""], ["peakBytes", -1], ["capBytes", "x"]] as const) {
-    assert.equal(await raw(path, `${JSON.stringify({ ...stop, [field]: value })}\n`), JSON.stringify({ ok: false, reason: `${field} is not of its kind` }));
-  }
-  const long = "c".repeat(201);
-  assert.equal(await raw(path, `${JSON.stringify({ op: "acquire", pid: 1, name: "n", command: long })}\n`), JSON.stringify({ ok: false, reason: "command is not of its kind" }));
-});
-
-test("HEY-526: the least of an elastic lease goes with a hold and with a share, and one that is no count is refused", async () => {
-  const { desk, path } = await served();
   const client = await connectJobserver(path);
   closedAfter(() => client.close());
-  const hold = { pid: 1, name: "check", jobs: 2, memoryBytes: 10, at: 0 };
-  const elastic = { startedJobs: 2, perJobBytes: 5, least: 0 };
-  assert.deepEqual(await client.hold({ ...hold, elastic }), { ok: false, reason: "elastic is not of its kind" });
-  const held = await client.hold({ ...hold, elastic: { ...elastic, least: 2 } });
-  assert.equal(held.ok, true);
-  const share = { pid: 2, name: "other", at: 0, startedJobs: 2, perJobBytes: 5, running: 1 };
-  assert.deepEqual(await client.share({ ...share, least: 0 }), { ok: false, reason: "least is not of its kind" });
-  await client.share({ ...share, least: 1 });
-  assert.deepEqual(desk.leases().map((lease) => lease.elastic?.least), [2, 1]);
-});
-
-test("HEY-528: wide goes with an acquire and workers with a hold, so a restarted board has them", async () => {
-  const { desk, path } = await served();
-  const client = await connectJobserver(path);
-  closedAfter(() => client.close());
-  const given = await client.acquire({ pid: 1, name: "suite", jobs: 4, scope: "s.scope", wide: true }, () => {});
-  assert.ok(given.ok);
-  assert.equal(given.lease.elastic?.workers, 4);
-  const elastic = { startedJobs: 1, perJobBytes: 5, workers: 0 };
-  const hold = { pid: 2, name: "other", jobs: 1, memoryBytes: 10, at: 0 };
-  assert.deepEqual(await client.hold({ ...hold, elastic }), { ok: false, reason: "elastic is not of its kind" });
-  await client.hold({ ...hold, elastic: { ...elastic, workers: 6 } });
-  assert.equal(desk.leases()[1].elastic?.workers, 6);
-});
-
-test("HEY-560: the budget answer says what each lease booked and uses, and has no leases when there are none", async () => {
-  const { path } = await served();
-  const client = await connectJobserver(path);
-  closedAfter(() => client.close());
-  const before = await client.budget(1);
-  assert.equal(before.leases, undefined);
-  leaseOf(await client.acquire({ pid: 1, name: "suite", jobs: 1, memoryBytes: 10 }, () => {}));
-  const after = await client.budget(1);
-  assert.deepEqual(after.leases, [{ name: "suite", unit: UNIT_A, bookedBytes: 10 }]);
-});
-
-test("HEY-581: a hold keeps what a lease booked by use knows, and refuses a record that is none", async () => {
-  const { desk, path } = await served();
-  const client = await connectJobserver(path);
-  closedAfter(() => client.close());
-  const hold = { pid: 1, name: "replay", jobs: 2, memoryBytes: 10, at: 0 };
-  const learnt = { had: 8, used: 0.9, runs: 3, limit: 2 };
-  assert.deepEqual(await client.hold({ ...hold, learnt: { ...learnt, had: 0 } }), { ok: false, reason: "learnt is not of its kind" });
-  const taken = await client.hold({ ...hold, learnt, wasFixed: true });
-  assert.ok(taken.ok);
-  assert.deepEqual(desk.leases().map((lease) => [lease.learnt, lease.coresUsed]), [[learnt, { jobs: 2, wasFixed: true }]]);
+  const answer = await client.share({ pid: 21, name: "lint", at: 0, startedJobs: 1, perJobBytes: 1, running: 1 });
+  assert.deepEqual(answer, { ok: false, reason: `no process ${UNSEEN_PID}` });
+  assert.deepEqual(desk.leases(), []);
 });

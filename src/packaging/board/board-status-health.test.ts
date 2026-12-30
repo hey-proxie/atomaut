@@ -81,7 +81,7 @@ test("#1219: the Status vocabulary is INJECTED, so a renamed column fails loudly
 });
 
 test("#1219: the board query REQUESTS state -- fixtures cannot witness what the query asks for", () => {
-  const source = blankComments(readFileSync(new URL("../../../plugins/github/rows/board-rows.ts", import.meta.url), "utf8"));
+  const source = blankComments(readFileSync(new URL("../../../plugins/github/rows/board-rows/project-items.ts", import.meta.url), "utf8"));
   const selection = /content\s*\{[^}]*on Issue\s*\{([^}]*)\}/.exec(source);
   assert.ok(selection, "the Issue selection set moved or was renamed -- update this to find it, not to pass");
   assert.match(selection[1], /\bstate\b/,
@@ -128,7 +128,7 @@ test("#1996: the resting status has exactly one copy, and the settle path spells
 });
 
 test("#1996: WRITTEN_STATUSES is the set the writers actually send, derived from their source", () => {
-  const writers = ["row-claim-program.ts", "row-file.ts", "settle-closed-status.ts"];
+  const writers = ["row-claim/claim-writes/label-claim.ts", "row-file.ts", "settle-closed-status.ts"];
   const sent = new Set<string>();
   for (const writer of writers) {
     const source = readFileSync(new URL(`../../${writer}`, import.meta.url), "utf8");

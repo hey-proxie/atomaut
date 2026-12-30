@@ -2,7 +2,9 @@
 import { gigabytes } from "../ticket-mode/jobserver/budget.ts";
 import type { Choice } from "./choice.types.ts";
 import type { RunWait } from "./copy-watch.types.ts";
-import type { Broken, Fault, Outcome, ResultOf, ResultWords, Skipping, StoppedAt, TrialResults, Tried } from "./index.types.ts";
+import type { Fault, Outcome, Tried } from "./index.types.ts";
+import type { ResultOf, ResultWords, Skipping, StoppedAt } from "./index/table.types.ts";
+import type { Broken, TrialResults } from "./trials.types.ts";
 
 /** The runs with the longest waits that the line names. */
 const NAMED_WAITS = 3;

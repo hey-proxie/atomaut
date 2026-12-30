@@ -2,6 +2,7 @@
  * FIRST: the import of `PROJECT_ROOT` below makes the tool a project, which `update-tool.ts` resolves at import.
  * The cases that need real git or a real node process are in `update-tool.e2e.test.ts`.
  */
+
 import "./packaging/host-units-project.ts";
 
 import assert from "node:assert/strict";
@@ -14,9 +15,10 @@ import { fileURLToPath } from "node:url";
 import type { ReleaseWorld } from "./install/update/release-world.types.ts";
 import { memoryWorld } from "./install/update/release-world-memory.ts";
 import { liveToolVersion, toolVersionLine } from "./lib/versions/tool-version.ts";
-import type { CapturedLines, CloneSeed, DependencyHost, DependencyHostBody, FakeGitOptions, HostAt, HostSeed, PnpmCall, ReleaseMaker, RootBody,StubbedPnpmOptions, Upstream } from "./update-tool.types.ts";
+import type { CloneSeed, DependencyHost, DependencyHostBody, FakeGitOptions, HostAt, HostSeed, PnpmCall, ReleaseMaker, RootBody, StubbedPnpmOptions, Upstream } from "./update-tool.types.ts";
 import type { InstallSpawnOptions } from "./update-tool/dependency-install.types.ts";
-import { dependencyDrift, installCommand, installDependencies, installPendingFindings, restartLongRunning, satisfies, updateTool } from "./update-tool-program.ts";
+import { installPendingFindings } from "./update-tool/pending-findings.ts";
+import { dependencyDrift, installCommand, installDependencies, satisfies, updateTool } from "./update-tool-program.ts";
 
 /**
  * A primary checkout as `isPrimaryWorktree` reads one (a real `.git` directory), holding nothing else: git itself is the fake.
@@ -114,23 +116,6 @@ test("#3443: the live version is READ off the checkout -- the newest release poi
   assert.equal(toolVersionLine(at("v0.8.3\n")), "atomaut v0.8.3");
   assert.equal(toolVersionLine(at("")), "atomaut (at no release tag: 9f8e7d6)");
   assert.match(toolVersionLine(() => { throw new Error("not a git repository"); }), /^atomaut \(version unreadable: not a git repository\)$/);
-});
-
-test("#3443: a move restarts each long-running unit with `try-restart`; an uninstalled one is a line, and a failure is SAID and does not stop the rest", () => {
-  const lines: CapturedLines = { log: [], error: [] };
-  const out = { log: (line: string) => { lines.log.push(line); }, error: (line: string) => { lines.error.push(line); } };
-  const asked: string[][] = [];
-  const exec = (file: string, commandArguments: string[]) => {
-    asked.push([file, ...commandArguments]);
-    if (commandArguments.at(-1) === "gone.service") throw Object.assign(new Error("Unit gone.service not found."), { status: 5 });
-    if (commandArguments.at(-1) === "broken.service") throw Object.assign(new Error("Failed to connect to bus"), { status: 1 });
-  };
-  restartLongRunning(["listen.service", "gone.service", "broken.service", "after.service"], { exec, out });
-  assert.deepEqual(asked.map((call) => call.slice(0, 3)), Array.from({ length: 4 }, () => ["systemctl", "--user", "try-restart"]), "every unit is asked, the failure not ending the walk");
-  assert.deepEqual(asked.map((call) => call.at(-1)), ["listen.service", "gone.service", "broken.service", "after.service"]);
-  assert.deepEqual(lines.log.map((line) => line.split(" ", 1)[0] + " " + line.split(" ", 2)[1]), ["restarted listen.service", "gone.service is", "restarted after.service"]);
-  assert.equal(lines.error.length, 1, "exactly the unit that failed is reported as a failure");
-  assert.match(lines.error[0], /COULD NOT RESTART broken\.service.*PREVIOUS atomaut version/);
 });
 
 const writeFile = (path: string, text: string) => {
@@ -366,7 +351,7 @@ test("#714: `satisfies` orders versions the way the ranges this tool declares me
 test("#714: the move asks for the install, and `main` hands it the real one and restarts the units when only node_modules changed", () => {
   const source = readFileSync(fileURLToPath(new URL("update-tool-program.ts", import.meta.url)), "utf8");
   const main = source.slice(source.indexOf("export async function updateFromCommandLine"));
-  assert.match(source.slice(source.indexOf("export function updateTool"), source.indexOf("async function longRunningUnits")), /installDeclared\(tag\)[\s\S]*?run\(\["checkout"/,
+  assert.match(source.slice(source.indexOf("export function updateTool"), source.indexOf("async function installedProgramHolders")), /installDeclared\(tag\)[\s\S]*?run\(\["checkout"/,
     "the install is asked for before the checkout call, in that order");
   assert.match(main, /installDependencies\(\{ root, tag, run \}\)/, "main installs through the real installer");
   assert.match(main, /updateTool\(root, \{ run: run, toolVersion: homeHostConfig\(\)\.toolVersion, [^;]*installDeps: installer\.installDeps \}\)/, "and passes it to the move, which would otherwise default to installing nothing");

@@ -15,7 +15,7 @@ import type { CiLedger } from "../ci-spend/ledger.types.ts";
 import type { TicketCi } from "../ci-spend/store.types.ts";
 import { withTotal } from "../ci-spend/total.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
-import { isCiReadOver } from "../ci-spend/watch.ts";
+import { isCiReadOver } from "../ci-spend/watch/read-schedule.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import type { HistoryDependencies, HistorySweep } from "./history.types.ts";

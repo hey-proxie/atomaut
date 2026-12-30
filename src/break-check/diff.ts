@@ -1,6 +1,6 @@
 /** The changed lines of a `git diff -U0` text. PURE. */
 import { present } from "../lib/present.ts";
-import type { ChangedFile, Hunk } from "./index.types.ts";
+import type { ChangedFile, Hunk } from "./index/fault-making.types.ts";
 
 const FILE_START = /^diff --git .*$/m;
 const HUNK_START = /^(?=@@ )/m;

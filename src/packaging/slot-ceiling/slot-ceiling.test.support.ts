@@ -6,7 +6,7 @@ import type { ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { OVERRUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
+import { OVERRUNS_LOG } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { noBoard } from "../suite-slots/suite-board.test.support.ts";
 import type { Condition, FreshDirectory } from "./slot-ceiling.test.support.types.ts";
@@ -80,9 +80,9 @@ export const environment = (directory: string): NodeJS.ProcessEnv => ({ ...proce
 
 export const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
 
-/** Wait until `isSatisfied`, and fail naming `what` when it has not after {@link LIMIT_MS}. */
-export const until = async (what: string, isSatisfied: Condition): Promise<void> => {
-  const stop = Date.now() + LIMIT_MS;
+/** Wait until `isSatisfied`, and fail naming `what` when it has not after `limitMs`. */
+export const until = async (what: string, isSatisfied: Condition, limitMs: number = LIMIT_MS): Promise<void> => {
+  const stop = Date.now() + limitMs;
   while (!isSatisfied()) {
     assert.ok(Date.now() < stop, `timed out waiting for ${what}`);
     await pause(10);

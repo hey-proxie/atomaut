@@ -1,7 +1,8 @@
 import type { PickScope } from "../ticket-mode/settings/index.types.ts";
 import type { CodeHost } from "./contracts/code-host.types.ts";
 import type { RowsProjectHelpers, RowsReadHelpers } from "./contracts/code-host-rows/record-shapes.types.ts";
-import type { CodeHostPolicy, LoadedPlugin } from "./manifest.types.ts";
+import type { LoadedPlugin } from "./manifest.types.ts";
+import type { CodeHostPolicy } from "./manifest/code-host-policy.types.ts";
 
 /** What an activation answers that the slot reads: the plugins it loaded and the code host among them. */
 export type ActivatedHost = Readonly<{ loaded: readonly LoadedPlugin[]; codeHost(): CodeHost }>;

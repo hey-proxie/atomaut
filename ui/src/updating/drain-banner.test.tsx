@@ -2,8 +2,9 @@ import { render, screen } from "@testing-library/react";
 
 import { updateBanner } from "../../../src/ticket-mode/board-view/update-banner.ts";
 import type { UpdateNote } from "../../../src/ticket-mode/board-view/update-banner.types.ts";
-import { HERE, queueOf, standFetch } from "../../test/fixtures.ts";
+import { standFetch } from "../../test/fixtures.ts";
 import type { Stand } from "../../test/fixtures.types.ts";
+import { HERE, queueOf } from "../../test/fixtures/stand-defaults.ts";
 import type { QueueView } from "../api/types.ts";
 import type { Page } from "../shell/routes.types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";

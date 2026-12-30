@@ -14,6 +14,8 @@ export type ScopeSeams = Readonly<{
   /** A directory's entries; throws when it cannot be read. */
   list: (path: string) => readonly string[];
   write: (path: string, text: string) => void;
+  /** Make the control group at `path`; one that is there is kept, and it throws otherwise. A host that has no such call gives no run's scope its groups (HEY-612). */
+  makeGroup?: (path: string) => Promise<void>;
   wait: (ms: number) => Promise<void>;
   /** The run scopes in the runs' slice now, each with how many processes it holds; rejects with what it said. A host that has no such read ends no left scope (HEY-244). */
   scopes?: () => Promise<readonly SliceScope[]>;
@@ -32,8 +34,8 @@ export type SliceScope = Readonly<{ name: string; processes: number; sessions?: 
 /** The run to put in a scope: its unit, when that is done (which makes the scope's name its own) and its pane's shell. */
 export type RunShell = Readonly<{ unit: string; at: number; shellPid: number }>;
 
-/** A scope being filled: its name, and whether a cgroup is one its processes are moved out of. */
-export type Move = Readonly<{ seams: ScopeSeams; scope: string; isLeft: (cgroup: string | null) => boolean }>;
+/** A scope being filled: its name, whether a cgroup is one its processes are moved out of, and the group of the scope they are moved to, when not the scope itself. */
+export type Move = Readonly<{ seams: ScopeSeams; scope: string; isLeft: (cgroup: string | null) => boolean; group?: string }>;
 
 /** Takes one process, by its pid, and answers why it stayed outside its scope, or null when it did not. */
 export type PidTake = (pid: number) => Promise<string | null>;

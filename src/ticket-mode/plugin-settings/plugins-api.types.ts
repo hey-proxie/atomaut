@@ -6,7 +6,7 @@ import type { PluginHealth } from "../../plugins/health.types.ts";
 import type { Checked } from "../../plugins/health-read.types.ts";
 import type { LoadResult } from "../../plugins/loader.ts";
 import type { Catalog, PluginDependencies } from "../../plugins/manifest.ts";
-import type { PluginCheck } from "../../plugins/manifest.types.ts";
+import type { PluginCheck } from "../../plugins/manifest/doctor.types.ts";
 import type { MessagingState } from "../../plugins/view.types.ts";
 import type { Providers } from "../providers/providers.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";

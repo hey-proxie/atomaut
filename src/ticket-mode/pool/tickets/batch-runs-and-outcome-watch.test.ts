@@ -32,9 +32,13 @@ import { parseTicketSettings } from "../../settings/settings-parse.ts";
 import { STALE_OUTCOME_FILE, STOP_ACTIVE_FILE } from "../../worker-files/worker-files.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { stopDuringStart } from "../fixtures/herdr-stand-in-fixture.test.support.ts";
-import { batchTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
+import { batchTracker } from "../fixtures/plan-and-ci-fixture/batch-with-questions.test.support.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
-import { agentIs, BATCH, BATCH_PLANNER, endedOn, ORDERED, plannedBatch, PLANNER, put, settled, setup, source, spendFreshPlanner, ticket, TRUST } from "../fixtures/run-setup-fixture.test.support.ts";
+import { agentIs, endedOn, plannedBatch, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { source, ticket } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
+import { TRUST } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";
+import { BATCH, BATCH_PLANNER, ORDERED, PLANNER, put } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
+import { spendFreshPlanner } from "../fixtures/run-setup-fixture/queue-store.test.support.ts";
 import { draftOfNbf1, endWith, leaveOutcome, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "../pool.ts";
 import type { BeforeIdle, Clock } from "./batch-runs-and-outcome-watch.types.ts";
@@ -193,7 +197,9 @@ test("stopping any ticket of a batch stops its whole run, and a retried ticket i
 test("a machine whose planner names only {key} plans each ticket of a batch alone, and a batch left with one ticket to plan plans it alone", async () => {
   const { pool, fakeHerdr, entry } = setup({ max: 3, keys: ["NBF-1", "NBF-2"], tickets: PLANNER, source: batchTracker().tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
   await pool.tick();
-  assert.deepEqual(["NBF-1", "NBF-2"].map((key) => [entry(key).workspace, entry(key).batch]), [["w1", undefined], ["w2", undefined]]);
+  const alone = ["NBF-1", "NBF-2"].map(entry);
+  assert.deepEqual(new Set(alone.map(({ workspace }) => workspace)), new Set(["w1", "w2"]), "each in a workspace of its own; the two start side by side, so either may be first");
+  assert.deepEqual(alone.map(({ batch }) => batch), [undefined, undefined]);
   assert.ok(fakeHerdr.calls.some((commandArguments) => commandArguments.includes("start") && commandArguments.includes(herdrName("NBF-2"))));
   const reached: TicketSource = { ...batchTracker().tracker, read: async (key) => (key === "NBF-1" ? { ...ticket(key), uploads: ["NBF-1-0001-plan-x.md"] } : null) };
   const second = setup({ max: 3, keys: ["NBF-1", "NBF-2"], tickets: BATCH_PLANNER, source: reached, planFirst: ["NBF-1", "NBF-2"], batch: true });
