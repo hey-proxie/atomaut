@@ -49,3 +49,9 @@ test("HEY-600: the installed services' host file owns the messaging state, so ev
     assertPathsUnder(home, environment, "/srv/services/messaging");
   }
 });
+
+test("HEY-600: with no variable and no services, the host file under the account's own home is the one read", () => {
+  const home = temporaryDirectory("ledger-path-");
+  hostFile(home, join(".atomaut", "host.json"), "/srv/under-home");
+  assertPathsUnder(home, {}, "/srv/under-home/messaging");
+});

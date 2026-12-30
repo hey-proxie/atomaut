@@ -5,8 +5,9 @@ import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { after, test } from "node:test";
 
+import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import type { Closing } from "./declared-state-migration.types.ts";
-import { machine, update } from "./state-directory-migration.test.support.ts";
+import { machine, serviceManager, update } from "./state-directory-migration.test.support.ts";
 
 /** A host whose `stateDirectory` declaration is an absolute folder, a relative one or none, with what lays files in its two state directories. */
 function declaredHost(stateDirectory: "declared" | "relative" | "none" = "declared") {
@@ -156,4 +157,18 @@ test("HEY-600: the declared directory is the installed services' host file's, no
   update(host);
 
   assert.equal(read(join(declared, "messaging", "ledger.jsonl")), "moved");
+});
+
+test("HEY-600: the host file the update was given is read when neither a service nor the environment names one", () => {
+  const host = declaredHost();
+  write(join(host.old, "messaging", "ledger.jsonl"), "moved");
+  const services = serviceManager(host.home, host.hostPath);
+  const tool = join(host.home, ".agent-org", "tool");
+
+  migrateInstall({
+    oldRoot: join(tool, "versions", "v0.1.0"), tool, home: host.home, env: {}, services: { ...services, env: { PATH: services.env.PATH } },
+    hostPath: host.hostPath, binDir: join(host.home, "bin"), warn: () => {},
+  });
+
+  assert.equal(read(join(host.declared, "messaging", "ledger.jsonl")), "moved");
 });
