@@ -49,6 +49,12 @@ export const freeTokens = (ledger: Ledger, host: Pick<HostSample, "cores" | "ser
 export const tokensLeft = (ledger: Ledger, { cores, services }: Pick<HostSample, "cores" | "services">, runCores: number): number =>
   cores - runCores - serviceTokens(unleasedServices(ledger, services)) - ledger.reduce((sum, lease) => sum + lease.jobs, 0);
 
+/** The cores a lease may use when nobody else is booked what it lent: the `jobs` booked to it and those `lent` (HEY-616). PURE. */
+export const fullJobs = ({ jobs, lent = 0 }: Pick<Lease, "jobs" | "lent">): number => jobs + lent;
+
+/** `lease` with what it lent booked to it again. PURE. */
+export const loanReturned = (lease: Lease): Lease => (lease.lent === undefined ? lease : { ...lease, jobs: fullJobs(lease), lent: undefined });
+
 /** The jobs a lease's memory was sized for: its `mostJobs`, else what it was `parked` with, else its `jobs`. The workers added to a wide one by its `elastic` record are none, or learning would take each to hold a job's memory (HEY-552). PURE. */
 export const sizedJobs = ({ mostJobs, parked, jobs, elastic }: Lease): number => (mostJobs ?? parked?.jobs ?? jobs) - (elastic?.added ?? 0);
 

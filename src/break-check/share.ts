@@ -52,6 +52,6 @@ export function underBudget(argv: readonly string[], { memoryBytes, most }: Want
 
 /** The `budget run` that starts `command` again with room for what `most` runs limited to `memoryBytes` need. PURE. */
 export const budgetArguments = (memoryBytes: number, command: readonly string[], most: number = MOST_JOBS): string[] =>
-  ["budget", "run", `--name=${BREAK_CHECK_LEASE}`, "--elastic", `--jobs=${most}`, "--min-jobs=1", `--memory=${neededBytes(memoryBytes) * most}`, "--", ...command];
+  ["budget", "run", `--name=${BREAK_CHECK_LEASE}`, "--elastic", "--own-jobs", `--jobs=${most}`, "--min-jobs=1", `--memory=${neededBytes(memoryBytes) * most}`, "--", ...command];
 
 const binPath = (): string => fileURLToPath(new URL("../bin.ts", import.meta.url));

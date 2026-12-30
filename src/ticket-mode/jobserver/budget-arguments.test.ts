@@ -11,3 +11,9 @@ test("HEY-526: --elastic takes a --min-jobs, which --single still does not", () 
   assert.deepEqual([elastic.minJobs, elastic.elastic], [1, true]);
   assert.equal(requestOf([...run, "--single", "--", "make"]), "--min-jobs and --single do not go together");
 });
+
+test("HEY-616: --own-jobs says the --jobs of a run are atomaut's own", () => {
+  const request = requestOf(["run", "--name=x", "--own-jobs", "--jobs=4", "--", "make"]);
+  assert.ok(typeof request !== "string");
+  assert.equal(request.ownJobs, true);
+});

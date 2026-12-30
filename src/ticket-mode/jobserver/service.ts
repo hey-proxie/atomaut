@@ -155,7 +155,7 @@ export class Jobserver {
   async #limit(): Promise<void> {
     const sample = this.#sample;
     if ("unavailable" in sample || this.#settledAt === null || this.#seams.now() < this.#settledAt) return;
-    await this.#options.limits?.({ leases: this.#desk.leases(), waiting: this.#desk.waiting().filter(isHelpedByCores).length + this.#desk.calledRounds(), sample, now: this.#seams.now() });
+    await this.#options.limits?.({ leases: this.#desk.leases(), waiting: this.#desk.waiting().filter(isHelpedByCores).length + this.#desk.calledRounds(), sample, now: this.#seams.now(), runs: this.#runs() });
   }
 
   /** Hand on what the reviews' memory caps are worked out from: nothing for a host that cannot be read. */

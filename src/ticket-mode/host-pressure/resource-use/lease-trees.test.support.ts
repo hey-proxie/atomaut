@@ -4,10 +4,13 @@ import type { MadeCgroup, MadeFiles, MadeHost, MadeProcess } from "./lease-trees
 
 const ROOT = "/sys/fs/cgroup";
 
+/** Where `utime`, the 14th field of a `stat` line, is among those after the parent. */
+const USER_TICKS_FIELD = 9;
+
 const failure = (code: string): Error => Object.assign(new Error(`${code} (made up)`), { code });
 
-/** The `stat` line of the process `pid`, whose parent is `ppid`. */
-const statOf = (pid: number, ppid: number): string => `${pid} (made) S ${ppid} ${Array.from({ length: 30 }, () => 0).join(" ")}`;
+/** The `stat` line of the process `pid`, whose parent is `ppid`, with `ticks` of CPU. */
+const statOf = (pid: number, ppid: number, ticks: number): string => `${pid} (made) S ${ppid} ${Array.from({ length: 30 }, (_, field) => (field === USER_TICKS_FIELD ? ticks : 0)).join(" ")}`;
 
 /** A host with no process and no cgroup yet. */
 export function madeHost(): MadeHost {
@@ -70,7 +73,7 @@ function processFile({ processes }: MadeFiles, path: string): string | undefined
   const pid = Number(path.split("/", 3)[2]);
   const made = processes.get(pid);
   if (made === undefined) return undefined;
-  const texts: Record<string, string> = { stat: statOf(pid, made.ppid), cgroup: `0::${made.cgroup}\n`, status: `RssAnon:\t${made.anon / 1024} kB\nVmSwap:\t${(made.swap ?? 0) / 1024} kB\n` };
+  const texts: Record<string, string> = { stat: statOf(pid, made.ppid, made.ticks ?? 0), cgroup: `0::${made.cgroup}\n`, status: `RssAnon:\t${made.anon / 1024} kB\nVmSwap:\t${(made.swap ?? 0) / 1024} kB\n` };
   return texts[path.slice(path.lastIndexOf("/") + 1)];
 }
 
@@ -87,6 +90,6 @@ function cgroupFile({ processes, cgroups }: MadeFiles, path: string): string | u
 /** The text of the memory or CPU `file` of a cgroup of `current`, `inactiveFile`, `swap` and `usec`; none with no `current`, as with no memory controller. */
 function memoryFile({ current, inactiveFile = 0, swap = 0, usec = 0 }: MadeCgroup, file: string): string | undefined {
   if (current === undefined) return undefined;
-  const texts: Record<string, string> = { "memory.current": `${current}\n`, "memory.stat": `inactive_file ${inactiveFile}\n`, "memory.swap.current": `${swap}\n`, "cpu.stat": `usage_usec ${usec}\n` };
+  const texts: Record<string, string> = { "memory.current": `${current}\n`, "memory.stat": `inactive_file ${inactiveFile}\n`, "memory.swap.current": `${swap}\n`, ...(usec !== "unfigured" && { "cpu.stat": `usage_usec ${usec}\n` }) };
   return texts[file];
 }

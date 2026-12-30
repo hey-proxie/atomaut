@@ -41,7 +41,7 @@ function environmentUnder(dependencies: CommandDependencies, { jobs, workers = j
   const environment = { ...inherited, [JOBS_ENV]: String(workers), ...coresOf(ask, jobs), [MEMORY_ENV]: String(memoryBytes), [RUN_ENV]: `${dependencies.pid}:${ask.name}`, ...(inRun && { [SESSION_BUS_ENV]: NO_SESSION_BUS }), ...(dependencies.pidNamespace !== undefined && { [RUN_NAMESPACE_ENV]: dependencies.pidNamespace }) };
   if (ask.elastic !== true) return scope === null ? environment : { ...environment, [PYTHON_CPUS_ENV]: inherited[PYTHON_CPUS_ENV] ?? String(workers) };
   const most = { ...(ask.jobs !== undefined && { most: ask.jobs }), ...(ask.minJobs !== undefined && { least: ask.minJobs }) };
-  const told: ShareTold = { pid: dependencies.pid, name: ask.name, at: dependencies.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? bookedBytes / jobs, ...(allowedPerJobBytes !== undefined && { allowedPerJobBytes }), ...(scope !== null && { scope: scope.name }), ...(ask.command !== undefined && { command: ask.command }), ...most };
+  const told: ShareTold = { pid: dependencies.pid, name: ask.name, at: dependencies.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? bookedBytes / jobs, ...(allowedPerJobBytes !== undefined && { allowedPerJobBytes }), ...(scope !== null && { scope: scope.name }), ...(ask.command !== undefined && { command: ask.command }), ...(ask.ownJobs === true && { ownJobs: true }), ...most };
   return { ...environment, [SHARE_ENV]: JSON.stringify(told) };
 }
 

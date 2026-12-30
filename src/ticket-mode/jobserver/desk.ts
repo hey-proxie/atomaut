@@ -28,6 +28,7 @@ import type { Ask, Budget, Held, HoldAnswer, HoldAsk, Ledger, ShareAnswer, Share
 import { leaseMemory } from "./lease-memory.ts";
 import type { LeaseMemory } from "./lease-memory.types.ts";
 import { holderOf } from "./ledger.ts";
+import { lentOut } from "./loans.ts";
 import { returnedMemory } from "./memory-return.ts";
 import { Parking } from "./parking.ts";
 import { runCores } from "./run-cores.ts";
@@ -176,6 +177,7 @@ export class Desk {
     this.#book.swept(returnedMemory({ look: this.#book.look(), now: this.#seams.now() }));
     this.#book.swept(watchedUse({ ...this.#book.look(), now: this.#seams.now(), log: this.#seams.log }));
     this.#shares.resizeWide();
+    this.#book.swept(lentOut({ ...this.#book.look(), now: this.#seams.now(), log: this.#seams.log }));
     this.serve();
   }
 

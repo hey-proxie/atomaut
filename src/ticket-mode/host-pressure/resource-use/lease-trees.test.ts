@@ -11,7 +11,17 @@ test("HEY-584: a scope elsewhere is counted whole, and a shared cgroup by the pr
   const host = shell();
   host.process(12, { ppid: 11, cgroup: PASS, anon: MB });
   host.cgroup(PASS, { current: 900 * MB, inactiveFile: 100 * MB, swap: 5 * MB, usec: 77 });
-  assert.deepEqual(await read(host), { l1: { holder: { bytes: 42 * MB, swapBytes: MB }, outside: { bytes: 800 * MB, swapBytes: 5 * MB }, cpu: [{ cgroup: PASS, usec: 77 }], isElsewhere: true } });
+  assert.deepEqual(await read(host), { l1: { holder: { bytes: 42 * MB, swapBytes: MB }, outside: { bytes: 800 * MB, swapBytes: 5 * MB }, cpu: [{ cgroup: "/user.slice/shell.scope", usec: 0 }, { cgroup: PASS, usec: 77 }], isElsewhere: true } });
+});
+
+test("HEY-616: a shared cgroup's CPU time is that of the lease's own processes and the children they reaped", async () => {
+  const host = madeHost();
+  const shell = "/user.slice/shell.scope";
+  host.process(10, { ppid: 1, cgroup: shell, anon: MB, ticks: 3 });
+  host.process(11, { ppid: 10, cgroup: shell, anon: MB, ticks: 200 });
+  host.process(99, { ppid: 1, cgroup: shell, anon: MB, ticks: 5000 });
+  const uses = await leaseTrees(host.procs)([lease({})]);
+  assert.deepEqual(uses.l1 && "cpu" in uses.l1 ? uses.l1.cpu : uses.l1, [{ cgroup: shell, usec: 2_030_000 }]);
 });
 
 test("HEY-584: two scopes are added up, and a cgroup below a counted one is not counted again", async () => {
@@ -67,12 +77,12 @@ async function isMarked(host: MadeHost): Promise<boolean> {
   return l1.isCpuPartial === true;
 }
 
-test("HEY-603: a cgroup elsewhere that is shared, or has no CPU figure, marks the use, and a shared cgroup of the holder does not", async () => {
+test("HEY-616: a cgroup elsewhere with no CPU figure marks the use, and a shared one does not", async () => {
   const shared = withPass(800 * MB);
   shared.process(99, { ppid: 1, cgroup: PASS, anon: MB });
-  const own = withPass(800 * MB);
-  assert.deepEqual(await Promise.all([shared, withPass(undefined), own].map(isMarked)), [true, true, false]);
-  assert.ok(holderOf(await read(own)) > 0, "the holder's shell is shared");
+  const unfigured = withPass(800 * MB);
+  unfigured.cgroup(PASS, { current: 800 * MB, usec: "unfigured" });
+  assert.deepEqual(await Promise.all([shared, unfigured, withPass(800 * MB)].map(isMarked)), [false, true, false]);
 });
 
 test("HEY-612: the run of a lease with no scope does not hold what runs in another lease's scope", async () => {

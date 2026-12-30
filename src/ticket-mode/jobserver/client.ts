@@ -15,6 +15,7 @@ import type { Answer, Budget, BudgetAnswer, Held, JobserverClient, Message, Rele
 import type { LearntLine } from "./learnt-cores.types.ts";
 import type { LeaseMemory } from "./lease-memory.types.ts";
 import { readLines, sendLine } from "./lines.ts";
+import type { LentLine } from "./loans.types.ts";
 import type { ParkedWords } from "./parking.types.ts";
 
 /** The jobserver did not answer. */
@@ -56,9 +57,9 @@ const parkingOf = (send: Send): Pick<JobserverClient, "park" | "suite"> => ({
   park: async (pid) => (await send({ op: "park", pid })) as Released,
 });
 
-/** The `budget` an answer to a `budget` holds, with what is `held` when the board says, what its `leases` booked and use, those `learnt`, and its `small` leases, those `heldBack`, its `idleCores`, `parked` or `givingBack` and its `waiting` asks when it names any. PURE. */
-const budgetOf = ({ budget, held, small, heldBack, waiting, parked, givingBack, idleCores, leases, learnt }: Message): BudgetAnswer =>
-  ({ ...(learnt !== undefined && { learnt: learnt as LearntLine[] }), ...(idleCores !== undefined && { idleCores: idleCores as IdleCores[] }), ...(givingBack !== undefined && { givingBack: givingBack as GivingBack[] }), ...(parked !== undefined && { parked: parked as ParkedWords[] }), ...(budget as Budget), ...(held !== undefined && { held: held as Held }), ...(small !== undefined && { small: small as SmallLease[] }), ...(heldBack !== undefined && { heldBack: heldBack as HeldBack[] }), ...(waiting !== undefined && { waiting: waiting as WaitingAsk[] }), ...(leases !== undefined && { leases: leases as LeaseMemory[] }) });
+/** The `budget` an answer to a `budget` holds, with what is `held` when the board says, what its `leases` booked and use, those `learnt`, and its `small` leases, those `heldBack`, its `lent` cores, `idleCores`, `parked` or `givingBack` and its `waiting` asks when it names any. PURE. */
+const budgetOf = ({ budget, held, small, heldBack, waiting, parked, givingBack, idleCores, leases, learnt, lent }: Message): BudgetAnswer =>
+  ({ ...(learnt !== undefined && { learnt: learnt as LearntLine[] }), ...(idleCores !== undefined && { idleCores: idleCores as IdleCores[] }), ...(givingBack !== undefined && { givingBack: givingBack as GivingBack[] }), ...(parked !== undefined && { parked: parked as ParkedWords[] }), ...(budget as Budget), ...(held !== undefined && { held: held as Held }), ...(small !== undefined && { small: small as SmallLease[] }), ...(heldBack !== undefined && { heldBack: heldBack as HeldBack[] }), ...(waiting !== undefined && { waiting: waiting as WaitingAsk[] }), ...(leases !== undefined && { leases: leases as LeaseMemory[] }), ...(lent !== undefined && { lent: lent as LentLine[] }) });
 
 /** A socket connected to `path`. */
 const connected = (path: string): Promise<Socket> => new Promise((done, failed) => {

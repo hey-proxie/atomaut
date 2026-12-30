@@ -12,6 +12,7 @@ export const USAGE = [
   "--min-jobs with --elastic, or around a break check, which it makes elastic, is what the lease gives cores back down to while something waits.",
   "--wide is for a test suite that a script or a shell starts: it starts all its workers, and its CPU quota follows the cores it holds. A test run named on the command line does so by itself.",
   "--suite is for a test suite: it starts on 3 cores or more, never under them, in the order suites asked, and on no host under pressure. It implies --wide.",
+  "--own-jobs is what atomaut's own suites and break check pass: their --jobs is no caller's, so what they do not use of it is lent.",
   "run gives one core to a command it knows runs one process at a time, when it is given no --jobs, --min-jobs, --single or --elastic.",
 ].join("\n");
 
