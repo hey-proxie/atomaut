@@ -32,7 +32,7 @@ const STARTS: Readonly<Record<string, readonly Start[]>> = {
   "password-in-url": repeats("://a:"),
   "named-secret": [["password:", " "], ...repeats("password:", "token=")],
   "secret-option": repeats("--token "),
-  "cookie": repeats("cookie:", "cookie:a", `${"cookie:".repeat(36)} `),
+  "cookie": [...repeats("cookie:", "cookie:a", `${"cookie:".repeat(36)} `), [`cookie:${"x".repeat(256)}`, "cookie: "], [`cookie:${"x".repeat(256)}`, " cookie:\n"]],
   "key-body-line": repeats("\r", "\n", " "),
   "named-setting": repeats("KEY_", "_PASS"),
   "assigned-secret": repeats("a_key_", "pwd="),

@@ -128,7 +128,7 @@ test("HEY-598: a cookie with a name of 255, 256 or 300 characters is hidden, and
     assert.ok(hasSecret(line), line);
     assert.ok(!replaced(line).includes(value.slice(0, 8)), line);
   }
-  assert.equal(replaced(`Cookie: ${"v".repeat(256)} then`), "<hidden> then");
+  assert.equal(replaced(`Cookie: ${"v".repeat(256)} then\nafter`), "<hidden>\nafter");
   assert.equal(hasSecret(`Cookie: ${"v".repeat(255)} then`), false);
 });
 
@@ -136,4 +136,13 @@ test("HEY-598: an empty line is no secret by itself, and is hidden inside a key 
   const [begin, end] = [KEY_BLOCKS[0]?.[0] ?? "", KEY_BLOCKS[0]?.at(-1) ?? ""];
   assert.equal(hasSecret(""), false);
   assert.deepEqual(secretLines(["", begin, "", end, ""]), [false, true, true, true, false]);
+});
+
+test("HEY-598: a cookie header that follows one with a very long name is not passed over, so its value is not shown", () => {
+  const long = `cookie:${"x".repeat(256)}`;
+  const value = `sid=${MADE_UP_VALUE}`;
+  for (const before of [`${long}cookie: `, `${long},cookie: `, `${long}cookie:\n`, `${long}cookie: ${"y".repeat(300)}cookie:\n`, `${long} cookie: ${"y".repeat(300)}`]) {
+    const shown = replaced(`${before}${value}`);
+    assert.ok(!shown.includes(MADE_UP_VALUE.slice(0, 5)), shown);
+  }
 });
