@@ -3,7 +3,8 @@ import type { TicketCi } from "../../ci-spend/store.types.ts";
 import type { Removals } from "../../removals/removals.types.ts";
 import type { Interventions } from "../interventions.types.ts";
 import type { RunEvent } from "../run-log.types.ts";
-import type { Entry, Phase } from "./queue-entry.types.ts";
+import type { Entry } from "./queue-entry.types.ts";
+import type { Phase } from "./queue-entry/run.types.ts";
 import type { PullRequest } from "./run-outcome.types.ts";
 import type { WriterRun } from "./writer-run.types.ts";
 

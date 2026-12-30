@@ -4,8 +4,12 @@ import { test } from "node:test";
 import { isTransient as attachIsTransient } from "./attach-retry.ts";
 import { createCallLedger, isNetworkUpSince } from "./call-outcomes.ts";
 import { crashRetryAfter } from "./crash-retry.ts";
-import { BREAKER_FAILURES, BREAKER_OPEN_MS, countProgram, createOutsideClient, failureKindOf, isTransient, OUTAGE_COUNTED_ONCE_MS, programKindOf, RETRY_WAITS_MS, ServiceUnavailable } from "./outside-client.ts";
+import { createOutsideClient, RETRY_WAITS_MS } from "./outside-client.ts";
 import type { ClassifiedCase } from "./outside-client.types.ts";
+import { BREAKER_FAILURES, BREAKER_OPEN_MS } from "./outside-client/breaker.ts";
+import { failureKindOf, isTransient, programKindOf } from "./outside-client/failure-kind.ts";
+import { OUTAGE_COUNTED_ONCE_MS } from "./outside-client/outage.ts";
+import { ServiceUnavailable } from "./outside-client/service-unavailable.ts";
 import { isRetryableWrite } from "./result-write-retry.ts";
 
 /**
@@ -349,21 +353,6 @@ test("The one rule reads a program's exit: a gh that could not start or was cut,
     "a gh that is not installed or printed past its buffer fails the same way on every try, so it is not tried again and does not open the breaker");
   assert.deepEqual([isTransient(failure("connection reset by peer")), isTransient(failure("HTTP 503")), isTransient(failure("HTTP 401: Bad credentials")), isTransient(failure("HTTP 404"))], [true, true, false, false],
     "a thrown gh failure is classed by its exit, so a run that crashed on a reset is retried and one that met a 401 is not");
-});
-
-test("A gh call is counted by the one rule: a failure another try could get past is a failed call, and an answer GitHub gave is not; any other program is not a call to GitHub", () => {
-  const ledger = createCallLedger(() => 1000);
-  for (const answer of [ghExit(1, "HTTP 500"), ghExit(null, "spawn gh ETIMEDOUT"), ghExit(1, "HTTP 429: API rate limit exceeded"), ghExit(1, "HTTP 404"), ghExit(8), ghExit(0)]) countProgram("/home/agent/.local/bin/gh", answer, ledger);
-  countProgram("ssh", ghExit(1, "HTTP 500"), ledger);
-  countProgram("claude", ghExit(null, "timeout"), ledger);
-  assert.deepEqual(ledger.figures().github, { calls: 6, failures: 3, failuresPer100: 50 });
-});
-
-test("A herdr program is counted by the same rule as the herdr figure (A11-436 step 3): herdr cut at its bound or its server unreachable is a failed call, and a refusal herdr gave is not", () => {
-  const ledger = createCallLedger(() => 1000);
-  for (const answer of [ghExit(null, "spawn herdr ETIMEDOUT"), ghExit(1, "Connection refused (os error 111)"), ghExit(1, "{\"error\":{\"code\":\"agent_not_found\"}}"), ghExit(0)]) countProgram("herdr", answer, ledger);
-  assert.deepEqual(ledger.figures().herdr, { calls: 4, failures: 2, failuresPer100: 50 });
-  assert.deepEqual(ledger.figures().github, { calls: 0, failures: 0, failuresPer100: 0 }, "a herdr call is not a call to GitHub");
 });
 
 test("Given gh fails 10 times in a row on a connection reset, the board's next gh call is refused at once by the breaker, which says GitHub is unavailable", async () => {

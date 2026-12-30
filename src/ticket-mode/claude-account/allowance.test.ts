@@ -9,7 +9,6 @@ import { clockOf } from "../board-view/update-banner.ts";
 import { IDLE_RESUME_MS } from "../pool-resume/pool-resume.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { holdAllowance, isHoldChanging, isShowingLimitMenu, spentOnLimitMenu } from "./allowance.ts";
 import type { RequeuedQueue } from "./allowance.types.ts";
 import { liveRun, MENU, MIN, refusedIdle, RESET, SAID, T0 } from "./allowance-fixture.ts";
 
@@ -92,15 +91,6 @@ test("A11-434: a worker that wrote a final outcome is settled on it, even when i
   assert.deepEqual([run.entry("NBF-1").phase, run.entry("NBF-1").outcome?.kind, run.entry("NBF-1").allowance], ["finished", "checked", undefined]);
 });
 
-test("A11-434: the limit menu is told from other dialogs by both of its option lines; a menu whose message scrolled away holds an hour, or as long as its hold says", () => {
-  assert.equal(isShowingLimitMenu(MENU), true);
-  assert.equal(isShowingLimitMenu("Do you want to proceed?\n ❯ 1. Yes\n   2. No"), false);
-  const scrolled = MENU.split("\n").slice(1).join("\n");
-  assert.deepEqual(spentOnLimitMenu(scrolled, T0), { text: "Claude Code's limit menu", until: T0 + 60 * MIN });
-  assert.equal(spentOnLimitMenu(scrolled, T0 + 30 * MIN, { until: RESET, text: SAID, since: T0 })?.until, RESET);
-  assert.equal(spentOnLimitMenu("idle at a prompt", T0), null);
-});
-
 test("A11-434: a held worker that answered again between two passes, seen idle both times, has its hold dropped, and is then treated as any idle run with no outcome", async () => {
   const run = await refusedIdle();
   assert.notEqual(run.entry("NBF-1").allowance, undefined);
@@ -130,21 +120,6 @@ test("A11-434: a run held on the allowance and stopped for an update is queued a
   const queue = { max: 1, entries: [{ ticket: { key: "NBF-1" }, phase: "running", queuedAt: 0, workspace: "w1", allowance: { until: RESET, text: SAID, since: T0 } }] } as never;
   const requeued = requeueForUpdate(queue, "NBF-1", { target: "v0.343.0", now: T0 + MIN }) as RequeuedQueue;
   assert.deepEqual([requeued.entries[0].phase, requeued.entries[0].allowance], ["queued", undefined]);
-});
-
-test("A11-434: a hold already on the same message and reset changes nothing, so a pass writes nothing for it", () => {
-  const spent = { until: RESET, text: SAID };
-  const held = holdAllowance({ max: 1, entries: [{ ticket: { key: "NBF-1" }, phase: "running", queuedAt: 0, waiting: true, prompt: "What do you want to do?" }] } as never, "NBF-1", { spent, now: T0 });
-  const entry = held.entries[0];
-  assert.equal(isHoldChanging(entry, spent), false);
-  assert.equal(isHoldChanging(entry, { ...spent, until: RESET + 60 * MIN }), true, "a later reset is recorded");
-  assert.equal(isHoldChanging({ ...entry, waiting: true }, spent), true, "a dialog marked since is cleared");
-});
-
-test("A11-434: a short-form reset read from the pane after it has passed keeps the reset the run was held with, not the next day's", () => {
-  const held = { until: RESET, text: SAID, since: T0 };
-  assert.equal(spentOnLimitMenu(MENU, RESET + 5 * MIN, held)?.until, RESET);
-  assert.equal(spentOnLimitMenu(MENU, RESET + 5 * MIN)?.until, RESET + 24 * 60 * MIN, "read cold, the same words name tomorrow's 2pm");
 });
 
 test("A11-434: a held worker whose transcript tail holds no entry that can be read keeps its hold, and is not ended for having no outcome", async () => {

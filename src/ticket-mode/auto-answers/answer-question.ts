@@ -1,6 +1,8 @@
 // @ts-check
-import { answerPrompt, decide, firstLine } from "../decisions/auto-answer.ts";
 import type { Decided } from "../decisions/auto-answer.types.ts";
+import { firstLine } from "../decisions/auto-answer/first-line.ts";
+import { answerPrompt } from "../decisions/auto-answer/prompt.ts";
+import { decide } from "../decisions/auto-answer/reply.ts";
 import type { Asking } from "./answer-question.types.ts";
 import { barredQuestion, barredText } from "./never.ts";
 

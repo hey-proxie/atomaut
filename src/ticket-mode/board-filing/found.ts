@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { TEXT_CHARS, TITLE_CHARS } from "../board-routes/tracker-write-route.ts";
+import { TEXT_CHARS, TITLE_CHARS } from "../board-routes/tracker-write-route/request-checks.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { escalationItem } from "../decisions/escalation.ts";
 import { isSeverity, SEVERITIES } from "./drain-order.ts";

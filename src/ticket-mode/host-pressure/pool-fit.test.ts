@@ -21,7 +21,7 @@ import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { fitHold, saidWhyIdle } from "../pool-start/start-holds.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
-import { nextStarts } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
 import { runUnitName } from "../run-scope/scope.ts";
