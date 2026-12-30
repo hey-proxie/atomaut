@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * What a filing pass finds unsettled (HEY-265): the detector items that are due, the findings and writer requests of the runs on the queue, and those of runs that left it, as long as the last pass held them. What the daily cap does not
- * govern is settled here and not answered: a finding in an escalation item's area is held for a person before any other rule, then one that names no rule and was seen on one page or in one reading only (HEY-523), one about another board's repository goes to that board once every run is read (`elsewhere.ts`) or is held, one that names a ticket is related to that ticket, and one
+ * govern is settled here and not answered: a finding in an escalation item's area is held for a person before any other rule, then one that a rule of `tickets.filing.gather` matches is held as gathered (HEY-609), then one that names no rule and was seen on one page or in one reading only (HEY-523), one about another board's repository goes to that board once every run is read (`elsewhere.ts`) or is held, one that names a ticket is related to that ticket, and one
  * whose step has happened is dropped. A run that left the queue is also read when a person released a finding of it that a decision dropped (HEY-324).
  */
 import { join } from "node:path";
@@ -11,7 +11,7 @@ import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reposOfEntry } from "../repo-holds/holds.ts";
 import { movedRepositoryOf, ownerWanted } from "../repo-holds/owning-board.ts";
-import { namedRepositories, repositoryOwner } from "../repo-holds/repository-owner.ts";
+import { currentRepositoryOf, namedRepositories, repositoryOwner } from "../repo-holds/repository-owner.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { declinedIn } from "./descent/declined.ts";
@@ -22,7 +22,8 @@ import type { Candidate } from "./detectors.types.ts";
 import { sendElsewhere } from "./elsewhere.ts";
 import { findingHash, FOUND_FILE, readFindings, writtenAt } from "./found.ts";
 import type { Finding, Single } from "./found.types.ts";
-import type { Named, NameOf, Read, ReleasedDrop, Run, RunFiles, Settle } from "./gather.types.ts";
+import type { Match, Named, NameOf, Read, ReleasedDrop, Run, RunFiles, Settle } from "./gather.types.ts";
+import { ruleFor } from "./gathered.ts";
 import { happenedWords } from "./happened-step.ts";
 import type { HeldEntry, HeldMeta } from "./held.types.ts";
 import { whyWords } from "./held-words.ts";
@@ -226,8 +227,18 @@ function filingOfFinding(runKey: string, found: Finding): Filing {
 async function didSettleAside(state: PassState, read: Read): Promise<boolean> {
   const { found, finding } = read;
   if (found.escalation !== null && !finding.released) return didHoldEscalated(state, finding, found.escalation);
+  if (await didGather(state, read)) return true;
   if (found.single !== undefined && found.existing === null && !finding.released) return didSettleSingle(state, read, found.single);
-  if (await didSettleElsewhere(state, read)) return true;
+  return (await didSettleElsewhere(state, read)) || didSettleOwn(state, read);
+}
+
+/**
+ * Settle the finding `read`, which is this board's, when the cap does not govern it, answering whether it did.
+ * @param state the pass
+ * @param read the finding
+ */
+async function didSettleOwn(state: PassState, read: Read): Promise<boolean> {
+  const { found, finding } = read;
   if (state.isResting(finding.id)) return didHoldResting(state, finding);
   if (found.existing !== null) {
     await relateOrRetry(state, finding, found.existing);
@@ -247,6 +258,57 @@ function didHoldEscalated(state: PassState, finding: PendingFinding, escalation:
   const act = "a person decides whether it is filed: filing_release(id, confirm: true) files it, filing_dismiss(id, reason, confirm: true) drops it; or remove the finding from found-on-path.json in the run's folder";
   const meta: HeldMeta = { title, runKey, why: "escalation", escalation, ...severityField(severity) };
   state.holdAside(id, { key: null, since, reason: `${runKey}'s worker found "${title}" in the escalation list's ${escalation} area: a person decides`, act }, meta);
+  return true;
+}
+
+/**
+ * Settle the finding `read` when a rule gathers it, answering whether one does.
+ * @param state the pass
+ * @param read the finding
+ */
+async function didGather(state: PassState, read: Read): Promise<boolean> {
+  const match = await gatheredMatch(state, read);
+  return match !== undefined && didSettleGathered(state, read, match);
+}
+
+/**
+ * The rule that gathers the finding `read`, with the repositories it was matched by, or undefined. One a person released, one that names a ticket and one whose send to another board is unconfirmed are not gathered. The repository the
+ * finding names decides which it is about, else any its run worked in; a run off the queue no longer says them all, so what the last pass gathered keeps its own.
+ * @param state the pass
+ * @param read the finding
+ */
+async function gatheredMatch(state: PassState, read: Read): Promise<Match | undefined> {
+  const { run, found, finding } = read;
+  const { filing, clones } = state.ctx.settings;
+  if (filing.gather === undefined || isBeyondRules(state, read)) return undefined;
+  const kept = run.entry === undefined ? (lastHeldAs(state, finding.id)?.repositories ?? []) : [];
+  const repositories = found.repository === undefined ? [...new Set([...reposOf(state, run), ...kept])] : [found.repository];
+  const ownership = { queue: state.ctx.store.get(), clones, origins: await warmOrigins(clones, state.ctx.deps.originRun) };
+  const rule = ruleFor(filing.gather, { title: found.title, description: found.description, repositories }, (repository) => currentRepositoryOf(repository, ownership));
+  return rule === undefined ? undefined : { rule: rule.name, repositories };
+}
+
+/**
+ * Whether no rule may gather the finding `read`: a person released it, it names a ticket, or its send to another board is unconfirmed.
+ * @param state the pass
+ * @param read the finding
+ * @param read.found the finding as its run wrote it
+ * @param read.finding the finding as the pass would file it
+ */
+const isBeyondRules = (state: PassState, { found, finding }: Read): boolean => finding.released === true || found.existing !== null || state.ledger.unconfirmed?.[finding.id] !== undefined;
+
+/**
+ * Settle the finding `read`, which a rule gathers: dropped once the step it asks for has happened, else held, never to be filed by the pass. Always true.
+ * @param state the pass
+ * @param read the finding
+ * @param match the rule, and the repositories it was matched by
+ */
+async function didSettleGathered(state: PassState, read: Read, match: Match): Promise<true> {
+  if (await didDropIfHappened(state, read)) return true;
+  const { id, title, runKey, since, severity } = read.finding;
+  const act = "one ticket for the rule settles several: filing_merge(ids, into: \"<ticket key>\"); filing_release(id, confirm: true) files it, filing_dismiss(id, reason, confirm: true) drops it";
+  const meta: HeldMeta = { title, runKey, why: "gathered", escalation: null, ...severityField(severity), ...match };
+  state.holdAside(id, { key: null, since, reason: `${runKey}'s worker found "${title}": ${whyWords("gathered", null)} (${match.rule})`, act }, meta);
   return true;
 }
 

@@ -389,3 +389,9 @@ test("tickets.cloneOrganisation is true or false, off by default", () => {
   assert.equal(parseTicketSettings({ clones, tickets: { cloneOrganisation: true } }).cloneOrganisation, true);
   for (const refused of [1, "true", null]) assert.throws(() => parseTicketSettings({ clones, tickets: { cloneOrganisation: refused } }), /tickets\.cloneOrganisation.*must be true or false/, String(refused));
 });
+
+test("HEY-609: tickets.filing reads the gather rules and staleDays, and neither is set when the host names none", () => {
+  const gather = [{ name: "saved page", repository: "acme/shop", title: "page" }, { name: "other", repository: "r", description: "d" }];
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { filing: { gather, staleDays: 0.5 } } }, { home: "/home/me" }).filing, { afterHours: 6, dailyCap: 10, gather, staleDays: 0.5 });
+  assert.deepEqual(Object.keys(parseTicketSettings({ clones }, { home: "/home/me" }).filing), ["afterHours", "dailyCap"]);
+});

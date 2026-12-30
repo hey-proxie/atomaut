@@ -66,9 +66,28 @@ test("HEY-160: filings with detail: true answers the board's record as JSON", as
   assert.equal((JSON.parse(text) as FilingsDetail).groups[0].id, ID);
 });
 
-test("HEY-160: filings refuses a state that is not one of the four, and asks the board nothing", async () => {
+test("HEY-160: filings refuses a state that is not one of them, and asks the board nothing", async () => {
   const { text, isError, calls } = await call("filings", { state: "filed" });
-  assert.deepEqual({ text, isError, calls }, { text: "state must be one of held, released, dismissed, all", isError: true, calls: [] });
+  assert.deepEqual({ text, isError, calls }, { text: "state must be one of held, released, dismissed, all, gathered", isError: true, calls: [] });
+});
+
+const gatheredOne = (id: string, since: number) => group({ id, why: "gathered", rule: "saved page", since, members: [member("A11-1", id)], title: `page finding ${id}` });
+
+test("HEY-609: filings counts the gathered ones and lists them under their rule's heading, the oldest first", async () => {
+  const groups = [group(), gatheredOne("found:A11-1:new", NOW - 1000), gatheredOne("found:A11-1:old", NOW - 2000)];
+  const { text } = await call("filings", {}, { "GET /api/filings?state=held": view("held", groups) });
+  const lines = text.split("\n");
+  assert.equal(lines[0], "1 held filing group, and 2 gathered:");
+  assert.equal(lines[2], "Gathered for \"saved page\" (2), not filed by the board:");
+  assert.deepEqual(lines.slice(3).map((line) => line.split(" ", 2)[1]), ["found:A11-1:old", "found:A11-1:new"]);
+  assert.match(lines[3], /\[gathered for a rule, not filed one by one\] page finding/);
+});
+
+test("HEY-609: filings with state gathered lists those alone, and says so when there are none", async () => {
+  const some = await call("filings", { state: "gathered" }, { "GET /api/filings?state=gathered": view("gathered", [gatheredOne("found:A11-1:aa", NOW)]) });
+  assert.deepEqual(some.text.split("\n").slice(0, 2), ["1 gathered filing:", "Gathered for \"saved page\" (1), not filed by the board:"]);
+  const none = await call("filings", { state: "gathered" }, { "GET /api/filings?state=gathered": view("gathered", []) });
+  assert.equal(none.text, "No gathered filings.");
 });
 
 test("HEY-160: a confirmed release posts the id and answers the board's sentence", async () => {

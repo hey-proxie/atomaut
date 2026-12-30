@@ -4,7 +4,7 @@
  * `needs-you`. It is worked out at each read and stored nowhere, so it clears by itself once the backlog has drained. PURE.
  */
 import type { Chain } from "../../ticket-mode/board-filing/descent/chains.types.ts";
-import { isSeenOnce } from "../../ticket-mode/board-filing/held.ts";
+import { isNeverDrained } from "../../ticket-mode/board-filing/held.ts";
 import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
 import { agoWords, oneLine } from "../cap.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
@@ -14,7 +14,7 @@ export const BACKLOG_GROUPS = 15;
 export const BACKLOG_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The backlog item, or none while few findings are held and none has waited long, or when the held filings could not be read. A finding held for an escalation item is listed under needs you by itself, and one seen on one page or in one reading only never drains (HEY-523), so neither is counted.
+ * The backlog item, or none while few findings are held and none has waited long, or when the held filings could not be read. A finding held for an escalation item is listed under needs you by itself, and one seen on one page or in one reading only (HEY-523), or gathered for a rule (HEY-609), never drains, so none of them is counted.
  * @param filings what `GET /api/filings` answered, or null when it could not be read
  * @param now the time (ms)
  */
@@ -44,7 +44,7 @@ function chainItem(chain: Chain): AttentionItem {
  * @param now the time (ms)
  */
 function heldItems(filings: FilingsView | null, now: number): AttentionItem[] {
-  const held = (filings?.groups ?? []).filter(({ state, why }) => state === "held" && why !== "escalation" && !isSeenOnce(why));
+  const held = (filings?.groups ?? []).filter(({ state, why }) => state === "held" && why !== "escalation" && !isNeverDrained(why));
   if (held.length === 0) return [];
   const oldest = held.toSorted((first, second) => seenAt(first, now) - seenAt(second, now))[0];
   if (held.length <= BACKLOG_GROUPS && now - seenAt(oldest, now) <= BACKLOG_AGE_MS) return [];

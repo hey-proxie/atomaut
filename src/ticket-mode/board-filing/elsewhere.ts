@@ -4,6 +4,7 @@
  * differently is sent once, and the outcome of that send (`moved.ts`) is each member's.
  */
 import { present } from "../../lib/present.ts";
+import { withAge } from "./finding-age.ts";
 import { fileMovedGroup, movedMeta } from "./moved.ts";
 import type { Bound, BoundGroup, Sent } from "./moved.types.ts";
 import type { PassState } from "./pass-state.ts";
@@ -53,7 +54,7 @@ async function sendGroup(state: PassState, group: TicketGroup, members: BoundGro
  * @param group findings of one defect, the one that stands for them first
  */
 function sentFor(state: PassState, group: TicketGroup): Sent {
-  const filing = withAlso(state, group);
+  const filing = withAge(withAlso(state, group), group.first, { now: state.at, staleDays: state.ctx.settings.filing.staleDays });
   return group.released === true ? filing : { ...filing, foundBy: runKeysOf(group) };
 }
 
