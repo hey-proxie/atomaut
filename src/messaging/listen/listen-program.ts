@@ -64,6 +64,9 @@ export const ROOM_CHAIRMAN = Object.freeze({ userId: 1, chatId: 1 });
 /** The label that wakes `ceo` with the answer: the vocabulary's answer prefix and the session, never a literal (`project-vocabulary.test.ts` refuses one). */
 const ANSWER_LABEL = `${ANSWER_PREFIX}ceo`;
 
+/** The root of the release this program was loaded from. `loadedRoot` counts from a file two folders deep, as the start file `listen.ts` is. */
+export const LOADED_ROOT = loadedRoot(new URL("../listen.ts", import.meta.url).href);
+
 /**
  * What a caller may leave out. A spread and not parameter defaults, as `watch.ts` does. `root` is `HOME_CHECKOUT` and NOT `process.cwd()` (#3485): the unit in
  * tool form runs from the TOOL's checkout, which holds no `.agent-org/`, so a cwd root exited 2 on the project declaration; `$ATOMAUT_HOST` names the project there,
@@ -79,7 +82,7 @@ const DEFAULT_DEPS = () => ({
   readers: undefined as Readers | undefined,
   env: process.env as Record<string, string | undefined>,
   interruptSeat: () => interruptSession({ label: RECIPIENT }),
-  provider: undefined as MessagingProvider | undefined, conversePorts: undefined as ConversePorts | undefined, entry: process.argv[1] as string | undefined, loaded: loadedRoot(new URL("../listen.ts", import.meta.url).href),
+  provider: undefined as MessagingProvider | undefined, conversePorts: undefined as ConversePorts | undefined, entry: process.argv[1] as string | undefined, loaded: LOADED_ROOT,
 });
 
 async function listen(dependencies: Parameters<typeof main>[0], config: MessagingOn): Promise<void> {
