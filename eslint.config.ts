@@ -142,7 +142,7 @@ const ENTRY_POINTS: Linter.Config = {
 const PATH_BY_NAME: Linter.Config = { files: ["**/*.{js,mjs,ts,tsx,astro}"], rules: { "unicorn/import-style": ["error", { styles: { path: { named: true } } }] } };
 
 /** These files are installed as CommonJS, which any Node a repository runs can load, so they have `require` where others have `import`. */
-const INSTALLED_AS_COMMONJS: Linter.Config = { files: ["src/ticket-mode/memory-folder/preload.ts", "src/ticket-mode/memory-folder/preload/*.ts"], rules: { "@typescript-eslint/no-require-imports": "off" } };
+const INSTALLED_AS_COMMONJS: Linter.Config = { files: ["preload.ts", "preload/folder-plan.ts", "preload/links.ts"].map((file) => `src/ticket-mode/memory-folder/${file}`), rules: { "@typescript-eslint/no-require-imports": "off" } };
 
 /**
  * Modules that do their work when they are loaded. ES modules load in the order they are imported, so a file that imports one of these imports it before the rest, or the others read the

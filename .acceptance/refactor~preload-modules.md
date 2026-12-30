@@ -4,5 +4,5 @@ Acceptance:
 
 ```bash
 set -euo pipefail
-node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/memory-folder/place.test.ts src/ticket-mode/memory-folder/preload.test.ts src/ticket-mode/memory-folder/preload.e2e.test.ts src/ticket-mode/memory-folder/limits.test.ts src/ticket-mode/memory-folder/board-runs.test.ts src/ticket-mode/reviewer-gate/reviewer-start-async.test.ts plugins/atomic-reviewer/port/memory-folders.test.ts
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/packaging/ratchets/lint-rules-to-adopt.test.ts src/ticket-mode/memory-folder/place.test.ts src/ticket-mode/memory-folder/preload.test.ts src/ticket-mode/memory-folder/preload.e2e.test.ts src/ticket-mode/memory-folder/limits.test.ts src/ticket-mode/memory-folder/board-runs.test.ts src/ticket-mode/reviewer-gate/reviewer-start-async.test.ts plugins/atomic-reviewer/port/memory-folders.test.ts
 ```
