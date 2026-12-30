@@ -81,7 +81,7 @@ function wordsTaken(option: string, next = ""): 1 | 2 {
 
 const isWatchOption = (word: string): boolean => LONG_WATCH.test(word) || SHORT_WATCH.test(word);
 
-/** Whether `words`, which hold no verb, ask rstest to watch. Of its two spellings, long and short, the one written first decides, and of that one the last written (probed on 0.12.6). PURE. */
+/** Whether `words`, which hold no verb, ask rstest to watch. Of its two spellings, long and short, the one written first decides, and of that one the last written (probed on 0.12.6, which also watches on `--no-watch --watch=false`, not read here). PURE. */
 function isWatching(words: readonly string[]): boolean {
   const first = words.find(isWatchOption);
   if (first === undefined) return false;
