@@ -1,5 +1,5 @@
 import { pullLabel } from "../../../../src/ticket-mode/board-view/pull-label.ts";
-import type { TimelineEvent } from "../../../../src/ticket-mode/board-view/run-timeline.types.ts";
+import type { TimelineEvent } from "../../../../src/ticket-mode/board-view/run-view/run-timeline.types.ts";
 import type { RoundCause } from "../../../../src/ticket-mode/queue/run-log.types.ts";
 import type { TimelineRow } from "../run-timeline-model.types.ts";
 import type { ApprovedPull, PushCheckStep } from "./queue-rows.types.ts";

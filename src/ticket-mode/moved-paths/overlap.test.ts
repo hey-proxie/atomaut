@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { overlapWait } from "../board-view/overlap-hold.ts";
-import { claimOf, footprintOf, holderClaimOf } from "../board-view/overlap-hold/claims.ts";
-import { waitedFiles } from "../board-view/overlap-reserve.ts";
+import { overlapWait } from "../board-view/file-holds/overlap-hold.ts";
+import { claimOf, footprintOf, holderClaimOf } from "../board-view/file-holds/overlap-hold/claims.ts";
+import { waitedFiles } from "../board-view/file-holds/overlap-reserve.ts";
 import { followOverlaps } from "../pool-start/pool-overlap.ts";
 import { branchWith, FROM_THE_TOP, land, movedPool, PREDICT, REPO, SPLIT } from "./moved.test.support.ts";
 import type { Pool } from "./moved.test.support.types.ts";

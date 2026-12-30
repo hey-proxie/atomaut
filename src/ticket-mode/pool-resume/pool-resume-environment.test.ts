@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { agentEnded, agentStarted, LONE_AGENT_PANE } from "../background-work/background-transcript-fixture.ts";
 import { resumeLine } from "../board-view/run-reason/worker-words.ts";
-import { clockOf } from "../board-view/update-banner.ts";
+import { clockOf } from "../board-view/run-view/update-banner.ts";
 import { herdrName } from "../pool/pool.ts";
 import { runEnvironmentOf } from "../run-environment/run-environment.ts";
 import type { StopRun } from "./pool-resume-environment.types.ts";

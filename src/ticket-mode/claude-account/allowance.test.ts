@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
-import { clockOf } from "../board-view/update-banner.ts";
+import { clockOf } from "../board-view/run-view/update-banner.ts";
 import { IDLE_RESUME_MS } from "../pool-resume/pool-resume.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";

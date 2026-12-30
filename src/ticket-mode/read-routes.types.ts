@@ -4,7 +4,7 @@ import type { Server } from "node:http";
 import type { TicketSource } from "../plugins/contracts/tracker.types.ts";
 import type { Ticket, TrackerProject } from "../plugins/contracts/tracker-records.types.ts";
 import type { Json } from "./board-routes/local-http.types.ts";
-import type { UpdateNote } from "./board-view/update-banner.types.ts";
+import type { UpdateNote } from "./board-view/run-view/update-banner.types.ts";
 import type { ProblemOptions } from "./plugin-settings/plugins.types.ts";
 import type { PluginsApi } from "./plugin-settings/plugins-api.ts";
 import type { Pool } from "./pool/pool.ts";

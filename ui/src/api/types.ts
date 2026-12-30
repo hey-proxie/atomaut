@@ -11,7 +11,7 @@ export type { ParkRequest } from "../../../src/ticket-mode/after-merge/due/park.
 export type { CheckAnswer } from "../../../src/ticket-mode/after-merge/route.types.ts";
 export type { FilingGroupView, FilingsView } from "../../../src/ticket-mode/board-filing/route.types.ts";
 export type { RunAction } from "../../../src/ticket-mode/board-view/pull-status-and-notes/run-actions.types.ts";
-export type { TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.types.ts";
+export type { TimelineEvent } from "../../../src/ticket-mode/board-view/run-view/run-timeline.types.ts";
 export type { CiWeeksView, WeekCi } from "../../../src/ticket-mode/ci-spend/ledger.types.ts";
 export type { Dollars, OutcomeGroup, OutcomeRunView, OutcomesView, OutcomeWindow, Rate } from "../../../src/ticket-mode/outcomes/rollup.types.ts";
 export type { PlannedStep } from "../../../src/ticket-mode/plan-claims/plan-step-sections.types.ts";

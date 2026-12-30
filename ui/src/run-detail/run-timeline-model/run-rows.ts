@@ -1,4 +1,4 @@
-import type { TimelineEvent } from "../../../../src/ticket-mode/board-view/run-timeline.types.ts";
+import type { TimelineEvent } from "../../../../src/ticket-mode/board-view/run-view/run-timeline.types.ts";
 import type { RequeueWhy } from "../../../../src/ticket-mode/queue/run-log.types.ts";
 import { length } from "../../runs/runs-model.ts";
 import type { Context, TimelineRow } from "../run-timeline-model.types.ts";

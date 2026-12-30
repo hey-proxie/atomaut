@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import { overlapHits, overlapWait } from "../board-view/file-holds/overlap-hold.ts";
+import { reservedBy } from "../board-view/file-holds/overlap-reserve.ts";
 import { longWaits } from "../board-view/long-waits.ts";
-import { overlapHits, overlapWait } from "../board-view/overlap-hold.ts";
-import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { runActions } from "../board-view/pull-status-and-notes/run-actions.ts";
 import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { holdersOf } from "../idle-fill/detect.ts";

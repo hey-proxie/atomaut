@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { currentStepOf, currentStepPaths } from "../board-view/plan-steps.ts";
-import { afterPartialMerge } from "../board-view/plan-steps/after-merge.ts";
-import { partialStepOf, stepNamed } from "../board-view/plan-steps/declaration.ts";
+import { currentStepOf, currentStepPaths } from "../board-view/steps/plan-steps.ts";
+import { afterPartialMerge } from "../board-view/steps/plan-steps/after-merge.ts";
+import { partialStepOf, stepNamed } from "../board-view/steps/plan-steps/declaration.ts";
 
 test("A11-175: a run's current step is the step its partial names, else the one after the last merged, else step 1 of a plan whose sections list paths, else none", () => {
   const merged = [{ step: 1, of: 9, prs: [] }, { step: 2, of: 9, prs: [] }];

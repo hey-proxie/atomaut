@@ -4,12 +4,12 @@
  */
 import { blockerClearedLine } from "../blocker-cleared.ts";
 import { hasOwnReason, isDeclarationUnread } from "../declaration-wait.ts";
-import { repeatedAfterMerge, stalledAfterMerge } from "../plan-steps/after-merge.ts";
-import { partLine, passLine, stepQueuedLine, stepRunningLine } from "../plan-steps/card-lines.ts";
 import { pullLabel } from "../pull-label.ts";
 import { isCompletedEarly, settledByPulls } from "../pull-settled.ts";
 import { runStatus } from "../pull-status-and-notes/status-and-holds.ts";
-import { stackDepthLine, stepPausedLine } from "../step-stack.ts";
+import { repeatedAfterMerge, stalledAfterMerge } from "../steps/plan-steps/after-merge.ts";
+import { partLine, passLine, stepQueuedLine, stepRunningLine } from "../steps/plan-steps/card-lines.ts";
+import { stackDepthLine, stepPausedLine } from "../steps/step-stack.ts";
 import { openPulls, pullsOf, type ViewEntry } from "../view-types-and-filters.ts";
 import { namingItsStop } from "./stop-naming.ts";
 

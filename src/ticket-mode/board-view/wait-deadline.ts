@@ -1,6 +1,6 @@
 // @ts-check
 /** Like the rest of `board-view/`, it is sent to the browser as one script with its relative imports dropped. */
-import { clockOf } from "./update-banner.ts";
+import { clockOf } from "./run-view/update-banner.ts";
 import type { PartlyTimedWait, TimedWait } from "./wait-deadline.types.ts";
 
 /** How long a run waiting on background work may sit idle past its `working` outcome, when the outcome gives no `until`: three hours. */

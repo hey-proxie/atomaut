@@ -11,7 +11,7 @@ import { workingNote } from "./pull-status-and-notes/run-notes.ts";
 import { runsShown, statusCounts } from "./pull-status-and-notes/shown-status.ts";
 import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "./run-reason.ts";
-import { clockOf } from "./update-banner.ts";
+import { clockOf } from "./run-view/update-banner.ts";
 import { run, shipped } from "./view-entries-fixture.ts";
 import { CONCLUDED, HANDED_BACK, RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
 import { BACKGROUND_WAIT_MS } from "./wait-deadline.ts";

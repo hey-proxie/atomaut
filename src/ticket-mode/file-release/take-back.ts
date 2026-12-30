@@ -3,12 +3,12 @@
  * wake prompt is sent and at the start of each pass, before queued runs are chosen, so the run has a free path back before a queued ticket is offered it.
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { hasMergedStepPull, isIdleOnNote, isReadForThisWait, isWaitingOutside } from "../board-view/file-release.ts";
-import type { FileRelease, OutPath } from "../board-view/file-release.types.ts";
-import { holderClaimOf, isLive } from "../board-view/overlap-hold/claims.ts";
-import { repositoryPath } from "../board-view/overlap-hold/counted-paths.ts";
-import { isHolding } from "../board-view/overlap-hold/holding-runs.ts";
-import { sharedPaths } from "../board-view/overlap-hold/path-overlap.ts";
+import { hasMergedStepPull, isIdleOnNote, isReadForThisWait, isWaitingOutside } from "../board-view/file-holds/file-release.ts";
+import type { FileRelease, OutPath } from "../board-view/file-holds/file-release.types.ts";
+import { holderClaimOf, isLive } from "../board-view/file-holds/overlap-hold/claims.ts";
+import { repositoryPath } from "../board-view/file-holds/overlap-hold/counted-paths.ts";
+import { isHolding } from "../board-view/file-holds/overlap-hold/holding-runs.ts";
+import { sharedPaths } from "../board-view/file-holds/overlap-hold/path-overlap.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

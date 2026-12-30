@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
+import { terminalTab } from "../../../src/ticket-mode/board-view/run-view/run-terminal.ts";
 import type { Answer } from "../api/answer.types.ts";
 import type { QueueView } from "../api/types.ts";
 import { isBlank, lookAtRun } from "../runs/actions/use-run-actions.ts";

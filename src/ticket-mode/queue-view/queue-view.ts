@@ -1,9 +1,9 @@
 // @ts-check
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { afterMergeQueueView, afterMergeTicketView } from "../after-merge/route.ts";
-import type { CiView } from "../board-view/ci-note.types.ts";
-import { ENDED_TICKETS } from "../board-view/overlap-hold/holding-runs.ts";
+import { ENDED_TICKETS } from "../board-view/file-holds/overlap-hold/holding-runs.ts";
 import { rereviewedBlocks } from "../board-view/rereviewing.ts";
+import type { CiView } from "../board-view/run-view/ci-note.types.ts";
 import type { StartPlace } from "../board-view/view-types-and-filters.ts";
 import { doesWaitEndIn } from "../board-view/waits-on.ts";
 import { ciViewOf } from "../ci-spend/view.ts";
@@ -51,7 +51,7 @@ export type QueueListEntry = Readonly<Omit<Pick<Entry, (typeof LIST_FIELDS)[numb
 const PATH_PHASES: ReadonlySet<string> = new Set(["queued", "starting", "running"]);
 
 /**
- * Whether nothing reads the files a run claimed (`paths`, `stepPaths`, `pullFiles`): it is neither queued nor live, and its ticket has ended, so it holds no path (`holds` and `contested` in `board-view/overlap-hold.ts`) and
+ * Whether nothing reads the files a run claimed (`paths`, `stepPaths`, `pullFiles`): it is neither queued nor live, and its ticket has ended, so it holds no path (`holds` and `contested` in `board-view/file-holds/overlap-hold.ts`) and
  * is no wait. PURE.
  * @param entry the run
  */

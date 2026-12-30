@@ -1,9 +1,9 @@
 // @ts-check
 /** module: what holds a queued run back from starting, and which urgent runs keep a slot while their reads are waited for. PURE */
-import { overlapWait } from "../../board-view/overlap-hold.ts";
-import { reservedBy } from "../../board-view/overlap-reserve.ts";
+import { overlapWait } from "../../board-view/file-holds/overlap-hold.ts";
+import { reservedBy } from "../../board-view/file-holds/overlap-reserve.ts";
 import { waitsOn } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
-import { isStepPaused } from "../../board-view/step-stack.ts";
+import { isStepPaused } from "../../board-view/steps/step-stack.ts";
 import { isCiHeld } from "../../ci-spend/hold.ts";
 import { hasLoginHold } from "../../claude-account/claude-login.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";

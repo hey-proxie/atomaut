@@ -1,17 +1,17 @@
 // @ts-check
-import { waitingOnCrashed, waitsOnLine } from "../board-view/card-note.ts";
 import { crashedHoldsNote, isParked } from "../board-view/crashed-blockers.ts";
-import { cutListNote } from "../board-view/overlap-hold.ts";
+import { cutListNote } from "../board-view/file-holds/overlap-hold.ts";
 import { conflictNote } from "../board-view/pull-conflict.ts";
 import { overrideNote, retargetNote, verdictNote, workingNote } from "../board-view/pull-status-and-notes/run-notes.ts";
 import { rebaseNote, stackNote } from "../board-view/pull-status-and-notes/stack-notes.ts";
 import { runStatus, stackedOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { releasedNote, waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
-import { readoptNote } from "../board-view/readopt-note.ts";
 import { checkNote, promptNote, queueNote, reasonOf } from "../board-view/run-reason.ts";
-import { sharedRunNote } from "../board-view/run-terminal.ts";
-import { stackedOnItNote, stackWaitNote } from "../board-view/stack-wait.ts";
-import { learnsLine } from "../board-view/ticket-change.ts";
+import { waitingOnCrashed, waitsOnLine } from "../board-view/run-view/card-note.ts";
+import { readoptNote } from "../board-view/run-view/readopt-note.ts";
+import { sharedRunNote } from "../board-view/run-view/run-terminal.ts";
+import { learnsLine } from "../board-view/run-view/ticket-change.ts";
+import { stackedOnItNote, stackWaitNote } from "../board-view/steps/stack-wait.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { RunStatus } from "../board-view/view-types-and-filters.types.ts";
 import { cycleNote } from "../board-view/wait-cycles.ts";

@@ -10,7 +10,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { updateLines } from "../board-view/run-reason/update-lines.ts";
-import { updateBanner } from "../board-view/update-banner.ts";
+import { updateBanner } from "../board-view/run-view/update-banner.ts";
 import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
 import { updateNoteOf } from "../pool-start/pool-drain.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

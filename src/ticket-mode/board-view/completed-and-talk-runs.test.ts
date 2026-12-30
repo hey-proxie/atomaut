@@ -8,7 +8,7 @@ import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { runActions } from "./pull-status-and-notes/run-actions.ts";
 import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "./run-reason.ts";
-import { sharedRunNote, terminalTab } from "./run-terminal.ts";
+import { sharedRunNote, terminalTab } from "./run-view/run-terminal.ts";
 import { PLUGIN_PR, READ, run, STEP_PR } from "./view-entries-fixture.ts";
 import { type ViewEntry } from "./view-types-and-filters.ts";
 

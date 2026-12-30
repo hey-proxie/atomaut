@@ -18,7 +18,7 @@ import { test } from "node:test";
 import { present } from "../../../lib/present.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { learnsLine } from "../../board-view/ticket-change.ts";
+import { learnsLine } from "../../board-view/run-view/ticket-change.ts";
 import { stopVerdict } from "../../hook.ts";
 import { stampedPlan } from "../../plan-claims/plan-stamp.ts";
 import { retry } from "../../queue/queue-entries-and-outcomes.ts";

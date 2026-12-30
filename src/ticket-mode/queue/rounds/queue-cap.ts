@@ -4,8 +4,8 @@
  */
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { isAwaitingDeclaration } from "../../board-view/declaration-wait.ts";
-import { isAwaitingNextPass } from "../../board-view/plan-steps/after-merge.ts";
 import { workStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import { isAwaitingNextPass } from "../../board-view/steps/plan-steps/after-merge.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
 import { find, replace } from "../queue-entries-and-outcomes.ts";

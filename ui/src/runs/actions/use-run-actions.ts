@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { isParked } from "../../../../src/ticket-mode/board-view/crashed-blockers.ts";
 import { terminalLink } from "../../../../src/ticket-mode/board-view/pull-status-and-notes/terminal-links.ts";
-import { terminalTab } from "../../../../src/ticket-mode/board-view/run-terminal.ts";
+import { terminalTab } from "../../../../src/ticket-mode/board-view/run-view/run-terminal.ts";
 import type { Client } from "../../api/client.ts";
 import type { RunAction } from "../../api/types.ts";
 import { openTerminalWhenReady } from "../../tickets/terminal.ts";

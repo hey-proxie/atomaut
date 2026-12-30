@@ -1,4 +1,4 @@
-import type { OtherTicketFolder } from "../board-view/other-ticket-folder.types.ts";
+import type { OtherTicketFolder } from "../board-view/file-holds/other-ticket-folder.types.ts";
 
 /** What another ticket holds in the board's queue: its key, why it holds (`queued`, `running` or `open pull request`), and the repository-prefixed paths. */
 export type HeldClaim = Readonly<{ key: string; state: string; paths: readonly string[] }>;

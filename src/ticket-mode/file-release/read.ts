@@ -10,11 +10,11 @@ import { join } from "node:path";
 
 import { withinTime } from "../../install/time-limit.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { hasMergedStepPull, isIdleOnNote, isReadForThisWait, isWaitingOutside } from "../board-view/file-release.ts";
-import type { FileRelease } from "../board-view/file-release.types.ts";
-import { overlapHits } from "../board-view/overlap-hold.ts";
-import { workClaimOf } from "../board-view/overlap-hold/claims.ts";
-import { repositoryPath } from "../board-view/overlap-hold/counted-paths.ts";
+import { hasMergedStepPull, isIdleOnNote, isReadForThisWait, isWaitingOutside } from "../board-view/file-holds/file-release.ts";
+import type { FileRelease } from "../board-view/file-holds/file-release.types.ts";
+import { overlapHits } from "../board-view/file-holds/overlap-hold.ts";
+import { workClaimOf } from "../board-view/file-holds/overlap-hold/claims.ts";
+import { repositoryPath } from "../board-view/file-holds/overlap-hold/counted-paths.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { worktreesIn } from "../pool/pool-paths.ts";

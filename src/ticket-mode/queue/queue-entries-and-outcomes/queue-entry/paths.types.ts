@@ -1,7 +1,7 @@
 /** Part of a queue entry (`../queue-entry.types.ts`): the blockers and paths that hold a run back, what it has pushed, and its conflicts. Types only. */
 import type { Blocker } from "../../../../plugins/contracts/tracker-records.types.ts";
-import type { MovedPath, ReplanMove } from "../../../board-view/moved-paths.types.ts";
-import type { OverlapStackRecord } from "../../../board-view/overlap-stack.types.ts";
+import type { MovedPath, ReplanMove } from "../../../board-view/file-holds/moved-paths.types.ts";
+import type { OverlapStackRecord } from "../../../board-view/file-holds/overlap-stack.types.ts";
 
 /** The fields of a queue entry for the blockers and paths that hold a run back, what it has pushed, and its conflicts. */
 export type EntryPaths = Readonly<{

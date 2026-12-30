@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { overlapWait } from "../board-view/overlap-hold.ts";
+import { overlapWait } from "../board-view/file-holds/overlap-hold.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Wait } from "../wait-on/index.types.ts";
 import type { Git } from "../worktree-ready/index.types.ts";

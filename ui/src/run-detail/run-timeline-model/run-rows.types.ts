@@ -1,4 +1,4 @@
-import type { TimelineEvent } from "../../../../src/ticket-mode/board-view/run-timeline.types.ts";
+import type { TimelineEvent } from "../../../../src/ticket-mode/board-view/run-view/run-timeline.types.ts";
 
 /** The started event of a run's log. */
 export type StartedEvent = Extract<TimelineEvent, { kind: "started" }>;

@@ -4,8 +4,8 @@ import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
 import { fakePullUrl } from "../../../plugins/fakes/code-host.ts";
-import { afterMergeOf, remainingStepOf } from "../../board-view/plan-steps/after-merge.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
+import { afterMergeOf, remainingStepOf } from "../../board-view/steps/plan-steps/after-merge.ts";
 import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
 import { heldRemainder,OTHER_PR, PARTIAL, REPO, STEP_ONE_PR } from "./queue-held-remainder.test.support.ts";
 import { continuationOf, nextStepRuns, queueNextStep } from "./queue-next-step.ts";

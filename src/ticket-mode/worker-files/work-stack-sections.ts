@@ -5,10 +5,10 @@
  */
 
 import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
-import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
-import type { MergedStep } from "../board-view/plan-steps.types.ts";
-import { passOfRun } from "../board-view/plan-steps/card-lines.ts";
+import type { OverlapStackRecord } from "../board-view/file-holds/overlap-stack.types.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes/blocker-stacking.types.ts";
+import type { MergedStep } from "../board-view/steps/plan-steps.types.ts";
+import { passOfRun } from "../board-view/steps/plan-steps/card-lines.ts";
 import { doesNeverFinish } from "../board-view/waits-on.ts";
 import type { Finding } from "../brief-text/brief-ticket-text.types.ts";
 import { repeatingPassText } from "../brief-text/plan-step/repeating-pass-text.ts";

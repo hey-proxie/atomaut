@@ -4,7 +4,7 @@
  * every queued atomaut ticket waited on it "same repository, files not known". The board's "starts nothing it could" item missed it, because the overlap made every queued ticket count as not startable. A run waiting on
  * a person no longer holds files it has not named (`holderClaimOf`), so this mostly fires for one that holds named files; it also catches any return of the repository-wide hold. PURE.
  */
-import { overlapWait } from "../../../ticket-mode/board-view/overlap-hold.ts";
+import { overlapWait } from "../../../ticket-mode/board-view/file-holds/overlap-hold.ts";
 import { isWaitingOnPerson } from "../../../ticket-mode/board-view/person-wait.ts";
 import { waitsOn } from "../../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import type { ViewEntry } from "../../../ticket-mode/board-view/view-types-and-filters.ts";

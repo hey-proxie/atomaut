@@ -1,5 +1,5 @@
 /** Whether a run starts on top of a blocker, and on which branch and pull request, under the depth a stack may have. */
-import { blockerStepOf, isStackFullAt, openPullIn } from "../chained-step.ts";
+import { blockerStepOf, isStackFullAt, openPullIn } from "../steps/chained-step.ts";
 import type { ViewBlocker, ViewEntry } from "../view-types-and-filters.ts";
 import { doesNeverFinish, repositoryOf } from "../waits-on.ts";
 import { arePullsMerged, isWaitingToMerge } from "./blocker-facts.ts";

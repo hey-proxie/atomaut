@@ -1,6 +1,6 @@
 import { present } from "../../../lib/present.ts";
-import type { PlanStep } from "../../board-view/plan-steps.types.ts";
-import { stalledAfterMerge } from "../../board-view/plan-steps/after-merge.ts";
+import type { PlanStep } from "../../board-view/steps/plan-steps.types.ts";
+import { stalledAfterMerge } from "../../board-view/steps/plan-steps/after-merge.ts";
 import type { Entry, Queue, RunChoice } from "../queue-entries-and-outcomes.ts";
 import { enqueue, find, replace } from "../queue-entries-and-outcomes.ts";
 import { logEvent } from "../run-log.ts";
