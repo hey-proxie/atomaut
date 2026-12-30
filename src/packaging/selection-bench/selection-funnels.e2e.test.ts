@@ -46,7 +46,7 @@ const QUEUE_FILES: ReadonlySet<string> = new Set(["src/ticket-mode/queue/queue-e
 const QUEUE_PARTS = "src/ticket-mode/queue/queue-entries-and-outcomes/";
 
 /** One edge that must be there, as `[imported, importer]`: with none, a graph that read nothing would pass every case. */
-const CONTROL_EDGES = [["src/worktree/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree/worktree-removal.ts"],
+const CONTROL_EDGES = [["src/worktree/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-tree/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree/worktree-removal.ts"],
   ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/ticket-source/outcome/pull-requests.ts"], ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"],
   ["src/commands.ts", "src/bin-program.ts"], ["src/plugins/contracts/versions.ts", "src/plugins/built-in.ts"], ["src/plugins/fakes/tickets/tracker-writing.ts", "src/plugins/built-in.ts"],
   ["src/plugins/fakes/tickets/tracker-writing.ts", "src/plugins/fakes/tracker.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-removal-log.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-owner-program.ts"],

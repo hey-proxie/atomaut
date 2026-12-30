@@ -3,10 +3,10 @@ import type { Depth } from "../../review/review-depth.types.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
 import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
 import type { LinkResult } from "./index.types.ts";
-import type { CheckoutDependencies, ReviewRefusal } from "./review-checkout.types.ts";
+import type { ReviewerSearchHook,SearchHookFor } from "./refused-calls/search-hook.types.ts";
+import type { CheckoutDependencies, ReviewRefusal } from "./review-tree/review-checkout.types.ts";
 import type { CodexConfigRead, InvocationProfile, ReviewerEntry, StartOrder } from "./reviewer-invocation.types.ts";
 import type { AsyncHerdrRun } from "./reviewer-workspaces.types.ts";
-import type { ReviewerSearchHook,SearchHookFor } from "./search-hook.types.ts";
 
 /** A `git` that answers a promise: a program, its arguments, and the `cwd` and `timeout` of its run. It rejects when the program fails. */
 export type GitAsync = (command: string, arguments_: string[], options?: { cwd?: string; timeout?: number; }) => Promise<string>;

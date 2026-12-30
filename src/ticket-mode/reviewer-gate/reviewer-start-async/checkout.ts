@@ -4,9 +4,9 @@
 import { existsSync } from "node:fs";
 
 import { INSIDE, OUTSIDE } from "../../../review/review-trust.ts";
-import { reviewTreeLocation } from "../review-checkout.ts";
-import type { ReviewRefusal } from "../review-checkout.types.ts";
-import { fetchReviewHead } from "../review-head-fetch.ts";
+import { reviewTreeLocation } from "../review-tree/review-checkout.ts";
+import type { ReviewRefusal } from "../review-tree/review-checkout.types.ts";
+import { fetchReviewHead } from "../review-tree/review-head-fetch.ts";
 import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath } from "../reviewer-environment.ts";
 import type { CheckoutDependenciesAsync } from "../reviewer-start-async.types.ts";
 import { checkoutMismatch,checkoutRefusal, checkoutRefusedBecause, linkedCheckout, OUTSIDE_CHECKOUT_NOTE, REVIEW_GIT } from "../reviewer-start-steps.ts";

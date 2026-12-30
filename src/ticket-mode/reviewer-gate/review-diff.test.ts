@@ -12,9 +12,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { reviewBaseRef, reviewRef } from "./review-checkout.ts";
 import type { CodeHostList, DiffWorld } from "./review-diff.test.types.ts";
-import { changedIn, commitIn, memoryReview, moveIn } from "./review-git-memory.test.support.ts";
+import { reviewBaseRef, reviewRef } from "./review-tree/review-checkout.ts";
+import { changedIn, commitIn, memoryReview, moveIn } from "./review-tree/review-git-memory.test.support.ts";
 import { reviewDiffAsync } from "./reviewer-start-async/diff.ts";
 import { baseNameRefusal, REVIEW_GIT } from "./reviewer-start-steps.ts";
 

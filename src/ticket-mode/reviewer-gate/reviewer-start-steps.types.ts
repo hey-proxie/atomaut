@@ -1,4 +1,4 @@
-import type { ReviewRefusal } from "./review-checkout.types.ts";
+import type { ReviewRefusal } from "./review-tree/review-checkout.types.ts";
 
 /** The facts a checkout's mismatch is judged from: the pull request, its tree, the head asked for, the head it is at, and whether it is there. */
 export type CheckoutMismatchFacts = { pr: number; path: string; head: string; at: string; present: () => boolean; };

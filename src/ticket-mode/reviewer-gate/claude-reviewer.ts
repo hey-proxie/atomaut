@@ -13,7 +13,7 @@ import { realExecAsync } from "../../plugins/real-seams.ts";
 import { defaultTrustDirectories } from "../run-environment/claude-trust.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 import type { ClaudeReviewerEnvironmentOptions, ClaudeReviewerOptions, PrepareSeams, ReviewerEnvironment, TrustWrite } from "./claude-reviewer.types.ts";
-import { claudeSearchHooks } from "./search-hook.ts";
+import { claudeSearchHooks } from "./refused-calls/search-hook.ts";
 
 /** A wrong approval merges bad code, and these reviews are few. */
 export const CLAUDE_REVIEWER_EFFORT = "high";

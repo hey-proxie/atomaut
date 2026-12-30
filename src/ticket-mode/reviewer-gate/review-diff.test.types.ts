@@ -1,4 +1,4 @@
-import type { memoryReview } from "./review-git-memory.test.support.ts";
+import type { memoryReview } from "./review-tree/review-git-memory.test.support.ts";
 
 /** The stand-in repositories a diff test runs on: its origin and its clone, as `memoryReview` makes them. */
 export type DiffWorld = ReturnType<typeof memoryReview>;

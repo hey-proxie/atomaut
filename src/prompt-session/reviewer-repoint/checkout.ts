@@ -9,8 +9,8 @@ import { existsSync } from "node:fs";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
-import { reviewTreeLocation } from "../../ticket-mode/reviewer-gate/review-checkout.ts";
-import type { CheckoutDependencies, ReviewRefusal } from "../../ticket-mode/reviewer-gate/review-checkout.types.ts";
+import { reviewTreeLocation } from "../../ticket-mode/reviewer-gate/review-tree/review-checkout.ts";
+import type { CheckoutDependencies, ReviewRefusal } from "../../ticket-mode/reviewer-gate/review-tree/review-checkout.types.ts";
 import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath } from "../../ticket-mode/reviewer-gate/reviewer-environment.ts";
 import { checkoutMismatch, checkoutRefusal, GIT_TIMEOUT_MS, linkedCheckout, OUTSIDE_CHECKOUT_NOTE, REVIEW_GIT } from "../../ticket-mode/reviewer-gate/reviewer-start-steps.ts";
 import type { CheckoutAnswer } from "../../ticket-mode/reviewer-gate/reviewer-start-steps.types.ts";

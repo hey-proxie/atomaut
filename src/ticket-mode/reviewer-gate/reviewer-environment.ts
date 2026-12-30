@@ -10,8 +10,8 @@ import { firstLine } from "../../agents/herdr-agents.ts";
 import { homeHostConfig, HOST_CONFIG_ENV, hostConfigPath, roleIdentity } from "../../host/host-config.ts";
 import { reviewerInstance } from "../../review/review-attribution/reviewer-instance.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../../review/review-trust.ts";
-import { ownPackagesEnvironment } from "./own-packages.ts";
 import { codeRepositoryOf } from "./repository-scopes.ts";
+import { ownPackagesEnvironment } from "./review-tree/own-packages.ts";
 import type { DeclarationOutcome, HostDeclarationRead, ReviewerApp } from "./reviewer-environment.types.ts";
 
 /**
