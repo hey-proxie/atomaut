@@ -2,17 +2,15 @@
  * Whether a worktree is clean, read four ways over a real scratch tree: a one-way check is exactly what a fake `run` cannot catch.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync,rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, test } from "node:test";
+import { afterEach,test } from "node:test";
 
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { worktreeCleanliness } from "../../row-claim-program.ts";
-import type { WorktreeWhy } from "./clean-tree.types.ts";
-
-afterEach(() => forgetActivation());
+import type { WorktreeWhy } from "../../work-gate/claim-stalled/clean-tree.types.ts";
 
 const CLEAN_BRANCH = "agent/clean-respawn-2842";
 
@@ -39,6 +37,8 @@ function assertWorktreeReadsFourWays(fx: ReturnType<typeof scratchTree>) {
     "way 4: a HEAD-only reading calls this tree clean; the branch tip says otherwise");
   assert.deepEqual(worktreeCleanliness({ worktree: fx.tree }), { clean: true }, "no branch named and none attached -- nothing to read");
 }
+
+afterEach(() => forgetActivation());
 
 /**
  * REAL git on a scratch origin, clone and worktree, because a clean-check that reads only one of the four ways is exactly what a fake `run` cannot catch.

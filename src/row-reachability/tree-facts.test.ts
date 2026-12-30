@@ -1,37 +1,20 @@
 /**
- * What the row walk answers from what git says: which subjects are missing from `main` and which declared paths unmerged branches hold. The cases over real git are `region-walk.e2e.test.ts`'s.
+ * What the row walk answers from what git says: which subjects are missing from `main` and which declared paths unmerged branches hold. The cases over real git are in the `*.e2e.test.ts` files here and in `region-walk.e2e.test.ts`.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { present } from "../../lib/present.ts";
-import { standInRootListing } from "../../region-paths/root-file-reading.ts";
-import { onMain, proveOriginMainReadable, refsCarryingSymbol, symbolOnMain } from "../../row-reachability/origin-reads.ts";
-import { subjectAndRegionFacts } from "../../row-reachability/tree-facts.ts";
-import { declaredRegionFiles, regionPathsFromBody, standInTrackedListing } from "../../specs/region-paths.ts";
-import type { GitRunner } from "./index.types.ts";
-import type { HeldByOptions, Rows } from "./region-walk.types.ts";
-import { branchWith, commitTo, memoryRows } from "./row-git-memory.test.support.ts";
+import { present } from "../lib/present.ts";
+import type { GitRunner } from "../packaging/row-reachability/index.types.ts";
+import type { HeldByOptions,Rows } from "../packaging/row-reachability/region-walk.types.ts";
+import { branchWith, commitTo,memoryRows } from "../packaging/row-reachability/row-git-memory.test.support.ts";
+import { standInRootListing } from "../region-paths/root-file-reading.ts";
+import { declaredRegionFiles, regionPathsFromBody, standInTrackedListing } from "../specs/region-paths.ts";
+import { subjectAndRegionFacts } from "./tree-facts.ts";
 
 standInTrackedListing(() => "docs/guide.md\nelsewhere.mjs\n");
+
 standInRootListing(() => `100644 blob ${"0".repeat(40)}\telsewhere.mjs\n`);
-
-/** A git runner whose every command fails, as an unreadable `origin/main` does. */
-const throwing = () => { throw new Error("fatal: bad revision"); };
-
-test("#772: `onMain` THROWS when `origin/main` cannot be read -- it never reports the path absent", () => {
-  assert.throws(() => onMain("packages/lab/src/dataset-paths.mjs", { run: throwing }), /bad revision/,
-    "an unreadable origin/main must reach main()'s CANNOT_ASK path, never `return false` -- `cat-file -e` "
-    + "gives 128 for a missing PATH and a missing REVISION alike, so `false` here would report the whole "
-    + "Region unlanded");
-});
-
-test("#772: proving `origin/main` is DRIVEN -- a `rev-parse` that fails must reach CANNOT_ASK", () => {
-  assert.throws(() => proveOriginMainReadable({ run: () => { throw new Error("fatal: bad revision"); } }),
-    /bad revision/, "an unreadable origin/main must throw out to main()'s CANNOT_ASK path");
-  assert.doesNotThrow(() => proveOriginMainReadable({ run: () => "abc123" }),
-    "and a readable one must not -- the guard is a refusal, not a wall");
-});
 
 const REGION_IS_A_DIRECTORY = "## Region\n\n```\ndocs/\n```\n";
 
@@ -167,28 +150,10 @@ test("a diff git cannot make does not hold a path", () => {
   assert.deepEqual(heldBy(rows, { run }), []);
 });
 
-test("a symbol only the checked-out commit holds is not on main", () => {
-  const rows = memoryRows();
-  commitTo(rows, "local.mjs", "export const onlyLocal = true;\n");
-  assert.equal(symbolOnMain("onlyLocal", { run: rows.run }), false);
-});
-
-/** A git runner that fails with exit status 128, as a revision that cannot be read does. */
-const unreadable = () => { throw Object.assign(new Error("fatal: bad revision"), { status: 128 }); };
-
-test("a main that cannot be searched throws, and never reads as the symbol absent", () => {
-  assert.throws(() => symbolOnMain("anySymbol", { run: unreadable }), /bad revision/);
-});
-
 test("a symbol missing from main names each branch that carries it, with the injected PR state", () => {
   const rows = memoryRows();
   branchWith(rows, "first", { path: "first.mjs", text: "export const notYetLanded = 1;\n" });
   branchWith(rows, "second", { path: "second.mjs", text: "export const notYetLanded = 2;\n" });
   const facts = subjectAndRegionFacts("About `notYetLanded`.\n", { run: rows.run, refs: () => ["first", "second"], state: (ref) => `state of ${ref}` });
   assert.deepEqual(facts.subjectsMissing, [{ name: "notYetLanded", refs: ["first (state of first)", "second (state of second)"] }]);
-});
-
-test("a branch that cannot be searched throws, and never reads as not carrying the symbol", () => {
-  const rows = memoryRows();
-  assert.throws(() => refsCarryingSymbol("anySymbol", ["nothing"], { run: rows.run }), /exit 128/);
 });

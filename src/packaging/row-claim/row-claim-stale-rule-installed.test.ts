@@ -1,30 +1,25 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname,join } from "node:path";
 import test, { after } from "node:test";
 
 import ts from "typescript";
 
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { installedLayoutOf } from "../../row-claim/stale-rule-guard/installed-copy.ts";
-
-/**
- * THE INSTALLED LAYOUT (#3188), in the shape that broke: a consumer repository that tracks NOTHING under `node_modules/`, holding the tool at
- * pnpm's real path, which is where `import.meta.url` points. The guard files are written, never committed -- a committed copy would make the
- * pathspec match a tracked file and hide the defect this test exists for.
- */
-const SHA = "fdb27f9190678ff9ab77806a839915c15011717c";
-const PNPM_DIR = `node_modules/.pnpm/agent-org@https+++codeload.github.com+a11ign+agent-org+tar.gz+${SHA}_typescript@6.0.3/node_modules/agent-org`;
+import { PNPM_DIR, SHA } from "./row-claim-stale-rule-installed.test.support.ts";
 
 /** `git` as a consumer repository that tracks nothing under `node_modules/` answers it: a work tree, with no file under any path asked for. The installed layout should not ask it at all. */
 const untrackedGit = standInForFile(({ file, args, cwd }) => (file === "git" ? { stdout: args.includes("--show-toplevel") ? cwd : "" } : undefined));
+
 after(untrackedGit);
+
 /** Imported once `git` is answered: the fixture asks it where the repository is when it loads. */
 const { importFresh, TOOL_ROOT } = await import("./row-claim-stale-rule-fixture.ts");
 
 /** The parts `blank-comments.ts` imports, which an install holds beside it. */
 const BLANKING_PARTS = ["code-frames", "code-tokens", "frame-stack", "jsx-frames", "scan", "token-patterns"];
+
 const GUARD_PARTS = ["checkout-copy", "git-comparison", "installed-copy", "rule-files"];
 
 /**
@@ -101,11 +96,4 @@ test("#3188: an install directory that names no commit is CANNOT ASK by name, no
   const reason = guard.staleRuleReason({ compare: () => ({ status: "identical", files: [] }) });
   assert.match(reason, /CANNOT ASK/);
   assert.match(reason, /names no commit/);
-});
-
-test("#3188: installedLayoutOf reads the sha off pnpm's directory and says 'not installed' for a checkout", () => {
-  assert.deepEqual(installedLayoutOf(`/c/${PNPM_DIR}/src/row-claim.ts`),
-    { installed: true, sha: SHA, packageRoot: `/c/${PNPM_DIR}` });
-  assert.equal(installedLayoutOf("/r/src/row-claim.ts").installed, false);
-  assert.equal(installedLayoutOf("/r/packages/agent-org/src/row-claim.ts").installed, false);
 });
