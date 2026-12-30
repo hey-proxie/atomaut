@@ -19,6 +19,8 @@ Amended by ADR 0039 (HEY-525): memory a command did not name does go back while 
 
 `check:changed` holds its peak in lint and typecheck, so booking each worker at what one job of it took booked the whole command once a worker: 8 workers of a command that peaked at 3.5 GB asked for 33 GB. A test run (a `wide` ask) that names no memory, with a history that says how many jobs made it, is now booked for `n` workers at the largest, over every kept peak, of the peak with 20% over and 0.25 GB for each worker it had fewer than `n`, never under 2 GB. 0.25 GB is HEY-552's figure for a worker. A peak made with more workers counts as it is: a booking is lowered only by what runs of that size were measured to use.
 
+Once at least 3 kept peaks of 1 GB or more were made with `n` workers or more, nothing is added for workers: the booking is the largest kept peak with 20% over, never under 2 GB (HEY-615). Adding 0.25 GB for each worker an older, smaller run lacked booked 13 workers at 6.8 GB where the largest run of that size took 4.6 GB. Smaller runs' peaks still count, since lint and typecheck make the peak whatever the workers. Peaks under 1 GB do not count toward the 3: they are of runs that ended at once.
+
 Its limit is what it books: the scope's `MemoryMax` has no headroom over it, so a wrong figure costs that run and never memory that nothing booked. A run stopped there is given 20% more the next time.
 
 ## A command with no scope is booked at all it is allowed (HEY-610)
