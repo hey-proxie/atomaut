@@ -23,10 +23,12 @@ const NOT_STARTED_EXIT = 127;
 const NOTHING: Act = () => {};
 const FORWARDED = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
-/** Run `argv` on this process's terminal with `environment`, ending all it started when this process is interrupted, as `how` says; 128 + n for one ended by signal n. */
+/**
+ * Run `argv` on this process's terminal with `environment`, ending all it started when this process is interrupted, as `how` says; 128 + n for one ended by signal n.
+ * THE SIGNALS ARE LISTENED FOR BEFORE THE COMMAND STARTS: one in between would end this process and leave the command running. A handler runs only on a later turn, when `interrupt` is there.
+ */
 export function runInterruptibly(argv: readonly string[], environment: NodeJS.ProcessEnv, how: Interruptible): Promise<number> {
   const [file = "", ...commandArguments] = argv;
-  // BEFORE THE COMMAND STARTS: a signal in between would end this process and leave the command running. The handler runs only on a later turn, when `interrupt` is there.
   const stopSignals = onSignals((signal) => interrupt.begin(signal));
   const child = spawn(file, commandArguments, { stdio: "inherit", env: environment });
   const interrupt = new Interrupt(child, environment, how.graceMs ?? GRACE_MS);
