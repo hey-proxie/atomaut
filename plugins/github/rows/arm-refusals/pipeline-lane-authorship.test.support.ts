@@ -21,7 +21,7 @@ const PIPELINE = { lane: "the pipeline", owner: "ceo", branchPrefixes: ["ceo/"],
   why: "trunk health", except: [CARVED_OUT], reviewOnly: true };
 const LANES = { lanes: [PIPELINE] };
 
-const FIXTURE_PROJECT = fileURLToPath(new URL("../../../src/packaging/fixtures/host-project-paths/project", import.meta.url));
+const FIXTURE_PROJECT = fileURLToPath(new URL("../../../../src/packaging/fixtures/host-project-paths/project", import.meta.url));
 
 /**
  * The fixture project copied into `directory` with `PIPELINE` as its only lane, and the host file naming it: the sweep reads its lanes the way production does, through `HOME_CHECKOUT`.
