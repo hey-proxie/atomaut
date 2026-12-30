@@ -4,7 +4,7 @@
  * Nothing is said on the looks between, nor of an ask that is not short of memory. One short of cores and of memory at once waits for both, and is said. A command is named by its lease's name only.
  */
 import { serviceMemory, unleasedServices } from "../host-pressure/services.ts";
-import { gigabytes, isShortOfMemoryWords, leasableMemory } from "./budget.ts";
+import { gigabytes, isNamingNeed, isShortOfMemoryWords, leasableMemory } from "./budget.ts";
 import type { Waiter } from "./desk.types.ts";
 import { holderWords } from "./elastic.ts";
 import { floorOf } from "./floor.ts";
@@ -50,7 +50,7 @@ export function endingOf({ resumes, below, ask }: Waiter, ledger: Ledger): WaitE
 }
 
 /** What is said of the `neededBytes` of an ask, when its `reason` does not say them already and it books anything. PURE. */
-const needWords = (reason: string, neededBytes: number): string => (neededBytes === 0 || reason.includes("needs about") ? "" : `; it needs ${gigabytes(neededBytes)}`);
+const needWords = (reason: string, neededBytes: number): string => (neededBytes === 0 || isNamingNeed(reason) ? "" : `; it needs ${gigabytes(neededBytes)}`);
 
 /** The ask of `waiter` by its name and who made it. PURE. */
 const named = (waiter: Waiter): string => `"${waiter.ask.name}" (${holderWords({ unit: waiter.asker.unit, ...(waiter.service !== null && { service: waiter.service }) })})`;
