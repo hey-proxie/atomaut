@@ -1,5 +1,6 @@
 import type { Edit } from "../../ticket-mode/settings-view/json-edit.types.ts";
-import type { ExecResult, PluginRepairs } from "../manifest.types.ts";
+import type { ExecResult } from "../manifest/dependencies.types.ts";
+import type { PluginRepairs } from "../manifest/doctor.types.ts";
 
 /** What the fake repairs did. */
 export type RepairsRecord = { ran: string[][]; moved: string[]; edits: Edit[][]; projectEdits: Edit[][] };

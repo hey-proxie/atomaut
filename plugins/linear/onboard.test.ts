@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { present } from "../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import type { OnboardStepDependencies, PluginSettings, StepResult } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDependencies, PluginSettings, StepResult } from "../../src/plugins/manifest/module.types.ts";
 import { CONNECTORS } from "./connectors.ts";
 import type { RunOutcome, TerminalOptions } from "./onboard.test.types.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";

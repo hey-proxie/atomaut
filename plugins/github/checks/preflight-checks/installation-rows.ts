@@ -1,5 +1,5 @@
 import type { PluginDependencies } from "../../../../src/plugins/manifest.ts";
-import type { PluginCheck } from "../../../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../../../src/plugins/manifest/doctor.types.ts";
 import type { RepositoryInstallations } from "../../app-token/installation-reads.types.ts";
 import { appsOfSettings } from "../../wrapper/identity-settings.ts";
 import type { Asking } from "../preflight-checks.types.ts";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { ExecResult } from "../../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../../plugins/manifest/dependencies.types.ts";
 import { SERVE_CALL_MS, SERVE_CHECK_CHILD_MS, serveCheckAnswerOf } from "./serve-check-child.ts";
 
 const CHECKS = [{ service: "ui", state: "present", port: 9443 }, { service: "terminal", state: "refused", port: null, why: "no name" }];

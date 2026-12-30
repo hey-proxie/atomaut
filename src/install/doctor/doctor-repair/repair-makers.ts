@@ -1,5 +1,6 @@
 /** A repair made from what does it, an `atomaut` command, a program or a function, and the line a failed one is said with. */
-import type { ExecResult, RepairRuns } from "../../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../../plugins/manifest/dependencies.types.ts";
+import type { RepairRuns } from "../../../plugins/manifest/doctor.types.ts";
 import type { RepairProgram, RepairSeams, RepairWork, Runnable } from "../doctor-repair.types.ts";
 
 /**

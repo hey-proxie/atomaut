@@ -17,7 +17,7 @@ import { readDialogLines } from "../sessions/pane-dialog-read.ts";
 import { isReviewerAuthor } from "../ticket-mode/reviewer-port/reviewer-port.ts";
 import { claimHead, othersSeenIn, releasedDescriptionOf, REVIEW_LEASE_MS } from "../ticket-port/review-claim.ts";
 import type { Active } from "./active.types.ts";
-import type { ReviewerBoard, ReviewerHelpers } from "./manifest.types.ts";
+import type { ReviewerBoard, ReviewerHelpers } from "./manifest/reviewer.types.ts";
 import { gateHelpers } from "./reviewing-gate.ts";
 import type { BoardCollaborators, ReviewingBeforeActivation } from "./reviewing-helpers.types.ts";
 

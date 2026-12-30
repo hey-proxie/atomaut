@@ -8,7 +8,7 @@ import { parse } from "smol-toml";
 import { present } from "../../src/lib/present.ts";
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDependencies } from "../../src/plugins/manifest/module.types.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
 import type { ClonesConfigText, TrustLevelEntry } from "./onboard.types.ts";
 

@@ -1,4 +1,4 @@
-import type { ReviewerHelpers } from "../../src/plugins/manifest.types.ts";
+import type { ReviewerHelpers } from "../../src/plugins/manifest/reviewer.types.ts";
 
 /** The settings of the fake gate: the reason it does not load, or null when it loads. */
 export type GateRefusalOption = { refusal?: string };

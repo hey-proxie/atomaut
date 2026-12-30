@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../src/lib/present.ts";
-import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
+import type { ServiceCall } from "../../src/plugins/manifest/dependencies.types.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";
 import { createOutsideClient } from "../../src/ticket-mode/outside-calls/outside-client.ts";

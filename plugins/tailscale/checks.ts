@@ -1,6 +1,7 @@
 // @ts-check
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginCheck, PluginSettings, Repair } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck, Repair } from "../../src/plugins/manifest/doctor.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest/module.types.ts";
 import type { AnsweringCheckInput, EntryCheckInput, LocalPorts, ServedChecksInput, ServedPort, TailnetInput } from "./checks.types.ts";
 import { tailnetPortsOf } from "./exposure.ts";
 import { isMissing, parseServeStatus, parseStatus, portState, serveStatusArgv, statusArgv, tailnetHosts, TAILSCALE_MS, tailscaleResultOf } from "./tailnet.ts";

@@ -10,7 +10,7 @@
 import { join } from "node:path";
 
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest/doctor.types.ts";
 import type { CheckPorts, HelperRowPorts, ProgramFinder } from "./checks.types.ts";
 import type { HelperClient } from "./helper-link/helper-client.ts";
 import { HELPER_PROTOCOL_VERSION } from "./helper-link/helper-client.ts";

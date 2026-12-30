@@ -1,5 +1,5 @@
 import type { ReviewCommentMatcher } from "../../../src/plugins/contracts/review-comments.types.ts";
-import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest/code-host-policy.types.ts";
 import type { PullNode, PullSnapshots, RepositoryFlow } from "./pull-snapshot.types.ts";
 
 /** What `readPullFeedback` is asked besides the address and the account: the snapshots it is answered from, the policy, and the accounts and matchers it takes. */

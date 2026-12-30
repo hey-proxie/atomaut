@@ -2,7 +2,7 @@ import { realPluginDependencies } from "../../plugins/active.ts";
 import { blockOf } from "../../plugins/concerns.ts";
 import { importEnabled, settingsOfBlock } from "../../plugins/loader.ts";
 import type { PluginDependencies } from "../../plugins/manifest.ts";
-import type { StepResult } from "../../plugins/manifest.types.ts";
+import type { StepResult } from "../../plugins/manifest/module.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { providersOfText } from "../../ticket-mode/providers/providers.ts";

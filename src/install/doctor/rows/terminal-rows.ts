@@ -3,7 +3,7 @@
  * CHECK THE WEB TERMINAL (A11-66).
  */
 
-import type { Repair } from "../../../plugins/manifest.types.ts";
+import type { Repair } from "../../../plugins/manifest/doctor.types.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import { DEFAULT_TERMINAL_PORT, loopbackPort, terminalAddress } from "../../terminal.ts";
 import { startRepair } from "../atomaut-repairs.ts";

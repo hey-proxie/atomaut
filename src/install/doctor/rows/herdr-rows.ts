@@ -3,7 +3,7 @@
  * CHECK HERDR: installed, version, where it runs, integrations and plugins.
  */
 
-import type { Repair, RepairResult } from "../../../plugins/manifest.types.ts";
+import type { Repair, RepairResult } from "../../../plugins/manifest/doctor.types.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import { herdrCopiesChecks } from "../../herdr/herdr-copies.ts";
 import { handInstallCommand, TOOL_HERDR_VERSION } from "../../herdr/herdr-install.ts";

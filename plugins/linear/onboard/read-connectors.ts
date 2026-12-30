@@ -1,6 +1,6 @@
 /** The step that lets the workers call Linear's reads. */
 
-import type { OnboardStep, StepResult } from "../../../src/plugins/manifest.types.ts";
+import type { OnboardStep, StepResult } from "../../../src/plugins/manifest/module.types.ts";
 import { CONNECTORS } from "../connectors.ts";
 import { keySource } from "../key.ts";
 import { isReadable } from "./key-readable.ts";

@@ -14,7 +14,7 @@ import { NO_MESSAGING_HELPERS, NO_PUBLISHING_HELPERS } from "./code-host-slot.ts
 import { createFakeCodeHost } from "./fakes/code-host.ts";
 import { fakePluginDependencies } from "./fakes/dependencies.ts";
 import { createFakeTracker, fakeTicket } from "./fakes/tracker.ts";
-import type { PluginModule } from "./manifest.types.ts";
+import type { PluginModule } from "./manifest/module.types.ts";
 import { buildCatalog, defaultCatalog } from "./registry.ts";
 import type { PackageFiles } from "./registry.types.ts";
 

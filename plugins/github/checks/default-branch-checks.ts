@@ -1,5 +1,5 @@
 import type { DefaultBranchRed } from "../../../src/plugins/contracts/code-host/ci.types.ts";
-import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest/code-host-policy.types.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { checksFrom, failingChecks, settledChecks } from "../pulls/pull-check-reading.ts";
 import { laterPageArguments, laterPageQuery, readRestOfRollup, wholeRollup } from "../pulls/rollup-pages.ts";

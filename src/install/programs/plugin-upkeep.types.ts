@@ -1,7 +1,7 @@
 import type { importEnabled } from "../../plugins/loader.ts";
 import type { ImportModule } from "../../plugins/loader.types.ts";
 import type { PluginDependencies } from "../../plugins/manifest.ts";
-import type { StepResult } from "../../plugins/manifest.types.ts";
+import type { StepResult } from "../../plugins/manifest/module.types.ts";
 
 /** Where pluginUpkeep reads its environment, and its stand-ins: the plugin dependencies, the module importer and the host file's text. */
 export type PluginUpkeepSeams = Readonly<{ env?: NodeJS.ProcessEnv; deps?: PluginDependencies; importModule?: ImportModule; hostText?: string }>;

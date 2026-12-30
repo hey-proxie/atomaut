@@ -1,6 +1,8 @@
 /** The `tracker states` row: the planned and working states are states of the team, and the repair that creates them. */
 
-import type { PluginCheck, PluginDependencies, PluginSettings, Repair } from "../../../src/plugins/manifest.types.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest/dependencies.types.ts";
+import type { PluginCheck, Repair } from "../../../src/plugins/manifest/doctor.types.ts";
+import type { PluginSettings } from "../../../src/plugins/manifest/module.types.ts";
 import type { Making, RepairedSetup, StatesJudgment, TrackerPreflight, WantedState } from "../checks.types.ts";
 import { AGAIN_FIX, failed, messageOf, ok, textOf } from "./check-row.ts";
 import { creating } from "./creating.ts";

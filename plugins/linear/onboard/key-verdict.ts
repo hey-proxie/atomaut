@@ -1,6 +1,6 @@
 /** What Linear says of a key: whose it is, refused, or out of reach. */
 
-import type { OnboardStepDependencies } from "../../../src/plugins/manifest.types.ts";
+import type { OnboardStepDependencies } from "../../../src/plugins/manifest/module.types.ts";
 import { linearSource } from "../linear.ts";
 import type { StatusError, Verdict } from "../onboard.types.ts";
 import { firstLine, scrub } from "./secret-output.ts";

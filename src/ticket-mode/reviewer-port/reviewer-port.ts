@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { Review } from "../../plugins/contracts/code-host/review.types.ts";
-import type { ReviewJudge } from "../../plugins/manifest.types.ts";
+import type { ReviewJudge } from "../../plugins/manifest/code-host-policy.types.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { repositoryOfClone } from "../../project/declared-clone.ts";
 import { reviewVerdict as verdictOfBody } from "../../review/review-verdict.ts";

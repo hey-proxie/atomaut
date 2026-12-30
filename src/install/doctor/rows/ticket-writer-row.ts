@@ -3,7 +3,7 @@
  * CHECK THE TICKET WRITER (A11-94).
  */
 
-import type { Repair } from "../../../plugins/manifest.types.ts";
+import type { Repair } from "../../../plugins/manifest/doctor.types.ts";
 import { trackerWritingOf } from "../../../plugins/registry.ts";
 import { hostFactsOf, isSkillProvided, notProvidedWhy, skillRefs } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
 import type { PluginProblems } from "../../../ticket-mode/plugin-settings/plugins.types.ts";

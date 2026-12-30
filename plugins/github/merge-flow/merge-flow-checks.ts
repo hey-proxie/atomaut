@@ -1,5 +1,6 @@
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
-import type { PluginCheck, PluginSettings } from "../../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../../src/plugins/manifest/doctor.types.ts";
+import type { PluginSettings } from "../../../src/plugins/manifest/module.types.ts";
 import { rateLimitedUntilIn } from "../app-token/rate-limit.ts";
 import { githubRepositoriesOfAsync } from "../checks/checks.ts";
 import { couldNotCheck } from "../checks/doctor-gh.ts";

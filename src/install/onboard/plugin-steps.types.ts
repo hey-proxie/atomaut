@@ -1,5 +1,5 @@
 import type { CatalogPlugin, PluginDependencies } from "../../plugins/manifest.ts";
-import type { StepResult } from "../../plugins/manifest.types.ts";
+import type { StepResult } from "../../plugins/manifest/module.types.ts";
 import type { Providers } from "../../ticket-mode/providers/providers.types.ts";
 import type { PlannedBlocks } from "./provider-blocks.types.ts";
 import type { OnboardOptions, Session } from "./run-inputs.types.ts";

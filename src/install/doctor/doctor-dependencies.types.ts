@@ -1,7 +1,10 @@
 import type { CurrentName } from "../../plugins/contracts/code-host/repository-access.types.ts";
 import type { LoadResult } from "../../plugins/loader.types.ts";
 import type { PluginDependencies } from "../../plugins/manifest.ts";
-import type { Catalog, DeclaredProject, HostPlaceReading, ProbeRequest, ReviewerHelpers } from "../../plugins/manifest.types.ts";
+import type { Catalog } from "../../plugins/manifest.types.ts";
+import type { ProbeRequest } from "../../plugins/manifest/dependencies.types.ts";
+import type { DeclaredProject, HostPlaceReading } from "../../plugins/manifest/doctor.types.ts";
+import type { ReviewerHelpers } from "../../plugins/manifest/reviewer.types.ts";
 import type { MessagingState } from "../../plugins/view.types.ts";
 import type { DeclaredRepository } from "../../project/declared-clone.types.ts";
 import type { LongWait } from "../../ticket-mode/board-view/long-waits.types.ts";

@@ -2,7 +2,7 @@
  * The review claim of a head, which one instance holds before its reviewer starts: claiming it, releasing it when the reviewer does not start, and writing down the other instances the claim entries show.
  */
 import type { StartHow } from "../../../src/plugins/contracts/reviewer.types.ts";
-import type { ReviewerClaimAnswer } from "../../../src/plugins/manifest.types.ts";
+import type { ReviewerClaimAnswer } from "../../../src/plugins/manifest/reviewer.types.ts";
 import { boardOf, codeHostOf, gateOf, mintOf, nowOf, sleepOf } from "./port-context.ts";
 import type { Context, Seat, SleepSeam } from "./port-context.types.ts";
 import type { ClaimAnswerOf, ClaimAsk, Claimed, ClaimEntry, ClaimRepositoryHead, ClaimRequest, ClaimTarget, ClaimWrite, ClaimWriter } from "./review-claims.types.ts";

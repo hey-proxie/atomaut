@@ -1,5 +1,5 @@
 import type { NewStateType, TrackerSetup } from "../../src/plugins/contracts/tracker/setup.types.ts";
-import type { PluginRepairs } from "../../src/plugins/manifest.types.ts";
+import type { PluginRepairs } from "../../src/plugins/manifest/doctor.types.ts";
 
 /**
  * What the tracker's rows ask of it (HEY-8): the team a ticket with no parent is filed in, what its setup reads and creates, and a ticket by key (null when there is none). Linear's, or a test's tracker.

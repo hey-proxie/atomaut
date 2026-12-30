@@ -2,7 +2,7 @@
 import { join } from "node:path";
 
 import type { Asker, Finding } from "../agents/codex-drift.types.ts";
-import type { Repair } from "../plugins/manifest.types.ts";
+import type { Repair } from "../plugins/manifest/doctor.types.ts";
 import type { DaemonFacts, DaemonVersionsOfOptions, NotRunning, NotRunningOptions, ParsedVersionReport, RunningReading, RunningVersionsOptions } from "./daemon-report.types.ts";
 import { CODEX_UPDATE_OWNER } from "./disagreement.ts";
 

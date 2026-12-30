@@ -5,7 +5,7 @@ import type { Runnable } from "../../../src/install/doctor/doctor-repair.types.t
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
-import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.types.ts";
+import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest/dependencies.types.ts";
 import { stackChecks } from "./checks.ts";
 import type { AskedCommand, AskedWithEnvironment, Stacks } from "./checks.types.ts";
 

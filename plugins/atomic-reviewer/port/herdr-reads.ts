@@ -2,7 +2,7 @@
  * What the atomic reviewer's port asks herdr: the agents it lists in the tickets' session, the visible pane of an agent, the herdr call the gate's functions are retargeted through, and the closing of a workspace.
  */
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
-import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
+import type { ReviewerBoard } from "../../../src/plugins/manifest/reviewer.types.ts";
 import type { HerdrCall, UnreadPane, WorkspaceLabel } from "./herdr-reads.types.ts";
 import { boardOf } from "./port-context.ts";
 import type { Context } from "./port-context.types.ts";

@@ -14,7 +14,7 @@ import { openPaneAsync } from "../../herdr-agents/open-pane.ts";
 import type { AppIdentity } from "../../host/host-config.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
-import type { ExecOptions } from "../../plugins/manifest.types.ts";
+import type { ExecOptions } from "../../plugins/manifest/dependencies.types.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
 import { runTemporaryName } from "../../test-host/session-temporary.ts";

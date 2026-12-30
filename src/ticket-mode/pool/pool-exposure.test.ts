@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { ServeCheck } from "../../install/service.ts";
 import type { RunResult } from "../../install/service/index.types.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
 import { duringBoardStop, markBoardStopping, takingStopBack } from "./board-stop.ts";
 import type { Release } from "./index.types.ts";
 import type { BoardState } from "./pool-exposure.test.types.ts";

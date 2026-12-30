@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { CRASH_RETRIES } from "../outside-calls/crash-retry.ts";
 import { createOutsideClient } from "../outside-calls/outside-client.ts";

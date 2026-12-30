@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { testEach } from "../../../src/lib/test-each.ts";
-import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.types.ts";
+import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest/dependencies.types.ts";
 import { pushAccessOf } from "./push-access.ts";
 import type { PushCall } from "./push-access.types.ts";
 

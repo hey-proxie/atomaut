@@ -1,5 +1,7 @@
 import type { HostPlace } from "../../../src/plugins/contracts/code-host.ts";
-import type { PluginCheck, PluginDependencies, PluginSettings } from "../../../src/plugins/manifest.types.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest/dependencies.types.ts";
+import type { PluginCheck } from "../../../src/plugins/manifest/doctor.types.ts";
+import type { PluginSettings } from "../../../src/plugins/manifest/module.types.ts";
 import { GH_TIMEOUT_MS } from "../gh.ts";
 import { githubRepositoryOf } from "../stack/stack-extension.ts";
 import { createWrapper, mintScriptOf, probeMint, probePermissions } from "../wrapper.ts";

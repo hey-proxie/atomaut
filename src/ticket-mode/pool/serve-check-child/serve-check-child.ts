@@ -6,7 +6,7 @@
 import type { ServeCheck } from "../../../install/service.ts";
 import { defaultServiceDependencies, reapplyServes, runWithin } from "../../../install/service.ts";
 import type { Run } from "../../../install/service/index.types.ts";
-import type { ExecResult } from "../../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../../plugins/manifest/dependencies.types.ts";
 import { realExecAsync } from "../../../plugins/real-seams.ts";
 import type { NotedRun, PrintedAnswer, ServeCheckAnswer } from "./serve-check-child.types.ts";
 

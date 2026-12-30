@@ -1,6 +1,6 @@
 /** Reads pull requests from the snapshot, like every other reader. */
 import type { OverlappingPull, PullMergeable, PullRecord, PullRecordCheck, PullRecordComment, PullRecordReview } from "../../../src/plugins/contracts/code-host-pull-record.types.ts";
-import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest/code-host-policy.types.ts";
 import { presentFields } from "../present-fields.ts";
 import { changedFiles } from "./pull-feedback/changed-files.ts";
 import { pullOf } from "./pull-feedback/pull-address.ts";

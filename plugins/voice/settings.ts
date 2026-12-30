@@ -4,7 +4,7 @@
  *
  * EVERY REFUSAL NAMES THE KEY. The two endpoints must be on this machine: captured speech is posted to one of them.
  */
-import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest/module.types.ts";
 import { wordsOf } from "./intent.ts";
 import { FRAME_MS, VAD } from "./listening/levels.ts";
 import type { Ack, CaptureSource, Duplex, SettingReaders, VoiceSettings } from "./settings.types.ts";

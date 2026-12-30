@@ -6,7 +6,7 @@
 import { isAbsolute } from "node:path";
 
 import type { CurrentName } from "../../../plugins/contracts/code-host/repository-access.types.ts";
-import type { Repair } from "../../../plugins/manifest.types.ts";
+import type { Repair } from "../../../plugins/manifest/doctor.types.ts";
 import { cloneOfDeclared, repositoryOfClone } from "../../../project/declared-clone.ts";
 import type { DeclaredRepository } from "../../../project/declared-clone.types.ts";
 import { reviewerInstance } from "../../../review/review-attribution/reviewer-instance.ts";

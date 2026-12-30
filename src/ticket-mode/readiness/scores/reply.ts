@@ -1,6 +1,6 @@
 // @ts-check
 /** module: the score and reasons the model's reply holds, checked, or why it holds none. PURE */
-import type { ExecResult } from "../../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../../plugins/manifest/dependencies.types.ts";
 import { objectIn, replyOf } from "../../retro/retro-prompt.ts";
 import type { RawScoreReply, ScoreFailure, ScoreReply, ScoreResult } from "../readiness.types.ts";
 

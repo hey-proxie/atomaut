@@ -1,4 +1,4 @@
-import type { PluginCheck } from "../../../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../../../src/plugins/manifest/doctor.types.ts";
 import { GhFailure } from "../../gh.ts";
 import type { Access } from "../preflight-checks.types.ts";
 import type { Attempt } from "./rows.types.ts";

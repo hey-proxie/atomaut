@@ -1,6 +1,8 @@
 // @ts-check
 
-import type { PluginCheck, PluginDependencies, PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest/dependencies.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest/doctor.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest/module.types.ts";
 import type { TrackerPreflight } from "./checks.types.ts";
 import { failed, ok } from "./checks/check-row.ts";
 import { epicCheck } from "./checks/dependency-epic.ts";

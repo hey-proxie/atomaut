@@ -6,7 +6,10 @@ import { present } from "../lib/present.ts";
 import { PROVIDER_BLOCKS, providersOfText } from "../ticket-mode/providers/providers.ts";
 import { checkEnabled, checkPlugins, loadPlugins, readPluginHealth } from "./health-read.ts";
 import type { CheckRun, HealthSources } from "./health-read.types.ts";
-import type { CatalogPlugin, PluginCheck, PluginDependencies, PluginModule } from "./manifest.types.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
+import type { PluginDependencies } from "./manifest/dependencies.types.ts";
+import type { PluginCheck } from "./manifest/doctor.types.ts";
+import type { PluginModule } from "./manifest/module.types.ts";
 import { defaultCatalog } from "./registry.ts";
 
 const catalog = defaultCatalog();
