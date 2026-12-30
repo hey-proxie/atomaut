@@ -163,7 +163,7 @@ test("A11-489: the kinds a work run, on a machine that keeps drafts and one that
   assert.deepEqual(offered, [true, true, true]);
 });
 
-const workerFilesText = (): string => ["../worker-files/worker-files.ts", ...readdirSync(new URL("../worker-files/", import.meta.url)).map((name) => `../worker-files/${name}`)].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
+const workerFilesText = (): string => ["../worker-files/worker-files.ts", ...readdirSync(new URL("../worker-files/", import.meta.url), { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts")).map((name) => `../worker-files/${name}`)].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
 
 const textOf = (file: string): string => (file === "worker-files/worker-files.ts" ? workerFilesText() : readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
 
