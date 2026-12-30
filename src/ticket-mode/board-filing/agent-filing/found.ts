@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { levelLine } from "../../../lib/text/level-line.ts";
 import { TEXT_CHARS, TITLE_CHARS } from "../../board-routes/tracker-write-route/request-checks.ts";
 import { repositorySlugOf } from "../../board-view/pull-url.ts";
 import { escalationItem } from "../../decisions/escalation.ts";
@@ -147,6 +148,7 @@ export function parsedArray(text: string): unknown[] | null {
 
 /**
  * The finding `entry` is, the `number`th of the run `key`'s file, or why it is dropped. PURE.
+ * A mark that cannot be read loses nothing, so its line states the level info: the board says it at every pass while the run's file stands. A dropped finding's line states none.
  * @param entry the entry of the file's array
  * @param key the run's ticket key
  * @param number the entry's place in the file, from 1
@@ -156,7 +158,7 @@ function readOne(entry: unknown, key: string, number: number): EntryRead {
   if (refusal !== null) return { finding: null, skips: [`finding ${number} of ${key} ${refusal}: dropped`] };
   const { title, description, existing = null, escalation = null } = entry as Record<string, string | null>;
   const marks = marksOf(entry as Record<string, unknown>);
-  return { finding: { title: (title as string).trim(), description: description as string, existing, escalation, ...marks.read }, skips: marks.unread.map((why) => `finding ${number} of ${key} ${why}: read as not marked`) };
+  return { finding: { title: (title as string).trim(), description: description as string, existing, escalation, ...marks.read }, skips: marks.unread.map((why) => levelLine(`finding ${number} of ${key} ${why}: read as not marked`, "info")) };
 }
 
 /** The optional marks of an entry, in the order their unread lines are said. */
