@@ -11,7 +11,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { defaultBranchPulls, defaultPrHead } from "../../pr-open/git-and-row-reads.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
-import { clearedRunFolder } from "../pool-prepare/pool-prepare.ts";
+import { clearedRunFolder } from "../pool-prepare/pool-prepare/run-folder.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { readStackBase, stackBaseFile, writeStackBase } from "../stacked-pulls/stack-rebase/stack-base-file.ts";
 import type { GitSync } from "./index.types.ts";

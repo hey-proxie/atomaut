@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
+import { clearRunDirectory } from "../pool-prepare/pool-prepare/run-folder.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import { queueOf, statusText } from "./reading.test.support.ts";

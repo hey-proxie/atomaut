@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { currentVersionName } from "../tool-copy/tool-install.ts";
+import { currentVersionName } from "../tool-copy/tool-install/current-version.ts";
 import { didUpdate } from "../update.ts";
 import { realWorld } from "./release-world-real.ts";
 import { updateFixture } from "./update-fixture.ts";

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
+import { clearRunDirectory } from "../pool-prepare/pool-prepare/run-folder.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { gitHolding } from "./release-fixture.test.support.ts";

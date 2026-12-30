@@ -9,7 +9,7 @@ import type { PluginDependencies } from "../plugins/manifest.ts";
 import { parseTicketSettings } from "../ticket-mode/settings/settings-parse.ts";
 import { readLiveRuns, readStartingRuns } from "./instance-queue.ts";
 import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
-import { currentVersionName } from "./tool-copy/tool-install.ts";
+import { currentVersionName } from "./tool-copy/tool-install/current-version.ts";
 import { didUpdate } from "./update.ts";
 import type { GhRun, PluginsKeptCase, ProgramRun, StartingAfter } from "./update.types.ts";
 import { installed } from "./update/installed-rig-fixture.ts";

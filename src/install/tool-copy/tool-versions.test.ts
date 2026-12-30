@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { type ServiceName, unitFor } from "../service.ts";
 import { didUpdate } from "../update.ts";
 import { updateFixture } from "../update/update-fixture.ts";
-import { currentVersionName, withUpdateLock } from "./tool-install.ts";
+import { currentVersionName } from "./tool-install/current-version.ts";
 import { toolVersionAt } from "./tool-versions.ts";
 
 /**
@@ -139,24 +139,6 @@ test("a checkout's version is its package's, and a main build is main-<sha>", ()
   assert.equal(currentVersionName(rig.tool), rig.mainName());
   assert.match(currentVersionName(rig.tool) ?? "", /^main-[0-9a-f]{8}$/);
   assert.equal(toolVersionAt(rig.work), "v0.1.0", "a checkout is named by its package.json's version");
-});
-
-test("two updates never run at once: the lock refuses a live holder by name, and a holder that is gone is taken over", () => {
-  const rig = updateFixture();
-  const lock = join(rig.tool, "update.lock");
-  mkdirSync(rig.tool, { recursive: true });
-  const ran: string[] = [];
-  withUpdateLock(rig.tool, () => {
-    ran.push("first");
-    assert.throws(() => withUpdateLock(rig.tool, () => { ran.push("second"); }, () => true), /another atomaut update is running \(pid \d+\)/);
-  });
-  assert.deepEqual(ran, ["first"]);
-  assert.equal(existsSync(lock), false, "released when the work ends");
-  writeFileSync(lock, "999999\n");
-  withUpdateLock(rig.tool, () => { ran.push("taken over"); }, () => false);
-  assert.deepEqual(ran, ["first", "taken over"]);
-  assert.throws(() => withUpdateLock(rig.tool, () => { throw new Error("work failed"); }), /work failed/);
-  assert.equal(existsSync(lock), false, "released when the work throws");
 });
 
 test("the migration registers herdr's unit, written and not started, so an instance that finds no server starts the unit and never spawns one", () => {

@@ -6,7 +6,8 @@ import { test } from "node:test";
 
 import { byText } from "../../lib/text/by-text.ts";
 import { bsdtarLikeExec } from "../fixtures/release-server.ts";
-import { currentVersionName, swapCurrent, uiBuildReleased } from "../tool-copy/tool-install.ts";
+import { uiBuildReleased } from "../tool-copy/tool-install.ts";
+import { currentVersionName, swapCurrent } from "../tool-copy/tool-install/current-version.ts";
 import { didUpdate, UpdateRefusal } from "../update.ts";
 import { publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
 import type { ShippingOptions, ToolFixture } from "./ui-build-downloads.types.ts";

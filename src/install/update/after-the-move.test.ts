@@ -13,7 +13,7 @@ import type { RunResult } from "../service.ts";
 import { unitFor } from "../service.ts";
 import { herdrConfigDirectory } from "../terminal.ts";
 import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
-import { currentVersionName } from "../tool-copy/tool-install.ts";
+import { currentVersionName } from "../tool-copy/tool-install/current-version.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { didUpdate, herdrWiring, runUpdate, UpdateRefusal, watchdogWiring } from "../update.ts";
 import type { RepairOptions, Work } from "./after-the-move.types.ts";

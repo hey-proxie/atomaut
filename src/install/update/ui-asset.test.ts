@@ -1,6 +1,6 @@
 /** The stand-in's `curl` and `tar` are held to the real ones in `release-server-memory.e2e.test.ts`, and whole fetches with the real ones are in `ui-asset.e2e.test.ts`. */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -9,10 +9,10 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { byText } from "../../lib/text/by-text.ts";
 import { bsdtarLikeExec, tarFailure } from "../fixtures/release-server.ts";
 import type { ReleaseServer } from "../fixtures/release-server.types.ts";
-import { swapCurrent } from "../tool-copy/tool-install.ts";
 import { memoryExec, publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
 import { doesDeclareUiBuild, doesDeclareUiBuildIn, ensureUiBuild, hasUiBuild, releasesUrl, uiAssetName, uiBuildAttached } from "./ui-asset.ts";
-import type { FailureReason, SetUpOptions, UiSource, VersionFolderOptions } from "./ui-asset.types.ts";
+import type { FailureReason, SetUpOptions, UiSource } from "./ui-asset.types.ts";
+import { versionFolder } from "./version-folder.test.support.ts";
 
 /**
  * A built UI as `astro build` leaves it: a page and a hashed file.
@@ -48,20 +48,6 @@ async function setUp(name: string, { shipsUiBuild = true }: SetUpOptions = {}) {
   const root = temporaryDirectory("ui-asset-");
   const server = await serve(root);
   return { root, server, folder: versionFolder(root, name, { shipsUiBuild }) };
-}
-
-/**
- * A version folder as `buildVersion` has it: a `package.json` that declares a UI build or not.
- * @param root the temporary root the versions folder is made in
- * @param name the version folder's name, such as `v0.5.0`
- * @param options the options of the version folder
- * @param options.shipsUiBuild whether the package.json declares a UI build
- */
-function versionFolder(root: string, name: string, { shipsUiBuild }: VersionFolderOptions): string {
-  const folder = join(root, "versions", name);
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, "package.json"), `${JSON.stringify({ name: "atomaut", ...(shipsUiBuild && { atomaut: { shipsUiBuild: true } }) })}\n`);
-  return folder;
 }
 
 test("the asset's name is the one scripts/ui-asset.ts packs and release.yml uploads", () => {
@@ -303,32 +289,6 @@ function assertFailedRename(step: ReturnType<typeof ensureUiBuild>, folder: stri
   assert.equal(existsSync(join(folder, "ui-build")), false);
 }
 
-test("A11-266: current does not move to a release that declares a UI build and has none", () => {
-  const root = temporaryDirectory("ui-asset-");
-  const tool = join(root, "tool");
-  for (const [name, ships] of [["v0.4.0", false], ["v0.5.0", true]] as const) {
-    const folder = versionFolder(tool, name, { shipsUiBuild: ships });
-    addEmptyBin(folder);
-  }
-  symlinkSync(join("versions", "v0.4.0"), join(tool, "current"), "dir");
-  assert.throws(() => swapCurrent(tool, "v0.5.0"), /^Error: versions\/v0\.5\.0 declares a UI build and has none, so current stays where it is$/);
-  assert.equal(readlinkSync(join(tool, "current")), join("versions", "v0.4.0"), "the link is where it was");
-  mkdirSync(join(tool, "versions", "v0.5.0", "ui-build"));
-  writeFileSync(join(tool, "versions", "v0.5.0", "ui-build", "index.html"), "built\n");
-  swapCurrent(tool, "v0.5.0");
-  assert.equal(readlinkSync(join(tool, "current")), join("versions", "v0.5.0"));
-});
-
-test("A11-266: the main channel's folder, which has no Release to fetch from, may become current without a build", () => {
-  const root = temporaryDirectory("ui-asset-");
-  const tool = join(root, "tool");
-  const folder = versionFolder(tool, "main-1a2b3c4d", { shipsUiBuild: true });
-  mkdirSync(join(folder, "src"), { recursive: true });
-  writeFileSync(join(folder, "src", "bin.ts"), "");
-  swapCurrent(tool, "main-1a2b3c4d");
-  assert.equal(readlinkSync(join(tool, "current")), join("versions", "main-1a2b3c4d"));
-});
-
 test("A11-266: a failure that is none of the download, the checksum, the unpack or the rename is a failed stage, not a failed download", async () => {
   const { server, folder } = await setUp("v0.5.0");
   const step = ensureUiBuild({ folder, name: "v0.5.0", source: { releases: () => server.url, exec: writesNothing } });
@@ -336,8 +296,3 @@ test("A11-266: a failure that is none of the download, the checksum, the unpack 
   assert.match(step.state === "failed" ? step.reason : "", /^UI build stage failed: ENOENT/);
   assert.deepEqual(readdirSync(folder), ["package.json"]);
 });
-
-function addEmptyBin(folder: string): void {
-  mkdirSync(join(folder, "src"), { recursive: true });
-  writeFileSync(join(folder, "src", "bin.ts"), "");
-}

@@ -9,7 +9,7 @@ import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { escalationReason, OFF_LIST_PREFIX } from "../decisions/escalation.ts";
 import { herdrName } from "../pool/pool.ts";
-import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
+import { clearRunDirectory } from "../pool-prepare/pool-prepare/run-folder.ts";
 import type { Outcome, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { waitingRuns } from "../session-asks/session-answers.ts";

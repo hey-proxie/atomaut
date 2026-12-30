@@ -7,12 +7,13 @@
 import { ScriptBuilder } from "./shell-script.ts";
 import type { PendingHeredoc, ShellCommand, ShellScript } from "./shell-script.types.ts";
 import type { Word } from "./shell-syntax.types.ts";
+import { ansiQuoted, backquoted, escaped, heredocBody, lineEnd, singleQuoted } from "./shell-syntax/literal-text.ts";
+import type { Literal } from "./shell-syntax/literal-text.types.ts";
 
 const REDIRECTION = /<<<|<<-|<<|>>|>\||>&|<&|<>|&>>|&>|<|>/y;
 const ENDS_A_WORD = /[ \t\r\n;&|()<>]/;
 /** What a backslash escapes between double quotes and in a heredoc body; before any other character it stays. */
 const ESCAPABLE = /[$`"\\\n]/;
-const ANSI_ESCAPES: Readonly<Record<string, string>> = { n: "\n", t: "\t", r: "\r" };
 /** The target of `>&2` or `>&-`, which is no file. */
 const DESCRIPTOR_TARGET = /^(?:\d+|-)$/;
 /** The digit of `2>&1`, which names a file descriptor and is no argument. */
@@ -72,7 +73,7 @@ class Reader {
   }
 
   private commentOrWord(builder: ScriptBuilder): void {
-    if (this.text[this.at] === "#") this.at = this.lineEnd();
+    if (this.text[this.at] === "#") this.at = lineEnd(this.text, this.at);
     else builder.command.words.push(this.word(builder.command).value);
   }
 
@@ -93,11 +94,6 @@ class Reader {
     builder.end();
     this.heredocBodies(builder);
     builder.startLine();
-  }
-
-  private lineEnd(): number {
-    const end = this.text.indexOf("\n", this.at);
-    return end === -1 ? this.text.length : end;
   }
 
   private processInput(command: ShellCommand): void {
@@ -166,36 +162,9 @@ class Reader {
 
   /** The shell substitutes in the body of a `heredoc` of `builder` whose marker is not quoted. */
   private readHeredoc(heredoc: PendingHeredoc, builder: ScriptBuilder): void {
-    const body = this.heredocBody(heredoc);
+    const body = this.taken(heredocBody({ text: this.text, from: this.at, isNested: this.level > 0 }, heredoc));
     heredoc.command.heredocs.push({ body, line: builder.lineCommands });
     if (!heredoc.literal) new Reader(body, this.level + 1).expanded(heredoc.command);
-  }
-
-  private heredocBody(heredoc: PendingHeredoc): string {
-    const lines: string[] = [];
-    while (this.more() && !this.closes(heredoc)) lines.push(this.takeLine());
-    this.takeMarker(heredoc);
-    return lines.join("\n");
-  }
-
-  private closes({ delimiter, indented }: PendingHeredoc): boolean {
-    const written = this.text.slice(this.at, this.lineEnd());
-    const line = indented ? written.replace(/^\t+/, "") : written;
-    return line === delimiter || (this.level > 0 && line.startsWith(`${delimiter})`));
-  }
-
-  /** Past the closing marker, the `delimiter`: its line, or inside `$(...)` the marker alone when the `)` follows it. */
-  private takeMarker({ delimiter }: PendingHeredoc): void {
-    const at = this.text.indexOf(delimiter, this.at);
-    if (at !== -1 && this.level > 0 && this.text[at + delimiter.length] === ")") this.at = at + delimiter.length;
-    else this.takeLine();
-  }
-
-  private takeLine(): string {
-    const end = this.lineEnd();
-    const line = this.text.slice(this.at, end);
-    this.at = end + 1;
-    return line;
   }
 
   private word(command: ShellCommand): Word {
@@ -210,10 +179,10 @@ class Reader {
 
   private piece(command: ShellCommand): string {
     const next = this.text.slice(this.at, this.at + 2);
-    if (next === "$'") return this.ansiQuoted();
-    if (next[0] === "'") return this.singleQuoted();
+    if (next === "$'") return this.taken(ansiQuoted(this.text, this.at));
+    if (next[0] === "'") return this.taken(singleQuoted(this.text, this.at));
     if (next[0] === '"') return this.doubleQuoted(command);
-    if (next[0] === "\\") return this.escaped();
+    if (next[0] === "\\") return this.taken(escaped(this.text, this.at));
     if (next === "${") return this.braced(command);
     return this.plain(command);
   }
@@ -232,13 +201,6 @@ class Reader {
     return this.expanded(command, '"');
   }
 
-  /** The character after a backslash, or nothing when it joins two lines. */
-  private escaped(): string {
-    const after = this.text[this.at + 1] ?? "";
-    this.at += 2;
-    return after === "\n" ? "" : after;
-  }
-
   private plain(command: ShellCommand): string {
     return this.substitution(command) ?? this.text[this.at++];
   }
@@ -253,7 +215,7 @@ class Reader {
 
   private expandedPiece(command: ShellCommand): string {
     const isEscape = this.text[this.at] === "\\" && ESCAPABLE.test(this.text[this.at + 1] ?? "");
-    return isEscape ? this.escaped() : this.plain(command);
+    return isEscape ? this.taken(escaped(this.text, this.at)) : this.plain(command);
   }
 
   /** The `$(...)`, arithmetic or backquotes that start here, read into `command` and returned as written, or null when none does. */
@@ -262,7 +224,7 @@ class Reader {
     if (this.text.startsWith("$((", from) && this.arithmetic(command, 1)) return this.text.slice(from, this.at);
     if (this.text.startsWith("$[", from) && this.bracketArithmetic(command)) return this.text.slice(from, this.at);
     if (this.text.startsWith("$(", from) && this.level < MAX_NESTING) command.substituted.push(this.dollarScript());
-    else if (this.text[from] === "`") command.substituted.push(new Reader(this.backquoted(), this.level + 1).script());
+    else if (this.text[from] === "`") command.substituted.push(this.backquotedScript());
     else return this.leaveUnread(command);
     return this.text.slice(from, this.at);
   }
@@ -286,40 +248,15 @@ class Reader {
     return this.enclosed();
   }
 
-  private backquoted(): string {
-    let inner = "";
-    this.at += 1;
-    while (this.more() && this.text[this.at] !== "`") inner += this.backquotedCharacter();
-    this.at += 1;
-    return inner;
+  private backquotedScript(): ShellScript {
+    const inner = this.taken(backquoted(this.text, this.at));
+    return new Reader(inner, this.level + 1).script();
   }
 
-  private backquotedCharacter(): string {
-    if (this.text[this.at] === "\\" && /[`\\$]/.test(this.text[this.at + 1] ?? "")) this.at += 1;
-    return this.text[this.at++];
-  }
-
-  private singleQuoted(): string {
-    const found = this.text.indexOf("'", this.at + 1);
-    const end = found === -1 ? this.text.length : found;
-    const value = this.text.slice(this.at + 1, end);
-    this.at = end + 1;
+  /** The `value` of the literal text just scanned, going on at its `end`. */
+  private taken({ value, end }: Literal): string {
+    this.at = end;
     return value;
-  }
-
-  private ansiQuoted(): string {
-    let value = "";
-    this.at += 2;
-    while (this.more() && this.text[this.at] !== "'") value += this.ansiCharacter();
-    this.at += 1;
-    return value;
-  }
-
-  private ansiCharacter(): string {
-    if (this.text[this.at] !== "\\") return this.text[this.at++];
-    const after = this.text[this.at + 1] ?? "";
-    this.at += 2;
-    return ANSI_ESCAPES[after] ?? after;
   }
 }
 

@@ -5,7 +5,6 @@ import { test } from "node:test";
 import { COMMANDS } from "../../commands.ts";
 import type { RunResult, ServiceDependencies } from "../../install/service.ts";
 import { oldUnitNames, UPDATER, UPDATER_NAMES } from "../../install/service.ts";
-import { isUpdateRunning } from "../../install/tool-copy/tool-install.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { oldEnvironmentOf, updaterState } from "./reads.ts";
 import type { ReadCase, Said } from "./reads.types.ts";
@@ -87,18 +86,6 @@ test("HEY-280: an update that is at work is left to finish the rename", async ()
   const dependencies = machine("linux", [OLD.systemd]);
   assert.equal(await updaterState(dependencies, systemd({}), () => true), "running");
   assert.equal(await updaterState(dependencies, systemd({}), () => false), "cut-short");
-});
-
-/**
- * The lock file of a running update: held by process 4242 when its path is the tool's.
- * @param path the file read
- */
-const lock = (path: string): string | null => (path === "/tool/update.lock" ? "4242\n" : null);
-
-test("HEY-280: an update is running while its lock names a live process", () => {
-  assert.equal(isUpdateRunning("/tool", lock, (pid) => pid === 4242), true);
-  assert.equal(isUpdateRunning("/tool", lock, () => false), false);
-  assert.equal(isUpdateRunning("/tool", () => null, () => true), false);
 });
 
 test("HEY-280: the start keeps the PATH and GH_CONFIG_DIR of the old unit", () => {

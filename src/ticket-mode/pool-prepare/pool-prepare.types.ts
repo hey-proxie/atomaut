@@ -4,7 +4,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { DenyRule } from "../settings/index.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { BatchTicket } from "../worker-files/plan-brief.types.ts";
-import type { gatherRun } from "./pool-prepare.ts";
+import type { gatherRun } from "./pool-prepare/gather-run.ts";
 
 /** A run as the pool prepares it: its folder, its run folder and the session it resumes, if any. */
 export type PreparedRun = { folder: string; dir: string; resume?: string };

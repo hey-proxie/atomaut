@@ -2,7 +2,7 @@
 
 import { attempt } from "../../../lib/attempt.ts";
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../../../lib/versions/release-tag.ts";
-import { mainVersionName, mirrorTags } from "../../tool-copy/tool-install.ts";
+import { mainVersionName, mirrorTags } from "../../tool-copy/tool-install/git-mirror.ts";
 import { toolVersionAt } from "../../tool-copy/tool-versions.ts";
 import type { Choice, NewestRelease } from "../../update.types.ts";
 import { UpdateRefusal } from "../dependencies.ts";
