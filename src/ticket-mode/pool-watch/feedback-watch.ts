@@ -17,7 +17,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { prepareStandoff } from "../pool/standoff/pool-deciding.ts";
 import { noteUnreadPulls, syncUnreadPulls } from "../pool/waiting/pool-unread-pulls.ts";
-import { mergeBaseInto } from "../pool-base-merge/pool-base-merge.ts";
+import { mergeBaseInto } from "../pool-base-merge/pool-base-merge/base-update.ts";
 import { answerChecks } from "../pool-checks/pool-checks.ts";
 import { foreignRedsOf } from "../pool-checks/pool-foreign-checks.ts";
 import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";

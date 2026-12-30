@@ -13,7 +13,7 @@ import { syncFleetBoxes } from "../fleet-boxes/sweep.ts";
 import { untilStop } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { syncApprovalCoverage } from "../pool-reviewers/pool-approval-coverage.ts";
+import { syncApprovalCoverage } from "../pool-reviewers/pool-approval-coverage/stale-approval-signals.ts";
 import { syncPullMerges } from "../pull-merges/sweep.ts";
 import { syncReadings } from "../readings/sweep.ts";
 import { syncReleaseRuns } from "../release-runs/sweep.ts";

@@ -10,7 +10,7 @@ import type { Carried } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { isReviewerAuthor, isReviewPostedAt, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
 import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
-import { isHeldForReviewOnly } from "./pool-approval-coverage.ts";
+import { isHeldForReviewOnly } from "./pool-approval-coverage/waiting-for-review.ts";
 import type { ArmedCarry, ArmRecord, Asked, CarryAsk, CarryRequest, EqualPatchRead, PatchHead, StaleCarry, UrlHeadKey } from "./pool-equal-patch.types.ts";
 
 

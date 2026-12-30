@@ -8,7 +8,9 @@ import { isBoardMoved } from "../pool-ticket-text/after-merge-move/moved-line.ts
 import type { Runner } from "./checks.ts";
 import { doesNameLine, EVIDENCE_CHARS, isPlannedRunnerNeeded, lineKey } from "./checks.ts";
 import type { PlannedCheck } from "./checks.types.ts";
-import { OBSERVE_FORMS, parseObserve, parseWindow } from "./observe/spec-parsing.ts";
+import { parseObserve } from "./observe/spec-parsing.ts";
+import { OBSERVE_FORMS } from "./observe/spec-parsing/observe-forms.ts";
+import { parseWindow } from "./observe/spec-parsing/window-text.ts";
 import { WINDOWED_KINDS } from "./observe/watch-model.ts";
 import type { ObserveSpec } from "./observe/watch-model.types.ts";
 import type { BulletRead, CheckFields, CheckInput, Cursor, FieldValue, ObserveRefusalNeed, PlannedCheckFields, PlannedCheckInput, PlannedChecksReading, Written } from "./plan-section.types.ts";

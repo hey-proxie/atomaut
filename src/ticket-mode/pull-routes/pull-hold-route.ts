@@ -19,7 +19,7 @@ import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { recordHoldEnd } from "../merge-holds/ends.ts";
 import { wordsOf } from "../merge-holds/person.ts";
 import { amendHolds, readHolds, recordedHolds, without } from "../merge-holds/store.ts";
-import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
+import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import { appendHeldPull, holdReasonRefusal } from "../pull-opening/held-pulls.ts";
 import { readOpenedRecord } from "../pull-reading/opened-record.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";

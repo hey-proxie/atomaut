@@ -1,7 +1,7 @@
 // @ts-check
 
 import { log } from "../pool/pool-state.ts";
-import type { Listing } from "./pool-base-merge.types.ts";
+import type { Listing } from "./pool-base-merge/conflict-decision.types.ts";
 
 /**
  * `listing`, or one that found nothing when it has not settled within `ms` (a fetch or a merge that hangs must not leave the pull request unanswered for ever) (the board then starts the round without the files). Never rejects, and leaves no timer behind.

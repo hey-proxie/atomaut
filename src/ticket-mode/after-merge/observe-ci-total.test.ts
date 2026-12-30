@@ -9,7 +9,8 @@ import { type CheckRecord, type ChecksFile, closeCheck } from "./checks.ts";
 import { parseObserve } from "./observe/spec-parsing.ts";
 import { windowEnd } from "./observe/watch-model.ts";
 import type { ObserveFacts, ObserveSpec } from "./observe/watch-model.types.ts";
-import { describeObserve, watchedSources, watchWindows } from "./observe/window-steps.ts";
+import { watchedSources, watchWindows } from "./observe/window-steps.ts";
+import { describeObserve } from "./observe/window-steps/spec-words.ts";
 import { afterMergeChecksRefusal, plannedChecks } from "./plan-section.ts";
 
 const HOUR = 3_600_000;

@@ -7,7 +7,8 @@
 import { timeOf } from "../../lib/values/time-of.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PullFeedback, PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import { isApprovedAtHead, isByQueue, isFailedChecks } from "../pr-state-machine/merge-queue-removals.ts";
+import { isApprovedAtHead } from "../pr-state-machine/merge-queue-removals/head-records.ts";
+import { isByQueue, isFailedChecks } from "../pr-state-machine/merge-queue-removals/removal-reading.ts";
 import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
 import type { AskedAfter, QueuedFeedback, QueueLook, QueueWatch, Told } from "./queue-removal.types.ts";
 
