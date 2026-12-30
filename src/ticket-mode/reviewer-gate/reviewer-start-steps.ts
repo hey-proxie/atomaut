@@ -36,6 +36,7 @@ export const REVIEW_GIT = {
   add: (path: string, head: string) => ["worktree", "add", "--quiet", "--force", "--detach", path, head],
   at: () => ["rev-parse", "HEAD"],
   remove: (path: string) => ["worktree", "remove", "--force", path],
+  prune: () => ["worktree", "prune"],
   dropRef: (ref: string) => ["update-ref", "-d", ref],
   /**
    * The branch `branch` (a pull request's base, or its head when the pull reference is missing), by name, into the private ref `ref` and no other (A11-375): never `origin/<branch>`, which is only as fresh as the clone's last
