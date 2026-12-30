@@ -14,7 +14,7 @@
  */
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import type { AlreadyArmed, Armed, HandHoldEnded } from "../../ticket-mode/pull-routes/pull-arm-route.types.ts";
-import { actionTool } from "../action-tools.ts";
+import { actionTool } from "../action-tools/action-tool.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import { oneLine } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";

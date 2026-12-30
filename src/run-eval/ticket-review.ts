@@ -3,7 +3,8 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { PromptFields, ReviewIn, ReviewOutcome } from "../readings/run-eval.types.ts";
-import { installSkill, REVIEWER_EFFORT, REVIEWER_MODEL, verdictOf } from "../review/review-eval.ts";
+import { verdictOf } from "../review/review-eval/reply-verdict.ts";
+import { installSkill, REVIEWER_EFFORT, REVIEWER_MODEL } from "../review/review-eval/reviewer.ts";
 import { PULL_BODY_FILE } from "./sandbox.ts";
 
 /**

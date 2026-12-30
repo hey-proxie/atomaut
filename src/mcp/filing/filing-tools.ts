@@ -9,12 +9,12 @@
 import { foundByWords, moreLikeIt, whyWords } from "../../ticket-mode/board-filing/held-words.ts";
 import type { FilingActionView, FilingGroupView } from "../../ticket-mode/board-filing/route.types.ts";
 import type { FilingState } from "../../ticket-mode/board-filing/route/listing.ts";
-import { actionTool, CHANGES } from "../action-tools.ts";
+import { actionTool, CHANGES } from "../action-tools/action-tool.ts";
 import { readFilings } from "../board/board-reads.ts";
 import { agoWords, CONCISE_BYTES, detailText, fitLines, oneLine } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
-import { readTool } from "../read-tools.ts";
+import { readTool } from "../read-tools/read-tool.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, isDetailWanted, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
 import type { Clock, FilingDependencies, FilingReference } from "./filing-tools.types.ts";

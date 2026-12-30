@@ -4,7 +4,8 @@ import { execFile } from "node:child_process";
 import { parseArgs, promisify } from "node:util";
 
 import { sandboxGitEnvironment } from "../src/lib/git-environment.ts";
-import { REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, verdictOf } from "../src/review/review-eval.ts";
+import { verdictOf } from "../src/review/review-eval/reply-verdict.ts";
+import { REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE } from "../src/review/review-eval/reviewer.ts";
 import { codexReviewCounted } from "../src/run-eval/codex-reviewer.ts";
 import { countingReview } from "../src/run-eval/local-review.ts";
 import { runLocalReview } from "../src/ticket-mode/pull-opening/local-review.ts";

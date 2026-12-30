@@ -1,4 +1,4 @@
-import type { ActionDependencies } from "../action-tools.types.ts";
+import type { ActionDependencies } from "../action-tools/action-tool.types.ts";
 
 /** The clock the filing tools read: the time in milliseconds. */
 export type Clock = () => number;
