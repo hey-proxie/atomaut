@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 
-import { conditionHolds, isItemWait, parseWaits } from "../holds/wait-condition.ts";
+import { parseWaits } from "../holds/wait-condition.ts";
+import { conditionHolds } from "../wait-condition/condition-holds.ts";
+import { isItemWait } from "../wait-condition/declared-waits.ts";
 import type { ItemReader } from "./stall-causes-and-claim-readings.types.ts";
 export { cloneOfKey } from "../project/clone-of-key.ts";
 export type { CloneAnswer } from "../project/clone-of-key.types.ts";

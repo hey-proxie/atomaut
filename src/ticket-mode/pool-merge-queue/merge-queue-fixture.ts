@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
+import type { QueueFailure } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import { createFakeCodeHost, queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

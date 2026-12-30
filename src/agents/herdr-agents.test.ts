@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
-import { present } from "../lib/present.ts";
+import { scripted } from "../herdr-agents/scripted-herdr.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { thrownFields } from "../lib/thrown.ts";
-import { recordingHerdr } from "../packaging/wake/stand-ins-fixture.ts";
-import { closedNote, closedNoteAsync, herdrRun, herdrRunAsync, openPane, openPaneAsync, readAgents, readAgentsAsync } from "./herdr-agents.ts";
-import type { Call, HerdrRun, ListingWorkspace, OnTick, PaneReadFaults, StringAnswer, StubHerdr, Undo } from "./herdr-agents.types.ts";
+import { herdrRun, herdrRunAsync, readAgents, readAgentsAsync } from "./herdr-agents.ts";
+import type { Call, HerdrRun, ListingWorkspace, OnTick, PaneReadFaults, StubHerdr, Undo } from "./herdr-agents.types.ts";
 
 const cleanups: Undo[] = [];
 afterEach(() => { while (cleanups.length > 0) cleanups.pop()?.(); });
@@ -114,17 +113,6 @@ async function runWithTicker(run: Call, onTick: OnTick): Promise<void> {
   try { await run(); } finally { clearInterval(timer); }
 }
 
-/**
- * One scripted herdr. Both runners record the calls they make.
- *
- * @param answer what a call gets: a string, or an error to throw
- */
-function scripted(answer: HerdrRun) {
-  const calls: string[][] = [];
-  const sync = (arguments_: string[]): string => { calls.push(arguments_); return answer(arguments_); };
-  const later = async (arguments_: string[]): Promise<string> => { calls.push(arguments_); return answer(arguments_); };
-  return { calls, sync, later };
-}
 
 const PANE_GONE = Object.assign(new Error("Command failed: herdr pane read"), { stderr: '{"error":{"code":"pane_not_found"}}\n' });
 
@@ -201,61 +189,4 @@ test("readAgentsAsync says the paneless line once per change in the set, through
   await readAgentsAsync({ run: goneRun, say });
   await readAgentsAsync({ run: goneRun, say });
   assert.deepEqual(said, ["treated 1 listed agents with no pane as ended: worker-2"]);
-});
-
-const OPEN_ANSWER = (workspace: string | undefined, pane: string | undefined) => JSON.stringify({ result: { ...(pane !== undefined && { root_pane: { pane_id: pane } }), ...(workspace !== undefined && { workspace: { workspace_id: workspace } }) } });
-
-const OPEN_CASES: [string, HerdrRun][] = [
-  ["a pane opened", () => OPEN_ANSWER("w7", "w7:p1")],
-  ["herdr refusing to create", () => { throw Object.assign(new Error("Command failed"), { stderr: "no room\n" }); }],
-  ["a workspace with no pane id, which is closed", (arguments_) => (arguments_.includes("close") ? '{"type":"ok"}' : OPEN_ANSWER("w7", undefined))],
-  ["a workspace with no pane id that will not close", (arguments_) => { if (arguments_.includes("close")) throw new Error("close refused"); return OPEN_ANSWER("w7", undefined); }],
-  ["an answer naming neither", (arguments_) => (arguments_.includes("close") ? "{}" : OPEN_ANSWER(undefined, undefined))],
-];
-
-for (const [name, answer] of OPEN_CASES) {
-  test(`openPaneAsync answers as openPane does for ${name}, with the same calls`, async () => {
-    const sync = scripted(answer);
-    const later = scripted(answer);
-    const environment = { A11Y_REVIEWER_SESSION: "reviewer-1" };
-    const expected = openPane(sync.sync, "reviewer-1", { env: environment, cwd: "/tree", session: "tickets" });
-    const actual = await openPaneAsync(later.later, "reviewer-1", { env: environment, cwd: "/tree", session: "tickets" });
-    assert.deepEqual(actual, expected);
-    assert.deepEqual(later.calls, sync.calls);
-  });
-}
-
-for (const [name, answer] of [["a workspace that closes", () => "{}"], ["a workspace that will not close", () => { throw new Error("busy"); }]] as [string, StringAnswer][]) {
-  test(`closedNoteAsync words ${name} as closedNote does`, async () => {
-    const sync = scripted(answer);
-    const later = scripted(answer);
-    assert.equal(await closedNoteAsync(later.later, "w7", { session: "tickets" }), closedNote(sync.sync, "w7", { session: "tickets" }));
-    assert.deepEqual(later.calls, sync.calls);
-  });
-}
-
-test("HEY-513: a session started again under its label has both its folders made young before herdr is asked for its workspace", async () => {
-  const base = temporaryDirectory("async-pane-tmp-");
-  const memory = { base: temporaryDirectory("async-pane-memory-"), preload: "/state/preload.cjs" };
-  const folders = [base, memory.base].map((under) => join(under, "run-t-reviewer-1"));
-  for (const folder of folders) {
-    mkdirSync(folder, { mode: 0o700 });
-    utimesSync(folder, new Date(0), new Date(0));
-  }
-  const before = Date.now() - 1000;
-  const youngAtCreate: boolean[] = [];
-  await openPaneAsync(async () => {
-    youngAtCreate.push(...folders.map((folder) => statSync(folder).mtimeMs >= before));
-    return "{}";
-  }, "reviewer-1", { env: {}, tmpBase: base, memory });
-  assert.deepEqual(youngAtCreate.slice(0, 2), [true, true]);
-});
-
-test("HEY-487: openPaneAsync gives the pane its memory folder, as openPane does", async () => {
-  const base = temporaryDirectory("async-pane-tmp-");
-  const memory = { base: temporaryDirectory("async-pane-memory-"), preload: "/state/preload.cjs" };
-  const herdr = recordingHerdr();
-  await openPaneAsync(async (commandArguments) => herdr.run(commandArguments), "reviewer-1", { env: {}, tmpBase: base, memory });
-  const create = present(herdr.calls.find((commandArguments) => commandArguments.includes("create")), "the herdr call that creates the pane");
-  assert.ok(create.includes(`ATOMAUT_MEMORY_FOLDER=${join(memory.base, "run-t-reviewer-1")}`), create.join(" "));
 });

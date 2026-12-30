@@ -9,7 +9,8 @@
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { claudeTurns, sessionOf, transcriptFiles } from "../../accounts/token-audit.ts";
+import { transcriptFiles } from "../../accounts/token-audit.ts";
+import { claudeTurns, sessionOf } from "../../accounts/token-audit/transcript-turns.ts";
 import { statMtime } from "../../claims/pane-and-restart-reads.ts";
 import { persistentRoles } from "../../project/project-roles.ts";
 import { familyMember } from "../../pulls/arm-pr-program.ts";
@@ -39,7 +40,7 @@ export const KEEP_FILL_TOKENS = CONTEXT_WINDOW_TOKENS * KEEP_FILL_FRACTION;
  *
  * `KEEP_WITHIN_MS` -- N, 30 minutes: the previous order's age at or under which the window is kept. WOULD CHANGE ON: the gap
  * distribution per lead at the point where the cache-write saving of a kept order stops exceeding the cost of the stale context
- * it carries, read from the transcripts (`token-audit.ts` sums `cache_creation_input_tokens` per session). Measured 2026-10-04 over
+ * it carries, read from the transcripts (`token-audit/transcript-turns.ts` reads `cache_creation_input_tokens` per session). Measured 2026-10-04 over
  * 2026-10-01..04: 32 of 50 gaps to `ceo` and 18 of 39 to `product-manager` were at or under 30 minutes, 3 of 11 to `orchestrator`.
  *
  * `KEEP_FILL_TOKENS` -- 50% of a 200k window: the cache read at or under which a recent window is kept and over which it is
@@ -108,7 +109,7 @@ export function recentOrderAction(label: string, clock: OrderClock, contextRoot?
 /**
  * A PER-ROW INSTANCE'S OWN CONTEXT SIZE, RIGHT NOW (#2688) -- the live proxy #928's own offline report is
  * built from, read live instead of only reported. `claudeTurns` and `transcriptFiles` are
- * `token-audit.ts`'s own readers; nothing here is a new metric, only this one read at delivery time.
+ * `token-audit`'s own readers; nothing here is a new metric, only this one read at delivery time.
  *
  * THE MOST RECENTLY WRITTEN TRANSCRIPT NAMING THIS SESSION WINS. More than one file can carry the session's
  * name (a restarted process opens a fresh one), and only the newest describes the window the next order

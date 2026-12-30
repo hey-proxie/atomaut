@@ -7,7 +7,7 @@ import { test } from "node:test";
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { Review } from "../../plugins/contracts/code-host.types.ts";
+import type { Review } from "../../plugins/contracts/code-host/review.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";

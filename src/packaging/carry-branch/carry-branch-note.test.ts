@@ -10,7 +10,8 @@ import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { carryMain, EXIT, noteCarryOnPr } from "../../worktree/carry-branch.ts";
+import { carryMain, EXIT } from "../../worktree/carry-branch.ts";
+import { noteCarryOnPr } from "../../worktree/carry-branch/pull-note.ts";
 import type { CarryOverrides } from "./carry-branch-note.types.ts";
 
 const BRANCH = "agent/held-branch-test";

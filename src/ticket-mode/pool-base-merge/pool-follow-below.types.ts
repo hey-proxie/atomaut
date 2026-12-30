@@ -1,6 +1,6 @@
 // @ts-check
 
-import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
+import type { StackMergeFacts } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { ConflictAt, ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import type { ConflictRound } from "../stacked-pulls/stack-restack.types.ts";
 import type { FoundMember } from "./pool-found-stack.types.ts";

@@ -1,5 +1,5 @@
 // @ts-check
-import type { Review } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { Review } from "../../../src/plugins/contracts/code-host/review.types.ts";
 import type { ReviewerAuthorTest } from "./standing-block.types.ts";
 
 /**

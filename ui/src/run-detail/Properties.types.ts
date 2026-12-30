@@ -1,5 +1,5 @@
 import type { RunEntry } from "../runs/index.types.ts";
-import type { Properties as PropertiesView } from "./run-detail-model.types.ts";
+import type { Properties as PropertiesView } from "./run-detail-model/properties.types.ts";
 /** The props of the Properties list: the run and the values it draws. */
 export type PropertiesProps = Readonly<{ entry: RunEntry; values: PropertiesView }>;
 

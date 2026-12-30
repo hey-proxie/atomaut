@@ -1,4 +1,4 @@
-import type { MergeFlow } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { MergeFlow } from "../../../src/plugins/contracts/code-host/merge-queue.types.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import { aliasesOf, answeredBy, queryOf, readAliased } from "./merge-flow/aliased-read.ts";
 import { dataOfAsync, hasFile, orElseAsync, repositoryAnswerOf } from "./merge-flow/answers.ts";

@@ -71,8 +71,8 @@ async function talkAfterRestart(made: ReturnType<typeof poolFixture>, bin: strin
 
 const settingsOf = (root: string, settings: Parameters<typeof ticketFolder>[0], key: string) => readFileSync(join(ticketFolder(settings, key), ".claude", "settings.local.json"), "utf8");
 
-test("A11-169: a start writes hooks and brief commands naming its version folder, and records the folder and the version", async () => {
-  const { binNow } = toolWithVersions();
+test("A11-169: a start writes hooks naming its version folder and brief commands naming `current`, and records the folder and the version", async () => {
+  const { tool, binNow } = toolWithVersions();
   const bin = binNow();
   const made = poolFixture({ hook: hookOf(bin) });
   await made.pool.tick();
@@ -81,7 +81,7 @@ test("A11-169: a start writes hooks and brief commands naming its version folder
   assert.equal(made.entry("NBF-1").toolVersion, "v0.273.0");
   assert.ok(settingsOf(made.root, made.settings, "NBF-1").includes(`${root}/src/bin.ts`), "the Stop hook runs the version folder's bin.ts");
   const brief = readFileSync(join(ticketDirectory(made.settings, "NBF-1"), "brief.md"), "utf8");
-  assert.ok(brief.includes(`${root}/src/bin.ts ticket:worktree`), "the brief's commands name it too");
+  assert.ok(brief.includes(`/node ${realpathSync(tool)}/current/src/bin.ts ticket:worktree`), "the brief's commands name the link, which an update never removes");
 });
 
 test("A11-169: after `current` moves, a new round names the new folder and records its version, and a run left running keeps the old one", async () => {

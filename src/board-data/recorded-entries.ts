@@ -4,11 +4,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { latestVerdictGate } from "../board/board-gates.ts";
-import type { RecordedGate } from "../board/board-gates.types.ts";
 import { presentFields } from "../lib/received.ts";
 import { isShaped } from "../lib/shaped.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { latestVerdictGate } from "./board-gates.ts";
+import type { RecordedGate } from "./board-gates.types.ts";
 import type { AchievementEntry, AchievementFinding, AchievementsInput, EntryFindingInput, EntryWithIssueState, IssueState, RecordedNumbers,StaleFindingInput } from "./recorded-entries.types.ts";
 
 export const HOURS_MS = 3_600_000;

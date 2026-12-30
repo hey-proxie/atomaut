@@ -6,7 +6,6 @@ import { runListener } from "./poll/listener.ts";
 import { LONG_POLL_SECONDS, pollUnlessAborted } from "./poll/long-poll.ts";
 import { createTelegramProvider } from "./send.ts";
 import { TELEGRAM_API } from "./send/bot-api.ts";
-export { TelegramApiError } from "./telegram-api-error.ts";
 
 /**
  * The Telegram provider with its inbound half: the sender of `send.ts` plus a long poll and the calls the listener answers with. `poll/` holds the Bot API caller, the long poll and the listener's loop.

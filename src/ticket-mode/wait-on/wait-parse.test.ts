@@ -39,7 +39,7 @@ test("A11-245: a list of 1 to 40 items is accepted, and nothing else is", () => 
 });
 
 test("A11-245: an item with no subject, two subjects or a stranger's key is refused by name", () => {
-  assert.match(parseWaits([{}]) as string, /waitingOn\[0\] needs exactly one of fleetJob, ciRun, pullRequest, ticket, session, fleetLease, fleet, fleetBoxes, you wrote no keys/);
+  assert.match(parseWaits([{}]) as string, /waitingOn\[0\] needs exactly one of fleetJob, ciRun, pullRequest, ticket, session, fleetLease, fleet, fleetBoxes, file, you wrote no keys/);
   assert.match(parseWaits([{ fleetJob: "a", ciRun: "o/r#1" }]) as string, /you wrote fleetJob and ciRun/);
   assert.match(parseWaits([{ job: "a" }]) as string, /you wrote job/);
   assert.match(parseWaits([{ fleetJob: "ok" }, "fj-1"]) as string, /waitingOn\[1\] needs an object.*you wrote "fj-1"/);

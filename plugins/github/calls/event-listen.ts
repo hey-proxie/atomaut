@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-import type { PullListener } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { PullListener } from "../../../src/plugins/contracts/code-host/pull-reads.types.ts";
 import type { EventLine, ListenDependencies, ListenedChild, ListenSpawn, StopListening } from "./event-listen.types.ts";
 
 /** The five kinds GitHub offers for a pull request. */

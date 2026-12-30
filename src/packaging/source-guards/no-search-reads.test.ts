@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 
-import { fetchReadyIssueNumbers } from "../../board/board-snapshot.ts";
+import { fetchReadyIssueNumbers } from "../../board-snapshot/ready-rows/ready-issue-numbers.ts";
 import { mergedPrsInWindow } from "../../close-rows-sweep.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
@@ -24,7 +24,7 @@ import type { AskedRead, HeldRow, MergedRecorder } from "./no-search-reads.types
 const TRACKER = "a11ign/a11ign";
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** A module's text, and for a module that a move left beside its folder (`src/dora/` stayed at `src/` when `dora.ts` moved), that folder's text too. */
-const SIBLING_FOLDERS: Record<string, string> = { "readings/dora.ts": "dora", "queue/ready-label-audit.ts": "ready-label-audit" };
+const SIBLING_FOLDERS: Record<string, string> = { "readings/dora.ts": "dora", "queue/ready-label-audit.ts": "ready-label-audit", "readings/sweep-window.ts": "readings/sweep-window", "decisions/provider-low-confidence.ts": "decisions/provider-low-confidence-program" };
 const sourceOf = (file: string): string => {
   const folder = SIBLING_FOLDERS[file];
   if (folder === undefined) return moduleSource(file);
@@ -85,14 +85,17 @@ const COVERED = [
   ...readdirSync(join(SRC, "work-gate"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `work-gate/${f}`),
   ...readdirSync(join(SRC, "row-claim"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `row-claim/${f}`),
   ...readdirSync(join(SRC, "ready-label-audit"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `ready-label-audit/${f}`),
+  ...readdirSync(join(SRC, "board-data"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `board-data/${f}`),
+  ...readdirSync(join(SRC, "board-snapshot"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `board-snapshot/${f}`),
   ...readdirSync(join(SRC, "dora"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `dora/${f}`),
+  ...readdirSync(join(SRC, "readings", "dora"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `readings/dora/${f}`),
   ...readdirSync(join(SRC, "ticket-port"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `ticket-port/${f}`),
 ];
 
 test("NEGATIVE CONTROL (source): no file the claim or the gate reads through builds a list argv carrying `--label` or `--search`", () => {
   assert.ok(COVERED.includes("row-claim/file-overlap-rule.ts") && COVERED.includes("ticket-port/rows-by-label.ts"),
     "the walk sees the files this row converted: an empty walk would pass for the wrong reason");
-  assert.ok(["queue/ready-label-audit.ts", "work-gate/vocabulary.ts"].every((file) => COVERED.includes(file)), "and the files of `work-gate/` (#5050)");
+  assert.ok(["queue/ready-label-audit.ts", "work-gate/vocabulary.ts", "readings/dora/scope-measures.ts"].every((file) => COVERED.includes(file)), "and the files of `work-gate/` (#5050)");
   for (const file of COVERED) assert.deepEqual(searchBackedLists(sourceOf(file)), [], `${file} lists rows through a SEARCH`);
 });
 
@@ -138,7 +141,7 @@ test("POSITIVE CONTROL (source): the guard sees a fixture that lists with `--lab
 /**
  * The files that read rows outside the gate, other than `row-file.ts`. `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not here.
  */
-const NINE = ["queue/ready-label-audit.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts",
+const NINE = ["queue/ready-label-audit.ts", "board-snapshot/ready-rows/ready-issue-numbers.ts", "board-data/conflict-metrics/pull-windows.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts",
   "readings/dora.ts", "decisions/provider-low-confidence.ts", "messaging/replies/gh-reader.ts", "trace/reports/haiku-tier-report.ts"];
 
 /**

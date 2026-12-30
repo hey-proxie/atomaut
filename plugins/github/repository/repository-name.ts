@@ -5,7 +5,7 @@
  * has now: the same name when nothing moved, another when it was transferred or renamed. A push to the old name is refused (A11-310, A11-586, A11-587, A11-588), and the board holds the repository's queued runs when the two differ
  * (`ticket-mode/repo-holds/transfer-check.ts`). Null is "could not ask": a refused or failed call, an answer that is no `owner/name`, and a repository GitHub does not know are all null, never "it has not moved".
  */
-import type { CurrentName } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { CurrentName } from "../../../src/plugins/contracts/code-host/repository-access.types.ts";
 import { rateLimitedUntilIn } from "../app-token/rate-limit.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";

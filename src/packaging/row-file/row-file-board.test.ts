@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { PROJECT_NUMBER } from "../../board/board-snapshot-scope.ts";
+import { PROJECT_NUMBER } from "../../board-snapshot/board-project.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { present } from "../../lib/present.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";

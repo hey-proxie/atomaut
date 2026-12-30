@@ -16,7 +16,6 @@ export const REFUSAL = Object.freeze({
   used: "the code was already used",
   wrong: "the code is wrong",
   notPrivate: "the message was not sent in a private chat with the bot",
-  malformed: "the update names no sender or chat",
 });
 
 /**

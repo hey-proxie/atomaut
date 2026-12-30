@@ -1,6 +1,6 @@
 /** HEY-18: `atomaut onboard:transcript <dir>` writes onboard's whole flow as a Linux and a macOS transcript, on any host, and changes nothing on it. */
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -9,8 +9,9 @@ import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.tes
 import type { Ran } from "../../lib/stand-ins/in-process-command.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hostMachine, KEYCHAIN_LINE, PRIVATE_FILE_LINE, snapshot, transcripts } from "./onboard-transcript.test.support.ts";
-import { cli, FAKE_KEY, isTranscriptFailure, main, transcriptOf, writeWithin } from "./onboard-transcript.ts";
+import { cli, isTranscriptFailure, main, transcriptOf } from "./onboard-transcript.ts";
 import type { EnsuredBun, FlowInTemporary, LeftInTemporary, TemporaryFlow } from "./onboard-transcript.types.ts";
+import { FAKE_KEY } from "./onboard-transcript/scratch-machine.ts";
 
 const SIGNED_IN = "  ✓ Linear key works: signed in as Casey Chairman";
 const SET_UP = "atomaut is set up on this machine.";
@@ -184,16 +185,6 @@ test("HEY-18: a flow that does not end after its last answer fails the command a
   stall.resolve({ path: "/h/.bun/bin/bun", installed: false });
   await new Promise((done) => setTimeout(done, 300));
   assert.deepEqual(readdirSync(temps[0]), [], "the flow that ended late wrote nowhere");
-});
-
-test("HEY-18: the flow's writes are private files inside its scratch home, and a path outside it, by `..` or absolute, is refused with nothing written", () => {
-  const [home, elsewhere] = [temporaryDirectory("onboard-transcript-home-"), temporaryDirectory("onboard-transcript-elsewhere-")];
-  writeWithin(home, join(home, ".atomaut", "host.json"), "{}");
-  assert.equal(readFileSync(join(home, ".atomaut", "host.json"), "utf8"), "{}");
-  assert.equal(statSync(join(home, ".atomaut", "host.json")).mode & 0o777, 0o600);
-  for (const path of [join(home, "..", "escaped.txt"), join(elsewhere, "x.txt")]) assert.throws(() => writeWithin(home, path, "no"), /would write outside its scratch home/);
-  assert.deepEqual(readdirSync(elsewhere), []);
-  assert.equal(existsSync(join(home, "..", "escaped.txt")), false);
 });
 
 test("HEY-18: main refuses a missing directory, a second one and a flag before it runs anything", async () => {

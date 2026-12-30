@@ -5,7 +5,7 @@
 
 import { isAbsolute } from "node:path";
 
-import type { CurrentName } from "../../../plugins/contracts/code-host.types.ts";
+import type { CurrentName } from "../../../plugins/contracts/code-host/repository-access.types.ts";
 import type { Repair } from "../../../plugins/manifest.types.ts";
 import { cloneOfDeclared, repositoryOfClone } from "../../../project/declared-clone.ts";
 import type { DeclaredRepository } from "../../../project/declared-clone.types.ts";
@@ -13,8 +13,8 @@ import { reviewerInstance, reviewerSeat } from "../../../review/review-attributi
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import { isRateLimited } from "../../../ticket-mode/worktree-ready/org-repos.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { messageOf } from "../doctor-repair.ts";
 import type { RepairSeams } from "../doctor-repair.types.ts";
+import { messageOf } from "../doctor-repair/repair-makers.ts";
 import { failed, ok, rateLimitedRow, warned, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import type { CloneCheckInput, CloneListing, CloneListingReader, DeclaredOrWhy, MissingClone } from "./clone-rows.types.ts";

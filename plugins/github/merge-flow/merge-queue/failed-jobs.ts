@@ -1,4 +1,4 @@
-import type { QueueFailureJob } from "../../../../src/plugins/contracts/code-host.types.ts";
+import type { QueueFailureJob } from "../../../../src/plugins/contracts/code-host/merge-queue.types.ts";
 import { hasNoOwnStep } from "../unstarted-jobs.ts";
 import type { JobsRun, JobStep } from "./failed-jobs.types.ts";
 import { PER_PAGE } from "./page-size.ts";

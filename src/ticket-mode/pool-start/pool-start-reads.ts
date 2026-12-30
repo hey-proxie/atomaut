@@ -1,6 +1,7 @@
 // @ts-check
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { endingWith } from "../../lib/running-work.ts";
+import { readReleases, takeReleaseToRead } from "../file-release/read.ts";
 import { declaredPaths, readGenerated, takeGeneratedToRead } from "../generated-files/read.ts";
 import { readMoved, takeMovedToRead } from "../moved-paths/read.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -78,6 +79,8 @@ function readOtherBeside(context: PoolContext, wake: AwaitedWork): void {
   if (branches.length > 0) readBeside(context, { held: [BRANCHES_READING], read: () => readPushedHeads(context, branches), wake });
   const worktrees = reading.has(WORKTREES_READING) ? [] : takeWorktreesToRead(context);
   if (worktrees.length > 0) readBeside(context, { held: [WORKTREES_READING], read: () => readCommittedFiles(context, worktrees), wake });
+  const released = reading.has(RELEASE_READING) ? [] : takeReleaseToRead(context);
+  if (released.length > 0) readBeside(context, { held: [RELEASE_READING], read: () => readReleases(context, released), wake });
   readGeneratedBeside(context, wake);
   readMovedBeside(context, wake);
   readTransfersBeside(context, wake);
@@ -287,6 +290,9 @@ const MOVED_READING = "moved";
 
 /** What `reading` holds while the clones' repositories are being asked about (HEY-109): one read at a time. */
 const TRANSFERS_READING = "transfers";
+
+/** What `reading` holds while the unmerged files of idle runs are being read (HEY-595): one read at a time. */
+const RELEASE_READING = "release";
 
 /** What `reading` holds while the branches of the runs at work are being read (A11-374): one read at a time. */
 const BRANCHES_READING = "branches";

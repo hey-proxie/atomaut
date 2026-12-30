@@ -7,8 +7,9 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { checkCommand, outcomeLines } from "../shell-command-cli-program.ts";
 import type { CopyComparison } from "../tool-copy/index.types.ts";
 import { shimTextFor } from "./launcher.ts";
-import { judgeShellCommand, readShellCommand, realShellDependencies, shellContext } from "./shell-command.ts";
+import { readShellCommand, realShellDependencies } from "./shell-command.ts";
 import type { CheckOptions, CommandCheck, Confirm, FixCase, ShellContext, ShellDependencies, ShellOptions, WordingCase } from "./shell-command.types.ts";
+import { judgeShellCommand } from "./shell-command/verdict.ts";
 import { fixShellCommand } from "./shell-command-fix.ts";
 import type { FixDependencies } from "./shell-command-fix.types.ts";
 
@@ -154,15 +155,6 @@ test("a symlink to bin.ts is followed one link at a time: one to current passes,
   const row = judgeShellCommand(readShellCommand(sandbox.shell(`atomaut is ${other}/atomaut\n`)), sandbox.context);
   assert.equal(row.ok, false);
   assert.match(row.detail, /the file is ~\/other-bin\/atomaut; it runs ~\/old\/agent-org \(v0\.276\.0/);
-});
-
-test("shellContext reads binDir and devTool from the host file, and binDir from ATOMAUT_BIN_DIR first", () => {
-  const host = JSON.stringify({ binDir: "/srv/bin", devTool: "/src/agent-org" });
-  assert.deepEqual(shellContext({}, "/h", host), { tool: "/h/.atomaut/tool", binDir: "/srv/bin", devTool: "/src/agent-org", home: "/h", orgHost: false });
-  assert.equal(shellContext({ ATOMAUT_BIN_DIR: "/mine" }, "/h", host).binDir, "/mine");
-  assert.deepEqual(shellContext({}, "/h", "not json"), { tool: "/h/.atomaut/tool", binDir: "/h/.local/bin", devTool: null, home: "/h", orgHost: false });
-  assert.equal(shellContext({}, "/h", JSON.stringify({ primary: "p" })).orgHost, true, "a host that declares a project is an org host");
-  assert.equal(shellContext({}, "/h", JSON.stringify({ devTool: "relative" })).devTool, null, "a relative devTool is no setting");
 });
 
 /**

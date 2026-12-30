@@ -11,10 +11,13 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { OVERRUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { MAX_HOLD_MS, runUnderSlot } from "../../suite-slots/suite-slots-program.ts";
-import { environment, freed, freshIn, isGone, killAll, LOOP, overruns, pause, pidIn, procText, slotLock, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
+import { environment, freed, freshIn, isGone, killAll, LOOP, overruns, pause, pidIn, procText, slotLock, until, waitsFor } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { isLockFree } from "../slot-ceiling/slot-lock.test.support.ts";
+
+const SKIP = { skip: needsProc() };
 
 
 const SLOTS = fileURLToPath(new URL("../../suite-slots/suite-slots-program.ts", import.meta.url));
@@ -50,7 +53,7 @@ describe("a command that holds its slot past the ceiling is ended, with what it 
     ["one that ignores the SIGTERM", `trap "" TERM; ${LOOP}`, 137, CEILING.graceMs],
     ["one that exits 0 on the SIGTERM, which did not pass", `trap "exit 0" TERM; ${LOOP}`, 143, LONG_GRACE_MS],
   ] as const) {
-    test(`${name}: status ${status}, nothing of it left, the slot free, and a record`, async () => {
+    test(`${name}: status ${status}, nothing of it left, the slot free, and a record`, SKIP, async () => {
       const directory = fresh("command");
       const childFile = join(directory, "child");
       const messages: string[] = [];
@@ -79,7 +82,7 @@ describe("a command that holds its slot past the ceiling is ended, with what it 
 });
 
 /** A command that runs until `release` exists, leaving its pid in `file`. */
-const untilReleased = (file: string, release: string) => ({ command: "sh", args: ["-c", 'echo $$ > "$0.tmp"; mv "$0.tmp" "$0"; until [ -e "$1" ]; do sleep 0.02; done', file, release] });
+const untilReleased = (file: string, release: string) => ({ command: "sh", args: ["-c", `echo $$ > "$0.tmp"; mv "$0.tmp" "$0"; ${waitsFor("$1")}`, file, release] });
 
 /** A process that calls `runUnderSlot` on `directory` for a `sleep`, once its command and the watcher behind it run. */
 async function caller(directory: string) {
@@ -101,7 +104,7 @@ await runUnderSlot({ command: "sh", args: ["-c", 'echo $$ > "$0.tmp"; mv "$0.tmp
 }
 
 describe("the watcher behind a caller's timer", () => {
-  test("the command of a caller that was KILLED, which keeps the slot, is still ended at the ceiling", async () => {
+  test("the command of a caller that was KILLED, which keeps the slot, is still ended at the ceiling", SKIP, async () => {
     const directory = fresh("orphan");
     const orphan = await caller(directory);
     orphan.run.kill("SIGKILL");
@@ -112,7 +115,7 @@ describe("the watcher behind a caller's timer", () => {
     await until("the reason on the run's stderr", () => orphan.said().includes("HEY-147"));
   });
 
-  test("it is ended with the command, so that nothing of the run holds its caller's stderr", async () => {
+  test("it is ended with the command, so that nothing of the run holds its caller's stderr", SKIP, async () => {
     const directory = fresh("watcher");
     const [file, release] = [join(directory, "command"), join(directory, "release")];
     const done = runUnderSlot({ ...untilReleased(file, release), ...underSlot(directory), maxHoldMs: MAX_HOLD_MS });

@@ -7,7 +7,7 @@ import { waitKey } from "./wait-types.ts";
 export const MAX_WAITS = 40;
 
 /** The item keys a declaration may carry, and the keys that go with each subject: a subject is exactly one of them, and `until` goes with `pullRequest` and `ticket` only. */
-const SUBJECTS = ["fleetJob", "ciRun", "pullRequest", "ticket", "session", "fleetLease", "fleet", "fleetBoxes"] as const;
+const SUBJECTS = ["fleetJob", "ciRun", "pullRequest", "ticket", "session", "fleetLease", "fleet", "fleetBoxes", "file"] as const;
 
 /** The longest ask a `session` item may write. */
 export const MAX_ASK_CHARS = 1000;
@@ -29,6 +29,8 @@ export const isFleetJobId = (id: string): boolean => FLEET_JOB.test(id);
 const CI_RUN = /^([\w.-]+\/[\w.-]+)#([1-9][0-9]{0,14})$/;
 /** A GitHub pull request's address. */
 export const PULL_REQUEST_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9][0-9]*(?:[/?#]\S*)?$/;
+/** A path in a repository, as the card and the wake prompt name it. */
+const REPOSITORY_PATH = /^[\w.-]+:[^\n\r]*$/;
 const TICKET_KEY = /^[A-Za-z][A-Za-z0-9]*-[1-9][0-9]*$/;
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -38,7 +40,7 @@ const QUOTED_CHARS = 80;
 
 /**
  * The items a `working` outcome's `waitingOn` declares, in the order written with a repeat dropped, or why the value is not a declared wait: it must be a list of 1 to {@link MAX_WAITS} items, each with exactly one of `fleetJob`,
- * `ciRun`, `pullRequest`, `ticket`, `session`, `fleetLease`, `fleet` and `fleetBoxes`, and `until` on `pullRequest` and `ticket` only. A string `waitingOn` is not a declared wait (it names background work the worker's own shell holds), so the caller never hands one here. PURE.
+ * `ciRun`, `pullRequest`, `ticket`, `session`, `fleetLease`, `fleet`, `fleetBoxes` and `file`, and `until` on `pullRequest` and `ticket` only. A string `waitingOn` is not a declared wait (it names background work the worker's own shell holds), so the caller never hands one here. PURE.
  * @param value the `waitingOn` value the outcome wrote
  */
 export function parseWaits(value: unknown): readonly Wait[] | string {
@@ -210,7 +212,13 @@ const WAIT_READERS: Readonly<Record<string, WaitParser>> = {
   fleet: (read) => leaseWaitOf("fleet", read.value, read.at),
   session: sessionOf,
   ticket: ticketOf,
+  file: fileOf,
 };
+
+function fileOf(read: ItemRead): Wait | string {
+  const path = read.value.trim();
+  return REPOSITORY_PATH.test(path) && path.length <= MAX_CI_NAME_CHARS ? { kind: "file", path } : `${read.at} file needs <repo>:<path>, you wrote ${wrote(read.value)}`;
+}
 
 function fleetJobOf(read: ItemRead): Wait | string {
   return isFleetJobId(read.value) ? { kind: "fleetJob", id: read.value } : `${read.at} fleetJob needs a job ID of letters, digits, dots, dashes and underscores (up to 64), you wrote ${wrote(read.value)}`;

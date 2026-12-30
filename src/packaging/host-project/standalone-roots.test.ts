@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { snapshotDirectoryFor } from "../../board/board-snapshot-scope.ts";
+import { snapshotDirectoryFor } from "../../board-snapshot/on-disk/snapshot-directory.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { standInRootListing } from "../../region-paths/root-file-reading.ts";
 import { MODULES, rootListing } from "./standalone-roots.test.support.ts";
@@ -42,17 +42,9 @@ function upThreeSpellings(source: string, depth = LIB_DEPTH): boolean {
 /** How many folders the module `name`, a path relative to `src`, is below the tool's root. */
 const depthOf = (name: string): number => name.split("/").length;
 
-/**
- * Non-test `.mjs` and `.ts` under `src`, folders and `src/lib` included, as paths relative to `src`. A file placed in `lib/` is read for the three-up spelling like any other, and none needs an exemption.
- */
-/** The folders the layout refactor made from loose files of src: their modules were top-level modules, so they are read as those were, with their paths under the folder. */
-const MOVED_FOLDERS = ["board", "pulls", "suite-slots", "test-host", "worktree", "ci", "gh", "project", "accounts", "agents", "outside", "trunk", "routes", "decisions", "failures", "holds", "sessions", "specs", "events", "host", "ticks", "readings", "checkout", "queue", "ownership", "prune-worktrees", "flags"];
 const isModule = (name: string): boolean => /\.(mjs|ts)$/.test(name) && !/\.test\./.test(name);
-const nonTestModules = (): string[] => [
-  ...readdirSync(SRC).filter(isModule),
-  ...readdirSync(join(SRC, "lib"), { recursive: true, encoding: "utf8" }).filter(isModule).map((name) => join("lib", name)),
-  ...MOVED_FOLDERS.flatMap((folder) => readdirSync(join(SRC, folder), { recursive: true, encoding: "utf8" }).filter(isModule).map((name) => join(folder, name))),
-];
+/** Every non-test `.mjs` and `.ts` under `src`, in any folder, as a path relative to it: a module that moves to a new folder stays in the scan. */
+const nonTestModules = (): string[] => readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter(isModule);
 
 test("POSITIVE CONTROL: the scan flags a fixture string of each of the three shapes", () => {
   assert.equal(upThreeSpellings('const R = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");'), true);

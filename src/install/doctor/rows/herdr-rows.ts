@@ -16,8 +16,8 @@ import { describeInstalled, describeMissing, HERDR_INTEGRATIONS, HERDR_PLUGINS, 
 import type { ServiceState } from "../../service.ts";
 import { startRepair, toolRepair, updateRepair } from "../atomaut-repairs.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { guardedRepair, programRepair } from "../doctor-repair.ts";
 import type { Runnable } from "../doctor-repair.types.ts";
+import { guardedRepair, programRepair } from "../doctor-repair/repair-makers.ts";
 import { failed, ok, warned, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import type { FailedStepPlugin, HerdrScopeSession, PluginRowDependencies, PluginStatusRow, RecordedFailure, RecordedStep, UnbuiltPlugin } from "./herdr-rows.types.ts";

@@ -16,6 +16,8 @@ import type { Arguments } from "../tool-arguments.types.ts";
 import type { ErrorsQuery } from "./errors-tool.types.ts";
 
 const HOUR_MS = 3_600_000;
+/** Longer than the board takes at its slowest: 2 s for the door's probe, 12 s for its read, then 15 s for the journal in its place. */
+const ERRORS_CALL_MS = 35_000;
 
 /**
  * The errors tool, over `dependencies`.
@@ -26,7 +28,7 @@ export function errorTools(dependencies: ReadDependencies): Tool[] {
     readTool(dependencies, { name: "errors", title: "Failures", inputSchema: objectSchema({ since: timeSchema("only lines after this; 1h when not given, at most 30 days back, or 24 hours on a board with no monitoring store"),
       host: { type: "string", description: "only this host" }, unit: { type: "string", description: "only this unit, such as atomaut-instance.service" }, detail: DETAIL_SCHEMA }),
     description: "The units that failed or restarted and the errors that repeat, with counts. On the store host's board: on every host that ships its journal to the monitoring store, what its dashboard shows "
-      + "(docs/guide/monitoring.md). On a board with no store: on its own host only, from its journal, and the first line says so. detail: true answers JSON." }, errors),
+      + "(docs/guide/monitoring.md). On the board of a host that ships to the store: every host too, through the store host's read door; when that cannot be read, its own journal, and the first line says why. On a board with no store: on its own host only, from its journal, and the first line says so. detail: true answers JSON." }, errors),
   ];
 }
 
@@ -42,5 +44,5 @@ async function errors(dependencies: ReadDependencies, toolArguments: Arguments):
 /** The list since `sinceMs`, of `host` and `unit` when given, as `board` answers it. */
 export async function askErrors(board: BoardClient, { sinceMs, host, unit }: ErrorsQuery): Promise<ErrorsRead> {
   const query = new URLSearchParams({ since: String(sinceMs), ...(host !== undefined && { host }), ...(unit !== undefined && { unit }) });
-  return (await board.read(`/api/monitoring/errors?${query}`)) as ErrorsRead;
+  return (await board.read(`/api/monitoring/errors?${query}`, { timeoutMs: ERRORS_CALL_MS })) as ErrorsRead;
 }

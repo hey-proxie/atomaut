@@ -1,14 +1,12 @@
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { ReactNode } from "react";
 
 import type { Client } from "../api/client.ts";
 import type { Fetch } from "../api/request.types.ts";
 import type { ConfigView, People, QueueView, TicketView, ViewConnection } from "../api/types.ts";
-import type { Poll } from "../api/use-poll.types.ts";
 import type { LifecycleView } from "../lifecycle/Lifecycle.types.ts";
 import type { WriterRuns } from "../new-ticket/use-writer-runs.types.ts";
 import type { UpdateView } from "../updating/update-model.types.ts";
 import type { GoalEntry } from "./shell-model.types.ts";
-import type { ScopeReads } from "./use-scope-reads.types.ts";
 
 /** Everything the sidebar reads, once, so a page reuses it and never reads it again. */
 export type ShellValue = Readonly<{
@@ -86,45 +84,3 @@ export type ConnectionReadsProps = Readonly<{
 
 /** The props of the shell provider: the test stand-ins, and the page inside the shell. */
 export type ShellProviderProps = Readonly<{ fetchWith?: Fetch; reload?: () => void; children: ReactNode }>;
-
-/** Chooses another connection by its name. */
-export type ConnectionSwitcher = (name: string) => void;
-
-/** Sets the connection's name, as the shell remembers it. */
-export type SetConnectionName = Dispatch<SetStateAction<string | null>>;
-
-/** Sets the connections listing the shell holds. */
-export type ListingSetter = Dispatch<SetStateAction<Listing | null>>;
-
-/** Reads the connections file again. */
-export type RetryRead = () => void;
-
-/** Checks every read that has not answered now, and starts its backoff over. */
-export type CheckNow = () => void;
-
-/** Chooses an Assignee scope. */
-export type ChooseScope = (next: string) => void;
-
-/** Chooses a project by its name. */
-export type ChooseProject = (name: string) => void;
-
-/** The inputs of the connection's polls: the client, the instance and the reload a test may give. */
-export type ConnectionPollsInputs = Readonly<{ client: Client; connection: ViewConnection | null; reload?: () => void }>;
-
-/** The inputs of the shell's choices: the client, the config and the tickets read. */
-export type ChoicesInputs = Readonly<{ client: Client; config: Poll<ConfigView>; ticketsRead: Poll<TicketView[]> }>;
-
-/** The reads of the tickets and the config, which the tickets are shown with. */
-export type TicketPolls = Readonly<{ ticketsRead: Poll<TicketView[]>; config: Poll<ConfigView> }>;
-
-/** The inputs of the tickets the shell shows: the polls, the scope it reads, and whether the scope was refused. */
-export type TicketsOfInputs = Readonly<{ polls: TicketPolls; reads: ScopeReads; scope: string; refusalSentence: string | null }>;
-
-/** The inputs of the shell's picks: whether projects are on, what is read, and what is chosen. */
-export type PicksInputs = Readonly<{ projectsOn: boolean; projectNames: readonly string[] | null; rememberedProject: string | null; configData: ConfigView | null; scopeChoice: string | null; refusal: ScopeReads["refusal"] }>;
-
-/** The inputs of what the shell derives from the tickets: the tickets read, the config and the project chosen. */
-export type DerivedInputs = Readonly<{ ticketsData: TicketView[] | null; ticketsReadData: TicketView[] | null; extra: readonly TicketView[]; configData: ConfigView | null; picked: string | null; projectNames: readonly string[] | null; read: ReadonlySet<string>; rememberedProject: string | null }>;
-
-/** What the connections read gives the shell: the listing, and the function that reads it again. */
-export type ListingRead = Readonly<{ listing: Listing | null; retry: RetryRead }>;

@@ -19,7 +19,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { snapshotDirectoryFor } from "../board/board-snapshot-scope.ts";
+import { snapshotDirectoryFor } from "../board-snapshot/on-disk/snapshot-directory.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { readPrList } from "../pulls/pr-list-memory.ts";
 import type { CaughtError, DirectoryOption, KeptReadsFile, MainOptions, NumberAndTitle, OkReadShape, OpenStoreOptions, PathAndRepository, PathRepositoryAndTime, PrintReadOptions, ReadStoreOptions, SnapshotRead, StoredRow, StoredRowFields } from "./gate-snapshot-read.types.ts";

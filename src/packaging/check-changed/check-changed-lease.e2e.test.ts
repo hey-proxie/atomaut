@@ -15,6 +15,7 @@ import { budgetWorkers } from "../../../scripts/test-workers.ts";
 import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { startLeased } from "../../suite-slots/leased-start.ts";
 import { lockedSlots, lockFileOf } from "../../suite-slots/suite-slot-record.ts";
 import { closedAfter, madeUpDesk, socketStateDirectory } from "../../ticket-mode/jobserver/desk.test.support.ts";
@@ -22,6 +23,8 @@ import { jobserverSocket, serveJobserver } from "../../ticket-mode/jobserver/soc
 import { environment as slotEnvironment, freshIn, killAll, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { locksAreListed } from "../slot-ceiling/slot-lock.test.support.ts";
 import type { Checking, Seen } from "./check-changed-lease.e2e.types.ts";
+
+const SKIP = { skip: needsProc() };
 
 const PROGRAM = fileURLToPath(new URL("../../../scripts/check-changed-program.ts", import.meta.url));
 const STAGES = fileURLToPath(new URL("../../../scripts/check-stages.ts", import.meta.url));
@@ -102,7 +105,7 @@ function written(root: string, path: string, text: string): string {
   return file;
 }
 
-test("started without a lease, with cores free, it runs its tests under a lease of more than one core", { skip: FEW_CPUS }, async () => {
+test("started without a lease, with cores free, it runs its tests under a lease of more than one core", { skip: needsProc() || FEW_CPUS }, async () => {
   const checked = await check();
   const stub = await checked.seenByStub();
   const [lease, ...more] = checked.desk.leases();
@@ -127,7 +130,7 @@ test("started without a lease, with cores free, it runs its tests under a lease 
 const OF_AN_EARLIER_RELEASE = { ATOMAUT_BUDGET_JOBS: "4", ATOMAUT_BUDGET_RUN: undefined, [MEMINFO_ENV]: "/dev/null" };
 
 for (const [how, environment] of [["a budget run", { ATOMAUT_BUDGET_RUN: "999999999:outer" }], ["a budget run of an earlier release", OF_AN_EARLIER_RELEASE]] as const) {
-  test(`started inside ${how}, it books nothing again`, async () => {
+  test(`started inside ${how}, it books nothing again`, SKIP, async () => {
     const checked = await check({ environment });
     await checked.seenByStub();
     assert.deepEqual(checked.desk.leases(), []);
@@ -136,7 +139,7 @@ for (const [how, environment] of [["a budget run", { ATOMAUT_BUDGET_RUN: "999999
   });
 }
 
-test("with no socket of a board it runs as it did, and says nothing of a lease", async () => {
+test("with no socket of a board it runs as it did, and says nothing of a lease", SKIP, async () => {
   const checked = await check({ isBoard: false });
   const stub = await checked.seenByStub();
   assert.equal(stub.run, undefined);
@@ -145,7 +148,7 @@ test("with no socket of a board it runs as it did, and says nothing of a lease",
   assert.doesNotMatch(checked.said(), /budget:|suite-slots:/);
 });
 
-test("an interrupt ends the run under the lease, its status is not 0, and the lease is given back", async () => {
+test("an interrupt ends the run under the lease, its status is not 0, and the lease is given back", SKIP, async () => {
   const checked = await check();
   await checked.seenByStub();
   checked.run.kill("SIGINT");

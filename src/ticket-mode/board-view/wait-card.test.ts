@@ -89,9 +89,9 @@ test("A11-272: a queued ticket held by an overlap names the ticket that holds it
   const paths = ["lab:middleware/runtime/main.py", "lab:middleware/runtime/config.py"];
   const waiting = { ticket: { key: "A11-229" }, phase: "queued", paths } as unknown as ViewEntry;
   const running = { ticket: { key: "A11-231" }, phase: "running", paths } as unknown as ViewEntry;
-  assert.equal(waitNote(waiting, [waiting, running]), "Waits on A11-231: both touch middleware/runtime/main.py, middleware/runtime/config.py");
+  assert.equal(waitNote(waiting, [waiting, running]), "Waits on A11-231: both touch middleware/runtime/main.py, middleware/runtime/config.py; still held: it is at work");
   const finished = { ticket: { key: "A11-231" }, phase: "finished", paths, outcome: { kind: "ready-pr", prs: [{ url: URL, repo: "lab" }] }, pullFiles: { [URL]: ["middleware/runtime/main.py"] } } as unknown as ViewEntry;
-  assert.equal(waitNote(waiting, [waiting, finished]), "Waits on A11-231 #7: both touch middleware/runtime/main.py, middleware/runtime/config.py");
+  assert.equal(waitNote(waiting, [waiting, finished]), "Waits on A11-231 #7: both touch middleware/runtime/main.py, middleware/runtime/config.py; still held: its pull request is not merged");
 });
 
 test("A11-272: a planning run or a review round parked on a wait reads Waiting too, since nothing is at work in it; once woken it is Planning or Reviewing again", () => {

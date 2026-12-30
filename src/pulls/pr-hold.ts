@@ -56,7 +56,6 @@
  *      #1481 at `8244cf0f`: that failure escaped as an uncaught throw and Node exited 1, "nothing done",
  *      after `hold:dispatcher` had already been removed.
  */
-import { WAIT_MARKER } from "../holds/wait-condition.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { rows } from "../plugins/rows.ts";
 import { disarmAutoMerge, rearmAfterRelease, writeRawLabel } from "../pr-hold/auto-merge-steps.ts";
@@ -64,6 +63,7 @@ import { EXIT, pullRequestOf, refuseAndExit, untilOf } from "../pr-hold/command-
 import { aimedFlags, hostRun, mention, prLabels, readAutoMerge } from "../pr-hold/host-reads.ts";
 import type { HeldPr } from "../pr-hold/host-reads.types.ts";
 import { idleTargetRefusal } from "../pr-hold/target-refusals.ts";
+import { WAIT_MARKER } from "../wait-condition/declared-waits.ts";
 import type { AnnounceHeld, HoldDecision, HoldDecisionGiven, PartialTake, Take, TakeAfterDisplacing, UntilFlag } from "./pr-hold.types.ts";
 import { HOLD_PREFIX, holdersOf, REARM_LABEL } from "./pr-hold-state.ts";
 export { holdRepository } from "../pr-hold/command-line.ts";

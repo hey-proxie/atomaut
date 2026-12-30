@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
-import type { WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
+import type { WorkflowStanding } from "../../plugins/contracts/code-host/ci.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";

@@ -1,4 +1,4 @@
-import type { QueueFailure, QueueFailureJob } from "../../../../src/plugins/contracts/code-host.types.ts";
+import type { QueueFailure, QueueFailureJob } from "../../../../src/plugins/contracts/code-host/merge-queue.types.ts";
 import type { AsyncGh, Gh } from "../../index.types.ts";
 import { isCutShort, withCauses } from "../unstarted-jobs.ts";
 import type { AnnotatedRun, RunJobs } from "../unstarted-jobs.types.ts";

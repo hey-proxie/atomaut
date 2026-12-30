@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { realExecAsync } from "../../plugins/active.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
-import type { StackSettle } from "../../plugins/contracts/code-host.types.ts";
+import type { StackSettle } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
 import { ciDaysPath, emptyLedger, loadLedger } from "../ci-spend/ledger.ts";
 import type { CiLedger } from "../ci-spend/ledger.types.ts";

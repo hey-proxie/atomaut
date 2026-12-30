@@ -9,6 +9,7 @@ import type { QueueListEntry } from "../queue-view/queue-view.ts";
 import type { CardNoteContext } from "./card-note.types.ts";
 import { crashedHoldsNote, crashedRunOf, isCrashedBlocker, isParked } from "./crashed-blockers.ts";
 import { criticalPathNote } from "./critical-path.ts";
+import { gaveUpLine } from "./file-release.ts";
 import { movedLine } from "./moved-paths.ts";
 import { cutListNote } from "./overlap-hold.ts";
 import { publishingOffLine } from "./publishing-off.ts";
@@ -16,7 +17,7 @@ import { conflictNote } from "./pull-conflict.ts";
 import { overrideNote, retargetNote, verdictNote, workingNote } from "./pull-status-and-notes/run-notes.ts";
 import { rebaseNote, stackNote } from "./pull-status-and-notes/stack-notes.ts";
 import { stackedOn, waitsOn } from "./pull-status-and-notes/status-and-holds.ts";
-import { releasedNote, waitNote } from "./pull-status-and-notes/waits-text.ts";
+import { named, releasedNote, waitNote } from "./pull-status-and-notes/waits-text.ts";
 import { readoptNote } from "./readopt-note.ts";
 import { checkNote, promptNote, queueNote, reasonOf, updateLines } from "./run-reason.ts";
 import { sharedRunNote } from "./run-terminal.ts";
@@ -43,7 +44,7 @@ function holdLines(entry: QueueListEntry, context: CardNoteContext): (string | n
   const { entries } = context.queue;
   return [
     promptNote(entry), sharedRunNote(entry, entries), waitsOnLine(entry, entries), stackedLine(entry, entries), stackWaitNote(entry, entries), stackedOnItNote(entry, entries),
-    rebaseNote(entry), waitNote(entry, entries), releasedNote(entry), crashedHoldsNote(entry, waitingOnCrashed(entry.ticket.key, entries), context.now), cycleNote(entry, entries),
+    rebaseNote(entry), waitNote(entry, entries), gaveUpLine(entry, entries, named), releasedNote(entry), crashedHoldsNote(entry, waitingOnCrashed(entry.ticket.key, entries), context.now), cycleNote(entry, entries),
   ];
 }
 

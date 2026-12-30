@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { launchGate } from "../../board/board-snapshot-scope.ts";
+import { launchGate } from "../../board-snapshot/on-disk/launch-check.ts";
 import { EXIT_NOTHING_SENT } from "../../pr-open/exit-codes.ts";
 import { runFromCli } from "../../pulls/pr-open.ts";
 

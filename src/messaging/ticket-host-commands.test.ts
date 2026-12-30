@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { deliveryFromHost as confidenceDelivery } from "../decision-confidence-post-program.ts";
-import { deliveryFromHost as routeGuardDelivery } from "../routes/route-guard-program.ts";
+import { deliveryFromHost as routeGuardDelivery } from "../routes/route-guard-program/post-delivery.ts";
 import { messagingOffPlace, messagingSiteOf, TICKET_HOST_NO_TRACKER_TO_POST, TICKET_ONLY_CHECKOUT } from "./config.ts";
 import { main as record } from "./ledger/record-program.ts";
 import { main as pair } from "./providers/pair-program.ts";

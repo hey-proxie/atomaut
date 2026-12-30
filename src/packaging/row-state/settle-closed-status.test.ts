@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { RESTING_STATUS } from "../../board/board-status-health.ts";
+import { RESTING_STATUS } from "../../board-snapshot/board-status-health.ts";
 import { PROJECT_UNREADABLE, refusalCause, settleClosedStatus, unsettledVerdict } from "../../settle-closed-status.ts";
 import type { MoveAnswer } from "./settle-closed-status.types.ts";
 

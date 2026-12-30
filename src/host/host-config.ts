@@ -1,26 +1,25 @@
 // @ts-check
 /**
+ * Reads the host's declaration, says where its state lives, and gives the values its unit templates are filled with.
  * It refuses a missing or bad value and never defaults one: a reader that answered a home directory when the file was absent would hide the missing file.
- * A leaf, like `project-config.ts`: it imports only `node:fs`, `node:os`, `node:path`, that module, `default-state-directory.ts` and the readers of `host-config/`, which import nothing of this file.
+ * A leaf, like `project-config.ts`: it imports only `node:fs`, `node:os`, `node:path`, that module, `default-state-directory.ts` and the modules of `host-config/`, which import no code of this file.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
-import { readGh } from "../host-config/code-host-reading.ts";
-import { HostConfigRefusal, isObject, optionalPath, parseDeclarationJson, readDeclaration, requiredObject, requiredPath, requiredString } from "../host-config/declaration-fields.ts";
-import { readEvents } from "../host-config/events-declaration.ts";
-import { type GithubRole, readGithub, USER_ACCOUNTS } from "../host-config/github-identity.ts";
+import { HostConfigRefusal, parseDeclarationJson, readDeclaration, requiredObject, requiredString } from "../host-config/declaration-fields.ts";
+import { type GithubRole, USER_ACCOUNTS } from "../host-config/github-identity.ts";
 import type { RoleIdentity } from "../host-config/github-identity.types.ts";
-import { readClones, readProjects } from "../host-config/projects-and-clones-reading.ts";
+import { assembleHostConfig, readCheckouts, readPrimary, refuseUnknownSchema } from "../host-config/host-assembly.ts";
+import { readProjects } from "../host-config/projects-and-clones-reading.ts";
 import type { HostProject } from "../host-config/projects-and-clones-reading.types.ts";
-import { checkToolForm, readMode, readToolVersion, UNIT_SAFE_PATH } from "../host-config/tool-and-mode-reading.ts";
-import { readTriage } from "../host-config/triage-declaration.ts";
+import { UNIT_SAFE_PATH } from "../host-config/tool-and-mode-reading.ts";
 import type { UnitsDeclaration } from "../host-config/unit-declaration-reading.types.ts";
 import { testRunStateDirectory as testRunStateDirectory } from "../lib/test-runs/test-run-state.ts";
-import { HOME_CHECKOUT, SUPPORTED_SCHEMA, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
+import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { defaultStateDirectory } from "./default-state-directory.ts";
-import type { AssembledParts, CheckoutFields, HomeHostCache, HostConfig, HostConfigPathOptions, HostSpineParts, ReadHostFile, StateEntryOptions } from "./host-config.types.ts";
+import type { HomeHostCache, HostConfig, HostConfigPathOptions, ReadHostFile, StateEntryOptions } from "./host-config.types.ts";
 
 export type { GhDirectories, LeadsWorkspace } from "../host-config/code-host-reading.types.ts";
 export { HostConfigRefusal } from "../host-config/declaration-fields.ts";
@@ -40,15 +39,6 @@ export type { UnitsDeclaration } from "../host-config/unit-declaration-reading.t
 export const HOST_CONFIG_ENV = "ATOMAUT_HOST";
 /** Where the host's declaration is, relative to a checkout, when `$ATOMAUT_HOST` does not say. */
 export const HOST_DECLARATION_PATH = ".agent-org/host.json";
-/**
- * SERVICES NO CLOCK STARTS (#3025): templates whose unit is a LONG-RUNNING `Type=simple` process, so `enable --now` on the SERVICE is the only thing
- * that runs it. Everything else `host-units/` asks "enabled? active?" of is a timer; these get the same two questions, and the same remedy.
- * Named here rather than read off an `[Install]` section because `work-tick.service` carries one too and is a oneshot its timer starts.
- */
-export const LONG_RUNNING_TEMPLATES = Object.freeze(["chairman-listen.service.in", "otel-receiver.service.in", "event-receiver.service.in", "event-tunnel.service.in", "trace-publish-serve.service.in"]);
-
-/** A template is this suffix on the shipped name; the rendered name is `<prefix><name>` without it. */
-export const TEMPLATE_SUFFIX = ".in";
 
 /** The root the settings of `project`, a host project, are read from: its declared `settings`, else its `checkout` (HEY-2). */
 export const settingsOf = (project: Readonly<HostProject>): string => project.settings ?? project.checkout;
@@ -214,102 +204,6 @@ export function parseHostConfig(text: string, source: string = HOST_DECLARATION_
 }
 
 /**
- * @param host the declaration's parsed object
- * @param source the file the value came from
- */
-function refuseUnknownSchema(host: Record<string, unknown>, source: string): void {
-  if (host.schema !== SUPPORTED_SCHEMA) {
-    throw new HostConfigRefusal("schema", `${JSON.stringify(host.schema)} is not a schema this reader knows (${SUPPORTED_SCHEMA})`, { source });
-  }
-}
-
-/**
- * @param host the declaration's parsed object
- * @param projects the projects the host serves
- * @param source the file the value came from
- * @returns the primary project's id, which is one of the projects
- */
-function readPrimary(host: Record<string, unknown>, projects: HostProject[], source: string): string {
-  const primary = requiredString({ from: host, name: "primary", at: "", source });
-  if (projects.every((project) => project.id !== primary)) {
-    throw new HostConfigRefusal("primary", `\`${primary}\` is not one of \`projects\``, { source });
-  }
-  return primary;
-}
-
-/**
- * @param host the declaration's parsed object
- * @param projects the projects the host serves, which the tool's path must not sit in
- * @param source the file the value came from
- * @returns the tool, its release, the state directory and the clones, each only when declared
- */
-function readCheckouts(host: Record<string, unknown>, projects: HostProject[], source: string): CheckoutFields {
-  const tool = optionalPath({ from: host, name: "tool", at: "", source });
-  const stateDirectory = optionalPath({ from: host, name: "stateDir", at: "", source });
-  const toolVersion = readToolVersion(host, tool, source);
-  const clones = readClones(host, source);
-  if (tool !== undefined) checkToolForm(tool, projects, source);
-  return {
-    ...(tool !== undefined && { tool, toolVersion }),
-    ...(stateDirectory !== undefined && { stateDir: stateDirectory }),
-    ...(clones !== undefined && { clones }),
-  };
-}
-
-/**
- * The host's declaration, from the fields read before it: the spine, then the checkout fields, then the rest.
- * @param host the declaration's parsed object
- * @param source the file the value came from
- * @param spine the primary project, the projects and the checkout fields read before
- * @param spine.primary the primary project's id
- * @param spine.projects the projects the host serves
- * @param spine.checkouts the tool, state directory and clones, each when declared
- */
-function assembleHostConfig(host: Record<string, unknown>, source: string, { primary, projects, checkouts }: AssembledParts): Readonly<HostConfig> {
-  return Object.freeze({
-    ...readHostSpine(host, source, { primary, projects }),
-    ...checkouts,
-    ...readHostTail(host, source),
-  });
-}
-
-/**
- * The home and binary directories and the code host, read in that order, with the primary project and the projects already read.
- * @param host the declaration's parsed object
- * @param source the file the value came from
- * @param spine the primary project and the projects
- * @param spine.primary the primary project's id
- * @param spine.projects the projects the host serves
- */
-function readHostSpine(host: Record<string, unknown>, source: string, { primary, projects }: HostSpineParts) {
-  const home = requiredPath({ from: host, name: "home", at: "", source });
-  const binDirectory = requiredPath({ from: host, name: "binDir", at: "", source });
-  return {
-    schema: SUPPORTED_SCHEMA,
-    home,
-    binDir: binDirectory,
-    primary,
-    projects,
-    gh: readGh(host, source),
-  };
-}
-
-/**
- * The declaration's last fields: its mode, whether it serves tickets, its triage, its events and its GitHub identities.
- * @param host the declaration's parsed object
- * @param source the file the value came from
- */
-function readHostTail(host: Record<string, unknown>, source: string) {
-  return {
-    ...readMode(host, source),
-    ...(isObject(host.tickets) && { servesTickets: true as const }),
-    triage: readTriage(host, source),
-    events: readEvents(host, source),
-    github: readGithub(host, source),
-  };
-}
-
-/**
  * The absolute path of the host's declaration: `$ATOMAUT_HOST`, else the file in the checkout this tool runs from.
  * @param [where]
  * @param where.env the Record
@@ -351,41 +245,4 @@ function shadowStateDirectory(environment: Record<string, string | undefined>) {
 /** The canary state's file name in the state directory. `org-health.ts` re-exports it as `CANARY_STATE_FILE` (it imports this module, not the reverse). */
 export const CANARY_STATE_NAME = "machinery-canary.json";
 
-const PLACEHOLDER = /@@([A-Za-z0-9]+)@@/g;
-
-/**
- * Fill a template. A placeholder the values do not carry is REFUSED, so a template that grew a new one before the reader did
- * fails here and never installs a unit that still says `@@checkout@@`.
- * The rendered text is what gets installed and compared, so what runs stays a file on disk and `host:check` compares bytes.
- * @param text the template's text
- * @param values the value each placeholder name is filled with
- * @param source what to call the template in a refusal
- */
-export function renderTemplate(text: string, values: Record<string, string>, source: string = "template") {
-  return text.replaceAll(PLACEHOLDER, (_whole, name) => {
-    if (!Object.hasOwn(values, name)) throw new HostConfigRefusal(`@@${name}@@`, "is a placeholder no value fills", { source });
-    return values[name];
-  });
-}
-
-/**
- * The rendered name of a shipped unit template: `work-tick.service.in` under prefix `a11ign-` is `a11ign-work-tick.service`.
- * @param shipped the shipped template's file name
- * @param prefix the project's unit-name prefix
- */
-export function renderedName(shipped: string, prefix: string) {
-  return `${prefix}${shipped.slice(0, -TEMPLATE_SUFFIX.length)}`;
-}
-
-/**
- * The text `~/leads/workspaces.txt` holds, from `gh.leadsWorkspaces` -- BYTE-IDENTICAL to the file the tool used to ship, since
- * `host:check` compares bytes and a different rendering would report the live host DIVERGED the day this landed. Each header
- * line is a comment, and each workspace is a comment naming its role above its id on a line BY ITSELF.
- * @param host the host whose workspaces are rendered
- */
-export function leadsWorkspacesText(host: HostConfig) {
-  const header = host.gh.leadsHeader.map((line) => `# ${line}\n`).join("");
-  const rows = host.gh.leadsWorkspaces.map(({ id, role }) => `# ${id} ${role}\n${id}\n`).join("");
-  return header + rows;
-}
 export type { HostConfig } from "./host-config.types.ts";

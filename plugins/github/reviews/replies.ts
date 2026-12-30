@@ -1,4 +1,4 @@
-import type { RepliesRequest, Reply } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { RepliesRequest, Reply } from "../../../src/plugins/contracts/code-host/review.types.ts";
 import { isWrittenByNamed } from "../account-match.ts";
 import type { PullAddressParts } from "../index.types.ts";
 import { pullOf } from "../pulls/pull-feedback/pull-address.ts";

@@ -1,5 +1,5 @@
 import type * as hostConfigModule from "../../host/host-config.ts";
-import type { Review } from "../../plugins/contracts/code-host.types.ts";
+import type { Review } from "../../plugins/contracts/code-host/review.types.ts";
 import type * as projectConfigModule from "../../project/project-config.ts";
 import type * as projectIdentityModule from "../../project/project-identity.ts";
 import type * as reviewTrustModule from "../../review/review-trust.ts";

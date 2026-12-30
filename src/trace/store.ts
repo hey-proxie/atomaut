@@ -1,4 +1,4 @@
-import { sessionOf } from "../accounts/token-audit.ts";
+import { sessionOf } from "../accounts/token-audit/transcript-turns.ts";
 import type { EndedDeferral } from "../queue/deferral-log.types.ts";
 import type { LedgerEntry } from "../readings/wakes-per-row.ts";
 import { isWake, matchLedger } from "../readings/wakes-per-row.ts";

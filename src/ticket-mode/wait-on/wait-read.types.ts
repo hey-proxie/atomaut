@@ -1,5 +1,5 @@
 import { type CiRun, type CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { TicketWait } from "./index.types.ts";
 
@@ -20,6 +20,8 @@ export type WaitSeams = Readonly<{
   ownKeys?: readonly string[];
   /** What the person's session answered to an ask, or null while it has not. It THROWS when the board's record of answers cannot be read. Absent where the board keeps no answers. */
   sessionResult?: (ask: string) => string | null;
+  /** Who holds a file the run gave up (HEY-595), or null once the run has it. */
+  fileHolder?: (path: string) => string | null;
   /** How long the tracker may take to answer, in milliseconds. {@link READ_TIMEOUT_MS} when absent. */
   readTimeoutMs?: number;
 }>;

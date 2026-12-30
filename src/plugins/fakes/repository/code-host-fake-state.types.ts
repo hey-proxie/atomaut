@@ -1,5 +1,9 @@
 import type { ChangeRef, CheckProgress, CiRun, CodeHostEvent, CodeHostEventKind, PullFeedback, PullQueue, RunArtifact } from "../../contracts/code-host.ts";
-import type { ClosedCommit, HostRepository, MergedFindings, QueueFailure, Reply, RepositoryOwner, ReviewClaimEntry, ReviewState, StackMergeFacts, StackMergeRequest, UpdateBranchResult } from "../../contracts/code-host.types.ts";
+import type { QueueFailure, StackMergeFacts, StackMergeRequest } from "../../contracts/code-host/merge-queue.types.ts";
+import type { ClosedCommit, MergedFindings } from "../../contracts/code-host/pull-reads.types.ts";
+import type { UpdateBranchResult } from "../../contracts/code-host/pull-writes.types.ts";
+import type { HostRepository, RepositoryOwner } from "../../contracts/code-host/repository-picking.types.ts";
+import type { Reply, ReviewClaimEntry, ReviewState } from "../../contracts/code-host/review.types.ts";
 import type { PullRecord } from "../../contracts/code-host-pull-record.types.ts";
 import type { ReviewedPull } from "../../contracts/code-host-review-view.types.ts";
 

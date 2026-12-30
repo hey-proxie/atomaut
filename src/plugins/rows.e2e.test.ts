@@ -12,7 +12,7 @@ import { SRC } from "./rows.test.support.ts";
 
 const PROJECT = join(SRC, "packaging", "fixtures", "row-claim-file-overlap-rule", "project");
 
-const PROJECT_FILES = ["project/project-config.ts", "board/board-snapshot-scope.ts", "project/project-vocabulary.ts", "holds/wait-condition.ts"];
+const PROJECT_FILES = ["project/project-config.ts", "board-snapshot/board-project.ts", "board/board-snapshot-scope.ts", "project/project-vocabulary.ts", "holds/wait-condition.ts", "wait-condition/wait-fields.ts"];
 
 /**
  * A module run as an ES module in a child with `ATOMAUT_HOST` set to `host`, after a preload that records the project's files it resolves.

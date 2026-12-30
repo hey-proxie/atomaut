@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
+import type { MergeFlow } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import { branchCiKey } from "../../plugins/fakes/checks/code-host-ci.ts";
 import { HOLD_GAP_MS, holdReason, warnPrompt } from "./budget.ts";
 import { ciViewOf } from "./view.ts";

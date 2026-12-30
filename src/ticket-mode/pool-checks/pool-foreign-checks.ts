@@ -4,7 +4,7 @@
  * "Fails identically" means the same check name fails: it is decided again on every watch from fresh reads, so a check main has since fixed goes back to the run, and one main reports passing brings its pull request up to date with main.
  */
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { DefaultBranchRed } from "../../plugins/contracts/code-host.types.ts";
+import type { DefaultBranchRed } from "../../plugins/contracts/code-host/ci.types.ts";
 import { doesPathsOverlap as pathsOverlap } from "../board-view/overlap-hold.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";

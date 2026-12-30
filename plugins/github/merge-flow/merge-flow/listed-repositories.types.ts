@@ -1,4 +1,4 @@
-import type { MergeFlow } from "../../../../src/plugins/contracts/code-host.types.ts";
+import type { MergeFlow } from "../../../../src/plugins/contracts/code-host/merge-queue.types.ts";
 
 /** A repository's merge flow as doctor's `merge flow` row reads it (A11-274): the contract's {@link MergeFlow}, and whether an active ruleset puts its default branch behind a merge queue (`mergeQueue`) and requires the `gate` check (`gateRequired`). */
 export type RepositoryFlow = MergeFlow & Readonly<{ mergeQueue: boolean; gateRequired: boolean }>;

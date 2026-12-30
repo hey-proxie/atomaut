@@ -1,7 +1,7 @@
 // @ts-check
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, type PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
+import type { MergeFlow } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import { isParked } from "./crashed-blockers.ts";
 import type { HeadMark, MarkWatchFlow } from "./not-merging.types.ts";

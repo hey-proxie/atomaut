@@ -4,7 +4,7 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { closedNoteAsync } from "../../../agents/herdr-agents.ts";
+import { closedNoteAsync } from "../../../herdr-agents/close-workspace.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
 import { newPoolContext } from "../pool-context.ts";

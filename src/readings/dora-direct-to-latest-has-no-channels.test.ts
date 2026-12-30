@@ -17,7 +17,9 @@ import type { Repository } from "../dora/index.types.ts";
 import { present } from "../lib/present.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
-import { dora, measureRepository, renderDora } from "./dora.ts";
+import { dora } from "./dora.ts";
+import { renderDora } from "./dora/report-text.ts";
+import { measureRepository } from "./dora/repository-reading.ts";
 import type { DistributionTagsRead, MeasureFakes } from "./dora-direct-to-latest-has-no-channels.types.ts";
 import { isNpmPublished,numbersOf } from "./dora-reading.test.support.ts";
 

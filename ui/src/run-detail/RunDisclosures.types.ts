@@ -1,4 +1,4 @@
-import type { Disclosures, Proposal, TicketChange } from "./run-detail-model.types.ts";
+import type { Disclosures, Proposal, TicketChange } from "./run-detail-model/disclosures.types.ts";
 /** The props of the disclosures beside the callout: what the run has to say. */
 export type RunDisclosuresProps = Readonly<{ disclosures: Disclosures }>;
 

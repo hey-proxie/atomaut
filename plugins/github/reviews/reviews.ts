@@ -1,4 +1,4 @@
-import type { Review, ReviewState } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { Review, ReviewState } from "../../../src/plugins/contracts/code-host/review.types.ts";
 import type { ReviewedPull } from "../../../src/plugins/contracts/code-host-review-view.types.ts";
 import type { RollupCheck } from "../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { CheckContextNode } from "../pulls/pull-node.types.ts";

@@ -24,7 +24,7 @@ import { FILING_FILE } from "../run-filing/file.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
 import { canWriteBoardFile, namesPattern } from "../shell-reading/board-file-writes.ts";
 import type { RunPlace } from "../shell-reading/board-file-writes.types.ts";
-import { ASKED_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, HELD_PULLS_FILE, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, TALK_FILE, WAITING_FILE, WRITER_FILE } from "../worker-files/worker-files.ts";
+import { ASKED_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, HELD_PULLS_FILE, OPENED_FILE, PUBLISH_FILE, READY_FILE, RELEASED_FILE,REVIEW_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, TALK_FILE, WAITING_FILE, WRITER_FILE } from "../worker-files/worker-files.ts";
 import type { Refusal } from "./refusal.types.ts";
 
 /**
@@ -48,7 +48,7 @@ export const BASH_REFUSALS: readonly Refusal[] = [
  * its one automatic retry are the board's (A11-207): a planner that wrote the first could lift its own check, and one that wrote the second could skip the retry. The same goes for the list of paths other
  * tickets hold and the mark of the retry made for a folder claim (A11-212). The local review's mark and its record are the pool's and `ticket:review-local`'s (A11-440): a worker that wrote either could lift `pr:open`'s check. The filing ledger is the board's (A11-554): a worker that wrote it could lift its own findings' dedupe and spend the day's cap. So are the held filings and the person's marks on them (HEY-160): a worker that wrote either could release its own finding past the cap, or dismiss another's.
  */
-const BOARD_FILES: readonly string[] = [REVIEW_FILE, PUBLISH_FILE, WRITER_FILE, READY_FILE, OPENED_FILE, HELD_PULLS_FILE, WAITING_FILE, ASKED_FILE, CREATED_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, TALK_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE, CAP_PLANNER_FILE, CYCLE_PLANNER_FILE, FILING_FILE, DECISIONS_ROUND_FILE, LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, FILING_LEDGER_FILE, HELD_FILE, MARKS_FILE, AGENT_REQUESTS_FILE, IDLE_FILL_FILE, OPERATOR_LEDGER_FILE, UNCONFIRMED_MOVES_FILE, MOVED_TICKETS_FILE];
+const BOARD_FILES: readonly string[] = [REVIEW_FILE, PUBLISH_FILE, WRITER_FILE, READY_FILE, OPENED_FILE, HELD_PULLS_FILE, WAITING_FILE, ASKED_FILE, CREATED_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, TALK_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE, CAP_PLANNER_FILE, CYCLE_PLANNER_FILE, FILING_FILE, DECISIONS_ROUND_FILE, LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, FILING_LEDGER_FILE, HELD_FILE, MARKS_FILE, AGENT_REQUESTS_FILE, IDLE_FILL_FILE, OPERATOR_LEDGER_FILE, UNCONFIRMED_MOVES_FILE, RELEASED_FILE, MOVED_TICKETS_FILE];
 export const MARK_REFUSAL: Refusal = { pattern: namesPattern(BOARD_FILES),
   why: `${BOARD_FILES.join(", ")} are the board's to write; a command may read or mention them, and an edit script that is refused can be done with the Edit tool. The board's own database in its tickets folder is the board's alone, and is read with \`sqlite3 -readonly\`` };
 
@@ -68,11 +68,11 @@ export const BOARD_PULL_ROUTE_REFUSAL: Refusal = { pattern: /\/api\/pulls\/(?:re
 /** A board route path of `routes` (an alternation), called at an address as {@link BOARD_HOST_ROUTE_REFUSAL} says. PURE. */
 const calledRoute = (routes: string): RegExp => new RegExp(String.raw`(?::\d+|:\$\{?\w+\}?|localhost|127\.0\.0\.1)\/api\/(?:${routes})(?=[?#'"\s\\]|$)`);
 /**
- * The board's log, host, pane, run changes, monitoring errors, stored lines and retro routes (A11-478, A11-479, HEY-289, HEY-440, HEY-582; a run reads the errors with `atomaut errors`, another host's lines with `atomaut ticket:journal` and the retro with `atomaut retro`): read only, but every route in `mcp-routes.ts` is the person's. Only these paths called at an address, after a port (`:4747`, `:$PORT`, `:${PORT}`) or
+ * The board's log, host, pane, run changes, monitoring errors, stored lines, monitoring read and retro routes (A11-478, A11-479, HEY-289, HEY-440, HEY-582; a run reads the errors with `atomaut errors`, another host's lines with `atomaut ticket:journal`, log lines and figures with `atomaut monitoring` and the retro with `atomaut retro`): read only, but every route in `mcp-routes.ts` is the person's. Only these paths called at an address, after a port (`:4747`, `:$PORT`, `:${PORT}`) or
  * `localhost`/`127.0.0.1`, and ended by a query, a quote, a space or the line's end: a repository's own `api/host.ts`, `api/pane.ts` or `api/board-log/` files, and a commit message, grep or folder that names the path, are let through.
  */
-export const BOARD_HOST_ROUTE_REFUSAL: Refusal = { pattern: calledRoute(String.raw`board-log|host|pane|monitoring\/(?:errors|journal)|run-changes|retro|retro\/news`),
-  why: "the board's log, host and pane routes are the person's: a run reads the board through its own brief, never through the person's key, and the monitoring store's errors with `atomaut errors`, its stored lines with `atomaut ticket:journal`, the retro with `atomaut retro`" };
+export const BOARD_HOST_ROUTE_REFUSAL: Refusal = { pattern: calledRoute(String.raw`board-log|host|pane|monitoring\/(?:errors|journal|read)|run-changes|retro|retro\/news`),
+  why: "the board's log, host and pane routes are the person's: a run reads the board through its own brief, never through the person's key, and the monitoring store's errors with `atomaut errors`, its log lines and figures with `atomaut monitoring`, its stored lines with `atomaut ticket:journal`, the retro with `atomaut retro`" };
 /**
  * The page's address on the board and the page's pairing code (A11-480), called at an address as above: a code pairs a browser as the person, and only the key's holder mints one. A repository's own `api/pair-code.ts`
  * and a commit message that names either path are let through. `BOARD_KEY_REFUSAL` already keeps the key from a run; this refuses the call itself.

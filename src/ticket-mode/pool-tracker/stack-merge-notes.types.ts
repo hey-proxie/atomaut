@@ -1,4 +1,4 @@
-import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
+import type { StackMergeFacts } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 

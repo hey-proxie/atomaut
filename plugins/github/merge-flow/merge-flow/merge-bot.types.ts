@@ -1,4 +1,4 @@
-import type { MergeFlow } from "../../../../src/plugins/contracts/code-host.types.ts";
+import type { MergeFlow } from "../../../../src/plugins/contracts/code-host/merge-queue.types.ts";
 
 /** A merge flow of a pull request's repository: whether it is private and holds the merge bot, and whether the pull request's head does. */
 export type PullMergeBotFlow = Pick<MergeFlow, "private" | "mergeBot"> & { headBot?: boolean };

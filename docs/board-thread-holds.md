@@ -50,6 +50,10 @@ The watch of parked and unreadable runs, which read an outcome file for each suc
 
 A loss of power may lose the commits the system had not yet written: by default about the last 30 s, where the checkpoint of each second made it about the last second. The database stays whole (ADR 0024). The end of the process loses nothing.
 
+## The release read (HEY-595)
+
+What an idle run still has unmerged is read in its worktrees beside the pass, never in it: asynchronous git calls under `readMs`, and the mark it writes goes through the state writer. It runs once when such a run first blocks a queued one, again when a pull request's state changes, and otherwise at most every 5 minutes while it still blocks one, one read at a time. A tick compares only fields already in memory, and reads no worktree.
+
 ## Also left
 
 - `after-merge/store.ts` still writes synchronously (named once live, 2,436 ms). Its writes record runs the queue database has just committed; written later, a killed board would queue such a run again.

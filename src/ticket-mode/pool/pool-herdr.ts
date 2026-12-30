@@ -2,7 +2,8 @@
 
 import { spawn } from "node:child_process";
 
-import { herdrAgentName, herdrAnswer, herdrRun } from "../../agents/herdr-agents.ts";
+import { herdrAnswer, herdrRun } from "../../agents/herdr-agents.ts";
+import { herdrAgentName } from "../../herdr-agents/agent-start.ts";
 import type { ServiceDependencies, Unit } from "../../install/service.ts";
 import { hasOldUnit, oldUnitNames, serviceState, unitFor } from "../../install/service.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";

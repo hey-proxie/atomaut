@@ -14,7 +14,7 @@
 import { readFileSync, statSync } from "node:fs";
 
 import { attempt } from "../../lib/attempt.ts";
-import type { Review } from "../../plugins/contracts/code-host.types.ts";
+import type { Review } from "../../plugins/contracts/code-host/review.types.ts";
 import type { ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
 import { reviewVerdict as readVerdict } from "../../review/review-verdict.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
