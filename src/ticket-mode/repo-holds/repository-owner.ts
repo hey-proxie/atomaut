@@ -40,6 +40,17 @@ export function repositoryOwner(repository: string, ownership: Ownership): Repos
 }
 
 /**
+ * The lower-cased `owner/name` that `repository` stands for now: an `owner/name` or a clone key of this board, followed through the record of moves. Undefined for a clone key that names no repository. PURE but for `origins`.
+ *
+ * @param repository an `owner/name`, or a clone key of this board
+ * @param ownership the clones, their origins and the record of moves
+ */
+export function currentRepositoryOf(repository: string, ownership: Pick<Ownership, "queue" | "clones" | "origins">): string | undefined {
+  const slug = repository.includes("/") ? repository : slugOfClone(repository, ownership);
+  return slug === undefined ? undefined : currentSlug(ownership.queue.repoMoves, slug);
+}
+
+/**
  * Whether the origin of one of this board's clones names the repository now called `current`.
  *
  * @param current the lower-cased `owner/name`
@@ -58,7 +69,7 @@ function isCloned(current: string, ownership: Ownership): boolean {
  * @param key the clone key
  * @param ownership the clones and their origins
  */
-function slugOfClone(key: string, ownership: Ownership): string | undefined {
+function slugOfClone(key: string, ownership: Pick<Ownership, "clones" | "origins">): string | undefined {
   const { clones, origins } = ownership;
   if (!Object.hasOwn(clones, key)) return undefined;
   return repositoryOfRemoteUrl(origins(clones[key]) ?? "");

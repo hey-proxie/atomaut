@@ -125,6 +125,13 @@ test("a quiet board answers the lanes and the host, and leaves the empty parts o
   assert.doesNotMatch(text, /Since |Under way|Cannot start|Errors/);
 });
 
+test("HEY-609: the check-in counts the gathered findings beside the held filings, and only when there are some", async () => {
+  const gathered = { id: "found:A11-1:aa", title: "page 18141", why: "gathered", rule: "saved page", escalation: null, since: NOW, state: "held", members: [{ id: "found:A11-1:aa", runKey: "A11-1", title: "page 18141" }] };
+  const text = await textOf({ ...ROUTES, "GET /api/filings?state=held": { at: NOW, state: "held", groups: [gathered] } });
+  assert.match(text.split("\n", 1)[0], / · held filings: 0 · gathered: 1$/);
+  assert.doesNotMatch(await textOf(ROUTES), /gathered:/);
+});
+
 testEach("since is 20 minutes, a number of minutes, or an ISO time", [
   { name: "not given", args: {}, at: SINCE },
   { name: "a number", args: { since: 45 }, at: NOW - 45 * MINUTE },

@@ -39,6 +39,6 @@ test("HEY-265: it is gone once the backlog has drained, when the filings cannot 
   assert.deepEqual(findingsBacklogItems(viewOf(20, { why: "escalation", escalation: "access", since: NOW - 90 * HOUR }), NOW), []);
 });
 
-testEach("HEY-523: a finding seen once never drains, so it is no part of the backlog", [{ name: "one page", why: "one-page" as const }, { name: "one reading", why: "one-reading" as const }], ({ why }) => {
+testEach("HEY-523: a finding seen once never drains, so it is no part of the backlog", [{ name: "one page", why: "one-page" as const }, { name: "one reading", why: "one-reading" as const }, { name: "gathered for a rule", why: "gathered" as const }], ({ why }) => {
   assert.deepEqual(findingsBacklogItems(viewOf(20, { why, since: NOW - 90 * HOUR }), NOW), []);
 });

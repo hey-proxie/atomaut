@@ -203,3 +203,18 @@ test("HEY-123: a port past 65535, which `listen` would throw on at every start, 
   }
   assert.equal(parseTicketSettings({ clones, tickets: { uiPort: 65_535 } }).uiPort, 65_535);
 });
+
+const refused = (gather: unknown) => refusedAtKey("filing", { gather });
+
+test("HEY-609: tickets.filing.gather and staleDays refuse what they cannot use, each by its key", () => {
+  const rule = { name: "n", repository: "r", title: "t" };
+  for (const bad of [rule, "n", null]) assert.equal(refused(bad), "tickets.filing.gather", JSON.stringify(bad));
+  for (const bad of ["n", null, { ...rule, other: 1 }, { name: "n", repository: "r" }]) assert.equal(refused([bad]), "tickets.filing.gather[0]", JSON.stringify(bad));
+  for (const key of ["name", "repository", "title", "description"]) {
+    for (const bad of ["", " ", 1, null]) assert.equal(refused([{ ...rule, [key]: bad }]), `tickets.filing.gather[0].${key}`, `${key}: ${String(bad)}`);
+  }
+  for (const key of ["title", "description"]) assert.equal(refused([{ ...rule, [key]: "(" }]), `tickets.filing.gather[0].${key}`);
+  for (const key of ["name", "repository"]) assert.equal(refused([{ ...rule, [key]: undefined }]), `tickets.filing.gather[0].${key}`);
+  assert.equal(refused([rule, { ...rule, repository: "other" }]), "tickets.filing.gather[1].name");
+  for (const bad of [0, -1, "2", null, NaN, Infinity]) assert.equal(refusedAtKey("filing", { staleDays: bad }), "tickets.filing.staleDays", `staleDays: ${String(bad)}`);
+});

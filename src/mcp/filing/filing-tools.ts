@@ -22,7 +22,7 @@ import type { Clock, FilingDependencies, FilingReference } from "./filing-tools.
 const ID_SCHEMA = { type: "string", description: "a held filing's id as `filings` lists it (found:<run>:<64 hex>), or a prefix of it of at least 12 characters that names only one" } as const;
 const DISMISS_ID_SCHEMA = { type: "string", description: `${ID_SCHEMA.description}; or the id of a detector item as its \`needs_attention\` act shows it (<kind>:<target>), or such a prefix of it` } as const;
 const IDS_SCHEMA = { type: "array", items: ID_SCHEMA, minItems: 1, maxItems: 50, description: "several held filings, in place of id: all are done, or none when one is refused" } as const;
-const STATES = ["held", "released", "dismissed", "all"] as const;
+const STATES = ["held", "released", "dismissed", "all", "gathered"] as const;
 const GROUPS: TrimmableList = { path: ["groups"], drop: "back", get: () => "filings with a state, or filing_dismiss on the ones that are not wanted" };
 
 /**
@@ -40,9 +40,9 @@ export function filingTools(dependencies: FilingDependencies): Tool[] {
  * @param now the clock
  */
 function filingsTool(dependencies: FilingDependencies, now: Clock): Tool {
-  return readTool({ board: dependencies.board, now }, { name: "filings", title: "Held filings", inputSchema: objectSchema({ state: { type: "string", enum: STATES, description: "held (the default), released, dismissed or all" }, detail: DETAIL_SCHEMA }),
+  return readTool({ board: dependencies.board, now }, { name: "filings", title: "Held filings", inputSchema: objectSchema({ state: { type: "string", enum: STATES, description: "held (the default), released, dismissed, all, or gathered: those held for a rule of tickets.filing.gather" }, detail: DETAIL_SCHEMA }),
     description: "The tickets the board would file for what its workers found but holds back: because the daily cap of agent-filed tickets is reached, the tracker is near its issue limit, the finding is in an escalation item's area "
-      + "(a person decides), it names no rule and was seen on one page or in one reading only (a person decides), or it is about another board's repository. The same defect found by several workers is one group, listed once with the others named. They are listed in the order they are filed. Each line starts with the id that filing_release, "
+      + "(a person decides), it names no rule and was seen on one page or in one reading only (a person decides), or it is about another board's repository. A finding a rule of tickets.filing.gather matches is gathered: listed under the rule's name, and never filed by the board, so one ticket for the rule can settle several with filing_merge. The same defect found by several workers is one group, listed once with the others named. They are listed in the order they are filed. Each line starts with the id that filing_release, "
       + "filing_dismiss and filing_merge take." }, (_, commandArguments) => filings(dependencies, now(), commandArguments));
 }
 
@@ -86,8 +86,40 @@ async function filings(dependencies: FilingDependencies, now: number, commandArg
   const state = stateArgument(commandArguments);
   const view = await readFilings(dependencies.board, state);
   if (isDetailWanted(commandArguments)) return { text: detailText(view, [GROUPS], "filings without detail: true") };
-  const head = view.groups.length === 0 ? `No ${state === "all" ? "" : `${state} `}filings.` : `${view.groups.length} ${state === "all" ? "" : `${state} `}filing group${view.groups.length === 1 ? "" : "s"}:`;
-  return { text: fitLines(head, view.groups.map((group) => groupLine(group, now)), { limit: CONCISE_BYTES }) };
+  const gathered = view.groups.filter(isGathered);
+  const listed = view.groups.filter((group) => !isGathered(group));
+  const lines = [...listed.map((group) => groupLine(group, now)), ...gatheredLines(gathered, now)];
+  return { text: fitLines(headOf(state, listed.length, gathered.length), lines, { limit: CONCISE_BYTES }) };
+}
+
+/**
+ * Whether `group` waits as gathered for a rule: a decided one is listed with the decisions. PURE.
+ * @param group the held filings that say one thing
+ */
+const isGathered = (group: FilingGroupView): boolean => group.state === "held" && group.why === "gathered";
+
+/**
+ * The first line of `filings`: how many groups are listed, and how many findings are gathered. PURE.
+ * @param state the state asked for
+ * @param listed how many groups are not gathered
+ * @param gathered how many are
+ */
+function headOf(state: FilingState, listed: number, gathered: number): string {
+  if (state === "gathered") return gathered === 0 ? "No gathered filings." : `${gathered} gathered filing${gathered === 1 ? "" : "s"}:`;
+  const named = state === "all" ? "" : `${state} `;
+  const groups = `${listed} ${named}filing group${listed === 1 ? "" : "s"}`;
+  if (gathered > 0) return `${groups}, and ${gathered} gathered:`;
+  return listed === 0 ? `No ${named}filings.` : `${groups}:`;
+}
+
+/**
+ * The gathered findings, a heading for each rule and its findings under it, the oldest first. PURE.
+ * @param groups the gathered findings, each a group of its own
+ * @param now the time (ms) the ages are told from
+ */
+function gatheredLines(groups: readonly FilingGroupView[], now: number): string[] {
+  const oldestFirst = groups.toSorted((a, b) => (a.since ?? now) - (b.since ?? now));
+  return [...Map.groupBy(oldestFirst, ({ rule = "a rule" }) => rule)].flatMap(([rule, members]) => [`Gathered for "${rule}" (${members.length}), not filed by the board:`, ...members.map((group) => groupLine(group, now))]);
 }
 
 /**

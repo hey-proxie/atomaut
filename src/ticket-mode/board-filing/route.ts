@@ -17,7 +17,7 @@ import { loadUpkeep } from "../tracker-upkeep/state.ts";
 import { chainsOf } from "./descent/chains.ts";
 import { declinedIn } from "./descent/declined.ts";
 import { inDrainOrder } from "./drain-order.ts";
-import { groupHeld, groupOf, isSeenOnce, loadHeld } from "./held.ts";
+import { groupHeld, groupOf, isNeverDrained, loadHeld } from "./held.ts";
 import type { HeldEntry, HeldGroup } from "./held.types.ts";
 import { loadLedger } from "./ledger.ts";
 import type { FilingLedger } from "./ledger.types.ts";
@@ -37,7 +37,7 @@ export const MERGE_MIN = 2;
 export const MERGE_MAX = 20;
 
 /** The states `GET /api/filings` lists. */
-export const FILING_STATES = ["held", "released", "dismissed", "all"] as const;
+export const FILING_STATES = ["held", "released", "dismissed", "all", "gathered"] as const;
 export type FilingState = (typeof FILING_STATES)[number];
 
 const refuse = (status: number, error: string): Answer => [status, { error }];
@@ -84,11 +84,18 @@ function list(board: FilingsBoard, state: string): Answer {
 function groupsIn(read: Read, state: FilingState): FilingGroupView[] {
   const isAsked = (each: FilingState): boolean => state === each || state === "all";
   return [
-    ...(isAsked("held") ? groupHeld(read.held).map((group): FilingGroupView => ({ ...group, state: "held" })) : []),
+    ...(isAsked("held") ? heldGroups(read.held) : []),
+    ...(state === "gathered" ? heldGroups(read.held).filter(({ why }) => why === "gathered") : []),
     ...(isAsked("released") ? releasedGroups(read) : []),
     ...(isAsked("dismissed") ? [...dismissedGroups(read), ...droppedGroups(read)] : []),
   ];
 }
+
+/**
+ * The held filings as groups.
+ * @param held the filings that wait
+ */
+const heldGroups = (held: readonly HeldEntry[]): FilingGroupView[] => groupHeld(held).map((group) => ({ ...group, state: "held" }));
 
 /**
  * Each released id that is not still waiting, with the filings merged into it, as a group.
@@ -221,7 +228,7 @@ function waitingAsOneClass(stateDirectory: string, entries: readonly HeldEntry[]
   const { filed } = loadLedger(stateDirectory);
   const holding = new Set(loadSignals(stateDirectory).flatMap(({ kind, target }) => (kind === "filing-held" ? [target] : [])));
   const isDecided = (id: string): boolean => Object.hasOwn(marks.dismissed, id) || Object.hasOwn(marks.merged, id) || Object.hasOwn(filed, id);
-  const isForPerson = ({ id, why }: HeldEntry): boolean => why === "moved" || ((why === "escalation" || isSeenOnce(why)) && !released.has(id));
+  const isForPerson = ({ id, why }: HeldEntry): boolean => why === "moved" || ((why === "escalation" || isNeverDrained(why)) && !released.has(id));
   return entries.filter((entry) => holding.has(entry.id) && !isDecided(entry.id) && !isForPerson(entry)).map((entry) => ({ ...entry, why: "cap", escalation: null }));
 }
 
