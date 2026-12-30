@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { agentStartArguments, HERDR_AGENT_NAME, herdrAgentName } from "../../agents/herdr-agents.ts";
+import { agentStartArguments, HERDR_AGENT_NAME, herdrAgentName } from "../../herdr-agents/agent-start.ts";
 import { reviewerInstance, reviewerSeat, seatName } from "../../review/review-attribution.ts";
 import { herdrName } from "../../ticket-mode/pool/pool-herdr.ts";
 

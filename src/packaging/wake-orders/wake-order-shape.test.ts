@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { sessionOf } from "../../accounts/token-audit.ts";
+import { sessionOf } from "../../accounts/token-audit/transcript-turns.ts";
 import { addressed, engineerBriefAbsolute } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { CALM_FINISH_PARAGRAPH } from "../../worker-profile.ts";
 import type { SpawnedOrderOptions } from "./wake-order-shape.test.types.ts";

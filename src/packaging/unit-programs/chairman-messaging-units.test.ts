@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { basename, join } from "node:path";
 import { after, test } from "node:test";
 
-import { LONG_RUNNING_TEMPLATES } from "../../host/host-config.ts";
+import { LONG_RUNNING_TEMPLATES } from "../../host-config/unit-templates.ts";
 import { declaredCompileCache } from "../../host-units/host-drift-findings-and-notes/compile-cache-checks.ts";
 import { orphanedUnits } from "../../host-units/host-drift-findings-and-notes/orphaned-units-findings.ts";
 import { unitDrift, unitState } from "../../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";

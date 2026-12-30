@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { pauseRefusal } from "../../accounts/account-limit.ts";
-import { herdrAgentName } from "../../agents/herdr-agents.ts";
+import { herdrAgentName } from "../../herdr-agents/agent-start.ts";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";

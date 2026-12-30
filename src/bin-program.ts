@@ -11,7 +11,7 @@ import { COMMANDS, DESCRIPTIONS, FIXED_ARGS, fixedArgumentsBefore, MODES } from 
 import { hostFilePath, hostGhConfigDirectory, readOrNull } from "./install/paths.ts";
 import { launchdExit, REFUSED_EXIT, withoutRefusedExit } from "./install/refused-exit.ts";
 import { guardCopy, type Guarded, isGuarded } from "./install/shell-command/command-guard.ts";
-import { shellContext } from "./install/shell-command/shell-command.ts";
+import { shellContext } from "./install/shell-command/shell-command/context.ts";
 import { compareWithInstalled } from "./install/tool-copy/tool-copy.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 

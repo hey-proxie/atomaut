@@ -9,7 +9,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { HostConfigRefusal, readUnitsDeclaration, renderedName, renderTemplate, templateValues } from "../../host/host-config.ts";
+import { HostConfigRefusal, readUnitsDeclaration, templateValues } from "../../host/host-config.ts";
+import { renderedName, renderTemplate } from "../../host-config/unit-templates.ts";
 import { execCommands, SHIPPED_DIR, shippedUnitText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { hasLine, hostWith, plainHost3443 } from "./host-units-fixture.ts";
 import type { ThrownError } from "./tool-form-hosts.types.ts";

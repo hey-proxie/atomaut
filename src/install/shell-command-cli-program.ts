@@ -5,8 +5,11 @@ import { parseArgs } from "node:util";
 
 import { hostFilePath, readOrNull } from "./paths.ts";
 import type { Environment } from "./paths.types.ts";
-import { isSyntaxOk, judgeShellCommand, readShellCommand, realShellDependencies, shellContext } from "./shell-command/shell-command.ts";
+import { readShellCommand, realShellDependencies } from "./shell-command/shell-command.ts";
 import type { CommandCheck, ShellContext } from "./shell-command/shell-command.types.ts";
+import { shellContext } from "./shell-command/shell-command/context.ts";
+import { isSyntaxOk } from "./shell-command/shell-command/login-shell.ts";
+import { judgeShellCommand } from "./shell-command/shell-command/verdict.ts";
 import { fixShellCommand } from "./shell-command/shell-command-fix.ts";
 import type { FixDependencies } from "./shell-command/shell-command-fix.types.ts";
 import type { CheckIo, CheckOptions, CheckOutcome, Clock, FixProgress } from "./shell-command-cli.types.ts";

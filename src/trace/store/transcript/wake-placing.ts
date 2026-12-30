@@ -1,7 +1,7 @@
 /**
  * The wakes of the settled records of a transcript, each paired with its line of the wake ledger and the row or pull request it names.
  */
-import { sessionOf } from "../../../accounts/token-audit.ts";
+import { sessionOf } from "../../../accounts/token-audit/transcript-turns.ts";
 import { isWake, matchLedger } from "../../../readings/wakes-per-row.ts";
 import { subjectOfSession } from "../../../ticket-mode/outcomes/session-subject.ts";
 import type { TraceEvent } from "../event-types.ts";
