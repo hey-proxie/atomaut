@@ -16,7 +16,8 @@ import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks
 import { withAcceptanceLane } from "../../row-file/roadmap-and-milestone-checks/filing-refusals.ts";
 import { subjectAndRegionFacts } from "../../row-reachability/tree-facts.ts";
 import { startability } from "../../row-reachability-program.ts";
-import { COMPLETE_BODY, fileCapturingStderr, testInProject } from "./row-file-fixture.ts";
+import { COMPLETE_BODY, fileCapturingStderr } from "./row-file-fixture.ts";
+import { testInProject } from "./row-file-fixture/scratch-project-fixture.ts";
 
 afterEach(() => forgetActivation());
 

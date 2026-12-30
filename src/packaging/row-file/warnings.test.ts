@@ -10,7 +10,8 @@ import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.t
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
 import { filingWarnings, malformedAcceptanceCommandWarning, quotedTestCountWarning, regionClosureWarning } from "../../row-file/issue-body-and-region-checks/filing-warnings.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
-import { afterRun, capturingWrites, happyDependencies, RELEASE, testInProject } from "./row-file-fixture.ts";
+import { afterRun, capturingWrites, happyDependencies, RELEASE } from "./row-file-fixture.ts";
+import { testInProject } from "./row-file-fixture/scratch-project-fixture.ts";
 
 afterEach(() => forgetActivation());
 

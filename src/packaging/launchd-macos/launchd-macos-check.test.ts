@@ -9,7 +9,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type CheckDependencies, LABEL, runLaunchdCheck, type RunResult, UNLOAD_POLL_MS, UNLOAD_POLLS } from "../../../.github/scripts/launchd-macos-check.ts";
+import { LABEL, runLaunchdCheck, UNLOAD_POLL_MS, UNLOAD_POLLS } from "../../../.github/scripts/launchd-macos-check.ts";
+import type { CheckDependencies, RunResult } from "../../../.github/scripts/launchd-macos-check/check-dependencies.types.ts";
 import type { Faults } from "./launchd-macos-check.test.types.ts";
 
 const UID = 501;
