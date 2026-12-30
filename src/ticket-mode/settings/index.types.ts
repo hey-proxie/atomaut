@@ -244,7 +244,10 @@ export type AutoAnswerSettings = Readonly<{ on: boolean; reviews: boolean; thres
 export type StallTimeoutHours = Readonly<{ run: number; pull: number }>;
 
 /** How long a detector item is held before the board files it, and how many tickets agents file in a day (A11-554). */
-export type FilingSettings = Readonly<{ afterHours: number; dailyCap: number }>;
+export type FilingSettings = Readonly<{ afterHours: number; dailyCap: number; gather?: readonly GatherRule[]; staleDays?: number }>;
+
+/** One rule of `tickets.filing.gather` (HEY-609): the heading its findings are listed under, the repository they are about (an `owner/name` or a clone key), and the pattern their title or their description must match. At least one pattern is set. */
+export type GatherRule = Readonly<{ name: string; repository: string; title?: string; description?: string }>;
 
 /** What `tickets.idleFill` names (A11-559): see {@link TicketSettings.idleFill}. */
 export type IdleFillSettings = Readonly<{ enabled: boolean; perDay: number }>;

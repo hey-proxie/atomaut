@@ -317,12 +317,18 @@ async function needsAttention(dependencies: ReadDependencies, commandArguments: 
   const items = attentionItems({ asks: asks.asks, queue, health: health.value, signals: signals.value?.signals, filings: filings.value ?? undefined }, now);
   const counts = countsOf(items);
   if (isDetailWanted(commandArguments)) return { text: detailText({ counts, items, healthFailure: health.failure, signalsFailure: signals.failure, filingsFailure: filings.failure }, [ATTENTION_ITEMS], "needs_attention without detail") };
-  const countsLine = `needs you: ${counts["needs-you"]} · findings waiting: ${counts["findings-waiting"]} · watching: ${counts.watching} · health: ${counts.health}${unreadWords(health.failure, signals.failure, filings.failure)}`;
+  const countsLine = `needs you: ${counts["needs-you"]} · findings waiting: ${counts["findings-waiting"]} · watching: ${counts.watching} · health: ${counts.health}${gatheredWords(counts.gathered)}${unreadWords(health.failure, signals.failure, filings.failure)}`;
   return { text: fitLines(countsLine, [...(items.length === 0 ? ["Nothing needs attention."] : []), ...laneLines(items, now)]) };
 }
 
+/**
+ * The count of the gathered findings in a line of lane counts, or nothing for none, so a host without the setting reads as before (HEY-609). PURE.
+ * @param count how many are gathered
+ */
+export const gatheredWords = (count: number): string => (count === 0 ? "" : ` · gathered: ${count}`);
+
 /** The title of each lane's heading. */
-const LANE_HEADINGS: Readonly<Record<AttentionLane, string>> = { "needs-you": "Needs you", "findings-waiting": "Findings waiting", watching: "Watching", health: "Health" };
+const LANE_HEADINGS: Readonly<Record<AttentionLane, string>> = { "needs-you": "Needs you", "findings-waiting": "Findings waiting", watching: "Watching", health: "Health", gathered: "Gathered for a rule" };
 
 /**
  * The lines of `items`, in lane order, a heading before each lane that has items and its items after it, most urgent first. PURE.

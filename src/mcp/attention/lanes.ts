@@ -1,18 +1,20 @@
 // @ts-check
 /**
- * `needs_attention`'s four lanes (HEY-160). "Needs you" had grown to about 90 items, and most were not a person's decision: a finding held by the daily cap is filed on a later day by itself, and a long wait is the managing agent's to watch.
+ * `needs_attention`'s five lanes (HEY-160). "Needs you" had grown to about 90 items, and most were not a person's decision: a finding held by the daily cap is filed on a later day by itself, and a long wait is the managing agent's to watch.
  * Only the first lane counts as needs you.
  *
  * - `needs-you`: a person must decide or act: a session ask, a trust defect, a Needs-you card, an After-merge check that waits on a person, the host's Claude login, a repository the board holds, a new-ticket request that failed for good, a pull request a person handed the board (`follow_pr`) that is red, conflicts, or has a review that asks for changes or a decision (one red on its description alone, edited since, is watching until its rerun fails or does not start, HEY-369), and a finding held for an escalation item, and a pull request a review sent back that could not be taken out of the merge queue, or merged anyway.
  * - `findings-waiting`: every other held filing, which the board files itself or a person releases.
+ * - `gathered`: a finding gathered for a rule (HEY-609), which the board never files by itself.
  * - `health`: the board, its tracker or its monitoring store is not working as it should.
  * - `watching`: every other kind, which the managing agent acts on with the tool the item names, and a kind a newer board serves that this version does not know.
  */
+import { GATHERED_WORDS } from "../../ticket-mode/board-filing/held-words.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
 import type { AttentionLane, LaneableItem } from "./lanes.types.ts";
 
-/** The lanes, in the order an answer lists them. Findings waiting is last (HEY-265): it is the longest, and an answer cut to its size must not lose the lanes somebody acts on, nor the item that says how many findings wait. */
-export const ATTENTION_LANES = ["needs-you", "watching", "health", "findings-waiting"] as const;
+/** The lanes, in the order an answer lists them. Findings waiting and the gathered ones are last (HEY-265): they are the longest, and an answer cut to its size must not lose the lanes somebody acts on, nor the item that says how many findings wait. */
+export const ATTENTION_LANES = ["needs-you", "watching", "health", "findings-waiting", "gathered"] as const;
 
 /** The kinds of item that wait on a person. */
 const NEEDS_YOU: ReadonlySet<string> = new Set(["session-ask", "trust-defect", "needs-you", "person-check", "claude-login", "repo-held", "request-failed", "followed-pull", "review-hold-failed"]);
@@ -30,8 +32,17 @@ const ESCALATION_HOLD = "in the escalation list's";
 export function laneOf(item: LaneableItem): AttentionLane {
   if (item.lane !== undefined) return item.lane;
   if (NEEDS_YOU.has(item.kind)) return "needs-you";
-  if (item.kind === "filing-held") return item.reason.includes(ESCALATION_HOLD) ? "needs-you" : "findings-waiting";
+  if (item.kind === "filing-held") return heldLaneOf(item.reason);
   return HEALTH.has(item.kind) ? "health" : "watching";
+}
+
+/**
+ * The lane of a held filing read from a board that does not serve the held filings, by the words of its signal. PURE.
+ * @param reason what the signal says
+ */
+function heldLaneOf(reason: string): AttentionLane {
+  if (reason.includes(ESCALATION_HOLD)) return "needs-you";
+  return reason.includes(GATHERED_WORDS) ? "gathered" : "findings-waiting";
 }
 
 /**
