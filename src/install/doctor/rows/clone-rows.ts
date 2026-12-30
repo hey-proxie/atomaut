@@ -9,7 +9,8 @@ import type { CurrentName } from "../../../plugins/contracts/code-host/repositor
 import type { Repair } from "../../../plugins/manifest.types.ts";
 import { cloneOfDeclared, repositoryOfClone } from "../../../project/declared-clone.ts";
 import type { DeclaredRepository } from "../../../project/declared-clone.types.ts";
-import { reviewerInstance, reviewerSeat } from "../../../review/review-attribution.ts";
+import { reviewerInstance } from "../../../review/review-attribution/reviewer-instance.ts";
+import { reviewerSeat } from "../../../review/review-attribution/seat-names.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import { isRateLimited } from "../../../ticket-mode/worktree-ready/org-repos/organisation-answers.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";

@@ -17,8 +17,9 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { parityOwner, reviewerInstance, reviewerInstanceNumber, reviewerSeat, seatName, subjectMention, subjectRef }
-  from "../../review/review-attribution.ts";
+import { parityOwner } from "../../review/review-attribution.ts";
+import { reviewerInstance, reviewerInstanceNumber } from "../../review/review-attribution/reviewer-instance.ts";
+import { reviewerSeat, seatName, subjectMention, subjectRef } from "../../review/review-attribution/seat-names.ts";
 import { codeRepositoryOf } from "../../ticket-mode/reviewer-gate/repository-scopes.ts";
 import { isReviewerOrder } from "../../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { isPerRowInstance } from "../../ticket-mode/seat-prompt/context-window.ts";

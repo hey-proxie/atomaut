@@ -6,8 +6,8 @@
  * under any server name (`tool-names.ts`).
  */
 import { followedWords } from "../../ticket-mode/followed-pulls/words.ts";
-import { actionTool } from "../action-tools.ts";
-import type { ActionDependencies } from "../action-tools.types.ts";
+import { actionTool } from "../action-tools/action-tool.ts";
+import type { ActionDependencies } from "../action-tools/action-tool.types.ts";
 import { CONCISE_BYTES, fitLines, oneLine } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalFlag, optionalText } from "../tool-arguments.ts";

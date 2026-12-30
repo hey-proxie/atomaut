@@ -9,7 +9,7 @@
  * A RUN NEVER REACHES THEM: the server refuses to start under `ATOMAUT_TICKET`, and the hook refuses this server's tools (`tool-names.ts`) and the `/api/pulls/` routes.
  */
 import type { Rebase, Rerun } from "../../ticket-mode/pull-routes/pull-rerun-route.types.ts";
-import { actionTool } from "../action-tools.ts";
+import { actionTool } from "../action-tools/action-tool.ts";
 import { oneLine } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { objectSchema, textArgument } from "../tool-arguments.ts";
