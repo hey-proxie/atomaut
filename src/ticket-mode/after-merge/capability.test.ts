@@ -65,8 +65,8 @@ test("A11-361: a capability's ticket names what is missing and each check that w
 });
 
 test("HEY-412: a check parked on a planted failing unit is routed to this host's verifier, and files no further ticket", () => {
-  assert.deepEqual(hostRunners("linux").map(({ has }) => has), [["plant-failing-unit"]]);
-  assert.deepEqual(hostRunners("darwin"), [], "a host with no systemd cannot plant, so its capability stays missing and is filed");
+  assert.equal(runnerWith("plant-failing-unit", hostRunners("linux")), "this host's verifier run");
+  assert.equal(runnerWith("plant-failing-unit", hostRunners("darwin")), null, "a host with no systemd cannot plant, so its capability stays missing and is filed");
   const needs = { capability: "plant-failing-unit", why: "no permitted way to make a failure" };
   for (const request of [{}, { request: "f7" }]) assertRouted(fileOf(check("HEY-364#1", { verifier: { run: null, tries: 1 }, needs: { ...needs, ...request } })));
 });
@@ -95,3 +95,14 @@ test("HEY-555: a closed check is not given back by a capability request with not
   const file = fileOf(check("A11-314#1", { state: "failed", needs }));
   assert.equal(endNeedWithNothingToFile(file, new Map([["w1", { reason: "fixed", tickets: [] }]])), file);
 });
+
+test("HEY-613: a check parked on sqlite3 with one try used is routed to this host's verifier run on Linux and macOS, and no ticket is asked for", () => {
+  for (const platform of ["linux", "darwin"] as const) assertSqliteRouted(platform);
+});
+
+function assertSqliteRouted(platform: NodeJS.Platform): void {
+  const runners = hostRunners(platform);
+  const parked = fileOf(check("HEY-43#1", { verifier: { run: null, tries: 1 }, needs: { capability: "sqlite3", why: "no sqlite3 program" } }));
+  assert.equal(routeParked(parked, runners).checks["HEY-43#1"].needs?.routedTo, "this host's verifier run", platform);
+  assert.equal(missingCapabilities(parked, runners).size, 0, platform);
+}

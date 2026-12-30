@@ -2,6 +2,7 @@
 /**
  * The brief of a verifier run: the check as it quotes it, what to do, and the outcome file's shape.
  */
+import { GONE_LOGS_MAX, RUN_LOG_MAX } from "../../queue/run-log.ts";
 import { oneLine } from "../../wait-on/wait-types.ts";
 import type { CheckRecord } from "../checks.ts";
 import { MAX_READS_AGAIN } from "../read-again.ts";
@@ -38,7 +39,7 @@ function checkBlockOf(check: CheckRecord, spec: string): string {
 
 > ${check.line.replaceAll('\n', '\n> ')}
 
-- **What would close it (the plan's \`Evidence:\`):** ${spec}${check.needs?.routedTo === undefined ? "" : `\n- **Routed to you:** an earlier run found this host lacks \`${check.needs.capability}\`; the board sent the check to ${check.needs.routedTo}, which has it.`}
+- **What would close it (the plan's \`Evidence:\`):** ${spec}${check.needs?.routedTo === undefined ? "" : `\n- **Routed to you:** an earlier run found this host lacks \`${check.needs.capability}\`; the board sent the check to ${check.needs.routedTo}, which has a way to do what it lacked.`}
 `;
 }
 
@@ -52,6 +53,8 @@ The one change you may make: for a line that asks for a planted failure of a uni
 Read the ticket (${check.key}) and its pull requests if the line refers to what they changed. A prediction is not evidence: say what you saw.
 
 To see what the board shows for a ticket's card, run \`atomaut ticket:card <KEY>\` (add \`--json\` for the fields). It is read-only: it prints the card's status and the line under it (what the run waits on, such as its review or a red check) and changes nothing, so it needs no board key. What only the running board knows is not in that line: a reviewer's live state on a pull request, an update under way, publishing switched off, CI cost. The key and the board's queue, answer and publish routes stay the person's: do not name them.
+
+To read what happened to a ticket's runs, run \`atomaut ticket:run-log <KEY>\`; to find the events of one kind over every ticket, run \`atomaut ticket:run-log --kind=<kind>\` (\`--since=<ISO time>\` and \`--json\` work with both). The hook lets it through, and it only reads: it needs no board key and no \`sqlite3\`. The board keeps a ticket's last ${RUN_LOG_MAX} events, and, of the tickets off the queue, the logs of the ${GONE_LOGS_MAX} that ended most recently, so an event you do not find may only be too old. A line that needs \`sqlite3\` for some other database is \`cannot-run-here\` with \`needs\` naming that database (such as \`ci-cache-database\`), not \`sqlite3\`.
 `;
 }
 
