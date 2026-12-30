@@ -125,9 +125,18 @@ function procText(pid: number, file: string): string {
 const childrenOf = (pid: number): number[] =>
   procText(pid, `task/${pid}/children`).split(" ").filter(Boolean).map(Number);
 
-/** The files the process `pid` has open. */
+/**
+ * The files the process `pid` has open. A program that is starting opens and closes its libraries, so one of the files listed may be closed before it is read: the list is then read again.
+ * THROWS for a process that has ended, whose folder is gone, so that no case passes on an empty list.
+ */
 function openFiles(pid: number): string[] {
-  return readdirSync(`/proc/${pid}/fd`).map((fd) => readlinkSync(`/proc/${pid}/fd/${fd}`));
+  const names = readdirSync(`/proc/${pid}/fd`);
+  try {
+    return names.map((fd) => readlinkSync(`/proc/${pid}/fd/${fd}`));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return openFiles(pid);
+  }
 }
 
 /** The lock file of slot 0 of `directory`. */
