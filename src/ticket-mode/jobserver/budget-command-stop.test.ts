@@ -1,11 +1,13 @@
 /** HEY-610: what `budget run` does with its command's scope after an interrupt, and what it tells its command. The command and the user manager are stood in for, and no program is started. */
 import assert from "node:assert/strict";
+import { readlinkSync } from "node:fs";
 import { test } from "node:test";
 
 import { RUN_NAMESPACE_ENV } from "./budget-arguments.ts";
 import { command } from "./budget-command.test.support.ts";
 import type { Host } from "./budget-command.test.support.types.ts";
 import { main } from "./budget-command.ts";
+import { liveDependencies } from "./budget-host.ts";
 import type { CommandDependencies } from "./index.types.ts";
 
 const interrupted: CommandDependencies["run"] = async (_argv, _environment, stopRest) => {
@@ -44,4 +46,8 @@ test("HEY-610: a command is told the pid namespace its budget run's pid is in, a
   await main(["run", "--name=probe", "--", "true"], { ...made.deps, run, pidNamespace: "pid:[7]" });
   await main(["run", "--name=probe", "--", "true"], { ...made.deps, run });
   assert.deepEqual(told, ["pid:[7]", undefined]);
+});
+
+test("HEY-610: this machine's budget run knows the pid namespace it is in", { skip: process.platform !== "linux" }, () => {
+  assert.equal(liveDependencies({}).pidNamespace, readlinkSync("/proc/self/ns/pid"));
 });

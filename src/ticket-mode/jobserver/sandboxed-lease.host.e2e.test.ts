@@ -2,11 +2,10 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { endCutOffSandboxes } from "../run-scope/cut-off-sandboxes.ts";
+import { endCutOffSandboxes, liveCutOffSeams } from "../run-scope/cut-off-sandboxes.ts";
 import { directoryOf, looksUntil, rigOf, whyNoScopes } from "./lease.host.test.support.ts";
 import type { Rig } from "./lease.host.types.ts";
 import { usedOf } from "./lease-memory.ts";
@@ -52,7 +51,7 @@ const pidsIn = (directory: string): number[] => {
 };
 
 /** One look of the board for cut-off sandboxes over the scopes of `rig`, whose slice holds `directory`. */
-const endCutOff = (rig: Rig, directory: string): Promise<void> => endCutOffSandboxes({ sliceDir: async () => dirname(directory), read: (path) => readFile(path, "utf8"), kill: (pid) => void process.kill(pid, "SIGKILL"), log: () => {} }, rig.jobserver.hostView().sample);
+const endCutOff = (rig: Rig, directory: string): Promise<void> => endCutOffSandboxes(liveCutOffSeams(async () => dirname(directory), () => {}), rig.jobserver.hostView().sample);
 
 /** End the `outer` `bwrap` of a sandbox, as Ctrl-C in a reviewer does. */
 async function endOutside(outer: ChildProcess): Promise<void> {

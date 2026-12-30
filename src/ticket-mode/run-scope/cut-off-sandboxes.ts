@@ -6,9 +6,12 @@
  *
  * A READ THAT FAILS ENDS NOTHING: the next look asks again.
  */
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { attemptAsync } from "../../lib/attempt.ts";
+import { signalProcess } from "../host-pressure/run-processes.ts";
+import type { SliceDirectory } from "../host-pressure/run-processes.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
 import { innermostPid } from "../jobserver/sandbox-pid.ts";
 import type { CutOffSeams, Reading } from "./cut-off-sandboxes.types.ts";
@@ -25,6 +28,9 @@ export async function endCutOffSandboxes(seams: CutOffSeams, sample: Sample): Pr
   if (directory === null) return;
   for (const { scope } of reviews) await endIn(seams, join(directory, scope), scope);
 }
+
+/** This machine's reads and kill, for the runs' slice at `sliceDirectory`, saying what was ended to `log`. */
+export const liveCutOffSeams = (sliceDirectory: SliceDirectory, log: CutOffSeams["log"]): CutOffSeams => ({ sliceDir: sliceDirectory, read: (path) => readFile(path, "utf8"), kill: (pid) => signalProcess(pid, "SIGKILL"), log });
 
 /** What `read` answers, or null when it fails. */
 async function textOf<T>(read: Reading<T>): Promise<T | null> {

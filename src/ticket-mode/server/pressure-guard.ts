@@ -1,7 +1,7 @@
 /**
  * The instance's jobserver and the guards each look at the host is handed to: the relief, the pressure watch and the stalled commands.
  */
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 
 import { attempt } from "../../lib/attempt.ts";
 import { CpuLimits } from "../cpu-limits/apply.ts";
@@ -10,7 +10,6 @@ import { fleetWatch } from "../host-pressure/fleet-drivers.ts";
 import { ForcedSaves } from "../host-pressure/forced-saves.ts";
 import { Relief } from "../host-pressure/relief.ts";
 import { liveProcessReads, signalProcess } from "../host-pressure/run-processes.ts";
-import type { SliceDirectory } from "../host-pressure/run-processes.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 import { PressureWatch } from "../host-pressure/watch.ts";
@@ -18,7 +17,7 @@ import type { WatchSeams } from "../host-pressure/watch.types.ts";
 import { Jobserver, unitOfProcess } from "../jobserver/service.ts";
 import { liveLimitSeams, MemoryLimits } from "../memory-folder/limits.ts";
 import { log } from "../pool/pool-state.ts";
-import { endCutOffSandboxes } from "../run-scope/cut-off-sandboxes.ts";
+import { endCutOffSandboxes, liveCutOffSeams } from "../run-scope/cut-off-sandboxes.ts";
 import { isUnitLoaded, liveScopeSeams } from "../run-scope/live.ts";
 import { liveGuardReads } from "../stalled-commands/live.ts";
 import { StalledCommands } from "../stalled-commands/watch.ts";
@@ -41,7 +40,7 @@ export function pressureGuardOf(stateDirectory: string, board: BoardRead, named:
   const relief = new Relief({ stateDir: stateDirectory, log, sliceDir, write: (path, text) => writeFile(path, text), ownUnit: unitOfProcess(process.pid),
     phaseOf: (unit) => board().pool.phaseOfRun?.(unit) ?? null, tell: (unit, text) => void board().pool.tellRun?.(unit, text),
     fleet: fleetWatch({ processes: liveProcessReads(sliceDir).processes, fleetCommand: named.fleetCommand, waitsOnJob: (unit) => board().pool.waitsOnFleetJob?.(unit) ?? false, now: Date.now }) });
-  const looked: LookedOn = { relief, watch: pressureWatchOf({ stateDir: stateDirectory, log, relief, board }), stalled: stalledCommandsOf({ log, relief, board, fleetCommand: named.fleetCommand }), forcedSaves: new ForcedSaves(), load: named.load, cutOff: cutOffOf(sliceDir), ...memoryLimitsOf(named) };
+  const looked: LookedOn = { relief, watch: pressureWatchOf({ stateDir: stateDirectory, log, relief, board }), stalled: stalledCommandsOf({ log, relief, board, fleetCommand: named.fleetCommand }), forcedSaves: new ForcedSaves(), load: named.load, cutOff: (sample) => endCutOffSandboxes(liveCutOffSeams(sliceDir, log), sample), ...memoryLimitsOf(named) };
   const jobserver = new Jobserver({ stateDir: stateDirectory, log, keys: () => ({ ...named.keys(), reviewers: board().pool.reviewerRunKeys?.() }),
     own: () => named.load.look(), limits: cpuLimitsOf(log), onStopped: (unit, body) => board().pool.noteCommandStopped?.(unit, body),
     onSample: (sample, state) => afterLook(looked, sample, state) });
@@ -56,12 +55,6 @@ export function pressureGuardOf(stateDirectory: string, board: BoardRead, named:
  */
 const memoryLimitsOf = ({ memoryBase, memoryBytesUnder }: PressureGuardGiven): Pick<LookedOn, "memoryLimits"> =>
   (memoryBase === undefined ? {} : { memoryLimits: new MemoryLimits(memoryBase, liveLimitSeams(log, memoryBytesUnder)) });
-
-/** What ends the cut-off sandboxes of the reviews in the slice of `sliceDirectory` at each look (HEY-610). */
-function cutOffOf(sliceDirectory: SliceDirectory): NonNullable<LookedOn["cutOff"]> {
-  const seams = { sliceDir: sliceDirectory, read: (path: string) => readFile(path, "utf8"), kill: (pid: number) => signalProcess(pid, "SIGKILL"), log };
-  return (sample) => endCutOffSandboxes(seams, sample);
-}
 
 /** What writes the CPU limits of each look through the user manager (HEY-477), saying a refusal to `writeLog`. */
 function cpuLimitsOf(writeLog: LogLine): WriteLimits {

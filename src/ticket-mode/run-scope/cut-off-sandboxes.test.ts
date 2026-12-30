@@ -42,7 +42,7 @@ test("HEY-610: the first process of a sandbox adopted from outside the review's 
 
 test("HEY-610: a sandbox whose outside is in the scope, what is below its first process and what is in no sandbox are left", async () => {
   const statuses = { 20: status(20, 9, "\t1"), 30: status(30, 1, "\t2"), 40: status(40, 1, ""), 1: status(1, 0, "") };
-  const { seams, killed } = host({ [SCOPE]: [9, 20, 30, 40] }, statuses, { 9: SCOPE, 1: "init.scope" });
+  const { seams, killed } = host({ [SCOPE]: [9, 20, 30, 40, 1] }, statuses, { 9: SCOPE, 1: "init.scope", 0: "init.scope" });
   await endCutOffSandboxes(seams, lookAt(SCOPE));
   assert.deepEqual(killed, []);
 });

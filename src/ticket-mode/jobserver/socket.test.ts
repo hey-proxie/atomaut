@@ -297,3 +297,17 @@ test("HEY-610: a share of a pid that was not found in its sandbox makes no lease
   assert.deepEqual(answer, { ok: false, reason: `no process ${UNSEEN_PID}` });
   assert.deepEqual(desk.leases(), []);
 });
+
+test("HEY-610: a run that told no namespace has its pid taken as the sender's own", { skip: process.platform !== "linux" }, async () => {
+  const { path, looked } = await servedSandboxed();
+  const client = await connectJobserver(path, 1000, { ATOMAUT_BUDGET_RUN: "21:build" });
+  closedAfter(() => client.close());
+  await client.budget(21);
+  assert.deepEqual(looked, [[21, readlinkSync("/proc/self/ns/pid")]]);
+});
+
+test("HEY-610: what is no pid is not looked for in its namespace", async () => {
+  const { path, looked } = await servedSandboxed();
+  await raw(path, `${JSON.stringify({ op: "budget", pid: 0, pidNamespace: "pid:[7]" })}\n`);
+  assert.deepEqual(looked, []);
+});
