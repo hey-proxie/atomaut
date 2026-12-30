@@ -7,7 +7,8 @@
  */
 import { dirname, join } from "node:path";
 
-import { herdrAgentName, herdrReason, herdrRunQuietlyAsync, readAgents } from "../agents/herdr-agents.ts";
+import { herdrReason, herdrRunQuietlyAsync, readAgents } from "../agents/herdr-agents.ts";
+import { herdrAgentName } from "../herdr-agents/agent-start.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import { levelLine } from "../lib/text/level-line.ts";
 import { foldFyis } from "../ticket-mode/seat-prompt/handoff-batch/fyi-fold.ts";

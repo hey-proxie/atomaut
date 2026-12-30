@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { beforeRemoval, temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { BoardRefusal } from "../../mcp/board/board-client.ts";
 import type { BoardClient, ErrorBody } from "../../mcp/board/board-client.types.ts";
@@ -24,6 +24,7 @@ import { recordLinkWritten } from "../queue/queue-start-reads.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue, saveQueue } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
+import { testNoSaveIsLate } from "./late-save/no-late-save.test.support.ts";
 import type { TrackerState } from "./link-reread.types.ts";
 
 const keysOf = (blockers: readonly Blocker[] | undefined) => blockers?.map(({ key }) => key);
@@ -40,6 +41,7 @@ async function heldBoard() {
 
 /**
  * A board whose real pool holds the queued run A11-2, over the fake tracker, where A11-1 blocks it when `blocked` says so. `read` stands in for the tracker's read of the blockers while a case sets it, and `reads` counts them.
+ * What the queue still has to save is saved before the case's folder goes, since a save by timer after that would leave a folder behind.
  * @param options how the board starts
  * @param options.blocked whether A11-1 blocks A11-2 from the start
  * @param options.slots how many runs may be held at once
@@ -59,6 +61,7 @@ async function linkBoard({ blocked = false, slots = 1 } = {}) {
   const queued: Queue = enqueue(emptyQueue(slots), [fakeTicket("A11-2")], { choice: { model: "sonnet", effort: "high" }, now: 0 });
   saveQueue(queuePath, resumeQueue(queued));
   const board = createBoard({ settings: made.settings, source, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath, choicePath: join(directory, "choice.json"), poolDeps: made.deps({}), now: () => state.now });
+  beforeRemoval(async () => { board.store.flush(); });
   const entry = (key = "A11-2") => present(board.store.get().entries.find((each) => each.ticket.key === key), `the entry of ${key}`);
   const pool = board.pool as ReturnType<typeof createPool>;
   const settled = async () => {
@@ -313,4 +316,9 @@ test("HEY-588: whatever fails as the board reads again is answered and not throw
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((each) => ({ ...each, blockers: [], blockersReadAt: 1 })) });
   Object.assign(made.store, { set: () => { throw new Error("no space left\non device"); } });
   assert.deepEqual(await made.pool.rereadBlockers({ blocker: "NBF-9", waiter: "nbf-1", made: true }), { error: "no space left" });
+});
+
+testNoSaveIsLate("link-reread", async () => {
+  const { board } = await linkBoard();
+  return board;
 });

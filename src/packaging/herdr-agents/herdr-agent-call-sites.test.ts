@@ -6,7 +6,7 @@ import { rmSync } from "node:fs";
 import { after, test } from "node:test";
 
 import { hostSeams } from "../../agent-tool-update/host-seams.ts";
-import { HERDR_AGENT_NAME, herdrAgentName } from "../../agents/herdr-agents.ts";
+import { HERDR_AGENT_NAME, herdrAgentName } from "../../herdr-agents/agent-start.ts";
 import { present } from "../../lib/present.ts";
 import { promptWithContext } from "../../sessions/prompt-session-program.ts";
 import { clearContext } from "../../ticket-mode/seat-prompt/context-reset.ts";

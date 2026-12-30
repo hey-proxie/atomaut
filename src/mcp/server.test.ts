@@ -121,9 +121,9 @@ test("A11-504: config and doctor are offered among the read tools and restart_bo
   assert.ok(!OWN_TOOL_NAMES.includes("config") && !OWN_TOOL_NAMES.includes("doctor"), "generic names are refused only under the atomaut server");
 });
 
-test("HEY-440: retro is offered right after errors", () => {
+test("HEY-440, HEY-592: errors, monitoring and retro are offered in that order", () => {
   const names = boardTools(fakeBoard({})).map(({ name }) => name);
-  assert.deepEqual(names.slice(names.indexOf("errors"), names.indexOf("errors") + 3), ["errors", "retro", "budget"]);
+  assert.deepEqual(names.slice(names.indexOf("errors"), names.indexOf("errors") + 4), ["errors", "monitoring", "retro", "budget"]);
 });
 
 test("A11-504: atomaut mcp's config reads a setting from the board with the key, and its answer names restart_board", async () => {

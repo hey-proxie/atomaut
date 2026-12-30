@@ -221,7 +221,7 @@ async function startEachAlone(context: PoolContext, members: readonly Entry[]): 
 
 /**
  * Start one run for one ticket, the rest of its batch, if it had one, being started already or waiting on a blocker. The sweep is merging this run's branch in its worktree, so the run waits, still queued, for a later tick.
- * The copy of atomaut this start writes its hooks and commands for is recorded as the start is, before any file names it.
+ * The copy of atomaut this start writes its hooks for is recorded as the start is, before any file names it.
  * The planner's round for a wait cycle plans no ticket, so a plan its ticket already has does not end it. A plan reached the ticket since it was queued, such as one a person attached or an earlier attempt left, is worked from that.
  * @param context the pool
  * @param queued the queued run to start

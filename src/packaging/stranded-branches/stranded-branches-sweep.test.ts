@@ -7,14 +7,17 @@ import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { decideForPR, EXIT, main as strandedMain, prForDecision, staleClosureComment, sweepPullRequests } from "../../worktree/stranded-branches.ts";
+import { main as strandedMain } from "../../worktree/stranded-branches.ts";
+import { EXIT } from "../../worktree/stranded-branches/exit-codes.ts";
+import { sweepPullRequests } from "../../worktree/stranded-branches/lifetime-sweep.ts";
+import { decideForPR, prForDecision, staleClosureComment } from "../../worktree/stranded-branches/sweep-decision.ts";
 import { resetHost, seedStale, SWEEP_NOW, world } from "./stranded-branches-fixture.ts";
 import type { ClassifiableRow, CloseAttempt, FixturePullRow, SourcedRow } from "./stranded-branches-sweep.types.ts";
 
 beforeEach(resetHost);
 afterEach(() => forgetActivation());
 
-const SCRIPT = fileURLToPath(new URL("../../worktree/stranded-branches.ts", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("../../worktree/stranded-branches/exit-codes.ts", import.meta.url));
 const FIXTURE_PATH = fileURLToPath(new URL("../fixtures/open-prs-lifetime.json", import.meta.url));
 
 test("THE BOUNDARY: 3h59m is spared and 4h01m is closed — the row's own mutation", () => {

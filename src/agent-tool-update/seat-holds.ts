@@ -2,7 +2,7 @@
  * Which seats a move holds, and how long it waits for the ones let finish: a seat mid-turn that runs a tool to be moved is refused, or waited for when it was named.
  * The seat listing, the clock and the sleep are passed in, so this module does not import the command.
  */
-import { SMOKES } from "./host-seams.ts";
+import { SMOKES } from "./host-seams/tool-names.ts";
 import type { Tool } from "./index.types.ts";
 import type { JudgeSeatsOptions, SeatDependencies, SeatStep, SeatWait } from "./seat-holds.types.ts";
 

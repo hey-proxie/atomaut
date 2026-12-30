@@ -13,7 +13,8 @@ const DECLARATION = ".agent-org/project.json";
 const first = await import("./src/lib/walk-scope.ts?copy=first");
 const wrapped = fs.readFileSync;
 const second = await import("./src/lib/walk-scope.ts?copy=second");
-fs.readFileSync(first.REPO_ROOT + "/" + DECLARATION);
+const { REPO_ROOT } = await import("./src/lib/walk-scope/project-tree.ts");
+fs.readFileSync(REPO_ROOT + "/" + DECLARATION);
 console.log(JSON.stringify({
   areTwoModules: first.readsSoFar !== second.readsSoFar,
   isWrappedOnce: fs.readFileSync === wrapped,

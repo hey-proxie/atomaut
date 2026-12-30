@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 
 import { present } from "../../lib/present.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { beforeRemoval, temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -34,6 +34,7 @@ export async function queueFinished(served: ReturnType<typeof board>, outcome: O
 
 /**
  * The pool refuses to retry a run that still holds its workspace, because its agent may still be answered, until Close has ended it.
+ * What the queue still has to save is saved before the test's folder goes: a save by timer after that would make the folder again and leave it.
  * @param options the board's settings, all of them optional
  * @param options.port the port the board listens on
  * @param options.ticketSettings the tickets block of the host file, beside the defaults
@@ -45,11 +46,11 @@ export function board(options: BoardFixtureOptions = {}) {
   const directory = temporaryDirectory("ticket-server-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox", "platform-monorepo": "/r/pm" }, stateDir: directory, tickets: { port, ...ticketSettings } });
   const source: TicketSource = tracker ?? createFakeTracker([ticket("NBF-1"), ticket("NBF-2"), { ...ticket("VE-9"), statusType: "completed" }]);
-  const ticks: string[] = [];
-  const held: PoolHold = { now: null };
+  const [ticks, held]: [string[], PoolHold] = [[], { now: null }];
   const state: PoolState = { ticks, held, made: () => made };
   const pool = { ...runPool(state), retry: (key: string) => retryRun(state, key), ...quietPool() };
   const made = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: KEY, queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, now: () => 7, ...extra });
+  beforeRemoval(async () => { made.store.flush(); });
   return { ...made, ticks, dir: directory, settings, hold: (now: typeof held.now) => { held.now = now; } };
 }
 

@@ -77,7 +77,7 @@ test("the board document says the PROJECT's manifest homepage: the scratch proje
 
 test("walk-scope's REPO_ROOT is the PROJECT's checkout, the tree every declared scope is relative to", () => {
   const { checkout, hostFile } = scratchProject();
-  assert.equal(inChild(hostFile, `import(${JSON.stringify(`${SRC}/lib/walk-scope.ts`)}).then((m) => m.REPO_ROOT)`), realpathSync(checkout));
+  assert.equal(inChild(hostFile, `import(${JSON.stringify(`${SRC}/lib/walk-scope/project-tree.ts`)}).then((m) => m.REPO_ROOT)`), realpathSync(checkout));
 });
 
 test("ready-label-audit reads the PROJECT's docs/row-filing.md, the guidance a filer reads", () => {

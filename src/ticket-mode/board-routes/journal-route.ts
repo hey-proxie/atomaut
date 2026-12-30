@@ -21,7 +21,7 @@ export async function journalRoute(dependencies: JournalRouteDependencies, { met
   const named = journalAskOf(query, dependencies.now());
   if ("error" in named) return refuse(400, named.error);
   const logs = dependencies.monitoringLogs;
-  if (logs === undefined) return refuse(404, "this board has no log store (tickets.monitoring.logs): ask on the store host's board (docs/guide/monitoring.md)");
+  if (logs === undefined) return refuse(404, "this board has no log store (tickets.monitoring.logs): ask on the store host's board, or search from here with `atomaut monitoring logs` (docs/guide/monitoring.md)");
   return storeAnswer(logs, named.ask);
 }
 

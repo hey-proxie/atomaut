@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { herdrRun, ORG_SESSION, readAgents } from "../agents/herdr-agents.ts";
+import { herdrRun, readAgents } from "../agents/herdr-agents.ts";
 import type { SessionOption } from "../agents/herdr-agents.types.ts";
+import { ORG_SESSION } from "../herdr-agents/org-session.ts";
 import { attempt } from "../lib/attempt.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { thrownFields } from "../lib/thrown.ts";

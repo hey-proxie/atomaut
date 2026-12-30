@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
+import { decisionSwitchesPath, readSwitches } from "../decision-provider/project-files.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { gh as runGh } from "../merge-guard/lookups.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";

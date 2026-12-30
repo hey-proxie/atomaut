@@ -14,11 +14,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { labelWithTicket } from "../../suite-slots/suite-slot-record.ts";
 import { runUnderSlot, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
+import { waitsFor } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { isLockFree } from "../slot-ceiling/slot-lock.test.support.ts";
 import { noBoard, servedBoard } from "./suite-board.test.support.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
+
+const SKIP = { skip: needsProc() };
 
 const scratch = mkdtempSync(join(tmpdir(), "suite-slots-e2e-"));
 after(() => {
@@ -47,7 +51,7 @@ const until = async (what: string, isHeld: Condition): Promise<void> => {
 };
 
 /** A command that runs until `release` exists and leaves `started` behind: a holder (or a contender) a test can let go of. */
-const holdsUntil = (release: string, started: string) => ({ command: "sh", args: ["-c", 'touch "$1"; until [ -e "$0" ]; do sleep 0.02; done', release, started] });
+const holdsUntil = (release: string, started: string) => ({ command: "sh", args: ["-c", `touch "$1"; ${waitsFor("$0")}`, release, started] });
 
 /**
  * Holds one slot of `directory` through the module itself, and resolves once it is held.
@@ -75,7 +79,7 @@ describe("done-when 4: a suite that may not start waits (the control first)", ()
     await first.done;
   });
 
-  test("while the board gives no room a third does NOT start, says why, and then runs and returns its own exit code", async () => {
+  test("while the board gives no room a third does NOT start, says why, and then runs and returns its own exit code", SKIP, async () => {
     const directory = fresh("queue");
     const board = await servedBoard();
     const [holderA, holderB] = [await hold(directory, "a", board.env), await hold(directory, "b", board.env)];

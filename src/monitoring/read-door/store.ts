@@ -13,7 +13,7 @@ export async function postedToStore({ url, body, signal, limits }: StorePostInpu
 }
 
 /** The first `most` bytes of the body of `response` as text, and whether there was more. Leaving the loop early cancels the body. */
-async function readUpTo(response: Response, most: number): Promise<ReadText> {
+export async function readUpTo(response: Response, most: number): Promise<ReadText> {
   const chunks: Uint8Array[] = [];
   const body = response.body ?? [];
   let size = 0;

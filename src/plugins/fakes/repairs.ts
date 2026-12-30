@@ -1,6 +1,6 @@
 // @ts-check
-import { agentOrgRepair, guardedRepair } from "../../install/doctor/doctor-repair.ts";
 import type { RepairSeams } from "../../install/doctor/doctor-repair.types.ts";
+import { agentOrgRepair, guardedRepair } from "../../install/doctor/doctor-repair/repair-makers.ts";
 import type { ExecResult } from "../manifest.types.ts";
 import type { AgentOrgAnswer, FakePluginRepairs, FakePluginRepairsOptions, FileEdits, RepairsRecord } from "./repairs.types.ts";
 

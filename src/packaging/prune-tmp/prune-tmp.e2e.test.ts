@@ -7,17 +7,20 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { classifyEntry, heldEntries, processStrings } from "../../prune-tmp-program.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
 import { age, DEAD_SESSION, makeRoot, scratchpad } from "../fixtures/prune-temporary-fixture.ts";
 import { leftover, NOTHING_LIVE } from "../prune-temporary/prune-temporary.test.support.ts";
 import type { ReadyCheck } from "./prune-tmp.e2e.test.types.ts";
 
+const SKIP = { skip: needsProc() };
+
 process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("removal-log-"), "worktree-removals");
 
 const CLI = fileURLToPath(new URL("../../prune-tmp.ts", import.meta.url));
 
-test("REFUSED: a path a REAL running process holds open, read through the REAL /proc", () => {
+test("REFUSED: a path a REAL running process holds open, read through the REAL /proc", SKIP, () => {
   const root = makeRoot();
   const held = scratchpad(root, DEAD_SESSION);
   const other = scratchpad(root, "1284648c-2242-4e93-b448-b33d52294c79");
@@ -57,7 +60,7 @@ function fakeGh(root: string, json: string): string {
   return bin;
 }
 
-test("the CLI defaults to the listing, and only --apply removes -- the argv path, run as a process", () => {
+test("the CLI defaults to the listing, and only --apply removes -- the argv path, run as a process", SKIP, () => {
   const root = makeRoot();
   const dead = scratchpad(root, DEAD_SESSION);
   const open = leftover(root, "rv-2049-y");

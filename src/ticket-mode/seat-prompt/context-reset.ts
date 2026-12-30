@@ -4,7 +4,9 @@
  * @module
  */
 
-import { herdrAgentName, herdrReason, ORG_SESSION } from "../../agents/herdr-agents.ts";
+import { herdrReason } from "../../agents/herdr-agents.ts";
+import { herdrAgentName } from "../../herdr-agents/agent-start.ts";
+import { ORG_SESSION } from "../../herdr-agents/org-session.ts";
 import type { ContextPreparation, HerdrRun, PrepareContextOptions, SettleOptions, SettleRun, Sleeper } from "./context-reset.types.ts";
 import { CONTEXT_ACTION, keepsContext, overThreshold, recentOrderAction } from "./context-window.ts";
 import { sessionsFile } from "./handoff-queue/lead-seats.ts";
