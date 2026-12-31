@@ -6,7 +6,7 @@ import { lstatSync, readFileSync } from "node:fs";
 
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
-import { versionNameOf } from "../../lib/versions/version-folder-name.ts";
+import { toolVersionAt } from "../../lib/versions/version-folder-name.ts";
 import { knownHostFile } from "../../ticket-mode/settings/unknown-settings.ts";
 import { hostFileRefusal } from "../host/host-file-paths.ts";
 import { nameStamp, replaceKeepingCopy } from "../write-atomic.ts";
@@ -103,10 +103,13 @@ async function afterEntry(migration: HostMigration, { done, roots, link, warn }:
   return { text: change.kind === "changed" ? change.text : done.text, ran: [...done.ran, migration] };
 }
 
-/** Why the entry, whose new form is `readableFrom` a release, cannot run beside the held `roots` yet, or null. A folder that names no release cannot be told, so it counts as one that does not read it. */
+/**
+ * Why the entry, whose new form is `readableFrom` a release, cannot run beside the held `roots` yet, or null. A checkout is told by its `package.json` as it is now: a run's hooks name its `src/bin.ts` by path,
+ * so the run's next command runs what the checkout holds. A folder that names no release cannot be told, so it counts as one that does not read it.
+ */
 function waitFor({ readableFrom }: HostMigration, roots: readonly string[] | null): string | null {
   if (roots === null) return "the queue cannot be read, so it waits; the next update tries again";
-  const older = roots.filter((root) => !canRead(versionNameOf(root), readableFrom));
+  const older = roots.filter((root) => !canRead(toolVersionAt(root), readableFrom));
   return older.length === 0 ? null : `it waits for the runs on ${older.join(", ")}, which may not read the new form (${readableFrom} and later do); the next update tries again`;
 }
 

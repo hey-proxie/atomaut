@@ -19,4 +19,5 @@ A run keeps the version it started on for hours (ADR 0004), while the board besi
 ## Consequences
 
 - A rename is slower: its new form ships at least one release before the migration that needs it.
+- A run on a checkout is judged by the release the checkout holds when the migration runs, because its commands start from that path.
 - Versions up to v0.468.0 still refuse a plugin setting they do not know. `config` names the live runs on such a version before it sets one.
