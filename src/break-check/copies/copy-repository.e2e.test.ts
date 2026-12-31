@@ -9,13 +9,18 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import { judgePin } from "../../lib/test-runs/pin-ratchet.ts";
 import { written } from "../break-check.e2e.test.support.ts";
-import { bareRepository } from "../own-forms.e2e.test.support.ts";
+import { bareRepository, restoreAfterEach } from "../own-forms.e2e.test.support.ts";
 import { makeCopy } from "./copies.ts";
+import { borrowedObjectsOf } from "./copy-repository.ts";
 
 const mergeBaseIn = (directory: string): string => fixtureGit(directory, "merge-base", "HEAD", "origin/main").trim();
 const headOf = (directory: string): string => fixtureGit(directory, "rev-parse", "HEAD").trim();
 /** What `judgePin` lists under a tree: the files of `pop` in `tree`. */
 const popOf = (tree: string): string[] => readdirSync(join(tree, "pop"));
+
+/** A person's own git settings that would stop a commit: it must be signed by a program that fails, by a name only the configuration may give. */
+const STRICT_SETTINGS = "[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n[user]\n\tuseConfigOnly = true\n";
+restoreAfterEach("HOME");
 
 async function copyOf(root: string): Promise<string> {
   const copy = join(temporaryDirectory("copy-repository-"), "copy");
@@ -26,8 +31,8 @@ async function copyOf(root: string): Promise<string> {
 /** A checkout with `origin/main` at its first commit, which holds `pop/held`, a commit on top that adds `pop/added`, and an edit that is not committed. */
 const changedCheckout = copiedRepository("copy-repository-checkout-", (root) => {
   fixtureGit(root, "init", "--quiet", "--initial-branch=main");
-  written(root, { "pop/held": "held\n" });
-  fixtureGit(root, "add", "--all");
+  written(root, { ".gitignore": "pop/held\n", "pop/held": "held\n" });
+  fixtureGit(root, "add", "--all", "--force");
   fixtureGit(root, "commit", "--quiet", "--message=base");
   const base = headOf(root);
   fixtureGit(root, "update-ref", "refs/remotes/origin/main", base);
@@ -41,10 +46,14 @@ const changedCheckout = copiedRepository("copy-repository-checkout-", (root) => 
 
 test("HEY-621: a copy is judged against the checkout's base: the same merge base, a clean tree with the edit, and only what the change added is reported", async () => {
   const { root, base, head } = changedCheckout();
+  const home = temporaryDirectory("copy-repository-home-");
+  written(home, { ".gitconfig": STRICT_SETTINGS });
+  process.env.HOME = home;
   const copy = await copyOf(root);
+  assert.equal(await borrowedObjectsOf(copy), join(root, ".git/objects"));
   assert.equal(mergeBaseIn(copy), base);
   assert.equal(fixtureGit(copy, "rev-parse", "HEAD^").trim(), head);
-  assert.equal(fixtureGit(copy, "status", "--porcelain"), "");
+  assert.equal(fixtureGit(copy, "status", "--porcelain", "--ignored"), "");
   assert.equal(readFileSync(join(copy, "pop/held"), "utf8"), "edited\n");
   for (const path of [".git/info/exclude", ".git/hooks/pre-commit"]) writeFileSync(join(copy, path), "a test's own\n");
   const { undeclared } = judgePin({ repo: copy, paths: ["pop"], scan: popOf, current: ["added", "held"], declared: [], env: {} });
