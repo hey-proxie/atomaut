@@ -13,12 +13,12 @@ import { fileURLToPath } from "node:url";
 import type { Ticket } from "../../src/plugins/contracts/tracker-records.types.ts";
 import { answeredQuestions, answerToReview, asksOn, bodyAt, dayOf, firstAsks, queuedQuestions, withoutDecisionsFrom } from "../../src/ticket-mode/auto-answers/past-cases.ts";
 import type { BodyRead, PastPull, PostedAsk, RecordedQuestion } from "../../src/ticket-mode/auto-answers/past-cases.types.ts";
+import { currentPlansOf } from "../../src/ticket-mode/auto-answers/past-plans.ts";
 import { sourcesFor } from "../../src/ticket-mode/decisions/auto-answer.ts";
 import type { SourceReads } from "../../src/ticket-mode/decisions/auto-answer.types.ts";
 import type { ReplayCase } from "../../src/ticket-mode/decisions/auto-answer-replay.types.ts";
 import { planDecisionsOf } from "../../src/ticket-mode/plan-claims/plan-decisions.ts";
 import type { PoolContext } from "../../src/ticket-mode/pool/pool-context.types.ts";
-import { readCurrentPlanText } from "../../src/ticket-mode/pool-ticket-text/pool-ticket-text.ts";
 import { trackerOf } from "../../src/ticket-mode/pull-opening/pr-open-ticket/ticket-region.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { readTicketSettings } from "../../src/ticket-mode/settings/host-file-reading.ts";
@@ -62,18 +62,6 @@ const listed = (directory: string): readonly string[] => (existsSync(directory) 
 /** The files attached to the ticket `key`, which the answerer reads. */
 const attachedFiles = (key: string): readonly string[] => listed(join(tickets, key)).filter((name) => name.startsWith("attachment-") && name.endsWith(".md")).map((name) => join(tickets, key, name));
 
-/** Each asked ticket's current plan, or null when this host holds none it can read. */
-const plans = new Map<string, string | null>();
-
-/** The current plan of the ticket `key`, read as the live gate reads it; null when there is none or it cannot be read. */
-const currentPlanOrNull = async (key: string): Promise<string | null> => {
-  try {
-    return await readCurrentPlanText({ settings } as PoolContext, key);
-  } catch {
-    return null;
-  }
-};
-
 const planDecisionsFor = (key: string): string | null => {
   const plan = plans.get(key) ?? null;
   return plan === null ? null : planDecisionsOf(plan);
@@ -102,7 +90,7 @@ for (const key of keys) {
 }
 
 const asks = readCodeHost<PastPull[]>("pulls", ...organisations).flatMap((pull) => asksOn(pull));
-for (const { ticket } of asks) plans.set(ticket, await currentPlanOrNull(ticket));
+const plans = await currentPlansOf({ settings } as PoolContext, asks.map(({ ticket }) => ticket));
 const cases: ReplayCase[] = [];
 for (const ask of firstAsks(asks, planDecisionsFor)) cases.push(...(await reviewCaseOf(ask)));
 for (const asked of pastQuestions()) cases.push(...(await runCaseOf(asked)));
