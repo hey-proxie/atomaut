@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { stampedPlan } from "../plan-claims/plan-stamp.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { settlePlanFolder } from "./plan-files.ts";
-import { claimPlanFolder, inPlanFolder, moveInPlanFolder } from "./plan-folder.ts";
+import { claimPlanFolder, inPlanFolder } from "./plan-folder.ts";
 import type { IsLatestClaim } from "./plan-folder.types.ts";
 
 /** A ticket folder whose `paths/` holds `files` (name to text), each written a minute after the one before. */
@@ -97,30 +97,26 @@ test("HEY-587: a later stamp in a file that is no plan makes it neither the curr
   assert.deepEqual(settled.kept, at("old-plan.md"));
 });
 
-test("HEY-631: a claim made while a move is under way waits for it", async () => {
+test("HEY-631: a claim made while a turn is under way waits for it", async () => {
   const { directory } = ticketFolder({});
-  const gate = Promise.withResolvers<undefined>();
-  const moving = moveInPlanFolder(directory, async () => { await gate.promise; });
+  const turn = heldTurn(directory);
   let isClaimed = false;
   const claim = (async () => {
     await claimPlanFolder(directory);
     isClaimed = true;
   })();
-  await new Promise((resolve) => setImmediate(resolve));
+  await elsewhereIdle();
   assert.equal(isClaimed, false);
-  gate.resolve(undefined);
-  await Promise.all([moving, claim]);
+  turn.release();
+  await Promise.all([turn.ended, claim]);
   assert.equal(isClaimed, true);
 });
 
-test("HEY-631: a move that fails does not fail the claim that waited for it", async () => {
+test("HEY-631: a turn that fails does not fail the claim that waited for it", async () => {
   const { directory } = ticketFolder({});
-  const gate = Promise.withResolvers<undefined>();
-  const moving = assert.rejects(moveInPlanFolder(directory, async () => { await gate.promise; }), /disk/);
-  const claim = claimPlanFolder(directory);
-  gate.reject(new Error("disk"));
-  await moving;
-  assert.equal(typeof await claim, "function");
+  const failed = assert.rejects(inPlanFolder(directory, async () => { throw new Error("disk"); }), /disk/);
+  assert.equal(typeof await claimPlanFolder(directory), "function");
+  await failed;
 });
 
 /** What `previous-plan/` of the ticket's folder `directory` holds once a claim on its plan folder comes. */

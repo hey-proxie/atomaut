@@ -16,9 +16,6 @@ export type FolderMove = FolderMoves & Readonly<{ file: string }>;
 /** What is done in a plan folder during one turn there. */
 export type FolderWork<T> = () => Promise<T>;
 
-/** Starts one move in a plan folder. */
-export type StartMove = () => Promise<void>;
-
 /** The files of a plan folder being sorted: those `there` that were just put in it, all the plain files `onDisk`, and the `current` plan. */
 export type FolderFiles = Readonly<{ there: readonly string[]; onDisk: readonly string[]; current: string; plan: string; drops?: "all" | "plans" }>;
 
