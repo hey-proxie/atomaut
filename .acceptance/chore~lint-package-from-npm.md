@@ -4,5 +4,5 @@ Acceptance:
 
 ```bash
 set -euo pipefail
-node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/packaging/ci-workflow/ci-lint-job.test.ts src/release-age/ci-job-script.e2e.test.ts src/packaging/ratchets/lint-rules-to-adopt.test.ts src/packaging/ratchets/import-circles-refused.test.ts
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/packaging/ci-workflow/ci-lint-job.test.ts src/release-age/ci-job.test.ts src/release-age/ci-job-script.e2e.test.ts src/packaging/ratchets/lint-rules-to-adopt.test.ts src/packaging/ratchets/import-circles-refused.test.ts
 ```
