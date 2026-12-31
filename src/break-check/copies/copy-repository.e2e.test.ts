@@ -1,0 +1,80 @@
+/** HEY-621: a copy has the checkout's history, borrowed, so a test that judges a change against its base runs in it */
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
+import { judgePin } from "../../lib/test-runs/pin-ratchet.ts";
+import { written } from "../break-check.e2e.test.support.ts";
+import { bareRepository } from "../own-forms.e2e.test.support.ts";
+import { makeCopy } from "./copies.ts";
+
+const mergeBaseIn = (directory: string): string => fixtureGit(directory, "merge-base", "HEAD", "origin/main").trim();
+const headOf = (directory: string): string => fixtureGit(directory, "rev-parse", "HEAD").trim();
+/** What `judgePin` lists under a tree: the files of `pop` in `tree`. */
+const popOf = (tree: string): string[] => readdirSync(join(tree, "pop"));
+
+async function copyOf(root: string): Promise<string> {
+  const copy = join(temporaryDirectory("copy-repository-"), "copy");
+  await makeCopy(root, copy);
+  return copy;
+}
+
+/** A checkout with `origin/main` at its first commit, which holds `pop/held`, a commit on top that adds `pop/added`, and an edit that is not committed. */
+const changedCheckout = copiedRepository("copy-repository-checkout-", (root) => {
+  fixtureGit(root, "init", "--quiet", "--initial-branch=main");
+  written(root, { "pop/held": "held\n" });
+  fixtureGit(root, "add", "--all");
+  fixtureGit(root, "commit", "--quiet", "--message=base");
+  const base = headOf(root);
+  fixtureGit(root, "update-ref", "refs/remotes/origin/main", base);
+  written(root, { "pop/added": "added\n" });
+  fixtureGit(root, "add", "--all");
+  fixtureGit(root, "commit", "--quiet", "--message=on top");
+  const head = headOf(root);
+  written(root, { "pop/held": "edited\n" });
+  return { root, base, head };
+});
+
+test("HEY-621: a copy is judged against the checkout's base: the same merge base, a clean tree with the edit, and only what the change added is reported", async () => {
+  const { root, base, head } = changedCheckout();
+  const copy = await copyOf(root);
+  assert.equal(mergeBaseIn(copy), base);
+  assert.equal(fixtureGit(copy, "rev-parse", "HEAD^").trim(), head);
+  assert.equal(fixtureGit(copy, "status", "--porcelain"), "");
+  assert.equal(readFileSync(join(copy, "pop/held"), "utf8"), "edited\n");
+  const { undeclared } = judgePin({ repo: copy, paths: ["pop"], scan: popOf, current: ["added", "held"], declared: [], env: {} });
+  assert.deepEqual(undeclared, ["added"]);
+});
+
+test("HEY-621: a linked worktree's copy has the same merge base", async () => {
+  const { root, base } = changedCheckout();
+  const linked = join(temporaryDirectory("copy-repository-"), "linked");
+  fixtureGit(root, "worktree", "add", "--quiet", "--detach", linked);
+  const copy = await copyOf(linked);
+  assert.equal(mergeBaseIn(copy), base);
+});
+
+test("HEY-621: a shallow checkout's copy is made, and git reads its history and merge base", async () => {
+  const { root, head } = changedCheckout();
+  const shallow = join(temporaryDirectory("copy-repository-"), "shallow");
+  fixtureGit(root, "clone", "--quiet", "--depth=1", `file://${root}`, shallow);
+  const copy = await copyOf(shallow);
+  assert.equal(mergeBaseIn(copy), head);
+  assert.equal(fixtureGit(copy, "rev-list", "--count", "HEAD").trim(), "2");
+});
+
+test("HEY-621: a checkout with no origin/main, and one with no commit, each still get a copy, without that ref or that parent", async () => {
+  const unpushed = await copyOf(bareRepository({ value: "1\n" }));
+  assert.equal(existsSync(join(unpushed, ".git/refs/remotes")), false);
+  assert.equal(fixtureGit(unpushed, "rev-list", "--count", "HEAD").trim(), "2");
+  const unborn = temporaryDirectory("copy-repository-");
+  fixtureGit(unborn, "init", "--quiet", "--object-format=sha256");
+  writeFileSync(join(unborn, "value"), "1\n");
+  const copy = await copyOf(unborn);
+  assert.equal(fixtureGit(copy, "rev-list", "--count", "HEAD").trim(), "1");
+  assert.equal(fixtureGit(copy, "rev-parse", "--show-object-format").trim(), "sha256");
+});

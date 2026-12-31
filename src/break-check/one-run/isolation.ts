@@ -12,6 +12,7 @@ import { delimiter, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { attemptAsync } from "../../lib/attempt.ts";
+import { borrowedObjectsOf } from "../copies/copy-repository.ts";
 import type { Fault } from "../index.types.ts";
 import type { Isolated } from "../index/copies.types.ts";
 
@@ -46,7 +47,7 @@ export async function isolationOf({ directory, root, job, isSandboxed, folder, l
   await mkdir(join(own, "home"), { recursive: true });
   await mkdir(join(own, "tmp"), { recursive: true });
   const environment = ["env", ...closedEnvironment(process.env, home, temporary), `PATH=${standIns}${delimiter}${process.env.PATH}`];
-  return isSandboxed ? [...sandboxOf({ directory, root, job, folder, linked }), ...environment] : environment;
+  return isSandboxed ? [...sandboxOf({ directory, root, job, folder, linked }, await borrowedObjectsOf(join(directory, `copy-${job}`))), ...environment] : environment;
 }
 
 /** The environment changes, as `env` takes them, that close the ways out of `environment` and give a run `home` and `temporary`. PURE. */
@@ -88,11 +89,11 @@ async function writeOnce(path: string, text: string): Promise<void> {
   await attemptAsync(() => writeFile(path, text, { flag: "wx" }));
 }
 
-/** The sandbox of job `job`: its copy and its folder under `directory` can be written; what the copy links to, as `linked` names it in the checkout at `root`, the corepack cache and the pnpm home can be read, even under `/tmp`. It starts in `folder`. */
-function sandboxOf({ directory, root, job, folder, linked }: Readonly<Omit<Isolated, "isSandboxed">>): string[] {
+/** The sandbox of job `job`: its copy and its folder under `directory` can be written; what the copy links to, as `linked` names it in the checkout at `root`, the corepack cache, the pnpm home and `objects`, the checkout's git objects its repository borrows, can be read, even under `/tmp`. It starts in `folder`. */
+function sandboxOf({ directory, root, job, folder, linked }: Readonly<Omit<Isolated, "isSandboxed">>, objects: string): string[] {
   const copy = join(directory, `copy-${job}`);
   const links = [...linked.packages, ...linked.paths].map((path) => join(root, path));
-  const readable = [...links, join(directory, "stand-ins"), corepackFolderOf(process.env), ...pnpmHomesOf(process.env)].flatMap((path) => ["--ro-bind-try", path, path]);
+  const readable = [...links, objects, join(directory, "stand-ins"), corepackFolderOf(process.env), ...pnpmHomesOf(process.env)].flatMap((path) => ["--ro-bind-try", path, path]);
   const writable = [copy, join(directory, `job-${job}`)].flatMap((path) => ["--bind", path, path]);
   return ["bwrap", ...CLOSED, "--dir", SANDBOX_HOME, ...readable, ...writable, "--chdir", join(copy, folder), "--"];
 }
