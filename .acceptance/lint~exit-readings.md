@@ -1,8 +1,10 @@
 Ten readings answer their exit code: a command's function returns its code, or throws a `CommandStopError` with the reason and the code, and only its entry file ends the process. It adds the small module they share, `src/lib/processes/command-end.ts`.
 
-Every command ends with the same code and the same words on the same stream as before.
+Every command ends with the same code and the same words on the same stream as before, with the exceptions named here.
 
 - `route-guard` could not be compared past its start, since it needs a real host. Its later steps are covered by its tests.
+- `route-accuracy` now reads the merges before the routing criteria, not after. If both failed, the other one would be the reason shown; the code is an error either way.
+- A crash that nobody expected shows the entry file's `await` in its stack.
 
 Acceptance:
 
