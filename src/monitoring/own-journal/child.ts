@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 /**
  * `node child.ts <host> <ask as JSON>` streams this host's journal and prints one `ErrorsRead` as JSON (HEY-321). A process of its own, because a day of lines takes seconds to match and the board has one
  * thread. It prints the finished tally only, and its error message never quotes a journal line.

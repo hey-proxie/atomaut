@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../src/lib/present.ts";
+import { inProcess } from "../../src/lib/stand-ins/in-process-command.test.support.ts";
 import { loadActive } from "../../src/plugins/active.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { create, doctorChecks, onboardSteps, release } from "./index.ts";
-import { createTailscale, freshState } from "./stub-program.ts";
+import { createTailscale, freshState, runStubCommand } from "./stub-program.ts";
 
 test("the registry finds the plugin as the bundled exposure tailscale, from its manifest alone, and the manifest brings the settings the Settings page drew", () => {
   const plugin = pluginNamed(defaultCatalog(), "tailscale");
@@ -52,4 +53,9 @@ test("the doctor rows are the plugin's, and a host that names a stopped Tailscal
   const stopped = createTailscale(freshState({ backend: "Stopped" }));
   const rows = await doctorChecks({ uiPort: 4748 }, fakePluginDependencies({ exec: stopped }));
   assert.deepEqual(rows.map(({ name, ok }) => [name, ok]), [["tailscale", false]]);
+});
+
+test("the stand-in program with no state file named says so and ends 2", async () => {
+  const ran = await inProcess(async () => runStubCommand(["status"]), { TAILSCALE_STUB_STATE: undefined });
+  assert.deepEqual([ran.status, ran.stdout, ran.stderr], [2, "", "tailscale-stub: TAILSCALE_STUB_STATE names the file its state is kept in\n"]);
 });

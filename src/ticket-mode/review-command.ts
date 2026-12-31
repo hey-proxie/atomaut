@@ -27,12 +27,12 @@ import { claimantOf } from "./settings/instance-identity.ts";
 /** A pull request's address as GitHub prints it: `https://github.com/<owner>/<repo>/pull/<number>`. */
 const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 
-export async function reviewFromShell(): Promise<void> {
+export async function reviewFromShell(): Promise<number> {
   refuseUnknownFlags(["--head"], { entry: new URL("../commands/ticket-mode/review-cli.ts", import.meta.url).href, command: "atomaut ticket:review <pull request url> [--head <sha>]" });
   const { url, head } = readReviewArguments(process.argv.slice(2));
   const { code, out } = await reviewFromSettings({ url, head });
   (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
-  process.exit(code);
+  return code;
 }
 
 function readReviewArguments(commandArguments: string[]): ReviewCommandArguments {

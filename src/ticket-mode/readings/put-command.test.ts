@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { exitCodeOf } from "../../lib/processes/command-end.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main, putReading } from "./put-command.ts";
@@ -73,7 +74,7 @@ test("A11-548: run as `atomaut reading:put`, a good file lands in the host's sta
   const file = join(home, "reading.json");
   writeFileSync(file, JSON.stringify(GOOD));
   const command = new URL("../../commands/ticket-mode/readings/put-cli.ts", import.meta.url);
-  const run = (...arguments_: string[]) => inProcess(asProgram(command, arguments_, () => main()), { ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: hostFile });
+  const run = (...arguments_: string[]) => inProcess(asProgram(command, arguments_, () => exitCodeOf(main)), { ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: hostFile });
   const good = await run(`--file=${file}`);
   assert.equal(good.status, 0, good.stderr);
   assert.equal(good.stdout, "reading ci-health 2026-11-30 queued for the board\n");

@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 /**
  * Node only, with no import from the tool: this file must run from any directory it is copied to.
  */

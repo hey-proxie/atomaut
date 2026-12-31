@@ -27,11 +27,11 @@ export const hostSettingsOf = (environment: Readonly<Record<string, string | und
 /** A branch name `--from` takes: no leading `-`, which git would read as an option, and no characters a branch name never has. */
 const BRANCH = /^[\w.][\w./-]*$/;
 
-/** Runs the command with this process's arguments and environment, writes the line it gives, and exits with its code. */
-export async function runFromCommandLine(): Promise<void> {
+/** Runs the command with this process's arguments and environment, writes the line it gives, and answers its code. */
+export async function runFromCommandLine(): Promise<number> {
   const { code, out } = await main(process.argv.slice(2), process.env);
   (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
-  process.exit(code);
+  return code;
 }
 
 /**

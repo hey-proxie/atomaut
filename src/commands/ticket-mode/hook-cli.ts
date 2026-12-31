@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { exitWith, main, readStdin } from "../../ticket-mode/hook.ts";
+import { main, readStdin, sayResult } from "../../ticket-mode/hook.ts";
 
-exitWith(main(readStdin(), process.argv.slice(2)));
+const result = main(readStdin(), process.argv.slice(2));
+process.exit(sayResult(result));

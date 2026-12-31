@@ -260,9 +260,13 @@ function mcpToolVerdict(toolName: string, input: Record<string, unknown>, option
   return "refusal" in judged ? refuse(judged.refusal) : mcpToolCallVerdict({ toolName, name: judged.name, input, options });
 }
 
-export function exitWith(result: HookResult): void {
+/**
+ * Says what `result` says, and answers the code the hook ends with.
+ * @param result the verdict on one event
+ */
+export function sayResult(result: HookResult): number {
   if (result.say.length > 0) process.stderr.write(`${result.say.join("\n")}\n`);
-  process.exit(result.code);
+  return result.code;
 }
 
 /** What was piped in. No stdin is an empty payload. */

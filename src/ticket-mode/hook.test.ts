@@ -7,8 +7,9 @@ import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { main, MAX_STOP_REFUSALS, readOutcomeFile, stopVerdict, toolVerdict } from "./hook.ts";
+import { main, MAX_STOP_REFUSALS, readOutcomeFile, sayResult, stopVerdict, toolVerdict } from "./hook.ts";
 import type { OutcomeFile, WaitingRecord } from "./hook.types.ts";
 import { bash } from "./hook/tool-call-fixture.ts";
 
@@ -208,4 +209,9 @@ test("HEY-273: the stop is refused for a checked that does not say whether its t
 test("`stop_hook_active` does not let a stop through: the nbl-ui gates set it, and the outcome would be skipped", () => {
   const directory = temporaryDirectory("ticket-hook-active-");
   assert.equal(main(JSON.stringify({ hook_event_name: "Stop", stop_hook_active: true }), ["stop", directory]).code, 2);
+});
+
+test("a verdict's lines go to stderr and its code is answered, a refusal's included", async () => {
+  const ran = await inProcess(async () => sayResult({ code: 2, say: ["refused", "why"] }));
+  assert.deepEqual([ran.status, ran.stdout, ran.stderr], [2, "", "refused\nwhy\n"]);
 });
