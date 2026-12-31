@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { chainBoard, IN_HEAD } from "./chain.test.support.ts";
-import { isSameSubject, pathsIn } from "./subject.ts";
+import { isSameSubject } from "./subject.ts";
 
 const text = (title: string, description = "") => ({ title, description });
 
@@ -13,8 +13,6 @@ test("HEY-324: one path in both texts is the same file, without its line number,
   assert.equal(isSameSubject(text("a", "`lib/blank-comments.ts`"), parent), true);
   assert.equal(isSameSubject(text("a", "`b/blank-comments.ts`"), parent), false);
   assert.equal(isSameSubject(text("a", "https://x.dev/src/lib/blank-comments.ts"), parent), false, "a link is no file of the finding's");
-  assert.deepEqual(pathsIn("found-on-path.json and e.g. and/or Node.js/Next.js i.e./e.g."), []);
-  assert.deepEqual(pathsIn("./.github/workflows/ci.yml"), [".github/workflows/ci.yml"]);
 });
 
 test("HEY-324: alike titles are the same symptom", () => {

@@ -1,6 +1,7 @@
 import type { HoldReason } from "./agent-filing/agent-hold.types.ts";
 import type { Asked } from "./agent-filing/writer-requests.types.ts";
 import type { Drainable, Severity } from "./drain-order.types.ts";
+import type { Place } from "./held/place.types.ts";
 
 /** What a ticket is filed with, beyond what every filing shares: its title and description, who it is filed as and the Decisions entry's text. */
 /** The text a pending filing is made with: its title and description, who it is for, and the decision it records. */
@@ -27,6 +28,9 @@ export type PendingGroup = Drainable & Readonly<{ first: Pending; others: readon
 
 /** A group that a guard rail holds, and why. */
 export type HeldPending = Readonly<{ group: PendingGroup; why: HoldReason }>;
+
+/** The place a finding names, when it names one (HEY-628). */
+export type PlaceField = Readonly<{ place?: Place }>;
 
 /** The severity of a filing, when a person has marked it. */
 export type SeverityField = Readonly<{ severity?: Severity }>;

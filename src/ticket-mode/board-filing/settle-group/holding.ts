@@ -4,7 +4,7 @@
  */
 import type { PassState } from "../pass-state.ts";
 import type { Holding } from "../pass-state.types.ts";
-import { membersOf, severityField } from "../pending.ts";
+import { membersOf, placeField, severityField } from "../pending.ts";
 import type { HeldPending, Pending } from "../pending.types.ts";
 
 /**
@@ -33,7 +33,7 @@ export function holdGroup(state: PassState, held: HeldPending): void {
  */
 export function holdingOf(member: Pending): Omit<Holding, "reason"> {
   const { id, title, runKey, since, severity } = member;
-  return { id, title, runKey, since, ...severityField(severity) };
+  return { id, title, runKey, since, ...severityField(severity), ...(member.kind === "finding" && placeField(member.filing)) };
 }
 
 /**

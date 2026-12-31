@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { isSeverity, mostSerious } from "../drain-order.ts";
 import { WRITER_REQUEST_PREFIX } from "../ledger.ts";
 import type { HeldEntry, HeldGroup, HeldWhy, Likeness } from "./held.types.ts";
+import { isSamePlace } from "./place.ts";
 
 /** The file's name in the board's state directory, the pass's to write: a run that names it is refused by the ticket hook. */
 export const HELD_FILE = "held-filings.json";
@@ -43,7 +44,7 @@ const STOP_WORDS: ReadonlySet<string> = new Set([
 const COMMIT_PREFIX = /^[a-z]+(?:\([^)]*\))?!?:\s*/;
 
 /**
- * `entries` as groups of the same defect: two entries of one class join when their titles are alike (see {@link joins}), and a group is every entry joined to another by any chain of such pairs. The groups come in the order of
+ * `entries` as groups of the same defect: two entries of one class join when their titles are alike (see {@link doesJoin}) or they are at the same place (`place.ts`), and a group is every entry joined to another by any chain of such pairs. The groups come in the order of
  * their first members, and the member that stands for a group comes first in it, then the others in the order of `entries`. PURE.
  * @param entries the held filings, in the order the pass held them
  */
@@ -51,7 +52,8 @@ export function groupHeld(entries: readonly HeldEntry[]): HeldGroup[] {
   const tokens = entries.map(({ title }) => tokensOf(title));
   const weights = weightsOf(tokens);
   const indexes = entries.map((_, index) => index);
-  const isAlike = (one: number, two: number): boolean => classOf(entries[one]) === classOf(entries[two]) && !isSameFinder(entries[one], entries[two]) && doesJoin([tokens[one], tokens[two]], weights, HELD_LIKENESS);
+  const isAlike = (one: number, two: number): boolean => classOf(entries[one]) === classOf(entries[two]) && !isSameFinder(entries[one], entries[two])
+    && (doesJoin([tokens[one], tokens[two]], weights, HELD_LIKENESS) || isSamePlace(entries[one].place, entries[two].place));
   const pairs = indexes.flatMap((one) => indexes.filter((two) => two > one && isAlike(one, two)).map((two) => [one, two] as const));
   let labels = indexes;
   for (const [one, two] of pairs) labels = labels.map((label) => (label === labels[two] ? labels[one] : label));
@@ -138,11 +140,16 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => type
 /** Whether `value` is one entry as {@link saveHeld} writes it. */
 const isEntry = (value: unknown): value is HeldEntry => isPlainObject(value) && typeof value.id === "string" && typeof value.title === "string" && (value.runKey === null || typeof value.runKey === "string")
   && HELD_WHYS.includes(value.why as HeldWhy) && (value.escalation === null || typeof value.escalation === "string") && (value.since === null || typeof value.since === "number") && (value.severity === undefined || isSeverity(value.severity))
-  && isGatheredPart(value);
+  && isGatheredPart(value) && (value.place === undefined || isPlace(value.place));
+
+const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === "string");
+
+/** Whether `value` is a place as `placeOf` makes it. */
+const isPlace = (value: unknown): boolean => isPlainObject(value) && isTexts(value.files) && isTexts(value.names) && isTexts(value.paths);
 
 /** Whether what only a gathered entry holds, its `rule`, its `repositories` and `moved`, is as {@link saveHeld} writes it, or absent. */
 const isGatheredPart = ({ rule, repositories, moved }: Record<string, unknown>): boolean => (rule === undefined || typeof rule === "string") && (moved === undefined || moved === true)
-  && (repositories === undefined || (Array.isArray(repositories) && repositories.every((repository) => typeof repository === "string")));
+  && (repositories === undefined || isTexts(repositories));
 
 /**
  * The held filings in `stateDirectory`, none for a missing file. A file that cannot be read THROWS.

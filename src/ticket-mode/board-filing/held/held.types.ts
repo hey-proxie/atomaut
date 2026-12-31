@@ -1,11 +1,12 @@
 import type { Severity } from "../drain-order.types.ts";
 import type { HELD_WHYS } from "./held.ts";
+import type { Place } from "./place.types.ts";
 
 /** Why a filing is held: one of `HELD_WHYS` in `held.ts`, which says what each is. */
 export type HeldWhy = (typeof HELD_WHYS)[number];
 
-/** What says one filing is held, apart from its id: its title, the run whose worker found it (null for the board's own detector), why, the escalation item it names, and its severity when it has one. A gathered one also has the rule it matched, the repositories it is about, and whether its run worked in a moved one, which a run off the queue no longer says (HEY-609). */
-export type HeldMeta = Readonly<{ title: string; runKey: string | null; why: HeldWhy; escalation: string | null; severity?: Severity; rule?: string; repositories?: readonly string[]; moved?: true }>;
+/** What says one filing is held, apart from its id: its title, the run whose worker found it (null for the board's own detector), why, the escalation item it names, and its severity when it has one. A finding has the `place` it names, when it names one (HEY-628). A gathered one also has the rule it matched, the repositories it is about, and whether its run worked in a moved one, which a run off the queue no longer says (HEY-609). */
+export type HeldMeta = Readonly<{ title: string; runKey: string | null; why: HeldWhy; escalation: string | null; severity?: Severity; rule?: string; repositories?: readonly string[]; moved?: true; place?: Place }>;
 
 /** One held filing, and since when the board has seen it. */
 export type HeldEntry = HeldMeta & Readonly<{ id: string; since: number | null }>;

@@ -43,10 +43,24 @@ async function coveringTicket(tracker: Tracker, sought: Sought): Promise<Coverin
   const open = await tracker.source.search(text, sought.alike === undefined ? {} : { alike: true });
   const naming = open.find((ticket) => isNamedIn(ticket, text));
   if (naming !== undefined) return { state: "covered", key: naming.key };
-  const like = alike(open);
+  const like = (await alike(open)) ?? (await foundAgain(tracker, sought.again ?? [], alike));
   if (like !== null) return { state: "covered", key: like, alike: true };
   const closed = await closedCovering(tracker, text);
   return closed === null ? { state: "clear" } : { state: "covered", key: closed };
+}
+
+/**
+ * The first alike ticket among those the tracker answers for each of `words` in turn, or null: a ticket worded differently need not be among those a search of the title answers (HEY-628). THROWS when the tracker cannot be asked.
+ * @param tracker the tracker, which can search, and the pass's time
+ * @param words what is searched for, one at a time
+ * @param alike which open ticket is alike
+ */
+async function foundAgain(tracker: Tracker, words: readonly string[], alike: NonNullable<Sought["alike"]>): Promise<string | null> {
+  for (const each of words) {
+    const key = await alike(await tracker.source.search(each, { alike: true }));
+    if (key !== null) return key;
+  }
+  return null;
 }
 
 /**

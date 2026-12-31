@@ -17,6 +17,7 @@ import { hasMoved } from "../../repo-holds/repository-owner.ts";
 import type { Elsewhere } from "../../repo-holds/repository-owner.types.ts";
 import type { HeldMeta } from "../held/held.types.ts";
 import { unconfirmedAs, withFiled } from "../ledger.ts";
+import { placeField } from "../pending.ts";
 import type { Bound, BoundGroup, CoveredFiling, MovedFiling, MovedPass, Sent } from "./moved.types.ts";
 
 /**
@@ -163,5 +164,5 @@ const ownedWords = (target: Elsewhere, board: string): string => (hasMoved(targe
  *
  * @param finding what is filed, and the run whose worker found it, if any
  */
-export const movedMeta = (finding: Pick<MovedFiling, "title" | "runKey" | "severity">): HeldMeta =>
-  ({ title: finding.title, runKey: finding.runKey, why: "moved", escalation: null, ...(finding.severity !== undefined && { severity: finding.severity }) });
+export const movedMeta = (finding: Pick<MovedFiling, "title" | "runKey" | "severity" | "filing" | "item">): HeldMeta =>
+  ({ title: finding.title, runKey: finding.runKey, why: "moved", escalation: null, ...(finding.severity !== undefined && { severity: finding.severity }), ...(finding.item === undefined && placeField(finding.filing)) });
