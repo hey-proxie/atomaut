@@ -18,8 +18,9 @@ const LOOKS_UP = /^-p*[vV]/;
 
 /** The words from the program `words` start, none when they start no program, or null when there are too many launchers to unwrap, `rounds` of them unwrapped before. PURE. */
 export function startedWords(words: readonly string[], rounds = 0): readonly string[] | null {
+  if (isLookedUp(words)) return [];
   const inner = unwrapped(words);
-  if (inner === null) return isLookedUp(words) ? [] : fromProgram(words);
+  if (inner === null) return fromProgram(words);
   return rounds < MAX_ROUNDS ? startedWords(inner, rounds + 1) : null;
 }
 
@@ -34,7 +35,6 @@ function optionPlace(words: readonly string[], wrapper: string, option: RegExp):
 
 /** What one launcher of `words` runs, or null when they hold none. */
 function unwrapped(words: readonly string[]): readonly string[] | null {
-  if (isLookedUp(words)) return null;
   const split = optionPlace(words, "env", SPLIT_STRING);
   return split === undefined ? launched(words) : splitAt(words, split);
 }
