@@ -3,6 +3,7 @@
 import type { Peaks } from "../../host-pressure/resource-use/peaks.types.ts";
 import { unleasedServices } from "../../host-pressure/resource-use/services.ts";
 import { allowedTogether, bookedAt, bookedBytes, bytesByWorkers, cutTo, isElasticAsk, isTakingLearntTotal, learntTotal, limitedAt, mostThatFit, totalBooking, totalFor } from "../booking/booking.ts";
+import { leastBytesOf } from "../booking/worker-memory.ts";
 import { budgetFor, BYTES_PER_GB, heldToHost, memoryRoom, memoryWait, singleBytes } from "../budget.ts";
 import type { Sizing, Waiter } from "../desk.types.ts";
 import type { Ask, Budget, Look, Wanted } from "../index.types.ts";
@@ -64,13 +65,13 @@ export function narrowest(ask: Ask): Wanted {
   return { jobs: isElasticAsk(ask) ? (minJobs ?? 0) : (minJobs ?? jobs), memoryBytes: (memoryBytes / jobs) * (minJobs ?? 1) };
 }
 
-/** The one job of `ask` that the room does not hold, by what `sizing` says: on an empty ledger it is given no more than the budget has, so that it waits rather than start in none. A test run's booking is its limit, so it is never cut to what is free and it waits: it is held only to what the host could ever give. PURE. */
+/** The one job of `ask` that the room does not hold, by what `sizing` says: on an empty ledger it is given no more than the budget has, so that it waits rather than start in none. A test run's booking is its limit, and one that names its least is not to start under it, so neither is cut to what is free and it waits: it is held only to what the host could ever give. PURE. */
 export function oneThatDoesNotFit(ask: Ask, sizing: Sizing): Wanted {
   const { peaks, budget, look } = sizing;
   const basis = Math.max(1, budget.jobs);
-  const isByWorkers = bytesByWorkers(peaks, ask, 1) !== null;
+  const isNeverCut = bytesByWorkers(peaks, ask, 1) !== null || leastBytesOf(ask) > 0;
   const cap = (bytes: number): number => {
-    if (isByWorkers) return heldToHost(bytes, look.sample);
+    if (isNeverCut) return heldToHost(bytes, look.sample);
     return look.ledger.length === 0 ? loneBytes(bytes, budget) : bytes;
   };
   return { jobs: 1, ...bookedAt(cap(allowedTogether(peaks, ask, { jobs: 1, basis })), cap(bookedBytes(peaks, ask, { jobs: 1, basis }))), ...limitedAt(peaks, ask) };

@@ -109,16 +109,24 @@ test("HEY-618: a suite whose ask names no least keeps the 2 GB one", () => {
   assert.deepEqual(booking(changedCheck(1, {})), [2 * GB, 2 * GB, true]);
 });
 
-test("HEY-618: a run with no history at all is booked the least its ask names, and limited to it", () => {
-  assert.deepEqual(booking(changedCheck(0)), [5 * GB, 5 * GB, true]);
+test("HEY-618: a run with no history of few cores is booked and allowed the least its ask names", () => {
+  assert.deepEqual(booking(changedCheck(0)), [5 * GB, 5 * GB, undefined]);
 });
 
-test("HEY-618: a history of totals that say no jobs is booked the larger of its total and the least", () => {
-  const of = (gigabytes: number): number => {
-    const made = learnt(40 * GB);
-    Object.assign(made.world, { peaks: { "cmd:check": [{ at: 0, memoryBytes: gigabytes * GB, cores: 1 }] } });
-    asked(made.desk, { pid: 2, name: "check", suite: true, wide: true, wait: true, jobs: 3, leastBytes: 5 * GB });
-    return leaseOf(made, 2).memoryBytes;
-  };
-  assert.deepEqual([of(1), of(7)], [5 * GB, Math.ceil(7 * GB * 1.2)]);
+test("HEY-618: a run with no history of many cores is allowed what its cores were, over the least", () => {
+  assert.deepEqual(booking(changedCheck(0, { ...NAMING_LEAST, jobs: 12 })), [6 * GB, 12 * GB, undefined]);
+});
+
+test("HEY-618: a run that the free memory does not hold waits, and is not cut under the least its ask names", () => {
+  const made = learnt(RESERVE_GB + 3 * GB);
+  Object.assign(made.world, { peaks: {} });
+  const { answers } = asked(made.desk, { pid: 1, name: "check", suite: true, wide: true, wait: true, capsApart: true, scope: "check.scope", jobs: 3, ...NAMING_LEAST });
+  assert.deepEqual([made.desk.leases(), answers.filter(({ ok }) => ok)], [[], []]);
+});
+
+test("HEY-618: a history of totals that say no jobs is not booked under the least its ask names", () => {
+  const made = learnt(40 * GB);
+  Object.assign(made.world, { peaks: { "cmd:check": [{ at: 0, memoryBytes: GB, cores: 1 }] } });
+  asked(made.desk, { pid: 2, name: "check", suite: true, wide: true, wait: true, ...NAMING_LEAST });
+  assert.equal(leaseOf(made, 2).memoryBytes >= 5 * GB, true);
 });

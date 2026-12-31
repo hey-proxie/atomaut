@@ -40,8 +40,8 @@ async function assertNoRiseKnown(events: readonly (string | null)[]): Promise<vo
   assert.deepEqual(stops, []);
 }
 
-/** Run a command given 2 GB, as `flags` say, whose scope was stopped with no peak kept, its slice showing `events` at each read in turn; answers the last line, what the board was told and the scopes asked about. */
-async function stoppedWithNoPeak(events: readonly (string | null)[], flags: readonly string[] = []) {
+/** Run a command given 2 GB, as `flags` say of `program`, whose scope was stopped with no peak kept, its slice showing `events` at each read in turn; answers the last line, what the board was told and the scopes asked about. */
+async function stoppedWithNoPeak(events: readonly (string | null)[], flags: readonly string[] = [], program: readonly string[] = ["make"]) {
   const shownScopes = new Set<string>();
   const made = await command({ exit: 137, systemctl: async ([verb, scope]) => {
     if (verb !== "show") return "";
@@ -57,7 +57,7 @@ async function stoppedWithNoPeak(events: readonly (string | null)[], flags: read
     } };
   };
   const left = [...events];
-  await main(["run", "--name=probe", "--jobs=2", "--memory=2G", ...flags, "--", "make"], { ...made.deps, connect, sliceMemoryEvents: () => left.shift() ?? null });
+  await main(["run", "--name=probe", "--jobs=2", "--memory=2G", ...flags, "--", ...program], { ...made.deps, connect, sliceMemoryEvents: () => left.shift() ?? null });
   return { said: present(made.err.at(-1), "the last line of the error output"), stops, shownScopes: [...shownScopes] };
 }
 
@@ -138,3 +138,8 @@ async function endedWith(exit: number, result: string | null, scoping?: CommandD
   const code = await main(RUN, { ...made.deps, ...(scoping !== undefined && { canScope: scoping }) });
   return { code, said: present(made.err.at(-1), "the last line of the error output"), asked };
 }
+
+test("HEY-618: a check:changed stopped at a --memory it named is told its next try is given no less than the least it names", async () => {
+  const { said } = await stoppedWithNoPeak(["oom 5\n", "oom 6\n"], [], ["pnpm", "run", "check:changed"]);
+  assert.match(said, /The next try without --memory is given 5\.0 GB/);
+});

@@ -69,7 +69,7 @@ function isRead(argv: readonly string[], recognised: readonly Recognised[]): boo
   return recognised.some((each) => each(program, words));
 }
 
-const YIELDING: readonly Recognised[] = [packageScript, testRunner, pythonTests, nodeTest, breakCheck];
+const YIELDING: readonly Recognised[] = [packageScript, changedCheck, testRunner, pythonTests, nodeTest, breakCheck];
 
 /** Whether the command of `argv`, read through what stands in front of it, is a check that yields. PURE. */
 export const isYielding = (argv: readonly string[]): boolean => isRead(argv, YIELDING);

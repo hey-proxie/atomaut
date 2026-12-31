@@ -2,6 +2,7 @@
 /** Why a command that was stopped for memory was stopped, and telling the board of it. */
 import { attemptAsync } from "../../../lib/attempt.ts";
 import { reviewCapOf, uncappedInReviewWords } from "../../review-cap/capped-command.ts";
+import { leastBytesOf } from "../booking/worker-memory.ts";
 import type { Killed, Scope } from "../budget-command.types.ts";
 import type { CommandDependencies, NextAllowed, Share, StoppedAsk } from "../index.types.ts";
 import { isOomKilled, oomCountOf, stoppedWords, uncappedOomWords, uncappedWords } from "../leased-command/command-cap.ts";
@@ -26,11 +27,12 @@ export async function killedWords(dependencies: CommandDependencies, share: Shar
   const oomAfter = sliceOomCount(dependencies);
   const rise = oomBefore === null || oomAfter === null ? {} : { oomRise: oomAfter - oomBefore };
   const capped = { name: ask.name, scope: scope.name, leasedBytes: ask.elastic === true ? null : share.memoryBytes, isMemoryNamed: ask.memoryBytes !== undefined, ...(share.isLimitBooked === true && { isLimitBooked: true as const }), ...rise };
-  return stoppedWords(dependencies, capped, (figures) => toldOfStop(dependencies, { pid: dependencies.pid, scope: scope.name, ...figures }));
+  const least = leastBytesOf({ ...ask, memoryBytes: undefined });
+  return stoppedWords(dependencies, capped, (figures) => toldOfStop(dependencies, { pid: dependencies.pid, scope: scope.name, ...figures }, least));
 }
 
-/** Tell the board of `dependencies` of the `stop`, and answer what the next run will be allowed; null when it does not answer or is of an earlier release. */
-async function toldOfStop(dependencies: CommandDependencies, stop: StoppedAsk): Promise<NextAllowed | null> {
+/** Tell the board of `dependencies` of the `stop`, and answer what the next run will be allowed, never under the `least` this command names, which the board does not keep with its lease; null when it does not answer or is of an earlier release. */
+async function toldOfStop(dependencies: CommandDependencies, stop: StoppedAsk, least: number): Promise<NextAllowed | null> {
   const told = await attemptAsync(() => onConnection(dependencies, (client) => client.stopped(stop)));
-  return told.ok && told.value.ok ? { nextBytes: told.value.nextBytes, isMost: told.value.isMost, ...(told.value.isLimitBooked === true && { isLimitBooked: true as const }) } : null;
+  return told.ok && told.value.ok ? { nextBytes: Math.max(told.value.nextBytes, least), isMost: told.value.isMost, ...(told.value.isLimitBooked === true && { isLimitBooked: true as const }) } : null;
 }
