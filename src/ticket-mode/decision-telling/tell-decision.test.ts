@@ -359,10 +359,9 @@ test("the lines that differ leave out the board's own records", async () => {
   assert.ok(!differing.includes("Moved to Todo"));
 });
 
-test("a refusal met again and again is logged once, and a telling that throws is logged", async (testContext) => {
+test("a refusal met again and again is logged once, and a telling that throws is logged", async () => {
   const made = await workingRun();
-  const written: string[] = [];
-  testContext.mock.method(process.stderr, "write", (line: string) => { written.push(line); return true; });
+  const { written, restore } = capturedStderr();
   const said = () => written.filter((line) => line.includes("could not be told of its new Decision: herdr")).length;
   made.refuse.on = true;
   await made.post();
@@ -371,7 +370,16 @@ test("a refusal met again and again is logged once, and a telling that throws is
   await made.post({ over: { tellDecision: failingTelling } });
   assert.equal(said(), 1);
   assert.equal(written.filter((line) => line.includes("its run could not be told of its new Decision: no herdr")).length, 1);
+  restore();
 });
+
+/** Keeps what is written to stderr from now until `restore`. */
+function capturedStderr() {
+  const write = process.stderr.write;
+  const written: string[] = [];
+  process.stderr.write = ((line: string) => { written.push(line); return true; }) as typeof process.stderr.write;
+  return { written, restore: () => { process.stderr.write = write; } };
+}
 
 test("a pass tells every ticket of a batched run that is owed a decision", async () => {
   const made = await workingRun();
