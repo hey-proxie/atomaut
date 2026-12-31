@@ -1,4 +1,3 @@
 [
-  "clean-code/filename-matches-module",
   "import-x/no-cycle"
 ]

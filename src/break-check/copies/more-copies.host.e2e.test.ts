@@ -14,7 +14,7 @@ import { test, type TestContext } from "node:test";
 import { present } from "../../lib/present.ts";
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { liveDependencies } from "../../ticket-mode/jobserver/budget-host.ts";
+import { liveDependencies } from "../../ticket-mode/jobserver/live-dependencies.ts";
 import { listening } from "../break-check.e2e.test.support.ts";
 import { breakCheck } from "../command.ts";
 import type { BreakCheckDependencies } from "../index/command.types.ts";

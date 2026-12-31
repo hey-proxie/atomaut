@@ -9,9 +9,9 @@ import { acquire, release, share } from "./budget-command/lease-verbs.ts";
 import { USAGE, usage } from "./budget-command/replies.ts";
 import { run } from "./budget-command/run-verb.ts";
 import { show } from "./budget-command/show.ts";
-import { liveDependencies } from "./budget-host.ts";
 import type { CommandDependencies } from "./index.types.ts";
 import { watchOutput } from "./leased-command/output-loss.ts";
+import { liveDependencies } from "./live-dependencies.ts";
 
 const HELP_FLAGS = new Set(["--help", "-h"]);
 

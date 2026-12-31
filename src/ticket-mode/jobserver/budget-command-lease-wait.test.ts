@@ -9,7 +9,7 @@ import { hasFeatures } from "../../plugins/has-features.ts";
 import { startTimeOf } from "../../suite-slots/suite-slot-record.ts";
 import { command } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
-import { liveDependencies } from "./budget-host.ts";
+import { liveDependencies } from "./live-dependencies.ts";
 
 test("a run's wait for its lease is named from before the ask until it is answered, not while the command runs", async () => {
   for (const argv of [["run", "--name=build", "--", "true"], ["acquire", "--name=build", "--wait"]]) await assertNamedAround(argv);

@@ -8,12 +8,11 @@ The rules that are off are named in `lint-rules-to-adopt.json`. A pull request t
 
 | Rule | Reports | What it waits for |
 |---|---|---|
-| `clean-code/filename-matches-module` | 2 files | `jobserver/budget-host.ts` and `jobserver/budget-command/run-ask.ts`, in `src/ticket-mode/`, are renamed once HEY-614, which changes them, has merged. |
 | `import-x/no-cycle` | 92, in 86 files | The two circles left, of the pool and of the row claims, each end in a pull request of their own. |
 
 `max-lines` is on as the package has it: 300 lines in a program file, and 500 in a test file.
 
-To see a rule's reports: `npx eslint --rule '{"clean-code/filename-matches-module": "error"}' src scripts plugins ui`.
+To see a rule's reports: `npx eslint --rule '{"import-x/no-cycle": "error"}' src scripts plugins ui`.
 
 ## When a rule looks wrong for a line
 

@@ -29,7 +29,7 @@ function keepNoTranspileCache(): void {
 
 keepNoTranspileCache();
 
-/** `src/options.ts` with `signature`, `asked` and `from` around the same body. */
+/** `src/checked.ts` with `signature`, `asked` and `from` around the same body. */
 const source = (signature: string, asked: string, from: string): string => `const DEFAULT_MINUTES = 5;
 
 export function checked(${signature}: Partial<Record<"base" | "minutes", string>>): string {
@@ -38,7 +38,7 @@ export function checked(${signature}: Partial<Record<"base" | "minutes", string>
 }
 `;
 
-/** A repository on `main` with this repository's lint configs, a `typecheck` that passes, and one uncommitted `src/options.ts` that holds `text`. */
+/** A repository on `main` with this repository's lint configs, a `typecheck` that passes, and one uncommitted `src/checked.ts` that holds `text`. */
 function repository(text: string): string {
   const root = temporaryDirectory("check-changed-typed-e2e-");
   gitOutput(root, ["init", "-q", "-b", "main"]);
@@ -52,7 +52,7 @@ function repository(text: string): string {
   gitOutput(root, ["add", "-A"]);
   gitOutput(root, ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "c"]);
   mkdirSync(join(root, "src"));
-  writeFileSync(join(root, "src", "options.ts"), text);
+  writeFileSync(join(root, "src", "checked.ts"), text);
   return root;
 }
 
@@ -66,7 +66,7 @@ test("end to end: a changed file with the fault of #2922 fails check:changed, in
 
 test("end to end: the same file with the default in the destructuring passes the typed lint", { timeout: TIMEOUT_MS }, async () => {
   const root = repository(source('{ base = "origin/main", minutes = DEFAULT_MINUTES }', "minutes", "base"));
-  const { printed, answer } = await capture(() => runStages([typedLintStage({ root, changed: ["src/options.ts"], after: [] })]));
+  const { printed, answer } = await capture(() => runStages([typedLintStage({ root, changed: ["src/checked.ts"], after: [] })]));
   assert.deepEqual(answer.stages.map(({ status }) => status), [0], printed);
 });
 
