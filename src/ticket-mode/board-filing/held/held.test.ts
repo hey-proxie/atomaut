@@ -97,6 +97,14 @@ test("HEY-628: a third finding at their place does not chain one worker's two fi
   assert.deepEqual(groups.map(({ members }) => members.map(({ id }) => id)), [["1", "3"], ["2"]]);
 });
 
+test("HEY-628: a third finding with a title like both does not chain one worker's two findings", () => {
+  const first = "pnpm 12 breaks installed-layout.test.ts install check";
+  const middle = "pnpm 12 breaks installed-layout.test.ts install check and the host doctor reports";
+  const last = "installed-layout.test.ts install check and the host doctor reports pnpm";
+  const groups = groupHeld([entry("1", first), entry("2", middle), entry("3", last, { runKey: "HEY-1" })]);
+  assert.deepEqual(groups.map(({ members }) => members.map(({ id }) => id)), [["1", "2"], ["3"]]);
+});
+
 test("HEY-628: a held finding's place is read back, and a place of another shape is no held filing", () => {
   const directory = temporaryDirectory("held-filings-");
   saveHeld(directory, [placed("1", APART[0])]);

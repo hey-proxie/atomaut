@@ -44,7 +44,7 @@ const STOP_WORDS: ReadonlySet<string> = new Set([
 const COMMIT_PREFIX = /^[a-z]+(?:\([^)]*\))?!?:\s*/;
 
 /**
- * `entries` as groups of the same defect: two entries of one class join when their titles are alike (see {@link doesJoin}) or they are at the same place (`place.ts`), and a group is every entry joined to another by any chain of such pairs. The groups come in the order of
+ * `entries` as groups of the same defect: two entries of one class join when their titles are alike (see {@link doesJoin}) or they are at the same place (`place.ts`), and a group is every entry joined to another by any chain of such pairs that keeps two findings of one worker apart. The groups come in the order of
  * their first members, and the member that stands for a group comes first in it, then the others in the order of `entries`. PURE.
  * @param entries the held filings, in the order the pass held them
  */
@@ -55,8 +55,9 @@ export function groupHeld(entries: readonly HeldEntry[]): HeldGroup[] {
   const canJoin = (one: number, two: number): boolean => classOf(entries[one]) === classOf(entries[two]) && !isSameFinder(entries[one], entries[two]);
   const pairs = indexes.flatMap((one) => indexes.filter((two) => two > one && canJoin(one, two)).map((two) => [one, two] as const));
   let labels = indexes;
-  for (const [one, two] of pairs) if (doesJoin([tokens[one], tokens[two]], weights, HELD_LIKENESS)) labels = relabelled(labels, one, two);
-  for (const [one, two] of pairs) if (isSamePlace(entries[one].place, entries[two].place) && !haveOneFinder(entries, labels, [one, two])) labels = relabelled(labels, one, two);
+  const alike = pairs.filter(([one, two]) => doesJoin([tokens[one], tokens[two]], weights, HELD_LIKENESS));
+  const placed = pairs.filter(([one, two]) => isSamePlace(entries[one].place, entries[two].place));
+  for (const [one, two] of [...alike, ...placed]) if (!haveOneFinder(entries, labels, [one, two])) labels = relabelled(labels, one, two);
   return [...new Set(labels)].map((label) => groupOf(entries.filter((_, index) => labels[index] === label)));
 }
 
@@ -64,7 +65,7 @@ export function groupHeld(entries: readonly HeldEntry[]): HeldGroup[] {
 const relabelled = (labels: readonly number[], one: number, two: number): number[] => labels.map((label) => (label === labels[two] ? labels[one] : label));
 
 /**
- * Whether one worker found a member of each of the two groups that `pair` stands in, which a join by place must not make one: findings of one worker are often at one place, and a third would chain them (HEY-265). PURE.
+ * Whether one worker found a member of each of the two groups that `pair` stands in, which a join must not make one: a third finding alike or at the place of both would chain them (HEY-265). PURE.
  * @param entries the held filings
  * @param labels the group of each
  * @param pair two of them
