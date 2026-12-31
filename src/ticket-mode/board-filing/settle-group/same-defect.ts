@@ -26,8 +26,11 @@ const NAMES_SEARCHED = 3;
  * @param say where a line is said
  * @param compared the finding
  */
-export const coveringOf = (tracker: Tracker, say: SayLine, compared: Compared): Promise<Covering> =>
-  coveredBy(tracker, say, { text: compared.title, alike: (open) => alikeTicket(compared, open) ?? ticketAtPlace(tracker.source, compared, open), again: { words: compared.place?.names.slice(0, NAMES_SEARCHED) ?? [], alike: (open) => ticketAtPlace(tracker.source, compared, open) } });
+export function coveringOf(tracker: Tracker, say: SayLine, compared: Compared): Promise<Covering> {
+  const atPlace = (open: readonly Ticket[]): Promise<string | null> => ticketAtPlace(tracker.source, compared, open);
+  const words = compared.place?.names.slice(0, NAMES_SEARCHED) ?? [];
+  return coveredBy(tracker, say, { text: compared.title, alike: (open) => alikeTicket(compared, open) ?? atPlace(open), again: { words, alike: atPlace } });
+}
 
 /**
  * The key of the first of `open` whose title is like the finding's, or null. PURE.
