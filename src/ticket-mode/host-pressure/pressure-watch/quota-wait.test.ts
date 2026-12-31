@@ -46,6 +46,13 @@ test("HEY-624: a run that waits beyond its own quota beside a throttled one is n
   assert.deepEqual(host.sent, ["SIGTERM 13"]);
 });
 
+test("HEY-624: waiting at exactly the 40 percent mark holds, and its run is named", async () => {
+  const host = rig();
+  const grow = busyFirst(host);
+  await host.looks(5 * MINUTE_LOOKS + 1, grow, { psi: { memory: stall(), cpu: stall(40), io: stall() } });
+  assert.equal(host.signals()[0]?.key, "HEY-1");
+});
+
 test("HEY-624: a hold ends after 3 looks at which only waiting a quota explains is left", async () => {
   const host = rig();
   const grow = busyFirst(host);
@@ -78,6 +85,7 @@ const CASES: readonly Case[] = [
   ["a scope's waiting beyond its own quota counts, whatever the others explain", 90, [scopeOf(FIRST, { quota: 1, throttledShare: 0.2, cpuSome: 65 }), scopeOf(SECOND, { quota: 1, throttledShare: 1, cpuSome: 90 })], [], 45],
   ["a service held to a share is left out", 90, [scopeOf(FIRST, { quota: 1, throttledShare: 1 })], [{ ...FREE_SERVICE, isHeld: true }], 0],
   ["a free service counts", 90, [scopeOf(FIRST, { quota: 1, throttledShare: 1 })], [FREE_SERVICE], 80],
+  ["a scope and a free service with no waiting figure add none", 90, [scopeOf(FIRST, { quota: 1, throttledShare: 1 }), scopeOf(SECOND, {})], [{ service: "b.service", bytes: GB, recentBytes: GB }], 0],
   ["it is never under 0", 10, [scopeOf(FIRST, { quota: 1, throttledShare: 1, cpuSome: 20 })], [], 0],
   ["it is never over cpuStall", 50, [], [FREE_SERVICE], 50],
 ];
