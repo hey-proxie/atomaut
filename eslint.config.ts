@@ -97,6 +97,11 @@ const NOT_SOURCE: Linter.Config = { ignores: ["node_modules/**", "ui/dist/**", "
  */
 const ASTRO: Linter.Config[] = astro.configs["flat/recommended"].map((entry) => ({ ...entry, files: entry.files ?? ["**/*.astro"] }));
 
+const FOLLOWED_IMPORTS = "import-x/extensions";
+const followedByThePackage = cleanCode.configs.recommended.flatMap((entry: Linter.Config) => (entry.settings?.[FOLLOWED_IMPORTS] ?? []) as string[]);
+/** `import-x/no-cycle` follows an import only into a file of these kinds. The lint package names no `.astro`, so a circle through two pages would be missed. */
+const ASTRO_IMPORTS: Linter.Config = { files: ["**/*.astro"], settings: { [FOLLOWED_IMPORTS]: [...followedByThePackage, ".astro"] } };
+
 /** A11-188: `.tsx` is the UI package's React islands; it takes the same parser as `.ts`. */
 const TYPESCRIPT_PARSER: Linter.Config = { files: ["**/*.ts", "**/*.tsx"], languageOptions: { parser: tseslint.parser } };
 
@@ -193,6 +198,7 @@ export default [
   NO_IGNORE_COMMENTS,
   ...ASTRO,
   ...CLEAN_CODE.map(withAstro),
+  ASTRO_IMPORTS,
   PLAIN_HTTP,
   STORED_FILE_NAME,
   REFUSED_COMMENTS,
