@@ -98,7 +98,7 @@ node scripts/journeys/run.ts --only J-RECOVER-05 --fault J-RECOVER-05   # a deli
 It runs the linked tests with the suite's own runner, so they are off the network and off the live host: fakes and throwaway folders only. There is no setting to switch on, and nothing the tool ships reads the catalogue. It prints:
 
 ```
-journeys: 16 passed, 0 failed, 0 skipped, 0 stale, 1 unverified
+journeys: 0 failed, 0 skipped, 0 stale, 2 unverified, 15 passed
 report: <checkout>/node_modules/.cache/journeys/report.md
 ```
 

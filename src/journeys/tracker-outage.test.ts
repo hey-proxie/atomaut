@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { present } from "../lib/present.ts";
 import { KEYS, runScenario, SCENARIOS } from "../ticket-mode/fault-injection/scenarios.ts";
 import type { Scenario } from "../ticket-mode/fault-injection/scenarios.types.ts";
-import { FAULT_VARIABLE } from "./variables.ts";
+import { JOURNEY_FAULT_ENV } from "./journey-environment.ts";
 
 const outage = present(SCENARIOS.find(({ name }) => name === "linear-5xx"), "the tracker outage scenario");
 
@@ -20,6 +20,6 @@ const broken: Scenario = {
 };
 
 test("after a tracker outage every run ends on its worker's own outcome", async () => {
-  const { runs } = await runScenario(process.env[FAULT_VARIABLE] === "J-RECOVER-05" ? broken : outage);
+  const { runs } = await runScenario(process.env[JOURNEY_FAULT_ENV] === "J-RECOVER-05" ? broken : outage);
   assert.deepEqual(runs.map(({ key, status }) => [key, status]), KEYS.map((key) => [key, "checked"]));
 });

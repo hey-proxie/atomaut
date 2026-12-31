@@ -63,7 +63,8 @@
         "plugins/linear"
       ],
       "gaps": [
-        "A made-up machine: no real account, service or key"
+        "A made-up machine: no real account, service or key",
+        "The doctor runs against faked programs and services"
       ]
     },
     {
@@ -109,7 +110,7 @@
       ],
       "outcomes": [
         "The Linear and GitHub plugins are enabled as blocks",
-        "A disabled provider is not used",
+        "A disabled publisher, reviewer or exposure is not used",
         "A saved setting keeps the other part of the choice"
       ],
       "tests": [
@@ -120,6 +121,10 @@
         {
           "file": "src/ticket-mode/settings/settings-providers.test.ts",
           "title": "A11-158: disabling the publisher gives the board no publisher, and enabling gives back the one the file kept"
+        },
+        {
+          "file": "src/ticket-mode/settings/settings-providers.test.ts",
+          "title": "A11-158: disabling the reviewer starts none, and disabling the tailscale exposure serves the board on loopback only"
         },
         {
           "file": "src/ticket-mode/server/queue-requests.test.ts",
@@ -180,7 +185,7 @@
         "Queue a ticket with plan first"
       ],
       "outcomes": [
-        "It is planned on the planning model and effort",
+        "It is queued to be planned on the planning model and effort",
         "A refused plan goes back to its planner and is attached once fixed"
       ],
       "tests": [
@@ -199,7 +204,8 @@
         "src/ticket-mode/plan-checks"
       ],
       "gaps": [
-        "The planner is scripted: no model writes the plan"
+        "The planner is scripted: no model writes the plan",
+        "That a planner is started on the planning model is not checked"
       ]
     },
     {
@@ -265,7 +271,8 @@
         "A required check goes red, or a person presses Respond to review"
       ],
       "outcomes": [
-        "One fix round is queued, naming what failed"
+        "A red check queues one fix round naming the check and its log lines",
+        "Respond to review queues a round that resumes the worker"
       ],
       "tests": [
         {
@@ -340,7 +347,8 @@
         "plugins/github/merge-flow"
       ],
       "gaps": [
-        "The merge queue is a fake"
+        "The merge queue is a fake",
+        "Only a merge after a cancelled check or a queue removal is tested, not one with nothing wrong"
       ]
     },
     {
@@ -384,22 +392,12 @@
       "outcomes": [
         "The run is started again after its back-off, at most three times in a day"
       ],
-      "tests": [
-        {
-          "file": "src/ticket-mode/pool-resume/pool-crash-recovery.test.ts",
-          "title": "A11-231: three transient crashes, the network recovers, and the run starts again"
-        },
-        {
-          "file": "src/ticket-mode/pool-resume/pool-crash-recovery.test.ts",
-          "title": "the board starts a run again three times in 24 hours, then waits until the oldest restart ages out"
-        }
-      ],
+      "tests": [],
       "paths": [
         "src/ticket-mode/pool*"
       ],
       "gaps": [
-        "No scenario on the fixture instance",
-        "Duplicated external actions, lost work, stale claims and false completion are not checked after it"
+        "No test kills a worker and follows its run to the end: the crash-recovery tests crash a run on a network error while it starts"
       ]
     },
     {
@@ -412,7 +410,8 @@
         "The board, or herdr, restarts"
       ],
       "outcomes": [
-        "Each run is adopted or queued again, none lost and none started twice"
+        "Every run ends on its worker's own outcome",
+        "A run adopted after an update is not started a second time"
       ],
       "tests": [
         {
@@ -428,6 +427,7 @@
         "src/ticket-mode"
       ],
       "gaps": [
+        "Only one run of the update scenario is checked for a second start",
         "Stale claims and duplicated external writes are not checked after it"
       ]
     },
