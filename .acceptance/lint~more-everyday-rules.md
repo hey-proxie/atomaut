@@ -6,6 +6,8 @@ Three more wait on `lint-rules-to-adopt.json`, with the reason in `docs/lint-bur
 
 Eleven chains of `else if` are a `switch` now. The two longest are a table from each word to what it does: the verbs of a queued run in `queue-run-actions.ts`, and the events of a made-up pull request in a test. A verb that is in no table still does nothing.
 
+`withinBudget` in `auto-answer.ts` no longer stops at the first source over the limit. It keeps the same ones, since what is spent only grows.
+
 Acceptance:
 
 ```bash
