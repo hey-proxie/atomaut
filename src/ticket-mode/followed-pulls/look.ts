@@ -16,6 +16,7 @@
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { holdWhileRunning, startAfter } from "../../lib/running-work.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
+import { logListings } from "../board-signals/listing-log.ts";
 import type { BoardSignalKind } from "../board-signals/store.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
@@ -263,7 +264,9 @@ export function writeFollowedSignals(context: PoolContext): void {
   const { stateDir } = context.settings;
   const signals = loadFollowed(stateDir).flatMap(signalOf);
   const last = loadSignals(stateDir).filter(({ kind }) => Object.values<BoardSignalKind>(KINDS).includes(kind));
-  if (JSON.stringify(signals) !== JSON.stringify(last)) setSignals(stateDir, "followed-pulls", signals);
+  if (JSON.stringify(signals) === JSON.stringify(last)) return;
+  setSignals(stateDir, "followed-pulls", signals);
+  logListings("followed", last, signals);
 }
 
 /** The item of the followed pull request at `url`, as a list of one, or none when its last `look` found nothing to say. PURE. */

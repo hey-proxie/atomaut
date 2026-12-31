@@ -5,13 +5,15 @@
  * A scheduled `.acceptance/` sweep's pull request had no ticket. The board's reviewer requested changes on it, and nothing acted or reported: every route to a person (`needs-you`, `pull-red`, `not-merging`) starts
  * from a ticket's run. This reads what the reviewer's sweep already reads of such a pull request, and lists it once it has been blocked at an unchanged head for longer than `needs_attention`'s own limit,
  * {@link STUCK_MINUTES}. A push moves the head, so a review or a red check at an older commit no longer blocks it, and the item clears with no state kept.
+ *
+ * A RED CHECK OF A PULL REQUEST IN SCOPE DOES NOT WAIT FOR THAT LIMIT (HEY-635): `red-gate.ts` says when it is a person's, and it is then listed at once, under needs you.
  */
 import { STUCK_MINUTES } from "../../mcp/attention/stuck-limit.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import type { Block, HeadReview, PullFailedAt, TicketlessPull, ViewReview } from "./detect.types.ts";
+import type { Block, HeadReview, Listing, PullFailedAt, TicketlessPull, ViewReview } from "./detect.types.ts";
 import type { FailedHandOff } from "./index.types.ts";
 
 const MINUTE_MS = 60_000;
@@ -21,17 +23,41 @@ const SHORT_HEAD = 7;
 /** The review states that take a side on a head: the newest of them at the head is its verdict. */
 const VERDICT_STATES: ReadonlySet<string> = new Set(["APPROVED", "CHANGES_REQUESTED"]);
 /**
- * The `ticketless-pull` signal for `pull` (its `url`, its review `state` and its `feedback`) at `now`, or null when it is not blocked, or blocked for {@link STUCK_MINUTES} or less. Changes requested and red at the head
+ * The `ticketless-pull` signal for `pull` (its `url`, its review `state` and its `feedback`) at `now`, or null when it is not blocked, or blocked for {@link STUCK_MINUTES} or less with no red check of its own listed (HEY-635). Changes requested and red at the head
  * together are one signal, with both reasons and the earlier `since`; so is the board's stop of its reruns of a cancelled run (A11-618), which is listed once the board stopped more than {@link STUCK_MINUTES} ago. PURE.
  */
 export function ticketlessSignal(pull: TicketlessPull, now: number): BoardSignal | null {
   const stopped: Block | null = pull.stop === undefined ? null : { since: pull.stop.at, words: pull.stop.words };
-  const blocks = [changesRequested(pull.state), conflictAtHead(pull), redAtHead(pull), stopped].filter((block): block is Block => block !== null);
+  const ownRed = listedRed(pull, now);
+  const red = pull.red === undefined ? redAtHead(pull) : ownRed;
+  const blocks = [changesRequested(pull.state), conflictAtHead(pull), red, stopped].filter((block): block is Block => block !== null);
   if (blocks.length === 0) return null;
   const since = Math.min(...blocks.map((block) => block.since));
-  if (now - since <= STUCK_MINUTES * MINUTE_MS) return null;
-  return { kind: "ticketless-pull", key: null, reason: `${ticketlessLead(pull.url)}${blocks.map(({ words }) => words).join("; ")}`, since, act: actOf(pull, blocks, stopped), target: pull.url };
+  if (ownRed === null && now - since <= STUCK_MINUTES * MINUTE_MS) return null;
+  return signalOf(pull, { blocks, ownRed, stopped, since });
 }
+
+/** The signal of `pull` for the `blocks` that hold it since `since`: under needs you when its own red checks (`ownRed`) are among them, with their act before the others', which name the board's stop (`stopped`). PURE. */
+function signalOf(pull: TicketlessPull, { blocks, ownRed, stopped, since }: Listing): BoardSignal {
+  const signal = { kind: "ticketless-pull", key: null, reason: `${ticketlessLead(pull.url)}${blocks.map(({ words }) => words).join("; ")}`, since, target: pull.url } as const;
+  const others = blocks.filter((block) => block !== ownRed);
+  if (ownRed === null) return { ...signal, act: actOf(pull, others, stopped) };
+  return { ...signal, lane: "needs-you", act: others.length === 0 ? redAct(pull.url) : `${redAct(pull.url)}; and ${actOf(pull, others, stopped)}` };
+}
+
+/**
+ * The red checks of a pull request in scope that are a person's now (`red-gate.ts` says why), or null when there are none. PURE.
+ * @param pull what was read: its head, its failing checks, and why they are listed
+ * @param now the time of an item whose checks the host gives no time for
+ */
+function listedRed(pull: TicketlessPull, now: number): Block | null {
+  const { state, feedback, red } = pull;
+  if (feedback === null || typeof red?.why !== "string") return null;
+  return { since: feedback.failedAt ?? now, words: `is red at ${state.head.slice(0, SHORT_HEAD)}: ${feedback.failing.join(", ")} (${red.why})` };
+}
+
+/** What a person does with a red pull request at `url` that the board's own rerun did not settle. PURE. */
+const redAct = (url: string): string => `no board action: a person fixes ${url} and pushes, or calls rerun_checks(pull: "${url}")`;
 /** The changes requested by the newest review at `state`'s head that takes a side, or null when that review approves or there is none. PURE. */
 function changesRequested(state: ReviewState): Block | null {
   const newest = verdictAtHead(state);

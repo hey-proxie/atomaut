@@ -7,8 +7,8 @@ import type { AttentionItem } from "../needs-attention.types.ts";
 /** One item for each of `signals`, as the board's source wrote it, and for one the board would file, how to dismiss it (HEY-327); none when the signals are unread (null). PURE. */
 export const boardSignalItems = (signals: readonly BoardSignal[] | null): AttentionItem[] =>
   (signals === null ? [] : signals).map((signal) => {
-    const { kind, key, reason, since, target } = signal;
-    return { kind, key, reason, since, act: actOf(signal), ...(target !== undefined && { target }) };
+    const { kind, key, reason, since, target, lane } = signal;
+    return { kind, key, reason, since, act: actOf(signal), ...(target !== undefined && { target }), ...(lane !== undefined && { lane }) };
   });
 
 /** What acts on `signal`: its source's words, and the dismissal of the detector item it is, by the whole id, when it is one. PURE. */

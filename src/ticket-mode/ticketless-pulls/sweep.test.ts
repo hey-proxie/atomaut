@@ -164,7 +164,7 @@ const approvedDependabot = (head = DEPENDABOT_HEAD): ReviewState => ({
 
 /** What the host reads of #5771: approved at its head, armed, BLOCKED, with `runs` its cancelled runs of `gate`. `over` changes it. */
 const stuck = (runs: readonly string[], over: Partial<PullFeedback> = {}): PullFeedback => ({
-  state: "open", head: DEPENDABOT_HEAD, failing: [], failedAt: null, verdictAtHead: "approved", reviewDecision: "approved", armed: true, blocked: true,
+  state: "open", head: DEPENDABOT_HEAD, failing: [], failures: [], failedAt: null, verdictAtHead: "approved", reviewDecision: "approved", armed: true, blocked: true,
   cancelledRequired: runs.map((detailsUrl) => ({ name: "gate", detailsUrl })), ...over,
 }) as unknown as PullFeedback;
 
@@ -390,7 +390,7 @@ test("A11-618: a tries file that cannot be read stops the reruns, says so, and l
   const { context, stateDir: stateDirectory } = boardOf(github);
   writeFileSync(rerunTriesPath(stateDirectory), "{");
   const said = await logged(() => sync(context));
-  assert.match(said, /ticketless: the board's reruns of cancelled runs cannot be read, so it reruns none/);
+  assert.match(said, /ticketless: the board's record of its reruns cannot be read, so it reruns none/);
   assert.deepEqual(loadSignals(stateDirectory), loadSignals(baseline.stateDir), "the signals are the ones a readable file gives, not frozen and not changed");
   assert.equal(loadSignals(stateDirectory).length, 1, "the A11-542 signal is still written");
   assert.equal(readFileSync(rerunTriesPath(stateDirectory), "utf8"), "{", "the file is left for a person");

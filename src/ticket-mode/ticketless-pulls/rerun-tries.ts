@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The reruns the board has made of the cancelled runs that block a pull request no ticket holds (A11-618), kept per pull request and head in `ticketless-reruns.json` of the board's state directory.
+ * The reruns the board has made of the cancelled runs that block a pull request no ticket holds (A11-618), and of its failed checks (HEY-635, `red-gate.ts`), kept per pull request and head in `ticketless-reruns.json` of the board's state directory.
  *
  * A TICKET'S PULL REQUEST KEEPS ITS TRIES IN THE RUN'S LOG (`pool-cancelled-gate.ts`); A PULL REQUEST NO TICKET HOLDS HAS NO RUN LOG, so they are kept here. They outlive a restart of the board, which is what bounds the reruns: a file that
  * was lost would let the board rerun a head's cancelled runs again at every sweep. The file is written beside the old one and renamed over it, as `board-signals/store.ts` writes the signals.
@@ -20,8 +20,10 @@ export const rerunTriesPath = (stateDirectory: string): string => join(stateDire
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
+const isRedRerun = (value: unknown): boolean => isPlainObject(value) && typeof value.at === "number" && typeof value.failedAt === "number" && (value.refused === undefined || typeof value.refused === "string");
+
 const isPullTries = (value: unknown): value is PullTries => isPlainObject(value) && typeof value.head === "string" && typeof value.taken === "number" && typeof value.refused === "number"
-  && typeof value.stopped === "boolean" && (value.stoppedAt === undefined || typeof value.stoppedAt === "number");
+  && typeof value.stopped === "boolean" && (value.stoppedAt === undefined || typeof value.stoppedAt === "number") && (value.red === undefined || isRedRerun(value.red));
 
 const isRerunTries = (value: unknown): value is RerunTries => isPlainObject(value) && Object.values(value).every(isPullTries);
 
