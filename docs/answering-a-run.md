@@ -58,7 +58,7 @@ A `200` carries `session`, and `add_decision` says it in words:
 | --- | --- |
 | `told` | The line was typed: the run was at work, or waited on a declared wait or on its own background work. A planner is told as a worker is. |
 | `no-live-run` | `why`: the ticket has no run on the board, or its run is queued (it reads the Decisions when it starts) or finished. |
-| `not-told` | `why`: the run is starting, its pane shows a dialog or cannot be typed into (the board's pass tries again), a person is talking to it, it waits on a person (answer it, or use respond or retry), the board does not know which text it was given, or it has the Decision already. |
+| `not-told` | `why`: the run is starting, its result is still being recorded, its pane shows a dialog or cannot be typed into (the board's pass tries again), a person is talking to it, it waits on a person (answer it, or use respond or retry), the board does not know which text it was given, or it has the Decision already. |
 
 The decision is in the ticket in every case. A board that tells no session answers no `session`.
 
