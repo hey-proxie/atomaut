@@ -9,7 +9,7 @@ export /** One thing that blocks a pull request at its head: since when, and the
 type Block = Readonly<{ since: number; words: string }>;
 
 /** A blocked pull request's item: what blocks it, its own listed red checks among them or null, the board's stop or null, and since when. */
-export type Listing = Readonly<{ blocks: readonly Block[]; mine: Block | null; stopped: Block | null; since: number }>;
+export type Listing = Readonly<{ blocks: readonly Block[]; ownRed: Block | null; stopped: Block | null; since: number }>;
 
 export /** One review as the host's view of the pull request (`ReviewState.view.reviews`) carries it, where its body is. */
 type ViewReview = Readonly<{ body?: unknown; commit: Readonly<{ oid?: unknown }> | null; submittedAt?: unknown }>;

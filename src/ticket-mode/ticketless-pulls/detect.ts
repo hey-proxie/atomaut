@@ -23,25 +23,25 @@ const SHORT_HEAD = 7;
 /** The review states that take a side on a head: the newest of them at the head is its verdict. */
 const VERDICT_STATES: ReadonlySet<string> = new Set(["APPROVED", "CHANGES_REQUESTED"]);
 /**
- * The `ticketless-pull` signal for `pull` (its `url`, its review `state` and its `feedback`) at `now`, or null when it is not blocked, or blocked for {@link STUCK_MINUTES} or less. Changes requested and red at the head
+ * The `ticketless-pull` signal for `pull` (its `url`, its review `state` and its `feedback`) at `now`, or null when it is not blocked, or blocked for {@link STUCK_MINUTES} or less with no red check of its own listed (HEY-635). Changes requested and red at the head
  * together are one signal, with both reasons and the earlier `since`; so is the board's stop of its reruns of a cancelled run (A11-618), which is listed once the board stopped more than {@link STUCK_MINUTES} ago. PURE.
  */
 export function ticketlessSignal(pull: TicketlessPull, now: number): BoardSignal | null {
   const stopped: Block | null = pull.stop === undefined ? null : { since: pull.stop.at, words: pull.stop.words };
-  const mine = listedRed(pull, now);
-  const red = pull.red === undefined ? redAtHead(pull) : mine;
+  const ownRed = listedRed(pull, now);
+  const red = pull.red === undefined ? redAtHead(pull) : ownRed;
   const blocks = [changesRequested(pull.state), conflictAtHead(pull), red, stopped].filter((block): block is Block => block !== null);
   if (blocks.length === 0) return null;
   const since = Math.min(...blocks.map((block) => block.since));
-  if (mine === null && now - since <= STUCK_MINUTES * MINUTE_MS) return null;
-  return signalOf(pull, { blocks, mine, stopped, since });
+  if (ownRed === null && now - since <= STUCK_MINUTES * MINUTE_MS) return null;
+  return signalOf(pull, { blocks, ownRed, stopped, since });
 }
 
-/** The signal of `pull` for the `blocks` that hold it since `since`: under needs you when its own red checks (`mine`) are among them, with their act before the others', which name the board's stop (`stopped`). PURE. */
-function signalOf(pull: TicketlessPull, { blocks, mine, stopped, since }: Listing): BoardSignal {
+/** The signal of `pull` for the `blocks` that hold it since `since`: under needs you when its own red checks (`ownRed`) are among them, with their act before the others', which name the board's stop (`stopped`). PURE. */
+function signalOf(pull: TicketlessPull, { blocks, ownRed, stopped, since }: Listing): BoardSignal {
   const signal = { kind: "ticketless-pull", key: null, reason: `${ticketlessLead(pull.url)}${blocks.map(({ words }) => words).join("; ")}`, since, target: pull.url } as const;
-  const others = blocks.filter((block) => block !== mine);
-  if (mine === null) return { ...signal, act: actOf(pull, others, stopped) };
+  const others = blocks.filter((block) => block !== ownRed);
+  if (ownRed === null) return { ...signal, act: actOf(pull, others, stopped) };
   return { ...signal, lane: "needs-you", act: others.length === 0 ? redAct(pull.url) : `${redAct(pull.url)}; and ${actOf(pull, others, stopped)}` };
 }
 

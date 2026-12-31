@@ -108,12 +108,16 @@ async function afterRerun(context: PoolContext, red: RedCase, made: RedRerun): P
 /** Whether the host of `context` says a run behind the jobs at `addresses` is still going at the head of `state`: `unread` when it cannot say or the read fails, and `none` when the host has no such read. */
 async function readGoing(context: PoolContext, { addresses, state }: RedCase): Promise<"going" | "none" | "unread"> {
   try {
-    const answer = await context.codeHost.runsInProgress?.(addresses, state.head);
-    if (answer === null) return "unread";
-    return answer === true ? "going" : "none";
+    return goingOf(await context.codeHost.runsInProgress?.(addresses, state.head));
   } catch {
     return "unread";
   }
+}
+
+/** What the host's `answer` about the runs says: null is a read that failed, and no answer at all a host with no such read. PURE. */
+function goingOf(answer: boolean | null | undefined): "going" | "none" | "unread" {
+  if (answer === null) return "unread";
+  return answer === true ? "going" : "none";
 }
 
 /** Says `what` the board did about the pull request at `url`, in its log, with the head of `state`. */

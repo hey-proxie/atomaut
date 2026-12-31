@@ -85,7 +85,7 @@ function readKeptTries(stateDirectory: string): RerunTries | null {
   try {
     return loadRerunTries(stateDirectory);
   } catch (error) {
-    log(`ticketless: the board's reruns of cancelled runs cannot be read, so it reruns none (${messageOf(error)})`);
+    log(`ticketless: the board's record of its reruns cannot be read, so it reruns none (${messageOf(error)})`);
     return null;
   }
 }
