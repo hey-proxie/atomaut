@@ -183,7 +183,7 @@ function keepTries(sweep: Sweep, url: string, tries: PullTries): void {
   if (sweep.kept !== null && tries !== sweep.kept[url]) saveRerunTries(sweep.ctx.settings.stateDir, { ...sweep.kept, ...Object.fromEntries(sweep.next) });
 }
 
-/** The unknown reading, on `sweep`, of a pull request whose hand-off could not be settled: the reruns the sweep took for it stand, and the hand-offs it did not see are kept. */
+/** The unknown reading, on `sweep`, of a pull request whose hand-off could not be settled, or whose runs could not be read after a rerun (HEY-635): the reruns the sweep took for it stand, and the hand-offs it did not see are kept. */
 function unseenReading(sweep: Sweep): "unknown" {
   sweep.handOffs?.keepUnseen();
   return "unknown";
