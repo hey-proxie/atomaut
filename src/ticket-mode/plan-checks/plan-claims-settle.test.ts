@@ -44,7 +44,7 @@ async function planning({ spent = false, held: heldPlan = HELD_PLAN }: PlanningO
       return [file];
     },
     attachPlan: async (key, files) => { attached.push({ key, files: [...files] }); return null; } };
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), [ticket("A11-196"), ticket("A11-212")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(["A11-212"]), choice: { model: "opus", effort: "max" }, batch: false } }));
+  let queue: Queue = resumeQueue(enqueue(emptyQueue(0), [ticket("A11-196"), ticket("A11-212")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(["A11-212"]), choice: { model: "opus", effort: "max" }, batch: false } }));
   if (spent) queue = { ...queue, entries: queue.entries.map((each) => ({ ...each, fallbacks: ["fresh-planner" as const] })) };
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
@@ -52,6 +52,10 @@ async function planning({ spent = false, held: heldPlan = HELD_PLAN }: PlanningO
   const pool = createSettledPool(store, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => 100, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
+  await settled();
+  store.set({ ...store.get(), max: 2 });
+  await pool.tick();
+  await settled();
   store.set(pauseQueue(store.get()));
   const directory = ticketDirectory(settings, "A11-212");
   const entry = (key: string) => present(queue.entries.find((each) => each.ticket.key === key), "the queue entry of the ticket key");

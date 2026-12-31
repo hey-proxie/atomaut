@@ -1,8 +1,8 @@
 // @ts-check
-import { attempt, attemptAsync } from "../../lib/attempt.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { currentPlanText } from "../pool-ticket-text/pool-ticket-text.ts";
+import { readCurrentPlanText } from "../pool-ticket-text/pool-ticket-text.ts";
 import { queueCheckRuns } from "../pool-tracker/pool-check-runs.ts";
 import { fileCapabilityRequests, fileFollowUps } from "../pool-tracker/pool-check-runs/board-requests.ts";
 import { syncCheckWork } from "../pool-tracker/pool-check-work.ts";
@@ -37,7 +37,7 @@ export async function syncAfterMergeChecks(context: PoolContext): Promise<void> 
 
 async function sweepChecksFile(context: PoolContext, path: string): Promise<void> {
   const { now } = context;
-  const { isChangeInstalled, events } = await sweepReadings(context, seedListedChecks(context));
+  const { isChangeInstalled, events } = await sweepReadings(context, await seedListedChecks(context));
   await closeObservedChecks(context, path, isChangeInstalled);
   changeChecks(path, (before) => markOverdue(markShownToPerson(before, now()), now()));
   changeChecks(path, (before) => dueByEvent(before, events, now()));
@@ -50,15 +50,16 @@ async function sweepChecksFile(context: PoolContext, path: string): Promise<void
 
 /**
  * Copy every After-merge line a run of `context` listed that has no check yet into one, with what its ticket's plan says of it, and drop the closed checks no run lists any more. Returns the file as it now is, and THROWS when it
- * cannot be read. The comment that lists a merged run's checks calls it first, so it can say who runs each.
+ * cannot be read. The comment that lists a merged run's checks calls it first, so it can say who runs each. The runs are those there were when it was called: one listed while their plans are read is seeded by the next call, never without its
+ * plan's words.
  *
  * @param context the pool's context: its runs, settings and clock
  */
-export function seedListedChecks(context: PoolContext): ChecksFile {
+export async function seedListedChecks(context: PoolContext): Promise<ChecksFile> {
   const { settings, store, now } = context;
   const path = afterMergeChecksPath(settings.stateDir);
   const runs = store.get().entries;
-  const planned = plansOf(context, ticketsToSeed(loadChecks(path), runs));
+  const planned = await plansOf(context, ticketsToSeed(loadChecks(path), runs));
   return changeChecks(path, (before) => {
     const seeded = seedChecks(before, runs, { now: now(), planned });
     return pruneChecks(seeded, now(), listedIds(seeded, runs));
@@ -78,10 +79,10 @@ const capabilitiesSaid = new Set<string>();
  * @param context the pool's context
  * @param keys the tickets whose plans are read
  */
-function plansOf(context: PoolContext, keys: ReadonlySet<string>): Map<string, readonly PlannedCheck[]> {
+async function plansOf(context: PoolContext, keys: ReadonlySet<string>): Promise<Map<string, readonly PlannedCheck[]>> {
   const planned = new Map<string, readonly PlannedCheck[]>();
   for (const key of keys) {
-    const read = attempt(() => plannedChecksLeniently([currentPlanText(context, key)].filter((text) => text !== null)));
+    const read = await attemptAsync(async () => plannedChecksLeniently([await readCurrentPlanText(context, key)].filter((text) => text !== null)));
     if (read.ok) planned.set(key, read.value);
     else log(`${key}: ${messageOf(read.error)}, so its After-merge checks run as agent checks`);
   }

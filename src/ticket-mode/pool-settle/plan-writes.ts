@@ -1,7 +1,7 @@
 // @ts-check
 
 /** What an attached plan writes: the Before-merge lines it moves to After merge in the ticket, the lines it narrows in the ticket's Decisions, the stamp it is written with, and its attach to the tracker. */
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 
 import { hasFeatures } from "../../plugins/has-features.ts";
@@ -15,7 +15,7 @@ import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { withMoves } from "../pool-ticket-text/after-merge-move/ticket-rewrite.ts";
-import { currentPlanOf } from "../pool-ticket-text/plan-file-reading.ts";
+import { readCurrentPlan } from "../pool-ticket-text/plan-files.ts";
 import { blockersOfPlan, writePlanBlockers } from "../pool-ticket-text/pool-plan-blockers.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { planDone } from "../queue/queue-transitions/plan-done.ts";
@@ -50,7 +50,7 @@ const canEditText = (context: PoolContext): context is TextEditingContext => has
 /**
  * Attach the plan `found` the board takes for the single-ticket planning run `entry`, close its workspace, and queue the ticket again to be worked: the Before-merge lines it moves are written into the ticket first, and the
  * tickets its work waits on are the tracker's blockers before the ticket is queued again, so no run of it starts before they are there to be read (A11-272). Nothing more is done once `current` says the run is no longer
- * the one whose plan this is. A plan that moves and narrows nothing awaits nothing before its attach, so the slot it frees is filled in this same pass.
+ * the one whose plan this is. A plan that moves and narrows nothing awaits only the read and write of its stamp before its attach.
  * The ticket is queued again after this pass has decided, so a pass is asked for and the run starts at once, not at the next interval.
  * @param context the pool the run is on
  * @param entry the planning run whose plan is attached
@@ -89,7 +89,7 @@ function finishAttached(context: PoolContext, entry: Entry, { moving, stamped, s
 }
 
 async function attachFilesTo(context: PlanTakingContext, { moving, files, stamped }: PlanFilesRequest): Promise<PlannedAgainst | null> {
-  const stamp = stampPlan(context, files, { read: stamped, moving });
+  const stamp = await stampPlan(context, files, { read: stamped, moving });
   const note = await context.source.attachPlan(moving.key, files, context.settings.planner?.state ?? null);
   if (note !== null) log(note);
   return stamp;
@@ -170,7 +170,7 @@ const rewrittenFrom = (description: string, { moves, narrowings, date }: PlanWri
   withNarrowings(withMoves(description, moves, date), heldNarrowings(description, narrowings), date);
 
 /**
- * Stamp the plan a planning run wrote with the text of the ticket it was briefed with (A11-167, ADR 0005): the current plan among the files (`currentPlanOf`) gets a `## Planned against` section before its
+ * Stamp the plan a planning run wrote with the text of the ticket it was briefed with (A11-167, ADR 0005): the current plan among the files (`readCurrentPlan`) gets a `## Planned against` section before its
  * `## Paths`. The board writes it, so the hash is the planning run's own read and not an agent's copy. Returns the stamp, for the run to keep. A run with no recorded read (one started before this) or a
  * machine with no plan pattern stamps nothing, and such a plan is never read as stale.
  * A plan the stamp would push past the size every reader skips stays unstamped: it is never read as stale, rather than unreadable for its paths.
@@ -180,15 +180,15 @@ const rewrittenFrom = (description: string, { moves, narrowings, date }: PlanWri
  * @param stamping.read the ticket's read the run was briefed with, when it has one
  * @param stamping.moving what the plan moves
  */
-function stampPlan(context: PoolContext, files: readonly string[], { read, moving }: Stamping): PlannedAgainst | null {
+async function stampPlan(context: PoolContext, files: readonly string[], { read, moving }: Stamping): Promise<PlannedAgainst | null> {
   const { settings } = context;
   if (read === undefined || settings.plan === null) return null;
-  const plan = currentPlanOf(files, settings.plan);
+  const plan = await readCurrentPlan(files, settings.plan);
   if (plan === null) return null;
   const stamp: PlanStamp = { updatedAt: read.updatedAt, hash: read.hash, files: files.map((file) => basename(file)), description: read.description, ...movedFieldsOf(context, moving, read) };
-  const text = stampedPlan(readFileSync(plan, "utf8"), stamp);
+  const text = stampedPlan(plan.text, stamp);
   if (Buffer.byteLength(text) > PLAN_FILE_BYTES) return null;
-  writeFileSync(plan, text);
+  await writeFile(plan.path, text);
   return { ...stamp, named: urlsNamedIn(text) };
 }
 

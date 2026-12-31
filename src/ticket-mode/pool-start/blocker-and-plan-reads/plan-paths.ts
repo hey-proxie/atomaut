@@ -9,7 +9,7 @@ import { parsePaths } from "../../plan-claims/overlap.ts";
 import { stepPathsOf } from "../../plan-claims/plan-step-sections.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../../pool/pool-state.ts";
-import { currentPlanOf, planFiles, plannedAgainstIn, readPlanFile } from "../../pool-ticket-text/pool-ticket-text.ts";
+import { planFiles, plannedAgainstOf, readCurrentPlan } from "../../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { recordPaths, recordPathsFailure } from "../../queue/queue-transitions.ts";
 import { recordPlannedAgainst } from "../../queue/ticket-reads/queue-ticket-text.ts";
@@ -52,20 +52,24 @@ async function readPlanPaths(context: PoolContext, ticket: Ticket): Promise<stri
 }
 
 async function downloadAndRecordPlan(context: PoolContext, ticket: Ticket): Promise<void> {
-  const files = context.settings.plan === null ? [] : await withinTime(context.readMs, `the download of ${ticket.key}'s plan`, planFiles(context, ticket));
-  const declared = pathsIn(files, context.settings.plan);
-  const stamp = plannedAgainstIn(files, context.settings.plan);
+  const { plan } = context.settings;
+  const text = plan === null ? null : await withinTime(context.readMs, `the download of ${ticket.key}'s plan`, downloadedPlanText(context, ticket, plan));
+  const declared = pathsIn(text);
+  const stamp = text === null ? null : plannedAgainstOf(text);
   update(context, (queue) => recordPlannedAgainst(recordPaths(queue, new Map([[ticket.key, declared.paths]]), new Map([[ticket.key, declared.stepPaths]])), new Map([[ticket.key, stamp]])));
+}
+
+/** The text of the current plan of `ticket`, its files downloaded into the folder of `context` first and matched by the pattern `plan`, or null when it has none. */
+async function downloadedPlanText(context: PoolContext, ticket: Ticket, plan: string): Promise<string | null> {
+  const current = await readCurrentPlan(await planFiles(context, ticket), plan);
+  return current?.text ?? null;
 }
 
 /**
  * What a ticket's current plan declares of the files its work touches: the repository-prefixed paths of its `## Paths` section, each once, and the paths each step section lists, by step number
  * (A11-175, see `plan-step-sections.ts`). A ticket with no current plan declares none.
- * @param files the files downloaded for the ticket's plan
- * @param plan the pattern naming the plan files, or null when the machine names none
+ * @param text the current plan's text, or null when there is none
  */
-function pathsIn(files: readonly string[], plan: string | null): PlanPaths {
-  const current = plan === null ? null : currentPlanOf(files, plan);
-  const text = current === null ? null : readPlanFile(current);
+function pathsIn(text: string | null): PlanPaths {
   return text === null ? { paths: [], stepPaths: {} } : { paths: [...new Set(parsePaths(text))], stepPaths: stepPathsOf(text) };
 }

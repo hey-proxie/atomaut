@@ -1,7 +1,8 @@
 /**
  * The briefs of the planner's rounds a run starts as (a stand-off's, a run at the round cap's and a wait cycle's), written beside the run's plan folder.
  */
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
@@ -10,7 +11,7 @@ import { doesWaitEndIn } from "../board-view/waits-on.ts";
 import { feedbackAfterReplaced } from "../outside-calls/fallback-once.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { doesAttachPlans } from "../pool/standoff/pool-cap.ts";
-import { currentPlanOf, planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
+import { planFiles, readCurrentPlan } from "../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import type { CycleRound } from "../queue/waits/queue-cycle.types.ts";
@@ -31,7 +32,7 @@ export async function writeStandoffPlanBrief(context: PoolContext, entry: Entry,
   const { ticket, folder, dir: directory, read, notes, connectors } = files;
   await planDownloadedAgain(context, ticket, "stand-off");
   const pathsDirectory = join(directory, "paths");
-  writeFileSync(join(directory, BRIEF_FILE), standoffPlanBriefText({ ticket, folder, ticketDir: directory, planDir: emptyPlanDirectory(directory), pathsDirectory, planNames: planNamesIn(context, pathsDirectory), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.feedback ?? ""), notes, connectors, read, takesPlans: doesAttachPlans(context) }));
+  writeFileSync(join(directory, BRIEF_FILE), standoffPlanBriefText({ ticket, folder, ticketDir: directory, planDir: emptyPlanDirectory(directory), pathsDirectory, planNames: await planNamesIn(context, pathsDirectory), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.feedback ?? ""), notes, connectors, read, takesPlans: doesAttachPlans(context) }));
 }
 
 /**
@@ -39,11 +40,23 @@ export async function writeStandoffPlanBrief(context: PoolContext, entry: Entry,
  * @param context The pool context.
  * @param pathsDirectory The folder of the plan's paths.
  */
-function planNamesIn(context: PoolContext, pathsDirectory: string): string[] {
+async function planNamesIn(context: PoolContext, pathsDirectory: string): Promise<string[]> {
   const { plan } = context.settings;
-  if (plan === null || !existsSync(pathsDirectory)) return [];
-  const current = currentPlanOf(readdirSync(pathsDirectory).map((name) => join(pathsDirectory, name)), plan);
-  return current === null ? [] : [basename(current)];
+  if (plan === null) return [];
+  const names = await namesIn(pathsDirectory);
+  const current = await readCurrentPlan(names.map((name) => join(pathsDirectory, name)), plan);
+  return current === null ? [] : [basename(current.path)];
+}
+
+/** The names in `directory`, none when it is not there. */
+async function namesIn(directory: string): Promise<string[]> {
+  try {
+    const names = await readdir(directory);
+    return names;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
 }
 
 /**
@@ -72,7 +85,7 @@ export async function writeCapPlanBrief(context: PoolContext, entry: Entry, file
   const pathsDirectory = join(directory, "paths");
   const rounds = logOf(context.store.get(), ticket.key).flatMap((event) => (event.kind === "round" ? `${event.cause}${event.reason === null ? "" : `: ${event.reason}`}` : []));
   const blockers = (entry.blockers ?? []).filter(({ state }) => !doesWaitEndIn(state)).map(({ key, state }) => `${key} (${state})`);
-  writeFileSync(join(directory, BRIEF_FILE), capPlanBriefText({ ticket, folder, ticketDir: directory, planDir: emptyPlanDirectory(directory), pathsDirectory, planNames: planNamesIn(context, pathsDirectory), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.capRound?.latest ?? entry.feedback ?? ""), facts: { rounds, blockers, asked: entry.capPlans ?? 1 }, notes, connectors, read, takesPlans: doesAttachPlans(context) }));
+  writeFileSync(join(directory, BRIEF_FILE), capPlanBriefText({ ticket, folder, ticketDir: directory, planDir: emptyPlanDirectory(directory), pathsDirectory, planNames: await planNamesIn(context, pathsDirectory), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.capRound?.latest ?? entry.feedback ?? ""), facts: { rounds, blockers, asked: entry.capPlans ?? 1 }, notes, connectors, read, takesPlans: doesAttachPlans(context) }));
 }
 
 /**

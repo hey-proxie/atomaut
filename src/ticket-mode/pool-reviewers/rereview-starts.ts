@@ -96,7 +96,7 @@ async function answerReview(on: ReviewedHead, { look, block, answered }: ReviewA
   const fromPerson = personAnsweredSince(on, held, { answered, look, block });
   const allowance = isOwed && isAnswered(fromPerson) ? NO_ROUND : ONE_ROUND;
   if (held !== undefined && !allowance.admits(held)) return null;
-  const answeredBy = { ...fromPerson, ...editedSince(on, held, { answered, look }) };
+  const answeredBy = { ...fromPerson, ...(await editedSince(on, held, { answered, look })) };
   const replies = await repliesToQuote(on, Math.max(answered.at, look?.at ?? 0));
   if (replies === null) return null;
   return startAnsweredReview({ on, held, allowance, answeredBy, replies, owed: isOwed, block });

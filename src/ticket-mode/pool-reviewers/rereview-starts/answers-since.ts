@@ -74,10 +74,10 @@ export const isAnswerOwed = (look: Look | undefined, block: Review | null): bool
  * @param held the run that holds the pull request, if one does
  * @param against the review `answered` and the head's `look`
  */
-export function editedSince(on: ReviewedHead, held: Entry | undefined, against: EditAgainst): Pick<AnsweredBy, "changed" | "amended"> {
+export async function editedSince(on: ReviewedHead, held: Entry | undefined, against: EditAgainst): Promise<Pick<AnsweredBy, "changed" | "amended">> {
   const { ctx: context, state } = on;
   const { answered, look } = against;
-  return { changed: bodyAnswersBlock(held, answered, bodyChangeSince(look, state)), amended: planChangeSince(context, look, held) };
+  return { changed: bodyAnswersBlock(held, answered, bodyChangeSince(look, state)), amended: await planChangeSince(context, look, held) };
 }
 
 /**
@@ -103,10 +103,10 @@ export function sessionAnswersSince(context: PoolContext, held: Entry, since: nu
  * @param look the head's last look, if any
  * @param held the run that holds the pull request, if one does
  */
-function planChangeSince(context: PoolContext, look: Look | undefined, held: Entry | undefined): ReviewBodyLine[] {
+async function planChangeSince(context: PoolContext, look: Look | undefined, held: Entry | undefined): Promise<ReviewBodyLine[]> {
   const before = look?.plan;
   if (before === undefined || held === undefined || !isPlanKnown(before)) return [];
-  const now = planDecisions(context, held.ticket.key);
+  const now = await planDecisions(context, held.ticket.key);
   return now === null || isPlanUnreadable(now) ? [] : changedLines(before, now);
 }
 

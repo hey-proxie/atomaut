@@ -173,7 +173,7 @@ async function decidingRound({ load = 1, change = (queue) => queue, preflightFai
   const queued = run.entry();
   assert.deepEqual([queued.phase, queued.standoff?.stage], ["queued", "planner"]);
   const queuedAt = Date.now() - waited;
-  const ready: Entry = { ticket: fakeTicket("NBF-2", { priority: 1 }) as Entry["ticket"], repos: [], model: "sonnet", effort: "high", phase: "queued", queuedAt };
+  const ready: Entry = { ticket: fakeTicket("NBF-2", { priority: 1 }) as Entry["ticket"], repos: [], model: "sonnet", effort: "high", phase: "queued", queuedAt, paths: [], stepPaths: {} };
   fixture.store.set(change({ ...fixture.store.get(), paused: false, max: 1, entries: [{ ...queued, queuedAt }, ready] }));
   let asked = 0;
   const failing = async () => { asked += 1; return { status: 1, timedOut: false, output: "EXPIRED" }; };

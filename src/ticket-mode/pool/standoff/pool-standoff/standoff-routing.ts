@@ -24,18 +24,32 @@ const isStandoffAtHead = (entry: Entry, standoff: NonNullable<Entry["standoff"]>
  * Routes the open stand-off of a finished run, once for each head (A11-290): a round of the deciding agent when the worker's reply disputes a decision of the plan or the ticket, or the board opened the stand-off itself for a block the worker contested
  * (A11-553), on every machine whether or not `tickets.planner` is set, else a round of the worker, which carries the re-reviewer's reasons. A stand-off the deciding agent has decided goes to the worker, with what it decided, unless it overrode the review: that
  * block was a defect and the re-review is the round that follows. Returns whether a round was queued; the stand-off of a head the pull request has left is not routed (the heads' record settles it).
+ * The plan is read without holding the thread (HEY-631), so the queue can move meanwhile: a run that is no longer finished, or whose stand-off is another by then, is not routed, and the next pass looks again.
  * The deciding agent is asked only when the worker's reply disputes a decision, since only it can change one, so a dispute goes to it and nothing else does.
  * @param context the pool
  * @param entry the run whose stand-off is routed
  */
-export function didStartStandoffRound(context: PoolContext, entry: Entry): boolean {
+export async function didStartStandoffRound(context: PoolContext, entry: Entry): Promise<boolean> {
   const { standoff } = entry;
   if (standoff === undefined || !isRoutableStage(standoff.stage) || !isStandoffAtHead(entry, standoff)) return false;
-  const disputed = standoff.stage === "open" ? decisionAtIssue(context, entry, standoff) : null;
+  const disputed = standoff.stage === "open" ? await decisionAtIssue(context, entry, standoff) : null;
+  if (!isStillHeld(context, entry.ticket.key, standoff)) return false;
   const stage = disputed === null ? "worker" : "planner";
   log(`${entry.ticket.key}: ${standoff.url} stayed not convinced at ${standoff.head.slice(0, 8)}; the stand-off goes to ${stage === "planner" ? `the deciding agent (${disputed})` : "the worker"}`);
   update(context, (queue) => standoffRound(queue, entry.ticket.key, { stage, feedback: stage === "planner" ? standoffPlannerFeedback(standoff) : standoffWorkerFeedback(standoff), now: context.now() }));
   return true;
+}
+
+/**
+ * Whether the run of ticket `key` is still finished and still holds `standoff` as it was read: the same pull request, head and stage.
+ * @param context the pool
+ * @param key the run's ticket
+ * @param standoff the stand-off as read before the plan
+ */
+function isStillHeld(context: PoolContext, key: string, standoff: NonNullable<Entry["standoff"]>): boolean {
+  const now = context.store.get().entries.find((each) => each.ticket.key === key);
+  const held = now?.standoff;
+  return now?.phase === "finished" && held?.url === standoff.url && held.head === standoff.head && held.stage === standoff.stage && isStandoffAtHead(now, held);
 }
 
 /**
@@ -55,9 +69,9 @@ function isRoutableStage(stage: NonNullable<Entry["standoff"]>["stage"]): boolea
  * @param entry the run whose stand-off is read
  * @param standoff the stand-off of the run
  */
-function decisionAtIssue(context: PoolContext, entry: Entry, standoff: NonNullable<Entry["standoff"]>): string | null {
+async function decisionAtIssue(context: PoolContext, entry: Entry, standoff: NonNullable<Entry["standoff"]>): Promise<string | null> {
   if (standoff.contested === true) return "the worker contests the review and pushed nothing";
   if (standoff.decisions !== null) return "the ticket's Decisions changed and the re-review stayed not convinced";
-  const disputed = disputedDecision(standoff.reply === null ? [] : [standoff.reply], [planDecisions(context, entry.ticket.key) ?? "", decisionsWithoutAutomatic(entry.ticket.description) ?? ""]);
+  const disputed = disputedDecision(standoff.reply === null ? [] : [standoff.reply], [await planDecisions(context, entry.ticket.key) ?? "", decisionsWithoutAutomatic(entry.ticket.description) ?? ""]);
   return disputed === null ? null : `the worker's reply disputes a decision: ${disputed}`;
 }

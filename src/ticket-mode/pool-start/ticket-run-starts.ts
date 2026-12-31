@@ -87,7 +87,7 @@ async function startTalkSession(context: PoolContext, members: readonly Entry[])
 async function prepareTalk(context: PoolContext, members: readonly Entry[]): Promise<TalkPlace> {
   const [entry] = members;
   const keys = members.map(({ ticket }) => ticket.key);
-  recordPlan(context, keys);
+  await recordPlan(context, keys);
   const place = runPlace(context, entry);
   const resume = talkSession(context, entry);
   if (resume === undefined) throw new Error(`${entry.ticket.key} has no saved session to resume`);
@@ -242,7 +242,7 @@ async function startQueuedRun(context: PoolContext, entry: Entry): Promise<void>
 
 async function planThenStart(context: PoolContext, entry: Entry): Promise<void> {
   const { now } = context;
-  if (!isPlanning(context, entry)) recordPlan(context, [entry.ticket.key]);
+  if (!isPlanning(context, entry)) await recordPlan(context, [entry.ticket.key]);
   if (isPlanning(context, entry) && entry.cycleRound === undefined && await isPlanReached(context, entry.ticket)) {
     update(context, (queue) => planDone(queue, entry.ticket.key, { unattended: false, now: now() }));
     return;
