@@ -210,6 +210,24 @@ for (const [what, end] of [
   });
 }
 
+test("HEY-635: checks that pass after the rerun list nothing, however long ago it was asked for", async () => {
+  const run = board();
+  await run.sweep();
+  run.pull.feedback = {};
+  await run.sweepAt(FAILED_AT + 30 * MIN);
+  assert.deepEqual(run.signals(), []);
+});
+
+test("HEY-635: an item whose reason changes is said again, and is not said to have ended", async () => {
+  const run = board();
+  run.host.checksAndClaims.rerunRefusal = "no";
+  await run.sweepAt(FAILED_AT + 9 * MIN);
+  writeFileSync(rerunTriesPath(run.stateDir), "{");
+  const lines = await run.logged();
+  assert.match(lines.join(""), /ticketless: listed: .*cannot read its record of reruns/);
+  assert.doesNotMatch(lines.join(""), /listed no more/);
+});
+
 test("HEY-635: a new head gets its own one rerun", async () => {
   const run = await listedBoard();
   Object.assign(run.pull, { head: NEXT_HEAD, feedback: red({ failedAt: FAILED_AT + 10 * MIN, addresses: { gate: jobUrl(2) } }) });

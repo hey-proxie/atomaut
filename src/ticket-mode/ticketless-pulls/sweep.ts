@@ -154,7 +154,7 @@ async function handedReading(sweep: Sweep, read: Readonly<PullSnapshot>, stop: G
 /** What the board does about the failed checks of the pull request `read`, which no ticket holds and nobody follows (HEY-635), with what `sweep` kept of it. */
 function answerRed(sweep: Sweep, read: Readonly<PullSnapshot>): Promise<RedVerdict | undefined> {
   const { url, state } = read;
-  const tries = sweep.kept === null ? "unread" : sweep.next.get(url) ?? entryAt(sweep.kept, url, state.head);
+  const tries = sweep.kept === null ? "unread" : entryAt(sweep.kept, url, state.head);
   return answerRedGate(sweep.ctx, { ...read, tries, keep: (next) => keepTries(sweep, url, next) });
 }
 

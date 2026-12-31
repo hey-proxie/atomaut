@@ -16,7 +16,7 @@ const listedAs = (item: BoardSignal): string => `${item.target} ${HEAD_NAMED.exe
  * @param after the items written now
  */
 export function logListings(source: string, before: readonly BoardSignal[], after: readonly BoardSignal[]): void {
-  for (const item of after) if (before.every((was) => was.target !== item.target || was.reason !== item.reason)) log(`${source}: listed: ${item.reason}`);
+  for (const item of after) if (before.every((was) => was.reason !== item.reason)) log(`${source}: listed: ${item.reason}`);
   const still = new Set(after.map(listedAs));
   for (const item of before) if (!still.has(listedAs(item))) log(`${source}: listed no more: ${item.reason}`);
 }
