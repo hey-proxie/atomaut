@@ -11,18 +11,18 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { Ticket } from "../../src/plugins/contracts/tracker-records.types.ts";
-import { answeredQuestions, answerToReview, asksOn, bodyAt, dayOf, firstAsks, queuedQuestions, withoutDecisionsFrom } from "../../src/ticket-mode/auto-answers/past-cases.ts";
-import type { BodyRead, PastPull, PostedAsk, RecordedQuestion } from "../../src/ticket-mode/auto-answers/past-cases.types.ts";
-import { currentPlansOf } from "../../src/ticket-mode/auto-answers/past-plans.ts";
+import { answeredQuestions, asksOn, dayOf, queuedQuestions, withoutDecisionsFrom } from "../../src/ticket-mode/auto-answers/past-cases.ts";
+import type { BodyRead, PastPull, RecordedQuestion } from "../../src/ticket-mode/auto-answers/past-cases.types.ts";
+import { reviewCasesOf } from "../../src/ticket-mode/auto-answers/past-review-cases.ts";
+import type { SourcesThen } from "../../src/ticket-mode/auto-answers/past-review-cases.types.ts";
 import { sourcesFor } from "../../src/ticket-mode/decisions/auto-answer.ts";
 import type { SourceReads } from "../../src/ticket-mode/decisions/auto-answer.types.ts";
 import type { ReplayCase } from "../../src/ticket-mode/decisions/auto-answer-replay.types.ts";
-import { planDecisionsOf } from "../../src/ticket-mode/plan-claims/plan-decisions.ts";
 import type { PoolContext } from "../../src/ticket-mode/pool/pool-context.types.ts";
 import { trackerOf } from "../../src/ticket-mode/pull-opening/pr-open-ticket/ticket-region.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { readTicketSettings } from "../../src/ticket-mode/settings/host-file-reading.ts";
-import type { LeftOut, SessionFile, SourcesAsked, SourcesThen, TicketsThen } from "./collect-auto-answers.types.ts";
+import type { LeftOut, SessionFile, SourcesAsked, TicketsThen } from "./collect-auto-answers.types.ts";
 
 const DOCUMENTS = ["AGENTS.md", "CLAUDE.md", "README.md"] as const;
 
@@ -85,40 +85,17 @@ for (const key of keys) {
 }
 
 const asks = readCodeHost<PastPull[]>("pulls", ...organisations).flatMap((pull) => asksOn(pull));
-const plans = await currentPlansOf({ settings } as PoolContext, asks.map(({ ticket }) => ticket));
-const planDecisionsFor = (key: string): string | null => {
-  const plan = plans.get(key) ?? null;
-  return plan === null ? null : planDecisionsOf(plan);
-};
-const cases: ReplayCase[] = [];
-for (const ask of firstAsks(asks, planDecisionsFor)) cases.push(...(await reviewCaseOf(ask)));
+const reviewed = await reviewCasesOf(asks, {
+  context: { settings } as PoolContext,
+  sessions,
+  ticketOf,
+  sourcesThen: ({ ticket, at, url }) => sourcesThen({ key: ticket, day: dayOf(at), repository: repositoryOfPull(url) }),
+  pullBody: (url) => readCodeHost<BodyRead>("body", url),
+});
+left.push(...reviewed.left);
+const cases: ReplayCase[] = [...reviewed.cases];
 for (const asked of pastQuestions()) cases.push(...(await runCaseOf(asked)));
 write();
-
-async function reviewCaseOf(ask: PostedAsk): Promise<readonly ReplayCase[]> {
-  const ticket = await ticketOf(ask.ticket);
-  if (ticket === null) return leftOut(ask.ticket, "the ticket cannot be read");
-  if (plans.get(ask.ticket) === null) return leftOut(ask.ticket, "the plan cannot be read: this host holds no readable plan file for the ticket");
-  const answered = answerToReview(ticket.description, ask, sessions);
-  if (answered === null) return leftOut(ask.ticket, "no answer of a person's can be told from the ticket's Decisions or the session's queue");
-  return reviewCaseAnswered(ask, answered.answer);
-}
-
-function leftOut(ticket: string, why: string): readonly ReplayCase[] {
-  left.push({ ticket, kind: "review", why });
-  return [];
-}
-
-async function reviewCaseAnswered(ask: PostedAsk, personAnswer: string): Promise<readonly ReplayCase[]> {
-  const then = await sourcesThen({ key: ask.ticket, day: dayOf(ask.at), repository: repositoryOfPull(ask.url) });
-  if ("left" in then) return leftOut(ask.ticket, then.left);
-  const { body, edits } = readCodeHost<BodyRead>("body", ask.url);
-  const extra = [{ label: "the reviewer's verdict", url: ask.url, text: ask.verdict }, { label: "the pull request's description", url: ask.url, text: bodyAt(body, edits, ask.at) }];
-  return [{
-    kind: "review", ticket: ask.ticket, askedAt: new Date(ask.at).toISOString(), url: ask.url, verdict: ask.verdict, planDecisions: planDecisionsFor(ask.ticket), personAnswer,
-    description: then.description, sources: [...extra.filter(({ text }) => text.trim() !== ""), ...then.sources],
-  }];
-}
 
 function repositoryOfPull(url: string): string | undefined {
   const [, owner, name] = /github\.com\/([^/]+)\/([^/]+)\//.exec(url) ?? [];
