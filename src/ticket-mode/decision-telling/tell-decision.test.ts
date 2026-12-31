@@ -19,7 +19,7 @@ import type { Board } from "../server/board-types.types.ts";
 import { queueActionOf } from "../server/queue-run-actions.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Answered, BoardParts, Fixture, FixtureGiven, HeldText, Made, NotReached, Posted, Posting } from "./tell-decision.test.types.ts";
-import { tellDecision } from "./tell-decision.ts";
+import { tellDecision, tellOwedDecisions } from "./tell-decision.ts";
 
 const KEY = "NBF-1";
 const BEFORE = "Fix the toast.\n\n## Decisions (the chairman, 2026-10-24)\n\n* **Decision:** Keep the ruleset.\n";
@@ -406,6 +406,17 @@ test("an entry the board wrote for the record owes a run no line", async () => {
   made.change({ boardRecords: ["Moved to Todo: asked"], ticket: { ...made.entry().ticket, description } });
   await made.tick();
   assert.equal(made.lines().length, 0);
+});
+
+test("a batched run counts as told when its first ticket was, whatever the next is owed", async () => {
+  const made = await workingRun();
+  made.owe();
+  const first = { ...made.entry(), batch: KEY };
+  const second = { ...first, ticket: { ...first.ticket, key: "NBF-2", description: BEFORE } };
+  made.fixture.store.set({ ...made.fixture.store.get(), entries: [first, second] });
+  mkdirSync(batchDirectory(made.fixture.settings, KEY), { recursive: true });
+  const context = newPoolContext(made.fixture.store, made.fixture.deps({}));
+  assert.equal(await tellOwedDecisions(context, first, { name: herdrName(KEY), resumed: new Set() }), true);
 });
 
 test("a pass tells every ticket of a batched run that is owed a decision", async () => {
