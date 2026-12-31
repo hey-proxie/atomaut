@@ -4,6 +4,8 @@ Two more ties held the last seven files together. `resume-menu.ts` and `restart-
 
 No function changed.
 
+The end-to-end test of the herdr restart check looked for one import line that held two names. They come from two files now, so it looks for two lines.
+
 Acceptance:
 
 ```bash
