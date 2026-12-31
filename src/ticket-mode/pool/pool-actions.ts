@@ -240,8 +240,8 @@ async function runWithNoOpenPull(context: PoolContext, looked: Entry): Promise<E
   const entry = dismissibleRun(context, key);
   if (entry === undefined) return undefined;
   const recorded = openPulls(entry);
-  if (found === null && recorded.length === 0) throw new Error(`${key}'s pull requests could not be read from the code host, so it was not dismissed: try again, or use the card's Dismiss`);
-  const open = recorded.length === 0 ? (found ?? []) : recorded;
+  const open = recorded.length > 0 ? recorded : found;
+  if (open === null) throw new Error(`${key}'s pull requests could not be read from the code host, so it was not dismissed: try again, or use the card's Dismiss`);
   if (open.length > 0) throw new Error(openPullSentence({ key, urls: open.map(({ url }) => url), doing: "dismissing", instead: "close or merge it first" }));
   return entry;
 }

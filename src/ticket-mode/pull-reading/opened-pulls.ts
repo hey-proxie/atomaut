@@ -85,10 +85,6 @@ function candidatesOf(entry: Entry, listed: readonly NamingPull[]): Candidate[] 
  * @param key the ticket key whose pull requests are listed
  */
 export async function ticketPullsOf(context: PoolContext, key: string): Promise<readonly NamingPull[]> {
-  return namingPullsOf(context, key);
-}
-
-async function namingPullsOf(context: PoolContext, key: string): Promise<readonly NamingPull[]> {
   return await readNamingPulls(context, key) ?? [];
 }
 
