@@ -1,18 +1,19 @@
 import { present } from "../../../lib/present.ts";
 import type { PlanStep } from "../../board-view/steps/plan-steps.types.ts";
 import { stalledAfterMerge } from "../../board-view/steps/plan-steps/after-merge.ts";
+import { isFilledTicket } from "../../filled-tickets/filled.ts";
 import type { Entry, Queue, RunChoice } from "../queue-entries-and-outcomes.ts";
 import { enqueue, find, replace } from "../queue-entries-and-outcomes.ts";
-import { logEvent } from "../run-log.ts";
+import { logEvent, markTakenOver } from "../run-log.ts";
 import { continuationOf, queueContinuation, queueNextStep } from "../steps/queue-next-step.ts";
 import type { AgainAnswer, AgainResult, Choosing, FinishedAnswer, QueuedChoice, QueueOnChoiceResult, QueueRequest, Rechoice, RechooseAnswer, RechosenSoFar } from "./queue-rechoose.types.ts";
 
 /**
  * Queue the `request`'s tickets, as Queue does: each not on `queue` is added ({@link enqueue}, which throws, adding nothing, for a parent), and each already on it is
- * queued again on the request's choice ({@link rechoose}). The choices answer each ticket, read back from the queue they leave, never from the request. PURE.
+ * queued again on the request's choice ({@link rechoose}). One the board had filled becomes a person's when a person asks (HEY-632, {@link takeOver}). The choices answer each ticket, read back from the queue they leave, never from the request. PURE.
  */
 export function queueOnChoice(queue: Queue, request: QueueRequest): QueueOnChoiceResult {
-  const { tickets, choice, now, planFirst, keepExisting = false } = request;
+  const { tickets, choice, now, planFirst, keepExisting = false, byPerson = false } = request;
   const added = enqueue(queue, tickets, { choice, now, planFirst: planFirst ?? undefined });
   const again = tickets.filter(({ key }) => find(queue, key) !== undefined);
   let rechosen: RechosenSoFar = { queue: added, results: new Map() };
@@ -20,7 +21,19 @@ export function queueOnChoice(queue: Queue, request: QueueRequest): QueueOnChoic
     const done = againOn(rechosen.queue, { key, choice, now }, keepExisting ? keep : rechoose);
     if (done.result !== undefined) rechosen = { queue: done.queue, results: new Map([...rechosen.results, [key, done.result]]) };
   }
-  return { queue: rechosen.queue, choices: tickets.flatMap(({ key }) => choiceRead(rechosen.queue, key, rechosen.results.get(key))) };
+  const choices = tickets.flatMap(({ key }) => choiceRead(rechosen.queue, key, rechosen.results.get(key)));
+  return byPerson ? takeOver(queue, { queue: rechosen.queue, choices }) : { queue: rechosen.queue, choices };
+}
+
+/** What a person's request leaves, its `queue` and `choices`, with every ticket the board had filled on `before` made theirs, and said so in its choice (HEY-632). A finished run that queued nothing stays the board's. PURE. */
+function takeOver(before: Queue, { queue, choices }: QueueOnChoiceResult): QueueOnChoiceResult {
+  let taken = queue;
+  const said = choices.map((choice) => {
+    if (choice.outcome === "queued" || choice.outcome === "finished" || !isFilledTicket(before, choice.key)) return choice;
+    taken = markTakenOver(taken, choice.key);
+    return { ...choice, takenOver: true as const };
+  });
+  return { queue: taken, choices: said };
 }
 
 

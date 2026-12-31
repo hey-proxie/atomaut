@@ -1,14 +1,14 @@
 // @ts-check
 /**
- * What a filled ticket's start gives way to (HEY-523, HEY-572): only what it would take from a ticket a person queued, which is cores or memory that ticket now waits for, or a place it could take now; and another filled run that is
- * under way, since they run one at a time. A round, a Decisions round, a talk session and an interrupted run are no new work, and start as before. What a filled run may not take of the fleet's boxes is `box-ask.ts`'s. PURE.
+ * What a filled ticket's start gives way to (HEY-523, HEY-572): only what it would take from a ticket a person queued, which is cores or memory that ticket now waits for, or a place it could take now. Filled runs also hold at most
+ * half of the places, and a further one leaves a place free for a person (HEY-632); the cores and memory it leaves are `pool-fit.ts`'s. A round, a Decisions round, a talk session and an interrupted run are no new work, and start as before. What a filled run may not take of the fleet's boxes is `box-ask.ts`'s. PURE.
  */
 import { roundKeptFor } from "../board-view/pull-reviews/open-pull-rounds.ts";
 import { isHeldOnFiles } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import type { Wait } from "../host-pressure/pool-fit.types.ts";
 import { isShortOfMemoryWords } from "../jobserver/budget.ts";
 import { type Entry, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { runOf } from "../queue/queue-transitions.ts";
+import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { isSlotFree } from "../queue/waits/slot-free-wait.ts";
 import { isStartable } from "../queue-store/queue/held-back.ts";
 import { runUnitName } from "../run-scope/scope.ts";
@@ -16,7 +16,7 @@ import { startKindOf } from "../start-order/order.ts";
 import type { StartKind } from "../start-order/order.types.ts";
 import { pendingWaitsOf } from "./box-ask.ts";
 import { remembered } from "./filled.ts";
-import type { GiveWayPass, GiveWayWorld, HasPlace, IsFilled, LineOf, Short } from "./give-way.types.ts";
+import type { FilledAsked, GiveWayPass, GiveWayWorld, HasPlace, IsFilled, LineOf, Short } from "./give-way.types.ts";
 
 /** The starts that are new work. */
 const NEW_WORK: ReadonlySet<StartKind> = new Set(["first", "planned", "step"]);
@@ -38,6 +38,11 @@ export const isNewFilledStart = (candidate: Entry, isFilled: IsFilled): boolean 
  */
 export const placeCheckOf = (queue: Queue, now: number): HasPlace => (entry) => isStartable(entry, queue, now) && !isHeldOnFiles(entry, queue.entries) && roundKeptFor(entry, queue.entries) === null;
 
+/** How many places a filled run needs free to start beside another: its own, and one that a person's ticket takes without a wait. */
+const PLACES_BESIDE_ANOTHER = 2;
+
+const EITHER = new Intl.ListFormat("en-GB", { type: "disjunction" });
+
 /**
  * One reading of the whole queue, which answers each filled start of a pass: what that start gives way to, in the words of its card, or null when it may go on to be asked whether the host has room. A waiting command or start is named
  * first, the first in queue order, so the line does not change at each pass; a ticket that only could take a place is asked about last, and at most once. PURE, but for the answers it remembers.
@@ -48,8 +53,9 @@ export function giveWayReading(world: GiveWayWorld): LineOf {
   return (candidate) => {
     if (!isNewFilledStart(candidate, world.isFilled)) return null;
     const others = pass.near.filter((entry) => runOf(entry) !== runOf(candidate));
-    return firstLine(others, (entry) => (world.isFilled(entry) ? oneAtATime(entry, pass) : waitingFor(entry, pass)))
-      ?? firstLine(others, (entry) => wantingAPlace(entry, pass));
+    return firstLine(others, (entry) => (world.isFilled(entry) ? null : waitingFor(entry, pass)))
+      ?? firstLine(others, (entry) => wantingAPlace(entry, pass))
+      ?? besideFilled(candidate, pass);
   };
 }
 
@@ -70,12 +76,36 @@ function passOf(world: GiveWayWorld): GiveWayPass {
   return { world, leases, asks, near: world.queue.entries.filter(isNear), places: new Map() };
 }
 
-/** The line of a filled run that waits for another filled one, `entry`, or null when `pass` shows that one does no work on this host and waits for none: a run that only waits for a clock or an outside event is not counted. */
-function oneAtATime(entry: Entry, pass: GiveWayPass): string | null {
-  const { world, leases, asks } = pass;
-  const unit = runUnitName(runOf(entry));
-  const isAtWork = world.asked.get(runOf(entry)) === null || isUnderWay(entry) || leases.has(unit) || asks.has(unit);
-  return isAtWork ? `waits for ${entry.ticket.key}, which the board also queued: one at a time` : null;
+/** The line of the filled `candidate` that the other filled runs of the `pass` hold back: they hold all the places they may, or the last free one is a person's. The first filled run is never held. */
+function besideFilled(candidate: Entry, pass: GiveWayPass): string | null {
+  const holding = filledHolding(candidate, pass.near, pass.world);
+  if (holding.length === 0) return null;
+  const { max } = pass.world.queue;
+  const limit = Math.max(1, Math.floor(max / 2));
+  if (holding.length >= limit) {
+    const keys = EITHER.format(holding.map(({ ticket }) => ticket.key));
+    return `waits for ${keys} to end: tickets the board queued hold ${holding.length} of ${max} place${max === 1 ? "" : "s"}, and may hold ${limit}`;
+  }
+  return freePlaces(candidate, pass.world) < PLACES_BESIDE_ANOTHER ? "waits for a second free place: the last one is kept for a person's ticket" : null;
+}
+
+/**
+ * The other filled runs that hold a place beside `candidate`, the first ticket of each, in the order of `entries`: starting, running in its slot, or admitted earlier in the pass. A batch is one run.
+ * @param candidate the run being judged, which does not count itself
+ * @param entries the queue's tickets
+ * @param filled whether a run is filled, and what the pass has asked so far
+ */
+export function filledHolding(candidate: Entry, entries: readonly Entry[], filled: FilledAsked): Entry[] {
+  const { isFilled, asked } = filled;
+  const holding = entries.filter((entry) => runOf(entry) !== runOf(candidate) && (asked.get(runOf(entry)) === null || isUnderWay(entry)) && isFilled(entry));
+  return Map.groupBy(holding, runOf).values().map(([first]) => first).toArray();
+}
+
+/** The places of the `queue` that no live run holds, the pass, by what it has `asked`, has not given to a run other than `candidate`'s, and that are not among those `kept` for runs just planned. */
+function freePlaces(candidate: Entry, { queue, asked, kept }: GiveWayWorld): number {
+  const live = new Set(queue.entries.filter(isLive).map(runOf));
+  const admitted = [...asked].filter(([run, wait]) => wait === null && run !== runOf(candidate) && !live.has(run));
+  return queue.max - slotsHeld(queue) - admitted.length - kept;
 }
 
 /** The line of a filled run that gives way to the person's `entry` for the cores or memory `pass` shows it waits for, or null. */

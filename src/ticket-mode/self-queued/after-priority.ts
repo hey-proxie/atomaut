@@ -41,5 +41,5 @@ export function afterPriority(ordered: readonly Entry[], queue: Queue): Entry[] 
 function isFindingEntry(entry: Entry, queue: Queue): boolean {
   if (hasPriority(entry) || startKindOf(entry) !== "first") return false;
   const queued = logOf(queue, entry.ticket.key).findLast(({ kind }) => kind === "queued");
-  return queued?.kind === "queued" && queued.by === "board" && queued.finding === true;
+  return queued?.kind === "queued" && queued.by === "board" && queued.finding === true && queued.taken !== true;
 }

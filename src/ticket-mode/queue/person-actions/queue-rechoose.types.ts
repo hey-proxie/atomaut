@@ -27,15 +27,16 @@ export type Rechoice = Readonly<{ key: string; choice: RunChoice; now: number }>
 
 /**
  * What the board holds for one key after a queue request, read back from the stored record: `queued` for a ticket the request added, otherwise what `rechoose` did, or what queuing a finished run did (HEY-106). `from` is the choice the record held before, for `changed`,
- * `next-round` and a finished run whose choice the request changed. `step` is the plan step a `next-step` run is queued for, `remains` and `merged` are what a `next-step` run with no step is queued for (HEY-225: the declared words, and the pull requests that merged), and `why` is why a `finished` run was not queued.
+ * `next-round` and a finished run whose choice the request changed. `step` is the plan step a `next-step` run is queued for, `remains` and `merged` are what a `next-step` run with no step is queued for (HEY-225: the declared words, and the pull requests that merged), and `why` is why a `finished` run was not queued. `takenOver` says the board had filled the ticket, and the request made it a person's (HEY-632).
  */
-export type QueuedChoice = Readonly<{ key: string; outcome: "queued" | RechooseOutcome | FinishedOutcome; model: string; effort: string; from?: RunChoice; step?: PlanStep; remains?: string; merged?: readonly string[]; why?: string }>;
+export type QueuedChoice = Readonly<{ key: string; outcome: "queued" | RechooseOutcome | FinishedOutcome; model: string; effort: string; from?: RunChoice; step?: PlanStep; remains?: string; merged?: readonly string[]; why?: string; takenOver?: true }>;
 
 /**
  * The tickets a person's Queue sends, on `choice`, at `now`, and the plan-first choice the new ones are planned on, when they are. With `keepExisting`, a ticket already on
  * the queue keeps the choice it has: the request named none of its own, so `choice` is only the person's saved one, which is for new tickets.
+ * `byPerson` says a person asked, which makes a ticket the board had filled theirs (HEY-632).
  */
-export type QueueRequest = Readonly<{ tickets: readonly Ticket[]; choice: RunChoice; now: number; planFirst: PlanFirst | null; keepExisting?: boolean }>;
+export type QueueRequest = Readonly<{ tickets: readonly Ticket[]; choice: RunChoice; now: number; planFirst: PlanFirst | null; keepExisting?: boolean; byPerson?: boolean }>;
 
 /** What `rechoose` answers: the queue after it, and what it did to the key, or no result when the key is not on the queue. */
 export type RechooseAnswer = Readonly<{ queue: Queue; result: RechooseResult | undefined }>;

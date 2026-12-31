@@ -301,6 +301,14 @@ test("A11-543: queue answers an equal choice as nothing changed, and a mix of ad
   assert.match(mixed.text, /^queued A11-800 on sonnet at high effort; A11-232 was queued on opus at medium effort; now sonnet at high/);
 });
 
+testEach("HEY-632: queue says a ticket the board had filled is now a person's", [
+  { name: "on the choice it had", choice: { key: "A11-232", outcome: "unchanged", model: "sonnet", effort: "high", takenOver: true }, said: "A11-232 is already queued on sonnet at high effort" },
+  { name: "on another choice", choice: { ...QUEUED_ON, takenOver: true }, said: "A11-232 was queued on opus at medium effort; now sonnet at high" },
+], async ({ choice, said }) => {
+  const { text } = await act("queue", { keys: ["A11-232"], model: "sonnet", effort: "high" }, queueAnswering([choice]));
+  assert.equal(text, `${said}; the board had queued it, and it is now a person's ticket: it no longer waits its turn among the tickets the board queued; A11-232 is now queued (blocked)`);
+});
+
 const FINISHED_589: ViewEntry = { ...STOPPED, ticket: { ...STOPPED.ticket, key: "A11-589" }, outcome: { kind: "reviewed" }, partial: "step 1 of 2" };
 const queueAnsweringFor = (entry: ViewEntry, choices: unknown): Routes => ({ ...ROUTES, "POST /api/queue": { ...queueOf([entry]), choices } });
 

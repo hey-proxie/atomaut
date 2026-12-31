@@ -3,13 +3,16 @@ import { pullNumberOf } from "../../ticket-mode/board-view/steps/plan-steps/card
 import type { QueuedChoice } from "../../ticket-mode/queue/person-actions/queue-rechoose.types.ts";
 import { phaseOf } from "./run-phase.ts";
 
-/** The sentences for `choices`, as the board recorded them: the keys it added together (each group ends with `plannedNote`), then one for each key already on the board, which says whether its model changed, changes from its next round, stayed, or, for a finished run, which step it queued or why it queued none. `answer` is the board's queue, which says each run's phase. PURE. */
+/** The sentences for `choices`, as the board recorded them: the keys it added together (each group ends with `plannedNote`), then one for each key already on the board, which says whether its model changed, changes from its next round, stayed, or, for a finished run, which step it queued or why it queued none, and says when a ticket the board had filled is now a person's (HEY-632). `answer` is the board's queue, which says each run's phase. PURE. */
 export function queuedWords(choices: readonly QueuedChoice[], plannedNote: string, answer: unknown): string {
   const said = (each: QueuedChoice): string => `${each.model} at ${each.effort} effort`;
   const added = choices.filter(({ outcome }) => outcome === "queued");
   const groups = [...new Set(added.map(said))].map((words) => `queued ${added.filter((each) => said(each) === words).map(({ key }) => key).join(", ")} on ${words}${plannedNote}`);
-  return [...groups, ...choices.flatMap((each) => queuedAgainWords(each, phaseOf(answer, each.key)))].join("; ");
+  return [...groups, ...choices.flatMap((each) => queuedAgainWords(each, phaseOf(answer, each.key)).map((words) => `${words}${each.takenOver === true ? TAKEN_OVER : ""}`))].join("; ");
 }
+
+/** What follows the sentence of a ticket the board had filled and a person's request took over. */
+const TAKEN_OVER = "; the board had queued it, and it is now a person's ticket: it no longer waits its turn among the tickets the board queued";
 
 /**
  * The model and effort a run was on before the request, or nothing when the run was not on one. PURE.
@@ -27,7 +30,7 @@ function queuedAgainWords(choice: QueuedChoice, phase = "queued"): string[] {
   if (outcome === "next-step") return [`${key}: ${step === undefined ? "the step that remains" : `step ${step.step} of ${step.of}`} queued on ${model} at ${effort} effort`];
   if (outcome === "finished") return [`${key} is finished, not queued: ${why}`];
   if (outcome !== "unchanged") return [];
-  return [`${key} is already ${phase} on ${model} at ${effort} effort; nothing changed`];
+  return [`${key} is already ${phase} on ${model} at ${effort} effort${choice.takenOver === true ? "" : "; nothing changed"}`];
 }
 
 /** What the run `choice` queued for what remains of a merged partial run says, with no step to name (HEY-225): the model and effort, the pull requests that merged, and the words of what remains. PURE. */

@@ -15,7 +15,7 @@ export function queueTool(dependencies: ActionDependencies): Tool {
     inputSchema: objectSchema({ keys: { type: "array", items: KEY_SCHEMA, minItems: 1 }, model: { type: "string", description: "the model; the person's saved choice when left out" },
       effort: { type: "string", description: "the effort; the person's saved choice when left out" }, plan: { type: "boolean", description: "plan unplanned tickets first, as the page does (default true)" } }, ["keys"]),
     description: "Queue tickets on the board as the page's Queue does, on the person's saved model and effort unless named. A ticket already on the board is queued again on the model and effort named (with neither named it keeps its own): a queued one changes now, a running one from its next round, "
-      + "and the answer says which, from what the board recorded. A finished run whose partial pull requests merged and left a plan step has that step queued, and one with none left is not queued, and the answer says why. The board refuses a ticket another instance holds, and says why." }, (toolArguments) => queueTickets(dependencies, toolArguments));
+      + "and the answer says which, from what the board recorded. A ticket the board had queued by itself becomes a person's, and waits its turn among the board's own no longer. A finished run whose partial pull requests merged and left a plan step has that step queued, and one with none left is not queued, and the answer says why. The board refuses a ticket another instance holds, and says why." }, (toolArguments) => queueTickets(dependencies, toolArguments));
 }
 
 /**

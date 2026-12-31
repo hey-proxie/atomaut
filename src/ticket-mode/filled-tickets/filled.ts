@@ -44,12 +44,12 @@ export function remembered(answers: Map<string, boolean>, key: string, question:
 }
 
 /**
- * Whether the newest `queued` event of the ticket `key` is the fill's: by the board, to fill a slot or through the operator run, or for a finding.
+ * Whether the newest `queued` event of the ticket `key` is the fill's: by the board, to fill a slot or through the operator run, or for a finding, and no person has taken the ticket over since (HEY-632).
  * @param queue the queue whose run log says who queued it
  * @param key the ticket
  */
 export function isFilledTicket(queue: Queue, key: string): boolean {
   const queued = logOf(queue, key).findLast(({ kind }) => kind === "queued");
-  if (queued?.kind !== "queued" || queued.by !== "board") return false;
+  if (queued?.kind !== "queued" || queued.by !== "board" || queued.taken === true) return false;
   return queued.finding === true || FILL_REASONS.has(queued.reason ?? "");
 }

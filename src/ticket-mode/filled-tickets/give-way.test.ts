@@ -19,9 +19,9 @@ const queuedEvent = (mark: Record<string, unknown> = {}): RunEvent => ({ at: 1, 
 /** The ticket `key`, its blockers and plan read, so that only what `more` names holds it. */
 const entryOf = (key: string, more: Record<string, unknown> = {}): Entry => ({ ticket: { key }, phase: "queued", queuedAt: 1, blockers: [], blockersReadAt: 100, paths: [], ...more }) as unknown as Entry;
 
-/** A queue of `entries`, where the keys of `filled` were queued by the idle fill and the others by a person. */
-const queueOf = (entries: readonly Entry[], filled: readonly string[] = ["F-1", "F-2"]): Queue =>
-  ({ entries, runLog: Object.fromEntries(entries.map(({ ticket }) => [ticket.key, [queuedEvent(filled.includes(ticket.key) ? BY_FILL : {})]])) }) as unknown as Queue;
+/** A queue of `max` places holding `entries`, where the keys of `filled` were queued by the idle fill and the others by a person. */
+const queueOf = (entries: readonly Entry[], filled: readonly string[] = ["F-1", "F-2"], max = 7): Queue =>
+  ({ max, entries, runLog: Object.fromEntries(entries.map(({ ticket }) => [ticket.key, [queuedEvent(filled.includes(ticket.key) ? BY_FILL : {})]])) }) as unknown as Queue;
 
 const lease: Lease = { id: "l", unit: runUnitName("P-1"), name: "reading", jobs: 1, memoryBytes: 1, pid: 1, at: 0, baselineBytes: 0 };
 const ask: WaitingAsk = { name: "reading", unit: runUnitName("P-1"), since: 0, waitedMs: 0, reason: "r" };
@@ -31,7 +31,7 @@ const blockedBy = (key: string) => ({ blockers: [{ key, status: "Todo", state: "
 
 /** The world of `queue`, with nothing held or waited for, that `more` changes. */
 const worldOf = (queue: Queue, more: Partial<GiveWayWorld> = {}): GiveWayWorld =>
-  ({ queue, ledger: [], waiting: [], isFilled: filledRunsOf(queue), canPlace: placeCheckOf(queue, 100), asked: new Map(), ...more });
+  ({ queue, ledger: [], waiting: [], isFilled: filledRunsOf(queue), canPlace: placeCheckOf(queue, 100), asked: new Map(), kept: 0, ...more });
 
 /** What `F-1` gives way to beside `others`, on a world that `more` changes, where the keys of `filled` were queued by the fill. */
 function answer(others: readonly Entry[], more: Partial<GiveWayWorld> = {}, filled?: readonly string[]): string | null {
@@ -143,7 +143,7 @@ function countedPass(count: number) {
   const { runLog = {} } = queueOf(entries, keys.filter((key) => key.startsWith("F-")));
   const reads: string[] = [];
   const asked: string[] = [];
-  const queue = { entries, runLog: new Proxy(runLog, { get: (log, key: string) => (reads.push(key), Reflect.get(log, key)) }) } as unknown as Queue;
+  const queue = { max: 7, entries, runLog: new Proxy(runLog, { get: (log, key: string) => (reads.push(key), Reflect.get(log, key)) }) } as unknown as Queue;
   const answerFor = giveWayReading(worldOf(queue, { canPlace: (entry) => (asked.push(entry.ticket.key), false) }));
   for (const entry of entries) answerFor(entry);
   return { reads, asked };
@@ -164,14 +164,75 @@ test("HEY-572: a finished ticket with nothing of the budget is not so much as re
   assert.deepEqual(looked, ["F-1"]);
 });
 
-testEach("HEY-523: a filled ticket waits for another that is under way", [
-  { name: "starting", other: entryOf("F-2", { phase: "starting" }), more: {} },
-  { name: "running in its slot", other: entryOf("F-2", { phase: "running" }), more: {} },
-  { name: "slot freed, holding a budget lease", other: entryOf("F-2", { phase: "running", working: { slotFreedAt: 1 } }), more: { ledger: [{ ...lease, unit: runUnitName("F-2") }] } },
-  { name: "slot freed, waiting for cores", other: entryOf("F-2", { phase: "running", working: { slotFreedAt: 1 } }), more: { waiting: [{ ...ask, unit: runUnitName("F-2") }] } },
-  { name: "admitted in this pass", other: entryOf("F-2"), more: { asked: new Map([["F-2", null]]) } },
-], ({ other, more }) => {
-  assert.equal(answer([other], more), "waits for F-2, which the board also queued: one at a time");
+/** The filled tickets `F-2` and on, `count` of them, running in their slots. */
+const running = (count: number): Entry[] => Array.from({ length: count }, (_, index) => entryOf(`F-${index + 2}`, { phase: "running" }));
+
+/** What `F-1` waits for beside `others`, where every `F-` key was queued by the fill, in a world that `changes`: its queue's `max` places, and anything else. */
+function besideFilled(others: readonly Entry[], changes: Partial<GiveWayWorld & Pick<Queue, "max">> = {}): string | null {
+  const { max = 7, ...more } = changes;
+  const filled = [candidate, ...others].map(({ ticket }) => ticket.key).filter((key) => key.startsWith("F-"));
+  return giveWayReading(worldOf(queueOf([candidate, ...others], filled, max), more))(candidate);
+}
+
+testEach("HEY-632: filled runs hold at most half of the places, rounded down and at least one", [
+  { name: "1 place", max: 1, limit: 1 },
+  { name: "2 places", max: 2, limit: 1 },
+  { name: "3 places", max: 3, limit: 1 },
+  { name: "7 places", max: 7, limit: 3 },
+  { name: "8 places", max: 8, limit: 4 },
+], ({ max, limit }) => {
+  assert.match(besideFilled(running(limit), { max }) ?? "", new RegExp(`hold ${limit} of ${max} places?, and may hold ${limit}$`));
+  assert.equal(besideFilled(running(limit - 1), { max }), null);
+});
+
+testEach("HEY-632: the line at the limit names the filled tickets to wait for", [
+  { name: "one", count: 1, max: 2, line: "waits for F-2 to end: tickets the board queued hold 1 of 2 places, and may hold 1" },
+  { name: "three", count: 3, max: 7, line: "waits for F-2, F-3 or F-4 to end: tickets the board queued hold 3 of 7 places, and may hold 3" },
+  { name: "one place in all", count: 1, max: 1, line: "waits for F-2 to end: tickets the board queued hold 1 of 1 place, and may hold 1" },
+], ({ count, max, line }) => {
+  assert.equal(besideFilled(running(count), { max }), line);
+});
+
+testEach("HEY-632: a filled run counts while it holds a place", [
+  { name: "starting", other: entryOf("F-2", { phase: "starting" }), more: {}, isCounted: true },
+  { name: "running in its slot", other: entryOf("F-2", { phase: "running" }), more: {}, isCounted: true },
+  { name: "admitted in this pass", other: entryOf("F-2"), more: { asked: new Map([["F-2", null]]) }, isCounted: true },
+  { name: "only queued", other: entryOf("F-2"), more: {}, isCounted: false },
+  { name: "slot freed, holding a budget lease", other: entryOf("F-2", { phase: "running", working: { slotFreedAt: 1 } }), more: { ledger: [{ ...lease, unit: runUnitName("F-2") }] }, isCounted: false },
+], ({ other, more, isCounted }) => {
+  assert.equal(besideFilled([other], { max: 2, ...more }) !== null, isCounted);
+});
+
+test("HEY-632: a filled batch counts once", () => {
+  const batch = ["F-2", "F-3"].map((key) => entryOf(key, { batch: "b", phase: "running" }));
+  assert.equal(besideFilled(batch, { max: 4 }), null);
+  assert.match(besideFilled(batch, { max: 2 }) ?? "", /^waits for F-2 to end: .* hold 1 of 2 places/);
+});
+
+const KEPT_PLACE = "waits for a second free place: the last one is kept for a person's ticket";
+const personAtWork = (key: string): Entry => entryOf(key, { phase: "running" });
+
+testEach("HEY-632: a further filled run leaves a place free for a person", [
+  { name: "three free", others: [], more: {}, line: null },
+  { name: "one free", others: [personAtWork("P-1"), personAtWork("P-2")], more: {}, line: KEPT_PLACE },
+  { name: "the pass has given one to a person's run", others: [personAtWork("P-1"), entryOf("P-2")], more: { asked: new Map([["P-2", null]]) }, line: KEPT_PLACE },
+  { name: "a run the pass admitted that already shows as live is counted once", others: [personAtWork("P-1")], more: { asked: new Map([["P-1", null]]) }, line: null },
+  { name: "the pass's answer for the run itself takes no second place", others: [personAtWork("P-1")], more: { asked: new Map([["F-1", null]]) }, line: null },
+  { name: "a run the pass refused takes no place", others: [personAtWork("P-1"), entryOf("P-2")], more: { asked: new Map([["P-2", { wait: "w", brief: "w" }]]) }, line: null },
+  { name: "a place kept for a run just planned", others: [personAtWork("P-1")], more: { kept: 1 }, line: KEPT_PLACE },
+], ({ others, more, line }) => {
+  const atWork = entryOf("F-2", { phase: "running" });
+  assert.equal(besideFilled([atWork, ...others], { max: 4, ...more }), line);
+});
+
+test("HEY-632: the first filled run needs no second place", () => {
+  assert.equal(besideFilled([personAtWork("P-1")], { max: 2 }), null);
+});
+
+test("HEY-632: a person's waiting ticket is named before the filled runs", () => {
+  const atWork = running(1);
+  assert.equal(besideFilled([...atWork, entryOf("P-1")], { max: 2 }), "gives way to P-1, which waits for a place to start");
+  assert.equal(besideFilled([...atWork, personAtWork("P-1")], { max: 2, waiting: [ask] }), 'gives way to P-1, which waits for cores for "reading"');
 });
 
 test("HEY-523: a filled watcher that only waits for a clock holds no other filled ticket, and a person's queued ticket still does", () => {

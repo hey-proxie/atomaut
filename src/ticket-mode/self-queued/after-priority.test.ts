@@ -6,7 +6,7 @@ import { present } from "../../lib/present.ts";
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
-import { markQueuedBy } from "../queue/run-log.ts";
+import { markQueuedBy, markTakenOver } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { nextStarts } from "../queue-store/queue/starts.ts";
 import { startPlaces } from "../start-order/start-place.ts";
@@ -43,4 +43,9 @@ test("HEY-324: the same finding queued by the managing agent keeps today's order
 test("HEY-324: the finding waits while the prioritised run's reads are pending, and starts when that run is blocked", () => {
   assert.deepEqual(starts(queueOfTwo({ unread: true })), []);
   assert.deepEqual(starts(queueOfTwo({ blocked: true })), ["F-1"]);
+});
+
+test("HEY-632: a finding a person has since queued keeps a person's place in the order", () => {
+  const taken = markTakenOver(queueOfTwo(), "F-1");
+  assert.deepEqual(starts(taken), ["F-1"]);
 });
