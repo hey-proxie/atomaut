@@ -7,6 +7,9 @@ export type DecisionSession = Readonly<{ kind: "told" }> | Readonly<{ kind: "no-
 /** A run the board may tell, at work with the text its agent was last given. */
 export type GivenRun = Readonly<{ entry: Entry; before: TicketRead }>;
 
+/** The text a line tells a run of, and what records that the line was sent. */
+export type LineTelling = Readonly<{ read: TicketRead; onSent: () => void }>;
+
 /** A run whose agent was just told of the ticket's text `read`. */
 export type TypedRead = GivenRun & Readonly<{ read: TicketRead }>;
 

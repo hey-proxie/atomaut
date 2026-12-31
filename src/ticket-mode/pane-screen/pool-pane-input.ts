@@ -49,8 +49,9 @@ export const typeIntoPane = (context: PoolContext, key: string, input: PaneInput
  * @param context the pool
  * @param key the run's ticket
  * @param text the line
+ * @param onSent called once herdr took the line, before the wait to read the pane again (HEY-629)
  */
-export const tellFromBoard = (context: PoolContext, key: string, text: string): Promise<PaneTyped> => typeAs(context, { key, input: { kind: "text", text }, by: "board" });
+export const tellFromBoard = (context: PoolContext, key: string, text: string, onSent?: () => void): Promise<PaneTyped> => typeAs(context, { key, input: { kind: "text", text }, by: "board", onSent });
 
 /**
  * Pick one choice of the dialog a run's pane shows on the board's own account (HEY-398), by the same path as a person's, and recorded as the board's. THROWS as {@link typeIntoPane} does.
@@ -65,9 +66,13 @@ export const chooseFromBoard = (context: PoolContext, key: string, choice: strin
  * Type the `input` of `by` into the pane of the run of `key` in the pool `ctx`, as {@link typeIntoPane} says.
  * @param context the pool context the run belongs to
  */
-async function typeAs(context: PoolContext, { key, input, by }: Typing): Promise<PaneTyped> {
+async function typeAs(context: PoolContext, { key, input, by, onSent }: Typing): Promise<PaneTyped> {
   const entry = runWithPane(context, key);
-  return typeOn(context, { key, place: runPlace(context, entry), record: (typed) => record(context, entry, typed) }, { input, by });
+  const recorded = (typed: PaneTyping): void => {
+    record(context, entry, typed);
+    onSent?.();
+  };
+  return typeOn(context, { key, place: runPlace(context, entry), record: recorded }, { input, by });
 }
 
 /**

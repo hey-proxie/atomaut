@@ -265,6 +265,7 @@ test("a run that ended while the line was being typed has no telling recorded", 
   made.owe();
   assert.deepEqual(await pool.tellDecision(KEY), { kind: "told" });
   assert.equal(made.entry().briefedAgainst?.description, BEFORE);
+  assert.equal(made.entry().ticketChanges, undefined);
 });
 
 test("a run that reads working over a prompt the board could not read again is typed nothing until that is over", async () => {
@@ -380,6 +381,15 @@ function capturedStderr() {
   process.stderr.write = ((line: string) => { written.push(line); return true; }) as typeof process.stderr.write;
   return { written, restore: () => { process.stderr.write = write; } };
 }
+
+test("the telling is saved as the line is sent, so a board stopped during the wait does not type it again", async () => {
+  const made = await workingRun();
+  let savedAtWait: string | undefined;
+  const pool = made.fixture.restart({ wait: async () => { savedAtWait = made.entry().briefedAgainst?.description; } });
+  made.owe();
+  await pool.tellDecision(KEY);
+  assert.equal(savedAtWait, OWED);
+});
 
 test("a pass tells every ticket of a batched run that is owed a decision", async () => {
   const made = await workingRun();

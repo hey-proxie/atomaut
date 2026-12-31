@@ -26,7 +26,7 @@ import { movePlannerRead } from "../queue/ticket-reads/queue-answer.ts";
 import { recordChangeGiven } from "../queue/ticket-reads/queue-ticket-text.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
-import type { DecisionSession, GivenRun, PassRun, TypedRead } from "./tell-decision.types.ts";
+import type { DecisionSession, GivenRun, LineTelling, PassRun, TypedRead } from "./tell-decision.types.ts";
 
 /** The reason last logged for each ticket of a pool that could not be told, so a refusal met at every pass is said once. */
 const saidRefusals = new WeakMap<PoolContext, Map<string, string>>();
@@ -116,7 +116,8 @@ async function tellGivenRun(context: PoolContext, run: GivenRun): Promise<Decisi
 }
 
 /**
- * Hold the Decision for a merge (HEY-348), type the line, and move the text the agent was given on, unless the run is no longer the one typed into.
+ * Hold the Decision for a merge (HEY-348), type the line, and move the text the agent was given on as the line is sent, so a board stopped during the wait that follows does not type it again. A run that ended during
+ * that wait has the move withdrawn.
  * @param context the pool
  * @param run the run, and the text its agent was last given
  * @param read the ticket's text the agent is told of
@@ -125,10 +126,11 @@ async function typeAndRecord(context: PoolContext, run: GivenRun, read: TicketRe
   const { entry } = run;
   const { key } = entry.ticket;
   holdSessionDecisionsOf(context, entry, read);
-  const typed = await attemptAsync(() => typeLine(context, run, read));
+  const onSent = (): void => { if (isSameRun(context, entry)) update(context, (queue) => givenText(queue, { ...run, read })); };
+  const typed = await attemptAsync(() => typeLine(context, run, { read, onSent }));
   if (!typed.ok) return refusedTelling(context, key, messageOf(typed.error));
   saidRefusals.get(context)?.delete(key);
-  if (isSameRun(context, entry)) update(context, (queue) => givenText(queue, { ...run, read }));
+  if (!isSameRun(context, entry)) update(context, (queue) => withdrawn(queue, { ...run, read }));
   return { kind: "told" };
 }
 
@@ -136,15 +138,15 @@ async function typeAndRecord(context: PoolContext, run: GivenRun, read: TicketRe
  * Write what changed beside the run's brief, and type the line that names it, by the delivery `pane_input` has, with its guards.
  * @param context the pool
  * @param run the run, and the text its agent was last given
- * @param read the ticket's text the agent is told of
+ * @param telling the ticket's text the agent is told of, and what records that the line was sent
  */
-async function typeLine(context: PoolContext, run: GivenRun, read: TicketRead): Promise<void> {
+async function typeLine(context: PoolContext, run: GivenRun, { read, onSent }: LineTelling): Promise<void> {
   const { entry, before } = run;
   const { key } = entry.ticket;
   const path = join(runPlace(context, entry).dir, `decision-added-${context.now()}.md`);
   const records = boardRecordsOf(context.store.get(), key);
   await writeFile(path, changeFile(before, read, records));
-  const typed = await attemptAsync(() => tellFromBoard(context, key, `From the board: a new Decision stands on ${key}. Read ${path} before your next step: it holds the ticket as it reads now, and a Decision there overrides the plan.`));
+  const typed = await attemptAsync(() => tellFromBoard(context, key, `From the board: a new Decision stands on ${key}. Read ${path} before your next step: it holds the ticket as it reads now, and a Decision there overrides the plan.`, onSent));
   if (typed.ok) return;
   if (typed.error instanceof PaneInputRefusalError) await rm(path, { force: true });
   throw typed.error;
@@ -160,6 +162,17 @@ function givenText(queue: Queue, told: TypedRead): Queue {
   const { key } = entry.ticket;
   if (isPlannersRound(entry)) return movePlannerRead(queue, key, read);
   return recordChangeGiven(queue, key, { change: { at: read.readAt, from: before.description, to: read.description }, read });
+}
+
+/**
+ * The queue with the telling of a run that has since ended or been started again taken back, so the ticket still counts the Decision as not given. Nothing changes where the text was moved on again since.
+ * @param queue the board's queue
+ * @param told the run as it was typed into, and the text it was told of
+ */
+function withdrawn(queue: Queue, { entry, read }: TypedRead): Queue {
+  const { briefedAgainst, plannerRead, ticketChanges } = entry;
+  const isTold = (each: Entry): boolean => each.ticket.key === entry.ticket.key && (each.briefedAgainst === read || each.plannerRead === read);
+  return { ...queue, entries: queue.entries.map((each) => (isTold(each) ? { ...each, briefedAgainst, plannerRead, ticketChanges } : each)) };
 }
 
 function refusedTelling(context: PoolContext, key: string, message: string): DecisionSession {
