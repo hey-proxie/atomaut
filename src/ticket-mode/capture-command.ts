@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import type { CaptureArguments, CaptureDependencies, CaptureRequest, Running, Throwaway } from "./capture-command.types.ts";
 import { defaultCaptureDependencies } from "./capture-command/real-dependencies.ts";
 import { refuseBeforeStart } from "./capture-command/refusals.ts";
@@ -14,20 +15,23 @@ import { pairAndShoot } from "./capture-command/shot.ts";
 import { cleanUpOnExit, endThrowaway, startThrowaway } from "./capture-command/throwaway.ts";
 import { DEFAULT_SIZE, parseRoute, parseSize } from "./ui-server/capture.ts";
 
-export function runFromCommandLine(): void {
+export function runFromCommandLine(): Promise<void> {
   refuseUnknownFlags(["--size", "--out", "--queue"], { entry: new URL("../commands/ticket-mode/capture-cli.ts", import.meta.url).href, command: "atomaut ticket:capture" });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(128 + constants.signals[signal]));
   const { values, positionals } = parseArgs({ options: { size: { type: "string" }, out: { type: "string" }, queue: { type: "string" } }, allowPositionals: true });
   if (positionals.length !== 1) failCapture("name one route, such as /settings: atomaut ticket:capture /settings --size 1280x800 --out <file-or-dir>");
-  captureFromArguments({ route: positionals[0], size: values.size, out: values.out, queue: values.queue });
+  return captureFromArguments({ route: positionals[0], size: values.size, out: values.out, queue: values.queue });
 }
 
-function captureFromArguments(commandArguments: CaptureArguments): void {
+function captureFromArguments(commandArguments: CaptureArguments): Promise<void> {
+  return writeCapture(requestOrStop(commandArguments));
+}
+
+function requestOrStop(commandArguments: CaptureArguments): CaptureRequest {
   try {
-    const request = requestFrom(commandArguments);
-    void writeCapture(request);
+    return requestFrom(commandArguments);
   } catch (error) {
-    failCapture(String((error as Error)?.message ?? error));
+    return failCapture(String((error as Error)?.message ?? error));
   }
 }
 
@@ -50,8 +54,7 @@ function requestFrom(commandArguments: CaptureArguments): CaptureRequest {
 }
 
 function failCapture(message: string): never {
-  process.stderr.write(`ticket:capture: ${message}\n`);
-  process.exit(1);
+  throw new CommandStopError(`ticket:capture: ${message}`, 1);
 }
 
 /**

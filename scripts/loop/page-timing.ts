@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 /**
  * Nothing is written: the script only reads the instance.
  */

@@ -11,13 +11,13 @@ import type { PullFeedback, PullNow, PullNowAnswer } from "./pull-now-command.ty
 /** A pull request's address as GitHub prints it: `https://github.com/<owner>/<repo>/pull/<number>`. */
 const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 
-export async function printPullNow(url: string): Promise<void> {
+export async function printPullNow(url: string): Promise<number> {
   const settings = hostSettingsOf(process.env);
   const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), blocks: ["codeHost"] });
   const read = PULL_URL.test(url) ? await active.codeHost().readPullFeedback(url, "") : null;
   const { code, out } = pullNowOf(url, read);
   (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
-  process.exit(code);
+  return code;
 }
 
 /**

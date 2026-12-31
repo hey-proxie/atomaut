@@ -15,6 +15,7 @@ import type { TerminalProgram } from "../../install/terminal.types.ts";
 import type { PluginRelease } from "../../install/terminal-holder/index.types.ts";
 import { isWholeRelease, pluginRelease, stagedReleaseDirectory } from "../../install/terminal-holder/terminal-release.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
+import { CommandStopError } from "../../lib/processes/command-end.ts";
 import { activatePlugins, realPluginDependencies } from "../../plugins/active.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import { gateHelpers } from "../../plugins/handed-to-plugins/reviewing-gate.ts";
@@ -27,13 +28,13 @@ import type { Exposed, ExposedReader, PairDependencies, PairingCode, PairMode, T
 /** How long a terminal pairing code lasts, as herdr web ui's `pair` says: ten minutes, for one device. */
 const TERMINAL_MINUTES = 10;
 
-export async function runFromCommandLine(): Promise<void> {
+export async function runFromCommandLine(): Promise<number> {
   const mode = commandLineMode();
   try {
-    process.exit(await runPairFromCli(mode));
+    return await runPairFromCli(mode);
   } catch (error) {
     process.stderr.write(`ticket:pair: ${String((error as Error)?.message ?? error)}\n`);
-    process.exit(1);
+    return 1;
   }
 }
 
@@ -227,12 +228,11 @@ async function askPairCode(settings: TicketSettings, key: string, request: typeo
   }
 }
 
-/** The mode the command line names, or an exit for the flags it cannot take. */
+/** The mode the command line names, or a stop for the flags it cannot take. */
 function commandLineMode(): PairMode {
   refuseUnknownFlags(["--board", "--terminal"], { entry: new URL("../../commands/ticket-mode/pair-cli.ts", import.meta.url).href, command: "atomaut ticket:pair" });
   if (process.argv.includes("--board") && process.argv.includes("--terminal")) {
-    process.stderr.write("ticket:pair: name --board or --terminal, not both: with neither, both codes are printed\n");
-    process.exit(1);
+    throw new CommandStopError("ticket:pair: name --board or --terminal, not both: with neither, both codes are printed", 1);
   }
   return process.argv.includes("--board") ? "board" : (process.argv.includes("--terminal") ? "terminal" : "both");
 }

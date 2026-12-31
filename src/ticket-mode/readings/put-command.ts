@@ -27,12 +27,12 @@ export const realPutFiles: PutFiles = {
   },
 };
 
-/** Run the command on this process's arguments and host: print its line and exit with its code. */
-export function main(): never {
+/** Run the command on this process's arguments and host: print its line and answer its code. */
+export function main(): number {
   refuseUnknownFlags(["--file="], { entry: new URL("../../commands/ticket-mode/readings/put-cli.ts", import.meta.url).href, command: "atomaut reading:put" });
   const { code, out } = putReading(flagValue(process.argv, "file"), readTicketSettings(process.env).stateDir);
   (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
-  return process.exit(code);
+  return code;
 }
 
 /**

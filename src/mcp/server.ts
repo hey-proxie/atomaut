@@ -3,6 +3,7 @@ import type { Readable } from "node:stream";
 
 import { runningToolVersion } from "../install/tool-copy/tool-versions.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import { actionTools } from "./action-tools.ts";
 import { readBoardClients } from "./board/board-client.ts";
 import type { BoardClient, BoardClients } from "./board/board-client.types.ts";
@@ -65,8 +66,8 @@ export const boardTools = (board: BoardClient, { now = Date.now, page = NO_PAGE,
 export async function serveFromCommandLine(input: Readable = process.stdin): Promise<void> {
   refuseUnknownFlags([], { entry: new URL("../commands/mcp/server-cli.ts", import.meta.url).href, command: "atomaut mcp" });
   const refusal = startRefusal(process.env);
-  if (refusal !== null) exitSaying(refusal);
-  const clients = boardClientsOrExit();
+  if (refusal !== null) stopSaying(refusal);
+  const clients = boardClientsOrStop();
   await serveStdio({ input, output: process.stdout, tools: boardTools(clients.board, { now: Date.now, page: clients.page }), info: { name: MCP_SERVER_NAME, version: versionWords() } });
 }
 
@@ -80,19 +81,18 @@ export function startRefusal(environment: Record<string, string | undefined>): s
     : `refused: atomaut mcp acts with the person's board key, and this is the run of ticket ${ticket} (ATOMAUT_TICKET is set): a run never drives the board`;
 }
 
-/** This machine's board clients, or the exit with the reader's own sentence when they cannot be read. */
-function boardClientsOrExit(): BoardClients {
+/** This machine's board clients, or the stop with the reader's own sentence when they cannot be read. */
+function boardClientsOrStop(): BoardClients {
   try {
     return readBoardClients();
   } catch (error) {
-    return exitSaying(String((error as Error)?.message ?? error));
+    return stopSaying(String((error as Error)?.message ?? error));
   }
 }
 
-/** Say `why` on stderr and exit 1: stdout stays the protocol's. */
-function exitSaying(why: string): never {
-  process.stderr.write(`atomaut mcp: ${why}\n`);
-  process.exit(1);
+/** Stop with `why`, said on stderr, and code 1: stdout stays the protocol's. */
+function stopSaying(why: string): never {
+  throw new CommandStopError(`atomaut mcp: ${why}`, 1);
 }
 
 /** The version `initialize` answers: the release this runs from, or `checkout` for a checkout, which has no tool folder. */

@@ -6,12 +6,14 @@ import { test } from "node:test";
 import { pluginRelease, stageRelease } from "../../install/terminal-holder/terminal-release.ts";
 import { addRelease } from "../../install/terminal-holder/terminal-release-fixture.ts";
 import { present } from "../../lib/present.ts";
+import { exitCodeOf } from "../../lib/processes/command-end.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { boardKey, boardKeyPath } from "./board-key.ts";
-import { exposedBy, pairingCode, runOnThisTerminal, runPair, terminalPair } from "./pair-command.ts";
+import { exposedBy, pairingCode, runFromCommandLine, runOnThisTerminal, runPair, terminalPair } from "./pair-command.ts";
 import type { AskedRequest, Exposed, PairDependencies, PairDependencyOptions, ProgramArgv, ProgramEnvironment, RanProgram, ServedOption, TerminalDependencies } from "./pair-command.types.ts";
 
 /** A machine with no bun whose web UI has a prebuilt release, and the command `ticket:pair` would run on it. */
@@ -283,4 +285,10 @@ test("A11-433: runOnThisTerminal answers 1 and says why when the program cannot 
 
 test("A11-433: runOnThisTerminal answers 1 when a signal ends the program, which has no exit status", async () => {
   assert.equal(await runOnThisTerminal(nodeProgram("process.kill(process.pid, 'SIGTERM')")), 1);
+});
+
+test("ticket:pair named both --board and --terminal says so and ends 1", async () => {
+  const program = new URL("../../commands/ticket-mode/pair-cli.ts", import.meta.url);
+  const ran = await inProcess(asProgram(program, ["--board", "--terminal"], () => exitCodeOf(runFromCommandLine)));
+  assert.deepEqual([ran.status, ran.stdout, ran.stderr], [1, "", "ticket:pair: name --board or --terminal, not both: with neither, both codes are printed\n"]);
 });

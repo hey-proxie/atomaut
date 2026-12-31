@@ -142,6 +142,31 @@ const ENTRY_POINTS: Linter.Config = {
 const INSTALLED_AS_COMMONJS: Linter.Config = { files: ["preload.ts", "preload/folder-plan.ts", "preload/links.ts"].map((file) => `src/ticket-mode/memory-folder/${file}`), rules: { "@typescript-eslint/no-require-imports": "off" } };
 
 /**
+ * A command answers its exit code, and its entry file ends the process (`src/lib/processes/command-end.ts`). These files end it themselves, and have to:
+ * a service that was told to stop, cannot listen or lost its thread; a run that lost its output, passed its limit or was interrupted; and a child whose plugin may leave a timer open.
+ * `leased-start.ts` runs inside the test runner's config, and ends that run once the leased one is done. `test-host.ts` is loaded before the tests, and ends a run it refuses before any of them loads. `cli-flags.ts` is held equal to the toolchain's own. The two tests are about ending a process.
+ */
+const ENDS_THE_PROCESS: Linter.Config = {
+  files: [
+    "scripts/slow-core/run.ts",
+    "src/event-receiver/event-receiver-program.ts",
+    "src/lib/cli-flags.ts",
+    "src/lib/stand-ins/in-process-command.test.ts",
+    "src/plugins/health-report/check-child-program.ts",
+    "src/suite-slots/leased-start.ts",
+    "src/test-host/test-host.ts",
+    "src/ticket-mode/board-thread.ts",
+    "src/ticket-mode/jobserver/leased-command/output-loss.ts",
+    "src/ticket-mode/server/pending-saves.test.support.ts",
+    "src/ticket-mode/server/serving/stop-signals.ts",
+    "src/ticket-mode/server/start-exit.ts",
+    "src/ticket-mode/ticket-process/supervise-main.ts",
+    "ui/test/run-limit/run-limit.ts",
+  ],
+  rules: { "unicorn/no-process-exit": "off" },
+};
+
+/**
  * Modules that do their work when they are loaded. ES modules load in the order they are imported, so a file that imports one of these imports it before the rest, or the others read the
  * environment too early. `walk-scope.ts` starts to watch what a guard reads. The others are for tests: each names a made-up project in `ATOMAUT_HOST`, or a removal log of its own.
  */
@@ -173,6 +198,7 @@ export default [
   REFUSED_COMMENTS,
   ENTRY_POINTS,
   INSTALLED_AS_COMMONJS,
+  ENDS_THE_PROCESS,
   LOADED_FIRST,
   NOT_YET_ADOPTED,
   TYPESCRIPT_PARSER,

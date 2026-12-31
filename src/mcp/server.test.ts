@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { COMMANDS } from "../commands.ts";
 import { present } from "../lib/present.ts";
+import { exitCodeOf } from "../lib/processes/command-end.ts";
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -48,7 +49,7 @@ async function callTool(host: string, name: string, arguments_: Record<string, u
  */
 function runMcp(environment: Record<string, string | undefined>, lines: readonly unknown[]) {
   const input = Readable.from(lines.map((line) => `${JSON.stringify(line)}\n`));
-  return inProcess(asProgram(SERVER, [], () => serveFromCommandLine(input)), environment);
+  return inProcess(asProgram(SERVER, [], () => exitCodeOf(() => serveFromCommandLine(input))), environment);
 }
 
 /** The variables the server runs with: no ticket run's mark unless `ticket` names one, and `ATOMAUT_HOST` naming `host`. */

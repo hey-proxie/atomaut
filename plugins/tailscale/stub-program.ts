@@ -105,7 +105,8 @@ class ServeConfig {
  * @param arguments_ the command's arguments, as `tailscale` takes them
  */
 export function runStubCommand(arguments_: string[]): void {
-  const file = stateFileOrExit();
+  const file = stateFile();
+  if (file === undefined) return;
   const state: TailscaleState = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : freshState();
   const result = runTailscale(state, arguments_);
   writeFileSync(file, JSON.stringify(state, null, 2));
@@ -114,10 +115,12 @@ export function runStubCommand(arguments_: string[]): void {
   process.exitCode = result.status ?? 1;
 }
 
-/** The state file `TAILSCALE_STUB_STATE` names, or the process ends with the reason. */
-function stateFileOrExit(): string {
+/** The state file `TAILSCALE_STUB_STATE` names; with none, the reason is said and the process's code is 2. */
+function stateFile(): string | undefined {
   const file = process.env.TAILSCALE_STUB_STATE;
-  if (file !== undefined) return file;
-  process.stderr.write("tailscale-stub: TAILSCALE_STUB_STATE names the file its state is kept in\n");
-  process.exit(2);
+  if (file === undefined) {
+    process.stderr.write("tailscale-stub: TAILSCALE_STUB_STATE names the file its state is kept in\n");
+    process.exitCode = 2;
+  }
+  return file;
 }
