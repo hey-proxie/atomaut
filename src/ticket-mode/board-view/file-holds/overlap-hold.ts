@@ -6,12 +6,12 @@ import type { HeldClaim } from "../../plan-claims/path-claims.types.ts";
 import { parsePull } from "../pull-url.ts";
 import { openPulls, type ViewEntry } from "../view-types-and-filters.ts";
 import { repositoryOf, waitersOn } from "../waits-on.ts";
+import { blockingHits } from "./blocking-hits.ts";
 import type { Claim, HitQuery, HolderTest, MeetingQuery, OverlapHit, Overlapping,OverlapWait } from "./overlap-hold.types.ts";
 import { claimOf, holderClaimOf, isEmpty, isLive, reposOf } from "./overlap-hold/claims.ts";
 import { repositoryPath } from "./overlap-hold/counted-paths.ts";
 import { isCompeting, isHolding, isSequenced } from "./overlap-hold/holding-runs.ts";
 import { doesPathsOverlap, overlapsBetween, sharedPaths } from "./overlap-hold/path-overlap.ts";
-import { blockingHits } from "./overlap-stack.ts";
 import { isSmallReviewOverlap } from "./small-review-overlap.ts";
 
 /** The number of the first open pull request of `holder`, or null when it has none. PURE. */

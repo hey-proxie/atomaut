@@ -77,3 +77,6 @@ function renamedText(connectors: readonly string[], renamed: RenamedTools): stri
  * @param description the ticket's description, as the tracker holds it
  */
 export const quoted = (description: string): string => (description.trim() || "(no description)").split("\n").map((line) => `> ${line}`.trimEnd()).join("\n");
+
+/** When a run ends `nothing-to-file` (HEY-555), and what its reason says. */
+export const NOTHING_TO_FILE_RULE = "Write `nothing-to-file` when there is no ticket to write: the defect is already fixed on the default branch, or one existing ticket already asks for all of it. The `reason` names the evidence (the commit, the ticket, what you ran), and `tickets` (optional) the existing tickets that fixed it or ask for it. An open ticket that covers only part of the request is not this: write your ticket and name it under \"Possible duplicates\". `needs-human` is only for a run that could not do its work.";

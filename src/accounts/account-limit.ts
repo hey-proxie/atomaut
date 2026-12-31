@@ -28,7 +28,6 @@ import type { AccountLimitTick, AccountLimitWrite, LimitEvent, LimitStep, LineSa
 import { ACCOUNT_LIMIT_FILE, readAccountLimits, UNREADABLE_PAUSE } from "./account-limit-record.ts";
 import type { AccountLimit, AccountLimits } from "./account-limit-record.types.ts";
 
-export { accountLimitFlag, pausedNow, pauseRefusal } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 export { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, type AccountLimit, type AccountLimits, pausedAt, readAccountLimits, UNREADABLE_RECORD } from "./account-limit-record.ts";
 
 /** One line per entering or leaving: the record the chairman's line is written from. */

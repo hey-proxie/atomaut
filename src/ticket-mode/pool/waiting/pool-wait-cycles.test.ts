@@ -14,7 +14,7 @@ import { releasedNote } from "../../board-view/pull-status-and-notes/waits-text.
 import { waitCycles } from "../../board-view/waits/wait-cycles.ts";
 import { refusingWrite } from "../../missing-tickets/refusing-fixture.ts";
 import { poolWorkSettled, untilOnly } from "../../pool-settle/pool-settled-fixture.ts";
-import { retry } from "../../queue/queue-entries-and-outcomes.ts";
+import { retry } from "../../queue/person-actions/queue-retry.ts";
 import { unpark } from "../../queue/queue-transitions.ts";
 import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../../round-limits/cycle-files.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";

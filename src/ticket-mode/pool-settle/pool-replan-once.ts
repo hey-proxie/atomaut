@@ -15,8 +15,9 @@ import { isFallbackLeft, withFallback } from "../outside-calls/fallback-once.ts"
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { closeReplaced, doesBoardOwnRun, isAnsweredByPerson, isReplaceable } from "../pool-resume/pool-fresh-agent.ts";
+import { retry } from "../queue/person-actions/queue-retry.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { find, replace, retry } from "../queue/queue-entries-and-outcomes.ts";
+import { find, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueStopped } from "../queue/queue-pins.ts";
 import { unpark } from "../queue/queue-transitions.ts";
 import { movedRecordsOf } from "../queue/ticket-reads/queue-ticket-text.ts";

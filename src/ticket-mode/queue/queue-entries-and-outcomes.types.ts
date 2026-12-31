@@ -1,6 +1,5 @@
 import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { Entry, RunChoice } from "./queue-entries-and-outcomes.ts";
-import type { RequeueWhy } from "./run-log.types.ts";
 
 /**
  * What the board reads of a run's background work: `live` when a shell, a Monitor or an agent runs, `over` when the run's transcript shows none running, `none` when its
@@ -19,6 +18,3 @@ export type EnqueueOptions = { choice: RunChoice; now: number; planFirst?: PlanF
 
 /** A change made to one entry of the queue. */
 export type EntryChange = (entry: Entry) => Entry;
-
-/** How a retry is made: when, and why it was requested. */
-export type RetryOptions = { now: number; why?: RequeueWhy };

@@ -6,7 +6,7 @@ import { changeFailure, timeToRestore } from "../../dora/metric-measures.ts";
 import { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS, timedOutCalls, withReadLimits } from "../../dora/read-budget.ts";
 import { LOOKBACK_DAYS, MS_PER_DAY } from "../../dora/reading-rules.ts";
 import { messageOf } from "../../lib/attempt.ts";
-import type { MeasuredReading, MeasureOptions, MeasureOrUnknownInput, ReadingOfInput, ReadRepositoryInput, RepositoryReadings } from "../dora.types.ts";
+import type { MeasuredReading, MeasureOptions, MeasureOrUnknownInput, ReadingOfInput, ReadRepositoryInput } from "../dora.types.ts";
 import { npmPackageOf } from "./npm-package.ts";
 import { measureScope, readScope } from "./scope-measures.ts";
 import { readSources } from "./source-reads.ts";
@@ -77,19 +77,6 @@ function readingOf({ repository, scope, measures, windowStart, now }: ReadingOfI
     restore: fixing.rows === null ? null : timeToRestore({ rows: fixing.rows, windowStart, now }),
     reasons: (reasons as Record<string, string>),
     ancestry: scope.ancestry.source(),
-  };
-}
-
-/**
- * The named refusals of the readings that could not be taken, each naming the source that failed; a reading that was taken contributes no reason.
- * @param reading the three readings' reasons: `lead`, `channel` and `fixing`, each `null` when that reading was taken
- */
-export function namedReasons(reading: RepositoryReadings): Record<string, string> {
-  const { lead, channel, fixing } = reading;
-  return {
-    ...(lead !== null && { leadTime: lead }),
-    ...(channel !== null && { promotionLeadTime: channel, qualified: channel }),
-    ...(fixing !== null && { changeFailure: fixing, restore: fixing }),
   };
 }
 

@@ -14,8 +14,9 @@ import { BATCH } from "../pool/fixtures/run-setup-fixture/planner-settings.test.
 import { draftOfNbf1 } from "../pool/fixtures/tracker-and-writer-fixture.test.support.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { retry } from "../queue/person-actions/queue-retry.ts";
 import { talk, talkFailed } from "../queue/person-actions/talk.ts";
-import { dismiss, enqueue, type Outcome, type Queue, remove, retry } from "../queue/queue-entries-and-outcomes.ts";
+import { dismiss, enqueue, type Outcome, type Queue, remove } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { adoptCrashed } from "../queue/queue-readopt.ts";
 import { checkRound, feedbackRound, finish, markResumed, markRunning, markStarting, MAX_FEEDBACK_ROUNDS, observe, park, publishDone, recordPullStates, respond } from "../queue/queue-transitions.ts";

@@ -16,7 +16,8 @@ import { keptPullRound } from "../../pool-base-merge/pool-base-merge/conflict-ro
 import { retargetStacked } from "../../pool-tracker/pool-tracker/retarget-stacked.ts";
 import { nextStarts } from "../../queue-store/queue/starts.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import { type Entry, type Queue, retry } from "../queue-entries-and-outcomes.ts";
+import { retry } from "../person-actions/queue-retry.ts";
+import { type Entry, type Queue } from "../queue-entries-and-outcomes.ts";
 import { finish, markStarting } from "../queue-transitions.ts";
 import { planDone } from "../queue-transitions/plan-done.ts";
 import { MAX_FEEDBACK_ROUNDS } from "../rounds/queue-round-cap.ts";

@@ -10,7 +10,8 @@ import { runStatus } from "../../board-view/pull-status-and-notes/status-and-hol
 import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { nextStarts } from "../../queue-store/queue/starts.ts";
-import { enqueue, retry } from "../queue-entries-and-outcomes.ts";
+import { retry } from "../person-actions/queue-retry.ts";
+import { enqueue } from "../queue-entries-and-outcomes.ts";
 import { choice, endedWith, entryOfA, pr, queuedA, readyToMerge, ticket } from "../queue-fixture.ts";
 import { feedbackRound, finish, isPathsUnread, markRunning, markStarting, recordBlockers, recordPaths, recordPathsFailure, recordPullFiles, resumeQueue, startAnyway, unreadPaths } from "../queue-transitions.ts";
 

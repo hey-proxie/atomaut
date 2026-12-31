@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { pauseRefusal } from "../../accounts/account-limit.ts";
 import { herdrAgentName } from "../../herdr-agents/agent-start.ts";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -12,6 +11,7 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { PROMPT_REFUSED_PREFIX } from "../../prompt-session/terminal-prompt.ts";
 import { examinedComment, fleetGatedRows, performFiring as settlingPerformFiring, SESSION, STANDING_ROW, wakeText }
   from "../../readings/fleet-gated-nightly.ts";
+import { pauseRefusal } from "../../ticket-mode/seat-prompt/seat-allowance.ts";
 import { limitedHome, PAUSE, withHome, writePause } from "../../wake/allowance-fixture.ts";
 import { FLEET_GATED_SELECTOR } from "../../work-gate/causes/rows-fleet-batch.ts";
 import type { DefaultFiringOptions, SeatAllowance, StateDirectoryOptions } from "./fleet-gated-nightly.types.ts";

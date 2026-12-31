@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { emptyQueue } from "../queue-store/queue.ts";
-import { clearEdit, clearMove, enqueue, type Outcome, recordMove, retry } from "./queue-entries-and-outcomes.ts";
+import { retry } from "./person-actions/queue-retry.ts";
+import { clearEdit, clearMove, enqueue, type Outcome, recordMove } from "./queue-entries-and-outcomes.ts";
 import { choice, endedWith, entryOfA, keys, pr, queuedA, ticket } from "./queue-fixture.ts";
 import { approve, completableRuns, finish, markResumed, markRunning, markStarting, park, recordRetargets, recordTrackerStates, recordVerdictNotPosted, unsettledKeys } from "./queue-transitions.ts";
 import { moveOutcomeHeads, recordOutcomeBlocks, recordOutcomeHeads, recordPullHeads } from "./review/queue-pull-heads.ts";

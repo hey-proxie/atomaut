@@ -6,8 +6,7 @@ import { channelBlocks, isPublishingStraightToLatest } from "../../dora/promotio
 import { attempt, timedOutCalls } from "../../dora/read-budget.ts";
 import { factOf, isUnreadable } from "../../lib/unreadable.ts";
 import { isShipped, noReleaseReason } from "../../trunk/release-behind-main.ts";
-import type { ChannelBlocksInput, MeasureScopeInput, ReadDistributionTagsInput, ReadPromotionsInput, ReadScopeInput } from "../dora.types.ts";
-import { namedReasons } from "./repository-reading.ts";
+import type { ChannelBlocksInput, MeasureScopeInput, ReadDistributionTagsInput, ReadPromotionsInput, ReadScopeInput, RepositoryReadings } from "../dora.types.ts";
 
 /** `gh pr list --json files` returns the first 100: a pull request showing that many may have touched more, so it is treated as releasable. */
 const FILES_PAGE = 100;
@@ -114,4 +113,17 @@ function readDistributionTags({ repository, readers, versions }: ReadDistributio
 function namingTheLimit(reason: string | null): string | null {
   const [first] = timedOutCalls();
   return reason === null || first === undefined ? reason : `${reason} (${first})`;
+}
+
+/**
+ * The named refusals of the readings that could not be taken, each naming the source that failed; a reading that was taken contributes no reason.
+ * @param reading the three readings' reasons: `lead`, `channel` and `fixing`, each `null` when that reading was taken
+ */
+function namedReasons(reading: RepositoryReadings): Record<string, string> {
+  const { lead, channel, fixing } = reading;
+  return {
+    ...(lead !== null && { leadTime: lead }),
+    ...(channel !== null && { promotionLeadTime: channel, qualified: channel }),
+    ...(fixing !== null && { changeFailure: fixing, restore: fixing }),
+  };
 }

@@ -3,10 +3,12 @@
  * The brief of a new-ticket run whose tickets the board files (HEY-285): the request, choices, mode and repositories of the writer's brief, and in place of the tracker's filing tools the shape of the tickets it writes. PURE.
  */
 import { PRIORITIES } from "../../plugins/contracts/tracker-records.ts";
-import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
+import { MISSING_SKILL, NOTHING_TO_FILE_RULE, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { instructionText } from "../brief-text/instruction-text.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.types.ts";
-import { formText, OUTCOME_FILE, reposText, requestQuoted } from "../worker-files/worker-files.ts";
+import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
+import { reposText } from "../worker-files/brief-sections.ts";
+import { formText, requestQuoted } from "../worker-files/writer-brief-text.ts";
 import type { BoardFiledBrief } from "./brief.types.ts";
 import { ATTACH_DIR } from "./tickets.ts";
 import { MAX_CREATED } from "./writer-limits.ts";
@@ -21,9 +23,6 @@ const OUTCOME_EXAMPLE = `{ "kind": "tickets", "tickets": [
   { "ref": "epic", "title": "…", "description": "<markdown>", "priority": "medium", "project": "<name>", "labels": ["<name>"], "parent": "A11-12", "blockedBy": ["A11-13"], "relatedTo": [], "attach": ["plan.md"] },
   { "ref": "child", "title": "…", "description": "…", "priority": "medium", "parent": "epic" }
 ] }`;
-
-/** When a run ends `nothing-to-file` (HEY-555), and what its reason says. */
-export const NOTHING_TO_FILE_RULE = "Write `nothing-to-file` when there is no ticket to write: the defect is already fixed on the default branch, or one existing ticket already asks for all of it. The `reason` names the evidence (the commit, the ticket, what you ran), and `tickets` (optional) the existing tickets that fixed it or ask for it. An open ticket that covers only part of the request is not this: write your ticket and name it under \"Possible duplicates\". `needs-human` is only for a run that could not do its work.";
 
 /**
  * The brief.
