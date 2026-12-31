@@ -21,6 +21,7 @@ import { CHECK_LOG, recordRun } from "../../../scripts/check-stages/run-record.t
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Change, InlineStageRun, InlineStatus, WhileRunning } from "./check-changed-stages.types.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
+import type { PendingRun, RestoreStdout } from "./check-stages-capture.test.support.types.ts";
 
 /** A plan for a change that selects no test and lints no file. */
 const PLAN: CheckPlan = { base: "0".repeat(40), changed: [], lint: { kind: "files", files: [] }, tests: { kind: "selected", tests: [], unreached: [] }, suite: 0 };
@@ -204,6 +205,40 @@ const withoutAfter = (name: string): unknown[] => [name, undefined];
 
 /** A child stage called `name` that waits for the stage named in `after`, with no program a test may start. */
 const childStage = (name: string, after?: string): Stage => ({ kind: "child", name, command: "none", args: [], cwd: ".", after });
+
+/** What `run` sends past every capture to stdout, which is stood in for meanwhile. */
+async function reachingStdout(run: PendingRun<unknown>): Promise<string[]> {
+  const reached: string[] = [];
+  const restore = standInForStdout(reached);
+  try {
+    await run();
+    return reached;
+  } finally {
+    restore();
+  }
+}
+
+/** Keep what is written to stdout in `reached`, and answer what puts stdout back. */
+function standInForStdout(reached: string[]): RestoreStdout {
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((chunk: Uint8Array) => {
+    reached.push(chunk.toString());
+    return true;
+  }) as typeof process.stdout.write;
+  return () => void Object.assign(process.stdout, { write });
+}
+
+test("a capture keeps what a run prints and passes on what the test runner reports, so a result is not lost", async () => {
+  const report = Buffer.from([0xff, 0x0f]);
+  const reached = await reachingStdout(async () => {
+    const { printed } = await capture(async () => {
+      process.stdout.write(report);
+      process.stdout.write(Buffer.from("printed"));
+    });
+    assert.equal(printed, "printed");
+  });
+  assert.deepEqual(reached, [report.toString()]);
+});
 
 test("HEY-633: the typecheck starts after the lint has ended, and the typed lint and the tests after both", async () => {
   const { root, plan } = lintedChange();
