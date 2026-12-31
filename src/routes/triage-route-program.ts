@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import type { ErrorWithCode } from "./index.types.ts";
 import type { AskedFacts, DayCount, DigestDay, DigestShare, PartialLine } from "./triage-route.types.ts";
 /**
@@ -55,8 +56,7 @@ function readDigestText(path: string): string {
 }
 
 function failUnreadableLog(error: unknown): never {
-  process.stderr.write(`CANNOT ASK: the digest log could not be read (${(error as ErrorWithCode)?.code ?? "unknown error"}). That is a failed read, NOT a day with no asks.\n`);
-  process.exit(2);
+  throw new CommandStopError(`CANNOT ASK: the digest log could not be read (${(error as ErrorWithCode)?.code ?? "unknown error"}). That is a failed read, NOT a day with no asks.`, 2);
 }
 
 /**

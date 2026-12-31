@@ -4,12 +4,14 @@
 import { readFileSync } from "node:fs";
 
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import type { ErrorWithCode } from "./provider-confidence.types.ts";
 import { confidenceReading } from "./provider-confidence-program/confidence-reading.ts";
 import { formatConfidenceReading } from "./provider-confidence-program/reading-table.ts";
 import { DEFAULT_WINDOW_MS, parseWindow } from "./provider-confidence-program/window.ts";
 
-const EXIT = { REPORTED: 0, CANNOT_ASK: 2 };
+/** The code of a run that could not ask the decision log. */
+const CANNOT_ASK = 2;
 
 export async function main(): Promise<void> {
   refuseUnknownFlags(["--since", "--since=", "--log="], { entry: new URL("provider-confidence.ts", import.meta.url).href, command: "node src/decisions/provider-confidence.ts" });
@@ -17,7 +19,6 @@ export async function main(): Promise<void> {
   const logPath = flagValue(process.argv, "log") ?? await hostLogPath();
   const reading = confidenceReading(readLog(logPath), { now: Date.now(), windowMs, declaredFloor: await declaredFloorOrNone() });
   process.stdout.write(`${formatConfidenceReading(reading)}\n`);
-  process.exit(EXIT.REPORTED);
 }
 
 function windowMsFromArgv(argv: readonly string[]): number {
@@ -28,8 +29,7 @@ function windowMsFromArgv(argv: readonly string[]): number {
 }
 
 function cannotAsk(message: string): never {
-  process.stderr.write(`CANNOT ASK: ${message}\n`);
-  process.exit(EXIT.CANNOT_ASK);
+  throw new CommandStopError(`CANNOT ASK: ${message}`, CANNOT_ASK);
 }
 
 /** The decision log beside this host's wake ledger. Not working that out is not an empty log: it is asked for `--log`. */

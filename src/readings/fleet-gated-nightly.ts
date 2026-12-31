@@ -28,23 +28,18 @@ const LIMIT = 500;
 /**
  * Run by hand, after a fleet recovery or to re-post the #914 record. The scheduled path is `work-gate.ts`'s `fleet-batch-due` cause, since a cron is wrong for a question about state rather than a clock time.
  */
-export function main() {
+export function main(): number {
   refuseUnknownFlags([], { entry: new URL("../commands/readings/fleet-gated-nightly-cli.ts", import.meta.url).href,
     command: "node packages/agent-org/src/commands/readings/fleet-gated-nightly-cli.ts" });
 
   const result = performFiring();
   if (result.kind === "cannot-ask") {
-    reportCannotAsk(result.message);
-    return;
+    process.stderr.write(`${result.message}\n`);
+    return EXIT.CANNOT_ASK;
   }
 
   reportFiring(result);
-  process.exit(EXIT.OK);
-}
-
-function reportCannotAsk(message: string): void {
-  process.stderr.write(`${message}\n`);
-  process.exit(EXIT.CANNOT_ASK);
+  return EXIT.OK;
 }
 
 function reportFiring(result: Exclude<FiringResult, CannotAskFiring>): void {

@@ -4,6 +4,7 @@
  */
 import { githubReaders } from "../dora/github-readers.ts";
 import { utcDate } from "../dora/metric-measures.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import type { DoraInput, DoraReportInput, ReadDoraInput } from "./dora.types.ts";
 import { renderDora } from "./dora/report-text.ts";
 import { readRepository } from "./dora/repository-reading.ts";
@@ -28,7 +29,7 @@ export async function main() {
   refuseUnknownFlags(["--now"], { entry: new URL("../commands/readings/dora-cli.ts", import.meta.url).href, command: "atomaut dora" });
   const nowFlag = flagValue(process.argv, "now");
   const now = nowFlag === undefined ? Date.now() : Date.parse(nowFlag);
-  if (!Number.isFinite(now)) { process.stderr.write(`dora: --now=${nowFlag} is not a date this can read.\n`); process.exit(2); }
+  if (!Number.isFinite(now)) throw new CommandStopError(`dora: --now=${nowFlag} is not a date this can read.`, 2);
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const lines = renderDora(readDora({ repositories: homeProjectDeclaration().dora, now }));
   process.stdout.write(`${lines.join("\n")}\n`);

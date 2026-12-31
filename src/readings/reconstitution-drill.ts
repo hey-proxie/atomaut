@@ -6,12 +6,13 @@ import { dirname, join, resolve } from "node:path";
 
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import type { AgentReportInput, Block, Drill, FlagReader, MemoryEntry, WorkerBlock } from "./reconstitution-drill.types.ts";
 
 const README_REL = ".agent-org/roles/README.md";
 const MEMORY_INDEX_REL = ".agent-org/roles/memory/MEMORY.md";
 
-export function main() {
+export function main(): number {
   refuseUnknownFlags(["--checkout", "--clone", "--repo-url", "--json", "--out-dir"], { entry: new URL("../commands/readings/reconstitution-drill-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/readings/reconstitution-drill-cli.ts" });
   const argv = process.argv.slice(2);
   const flag: FlagReader = (name): string | undefined => argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");
@@ -21,7 +22,7 @@ export function main() {
   writeFirstMessages(flag("--out-dir"), report);
   if (has("--json")) console.log(JSON.stringify(report, null, 2));
   else printAgents(report);
-  process.exit(report.agents.some((a) => a.gaps.length > 0) ? 1 : 0);
+  return report.agents.some((a) => a.gaps.length > 0) ? 1 : 0;
 }
 
 function cloneForDrill(repositoryUrlFlag: string | undefined): string {
@@ -34,10 +35,7 @@ function cloneForDrill(repositoryUrlFlag: string | undefined): string {
 
 function drillOrRefuse(checkoutPath: string) {
   const report = runDrill(checkoutPath);
-  if (!report.ok) {
-    console.error(`REFUSING: ${report.gap}`);
-    process.exit(1);
-  }
+  if (!report.ok) throw new CommandStopError(`REFUSING: ${report.gap}`, 1);
   return report;
 }
 

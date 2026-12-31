@@ -24,7 +24,7 @@ export const DEFAULT_WINDOW_MS = 7 * 86_400_000;
  * `node src/routes/route-guard.ts [--log=<decisions>] [--store=<events.ndjson>] [--since=7d] [--record] [--post]` prints both readings. `--record` files the guard's incidents beside the decision log;
  * `--post` posts the day's announcement. Everything the host knows is imported when it is needed, so the readings above and their test refuse on no machine for want of `ATOMAUT_HOST`.
  */
-export async function main(): Promise<void> {
+export async function main(): Promise<number> {
   refuseUnknownFlags(["--log=", "--store=", "--since=", "--record", "--post"], { entry: new URL("route-guard.ts", import.meta.url).href, command: "node src/routes/route-guard.ts" });
   const windowMs = windowFromFlag();
   const now = Date.now();
@@ -32,8 +32,7 @@ export async function main(): Promise<void> {
   const logPath = flagValue(process.argv, "log") ?? await host.logPath();
   const { reading, verdicts, unread } = await readingOf({ logPath, window: { now, windowMs } });
   process.stdout.write(`${formatRouteGuard(reading)}\n`);
-  const exit = await exitCodeOf({ providerDeclared: host.providerDeclared, logPath, reading, verdicts, unread, now });
-  process.exit(exit);
+  return await exitCodeOf({ providerDeclared: host.providerDeclared, logPath, reading, verdicts, unread, now });
 }
 
 function windowFromFlag(): number {

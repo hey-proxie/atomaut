@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { exitCodeOf } from "../lib/processes/command-end.ts";
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { main } from "./route-accuracy-program.ts";
@@ -21,7 +22,7 @@ test("the CLI with no provider decisions says so, and a log it cannot read is no
   const directory = temporaryDirectoryForFile("route-accuracy-");
   const empty = join(directory, "empty-decisions");
   writeFileSync(empty, "");
-  const ran = await inProcess(asProgram(pathToFileURL(CLI), [`--log=${empty}`], () => main()), { ATOMAUT_HOST: "" });
+  const ran = await inProcess(asProgram(pathToFileURL(CLI), [`--log=${empty}`], () => exitCodeOf(main)), { ATOMAUT_HOST: "" });
   assert.equal(ran.status, 0, ran.stderr);
   assert.equal(ran.stdout.trim(), "no provider decisions in the log");
   const unreadable = spawnSync(process.execPath, [CLI, `--log=${directory}`], { encoding: "utf8" });

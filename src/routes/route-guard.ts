@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { exitCodeOf } from "../lib/processes/command-end.ts";
 import { main } from "./route-guard-program.ts";
 
-await main();
+process.exit(await exitCodeOf(main));

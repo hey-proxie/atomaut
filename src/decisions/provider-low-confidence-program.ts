@@ -11,21 +11,16 @@ import { liveReading, liveTracker, liveUses,NO_PROVIDER } from "./provider-low-c
 import { improvementTitle } from "./provider-low-confidence-program/improvement-row.ts";
 import { MIN_DECISIONS, MIN_UNDER_FLOOR_SHARE, questionVerdict } from "./provider-low-confidence-program/low-questions.ts";
 
-export async function main(): Promise<void> {
+export async function main(): Promise<number> {
   const argv = process.argv.slice(2);
   refuseUnknownFlags(["--since", "--since=", "--log=", "--question=", "--file", "--session=", "--repo="], { entry: new URL("provider-low-confidence.ts", import.meta.url).href, command: "node src/decisions/provider-low-confidence.ts" });
   const reading = await liveReading(process.argv);
   const key = flagValue(argv, "question");
-  if (key !== undefined) printCheck(reading, key);
+  if (key !== undefined) return printCheck(reading, key);
   const uses = await liveUses();
-  if (uses.size === 0) exitNoProvider();
-  await runModeOf(argv, reading, { uses, ...(await liveTracker(argv)) });
-  process.exit(EXIT.OK);
-}
-
-function exitNoProvider(): never {
-  process.stdout.write(`${NO_PROVIDER}\n`);
-  return process.exit(EXIT.OK);
+  if (uses.size === 0) process.stdout.write(`${NO_PROVIDER}\n`);
+  else await runModeOf(argv, reading, { uses, ...(await liveTracker(argv)) });
+  return EXIT.OK;
 }
 
 async function runModeOf(argv: readonly string[], reading: ConfidenceReading, io: Pick<FilingIo, "uses" | "run" | "repo">): Promise<void> {
@@ -55,9 +50,9 @@ function describePlan(reading: ConfidenceReading, plan: ReturnType<typeof candid
   return [`Provider low confidence, ${day(reading.since)} to ${day(reading.until)}`, "", ...lines].join("\n");
 }
 
-function printCheck(reading: ConfidenceReading, key: string): never {
+function printCheck(reading: ConfidenceReading, key: string): number {
   const { verdict, row } = questionVerdict(reading, key);
   const figures = row === undefined ? "it was not asked in the window" : `${row.underFloor} of ${row.asked} under the floor (${percent(row.underFloorShare)})`;
   process.stdout.write(`${key}: ${verdict}: ${figures}. The bar is more than ${percent(MIN_UNDER_FLOOR_SHARE)} of at least ${MIN_DECISIONS}.\n`);
-  return process.exit(verdict === "settled" ? EXIT.OK : (verdict === "still-low" ? EXIT.STILL_LOW : EXIT.CANNOT_ASK));
+  return verdict === "settled" ? EXIT.OK : (verdict === "still-low" ? EXIT.STILL_LOW : EXIT.CANNOT_ASK);
 }

@@ -6,6 +6,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { exitCodeOf } from "../lib/processes/command-end.ts";
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { main } from "./provider-confidence-program.ts";
@@ -17,7 +18,7 @@ test("the CLI prints the reading of a log file, takes `--since 24h` as the row s
   const recent = decision("model-routing", { score: underFloor(0.61) }, { at: Date.now() - HOUR });
   const old = decision("model-routing", { score: given(3, 0.99) }, { at: Date.now() - 3 * DAY });
   writeFileSync(log, `${[recent, old].map((entry) => JSON.stringify(entry)).join("\n")}\n`);
-  const run = (...arguments_: string[]) => inProcess(asProgram(new URL("provider-confidence.ts", import.meta.url), arguments_, () => main()), { HOME: directory });
+  const run = (...arguments_: string[]) => inProcess(asProgram(new URL("provider-confidence.ts", import.meta.url), arguments_, () => exitCodeOf(main)), { HOME: directory });
   const day = await run("--since", "24h", `--log=${log}`);
   assert.equal(day.status, 0, day.stderr);
   assert.match(day.stdout, /model-routing\s+score\s+1\s+1\s+100%/);
