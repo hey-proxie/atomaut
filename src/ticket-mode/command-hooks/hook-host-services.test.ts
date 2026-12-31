@@ -26,6 +26,7 @@ const REFUSED = [
   { name: "behind env -a", command: "env -a n systemctl --user stop pages" },
   { name: "through sudo by its path", command: "/usr/bin/sudo -n systemctl restart pages" },
   { name: "behind setsid by its path", command: "/usr/bin/setsid systemctl --user stop pages" },
+  { name: "on a later line of a script the reader does not follow", command: "python3 -c 'import os\nsystemctl stop x'" },
   { name: "a heredoc beside an ssh command", command: "ssh h true; bash <<EOF\nsystemctl stop x\nEOF" },
   { name: "a heredoc whose shell pipes to ssh", command: "bash <<EOF | ssh h cat\nsystemctl stop x\nEOF" },
   { name: "a timeout in exponent form", command: "timeout 1e3 systemctl stop x" },
@@ -43,6 +44,8 @@ const REFUSED = [
 ];
 
 const LET_THROUGH = [
+  { name: "env -S with nothing to split", command: "env -S" },
+  { name: "an option with no wrapper before it", command: "-v foo" },
   { name: "a heredoc another machine's shell reads", command: "ssh h bash <<EOF\nsystemctl stop x\nEOF" },
   { name: "a search pattern that holds one", command: "grep -E 'x|systemctl stop y' f" },
   { name: "a status through sudo", command: "sudo systemctl status x" },
