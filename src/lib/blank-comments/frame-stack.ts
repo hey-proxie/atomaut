@@ -14,10 +14,12 @@ export function returnFrom(scan: Scan, stack: Frame[], end: number): void {
   stack.pop();
   const waiting = stack.at(-1);
   if (waiting === undefined) return;
-  if (waiting.kind === "code") resumeCode(scan, stack, end);
-  else if (waiting.kind === "template") waiting.end = endOfTemplateText(scan.text, end);
-  else if (waiting.kind === "element") waiting.end = end;
-  else resumeTag(scan, stack, end);
+  switch (waiting.kind) {
+    case "code": { resumeCode(scan, stack, end); break; }
+    case "template": { waiting.end = endOfTemplateText(scan.text, end); break; }
+    case "element": { waiting.end = end; break; }
+    default: { resumeTag(scan, stack, end); }
+  }
 }
 
 /** The tag on top of `stack` goes on in `scan` after the braces, the type arguments or the element as an attribute's value that it began, to `end`. An element that is none ends the tag, and so the element. */

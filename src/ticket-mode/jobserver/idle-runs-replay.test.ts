@@ -18,7 +18,7 @@ import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { Desk } from "./desk.ts";
 import type { Ask, Ledger } from "./index.types.ts";
 
-const AGENTS = { cores: 16, leasedJobs: 8, runsSampled: [[5, 0.6], [6, 0.4]], coresPerRun: 0.16 } as const;
+const AGENTS = { leasedJobs: 8, runsSampled: [[5, 0.6], [6, 0.4]], coresPerRun: 0.16 } as const;
 
 /** The peaks ai-server kept of each command, as gigabytes and the jobs that made them. */
 const KEPT: Readonly<Record<string, readonly (readonly [number, number])[]>> = {

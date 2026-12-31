@@ -76,9 +76,11 @@ function assertSettlesOnce(world: World, where: string): void {
   assert.equal(step.do, expected(world), `${where}: settled ${step.do} on ${JSON.stringify(world.states)}`);
   if (step.do !== "complete") assert.ok(step.reason !== "", `${where}: the run ${step.do}s with no reason shown`);
   const unsettled = pullsOfWorld(world).filter((each) => world.states[each] !== "merged" && world.states[each] !== "closed");
-  if (step.do === "wait") for (const url of unsettled) assert.ok(step.reason.includes(url), `${where}: the wait does not name ${url}`);
-  else if (step.do === "complete") world.ends.add("merged");
-  else if (step.do === "ask") world.ends.add("needs-a-person");
+  switch (step.do) {
+    case "wait": { for (const url of unsettled) assert.ok(step.reason.includes(url), `${where}: the wait does not name ${url}`); break; }
+    case "complete": { world.ends.add("merged"); break; }
+    case "ask": { world.ends.add("needs-a-person"); break; }
+  }
   if (pullsOfWorld(world).every((url) => world.states[url] === "closed")) world.ends.add("closed");
 }
 

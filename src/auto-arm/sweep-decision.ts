@@ -105,9 +105,12 @@ export function shouldSkipIfHeld({ number, repo, arm, reason, refusal, failed }:
 
 export function reportRefusal({ number, repo, refusal, failed }: ReportRefusalInput): void {
   console.log(`SWEEP: #${number} SKIPPED -- ${refusal.why}`);
-  if (refusal.kind === "open-blocker" || refusal.kind === "cross-repo-red") announceBlocked({ number, repo, verdict: refusal, error: console.error });
-  else if (refusal.kind === "deliberate") announceBlocked({ number, repo, verdict: { why: refusal.why, deliberate: true }, error: console.error });
-  else if (refusal.kind === "cannot-ask") failed.push(number);
+  switch (refusal.kind) {
+    case "open-blocker":
+    case "cross-repo-red": { announceBlocked({ number, repo, verdict: refusal, error: console.error }); break; }
+    case "deliberate": { announceBlocked({ number, repo, verdict: { why: refusal.why, deliberate: true }, error: console.error }); break; }
+    case "cannot-ask": { failed.push(number); break; }
+  }
 }
 
 /**

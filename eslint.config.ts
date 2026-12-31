@@ -138,9 +138,6 @@ const ENTRY_POINTS: Linter.Config = {
   rules: { "unicorn/no-barrel-files": "off" },
 };
 
-/** A function of `node:path` may be imported by its name, as well as the whole module: `join` says what it does, and a variable may then be called `path`. */
-const PATH_BY_NAME: Linter.Config = { files: ["**/*.{js,mjs,ts,tsx,astro}"], rules: { "unicorn/import-style": ["error", { styles: { path: { named: true } } }] } };
-
 /** These files are installed as CommonJS, which any Node a repository runs can load, so they have `require` where others have `import`. */
 const INSTALLED_AS_COMMONJS: Linter.Config = { files: ["preload.ts", "preload/folder-plan.ts", "preload/links.ts"].map((file) => `src/ticket-mode/memory-folder/${file}`), rules: { "@typescript-eslint/no-require-imports": "off" } };
 
@@ -175,7 +172,6 @@ export default [
   STORED_FILE_NAME,
   REFUSED_COMMENTS,
   ENTRY_POINTS,
-  PATH_BY_NAME,
   INSTALLED_AS_COMMONJS,
   LOADED_FIRST,
   NOT_YET_ADOPTED,

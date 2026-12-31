@@ -11,8 +11,21 @@ import { approve, startAnyway } from "../queue/queue-transitions.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import { recordRemoval, UNNAMED_REMOVER } from "../removals/removals.ts";
 import type { Board } from "./board-types.types.ts";
-import type { AnswerGiven, OverrideGiven, QueueActionGiven, QueueMutationGiven, RemoveGiven, Reply, RunAct } from "./queue-run-actions.types.ts";
+import type { AnswerGiven, OverrideGiven, QueueActionGiven, QueueMutation, QueueMutationGiven, RemoveGiven, Reply, RunAct } from "./queue-run-actions.types.ts";
 import { validChange } from "./saved-choice.ts";
+
+/** What each verb of a queued run does, by the verb in the path. A verb that is not here does nothing. */
+const QUEUE_MUTATIONS: ReadonlyMap<string, QueueMutation> = new Map<string, QueueMutation>([
+  ["approve", ({ board: { store, now }, key }) => { store.set(approve(store.get(), key, now())); }],
+  ["respond", async ({ board: { pool }, key }) => { await pool.respond(key); }],
+  ["talk", ({ board: { pool }, key }) => { pool.talk?.(key); }],
+  ["start-anyway", (given) => overrideOverlap(given)],
+  ["stop", ({ board: { pool }, key }) => { pool.stop(key); }],
+  ["close", async ({ board: { pool }, key }) => { await pool.close(key); }],
+  ["dismiss", async ({ board: { pool }, key }) => { await pool.dismiss(key); }],
+  ["apply-edit", async ({ board: { pool }, key }) => { await pool.applyEdit(key); }],
+  ["discard-edit", ({ board: { pool }, key }) => { pool.discardEdit(key); }],
+]);
 
 /**
  * What one queued run's action does before the board's answer: the verbs that answer at once, the remove's refusal, and the retry's. Undefined when the run's own change is the one
@@ -96,16 +109,7 @@ async function refusalOf(act: RunAct): Promise<[number, unknown] | undefined> {
  * @param parts.key the run's key
  */
 async function queueMutationOf({ board, verb, key }: QueueMutationGiven): Promise<void> {
-  const { store, pool, now } = board;
-  if (verb === "approve") store.set(approve(store.get(), key, now()));
-  else if (verb === "respond") await pool.respond(key);
-  else if (verb === "talk") pool.talk?.(key);
-  else if (verb === "start-anyway") await overrideOverlap({ board, key });
-  else if (verb === "stop") pool.stop(key);
-  else if (verb === "close") await pool.close(key);
-  else if (verb === "dismiss") await pool.dismiss(key);
-  else if (verb === "apply-edit") await pool.applyEdit(key);
-  else if (verb === "discard-edit") pool.discardEdit(key);
+  await QUEUE_MUTATIONS.get(verb)?.({ board, key });
 }
 
 /**

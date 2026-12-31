@@ -32,10 +32,12 @@ export class ListModel<V extends string> {
     const shown = this.matches();
     const isEditsFilter = action === "erase" || typeof action === "object";
     if (isEditsFilter && !this.question.filter) return;
-    if (action === "up") this.cursor = shown.length === 0 ? 0 : (this.cursor + shown.length - 1) % shown.length;
-    else if (action === "down") this.cursor = shown.length === 0 ? 0 : (this.cursor + 1) % shown.length;
-    else if (action === "toggle") this.toggle(shown[this.cursor]);
-    else this.edit(action === "erase" ? this.filter.slice(0, -1) : this.filter + action.typed);
+    switch (action) {
+      case "up": { this.cursor = shown.length === 0 ? 0 : (this.cursor + shown.length - 1) % shown.length; break; }
+      case "down": { this.cursor = shown.length === 0 ? 0 : (this.cursor + 1) % shown.length; break; }
+      case "toggle": { this.toggle(shown[this.cursor]); break; }
+      default: { this.edit(action === "erase" ? this.filter.slice(0, -1) : this.filter + action.typed); }
+    }
   }
 
   /** The choices the filter lets through, in the list's order. */

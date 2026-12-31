@@ -165,10 +165,12 @@ ${GH_STUB_ROUTES}`;
  * @param scenario the scenario the door runs against
  */
 export function writeFailMarkers(directory: string, scenario: Scenario): void {
-  if (scenario.failing === "reviews") writeFileSync(join(directory, "fail-reviews"), "");
-  else if (scenario.failing === "compare") writeFileSync(join(directory, "fail-compare"), "");
-  else if (scenario.failing === "checks") writeFileSync(join(directory, "fail-checks"), "");
-  else if (scenario.failing === "user") writeFileSync(join(directory, "fail-user"), "");
+  switch (scenario.failing) {
+    case "reviews": { writeFileSync(join(directory, "fail-reviews"), ""); break; }
+    case "compare": { writeFileSync(join(directory, "fail-compare"), ""); break; }
+    case "checks": { writeFileSync(join(directory, "fail-checks"), ""); break; }
+    case "user": { writeFileSync(join(directory, "fail-user"), ""); break; }
+  }
 }
 
 /**

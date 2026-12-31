@@ -71,8 +71,10 @@ function spacesFor(comment: string): string {
 function advance(scan: Scan, stack: Frame[]): void {
   const frame = stack.at(-1);
   if (frame === undefined) return;
-  if (frame.kind === "code") advanceCode(scan, stack);
-  else if (frame.kind === "template") advanceTemplate(scan, stack, frame);
-  else if (frame.kind === "element") advanceElement(scan, stack, frame);
-  else advanceTag(scan, stack, frame);
+  switch (frame.kind) {
+    case "code": { advanceCode(scan, stack); break; }
+    case "template": { advanceTemplate(scan, stack, frame); break; }
+    case "element": { advanceElement(scan, stack, frame); break; }
+    default: { advanceTag(scan, stack, frame); }
+  }
 }

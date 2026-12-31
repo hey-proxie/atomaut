@@ -9,7 +9,7 @@ import type { RecordLine, Ruling } from "./ruling-check.types.ts";
 import type { MainOptions, RecordRulingInput, RecordRulingResult, RecordText, RefusalInput, RulingRecord } from "./ruling-record.types.ts";
 
 export const RULINGS_FILE = "rulings.jsonl";
-const EXIT = { OK: 0, REFUSED: 1, USAGE: 2 };
+const EXIT = { OK: 0, REFUSED: 1 };
 
 export function main({ argv = process.argv.slice(2), stateDir: stateDirectory = stateEntryPath(""), now = () => new Date().toISOString() }: MainOptions = {}) {
   const [on] = valuesOf(argv, "on");

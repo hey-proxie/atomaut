@@ -117,10 +117,14 @@ function refuseWithUsage() {
 }
 
 function runMode(mode: string, issueNumber: number, rest: string[]) {
-  if (mode === "check") runStatus(issueNumber, trackerKeyOf(rest));
-  else if (mode === "dispatch" || mode === "claim") runDispatchOrClaim({ mode, issueNumber, rest }, claimOrDispatch);
-  else if (mode === "decline" || mode === "conflict") runDeclineOrConflict(mode, issueNumber, rest);
-  else refuseWithUsage();
+  switch (mode) {
+    case "check": { runStatus(issueNumber, trackerKeyOf(rest)); break; }
+    case "dispatch":
+    case "claim": { runDispatchOrClaim({ mode, issueNumber, rest }, claimOrDispatch); break; }
+    case "decline":
+    case "conflict": { runDeclineOrConflict(mode, issueNumber, rest); break; }
+    default: { refuseWithUsage(); }
+  }
 }
 
 /**

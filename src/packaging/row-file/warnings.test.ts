@@ -88,12 +88,12 @@ testInProject("#2035 warning 1: only a TEST Acceptance is charged -- pr-open's c
 const hit = (requirement: string) => () => [{ requirement, message: `x requires ${requirement}` }];
 
 /** The closure warning for a fenced test that reports `requirement`, through a walk that reads nothing. */
-const only = (requirement: string) => regionClosureWarning(acceptanceBody(CORPUS_FREE, FENCED_TEST),
-  { exists: () => true, walk: hit(requirement) });
+const only = (requirement: string) => String(regionClosureWarning(acceptanceBody(CORPUS_FREE, FENCED_TEST),
+  { exists: () => true, walk: hit(requirement) }));
 
 test("#2035 warning 1: a `corpus` and a `history` charge both warn", () => {
-  assert.match(String(only("corpus")), /needs `corpus`/);
-  assert.match(String(only("history")), /needs `history`/);
+  assert.match(only("corpus"), /needs `corpus`/);
+  assert.match(only("history"), /needs `history`/);
 });
 
 /** Each spelling is a verbatim line from a real row's Acceptance, so a spelling nobody wrote cannot creep in. */
