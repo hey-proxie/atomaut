@@ -30,7 +30,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: PROJECT_SCRATCH, binD
 process.env.ATOMAUT_HOST = HOST_FILE;
 process.chdir(PROJECT);
 
-const { claimRecordComment } = await import("../../row-claim/row-claim-program.ts");
+const { claimRecordComment } = await import("../../row-claim/claim-writes/claim-release-and-decline/release-record.ts");
 
 const REPO = "a11ign/a11ign";
 const MINUTE_MS = 60_000;

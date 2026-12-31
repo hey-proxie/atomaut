@@ -8,8 +8,12 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
+import { declineRow, recordPredecessorGone } from "../../row-claim/claim-writes/claim-release-and-decline.ts";
+import { claimRecordComment } from "../../row-claim/claim-writes/claim-release-and-decline/release-record.ts";
 import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
-import { adoptFor,claimRecordComment, declineRow, implicitAdoptSession, predecessorGoneReading, predecessorLivenessUnknown, recordPredecessorGone, worktreeFlagsReason, worktreeTargetReason } from "../../row-claim/row-claim-program.ts";
+import { predecessorLivenessUnknown } from "../../row-claim/row-claim-program.ts";
+import { adoptFor, implicitAdoptSession, predecessorGoneReading, worktreeFlagsReason } from "../../row-claim/worktree/claim-worktree-creation.ts";
+import { worktreeTargetReason } from "../../row-claim/worktree/worktree-git-readings.ts";
 import { BRANCH,NO_STATUS, NOOP_RECORD_GONE, RECORD, releaseBoard, WT } from "./claim-stalled-fixture.ts";
 import type { ReasonOf,ReasonOver, RuleOver } from "./release-decline.types.ts";
 

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { ThrowingCall } from "../../lib/processes/thrown-by.types.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fetchLabels } from "../../row-claim/row-claim-program.ts";
+import { fetchLabels } from "../../row-claim/claim-writes/claim-release-and-decline/row-read.ts";
 import type { GhStandIn } from "./row-claim-refusal-cause.types.ts";
 
 export const REPO = "a11ign/agent-org";

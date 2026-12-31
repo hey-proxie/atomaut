@@ -49,7 +49,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { mergeSafetyVerdict } from "../../pulls/merge-guard.ts";
+import { mergeSafetyVerdict } from "../../merge-guard/safety-verdict.ts";
 import { armabilityOf, disarmVerdict, HOLD_PREFIX, holdersOf } from "../../pulls/pr-state/pr-hold-state.ts";
 
 /** A head sha that matches its branch tip -- the clean #294 case, so these tests isolate the hold. */

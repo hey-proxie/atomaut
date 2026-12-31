@@ -7,8 +7,8 @@ import { RUN_NAMESPACE_ENV } from "./budget-arguments.ts";
 import { command } from "./budget-command.test.support.ts";
 import type { Host } from "./budget-command.test.support.types.ts";
 import { main } from "./budget-command.ts";
-import { liveDependencies } from "./budget-host.ts";
 import type { CommandDependencies } from "./index.types.ts";
+import { liveDependencies } from "./live-dependencies.ts";
 
 const interrupted: CommandDependencies["run"] = async (_argv, _environment, how) => {
   await how?.stopRest?.();

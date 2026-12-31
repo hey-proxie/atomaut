@@ -10,9 +10,12 @@ import { fakeRow, type FakeRowPull } from "../../plugins/fakes/code-host-rows.ts
 import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { checkBody, checkRegion,main } from "../../pulls/pr-open.ts";
 import { regionCoversIn,splitRegionEntry } from "../../region-paths/region-entries.ts";
+import { b4Lines, reportB4 } from "../../row-claim/command/claim-status-report/b4-report.ts";
+import { trackerFor } from "../../row-claim/command/claim-status-report/tracker-lookup.ts";
+import { claimNames, trackerClaimRefusal } from "../../row-claim/held-row/claim-instance-state.ts";
+import { sessionEligibilityReason } from "../../row-claim/overlap/claim-b4-eligibility.ts";
 import { declaredClosedRows,fileOverlapReason, lookupOpenPrFiles } from "../../row-claim/overlap/file-overlap-rule.ts";
 import { lookupMyRegionFiles } from "../../row-claim/overlap/file-overlap-rule/region-reads.ts";
-import { b4Lines, claimNames, reportB4, sessionEligibilityReason, trackerClaimRefusal, trackerFor } from "../../row-claim/row-claim-program.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { KEYED } from "./multi-board-claim.test.support.ts";
 import type { FakeWorldSpec, TaggedPull } from "./multi-board-claim.types.ts";

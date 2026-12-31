@@ -14,7 +14,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { present } from "../../lib/present.ts";
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { liveDependencies } from "../../ticket-mode/jobserver/budget-host.ts";
+import { liveDependencies } from "../../ticket-mode/jobserver/live-dependencies.ts";
 import { copyShare } from "../host-share/share.ts";
 import { limitedRun } from "../one-run/limited-run.ts";
 

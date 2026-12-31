@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND } from "../../failures/failure-ledger.ts";
-import { CLAIM_REFUSAL_TEXTS, recordClaimRefusal } from "../../row-claim/row-claim-program.ts";
+import { CLAIM_REFUSAL_TEXTS, recordClaimRefusal } from "../../row-claim/claim-refusal-and-check-logs.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-refusal-kind-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));

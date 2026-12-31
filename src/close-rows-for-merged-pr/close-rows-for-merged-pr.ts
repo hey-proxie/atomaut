@@ -15,7 +15,7 @@ import { stripClaimLabelsVia } from "../claims/claim-label-strip.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
-import { moveProjectStatus } from "../row-claim/row-claim-program.ts";
+import { moveProjectStatus } from "../row-claim/claim-writes/claim-project-status.ts";
 import { readRowsSince } from "../ticket-port/rows-since.ts";
 import { applyClosurePlan } from "./apply-closure-plan.ts";
 import type { ClosureEffects } from "./apply-closure-plan.types.ts";
@@ -36,24 +36,14 @@ import { verifyMarker } from "./verify-row.ts";
 import type { BuildRow, VerifyEffects } from "./verify-row.types.ts";
 import { fileVerifyRowsFor, liveReadBuildRow } from "./verify-row-filing.ts";
 
-export { labelsToStrip } from "../claims/claim-label-strip.ts";
-export { closeRowsExit, EXIT } from "./close-rows-exit.ts";
-export { closingComment, owedNote } from "./closing-comment.ts";
-export { closesNoneOwnRow, closurePlan, declaredRowsFromBody, planClosesNone, planForMergedPr, rowNumberFromBranch } from "./closure-plan.ts";
-export type { ClosesNonePlan, ClosureBasis } from "./closure-plan.types.ts";
-export { liveOrphanEffects, orphanedRowReport, reportOrphanedRow } from "./orphan-row-report.ts";
-export { logRateLimit, rateLimitHeaders, rateLimitLine } from "./rate-limit-reading.ts";
-export { fileVerifyRowsFor, liveReadBuildRow, verifyOutcomeLine } from "./verify-row-filing.ts";
-
 /**
  * #1360: THE LIVE SETTLE DEPENDENCIES, DEFINED ONCE. The per-merge path (`liveClosureEffects` below) and the sweep
  * (`close-rows-sweep.ts`'s `closeOnePr`) both settle with these. Measured before this existed: each built its own
  * inline, and dropping `currentStatus` from the sweep's copy left close-rows-sweep, trunk-sweep and close-rows-on-merge
  * at 49 / 0 -- a caller could lose the whole saving silently. `close-rows-on-merge.test.ts` holds both uses.
- * `moveStatus` looks `moveProjectStatus` up when it is called, because `row-claim-program.ts` imports this file back and may not have loaded yet.
  */
 export const LIVE_SETTLE_DEPS = Object.freeze({
-  moveStatus: (...given: Parameters<typeof moveProjectStatus>) => moveProjectStatus(...given), currentStatus: scopedStatus,
+  moveStatus: moveProjectStatus, currentStatus: scopedStatus,
 });
 
 /**

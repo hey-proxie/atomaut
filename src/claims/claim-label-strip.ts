@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * This file imports only leaves, because `arm-pr.ts` reads `.agent-org/roles` at import and the work gate loads this file in a copy that carries none.
- * The decision and the act live only here: `close-rows-for-merged-pr.ts` re-exports them rather than copying them.
+ * The decision and the act live only here: `close-rows-for-merged-pr.ts` imports them rather than copying them.
  */
 import { rows } from "../plugins/rows.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";

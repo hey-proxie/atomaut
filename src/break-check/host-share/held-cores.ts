@@ -4,8 +4,8 @@
  * While the copies only wait (HEY-533), each new one takes one core without waiting for a free one, and the board is told the cores that cover what they use, not their quotas.
  */
 import { SHARE_ENV } from "../../ticket-mode/jobserver/budget-arguments.ts";
-import { liveDependencies } from "../../ticket-mode/jobserver/budget-host.ts";
 import type { CommandDependencies, ShareTold } from "../../ticket-mode/jobserver/index.types.ts";
+import { liveDependencies } from "../../ticket-mode/jobserver/live-dependencies.ts";
 import { shareVerb } from "../../ticket-mode/jobserver/share/budget-share-verb.ts";
 import type { AskShare, CopyKind, CopyPart, Cover, Freed, Held, HeldCoresSetup } from "./held-cores.types.ts";
 import { copyShare, heldJobs, shareOfQuota } from "./share.ts";

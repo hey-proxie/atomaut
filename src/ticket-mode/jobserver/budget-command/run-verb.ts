@@ -9,7 +9,7 @@ import { JOBS_ENV, RUN_ENV } from "../budget-arguments.ts";
 import type { BudgetRequest, CommandDependencies } from "../index.types.ts";
 import { runShared } from "./held-run.ts";
 import { REFUSED_EXIT, usage } from "./replies.ts";
-import { sharedOf } from "./run-ask.ts";
+import { sharedOf } from "./shared-scope.ts";
 
 /** `budget run`, over `dependencies`: take a share for what `request` names, run its command with it, and give the share back when it ends. */
 export async function run(dependencies: CommandDependencies, request: BudgetRequest): Promise<number> {

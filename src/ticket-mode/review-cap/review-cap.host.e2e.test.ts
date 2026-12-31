@@ -20,7 +20,7 @@ const WITHIN_MS = 60_000;
 /** `budget run` as a reviewer's sandbox runs it, with no scope to be had, of a command that fills memory until it is stopped; as a program that asks the jobserver on `socket`. */
 const budgetRun = (socket: string): string => `
 import { main } from ${JSON.stringify(import.meta.resolve("../jobserver/budget-command.ts"))};
-import { liveDependencies } from ${JSON.stringify(import.meta.resolve("../jobserver/budget-host.ts"))};
+import { liveDependencies } from ${JSON.stringify(import.meta.resolve("../jobserver/live-dependencies.ts"))};
 import { connectJobserver } from ${JSON.stringify(import.meta.resolve("../jobserver/socket/client.ts"))};
 const fill = "const held = []; for (;;) held.push(Buffer.alloc(16 * 1024 ** 2, 1));";
 const argv = ["run", "--name=fill", "--jobs=1", "--memory=128M", "--", "sh", "-c", "cat /proc/self/oom_score_adj; sleep 5; exec " + process.execPath + " -e '" + fill + "'"];

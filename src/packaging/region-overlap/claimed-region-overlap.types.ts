@@ -1,4 +1,4 @@
-import type { reportB4 } from "../../row-claim/row-claim-program.ts";
+import type { reportB4 } from "../../row-claim/command/claim-status-report/b4-report.ts";
 
 /** The `claimed` reader `reportB4` takes: the rows already claimed, or `null` when they could not be read. */
 export type ClaimedReader = NonNullable<NonNullable<Parameters<typeof reportB4>[1]>["claimed"]>;

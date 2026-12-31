@@ -3,11 +3,10 @@
  * The checks run before the first write are in `./claim-decision-and-label-writes/pre-write-checks.ts`.
  */
 
-import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
+import { CLAIM_LABEL, DECLINED_FROM_READY_LABEL, READY_LABEL } from "../../claims/claim-labels.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { BACKLOG_LABEL, SESSION_PREFIX } from "../../project/project-vocabulary.ts";
-import { DECLINED_FROM_READY_LABEL, READY_LABEL } from "../../queue/ready-label-audit.ts";
 import { claimStatus } from "../claim-record-reading.ts";
 import { claimGh,NOTHING_REASON } from "../claim-runners-and-vocabulary.ts";
 import type { IssueClaim } from "../claim-runners-and-vocabulary.types.ts";

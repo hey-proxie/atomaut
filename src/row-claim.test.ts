@@ -25,11 +25,19 @@ import { fileURLToPath } from "node:url";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "./board-snapshot/board-project.ts";
 import { forgetActivation } from "./plugins/active.ts";
 import type { Act, ClaimAttempt, LogWriter, MoveRecord, NotOnBoardRecord, ReasonRecord, RefusalRecord,StatusMovedRecord, StatusReasonRecord } from "./row-claim.types.ts";
+import { latestCheckFor, recordCheck, recordConflict } from "./row-claim/claim-refusal-and-check-logs.ts";
+import { type Tracker } from "./row-claim/claim-runners-and-vocabulary.types.ts";
+import { labelSetForClaim } from "./row-claim/claim-writes/claim-decision-and-label-writes.ts";
+import { moveProjectStatus, NO_BOARD_DECLARED } from "./row-claim/claim-writes/claim-project-status.ts";
+import { declineRow } from "./row-claim/claim-writes/claim-release-and-decline.ts";
+import { claimRecordComment } from "./row-claim/claim-writes/claim-release-and-decline/release-record.ts";
 import { claimRow } from "./row-claim/claim-writes/label-claim.ts";
 import { git,withTwoCheckouts } from "./row-claim/claim-writes/row-claim.test.support.ts";
 import { claimWithWorktree } from "./row-claim/claim-writes/worktree-claim.ts";
-import { claimCloneFor,claimLineFor, claimRecordComment, declineRow, labelSetForClaim, latestCheckFor, moveProjectStatus, NO_BOARD_DECLARED, recordCheck, recordConflict, type Tracker, trackerClaimRefusal } from "./row-claim/row-claim-program.ts";
+import { claimLineFor } from "./row-claim/command/claim-cli-arguments.ts";
+import { trackerClaimRefusal } from "./row-claim/held-row/claim-instance-state.ts";
 import { BODY,CLAIM_DEPS, fakeGithub, FIRST_REPO, heldKeyedRow, noGh, ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS } from "./row-claim/two-tracker-fake.ts";
+import { claimCloneFor } from "./row-claim/worktree/claim-worktree-creation.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 

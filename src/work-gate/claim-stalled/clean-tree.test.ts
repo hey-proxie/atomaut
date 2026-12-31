@@ -10,7 +10,8 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
-import { implicitAdoptSession, predecessorGoneReading, worktreeCleanliness } from "../../row-claim/row-claim-program.ts";
+import { implicitAdoptSession, predecessorGoneReading } from "../../row-claim/worktree/claim-worktree-creation.ts";
+import { worktreeCleanliness } from "../../row-claim/worktree/worktree-git-readings/tree-cleanliness.ts";
 import { WT } from "./claim-stalled-fixture.ts";
 import type { ImplicitAdoptRule,RefusedClaim } from "./clean-tree.types.ts";
 

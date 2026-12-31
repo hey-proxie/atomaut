@@ -18,8 +18,8 @@ import { afterEach, test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { claimRecordComment } from "../../row-claim/claim-writes/claim-release-and-decline/release-record.ts";
 import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
-import { claimRecordComment } from "../../row-claim/row-claim-program.ts";
 import { claimIn, git, inScratchRepository, OWN, ROW, runWith, seedBranch, SESSION } from "./row-claim-existing-branch.test.support.ts";
 import type { ClaimReason,Refusal } from "./row-claim-existing-branch.types.ts";
 

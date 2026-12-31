@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
-import { testsFirstEditReasons } from "../../pulls/merge-guard.ts";
+import { testsFirstEditReasons } from "../../merge-guard/safety-verdict.ts";
 
 const TEST_PATH = "src/packaging/merge-guard/merge-guard-reason-kind.test.ts";
 

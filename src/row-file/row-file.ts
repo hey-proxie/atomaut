@@ -15,7 +15,7 @@ import type { HostConfig } from "../host/host-config.types.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { loadLanes } from "../ownership/lane-ownership.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { fetchLabels as fetchIssueLabels } from "../row-claim/row-claim-program.ts";
+import { fetchLabels as fetchIssueLabels } from "../row-claim/claim-writes/claim-release-and-decline/row-read.ts";
 import { DISTINCT_FROM_FLAG, duplicateRowCheck } from "./duplicate-row.ts";
 import type { DuplicateCheck } from "./duplicate-row.types.ts";
 import { defaultRun } from "./issue-body-and-region-checks/command-run.ts";

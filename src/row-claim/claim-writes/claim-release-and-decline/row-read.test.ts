@@ -4,7 +4,7 @@ import { afterEach,test } from "node:test";
 
 import { held, refusal,REPO, ROW } from "../../../packaging/row-claim-reads/row-claim-rest-read.test.support.ts";
 import { forgetActivation } from "../../../plugins/active.ts";
-import { fetchLabels } from "../../row-claim-program.ts";
+import { fetchLabels } from "./row-read.ts";
 
 afterEach(() => forgetActivation());
 

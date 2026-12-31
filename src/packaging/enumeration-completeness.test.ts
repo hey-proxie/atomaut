@@ -46,8 +46,9 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../project/project-identity.ts";
-import { fetchOpenIssuesChecked, fetchReportedOpenIssueNumbers, labellessRows, openRowsAbsentFromBoard }
-  from "../queue/ready-label-audit.ts";
+import { openRowsAbsentFromBoard } from "../ready-label-audit/board-and-template-checks.ts";
+import { labellessRows } from "../ready-label-audit/reachability-and-debris.ts";
+import { fetchOpenIssuesChecked, fetchReportedOpenIssueNumbers } from "../ready-label-audit/tracker-walk.ts";
 
 afterEach(() => forgetActivation());
 
