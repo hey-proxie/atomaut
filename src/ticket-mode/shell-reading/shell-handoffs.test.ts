@@ -23,7 +23,7 @@ const runs = (commands: readonly string[]) => commands.map((command) => ({ name:
 testEach("the program behind a wrapper's flag that takes no value is found", runs([
   "xargs -r rm", "xargs -0 -r rm -f", "xargs --no-run-if-empty rm", "sudo -n rm -f x", "sudo -E rm x", "sudo -- rm x", "doas -n rm x",
   "env -i rm x", "timeout --foreground 10 rm x", "nohup sudo -n rm x", "setsid -w rm x", "command -p rm x", "flock -n /tmp/l rm x",
-  "time -p rm x", "/usr/bin/time -v rm x",
+  "time -p rm x", "/usr/bin/time -v rm x", "exec -- rm x", "doas -- rm x", "timeout inf rm x", "timeout infinity rm x",
 ]), ({ command, expected }) => assert.equal(program(command), expected));
 
 testEach("a wrapper option's value is not taken for the program", runs([

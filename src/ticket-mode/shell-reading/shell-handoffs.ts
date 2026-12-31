@@ -15,7 +15,7 @@ export const OPENERS: ReadonlySet<string> = new Set(["{", "!", "if", "then", "el
 /** The programs that run the command their later words name: a program is run where only these, their options and assignments stand before it. */
 export const WRAPPERS: ReadonlySet<string> = new Set(["sudo", "doas", "env", "timeout", "nice", "nohup", "setsid", "exec", "command", "builtin", "xargs", "stdbuf", "ionice", "flock", "time"]);
 /** A wrapper's option whose value is the next word: one of the letters `short` at the end of its cluster, or one of the `long` names without a `=`. */
-const valueOption = (short: string, long: string): RegExp => new RegExp(`^(?:-[^-${short}]*[${short}]|--(?:${long}))$`);
+const valueOption = (short: string, long: string): RegExp => new RegExp(`^(?:-[^-${short}]*[${short}]${long === "" ? "" : `|--(?:${long})`})$`);
 /** The options of each wrapper that take the next word; every other option of a wrapper leaves it to be read. */
 const WRAPPER_VALUE_OPTIONS: Readonly<Record<string, RegExp>> = {
   sudo: valueOption("ughpCDRTrtU", "user|group|host|prompt|close-from|chdir|chroot|role|type|other-user|command-timeout"),
@@ -165,17 +165,20 @@ export function programAt(words: readonly string[]): number {
 /** Whether `word` is one a command may hold before the program it runs. */
 const doesLeadOn = (word: string): boolean => WRAPPERS.has(baseName(word)) || OPENERS.has(word) || /^\w+\+?=/.test(word);
 
+/** A time as `timeout` takes it. */
+const DURATION = /^(?:[\d.]+[smhd]?|inf(?:inity)?)$/;
+
 /** Whether the word at `at` of `words` is the `wrapper`'s, the nearest before it: an option, its value, a duration or the file `flock` locks. */
 function isWrapperArgument(words: readonly string[], at: number, wrapper: number): boolean {
   if (wrapper === -1) return false;
   const name = baseName(words[wrapper]);
   const isValue = (previous: string): boolean => doesTakeValue(name, previous);
   const isOptions = (between: readonly string[]): boolean => between.every((word, index) => word.startsWith("-") || isValue(between[index - 1] ?? ""));
-  return words[at].startsWith("-") || isValue(words[at - 1]) || /^[\d.]+[smhd]?$/.test(words[at]) || (name === "flock" && isOptions(words.slice(wrapper + 1, at)));
+  return words[at].startsWith("-") || isValue(words[at - 1]) || DURATION.test(words[at]) || (name === "flock" && isOptions(words.slice(wrapper + 1, at)));
 }
 
 /** For each place in `words`, where the nearest wrapper before it stands, or -1. Read in one pass, so a long chain does not stall the hook. */
-function wrappersBefore(words: readonly string[]): number[] {
+export function wrappersBefore(words: readonly string[]): number[] {
   const before = [-1];
   for (let at = 1; at < words.length; at += 1) before.push(nearestWrapper(words, at - 1, before[at - 1]));
   return before;

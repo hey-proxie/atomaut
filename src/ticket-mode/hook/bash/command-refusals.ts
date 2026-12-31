@@ -2,12 +2,18 @@
 /**
  * The refusals of a command by where it STARTS: the board's own commands, which act as the person, and the host's services, which are not a run's to manage.
  */
+import { baseName } from "../../shell-reading/shell-handoffs.ts";
+import type { Reading } from "../../shell-reading/unread-commands.types.ts";
 import type { Refusal } from "../refusal.types.ts";
+import { operandAt, startedWords } from "./started-program.ts";
+import type { StartedJudge } from "./started-program.types.ts";
 
 /**
- * `atomaut mcp` (A11-467) is the person's: it drives the board with their key. A run may not START it: the launcher (`atomaut mcp` or `agent-org mcp`, also behind `env`, a bare `NAME=value`, `exec`, `npx`, `pnpm exec`, `timeout` or `ssh <host>`),
- * `bin.ts mcp`, or its file run by node or tsx, each where a command begins (the start of a line, or after `;`, `&`, `|`, `(`, a backquote or `$(`). A command that only NAMES it (a commit message, a pull request title, a
- * grep of the README, `git add src/mcp/server.ts`) is let through. Nor may a run call its tools ({@link isBoardMcpTool}). The server also refuses to start under `ATOMAUT_TICKET`; these are the hook's two locks of three.
+ * `atomaut mcp` (A11-467) is the person's: it drives the board with their key. A run may not START it: the launcher (`atomaut mcp` or `agent-org mcp`), `bin.ts mcp`, or its file run by node or tsx, however it is wrapped
+ * ({@link startedWords}), in a script a shell or `ssh` is handed too. A command that only NAMES it (a commit message, a pull request title, a grep for it, `git add src/mcp/server.ts`) is let through. Nor may a run call
+ * its tools ({@link isBoardMcpTool}). The server also refuses to start under `ATOMAUT_TICKET`; these are the hook's two locks of three.
+ *
+ * Each refusal here judges the words of each command the shell reader found. Its pattern matches the text, and holds only a command the reader is not sure of (HEY-608).
  */
 export const BOARD_MCP_WHY = "atomaut mcp acts with the person's board key, so a run never starts it or calls its tools";
 
@@ -46,26 +52,46 @@ const ONE_WRAPPER = String.raw`${BY_PATH}(?:${NAMED_WRAPPER})|\w+=\S*`;
 
 const WRAPPERS = String.raw`(?:(?:${ONE_WRAPPER})\s+)*`;
 
-/**
- * The pattern for a run STARTING one command of the tool, where a command begins, behind a wrapper (`env`, a bare `NAME=value`, `timeout`, `ssh <host>` ...). PURE.
- * @param name The command's name as the launcher takes it, as a pattern source (`mcp`, `ticket:pair`).
- * @param programFile The file that runs the command when node, tsx or the shell starts it directly, as a pattern source.
- * @returns The pattern, which a command that only names the command or its file does not match.
- */
-const startsCommand = (name: string, programFile: string): RegExp => {
-  const launcher = String.raw`(?:${BY_PATH}ssh(?:\s+\S+)*?\s+)?(?:\S*\/)?(?:atomaut|agent-org)\s+${name}`;
-  const nodeEntry = String.raw`(?:\S*\b(?:node|tsx)\s+(?:-\S+\s+)*)?\S*(?:\bbin\.ts\s+${name}|\b${programFile})`;
-  return new RegExp(String.raw`${COMMAND_START}${WRAPPERS}(?:${launcher}|${nodeEntry})(?=$|[\s;&|)<>\x60])`, "m");
+/** Whether the reader found a command that `isRefused`, or is not sure of `command` and its text matches `pattern`. A command with too many launchers to unwrap counts as refused. PURE. */
+const startsRefused = (pattern: RegExp, isRefused: StartedJudge) =>
+  (command: string, { commands, sure }: Reading): boolean =>
+    commands.some(({ words }) => {
+      const started = startedWords(words);
+      return started === null || isRefused(started);
+    }) || (!sure && pattern.test(command));
+
+/** The options of node that take the next word. */
+const NODE_VALUE_OPTIONS = /^(?:-r|-C|--require|--import|--loader|--experimental-loader|--conditions|--env-file)$/;
+
+/** Whether the words from a started program run the command `name`: by either launcher, by `bin.ts`, or from the file `file` matches, run directly or as the first operand of node or tsx. */
+const runsTool = (name: string, file: RegExp): StartedJudge => ([program = "", ...arguments_]) => {
+  if (/^(?:atomaut|agent-org)$/.test(baseName(program))) return arguments_[0] === name;
+  const isNode = /^(?:node|tsx)$/.test(baseName(program));
+  const [script = "", next] = isNode ? arguments_.slice(operandAt(arguments_, NODE_VALUE_OPTIONS)) : [program, ...arguments_];
+  return (baseName(script) === "bin.ts" && next === name) || file.test(script);
 };
 
-export const BOARD_MCP_COMMAND_REFUSAL: Refusal = { pattern: startsCommand("mcp", String.raw`mcp\/server(?:-cli)?\.ts`), why: BOARD_MCP_WHY };
+/**
+ * The refusal of a run STARTING one command of the tool, here or on another machine. PURE.
+ * @param name The command's name as the launcher takes it, as a pattern source (`mcp`, `ticket:pair`).
+ * @param programFile The file that runs the command when node, tsx or the shell starts it directly, as a pattern source.
+ * @param why What the refusal says.
+ */
+const commandRefusal = (name: string, programFile: string, why: string): Refusal => {
+  const launcher = String.raw`(?:${BY_PATH}ssh(?:\s+\S+)*?\s+)?(?:\S*\/)?(?:atomaut|agent-org)\s+${name}`;
+  const nodeEntry = String.raw`(?:\S*\b(?:node|tsx)\s+(?:-\S+\s+)*)?\S*(?:\bbin\.ts\s+${name}|\b${programFile})`;
+  const pattern = new RegExp(String.raw`${COMMAND_START}${WRAPPERS}(?:${launcher}|${nodeEntry})(?=$|[\s;&|)<>\x60])`, "m");
+  return { pattern, why, holds: startsRefused(pattern, runsTool(name, new RegExp(String.raw`\b(?:${programFile})$`))) };
+};
+
+export const BOARD_MCP_COMMAND_REFUSAL: Refusal = commandRefusal("mcp", String.raw`mcp\/server(?:-cli)?\.ts`, BOARD_MCP_WHY);
 
 /**
  * `atomaut ticket:pair` (HEY-240) reads the board's key itself and prints a code that pairs a browser, or the worker terminal with `--terminal`, as the person. A run may not start it, by either launcher name or from its file, as
  * {@link BOARD_MCP_COMMAND_REFUSAL} says; a commit message or grep that only names it, and `ticket:pair-check`, are let through.
  */
-export const BOARD_PAIR_COMMAND_REFUSAL: Refusal = { pattern: startsCommand("ticket:pair", String.raw`pair-(?:cli|command)\.ts`),
-  why: "atomaut ticket:pair prints a code that pairs a browser as the person, so a run never starts it" };
+export const BOARD_PAIR_COMMAND_REFUSAL: Refusal = commandRefusal("ticket:pair", String.raw`pair-(?:cli|command)\.ts`,
+  "atomaut ticket:pair prints a code that pairs a browser as the person, so a run never starts it");
 
 /** What a run that needs a long-running process does instead of managing a service of the host's (HEY-261). */
 const USE_TICKET_PROCESS = "For a long-running process of this ticket use `atomaut process start --name=<name> --limit=<time> -- <command>`, and `atomaut process list|log|restart|stop` for the ones it has";
@@ -78,13 +104,30 @@ const SERVICE_VERBS = "start|stop|restart|try-restart|reload|reload-or-restart|t
 /** What may stand before a command of a loop or a condition, and what detaches one. */
 const SHELL_WORDS = String.raw`(?:(?:do|then|else|if|while|until|!|${BY_PATH}setsid)\s+)*`;
 
+const CHANGES_SERVICE: ReadonlySet<string> = new Set(SERVICE_VERBS.split("|"));
+
+/** Whether the words from a started program, `program` and its `arguments_`, change a service, or make a unit that does not end with its command. */
+const doesManageServices: StartedJudge = ([program = "", ...arguments_]) => {
+  const name = baseName(program);
+  if (name === "systemctl") return arguments_.some((word) => CHANGES_SERVICE.has(word));
+  return name === "systemd-run" && !/^(?:--version|--help|-h)$/.test(arguments_[0] ?? "") && !arguments_.includes("--scope");
+};
+
+/** The text of a command that manages a service, where a command begins. */
+const SERVICE_TEXT = new RegExp(String.raw`${COMMAND_START}${SHELL_WORDS}${WRAPPERS}(?:${BY_PATH}sudo\s+(?:-\S+\s+)*)?(?:[^\s;&|]*\/)?(?:systemctl\b${SAME_COMMAND}\s(?:${SERVICE_VERBS})(?=$|[\s;&|)<>\x60])|systemd-run\b(?!\s+(?:--version|--help|-h)\b|${SAME_COMMAND}\s--scope\b))`, "m");
+
+/** Whether `command`, as `reading` has it, manages a service from this machine: one for another machine is not the refusal's. */
+const doesManageLocalServices = (command: string, reading: Reading): boolean =>
+  startsRefused(SERVICE_TEXT, doesManageServices)(command, { ...reading, commands: reading.commands.filter(({ remote }) => !remote) });
+
 /**
- * A run may not manage the host's services: `systemctl` with a verb that changes one, and `systemd-run` but for a scope, which ends with its command, each where a command begins. A unit a run makes is one it may not stop, and nobody owns
- * it (HEY-261). Reads (`status`, `show`, `list-units`, `cat`) are let through. `atomaut process` calls systemd inside its own program, which this hook does not see.
+ * A run may not manage the host's services: `systemctl` with a verb that changes one, and `systemd-run` but for a scope, which ends with its command, each where a command starts it on this machine. A unit a run makes is one it
+ * may not stop, and nobody owns it (HEY-261). Reads (`status`, `show`, `list-units`, `cat`) are let through. `atomaut process` calls systemd inside its own program, which this hook does not see.
  */
 export const HOST_SERVICE_REFUSAL: Refusal = {
-  pattern: new RegExp(String.raw`${COMMAND_START}${SHELL_WORDS}${WRAPPERS}(?:${BY_PATH}sudo\s+(?:-\S+\s+)*)?(?:[^\s;&|]*\/)?(?:systemctl\b${SAME_COMMAND}\s(?:${SERVICE_VERBS})(?=$|[\s;&|)<>\x60])|systemd-run\b(?!\s+(?:--version|--help|-h)\b|${SAME_COMMAND}\s--scope\b))`, "m"),
+  pattern: SERVICE_TEXT,
   why: `the host's services are not a run's to manage. ${USE_TICKET_PROCESS}`,
+  holds: doesManageLocalServices,
 };
 
 /** Systemd's own commands, named anywhere in a command: a machine's refusal of one then says what to use instead. */

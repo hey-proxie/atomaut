@@ -34,6 +34,15 @@ const REFUSED = [
   { name: "with its output redirected", command: "agent-org ticket:pair >code.txt" },
   { name: "behind time -p", command: "time -p atomaut ticket:pair" },
   { name: "behind env -a", command: "env -a n atomaut ticket:pair" },
+  { name: "behind nice", command: "nice atomaut ticket:pair" },
+  { name: "behind sudo -u root", command: "sudo -u root atomaut ticket:pair" },
+  { name: "behind xargs", command: "xargs atomaut ticket:pair" },
+  { name: "behind A=\"b c\"", command: "A=\"b c\" atomaut ticket:pair" },
+  { name: "behind pnpm -C dir exec", command: "pnpm -C dir exec atomaut ticket:pair" },
+  { name: "behind env a joined line", command: "env \\\n atomaut ticket:pair" },
+  { name: "behind doas", command: "doas atomaut ticket:pair" },
+  { name: "behind nohup --", command: "nohup -- atomaut ticket:pair" },
+  { name: "a quoted script", command: "bash -c 'atomaut ticket:pair'" },
 ];
 
 const LET_THROUGH = [

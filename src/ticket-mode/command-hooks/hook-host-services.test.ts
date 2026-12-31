@@ -26,9 +26,27 @@ const REFUSED = [
   { name: "behind env -a", command: "env -a n systemctl --user stop pages" },
   { name: "through sudo by its path", command: "/usr/bin/sudo -n systemctl restart pages" },
   { name: "behind setsid by its path", command: "/usr/bin/setsid systemctl --user stop pages" },
+  { name: "behind nice", command: "nice systemctl --user stop pages" },
+  { name: "behind sudo -u root", command: "sudo -u root systemctl --user stop pages" },
+  { name: "behind xargs", command: "xargs systemctl --user stop pages" },
+  { name: "behind A=\"b c\"", command: "A=\"b c\" systemctl --user stop pages" },
+  { name: "behind pnpm -C dir exec", command: "pnpm -C dir exec systemctl --user stop pages" },
+  { name: "behind env a joined line", command: "env \\\n systemctl --user stop pages" },
+  { name: "behind doas", command: "doas systemctl --user stop pages" },
+  { name: "behind nohup --", command: "nohup -- systemctl --user stop pages" },
+  { name: "a quoted script", command: "bash -c 'systemctl --user stop pages'" },
+  { name: "a unit made in a quoted script", command: "sh -c 'systemd-run --user node server.mjs'" },
 ];
 
 const LET_THROUGH = [
+  { name: "a search pattern that holds one", command: "grep -E 'x|systemctl stop y' f" },
+  { name: "a status through sudo", command: "sudo systemctl status x" },
+  { name: "another machine's service", command: "ssh h systemctl stop x" },
+  { name: "another machine's, quoted", command: "ssh h 'systemctl stop x'" },
+  { name: "a user sudo names", command: "sudo -u systemctl stop x" },
+  { name: "where it is", command: "command -v systemd-run" },
+  { name: "systemd-run's help", command: "systemd-run --help" },
+  { name: "systemd-run's short help", command: "systemd-run -h" },
   { name: "status", command: "systemctl --user status atomaut-instance" },
   { name: "show", command: "systemctl --user show agent-org-runs.slice -p MemoryMax" },
   { name: "list-units", command: "systemctl --user list-units --all" },
@@ -57,7 +75,7 @@ testEach("HEY-261: a read, a scope and a command that only names one are let thr
 
 test("HEY-261: the machine's own refusal stands, and gains the sentence when the command names systemd", () => {
   const machine = [{ pattern: /systemctl.*stop|\bshutdown\b/, why: "the host is the chairman's" }];
-  const nested = toolVerdict("Bash", { command: "sh -c \"systemctl --user stop pages\"" }, { machine });
+  const nested = toolVerdict("Bash", { command: "systemctl --user status stop-watch" }, { machine });
   assert.equal(nested.code, 2);
   assert.match(nested.say[0], /refused, because the host is the chairman's\. For a long-running process/);
   assert.match(nested.say[0], INSTEAD);
