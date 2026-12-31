@@ -412,7 +412,7 @@ test("HEY-634: a scope that is there and has no figure yet is still unknown", ()
 
 /** What is booked to and lent by {@link NAMED_LEAST}, of 8 jobs and `minJobs`, once a suite has started under it. */
 function underSuite(minJobs: number): [number, number] {
-  const made = justStarted({ ...NAMED_LEAST, jobs: 8, minJobs, wide: true });
+  const made = justStarted({ ...NAMED_LEAST, jobs: 8, minJobs });
   made.desk.suite({ pid: 1, by: {} }, () => {});
   return bookedAndLent(made);
 }
