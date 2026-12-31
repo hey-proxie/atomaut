@@ -3,10 +3,10 @@
  * `HEAD` as its parent, and `origin/main` is the checkout's. The history is borrowed through git's alternates file, never copied, and git writes no object into the checkout.
  * The repository is laid out here rather than by `git init`, so that a copy starts three programs: one reads the checkout, two make the commit.
  */
+import { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { attemptAsync } from "../../lib/attempt.ts";
 import { gitIn } from "../git.ts";
 import type { History } from "./copy-repository.types.ts";
 
@@ -53,8 +53,7 @@ async function layRepository(directory: string, history: History): Promise<void>
   for (const folder of ["refs", "hooks", "info"]) await mkdir(join(repository, folder), { recursive: true });
   if (history.head !== null) await writeInto(join(repository, COPY_BRANCH), `${history.head}\n`);
   if (history.base !== null) await writeInto(join(repository, BASE_REF), `${history.base}\n`);
-  const copied = await attemptAsync(() => copyFile(history.shallow, join(repository, "shallow")));
-  if (!copied.ok && (copied.error as NodeJS.ErrnoException).code !== "ENOENT") throw copied.error;
+  if (existsSync(history.shallow)) await copyFile(history.shallow, join(repository, "shallow"));
 }
 
 async function writeInto(path: string, text: string): Promise<void> {
