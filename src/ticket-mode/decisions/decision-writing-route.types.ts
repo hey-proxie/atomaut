@@ -1,3 +1,4 @@
+import type { DecisionSession } from "../decision-telling/tell-decision.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { DecisionDependencies } from "./decision-route.types.ts";
 
@@ -5,6 +6,7 @@ import type { DecisionDependencies } from "./decision-route.types.ts";
 export type DecisionBoard = Readonly<{
   source: DecisionDependencies["source"]; now: () => number; store: Readonly<{ get: () => Queue; set: (queue: Queue) => void }>;
   start: (key: string) => Promise<void>; wake: () => void; view: () => object; settings: Readonly<{ stateDir: string }>;
+  tellDecision?: (key: string) => Promise<DecisionSession>;
 }>;
 
 /** A request to write a ticket's Decisions: the route's `verb`, the ticket's `key`, and the JSON `body`. */

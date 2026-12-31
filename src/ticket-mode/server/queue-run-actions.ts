@@ -43,7 +43,7 @@ export async function queueActionOf({ board, verb, key, body }: QueueActionGiven
   const { store, pool } = board;
   if (verb === "answer") return answerRoute(board, key, body);
   if (verb === "input") return paneInputRoute(pool.typeIntoPane, key, body);
-  if (isDecisionWrite(verb, body)) return decisionWritingRoute({ ...board, start: () => overrideOverlap({ board, key }), view: () => queueView(board) }, { verb, key, body });
+  if (isDecisionWrite(verb, body)) return decisionWritingRoute({ ...board, start: () => overrideOverlap({ board, key }), view: () => queueView(board), tellDecision: pool.tellDecision }, { verb, key, body });
   if (verb === "amend") store.set(amend(store.get(), key, validChange(body, ["model", "effort"])));
   const refused = verb === "remove" ? await removeRun({ board, key, body }) : (verb === "retry" ? await retryRoute(board, key) : undefined);
   if (refused !== undefined) return refused;

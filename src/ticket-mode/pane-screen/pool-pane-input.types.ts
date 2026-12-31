@@ -24,7 +24,13 @@ export type Picked = Readonly<{ choice: string; keys: PaneKey[] }>;
 export type Typer = "person" | "board";
 
 /** A typing into a pane by someone. */
-export type Typing = Readonly<{ key: string; input: PaneInput; by: Typer }>;
+export type Typing = Readonly<{ key: string; input: PaneInput; by: Typer; onSent?: SentListener }>;
+
+/** Called once herdr took what was typed. */
+export type SentListener = () => void;
+
+/** A line the board types, and what is called once it was sent. */
+export type SentLine = Readonly<{ text: string; onSent: SentListener }>;
 
 /** Gives a pane's claim back. */
 export type Release = () => void;

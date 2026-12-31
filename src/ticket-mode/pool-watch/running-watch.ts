@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { attempt } from "../../lib/attempt.ts";
 import { settleHereRuns } from "../check-here/settle.ts";
+import { tellOwedDecisions } from "../decision-telling/tell-decision.ts";
 import { planStepList } from "../plan-claims/plan-step-sections.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { worktreesIn } from "../pool/pool-paths.ts";
@@ -121,7 +122,6 @@ export async function watchRunning(context: PoolContext, status: ReadonlyMap<str
   dropUnwatched(context.pullReadAt, watched);
 }
 
-
 /**
  * One listed running run, taken as the queue holds it now: the panes are read without holding the loop (A11-282), so the queue moves while a run is
  * watched, and one that ended meanwhile is left. A batch's run is watched once, through its first ticket.
@@ -184,8 +184,6 @@ async function recordRunRepos(context: PoolContext, run: RunWatch, seen: string)
   await recordOpenedPulls(context, { ...run.entry, repos });
 }
 
-
-
 /** The ticket of `run` as the queue of `context` holds it now. */
 const latestOf = (context: PoolContext, run: RunWatch): Entry => context.store.get().entries.find((each) => each.ticket.key === run.entry.ticket.key) ?? run.entry;
 
@@ -206,7 +204,7 @@ async function finishRunWatch(context: PoolContext, finish: RunFinish): Promise<
   if (!dialogs.lane && isStoppedWorking(seen) && isOutcomeWritten(run.dir)) return settleRunOutcome(context, { run, seen, current, outOfAllowance });
   reportLostDecline(context, current);
   if (outOfAllowance || dialogs.lane || run.quick) return;
-  const justTold = await retellUnlessUnread(context, current, { run, seen });
+  const justTold = await tellWhatIsOwed(context, current, { run, seen });
   if (!isStillRunning(context, run.entry.ticket.key)) return;
   if (seen === "working") await watchStall(context, latestOf(context, run), seen);
   else if (!justTold && !run.resumed.has(run.name) && hasStoppedWithNoOutcome(context, latestOf(context, run), seen)) endWithNoOutcome(context, latestOf(context, run));
@@ -214,16 +212,17 @@ async function finishRunWatch(context: PoolContext, finish: RunFinish): Promise<
 }
 
 /**
- * Tells the run of a decline it was not yet told of, unless it reads working over a prompt the board could not read again (HEY-427): the message's enter would answer it.
+ * Tells the run of a decline it was not yet told of, unless it reads working over a prompt the board could not read again (HEY-427): the message's enter would answer it. Then of a Decision it is owed (HEY-629).
  * @param context the pool
  * @param current the run as the queue holds it
  * @param read the run's watch and the pane's status
  * @param read.run the run's watch
  * @param read.seen the pane's status as it was read
  */
-async function retellUnlessUnread(context: PoolContext, current: Entry, { run, seen }: Pick<RunFinish, "run" | "seen">): Promise<boolean> {
-  if (seen === "working" && isPromptBehindWorking(context, run.name)) return false;
-  return retellDeclined(context, current, { place: runPlace(context, run.entry), seen });
+async function tellWhatIsOwed(context: PoolContext, current: Entry, { run, seen }: Pick<RunFinish, "run" | "seen">): Promise<boolean> {
+  const isUnread = seen === "working" && isPromptBehindWorking(context, run.name);
+  const wasToldDecline = !isUnread && await retellDeclined(context, current, { place: runPlace(context, run.entry), seen });
+  return await tellOwedDecisions(context, current, run) || wasToldDecline;
 }
 
 /**
@@ -245,7 +244,7 @@ async function settleRunOutcome(context: PoolContext, after: RunSettle): Promise
   if (held || !sameRun(context, current) || isRoundBeingChecked(context, current)) return;
   if (!context.attachRetries.has(run.name) && !context.writeRetries.has(run.name)) await watchStall(context, current, seen);
   watchWaitedPulls(context, latestOf(context, run), seen);
-  await retellDeclined(context, latestOf(context, run), { place: runPlace(context, run.entry), seen });
+  await tellWhatIsOwed(context, latestOf(context, run), { run, seen });
   await watchIdle(context, latestOf(context, run), seen);
 }
 
