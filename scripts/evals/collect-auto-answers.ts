@@ -111,7 +111,7 @@ write();
 async function reviewCaseOf(ask: PostedAsk): Promise<readonly ReplayCase[]> {
   const ticket = await ticketOf(ask.ticket);
   if (ticket === null) return leftOut(ask.ticket, "the ticket cannot be read");
-  if (plans.get(ask.ticket) === null) return leftOut(ask.ticket, "the plan cannot be read: this host holds no plan file for the ticket");
+  if (plans.get(ask.ticket) === null) return leftOut(ask.ticket, "the plan cannot be read: this host holds no readable plan file for the ticket");
   const answered = answerToReview(ticket.description, ask, sessions);
   if (answered === null) return leftOut(ask.ticket, "no answer of a person's can be told from the ticket's Decisions or the session's queue");
   return reviewCaseAnswered(ask, answered.answer);
