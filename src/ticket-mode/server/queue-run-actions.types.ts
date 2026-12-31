@@ -16,14 +16,14 @@ export type RemoveGiven = Readonly<{ board: Board; key: string; body: Json }>;
 /** A step that is awaited and says nothing of what it answers. */
 export type RunAct = () => Promise<void>;
 
-/** What a queued run's change is given: the board, the verb and the key. */
-export type QueueMutationGiven = Readonly<{ board: Board; verb: string; key: string }>;
+/** What a queued run's change is given: the board, the verb, the key and the request's body. */
+export type QueueMutationGiven = QueueActionGiven;
 
 /** What a person's override of the overlap wait is given: the board and the run's key. */
 export type OverrideGiven = Readonly<{ board: Board; key: string }>;
 
 /** What one verb does to the run it is given. */
-export type QueueMutation = (given: OverrideGiven) => Promise<void> | void;
+export type QueueMutation = (given: OverrideGiven & Readonly<{ body: Json }>) => Promise<void> | void;
 
 /** What a person's answer to a run is given: the board, the pool's answer, the run's key and the answer. */
 export type AnswerGiven = Readonly<{ board: Board; answer: AnswerFunction; key: string; reply: Reply }>;

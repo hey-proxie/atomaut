@@ -9,3 +9,6 @@ export type DenyRule = { pattern: string };
 
 /** A clock: the time in milliseconds, read when it is asked. */
 export type Clock = () => number;
+
+/** What refuses a Dismiss besides the run's phase: `refuseOpenPull` refuses one whose ticket has an open pull request (HEY-627). */
+export type DismissHow = Readonly<{ refuseOpenPull?: boolean }>;

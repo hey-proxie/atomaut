@@ -85,7 +85,7 @@ These are the board's own actions, as the page's buttons do.
 | `stop` | stops a run, `confirm: true`. |
 | `pause` | pauses, `confirm: true`; `unpause` resumes. |
 | `remove` | takes a queued run off the board, `confirm: true`; it takes only a queued run and the board refuses any other with its reason, and it is refused while the ticket has an open pull request. |
-| `dismiss` | takes a finished run off the board, as the card's Dismiss does, `confirm: true`; `key` also takes a new-ticket request's id, and `requests` a list of them: its ticket is put back and a parked workspace is closed, and the ticket, branch and pull requests stay; refused while the ticket has an open pull request. |
+| `dismiss` | takes a finished run off the board, as the card's Dismiss does, `confirm: true`; `key` also takes a new-ticket request's id, and `requests` a list of them: its ticket is put back and a parked workspace is closed, and the ticket, branch and pull requests stay; refused while the ticket has an open pull request, on the run's record or, when it holds none open, on the code host, and when the code host cannot be asked. |
 | `close` | closes the workspace a finished run still holds, so `retry` can start it again, `confirm: true`. |
 
 ### Write to the ticket's tracker

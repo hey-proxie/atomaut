@@ -1,8 +1,8 @@
 /** Taking a run off the board: when it is refused, and when it may be called done. */
-import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { openPulls } from "../../ticket-mode/board-view/view-types-and-filters.ts";
+import { openPullSentence } from "../../ticket-mode/queue/person-actions/open-pull-refusal.ts";
 import type { QueueRead } from "../board/board-reads.types.ts";
 import type { ToolAnswer } from "../protocol.types.ts";
 import { refused } from "./action-tool.ts";
@@ -14,7 +14,7 @@ import type { TakeOff } from "./taken-off.types.ts";
 export function openPullRefusal(entry: ViewEntry, doing: string, instead: string): ToolAnswer | null {
   const open = openPulls(entry);
   if (open.length === 0) return null;
-  return refused(`refused: ${entry.ticket.key} has an open pull request (${open.map(({ url }) => pullLabel(url)).join(", ")}), and ${doing} the run would leave it with nothing to answer it: ${instead}`);
+  return refused(`refused: ${openPullSentence({ key: entry.ticket.key, urls: open.map(({ url }) => url), doing, instead })}`);
 }
 
 /** What each verb that takes a run off the board says once the board's answer no longer holds the run. */

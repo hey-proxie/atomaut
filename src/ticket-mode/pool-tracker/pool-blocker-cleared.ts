@@ -62,16 +62,19 @@ const NAMING_READ_MS = 10 * 60_000;
  */
 const isEnded = (states: Entry["pullStates"], url: string): boolean => states?.[url] === "merged" || states?.[url] === "closed";
 
+/** The outcomes of a finished run whose pull requests the code host is asked for: a person's answer is awaited, or the run stopped without saying, and its merged pull requests release either. */
+const LOOKED_UP = new Set(["needs-human", "no-outcome"]);
+
 /**
- * Whether `entry` is a run to look for a person's pull request for: finished on a `needs-human`, for a ticket the tracker has not settled, that holds no pull request (a person who pushed the branch and opened the pull request
+ * Whether `entry` is a run to look for a pull request for: finished on a `needs-human` or with no outcome, for a ticket the tracker has not settled, that holds no pull request (a person who pushed the branch and opened the pull request
  * with the run's own body, "Closes KEY", is the case: the run never opened it, so nothing ties it to the run), or holds one that is still open, whose merge the tracker may never link (a repository that moved). PURE.
  * @param entry the run to ask about
  */
-const isLookingForPulls = (entry: Entry): boolean => entry.phase === "finished" && entry.outcome?.kind === "needs-human" && !SETTLED.has(entry.trackerState ?? "")
+const isLookingForPulls = (entry: Entry): boolean => entry.phase === "finished" && LOOKED_UP.has(entry.outcome?.kind ?? "") && !SETTLED.has(entry.trackerState ?? "")
   && (pullsOf(entry).length === 0 || pullsOf(entry).some(({ url }) => !isEnded(entry.pullStates, url)));
 
 /**
- * Adopt, for each finished `needs-human` run that holds no pull request, the pull requests its code host says have a `Closes` or `Refs` line naming its ticket (`ticketPullsOf`), as the run's `review` pull requests, with the
+ * Adopt, for each finished `needs-human` or `no-outcome` run that holds no pull request, the pull requests its code host says have a `Closes` or `Refs` line naming its ticket (`ticketPullsOf`), as the run's `review` pull requests, with the
  * states the host read of them in its `pullStates`: the tracker may not link them (a repository that moved), and `settledByPulls`, the next step and the completion read them from there. A run that holds a pull request still open has the
  * state the host reads of it recorded the same way, so its merge is seen without the tracker. `context` is the pool. Runs after `recordPullStates`, which replaces `pullStates`.
  * @param context the pool
@@ -131,7 +134,7 @@ function adopt(context: PoolContext, read: NamingRead): void {
   const review = pulls.map(({ repo, url }) => ({ repo: parsePull(url)?.repo ?? repo, url }));
   const adopted = (entry: Entry): Entry => (pullsOf(entry).length === 0 ? { ...entry, review, pullStates: { ...entry.pullStates, ...stateRecord(pulls) } } : entry);
   update(context, (queue) => withMergedLogged(replace(queue, key, adopted), read));
-  log(`${key}: ${pulls.map(({ url }) => pullLabel(url)).join(", ")}, opened by a person and naming it with Closes/Refs, adopted`);
+  log(`${key}: ${pulls.map(({ url }) => pullLabel(url)).join(", ")}, found on the code host, naming it with Closes/Refs, adopted`);
 }
 
 /**

@@ -22,7 +22,7 @@ const QUEUE_MUTATIONS: ReadonlyMap<string, QueueMutation> = new Map<string, Queu
   ["start-anyway", (given) => overrideOverlap(given)],
   ["stop", ({ board: { pool }, key }) => { pool.stop(key); }],
   ["close", async ({ board: { pool }, key }) => { await pool.close(key); }],
-  ["dismiss", async ({ board: { pool }, key }) => { await pool.dismiss(key); }],
+  ["dismiss", async ({ board: { pool }, key, body }) => { await pool.dismiss(key, { refuseOpenPull: body.refuseOpenPull === true }); }],
   ["apply-edit", async ({ board: { pool }, key }) => { await pool.applyEdit(key); }],
   ["discard-edit", ({ board: { pool }, key }) => { pool.discardEdit(key); }],
 ]);
@@ -47,7 +47,7 @@ export async function queueActionOf({ board, verb, key, body }: QueueActionGiven
   if (verb === "amend") store.set(amend(store.get(), key, validChange(body, ["model", "effort"])));
   const refused = verb === "remove" ? await removeRun({ board, key, body }) : (verb === "retry" ? await retryRoute(board, key) : undefined);
   if (refused !== undefined) return refused;
-  await queueMutationOf({ board, verb, key });
+  await queueMutationOf({ board, verb, key, body });
   return undefined;
 }
 
@@ -101,15 +101,16 @@ async function refusalOf(act: RunAct): Promise<[number, unknown] | undefined> {
  * The queued run's change that leaves the answer to the queue's view: approve, respond, talk, start anyway, stop, close, dismiss, and the edit's apply or discard. The pool's, like Close:
  * a parked run's workspace is closed before its round is queued, and a refusal is named (A11-154). A talk session needs a saved session to resume, and says so when there is none. A person's
  * override of the overlap wait is recorded on the run and logged (A11-125). The pool's, like Close: a parked run's workspace is closed before the run leaves the board. Apply re-reads the
- * ticket before it writes, and Discard drops the proposal the queue holds (A11-91). Only a person's request does either.
+ * ticket before it writes, and Discard drops the proposal the queue holds (A11-91). Only a person's request does either. Dismiss refuses an open pull request only when the request asks it to with `refuseOpenPull: true` (HEY-627).
  *
  * @param parts what the change acts on
  * @param parts.board the board the run is on
  * @param parts.verb the run's action, from the path
  * @param parts.key the run's key
+ * @param parts.body the request's body
  */
-async function queueMutationOf({ board, verb, key }: QueueMutationGiven): Promise<void> {
-  await QUEUE_MUTATIONS.get(verb)?.({ board, key });
+async function queueMutationOf({ board, verb, key, body }: QueueMutationGiven): Promise<void> {
+  await QUEUE_MUTATIONS.get(verb)?.({ board, key, body });
 }
 
 /**

@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { sandboxGitEnvironment } from "../../../lib/git-environment.ts";
 import { realExecAsync } from "../../../plugins/programs/real-seams.ts";
 import { repositoryOfClone } from "../../../project/declared-clone.ts";
-import { reviewerGate } from "../gate-modules.ts";
+import { isReviewerGateLoaded, reviewerGate } from "../gate-modules.ts";
 import type { Clock, OriginReader,OriginRun } from "../reviewer-port.types.ts";
 import type { ClonedRepository,Clones, KeptOrigin, OriginAnswer, OriginReads } from "./clone-repositories.types.ts";
 
@@ -93,6 +93,17 @@ function repositoriesOfClones(clones: Clones, remote: OriginReader): ClonedRepos
   const owner = identity.REPO.split("/", 1)[0];
   const code = config.homeProjectDeclaration().code;
   return Object.entries(clones).map(([key, path]) => ({ key, repository: repositoryOfClone(key, path, { code, remote }) ?? `${owner}/${key}` }));
+}
+
+/**
+ * The repositories the code host is asked about when a ticket's pull requests are looked up: the ones the pool reviews ({@link reviewedRepositoriesOf}). A board with no reviewer loads no gate to name those, and asks about the
+ * repositories its clones are checkouts of, as their remotes (`remote`) name them.
+ * @param clones the host's clones, by key
+ * @param remote the reader {@link warmOrigins} answers
+ */
+export function searchedRepositoriesOf(clones: Clones, remote: OriginReader): string[] {
+  if (isReviewerGateLoaded()) return reviewedRepositoriesOf(clones, remote);
+  return [...new Set(Object.entries(clones).flatMap(([key, path]) => repositoryOfClone(key, path, { code: [], remote }) ?? []))];
 }
 
 /**

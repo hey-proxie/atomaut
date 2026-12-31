@@ -14,6 +14,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { PaneInput } from "../pane-screen/pool-pane-input.types.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
+import type { DismissHow } from "../pool/index.types.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
 import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -27,18 +28,20 @@ import type { BoardParts, ErrorBody, LazyPool, StoppedBoardOptions, Worktree } f
 export const KEY = "HEY-1";
 export const PLAN = { model: "opus", effort: "max" };
 const noop = (): void => {};
+/** The repositories the board over these settings reviews: the code host holds them, so it can be asked who names a ticket. */
+const REVIEWED = ["a11ign/a11ign", "a11ign/agent-org", "a11ign/lab"];
 
 /** A paused board over a real pool whose one run is `over` on a queued entry for {@link KEY}, with a worktree made under the run's folder for each of `repositories`, which git answers for as `worktree` says. */
 export function stoppedBoard({ over, worktree, repositories = [] }: StoppedBoardOptions) {
   const parts = boardParts();
-  const { made, settings, herdr, lazy } = parts;
+  const { made, settings, herdr, lazy, codeHost } = parts;
   lazy.pool = poolOf(parts, worktree);
   made.store.set(queueHolding(parts, over));
   for (const repository of repositories) mkdirSync(join(ticketFolder(settings, KEY), repository, ".git"), { recursive: true });
   const tool = toolsOver(parts);
   const entry = () => made.store.get().entries.find((each) => each.ticket.key === KEY);
   const closes = () => herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("close"));
-  return { tool, entry, closes, herdrCalls: herdr.calls, retry: () => present(lazy.pool, "the pool of the stopped board").retry(KEY), store: made.store };
+  return { tool, entry, closes, herdrCalls: herdr.calls, codeHost, retry: () => present(lazy.pool, "the pool of the stopped board").retry(KEY), store: made.store };
 }
 
 function boardParts(): BoardParts {
@@ -47,8 +50,10 @@ function boardParts(): BoardParts {
     tickets: { port: 4747, plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "plan {key} into {dir}", state: "Planned" } } });
   const source = createFakeTracker([fakeTicket(KEY)]);
   const lazy: LazyPool = {};
-  const made = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool: boardPool(lazy), now: () => 7 });
-  return { directory, settings, source, herdr: fakeHerdr(new Map()), lazy, made };
+  const codeHost = createFakeCodeHost();
+  for (const repository of REVIEWED) codeHost.seedRepository(repository);
+  const made = createBoard({ settings, source, codeHost, key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool: boardPool(lazy), now: () => 7 });
+  return { directory, settings, source, codeHost, herdr: fakeHerdr(new Map()), lazy, made };
 }
 
 /** What the board asks of its pool: the run actions go to the real pool `lazy` holds, and nothing ticks, so a queued run stays queued. */
@@ -57,11 +62,11 @@ function boardPool(lazy: LazyPool) {
     retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, reviewNewHeads: noop,
     remove: (key: string) => present(lazy.pool, "the pool of the stopped board").remove(key), stop: (key: string) => present(lazy.pool, "the pool of the stopped board").stop(key), readPane: (key: string, lines: number) => present(lazy.pool, "the pool of the stopped board").readPane(key, lines),
     typeIntoPane: (key: string, input: PaneInput) => present(lazy.pool, "the pool of the stopped board").typeIntoPane(key, input),
-    retry: (key: string) => present(lazy.pool, "the pool of the stopped board").retry(key), respond: (key: string) => present(lazy.pool, "the pool of the stopped board").respond(key), close: (key: string) => present(lazy.pool, "the pool of the stopped board").close(key), dismiss: (key: string) => present(lazy.pool, "the pool of the stopped board").dismiss(key) };
+    retry: (key: string) => present(lazy.pool, "the pool of the stopped board").retry(key), respond: (key: string) => present(lazy.pool, "the pool of the stopped board").respond(key), close: (key: string) => present(lazy.pool, "the pool of the stopped board").close(key), dismiss: (key: string, how?: DismissHow) => present(lazy.pool, "the pool of the stopped board").dismiss(key, how) };
 }
 
-function poolOf({ directory, settings, source, herdr, made }: BoardParts, worktree?: Worktree) {
-  return createSettledPool(made.store, { settings, source, codeHost: createFakeCodeHost(), ...programStandIns(), git: gitOf(worktree), hook: { node: "/node", bin: "/b" }, herdr: herdr.run, now: () => 7, wait: async () => {}, transcriptsRoot: directory });
+function poolOf({ directory, settings, source, codeHost, herdr, made }: BoardParts, worktree?: Worktree) {
+  return createSettledPool(made.store, { settings, source, codeHost, ...programStandIns(), git: gitOf(worktree), hook: { node: "/node", bin: "/b" }, herdr: herdr.run, now: () => 7, wait: async () => {}, transcriptsRoot: directory });
 }
 
 /** A git that answers for a worktree as `worktree` says it is; every other call answers nothing. */

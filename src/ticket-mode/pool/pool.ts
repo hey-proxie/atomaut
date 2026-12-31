@@ -54,6 +54,7 @@ import { recoverStalledReviewers } from "../reviewer-stall/sweep.ts";
 import { hostAlertsSettled } from "../run-environment/host-alerts.ts";
 import { tellStalledCommand } from "../stalled-commands/pool-tell.ts";
 import type { StalledNotice } from "../stalled-commands/watch.types.ts";
+import type { DismissHow } from "./index.types.ts";
 import type { PassDone, ReviewHow } from "./pool.types.ts";
 import { applyEdit, discardEdit, dismiss, holdStart, remove, respond, retryRun, stop, stopWriterRun } from "./pool-actions.ts";
 import { answer } from "./pool-answer.ts";
@@ -119,7 +120,7 @@ function runStopActions(context: PoolContext) {
   return {
     stop: (key: string) => stop(context, key),
     close: (key: string) => close(context, key),
-    dismiss: (key: string) => dismiss(context, key),
+    dismiss: (key: string, how?: DismissHow) => dismiss(context, key, how),
     talk: (key: string) => talkTo(context, key),
     respond: (key: string) => respond(context, key),
     retry: (key: string) => retryRun(context, key),

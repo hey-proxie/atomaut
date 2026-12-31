@@ -74,6 +74,9 @@ export function gateReviewJudge(): ReviewJudge {
   return { fields: orders.REVIEW_PULL_FIELDS, trustOf: (pr) => trust.reviewTrustOf(pr, declared), settledOf: (pr, required) => orders.isSettledGreenOf(pr, required), unrequiredRedOf: (pr, required) => orders.unrequiredRedOf(pr, required) };
 }
 
+/** Whether the gate's modules can be read: `loadReviewerGate` has run and they loaded. A board with no reviewer never runs it. */
+export const isReviewerGateLoaded = (): boolean => held.gate?.ok === true;
+
 /** The gate's modules, once `loadReviewerGate` has read them (the reviewer plugin is handed them through `deps.reviewing`). Throws the refusal when they do not load on this host. */
 export function reviewerGate(): ReviewerGate {
   if (held.gate === null) throw new Error("the gate is not loaded: loadReviewerGate runs first");

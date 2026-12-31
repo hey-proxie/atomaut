@@ -1,3 +1,4 @@
+import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { fakeHerdr } from "../pool/pool-fixture.ts";
 import type { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
@@ -16,6 +17,7 @@ export type BoardParts = Readonly<{
   directory: string;
   settings: TicketSettings;
   source: ReturnType<typeof createFakeTracker>;
+  codeHost: ReturnType<typeof createFakeCodeHost>;
   herdr: ReturnType<typeof fakeHerdr>;
   lazy: LazyPool;
   made: ReturnType<typeof createBoard>;

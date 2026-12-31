@@ -17,7 +17,7 @@ import { remove as removeQueued } from "../queue/queue-entries-and-outcomes.ts";
 import { respond as respondQueued } from "../queue/queue-transitions.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
-import type { AsyncStep, BoardFixtureOptions, HttpCheck, ListeningAddress, PoolHold, PoolState, SyncStep } from "./board-fixture.types.ts";
+import type { AsyncStep, BoardFixtureOptions, DismissAsked, HttpCheck, ListeningAddress, PoolHold, PoolState, SyncStep } from "./board-fixture.types.ts";
 
 export const ticket = (key: string, title = key) => ({ key, title, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 export const KEY = "a".repeat(48);
@@ -59,7 +59,7 @@ function runPool({ ticks, held, made }: PoolState) {
   return {
     held: () => held.now,
     tick: async () => { ticks.push("tick"); }, stop: (key: string) => { ticks.push(`stop ${key}`); }, close: async (key: string) => { ticks.push(`close ${key}`); },
-    dismiss: async (key: string) => { ticks.push(`dismiss ${key}`); },
+    dismiss: async (key: string, how?: DismissAsked) => { ticks.push(how?.refuseOpenPull === true ? `dismiss ${key}, refusing an open pull request` : `dismiss ${key}`); },
     applyEdit: async (key: string) => { ticks.push(`apply-edit ${key}`); },
     discardEdit: (key: string) => { ticks.push(`discard-edit ${key}`); },
     respond: async (key: string) => { ticks.push(`respond ${key}`); made().store.set(respondQueued(made().store.get(), key, { now: 7 })); },
