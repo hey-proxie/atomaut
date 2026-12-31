@@ -1,0 +1,518 @@
+{
+  "journeys": [
+    {
+      "id": "J-INSTALL-01",
+      "title": "Install atomaut on a machine",
+      "prerequisites": [
+        "Node 24 or later",
+        "git and a release to install"
+      ],
+      "actions": [
+        "Run install.sh"
+      ],
+      "outcomes": [
+        "The newest release is installed in its own folder",
+        "`current` points at it and the launcher runs through it"
+      ],
+      "tests": [
+        {
+          "file": "src/install/install-sh.e2e.test.ts",
+          "title": "install.sh installs the newest release by numeric order into its own folder, points current at it, and the launcher runs through current"
+        },
+        {
+          "file": "src/install/install-sh.e2e.test.ts",
+          "title": "a success ends with the OK line, and its whole report is the plain form: no colour, no marks, no repeated prefix"
+        }
+      ],
+      "paths": [
+        "install.sh",
+        "src/install"
+      ],
+      "gaps": [
+        "macOS is unverified: the tests run on the host they run on, which CI has as Linux",
+        "Releases are fetched from a throwaway repository, not from GitHub"
+      ]
+    },
+    {
+      "id": "J-ONBOARD-01",
+      "title": "Onboard a fresh machine",
+      "prerequisites": [
+        "An installed atomaut",
+        "A tracker key and a code-host login"
+      ],
+      "actions": [
+        "Run `atomaut onboard`"
+      ],
+      "outcomes": [
+        "The host file is written and the plugins are enabled",
+        "A complete profile leaves the doctor green"
+      ],
+      "tests": [
+        {
+          "file": "src/install/onboard/onboard-demo.e2e.test.ts",
+          "title": "A11-163 done-when: a fresh machine's onboard enables the Linear and GitHub plugins, `plugin list` reads both from their blocks, and the board's /api/plugins shows them under Tracker and Code host"
+        },
+        {
+          "file": "src/install/onboard/profile-answers.test.ts",
+          "title": "A11-145: a complete profile sets everything but the secrets: asks for the App's key file and the Linear key only, writes the exact set of files, and the doctor is green"
+        }
+      ],
+      "paths": [
+        "src/install",
+        "plugins/github",
+        "plugins/linear"
+      ],
+      "gaps": [
+        "A made-up machine: no real account, service or key"
+      ]
+    },
+    {
+      "id": "J-CONNECT-01",
+      "title": "Connect repositories",
+      "prerequisites": [
+        "A code-host login",
+        "A terminal"
+      ],
+      "actions": [
+        "Run `atomaut onboard` and pick repositories"
+      ],
+      "outcomes": [
+        "The host file names each picked repository",
+        "A repository not yet cloned is cloned"
+      ],
+      "tests": [
+        {
+          "file": "src/install/onboard/repositories.test.ts",
+          "title": "A11-186: at a terminal with no --repo onboard picks the repositories in the folder it runs in, writes the code host's names, and prints the summary before it writes the host file"
+        },
+        {
+          "file": "src/install/onboard/repositories.test.ts",
+          "title": "A11-186: a repository picked from the code host and not yet cloned is cloned where the person is, and offered by name"
+        }
+      ],
+      "paths": [
+        "src/install/onboard",
+        "plugins/github/repository"
+      ],
+      "gaps": [
+        "The code host is a fake"
+      ]
+    },
+    {
+      "id": "J-PROVIDER-01",
+      "title": "Configure providers",
+      "prerequisites": [
+        "A host file"
+      ],
+      "actions": [
+        "Onboard, or change a provider block or setting"
+      ],
+      "outcomes": [
+        "The Linear and GitHub plugins are enabled as blocks",
+        "A disabled provider is not used",
+        "A saved setting keeps the other part of the choice"
+      ],
+      "tests": [
+        {
+          "file": "src/install/onboard/plugin-steps.test.ts",
+          "title": "A11-163 done-when: a fresh machine's onboard enables the Linear and GitHub plugins as blocks that `plugin list`, `disable` and `config` read, and says one line each before the plugin's steps"
+        },
+        {
+          "file": "src/ticket-mode/settings/settings-providers.test.ts",
+          "title": "A11-158: disabling the publisher gives the board no publisher, and enabling gives back the one the file kept"
+        },
+        {
+          "file": "src/ticket-mode/server/queue-requests.test.ts",
+          "title": "the settings save the part of the choice they name, keep the other part, refuse an unknown or empty change, and wake nothing"
+        }
+      ],
+      "paths": [
+        "src/install/onboard",
+        "src/ticket-mode/settings",
+        "src/ticket-mode/server",
+        "src/plugins",
+        "plugins"
+      ],
+      "gaps": [
+        "The Settings page in a browser is not run by this command"
+      ]
+    },
+    {
+      "id": "J-QUEUE-01",
+      "title": "Queue tickets",
+      "prerequisites": [
+        "A configured board",
+        "Tickets in the tracker"
+      ],
+      "actions": [
+        "Select tickets and press Queue"
+      ],
+      "outcomes": [
+        "Each is queued with the chosen model and effort",
+        "A blocked run waits and a later unblocked one starts first"
+      ],
+      "tests": [
+        {
+          "file": "src/ticket-mode/server/queue-requests.test.ts",
+          "title": "queueing takes the tickets you selected with the model and effort sent, no repository until the worker chooses one, and wakes the pool"
+        },
+        {
+          "file": "src/ticket-mode/pool/blockers/ticket-completion-and-blockers.test.ts",
+          "title": "a run waits on its blocker: its blockers are read before anything starts, a later unblocked run starts first, and it starts once the blocker is done"
+        }
+      ],
+      "paths": [
+        "src/ticket-mode/server",
+        "src/ticket-mode/queue",
+        "src/ticket-mode/pool*"
+      ],
+      "gaps": [
+        "The tickets page in a browser is not run by this command"
+      ]
+    },
+    {
+      "id": "J-PLAN-01",
+      "title": "Plan a ticket",
+      "prerequisites": [
+        "A board that plans"
+      ],
+      "actions": [
+        "Queue a ticket with plan first"
+      ],
+      "outcomes": [
+        "It is planned on the planning model and effort",
+        "A refused plan goes back to its planner and is attached once fixed"
+      ],
+      "tests": [
+        {
+          "file": "src/ticket-mode/server/queue-requests.test.ts",
+          "title": "queueing with plan first plans each ticket without a plan of its own, on the planning model and effort, and leaves the others to be worked"
+        },
+        {
+          "file": "src/ticket-mode/pool-ticket-text/pool-plan-send-back.test.ts",
+          "title": "A11-288: an over-long Evidence line is sent back to the planner, which fixes it and has the plan attached, with no Needs you"
+        }
+      ],
+      "paths": [
+        "src/ticket-mode/server",
+        "src/ticket-mode/pool*",
+        "src/ticket-mode/plan-checks"
+      ],
+      "gaps": [
+        "The planner is scripted: no model writes the plan"
+      ]
+    },
+    {
+      "id": "J-START-01",
+      "title": "Start a worker",
+      "prerequisites": [
+        "A queued ticket",
+        "A free slot"
+      ],
+      "actions": [
+        "The board passes"
+      ],
+      "outcomes": [
+        "A workspace is opened for the run and the start is logged once"
+      ],
+      "tests": [
+        {
+          "file": "src/ticket-mode/pool-start/pool-start-log.test.ts",
+          "title": "a run the board opens is logged once as `start: <key> started in <workspace>`, a line of the start kind"
+        }
+      ],
+      "paths": [
+        "src/ticket-mode/pool*",
+        "src/ticket-mode/queue"
+      ],
+      "gaps": [
+        "herdr and the agent are fakes"
+      ]
+    },
+    {
+      "id": "J-PR-01",
+      "title": "Open a pull request",
+      "prerequisites": [
+        "A run with a commit"
+      ],
+      "actions": [
+        "The worker runs `pr:open create`"
+      ],
+      "outcomes": [
+        "The pull request is checked and sent once, and nothing is armed or labelled"
+      ],
+      "tests": [
+        {
+          "file": "src/ticket-mode/pull-opening/pr-open-ticket.test.ts",
+          "title": "A11-74: a ticket run's pull request is checked and sent once, its checks printed, and nothing is armed or labelled"
+        }
+      ],
+      "paths": [
+        "src/ticket-mode/pull-opening",
+        "src/pulls"
+      ],
+      "gaps": [
+        "The code host is a fake"
+      ]
+    },
+    {
+      "id": "J-FEEDBACK-01",
+      "title": "Act on feedback",
+      "prerequisites": [
+        "A run with an open pull request"
+      ],
+      "actions": [
+        "A required check goes red, or a person presses Respond to review"
+      ],
+      "outcomes": [
+        "One fix round is queued, naming what failed"
+      ],
+      "tests": [
+        {
+          "file": "src/ticket-mode/pool/checks/red-check-rounds.test.ts",
+          "title": "A11-154: a red check at the current head starts one fix round for a run Ready to merge, one that ended needs-human and one parked, naming the check and its log lines"
+        },
+        {
+          "file": "src/ticket-mode/pool/checks/main-green-and-respond.test.ts",
+          "title": "A11-154: Respond to review on a run that ended needs-human queues a round that resumes its worker, whatever the run ended on"
+        }
+      ],
+      "paths": [
+        "src/ticket-mode/pool*",
+        "src/ticket-mode/review-rounds"
+      ],
+      "gaps": [
+        "The run page in a browser is not run by this command"
+      ]
+    },
+    {
+      "id": "J-REVISE-01",
+      "title": "Revise a pull request",
+      "prerequisites": [
+        "A round queued on a run"
+      ],
+      "actions": [
+        "The round resumes the worker, which pushes a new head"
+      ],
+      "outcomes": [
+        "The reviewer reviews the new head"
+      ],
+      "tests": [
+        {
+          "file": "src/ticket-mode/pool/checks/main-green-and-respond.test.ts",
+          "title": "A11-154 Done-when: a stacked pull request whose checks fail after its base merges is fixed by a round that starts by itself, and the reviewer then reviews the new head"
+        }
+      ],
+      "paths": [
+        "src/ticket-mode/pool*",
+        "src/ticket-mode/review-rounds",
+        "src/ticket-mode/stacked-pulls"
+      ],
+      "gaps": [
+        "Only a stacked pull request fixed after a red check is followed to its new review"
+      ]
+    },
+    {
+      "id": "J-MERGE-01",
+      "title": "Merge an approved pull request",
+      "prerequisites": [
+        "An approved, armed pull request"
+      ],
+      "actions": [
+        "A check is cancelled, or the merge queue removes the pull request"
+      ],
+      "outcomes": [
+        "The board reruns or queues it again and it merges",
+        "A removal by a person is left to a person"
+      ],
+      "tests": [
+        {
+          "file": "src/ticket-mode/fault-injection/scenarios.test.ts",
+          "title": "check cancelled: the board reruns each cancelled run; FIX-1's rerun goes green and its pull request merges, and the card of FIX-2, cancelled every time, says the board stopped rerunning"
+        },
+        {
+          "file": "src/ticket-mode/fault-injection/scenarios.test.ts",
+          "title": "merge-queue ejection: the board puts FIX-1's pull request back in the queue for a registry error with no round, and it merges; FIX-2's card names its removal by a person and says a person decides"
+        }
+      ],
+      "paths": [
+        "src/ticket-mode",
+        "plugins/github/merge-flow"
+      ],
+      "gaps": [
+        "The merge queue is a fake"
+      ]
+    },
+    {
+      "id": "J-CLOSE-01",
+      "title": "Close the ticket",
+      "prerequisites": [
+        "A merged pull request"
+      ],
+      "actions": [
+        "The board reads the merge"
+      ],
+      "outcomes": [
+        "The ticket is completed once, and only when every pull request has settled"
+      ],
+      "tests": [
+        {
+          "file": "src/ticket-mode/pool/blockers/ticket-completion-and-blockers.test.ts",
+          "title": "A11-92: a ready pull request that merged while its ticket is still started completes the ticket once, naming the merged pull request"
+        },
+        {
+          "file": "src/ticket-mode/pool/blockers/ticket-completion-and-blockers.test.ts",
+          "title": "A11-92: a run with two pull requests completes its ticket only when both have settled and one merged"
+        }
+      ],
+      "paths": [
+        "src/ticket-mode/pool*"
+      ],
+      "gaps": [
+        "The tracker is a fake"
+      ]
+    },
+    {
+      "id": "J-RECOVER-01",
+      "title": "Recover from a worker crash",
+      "prerequisites": [
+        "A run at work"
+      ],
+      "actions": [
+        "The worker dies"
+      ],
+      "outcomes": [
+        "The run is started again after its back-off, at most three times in a day"
+      ],
+      "tests": [
+        {
+          "file": "src/ticket-mode/pool-resume/pool-crash-recovery.test.ts",
+          "title": "A11-231: three transient crashes, the network recovers, and the run starts again"
+        },
+        {
+          "file": "src/ticket-mode/pool-resume/pool-crash-recovery.test.ts",
+          "title": "the board starts a run again three times in 24 hours, then waits until the oldest restart ages out"
+        }
+      ],
+      "paths": [
+        "src/ticket-mode/pool*"
+      ],
+      "gaps": [
+        "No scenario on the fixture instance",
+        "Duplicated external actions, lost work, stale claims and false completion are not checked after it"
+      ]
+    },
+    {
+      "id": "J-RECOVER-02",
+      "title": "Recover from a service restart",
+      "prerequisites": [
+        "Runs at work"
+      ],
+      "actions": [
+        "The board, or herdr, restarts"
+      ],
+      "outcomes": [
+        "Each run is adopted or queued again, none lost and none started twice"
+      ],
+      "tests": [
+        {
+          "file": "src/ticket-mode/fault-injection/scenarios.test.ts",
+          "title": "update during a run: the restart lands while FIX-2's workspace opens; the new instance re-adopts FIX-1, queues FIX-2 again with nothing lost, and both end on their workers' outcomes"
+        },
+        {
+          "file": "src/ticket-mode/fault-injection/scenarios.test.ts",
+          "title": "herdr killed: the board meets the dead server, sees the restart, starts each run again with its environment, and both end on their workers' outcomes"
+        }
+      ],
+      "paths": [
+        "src/ticket-mode"
+      ],
+      "gaps": [
+        "Stale claims and duplicated external writes are not checked after it"
+      ]
+    },
+    {
+      "id": "J-RECOVER-03",
+      "title": "Recover from a provider outage",
+      "prerequisites": [
+        "Runs at work"
+      ],
+      "actions": [
+        "The model provider stops answering"
+      ],
+      "outcomes": [
+        "Runs wait and carry on once it answers"
+      ],
+      "tests": [],
+      "paths": [
+        "src/ticket-mode/claude-account",
+        "src/ticket-mode/pool*"
+      ],
+      "gaps": [
+        "No test drives an outage and the recovery from it"
+      ]
+    },
+    {
+      "id": "J-RECOVER-04",
+      "title": "Recover from a merge conflict",
+      "prerequisites": [
+        "An open pull request"
+      ],
+      "actions": [
+        "The base moves so the pull request conflicts"
+      ],
+      "outcomes": [
+        "A conflict round is queued for the run"
+      ],
+      "tests": [
+        {
+          "file": "src/ticket-mode/pool/checks/main-green-and-respond.test.ts",
+          "title": "A11-215: a held pull request whose update conflicts gets the conflict round, and the other is still updated"
+        },
+        {
+          "file": "src/ticket-mode/pool-merge-queue/watch-removals.test.ts",
+          "title": "A11-264: a conflict removal starts a conflict round for a run Ready to merge and for one that ended needs-human, and none at the cap of the second"
+        }
+      ],
+      "paths": [
+        "src/ticket-mode/pool*",
+        "src/ticket-mode/review-rounds"
+      ],
+      "gaps": [
+        "No scenario on the fixture instance, and the resolved pull request is not followed to its merge",
+        "Duplicated external actions, lost work, stale claims and false completion are not checked after it"
+      ]
+    },
+    {
+      "id": "J-RECOVER-05",
+      "title": "Recover from a tracker outage",
+      "prerequisites": [
+        "Runs starting"
+      ],
+      "actions": [
+        "The tracker answers 5xx, then answers again"
+      ],
+      "outcomes": [
+        "Every run ends on its worker's own outcome"
+      ],
+      "tests": [
+        {
+          "file": "src/journeys/tracker-outage.test.ts",
+          "title": "after a tracker outage every run ends on its worker's own outcome"
+        },
+        {
+          "file": "src/ticket-mode/fault-injection/scenarios.test.ts",
+          "title": "Linear 5xx: the fault reaches the board, which says the tracker could not answer, and both runs end on their workers' outcomes once it is over"
+        }
+      ],
+      "paths": [
+        "src/ticket-mode",
+        "src/journeys/tracker-outage.test.ts"
+      ],
+      "gaps": [
+        "Stale claims and duplicated external writes are not checked after it"
+      ],
+      "fault": "one run's worker never ends, so that run has no outcome"
+    }
+  ]
+}

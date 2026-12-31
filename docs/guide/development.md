@@ -85,6 +85,46 @@ Broken code acts on the real host, and a fault can break the very code that keep
 
 A run stopped at a limit is a normal result, so monitoring counts nothing of it as an error. Each run's scope has `break-check` in its name, and the rules in `host/monitoring/vector/vector.yaml.in` and `src/monitoring/own-journal/rules.ts` judge nothing of such a unit. The kernel's `Memory cgroup out of memory` line names no cgroup, so it is judged with the `oom-kill:` line before it: it is no error only when that line names a break-check scope. Every line is stored at `info`, and a kill that is an error adds one line at `error`.
 
+## User journeys
+
+`journeys/catalogue.json` lists what a person does with atomaut and what proves it. From a checkout with its packages installed:
+
+```sh
+node scripts/journeys/run.ts                                   # every journey
+node scripts/journeys/run.ts --only J-QUEUE-01                 # one; --only may be repeated
+node scripts/journeys/run.ts --only J-RECOVER-05 --fault J-RECOVER-05   # a deliberate failure
+```
+
+It runs the linked tests with the suite's own runner, so they are off the network and off the live host: fakes and throwaway folders only. There is no setting to switch on, and nothing the tool ships reads the catalogue. It prints:
+
+```
+journeys: 16 passed, 0 failed, 0 skipped, 0 stale, 1 unverified
+report: <checkout>/node_modules/.cache/journeys/report.md
+```
+
+and a failed journey as:
+
+```
+FAILED J-RECOVER-05: src/journeys/tracker-outage.test.ts: "after a tracker outage every run ends on its worker's own outcome" failed: Expected values to be strictly deep-equal:
+  repeat: node scripts/journeys/run.ts --only J-RECOVER-05 --fault J-RECOVER-05
+```
+
+The exit code is 1 when a journey run this time failed, 2 for options it refuses, and 0 otherwise. `--fault <id>` works on a journey whose entry has a `fault` line (today `J-RECOVER-05`).
+
+| State | Meaning |
+| --- | --- |
+| passed | every linked test passed, this time or at an earlier run since which no path of the journey changed. Only this counts as proven. |
+| failed | a linked test failed, or gave no result. |
+| skipped | the test runner skipped a linked test. |
+| stale | not run this time, and it last passed at a revision since which one of its paths changed, or with uncommitted changes. |
+| unverified | no test is linked, or no result: not run this time and never passed, or it failed when it was last run. |
+
+**Results** are `report.md` and `results.json` in `node_modules/.cache/journeys/`, or the folder `--out` names. They are never committed. Each run replaces both and carries each journey's last verified revision and time over from the `results.json` it finds there; delete the folder to forget them.
+
+**Add a journey** by adding an entry to `journeys/catalogue.json`: a new id (an id is never reused), its prerequisites, actions, observable outcomes, its tests by file and full title (a title written as one double-quoted string), the paths it depends on and its known gaps. Add the id to `src/journeys/catalogue.test.ts`, which also fails when a named test no longer exists.
+
+**Rollback** is deleting `journeys/`, `src/journeys/` and `scripts/journeys/`: nothing else reads them.
+
 ## The board UI package (`ui/`)
 
 `ui/` is the board UI's foundation (A11-188, part of A11-187): **Astro with React islands**, strict TypeScript, built to **static files** (`output: "static"`, `base: "/"`) with no adapter and no server of its own. The instance's server stays the only server. It is the board: `ticket:ui` serves it at `/` (A11-202, which retired the old page, `src/ticket-mode/ui.html`, and moved the build up from `/next`). Its pages are the Atomaut shell (A11-194): the sidebar, the instance switcher, the connection pill and the design tokens, with the Tickets (A11-196), Runs (A11-197), Run detail (A11-198), New ticket (A11-199), Settings (A11-200) and Plugins (A11-201) pages (`docs/design/atomaut/BRIEF.md`; `docs/design/atomaut/PARITY.md` lists where each feature of the old board is now). The two self-hosted fonts (Inter and JetBrains Mono, bundled from Fontsource) load from the build, and nothing is fetched from another origin.
