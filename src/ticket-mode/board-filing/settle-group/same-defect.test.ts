@@ -74,6 +74,12 @@ testEach("HEY-628: a ticket that holds another finding of the same worker does n
   assert.deepEqual(await coveringOf(tracker, say, { ...atPlace, runKeys }), { state: "clear" });
 });
 
+test("HEY-628: a comment that names no finding of the same worker leaves the ticket covering", async () => {
+  const { tracker } = searching(() => [ticket], ["a note somebody wrote", "Found by B-7's worker outside its ticket's Region."]);
+  const covering = await coveringOf(tracker, say, atPlace);
+  assert.equal(covering.state, "covered");
+});
+
 test("HEY-628: the comment of this very finding, posted though the tracker answered a failure, still covers it", async () => {
   const { tracker } = searching(() => [ticket], [`**${REWORDED}**\n\nFound by A-1's worker outside its ticket's Region.`]);
   const covering = await coveringOf(tracker, say, atPlace);

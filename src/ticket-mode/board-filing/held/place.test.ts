@@ -39,6 +39,7 @@ testEach("HEY-628: a place with one of the three marks different, or without it,
 testEach("HEY-628: neither the file's folder nor another spelling of the file is another path, in either of the two", [
   { name: "the file's folder", second: "roles/worker/tasks" },
   { name: "a longer spelling of the file", second: `deploy/${FILE}` },
+  { name: "the folder the file's path starts with", second: "ansible/roles/worker" },
 ], ({ second }) => {
   const both = { files: [FILE], names: [NAME], paths: [second] };
   assert.equal(sharedMarks(both, both), null);
