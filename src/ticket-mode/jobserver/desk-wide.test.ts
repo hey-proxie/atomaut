@@ -4,7 +4,8 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { admit } from "../host-pressure/admission.ts";
-import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
+import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
+import { fullJobs } from "./booking/ledger.ts";
 import { asked, madeUpDesk, UNIT_A, UNIT_B } from "./desk.test.support.ts";
 import type { MadeDesk, World } from "./desk.test.support.types.ts";
 import type { Desk } from "./desk.ts";
@@ -95,8 +96,8 @@ test("HEY-528: growing, giving back, pressure, parking and coming back after a r
 test("HEY-528: a lease put back after a restart has the cores it started with, its workers and its memory, and grows again", () => {
   const { lease } = started(2);
   const restarted = madeUpDesk();
-  const { pid, name, scope, jobs, memoryBytes, allowedBytes, at, elastic } = lease;
-  const held = restarted.desk.hold({ pid, name, scope, jobs, memoryBytes, allowedBytes, at, elastic });
+  const { pid, name, scope, jobs, memoryBytes, allowedBytes, at, asked, elastic } = lease;
+  const held = restarted.desk.hold({ pid, name, scope, jobs, memoryBytes, allowedBytes, at, asked, elastic });
   assert.ok(held.ok);
   assert.deepEqual([held.lease.jobs, held.lease.mostJobs, held.lease.recalled], [2, 6, undefined]);
   calmLooks(restarted);
@@ -121,6 +122,9 @@ test("HEY-528: with no --jobs the workers are the larger of the cores free and h
 test("HEY-528: a wide lease that started at 6 with --min-jobs=1 goes down by what a waiting round needs at the next look", () => {
   const { desk, world, lease } = started(6);
   assert.equal(lease.jobs, 6);
+  world.sample = hostSample({ scopes: [scopeSample({ unit: UNIT_A, scope: SCOPE, bytes: GB, cores: 6 })] });
+  desk.sweep();
+  assert.equal(leaseOf(desk).jobs, 6, "busy, so booked all it was told it holds (HEY-634)");
   world.starts = [{ key: "A11-1046", jobs: 3 }];
   desk.sweep();
   assert.equal(leaseOf(desk).jobs, 3);
@@ -161,7 +165,7 @@ test("HEY-528: on a busy host and under pressure a wide lease keeps its start", 
   const heldWhile = (state: "busy" | "pressure"): number => {
     Object.assign(world, { state: { state, why: "stalling", quiet: 0 } });
     desk.sweep();
-    return leaseOf(desk).jobs;
+    return fullJobs(leaseOf(desk));
   };
   assert.deepEqual([heldWhile("busy"), heldWhile("pressure")], [2, 2]);
 });

@@ -11,7 +11,7 @@ import type { Maker } from "./desk-leases.types.ts";
 export function heldLease(maker: Maker, ask: HoldAsk): Lease {
   const { pid, name, command, scope, jobs, memoryBytes, allowedBytes, at, asked, single, elastic, baselineBytes } = ask;
   const asker = { pid, unit: maker.seams.unitOf(pid) };
-  const has = { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), ...(asked !== undefined && { jobs: asked }), ...(ask.ownJobs === true && { ownJobs: true }), ...(single === true && { single }) };
+  const has = { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), ...(asked !== undefined && { jobs: asked }), ...(ask.ownJobs === true && { ownJobs: true }), ...(ask.minJobs !== undefined && { minJobs: ask.minJobs }), ...(single === true && { single }) };
   const made = leaseOf(maker, { asker, ask: has }, { jobs, memoryBytes, ...(allowedBytes !== undefined && { allowedBytes }) });
   return { ...made, at, ...learntHeld(ask), ...(ask.givesBack === true && { givesBack: true as const }), ...(ask.suite !== undefined && { suite: ask.suite }), ...(baselineBytes !== undefined && { baselineBytes }), ...elasticHeld(elastic) };
 }
@@ -41,8 +41,18 @@ export function madeAgain(maker: Maker, ask: ShareAsk): Lease {
 export function leaseOf({ seams, ledger }: Maker, { ask, asker }: Pick<Waiter, "ask" | "asker">, { workers, added, ...wanted }: Wanted): Lease {
   const service = asker.unit === null ? seams.serviceOf(ask.pid) : null;
   const lease = { id: seams.newId(), unit: asker.unit, name: ask.name, ...wanted, pid: ask.pid, at: seams.now(), baselineBytes: usedNow(ledger, seams.look().sample, { unit: asker.unit, service }), ...(service !== null && { service }) };
-  const named = { ...lease, ...(ask.command !== undefined && { command: ask.command }), ...(ask.jobs !== undefined && { asked: ask.jobs }), ...(ask.ownJobs === true && { ownJobs: true as const }), ...(ask.single === true && { single: true as const }) };
+  const named = { ...lease, ...(ask.command !== undefined && { command: ask.command }), ...(ask.jobs !== undefined && { asked: ask.jobs }), ...(ask.ownJobs === true && { ownJobs: true as const }), ...leastNamed(ask), ...(ask.single === true && { single: true as const }) };
   const widened = workers === undefined ? named : { ...named, mostJobs: workers, elastic: wideElastic(seams.peaks(), ask, { ...wanted, workers, added }) };
   const scoped = ask.scope === undefined ? widened : { ...widened, scope: ask.scope };
   return ask.detached === true ? { ...scoped, detached: true } : scoped;
+}
+
+/**
+ * The `--min-jobs` a caller named under its `--jobs`, as `minJobs`, which is what of them it needs (HEY-634). It may be under its `jobs` only. None for atomaut's own (`ownJobs`), whose least is its suite's or its elastic record's, for one the desk set
+ * (`isLeastOurs`), and for the caller's own `--elastic` lease (`elastic`), which gives cores back by asking for its share. PURE.
+ */
+function leastNamed({ jobs, minJobs, ownJobs, elastic, isLeastOurs }: Waiter["ask"]): Pick<Lease, "minJobs"> {
+  const isOfAtomaut = ownJobs === true || isLeastOurs === true;
+  const isKept = isOfAtomaut || elastic === true || jobs === undefined || minJobs === undefined || minJobs >= jobs;
+  return isKept ? {} : { minJobs };
 }

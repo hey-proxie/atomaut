@@ -44,8 +44,9 @@ export function notePassed(granted: Waiter, inOrder: readonly Waiter[], now: num
   for (const each of suites) each.patience.passedAt ??= now;
 }
 
-/** `ask` as the desk keeps a suite's: one that names jobs may start on its least of them on the host of `sample`, and on no fewer. Any other ask is itself. PURE. */
-export const asSuite = (ask: Ask, sample: Sample): Ask => (ask.suite !== true || ask.jobs === undefined ? ask : { ...ask, minJobs: suiteLeast(ask, sample) });
+/** `ask` as the desk keeps a suite's: one that names jobs may start on its least of them on the host of `sample`, and on no fewer. Where its caller named no least, that one is marked the desk's (`isLeastOurs`). Any other ask is itself. PURE. */
+export const asSuite = (ask: Ask, sample: Sample): Ask =>
+  (ask.suite !== true || ask.jobs === undefined ? ask : { ...ask, minJobs: suiteLeast(ask, sample), ...(ask.minJobs === undefined && { isLeastOurs: true as const }) });
 
 /** The least cores of a suite on the host of `sample`: {@link SUITE_LEAST_CORES}, or a larger `minJobs`, but never over the most a run could be given there, nor over the `jobs` it named, and 1 for one `single` process. PURE. */
 export function suiteLeast({ jobs = Infinity, minJobs = 0, single }: LeaseNeeds, sample: Sample): number {

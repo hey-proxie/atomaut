@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
+import { fullJobs } from "./booking/ledger.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 import type { MadeDesk } from "./desk.test.support.types.ts";
 import type { BackOp, ParkedDesk, Stopped, TestAsk } from "./desk-resumed.test.types.ts";
@@ -186,7 +187,7 @@ function assertStartsOnSix(ask: Partial<Ask>, op: BackOp): void {
   const made = parked(ask);
   leave(made, 6);
   assert.equal(isBooked(back(made, op)), true, `${op} ${JSON.stringify(ask)}`);
-  assert.deepEqual([leaseOf(made, 1).jobs, leaseOf(made, 1).memoryBytes], [6, made.before.memoryBytes]);
+  assert.deepEqual([fullJobs(leaseOf(made, 1)), leaseOf(made, 1).memoryBytes], [6, made.before.memoryBytes]);
 }
 
 /** By `op`, the lease of `jobs` waits on 1 free core. */
@@ -272,7 +273,7 @@ function stoppedAfter(free: number | null): Stopped {
   const made = parked({ jobs: undefined, memoryBytes: undefined });
   if (free !== null) leave(made, free);
   back(made, "suite");
-  const { jobs: cores } = leaseOf(made, 1);
+  const cores = fullJobs(leaseOf(made, 1));
   const answer = made.desk.stopped({ pid: 1, scope: SCOPE, peakBytes: 2 * GB, capBytes: 2 * GB });
   return { cores, learnt: [answer, Object.values(made.world.peaks)[0].at(-1)?.jobs] };
 }

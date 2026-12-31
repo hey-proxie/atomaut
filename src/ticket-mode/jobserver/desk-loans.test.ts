@@ -38,7 +38,6 @@ const bookedAndLent = (made: MadeDesk, pid = 1): [number, number] => {
 /** The suite of the first acceptance scenario, once it has lent. */
 function lentSuite(): MadeDesk {
   const made = started(SUITE, 2);
-  assert.equal(leaseOf(made).jobs, 8);
   looks(made, WINDOW_LOOKS);
   return made;
 }
@@ -73,7 +72,7 @@ test("HEY-616: a suite on 8 cores that used 2 for 60 s is booked 3 and lends 5, 
   const made = started(SUITE, 2);
   const [quota, workers] = [quotaOf(made), leaseOf(made).elastic?.workers];
   looks(made, WINDOW_LOOKS - 1);
-  assert.deepEqual(bookedAndLent(made), [8, 0], "under 60 s");
+  assert.deepEqual(bookedAndLent(made), [3, 5], "under 60 s, from its start (HEY-634)");
   looks(made, 1);
   assert.deepEqual(bookedAndLent(made), [3, 5]);
   assert.deepEqual([quotaOf(made), leaseOf(made).elastic?.workers], [quota, workers]);
@@ -283,4 +282,162 @@ test("HEY-616: a lender that needs more over a window, without being busy, is bo
   uses(made.world, { cores: 2.4 });
   looks(made, WINDOW_LOOKS);
   assert.deepEqual(bookedAndLent(made), [3, 5]);
+});
+
+/** A command that named `--jobs=9` and `--min-jobs=3`. */
+const NAMED_LEAST: Partial<Ask> = { name: "reading", jobs: 9, minJobs: 3 };
+
+const figuresOf = ({ desk, world }: MadeDesk, figure: string): unknown[] => {
+  const host = { sample: world.sample, state: world.state, ledger: desk.leases(), peaks: {}, runs: world.runs };
+  const samples = budgetSamples((name, value, labels = {}) => ({ labels: { __name__: name, ...labels }, value }), { host, waits: [], earlier: new Map(), teams: new Set() });
+  return samples.filter((sample) => sample.labels.__name__ === figure).map((sample) => sample.value);
+};
+
+test("HEY-634: a suite started on 8 of 13 cores is booked 3 at once and lends 5, and is told and held to 8", () => {
+  const made = madeUpDesk();
+  made.world.runs = 1;
+  uses(made.world, { cores: undefined });
+  const told = granted(asked(made.desk, { pid: 1, ...SUITE }));
+  assert.deepEqual([told.jobs, told.lent, told.elastic?.workers], [8, undefined, 8]);
+  assert.deepEqual(bookedAndLent(made), [3, 5]);
+  assert.deepEqual(figuresOf(made, "atomaut_cores_leased"), [3]);
+  const limits = cpuLimits({ leases: made.desk.leases(), waiting: 1, sample: made.world.sample as HostSample, now: made.world.now + 60_000, runs: made.world.runs });
+  assert.deepEqual([limits.find((limit) => limit.scope === SCOPE)?.cores, leaseOf(made).elastic?.workers], [8, 8]);
+  assert.deepEqual(lentLines(made.desk.leases()).map(lentLineWords), ["check:changed (HEY-1) has 5 of its 8 cores lent: it starts on what it said it needs"]);
+});
+
+test("HEY-634: a break check that asked for up to 8 cores and is given all 8 is booked 1", () => {
+  assert.deepEqual(bookedAndLent(justStarted({ name: BREAK_CHECK_LEASE, jobs: 8, minJobs: 1, ownJobs: true, elastic: true })), [1, 7]);
+});
+
+test("HEY-634: a command that named --jobs=9 --min-jobs=3 is booked 3, and stays so while it uses at most 1.4", () => {
+  const made = justStarted(NAMED_LEAST);
+  assert.deepEqual(bookedAndLent(made), [3, 6]);
+  uses(made.world, { cores: 1.4 });
+  looks(made, 5 * WINDOW_LOOKS);
+  assert.deepEqual(bookedAndLent(made), [3, 6]);
+});
+
+test("HEY-634: a --min-jobs of 1 is the least, and is not raised", () => {
+  const made = justStarted({ ...NAMED_LEAST, minJobs: 1 });
+  uses(made.world, { cores: 0 });
+  looks(made, WINDOW_LOOKS);
+  assert.deepEqual(bookedAndLent(made), [1, 8]);
+});
+
+test("HEY-634: a lease with 3 booked and 6 lent that uses 2.5 is booked all 9 at the next look", () => {
+  const made = justStarted(NAMED_LEAST);
+  uses(made.world, { cores: 2.5 });
+  looks(made, 1);
+  assert.deepEqual(bookedAndLent(made), [9, 0]);
+});
+
+test("HEY-634: a --jobs alone, a --min-jobs equal to it, and a caller's own --elastic are booked whole, a suite command too", () => {
+  for (const over of KEPT_WHOLE) assertKeptWhole(over);
+});
+
+/** What makes {@link NAMED_LEAST} one that is kept whole. */
+const KEPT_WHOLE: readonly Partial<Ask>[] = [{ jobs: 8, minJobs: undefined }, { minJobs: 9 }, { jobs: 8, elastic: true }, { jobs: 8, minJobs: undefined, suite: true, wide: true }];
+
+/** The lease of {@link NAMED_LEAST}, as `over` changes it, has all its cores booked after three windows of using one. */
+function assertKeptWhole(over: Partial<Ask>): void {
+  const made = justStarted({ ...NAMED_LEAST, ...over });
+  const { jobs } = leaseOf(made);
+  uses(made.world, { cores: 1 });
+  looks(made, 3 * WINDOW_LOOKS);
+  assert.deepEqual(bookedAndLent(made), [jobs, 0], JSON.stringify(over));
+}
+
+test("HEY-634: a lease booked at its least whose use cannot be told is booked whole when it is 60 s old", () => {
+  const made = justStarted(NAMED_LEAST);
+  looks(made, WINDOW_LOOKS - 2);
+  assert.deepEqual(bookedAndLent(made), [3, 6], "under 60 s");
+  looks(made, 1);
+  assert.deepEqual(bookedAndLent(made), [9, 0]);
+});
+
+test("HEY-634: an unmeasured lease takes back only what is free, and the rest as it comes free", () => {
+  const made = justStarted(NAMED_LEAST);
+  const next = granted(asked(made.desk, { pid: 2, name: "sample", jobs: 8, scope: "agent-org-run-HEY_2-cmd-2.scope" }));
+  looks(made, WINDOW_LOOKS);
+  assert.deepEqual(bookedAndLent(made), [5, 4]);
+  made.desk.release(next.id);
+  looks(made, 1);
+  assert.deepEqual(bookedAndLent(made), [9, 0]);
+});
+
+test("HEY-634: a lender whose figure came after it was booked whole is watched for 60 s again", () => {
+  const made = justStarted(NAMED_LEAST);
+  looks(made, WINDOW_LOOKS);
+  uses(made.world, { cores: 1 });
+  looks(made, WINDOW_LOOKS - 1);
+  assert.deepEqual(bookedAndLent(made), [9, 0]);
+  looks(made, 1);
+  assert.deepEqual(bookedAndLent(made), [3, 6]);
+});
+
+/** The desk at the board's first look at what `ask` got, beside `runs` live runs, which hold a core each: no scope is in the sample yet. */
+function justStarted(ask: Partial<Ask>, runs = 1): MadeDesk {
+  const made = madeUpDesk();
+  made.world.runs = runs;
+  granted(asked(made.desk, { pid: 1, scope: SCOPE, ...ask }));
+  return made;
+}
+
+/** A run's command of 12 cores whose own scope is `own` in the sample, and whose tree uses 2 elsewhere. */
+function movedCommand(own: Partial<ScopeSample>[]): MadeDesk {
+  const made = justStarted({ name: "py-rest" }, 2);
+  const { id } = leaseOf(made);
+  const scopes = own.map((over) => scopeSample({ unit: UNIT_A, scope: SCOPE, bytes: GB, ...over }));
+  made.world.sample = hostSample({ scopes, treeCores: { [id]: 2 } });
+  looks(made, WINDOW_LOOKS);
+  return made;
+}
+
+test("HEY-634: a command that moved itself to a new scope has a use figure and lends", () => {
+  const made = movedCommand([]);
+  assert.equal(leaseOf(made).asked, undefined);
+  assert.deepEqual(figuresOf(made, "atomaut_cores_lease_used"), [2]);
+  assert.deepEqual(bookedAndLent(made), [3, 9]);
+});
+
+test("HEY-634: a scope that is there and has no figure yet is still unknown", () => {
+  const made = movedCommand([{ cores: undefined }]);
+  assert.deepEqual(figuresOf(made, "atomaut_cores_lease_used"), []);
+  assert.deepEqual(bookedAndLent(made), [12, 0]);
+});
+
+/** The lease of a new desk that takes on what the holder of `lease` says it has. */
+function takenOn(lease: Lease): [number, number] {
+  const made = madeUpDesk();
+  made.world.runs = 1;
+  uses(made.world, { cores: 1 });
+  const { name, jobs, memoryBytes, at, asked: named, ownJobs, minJobs, elastic, suite } = lease;
+  assert.ok(made.desk.hold({ pid: 1, name, scope: SCOPE, jobs: jobs + (lease.lent ?? 0), memoryBytes, at, asked: named, ownJobs, minJobs, elastic, suite }).ok);
+  return bookedAndLent(made);
+}
+
+test("HEY-634: a restarted board books an idle lender its least again", () => {
+  const [suite, reading] = [leaseOf(lentSuite()), leaseOf(justStarted(NAMED_LEAST))];
+  assert.deepEqual([takenOn(suite), takenOn(reading)], [[3, 5], [3, 6]]);
+});
+
+test("HEY-634: a restarted board that takes a break check on at its share books it 1, and again once its hold is corrected", () => {
+  const ask = { pid: 1, name: BREAK_CHECK_LEASE, scope: SCOPE, at: 0, startedJobs: 8, most: 8, least: 1, perJobBytes: GB, running: 8, jobs: 8, ownJobs: true };
+  const made = madeUpDesk();
+  made.world.runs = 1;
+  assert.equal((made.desk.share(ask) as GivenShare).jobs, 8);
+  assert.deepEqual(bookedAndLent(made), [1, 7]);
+  const held = madeUpDesk();
+  held.world.runs = 1;
+  assert.ok(held.desk.hold({ pid: 1, name: BREAK_CHECK_LEASE, scope: SCOPE, jobs: 8, memoryBytes: 8 * GB, at: 0, ownJobs: true, elastic: { startedJobs: 8, perJobBytes: GB, most: 8, least: 1 } }).ok);
+  assert.equal((held.desk.share(ask) as GivenShare).jobs, 8);
+  assert.deepEqual(bookedAndLent(held), [1, 7]);
+});
+
+test("HEY-634: a lease that is parked and booked again as a suite's starts on its least", () => {
+  const made = justStarted({ name: "check", wide: true });
+  const { jobs } = leaseOf(made);
+  made.desk.suite({ pid: 1, by: {} }, () => {});
+  assert.deepEqual(bookedAndLent(made), [3, jobs - 3]);
 });

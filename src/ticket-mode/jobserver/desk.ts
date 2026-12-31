@@ -29,7 +29,7 @@ import type { GivingBack } from "./resizing/called-back.types.ts";
 import { heldBackLeases } from "./resizing/held-back.ts";
 import type { HeldBack } from "./resizing/held-back.types.ts";
 import { watchedUse } from "./resizing/idle-cores.ts";
-import { lentOut } from "./resizing/loans.ts";
+import { lentOut, startingLent } from "./resizing/loans.ts";
 import { returnedMemory } from "./resizing/memory-return.ts";
 import { Parking } from "./waiting/parking.ts";
 import { askedSince, asSuite } from "./waiting/suite-asks.ts";
@@ -152,10 +152,11 @@ export class Desk {
     if (!this.#seams.isAlive(ask.pid)) return { ok: false, reason: `no process ${ask.pid}` };
     const found = this.#book.heldBy(ask.pid);
     if (found !== undefined) return { ok: true, lease: found };
-    const lease = heldLease(this.#book.maker(), ask);
+    const has = heldLease(this.#book.maker(), ask);
+    const lease = startingLent(has, this.#seams.now());
     this.#book.add(lease);
     const since = ask.estimated === undefined ? "held before the board restarted" : `started on a local estimate: ${ask.estimated}`;
-    this.#seams.log(`jobserver: took on ${lease.name} (${holderOf(lease)}): ${lease.jobs} jobs, ${gigabytes(lease.memoryBytes)} since ${new Date(lease.at).toISOString()}, ${since}`);
+    this.#seams.log(`jobserver: took on ${lease.name} (${holderOf(lease)}): ${has.jobs} jobs, ${gigabytes(lease.memoryBytes)} since ${new Date(lease.at).toISOString()}, ${since}`);
     return { ok: true, lease };
   }
 

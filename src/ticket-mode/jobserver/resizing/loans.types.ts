@@ -12,5 +12,5 @@ export type LoansSeen = Readonly<{ sample: Sample; ledger: Ledger; runCores: num
 /** What one lease is looked at with, on a host that can be read: `free` are the cores of the loans that nobody has. */
 export type LoanLook = Readonly<{ sample: HostSample; now: number; free: number }>;
 
-/** A lease that has `lent` cores of the `of` it holds, and the most it `used`. */
-export type LentLine = Readonly<{ name: string; unit: string | null; service?: string; lent: number; of: number; used: number }>;
+/** A lease that has `lent` cores of the `of` it holds, and the most it `used`, once a window has said what that is. */
+export type LentLine = Readonly<{ name: string; unit: string | null; service?: string; lent: number; of: number; used?: number }>;

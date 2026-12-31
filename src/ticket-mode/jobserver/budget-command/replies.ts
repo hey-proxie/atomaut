@@ -10,6 +10,7 @@ export const USAGE = [
   "       atomaut budget share --running=<n> [--jobs=<n>]",
   "       atomaut budget [<verb>] --help",
   "--min-jobs with --elastic, or around a break check, which it makes elastic, is what the lease gives cores back down to while something waits.",
+  "--min-jobs under --jobs also says what the command needs: it is booked that from its start, and what it does not use above it is lent.",
   "--wide is for a test suite that a script or a shell starts: it starts all its workers, and its CPU quota follows the cores it holds. A test run named on the command line does so by itself.",
   "--suite is for a test suite: it starts on 3 cores or more, never under them, in the order suites asked, and on no host under pressure. It implies --wide.",
   "--own-jobs is what atomaut's own suites and break check pass: their --jobs is no caller's, so what they do not use of it is lent.",

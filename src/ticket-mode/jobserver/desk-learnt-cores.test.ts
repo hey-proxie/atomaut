@@ -6,6 +6,7 @@ import { present } from "../../lib/present.ts";
 import { commandKey } from "../host-pressure/resource-use/peaks.ts";
 import type { Peak, Peaks } from "../host-pressure/resource-use/peaks.types.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
+import { fullJobs } from "./booking/ledger.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { MadeDesk } from "./desk.test.support.types.ts";
 import type { Desk } from "./desk.ts";
@@ -92,7 +93,7 @@ function parkedAndBack({ wide, op }: ParkedAsk): unknown[] {
   desk.park(1, {});
   if (op === "suite") desk.suite({ pid: 1, by: {} }, unread);
   else desk.resume(1, unread);
-  return [leaseOf(desk).jobs, leaseOf(desk).parked];
+  return [fullJobs(leaseOf(desk)), leaseOf(desk).parked];
 }
 
 test("HEY-581: a suite started inside a lease of 2 cores keeps 3 over the next looks", () => {
@@ -158,7 +159,7 @@ test("HEY-581: an ask that waits is booked at the learnt cores once it starts", 
 test("HEY-581: a suite started inside a lease booked above 3 cores may still use all it booked", () => {
   const { desk } = started(5);
   desk.suite({ pid: 1, by: {} }, unread);
-  assert.deepEqual([leaseOf(desk).jobs, leaseOf(desk).elastic?.most], [6, 6]);
+  assert.deepEqual([fullJobs(leaseOf(desk)), leaseOf(desk).elastic?.most], [6, 6]);
 });
 
 test("HEY-581: a waiting suite whose command was seen to use little is given back its 3 cores", () => {
