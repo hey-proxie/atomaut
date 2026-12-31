@@ -64,6 +64,39 @@ test("waits while a run holds a version that cannot read the new form, or one th
   for (const [index, { warned }] of runs.entries()) assert.ok(warned[0]?.includes(`waits for the runs on ${roots[index]},`), warned[0]);
 });
 
+/** A checkout install's folder, under no `versions/`, whose `package.json` names `version`. */
+function checkoutAt(version: string): string {
+  const root = temporaryDirectory("host-format-checkout-");
+  writeFileSync(join(root, "package.json"), JSON.stringify({ version }));
+  return root;
+}
+
+test("runs beside a run on a checkout whose package.json names a release that reads the new form", async () => {
+  const host = hostOf({}, { heldRoots: () => [checkoutAt("0.300.0")], migrations: [entry(2, "v0.300.0")] });
+  await host.run();
+  assert.equal(JSON.parse(host.read()).formatVersion, 2);
+  assert.deepEqual(host.warned, []);
+});
+
+test("waits while a run's checkout is at an older release, and migrates once the checkout moves", async () => {
+  const checkout = checkoutAt("0.299.0");
+  const host = hostOf({}, { heldRoots: () => [checkout], migrations: [entry(2, "v0.300.0")] });
+  assert.deepEqual(await host.run(), []);
+  assert.equal(isUntouched(host), true);
+  assert.ok(host.warned[0]?.includes(`waits for the runs on ${checkout},`), host.warned[0]);
+  writeFileSync(join(checkout, "package.json"), JSON.stringify({ version: "0.300.0" }));
+  await host.run();
+  assert.equal(JSON.parse(host.read()).formatVersion, 2);
+});
+
+test("waits while a run's checkout is at no release or names no version", async () => {
+  const unnamed = temporaryDirectory("host-format-checkout-");
+  writeFileSync(join(unnamed, "package.json"), "{}");
+  const roots = [checkoutAt("0.2.0"), temporaryDirectory("host-format-checkout-"), unnamed];
+  const runs = await Promise.all(roots.map((root) => ran(WORK_HOST, { heldRoots: () => [root] })));
+  assert.deepEqual(runs.map(({ left }) => left), [true, true, true]);
+});
+
 test("runs beside runs on versions that read the new form", async () => {
   const host = hostOf(WORK_HOST, { heldRoots: () => ["/t/versions/v0.263.0", "/t/versions/v0.468.0"] });
   const lines = await host.run();
