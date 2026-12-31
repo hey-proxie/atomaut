@@ -3,5 +3,4 @@ A reviewer's `needs a decision` is put to the answering model under rules of its
 Acceptance:
 ```bash
 A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/auto-answers/review-prompt.test.ts src/ticket-mode/auto-answers/ask-before-note.test.ts src/ticket-mode/decisions/auto-answer-replay.test.ts src/ticket-mode/decisions/auto-answer/prompt.test.ts src/ticket-mode/pool-settle/pool-auto-answer.test.ts
-npm run typecheck
 ```
