@@ -6,8 +6,8 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { defaultPlace } from "../install-program.ts";
 import { MONITORING_DIR } from "../journal.ts";
+import { defaultPlace } from "../place.ts";
 import { marksFor } from "./annotations.ts";
 import { PROBLEMS_FILE, problemsIn } from "./problem-record.ts";
 import type { Act, Broken, DashboardCode, DashboardName, Listing, ListingRun, Marked, World } from "./project-dashboards.types.ts";

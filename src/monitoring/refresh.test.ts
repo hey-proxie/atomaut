@@ -6,8 +6,8 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { Place } from "./install.types.ts";
-import { defaultPlace } from "./install-program.ts";
 import { secretPatterns } from "./journal.ts";
+import { defaultPlace } from "./place.ts";
 import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { handSetLimitPath, liveSeams, refreshReleaseScript, refreshRules } from "./refresh.ts";
 import type { CommandRecord, InstalledOptions, OldUnitCollector, Refreshed, RefusalRule, UnitSeen } from "./refresh.types.ts";

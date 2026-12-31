@@ -8,8 +8,8 @@ import { join } from "node:path";
 
 import { readTicketSettings } from "../../ticket-mode/settings/host-file-reading.ts";
 import type { Place } from "../install.types.ts";
-import { defaultPlace } from "../install-program.ts";
 import { MONITORING_DIR } from "../journal.ts";
+import { defaultPlace } from "../place.ts";
 import { dashboardsIn, linesIn, pruneEmptyFolders, putDashboard, removeDashboard } from "./dashboard-files.ts";
 import { claimText, noClaims } from "./dashboard-rules.ts";
 import { recordProblems } from "./problems.ts";

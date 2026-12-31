@@ -29,8 +29,6 @@ import { installReleaseScript, KEY_NAME, prepareStoreTunnel, publicKey, shipperL
 import type { ReadyTunnel } from "./tunnel.types.ts";
 import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
 
-export { defaultPlace, PROJECT } from "./place.ts";
-
 const SETTLE_MS = 10_000;
 const GRAFANA_URL = "http://127.0.0.1:3300";
 const USAGE = "usage: node src/monitoring/install.ts --role=store|shipper [--tunnel-to=<ssh target>] [--host-key=<shipper's host key>] [--tunnel-key=<store's public key>] [--dry-run] [--uninstall]";

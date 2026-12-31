@@ -8,9 +8,9 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { defaultPlace } from "../install-program.ts";
 import { composeArguments, writeStoreFiles } from "../install-program/store-files.ts";
 import { MONITORING_DIR } from "../journal.ts";
+import { defaultPlace } from "../place.ts";
 import { freePort, until, WAIT_MS } from "../store-fixture.ts";
 import { refreshStoreSettings } from "./store-settings.ts";
 import { removeStore, throwawayDocker } from "./store-settings-fixture.ts";

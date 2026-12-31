@@ -9,9 +9,9 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { defaultPlace } from "../install-program.ts";
 import { composeArguments } from "../install-program/store-files.ts";
 import { MONITORING_DIR } from "../journal.ts";
+import { defaultPlace } from "../place.ts";
 import { isStore } from "../project-dashboards/refresh-dashboards.ts";
 import type { ProcessFailure } from "../refresh.types.ts";
 import type { ContainerState, RefreshStoreSettingsOptions, StoreFiles, StoreSettingsSeams, TargetStore } from "./store-settings.types.ts";
