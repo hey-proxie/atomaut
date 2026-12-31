@@ -47,6 +47,12 @@ test("HEY-622: a pull request with a blank description gives no source for it", 
   assert.deepEqual(cases[0].sources.map(({ label }) => label), ["the reviewer's verdict", "the ticket"]);
 });
 
+test("HEY-622: the pull request's description is the one that stood when the reviewer asked, not the one now", async () => {
+  const edits = [{ at: ASKED_AT - 1000, body: "As it read then." }, { at: ASKED_AT + 1000, body: "Rewritten since." }];
+  const { cases } = await casesFor([askOn("HEY-1")], { pullBody: () => ({ body: "Rewritten since.", edits }) });
+  assert.equal(cases[0].sources[1].text, "As it read then.");
+});
+
 /** `reviewCasesOf` over `asks`, with `over` in place of the reads it names, in a state directory of its own that is removed after. */
 async function casesFor(asks: readonly PostedAsk[], over: Partial<ReviewReads> = {}) {
   const stateDirectory = mkdtempSync(join(tmpdir(), "past-review-cases-"));

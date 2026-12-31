@@ -27,8 +27,8 @@ export async function reviewCasesOf(asks: readonly PostedAsk[], reads: ReviewRea
 async function firstReviewAsks(asks: readonly PostedAsk[], context: PoolContext): Promise<readonly ReviewAsk[]> {
   const plans = await currentPlansOf(context, asks.map(({ ticket }) => ticket));
   const decisionsOf: PlanOf = (key) => {
-    const plan = plans.get(key) ?? null;
-    return plan === null ? null : planDecisionsOf(plan);
+    const plan = plans.get(key);
+    return plan ? planDecisionsOf(plan) : null;
   };
   return firstAsks(asks, decisionsOf).map((posted) => ({ posted, isPlanRead: plans.get(posted.ticket) !== null, planDecisions: decisionsOf(posted.ticket) }));
 }
