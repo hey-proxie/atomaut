@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { stampedPlan } from "../plan-claims/plan-stamp.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { settlePlanFolder } from "./plan-files.ts";
-import { claimPlanFolder, moveInPlanFolder } from "./plan-folder.ts";
+import { claimPlanFolder, inPlanFolder, moveInPlanFolder } from "./plan-folder.ts";
 import type { IsLatestClaim } from "./plan-folder.types.ts";
 
 /** A ticket folder whose `paths/` holds `files` (name to text), each written a minute after the one before. */
@@ -143,4 +143,32 @@ test("HEY-631: a claim made during a settle's first rename, after the second ask
   assert.deepEqual(await later, ["a-plan.md"]);
   assert.deepEqual(listed(join(directory, "paths")), ["b-plan.md", "c-plan.md"]);
   assert.deepEqual(settled.superseded, [join(directory, "previous-plan", "a-plan.md"), ...at("b-plan.md")]);
+});
+
+/** Holds a turn in the plan folder of `directory` until `release` is called, and `ended` settles with the turn. */
+function heldTurn(directory: string) {
+  const gate = Promise.withResolvers<undefined>();
+  const ended = inPlanFolder(directory, async () => { await gate.promise; });
+  return { ended, release: () => gate.resolve(undefined) };
+}
+
+/** Long enough for a few reads and renames of small files to have ended, had they not been waiting. */
+const elsewhereIdle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50));
+
+test("HEY-631: a settle moves nothing until the turn before it ends, so a reader's listing stays true", async () => {
+  const { directory, at } = ticketFolder({ "old-plan.md": "old", "new-plan.md": "new" });
+  const turn = heldTurn(directory);
+  const settling = settlePlanFolder({ directory, returned: at("old-plan.md", "new-plan.md"), plan: "plan" });
+  await elsewhereIdle();
+  assert.deepEqual(listed(join(directory, "paths")), ["new-plan.md", "old-plan.md"]);
+  turn.release();
+  await Promise.all([turn.ended, settling]);
+  assert.deepEqual(listed(join(directory, "paths")), ["new-plan.md"]);
+});
+
+test("HEY-631: a turn that fails does not fail the one after it", async () => {
+  const { directory } = ticketFolder({});
+  const failed = assert.rejects(inPlanFolder(directory, async () => { throw new Error("disk"); }), /disk/);
+  assert.equal(await inPlanFolder(directory, async () => "read"), "read");
+  await failed;
 });

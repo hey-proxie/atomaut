@@ -18,7 +18,7 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
 import type { PlannedAgainst } from "../queue/ticket-reads/queue-ticket-text.types.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { claimPlanFolder, moveInPlanFolder, sortedPlanFolder } from "./plan-folder.ts";
+import { claimPlanFolder, inPlanFolder, moveInPlanFolder, sortedPlanFolder } from "./plan-folder.ts";
 import type { FolderMove, FolderMoves, PlanFolder, SettledPlanFolder } from "./plan-folder.types.ts";
 
 /**
@@ -90,10 +90,16 @@ export async function planDecisions(context: PoolContext, key: string): Promise<
 export async function readCurrentPlanText(context: PoolContext, key: string): Promise<string | null> {
   const { settings } = context;
   if (settings.plan === null) return null;
-  const directory = join(ticketDirectory(settings, key), "paths");
-  const names = await planNamesIn(directory);
-  const current = await readCurrentPlan((names ?? []).map((name) => join(directory, name)), settings.plan);
+  const directory = ticketDirectory(settings, key);
+  const { plan } = settings;
+  const current = await inPlanFolder(directory, () => currentPlanIn(join(directory, "paths"), plan));
   return current?.text ?? null;
+}
+
+/** The current plan among the files of `folder`, matched by the pattern `plan`, or null when there is none or no folder. */
+async function currentPlanIn(folder: string, plan: string): Promise<PlanCandidate | null> {
+  const names = await planNamesIn(folder);
+  return readCurrentPlan((names ?? []).map((name) => join(folder, name)), plan);
 }
 
 async function planNamesIn(directory: string): Promise<string[] | null> {
@@ -186,7 +192,12 @@ export async function downloadPlanFolder(context: PoolContext, ticket: Ticket): 
  * and no file once `moves` says no, which is asked before each one: the tracker leaves out a file its storage refuses, and the copy on disk must not be lost for that. For the same reason a plan on disk stamped later than the one returned stays, and is the current one.
  * @param folder the ticket's folder, the files just put in its `paths/`, the pattern a plan file's title matches, and what may move
  */
-export async function settlePlanFolder(folder: PlanFolder): Promise<SettledPlanFolder> {
+export function settlePlanFolder(folder: PlanFolder): Promise<SettledPlanFolder> {
+  return inPlanFolder(folder.directory, () => settleInTurn(folder));
+}
+
+/** {@link settlePlanFolder} of `folder`, during its turn. */
+async function settleInTurn(folder: PlanFolder): Promise<SettledPlanFolder> {
   const { directory, returned, plan, drops, moves = () => true } = folder;
   const onDisk = await plainFilesIn(join(directory, "paths"));
   const there = returned.filter((file) => onDisk.some((found) => basename(found) === basename(file)));

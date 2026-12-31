@@ -11,7 +11,7 @@ import { isPlanning, isSameRun, log, messageOf, runMembers, runPlace, update, up
 import { recordCapDecision, settleCapRound } from "../pool/standoff/pool-cap.ts";
 import { recordPlannerDecision, recordWorkerRoundEnded, settlePlannerRound } from "../pool/standoff/pool-standoff.ts";
 import { settlePlanFolder } from "../pool-ticket-text/plan-files.ts";
-import { claimPlanFolder } from "../pool-ticket-text/plan-folder.ts";
+import { claimPlanFolder, inPlanFolder } from "../pool-ticket-text/plan-folder.ts";
 import { planFiles as downloadPlanFiles } from "../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry, Outcome, WorkingOutcome, WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
 import { noteWorking } from "../queue/queue-transitions/working-note.ts";
@@ -208,7 +208,7 @@ async function keepPlannerFiles(context: PoolContext, key: string, planDirectory
   const pathsDirectory = join(directory, "paths");
   await mkdir(pathsDirectory, { recursive: true });
   const moves = await claimPlanFolder(directory);
-  const returned = await copiedFiles(planDirectory, pathsDirectory);
+  const returned = await inPlanFolder(directory, () => copiedFiles(planDirectory, pathsDirectory));
   const { plan } = context.settings;
   if (plan !== null) await settlePlanFolder({ directory, returned, plan, drops: "plans", moves });
 }

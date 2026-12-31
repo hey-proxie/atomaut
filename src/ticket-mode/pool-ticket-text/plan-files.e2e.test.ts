@@ -3,8 +3,8 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
 
@@ -20,6 +20,7 @@ import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Act, Board, BriefedPlan, SeededChecks, SlowRead, Try } from "./plan-files.e2e.types.ts";
 import { readCurrentPlanText } from "./plan-files.ts";
+import { inPlanFolder } from "./plan-folder.ts";
 
 const DELAY_MS = 3000;
 const LIMIT_MS = 100;
@@ -169,6 +170,21 @@ for (const [what, next] of Object.entries(CHANGES)) {
     assert.equal(made.held(), changed, "the queue was not written");
   });
 }
+
+test("HEY-631: the current plan is read only once the turn before it in the folder ends, so a file moved in that turn is not asked for", async () => {
+  const made = board();
+  writeFileSync(made.plan, "old");
+  const gate = Promise.withResolvers<undefined>();
+  const moved = inPlanFolder(dirname(made.paths), async () => {
+    await gate.promise;
+    renameSync(made.plan, join(made.paths, "A-1-0002-plan-y.md"));
+  });
+  const reading = readCurrentPlanText(made.context, "A-1");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  gate.resolve(undefined);
+  await moved;
+  assert.equal(await reading, "old");
+});
 
 test("HEY-631: a plan folder that cannot be listed rejects with its name, and one that is not there is no plan", async () => {
   const made = board();

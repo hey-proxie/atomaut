@@ -6,13 +6,34 @@ import { basename } from "node:path";
 
 import { attemptAsync } from "../../lib/attempt.ts";
 import { isPlanFile } from "../plan-claims/current-plan.ts";
-import type { FolderFiles, IsLatestClaim, SortedPlanFolder, StartMove } from "./plan-folder.types.ts";
+import type { FolderFiles, FolderWork, IsLatestClaim, SortedPlanFolder, StartMove } from "./plan-folder.types.ts";
 
 /** The last claim on each ticket's plan folder, by the ticket's folder. */
 const claims = new Map<string, number>();
 
 /** The move under way in each ticket's plan folder, by the ticket's folder. */
 const moving = new Map<string, Promise<void>>();
+
+/** The last turn asked for in each ticket's plan folder, by the ticket's folder. */
+const turns = new Map<string, Promise<unknown>>();
+
+/**
+ * Run `work` once every earlier turn in the plan folder of the ticket's folder `directory` has ended: a listing of the folder and the reads of what it names, or a settle's moves. Neither waits on the disk on the board's thread, so
+ * without turns a settle could move a file a reader has listed and not yet read, and that reader would say a sound plan cannot be read (HEY-631). `work` must ask for no turn of its own folder.
+ * @param directory the ticket's folder
+ * @param work what is done in the folder
+ */
+export function inPlanFolder<T>(directory: string, work: FolderWork<T>): Promise<T> {
+  const turn = afterTurn(turns.get(directory), work);
+  turns.set(directory, turn);
+  return turn;
+}
+
+/** `work`, once the turn `before` it has ended, however it did: a failure is its own asker's. */
+async function afterTurn<T>(before: Promise<unknown> | undefined, work: FolderWork<T>): Promise<T> {
+  await attemptAsync(async () => before);
+  return work();
+}
 
 /**
  * Claim the plan folder of the ticket's folder `directory` for files about to be put in it. The answer says whether no later claim was made since: an earlier download that ends after a later one began knows less of what the

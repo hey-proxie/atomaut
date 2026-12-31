@@ -50,7 +50,8 @@ const canEditText = (context: PoolContext): context is TextEditingContext => has
 /**
  * Attach the plan `found` the board takes for the single-ticket planning run `entry`, close its workspace, and queue the ticket again to be worked: the Before-merge lines it moves are written into the ticket first, and the
  * tickets its work waits on are the tracker's blockers before the ticket is queued again, so no run of it starts before they are there to be read (A11-272). Nothing more is done once `current` says the run is no longer
- * the one whose plan this is. A plan that moves and narrows nothing awaits only the read and write of its stamp before its attach.
+ * the one whose plan this is. A plan that moves and narrows nothing awaits only the read and write of its stamp before its attach, and is not attached for a
+ * run that ended during them; a ticket the plan rewrote gets its plan whatever happened meanwhile.
  * The ticket is queued again after this pass has decided, so a pass is asked for and the run starts at once, not at the next interval.
  * @param context the pool the run is on
  * @param entry the planning run whose plan is attached
@@ -67,7 +68,7 @@ export async function attachTaken(context: PlanTakingContext, entry: Entry, opti
   if (!current()) return;
   const moving = { key: entry.ticket.key, moves: found.moves, narrowings: found.narrowings, briefed: entry.briefedAgainst };
   const stamped = isWithoutTextChange(moving) ? moving.briefed : await writePlanText(context, moving);
-  const stamp = await attachFilesTo(context, { moving, files: found.files, stamped });
+  const stamp = await attachFilesTo(context, { moving, files: found.files, stamped, stillWanted: isWithoutTextChange(moving) ? current : undefined });
   if (!current()) return;
   const named = blockersOfPlan(found.files, moving.key);
   const blockers = named.length === 0 ? named : await writePlanBlockers(context, moving.key, named);
@@ -88,8 +89,9 @@ function finishAttached(context: PoolContext, entry: Entry, { moving, stamped, s
   context.wake.run();
 }
 
-async function attachFilesTo(context: PlanTakingContext, { moving, files, stamped }: PlanFilesRequest): Promise<PlannedAgainst | null> {
+async function attachFilesTo(context: PlanTakingContext, { moving, files, stamped, stillWanted }: PlanFilesRequest): Promise<PlannedAgainst | null> {
   const stamp = await stampPlan(context, files, { read: stamped, moving });
+  if (stillWanted?.() === false) return null;
   const note = await context.source.attachPlan(moving.key, files, context.settings.planner?.state ?? null);
   if (note !== null) log(note);
   return stamp;

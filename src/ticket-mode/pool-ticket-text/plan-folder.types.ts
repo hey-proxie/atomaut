@@ -13,6 +13,9 @@ export type FolderMoves = Readonly<{ directory: string; moves: IsLatestClaim }>;
 /** One `file` of such a folder being moved. */
 export type FolderMove = FolderMoves & Readonly<{ file: string }>;
 
+/** What is done in a plan folder during one turn there. */
+export type FolderWork<T> = () => Promise<T>;
+
 /** Starts one move in a plan folder. */
 export type StartMove = () => Promise<void>;
 

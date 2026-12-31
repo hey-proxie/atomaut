@@ -3,7 +3,7 @@
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
@@ -11,6 +11,7 @@ import { doesWaitEndIn } from "../board-view/waits-on.ts";
 import { feedbackAfterReplaced } from "../outside-calls/fallback-once.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { doesAttachPlans } from "../pool/standoff/pool-cap.ts";
+import { inPlanFolder } from "../pool-ticket-text/plan-folder.ts";
 import { planFiles, readCurrentPlan } from "../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
@@ -43,8 +44,10 @@ export async function writeStandoffPlanBrief(context: PoolContext, entry: Entry,
 async function planNamesIn(context: PoolContext, pathsDirectory: string): Promise<string[]> {
   const { plan } = context.settings;
   if (plan === null) return [];
-  const names = await namesIn(pathsDirectory);
-  const current = await readCurrentPlan(names.map((name) => join(pathsDirectory, name)), plan);
+  const current = await inPlanFolder(dirname(pathsDirectory), async () => {
+    const names = await namesIn(pathsDirectory);
+    return readCurrentPlan(names.map((name) => join(pathsDirectory, name)), plan);
+  });
   return current === null ? [] : [basename(current.path)];
 }
 

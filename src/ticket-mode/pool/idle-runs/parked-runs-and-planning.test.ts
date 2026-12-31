@@ -185,6 +185,16 @@ test("a stop while a plan is attached is the person's last word: the ticket is n
   assert.equal(made.entry("NBF-1").outcome?.kind, "stopped");
 });
 
+test("HEY-631: a stop while the plan's stamp is written leaves the ticket without that run's plan", async () => {
+  const { tracker, calls } = heldTracker();
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: tracker, planFirst: ["NBF-1"] });
+  await plannedRun(made);
+  made.pool.stop("NBF-1");
+  await settled();
+  assert.deepEqual(calls, []);
+  assert.equal(made.entry("NBF-1").outcome?.kind, "stopped");
+});
+
 test("a planning outcome is read as planned, and nothing else is", () => {
   assert.deepEqual(parseOutcome(JSON.stringify({ kind: "planned" })), { kind: "planned" });
 });
