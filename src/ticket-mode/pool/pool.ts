@@ -15,6 +15,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { endingWith } from "../../lib/running-work.ts";
 import { hintedReadsOf } from "../change-hints/pool-reads.ts";
 import { claudeLoginSettled } from "../claude-account/claude-login-hold.ts";
+import { tellDecision } from "../decision-telling/tell-decision.ts";
 import { followingOf } from "../followed-pulls/following.ts";
 import { lookAtFollowed } from "../followed-pulls/look.ts";
 import { heldForFit, isWaitingOnFleetJob, phaseOfRun, tellRun } from "../host-pressure/pool-fit.ts";
@@ -133,6 +134,7 @@ function runPaneActions(context: PoolContext) {
     readPane: (key: string, lines: number) => readPaneTail(context, key, lines),
     transcriptAt: (entry: Entry) => transcriptActivity(context, entry),
     typeIntoPane: (key: string, input: PaneInput) => typeIntoPane(context, key, input),
+    tellDecision: (key: string) => tellDecision(context, key),
     applyEdit: (key: string) => applyEdit(context, key),
     discardEdit: (key: string) => discardEdit(context, key),
     stopWriterRun: (id: string) => stopWriterRun(context, id),

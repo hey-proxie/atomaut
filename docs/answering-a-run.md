@@ -48,6 +48,20 @@ A `200` carries the queue, as the other verbs do, and:
 
 A `502` means the answer **is in the ticket** and herdr would not take the message to the run (`agent_blocked`, for one): `{ "error": "...", "written": true, "delivered": false }`. Send the same answer again. It finds its entry already in the ticket, writes nothing a second time, and sends the message.
 
+## What a live session is told of a decision (HEY-629)
+
+A worker reads its ticket's Decisions once, before its plan. So when `POST /api/queue/<KEY>/decision` records one for a run that is live, the board types one line into that run's pane, as `pane_input` does and with its guards: a new Decision stands on the ticket, read the file it names before the next step. The file holds the lines that differ and the whole description. The same Decision is told once to a run.
+
+A `200` carries `session`, and `add_decision` says it in words:
+
+| `session.kind` | |
+| --- | --- |
+| `told` | The line was typed: the run was at work, or waited on a declared wait or on its own background work. A planner is told as a worker is. |
+| `no-live-run` | `why`: the ticket has no run on the board, or its run is queued (it reads the Decisions when it starts) or finished. |
+| `not-told` | `why`: the run is starting, its pane shows a dialog or cannot be typed into (the board's pass tries again), a person is talking to it, it waits on a person (answer it, or use respond or retry), the board does not know which text it was given, or it has the Decision already. |
+
+The decision is in the ticket in every case. A board that tells no session answers no `session`.
+
 ## When the tracker is slow (HEY-272)
 
 The MCP server's `queue`, `add_decision`, `comment`, `set_state`, `link`, `unlink`, `file_ticket`, `move`, `close_pr`, `arm`, `disarm` and `config` ask the board to answer within 12 s. A write that has not finished by then, or that failed because the tracker did not answer, is answered `not yet: ...`, which is not an error. It names Linear only when a Linear call is under way or was the last to fail.

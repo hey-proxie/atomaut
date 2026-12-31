@@ -1,6 +1,7 @@
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Offering } from "../../plugins/has-features.types.ts";
+import type { DecisionSession } from "../decision-telling/tell-decision.types.ts";
 
 /** What the route reads and writes the ticket through, and the clock its entry is dated by: `landed` is told of the ticket as the tracker shows it with the decision, for a caller that keeps a copy (HEY-207); `wait` is the pause before a read-back that lacks the entry is made again. */
 export type DecisionDependencies = Readonly<{ source: TicketSource; now: () => number; landed?: (ticket: Ticket) => void; wait?: () => Promise<void>; recorded?: DecisionRecorder }>;
@@ -16,6 +17,9 @@ export type FreshTicket = Awaited<ReturnType<TicketSource["read"]>>;
 
 /** What the route answers: whether the entry was added (false when it is already the ticket's latest), and the heading it stands under. */
 export type DecisionWritten = Readonly<{ key: string; added: boolean; heading: string }>;
+
+/** What the decision route answers: the entry written, and what became of telling the ticket's live session (HEY-629), absent on a board that tells none. */
+export type DecisionAnswered = DecisionWritten & Readonly<{ session?: DecisionSession }>;
 
 /** A decision to record. `recordOnly` is one the board writes for the record alone (HEY-406): only its own routes set it, never a request's body, and `recorded` is told of its text. */
 export type GivenDecision = Readonly<{ text: string; who?: string; recordOnly?: true }>;

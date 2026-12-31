@@ -1,6 +1,6 @@
 // @ts-check
 /** module: the board's writes of a ticket's Decisions that a person asks for over the API: `decision`, and a `start-anyway` that gives a reason (HEY-297) */
-import { attempt, messageOf } from "../../lib/attempt.ts";
+import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { markOverruled } from "../auto-answers/record.ts";
 import { decisionLanded } from "../pool-ticket-text/pool-decisions-change.ts";
 import { boardRecorderOf } from "./board-records.ts";
@@ -27,11 +27,28 @@ export async function decisionWritingRoute(board: DecisionBoard, request: Writin
   const { source, now, store } = board;
   const dependencies: DecisionDependencies = { source, now, landed: (written) => store.set(decisionLanded(store.get(), written, now())),
     recorded: boardRecorderOf(store) };
-  if (verb === "decision") return noteOverrule(board, request, await decisionRoute(dependencies, key, body));
+  if (verb === "decision") return tellSession(board, key, noteOverrule(board, request, await decisionRoute(dependencies, key, body)));
   const [status, done] = await startAnywayRoute({ ...dependencies, queue: () => store.get(), start: board.start }, key, body);
   if (status !== 200) return [status, done];
   board.wake();
   return [200, { ...board.view(), ...(done as object) }];
+}
+
+/**
+ * `answered`, the decision route's, with what became of telling the ticket's live session of a decision that was recorded (HEY-629). The decision is in the ticket by now, so nothing here fails the write.
+ *
+ * @param board what can tell a run's session
+ * @param board.tellDecision the pool's telling, which a board whose pool has none leaves out
+ * @param key the ticket's key
+ * @param answered the decision route's status and body
+ */
+async function tellSession({ tellDecision }: DecisionBoard, key: string, answered: [number, unknown]): Promise<[number, unknown]> {
+  const [status, body] = answered;
+  if (status !== 200 || tellDecision === undefined) return answered;
+  const told = await attemptAsync(() => tellDecision(key));
+  if (!told.ok) process.stderr.write(`ticket:serve: ${key}: its run could not be told of its new Decision: ${messageOf(told.error)}\n`);
+  const session = told.ok ? told.value : { kind: "not-told", why: messageOf(told.error).split("\n", 1)[0] };
+  return [status, { ...(body as object), session }];
 }
 
 /**
