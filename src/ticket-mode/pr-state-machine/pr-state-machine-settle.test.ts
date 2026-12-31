@@ -6,10 +6,9 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import { reviewAtHead } from "../pool-settle/pool-settle.ts";
 import type { Random } from "./index.types.ts";
 import type { PlayInputs, StartOptions, World, WorldMaker } from "./pr-state-machine-settle.types.ts";
-import { settleStep } from "./settle-and-review.ts";
+import { reviewAtHead, settleStep } from "./settle-and-review.ts";
 import type { SettleStep } from "./settle-and-review.types.ts";
 
 const SEQUENCES = 400;

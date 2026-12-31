@@ -12,7 +12,6 @@ import { isStillBlockedAt, paperworkHoldOf } from "./reviewer-start-attempts/hea
 import { rememberReviewers } from "./reviewer-start-attempts/memory-file.ts";
 import { startWith } from "./reviewer-start-attempts/recorded-start.ts";
 import { decisionsChangeSince, rereviewBrief } from "./reviewer-start-attempts/rereview-brief.ts";
-export { bodyOf, briefOf } from "./review-brief.ts";
 
 /**
  * The first review of a head: recorded in `reviewerStarted`, under the key `reviewerDropped` has always held it by.

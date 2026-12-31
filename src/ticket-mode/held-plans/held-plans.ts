@@ -15,7 +15,7 @@ import { attachTaken, canTakePlans } from "../pool-settle/plan-writes.ts";
 import type { PlanTakingContext } from "../pool-settle/plan-writes.types.ts";
 import { parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { copyRefusedPlan } from "../pool-settle/pool-replan-once.ts";
-import { close } from "../pool-settle/pool-settle.ts";
+import { close } from "../pool-settle/run-end.ts";
 import { retry } from "../queue/person-actions/queue-retry.ts";
 import { type Entry, find, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { movedRecordsOf } from "../queue/ticket-reads/queue-ticket-text.ts";

@@ -7,7 +7,7 @@ import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import { adoptRememberedReviewers } from "../pool-reviewers/pool-reviewers.ts";
+import { adoptRememberedReviewers } from "../pool-reviewers/reviewer-start-attempts/memory-file.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { noReviewerMemory, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";

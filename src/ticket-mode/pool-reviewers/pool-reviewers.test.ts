@@ -15,9 +15,10 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { adoptRememberedReviewers, briefOf, rememberReviewers } from "./pool-reviewers.ts";
 import type { AsyncAct, NoSettings, Undo } from "./pool-reviewers.types.ts";
 import { reviewNewHeads } from "./pool-reviewers/new-head-sweep.ts";
+import { briefOf } from "./review-brief.ts";
+import { adoptRememberedReviewers, rememberReviewers } from "./reviewer-start-attempts/memory-file.ts";
 
 /** Run `act` with stderr captured, and return the lines it wrote. */
 async function captureStderr(act: AsyncAct): Promise<string[]> {

@@ -11,7 +11,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf, runPlace } from "../pool/pool-state.ts";
-import { offerToAgentAsync } from "../pool-resume/pool-resume.ts";
+import { offerToAgentAsync } from "../pool-resume/agent-pane.ts";
 import { paperworkHoldOf } from "../pool-reviewers/reviewer-start-attempts/head-holds.ts";
 import { rememberReviewers } from "../pool-reviewers/reviewer-start-attempts/memory-file.ts";
 import { acceptanceRoundLine } from "../review-blocks/block.ts";

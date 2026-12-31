@@ -8,7 +8,7 @@ import { escalationReason } from "../../../decisions/escalation.ts";
 import { replyingAccounts } from "../../../pool-checks/pool-checks/unrelated-reply.ts";
 import { freshAgentOnce } from "../../../pool-resume/pool-fresh-agent.ts";
 import { utcClock } from "../../../pool-resume/resume-prompt.ts";
-import { end } from "../../../pool-settle/pool-settle.ts";
+import { end } from "../../../pool-settle/run-end.ts";
 import type { Entry } from "../../../queue/queue-entries-and-outcomes.ts";
 import { recordReviewWait } from "../../../queue/waits/queue-wait-pulls.ts";
 import { countWait, declaredWait, movesSpent, restartedCount } from "../../../review-waits/review-waits.ts";

@@ -11,7 +11,7 @@ import { reviewWords } from "../../../../plugins/atomic-reviewer/prompt.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
-import { briefOf } from "../../pool-reviewers/pool-reviewers.ts";
+import { briefOf } from "../../pool-reviewers/review-brief.ts";
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 

@@ -18,7 +18,8 @@ import { openStateOf, requireStartable, reviewedWords } from "./pool-review-by-h
 import { doesAnswerEarlier, doesAskDecision, restartRereview, restartReviewer } from "./pool-review-by-hand/restarts.ts";
 import { startNow } from "./pool-review-by-hand/retire-and-start.ts";
 import { answerAsked, answerBlocked } from "./pool-review-by-hand/reviewed-head-answers.ts";
-import { adoptRememberedReviewers, oneLookAtATime } from "./pool-reviewers.ts";
+import { oneLookAtATime } from "./rereview-starts/look-guard.ts";
+import { adoptRememberedReviewers } from "./reviewer-start-attempts/memory-file.ts";
 
 /**
  * Start the reviewer for the pull request at its current head, or say why none is started. THROWS {@link HandReviewRefusal} on a board that starts no reviewer, a pull request that cannot be read or is not open, a restart

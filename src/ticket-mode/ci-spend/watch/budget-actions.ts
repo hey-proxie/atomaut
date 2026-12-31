@@ -3,7 +3,7 @@
 import { atRefusalLevel } from "../../../herdr-agents/prompt-refusals.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { forgetRun, log, runPlace, update } from "../../pool/pool-state.ts";
-import { offerToAgentAsync } from "../../pool-resume/pool-resume.ts";
+import { offerToAgentAsync } from "../../pool-resume/agent-pane.ts";
 import { isClosedOrGone } from "../../pool-start/pool-drain.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { find, isLive } from "../../queue/queue-entries-and-outcomes.ts";

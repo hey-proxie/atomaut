@@ -10,8 +10,8 @@ import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { log, runMembers, updateEach } from "../pool/pool-state.ts";
 import { declinedPrompt, lostDecline, toldDeclined } from "../queue/queue-declined.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { agentTargetAsync } from "./agent-pane.ts";
 import type { DeclineMessageGiven, DeclineSafetyGiven, PaneRead, RetellGiven, SafetyPrompt } from "./pool-decline.types.ts";
-import { agentTargetAsync } from "./pool-resume.ts";
 
 /** The safety prompts the pool answers No to on one run. The next is left for a person, who sees its first line. */
 export const MAX_SAFETY_DECLINES = 3;

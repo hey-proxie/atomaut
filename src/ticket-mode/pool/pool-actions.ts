@@ -11,7 +11,7 @@ import type { Retried } from "../held-plans/held-plans.types.ts";
 import { heldWorkIn } from "../plan-stops/held-work.ts";
 import { isStoppedAtPlan } from "../plan-stops/stopped-at-plan.ts";
 import { cloneOnDemand, organisationRepositoryNamed } from "../pool-prepare/pool-org-repos.ts";
-import { close, end, restoreWorkingState } from "../pool-settle/pool-settle.ts";
+import { close, end, restoreWorkingState } from "../pool-settle/run-end.ts";
 import { filedOf } from "../pool-tracker/pool-board-runs/tickets-made.ts";
 import { openPullsFound } from "../pull-reading/opened-pulls.ts";
 import { retry as retryQueued } from "../queue/person-actions/queue-retry.ts";

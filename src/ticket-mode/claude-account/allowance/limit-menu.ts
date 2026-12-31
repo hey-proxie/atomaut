@@ -5,7 +5,7 @@ import type { SpentAllowance } from "../../../accounts/account-limit-message.typ
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { HERDR_CALL_MS } from "../../pool/pool-herdr.ts";
 import type { RunPlace } from "../../pool/pool-paths.types.ts";
-import { agentTargetAsync, readScreen } from "../../pool-resume/pool-resume.ts";
+import { agentTargetAsync, readScreen } from "../../pool-resume/agent-pane.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { AllowanceHold, AllowanceRead } from "../allowance.types.ts";
 import { CLEAR, spentRead, UNKNOWN } from "./read-results.ts";

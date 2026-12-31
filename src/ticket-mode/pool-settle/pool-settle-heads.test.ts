@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { pullHeadsOf } from "./pool-settle.ts";
+import { pullHeadsOf } from "./pull-reads.ts";
 
 const URL = "https://github.com/a11ign/announcement-emulator/pull/32";
 /**

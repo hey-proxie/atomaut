@@ -8,7 +8,7 @@ import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
-import { briefOf } from "../../pool-reviewers/pool-reviewers.ts";
+import { briefOf } from "../../pool-reviewers/review-brief.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";

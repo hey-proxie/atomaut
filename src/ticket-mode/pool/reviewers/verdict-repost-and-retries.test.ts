@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS } from "../../pool-reviewers/pool-reviewers.ts";
+import { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS } from "../../pool-reviewers/unposted-verdicts/verdict-lines.ts";
 import { recordVerdictNotPosted } from "../../queue/queue-transitions.ts";
 import type { Repost } from "../../reviewer-port/reviewer-memory-file.types.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, type ReviewerPort, type ReviewerRef, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";

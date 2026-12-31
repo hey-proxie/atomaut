@@ -25,7 +25,7 @@ import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { PLAN_DIR, QUESTION_FILE } from "../worker-files/worker-files.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import type { FreshPlanner, PlanCopy } from "./pool-replan-once.types.ts";
-import { recordReplacedRound } from "./pool-settle.ts";
+import { recordReplacedRound } from "./round-records.ts";
 
 /**
  * Queue a fresh planning run of the single-ticket planning run `entry` in its place, once per ticket (A11-492): the plan it left is copied for the new planner, its agent's round is recorded and its workspace closed, and the

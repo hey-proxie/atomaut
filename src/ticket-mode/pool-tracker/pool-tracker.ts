@@ -15,7 +15,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { resumeTicketWaits } from "../pool/standoff/pool-cap.ts";
 import { queueSteps } from "../pool-base-merge/pool-step-stack.ts";
-import { restoreStranded } from "../pool-settle/pool-settle.ts";
+import { restoreStranded } from "../pool-settle/run-end.ts";
 import { isHeadsToRead, readHeads, undoEarlyCompletion } from "../pool-start/pool-start.ts";
 import { readBlockersRecorded } from "../pool-start/pool-start-reads.ts";
 import { readPlanSteps } from "../pool-ticket-text/pool-plan-steps.ts";

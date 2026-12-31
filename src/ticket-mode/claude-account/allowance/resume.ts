@@ -4,7 +4,7 @@ import { atRefusalLevel, isWaitingRefusal } from "../../../herdr-agents/prompt-r
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log, runMembers, updateEach } from "../../pool/pool-state.ts";
-import { offerToAgentAsync } from "../../pool-resume/pool-resume.ts";
+import { offerToAgentAsync } from "../../pool-resume/agent-pane.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../../queue/queue-entries-and-outcomes.ts";
 import { isStillSpent } from "../../queue-store/queue/allowance-hold.ts";
