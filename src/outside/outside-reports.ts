@@ -42,15 +42,15 @@ export const isScriptPathUsable = (script: unknown): script is string =>
  */
 const firstLine = (text: string): string => text.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "";
 
-export function main(): void {
+export function main(): number {
   const [name, ...extra] = process.argv.slice(2);
   if (name === undefined || name.startsWith("-")) {
     console.error(`usage: atomaut outside-reports <${Object.keys(REPORTS).join("|")}> [arguments the report's script takes, after the declared ones]`);
-    process.exit(CANNOT_RUN);
+    return CANNOT_RUN;
   }
   const result = outsideReport(name, extra, liveDependencies((line) => console.log(line)));
   if (!result.ran) console.log(`outside-reports: nothing ran (${result.why}${result.why === "off" ? `: ${OUTSIDE_REPORTS_SWITCH} is not true in ${decisionSwitchesPath(HOME_PROJECT.settings)}` : (result.detail === undefined ? "" : `: ${result.detail}`)})`);
-  process.exit(exitCodeOf(result));
+  return exitCodeOf(result);
 }
 
 /**

@@ -1,5 +1,6 @@
 import { changedFiles } from "../changed-files.ts";
 import { refuseUnknownFlags } from "../cli-flags.ts";
+import { CommandStopError } from "../processes/command-end.ts";
 
 /**
  * The command line of `changed-files.ts`, for the workflow steps that cannot import it: it prints one path per line. It is a file of its own because that copy exports only what the toolchain's does.
@@ -10,8 +11,7 @@ export function printChangedFiles(argv: string[]): void {
   const ranges = at === -1 ? argv : argv.slice(0, at);
   refuseRangeFlags(ranges);
   if (argv.length === 0) {
-    console.error("usage: node packages/guards/src/changed-files.ts <range...> [-- <pathspec...>]");
-    process.exit(2);
+    throw new CommandStopError("usage: node packages/guards/src/changed-files.ts <range...> [-- <pathspec...>]", 2);
   }
   console.log(changedFiles(ranges, { pathspec: at === -1 ? [] : argv.slice(at + 1) }).join("\n"));
 }

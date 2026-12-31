@@ -9,12 +9,12 @@ import { readFacts } from "./ci-health-liveness/facts.ts";
 import { ciHealthOrders, exitFor, readingLine } from "./ci-health-liveness/reading-output.ts";
 import { cannotTell, ciHealthLiveness } from "./ci-health-liveness/verdict.ts";
 
-export function main() {
+export function main(): number {
   refuseUnknownFlags(["--repo=", "--workflow=", "--issue="], { entry: new URL("../commands/ci/ci-health-liveness-cli.ts", import.meta.url).href, command: "node src/commands/ci/ci-health-liveness-cli.ts" });
   const readings = readCiHealthAll(declaredByFlags(), new Date());
   const isSeveral = readings.length > 1;
   for (const { repo, reading } of readings) logReading(reading, isSeveral ? repo : "");
-  process.exit(exitFor(readings.map(({ reading }) => reading)));
+  return exitFor(readings.map(({ reading }) => reading));
 }
 
 function logReading(reading: Reading, named: string) {

@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import type { Asked, CliOptions, Ledger } from "./gh-ledger.types.ts";
 import { parseRollup, perHour, perHourCallers, renderPerHour, rollupPathOf } from "./hourly-callers.ts";
 import { parseLedger } from "./parse-ledger.ts";
@@ -63,8 +64,7 @@ function printReport({ file, perHour: hourly, byRead, byQuery, since, until, ...
 }
 
 function refuse(message: string): never {
-  console.error(message);
-  process.exit(2);
+  throw new CommandStopError(message, 2);
 }
 
 function reportOf(asked: Asked, ledger: Ledger): string {

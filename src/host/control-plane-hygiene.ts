@@ -16,7 +16,7 @@ import type { Measured } from "./control-plane-hygiene/report-rows.types.ts";
 const REPO_ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"],
   { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
 
-export function main() {
+export function main(): number {
   refuseUnknownFlags([], { entry: new URL("../commands/host/control-plane-hygiene-cli.ts", import.meta.url).href, command: "pnpm run hygiene:report" });
 
   const rows = hygieneRows(measureHygiene());
@@ -25,9 +25,9 @@ export function main() {
   const refusal = undecidedRefusal(rows);
   if (refusal) {
     console.error(refusal);
-    process.exit(1);
+    return 1;
   }
-  process.exit(0);
+  return 0;
 }
 
 function measureHygiene(): Measured {

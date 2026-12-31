@@ -157,12 +157,12 @@ const isCommitAnswered = (sha: string, runAndNote: CheckRunner): boolean => {
   return answered.every((o) => o.code === 0 || o.code === 1);
 };
 
-export function main(): void {
+export function main(): number {
   refuseUnknownFlags(["--force"], { entry: new URL("../commands/outside/outside-trunk-cli.ts", import.meta.url).href, command: "atomaut outside-trunk [--force]" });
   const dependencies = liveDependencies({ force: process.argv.includes("--force"), say: (line) => console.log(line) });
   const result = outsideTrunk(dependencies);
   if (!result.ran) console.log(`outside-trunk: nothing ran (${result.why}${result.why === "off" ? `: ${OUTSIDE_TRUNK_SWITCH} is not true in ${decisionSwitchesPath(HOME_SETTINGS)}` : ""})`);
-  process.exit(exitCodeOf(result));
+  return exitCodeOf(result);
 }
 
 /**

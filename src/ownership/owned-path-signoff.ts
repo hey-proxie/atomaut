@@ -136,7 +136,7 @@ const readTextOrNull = (path: string): string | null => {
   try { return readFileSync(path, "utf8"); } catch { return null; }
 };
 
-export function main() {
+export function main(): number {
   refuseUnknownFlags(["--diff=", "--body=", "--facts="],
     { entry: new URL("../commands/ownership/owned-path-signoff-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/ownership/owned-path-signoff-cli.ts" });
   const verdict = verdictOfArguments();
@@ -145,7 +145,7 @@ export function main() {
   } else {
     process.stderr.write(`${verdict.reasons.join("\n")}\n`);
   }
-  process.exit(verdict.code);
+  return verdict.code;
 }
 
 const verdictOfArguments = (): SignoffVerdict => {

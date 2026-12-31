@@ -31,7 +31,7 @@ import { announceBodyPlan } from "./plan-announcement.ts";
 import { logRateLimit } from "./rate-limit-reading.ts";
 import { prName } from "./row-names.ts";
 import { settleClosedStatus } from "./settle-closed-status.ts";
-import { exitAfterSweep } from "./sweep-exit.ts";
+import { codeAfterSweep } from "./sweep-exit.ts";
 import { verifyMarker } from "./verify-row.ts";
 import type { BuildRow, VerifyEffects } from "./verify-row.types.ts";
 import { fileVerifyRowsFor, liveReadBuildRow } from "./verify-row-filing.ts";
@@ -61,16 +61,24 @@ export const LIVE_SETTLE_DEPS = Object.freeze({
  * Each outcome is reported as its own: a run that resolved no references must not report success having done nothing, and a row already closed by hand is reported, not skipped.
  * The rate-limit readings bracket the whole dispatch, because a row's saving is a property of its total cost.
  */
-export function main() {
+export function main(): number {
   refuseUnknownJobFlags();
-  const { repo, number } = repositoryAndNumberOrExit();
+  const job = repositoryAndNumberOrNull();
+  if (job === null) return EXIT.CANNOT_ASK;
   logRateLimit("before sweep (dispatch)");
-  const { issues, sha, prMergedAt, headRefName, prBody } = readClosingReferences(repo, number);
+  return closeRowsOfMergedPr(job);
+}
+
+function closeRowsOfMergedPr({ repo, number }: RepositoryAndNumber): number {
+  const read = readClosingReferences(repo, number);
+  if (typeof read === "number") return read;
+  const { issues, sha, prMergedAt, headRefName, prBody } = read;
   const prRef = repo === REPO ? number : `${repo}#${number}`;
   const planned = planOfPr({ issues, prMergedAt, prBody, headRefName, repo, number });
-  if (planned.plan.none && planned.declared.length === 0) exitNothingDeclared({ number, prRef, sha, headRefName, prBody });
+  if (typeof planned === "number") return planned;
+  if (planned.plan.none && planned.declared.length === 0) return reportNothingDeclared({ number, prRef, sha, headRefName, prBody });
   announceBodyPlan(number, planned);
-  closeAndExit({ planned, prRef, sha, prMergedAt });
+  return closePlannedRows({ planned, prRef, sha, prMergedAt });
 }
 
 function refuseUnknownJobFlags(): void {
@@ -80,37 +88,38 @@ function refuseUnknownJobFlags(): void {
   });
 }
 
-function repositoryAndNumberOrExit(): RepositoryAndNumber {
+function repositoryAndNumberOrNull(): RepositoryAndNumber | null {
   const repository = process.env.GITHUB_REPOSITORY;
   const number = process.argv.slice(2).find((a) => /^\d+$/.test(a));
   if (!repository || !number) {
     console.error("CANNOT ASK: need GITHUB_REPOSITORY and a PR number.\n"
       + "  node packages/agent-org/src/commands/close-rows-for-merged-pr-cli.ts <pr-number>");
-    process.exit(EXIT.CANNOT_ASK);
+    return null;
   }
   return { repo: repository, number };
 }
 
-function planOfPr({ issues, prMergedAt, prBody, headRefName, repo, number }: PlanInput): PlannedPr {
+function planOfPr({ issues, prMergedAt, prBody, headRefName, repo, number }: PlanInput): PlannedPr | number {
   const planned = planForMergedPr({ issues, prMergedAt, prBody: repo === REPO ? prBody : "" }, (n) => liveLookupDeclaredRow(n, REPO));
   const own = planned.plan.none && planned.declared.length === 0 ? readClosesNonePlan({ prMergedAt, prBody, headRefName, repo, number }) : undefined;
+  if (typeof own === "number") return own;
   if (own === undefined) return { ...planned, leftover: undefined };
   return { plan: own.plan, basis: "closes-none", declared: [own.leftover.number], unreadable: own.unreadable, leftover: own.leftover };
 }
 
-function exitNothingDeclared({ number, prRef, sha, headRefName, prBody }: UndeclaredPrFacts): void {
+function reportNothingDeclared({ number, prRef, sha, headRefName, prBody }: UndeclaredPrFacts): number {
   console.log(`CLOSE-ROWS: #${number} declared NO closing references. Nothing to close.`);
   reportOrphanedRow({ branch: headRefName, prNumber: prRef, sha, declaration: declarationLine(prBody) }, liveOrphanEffects(REPO));
-  exitAfterSweep(EXIT.DONE);
+  return codeAfterSweep(EXIT.DONE);
 }
 
-function closeAndExit({ planned, prRef, sha, prMergedAt }: ClosureExitInput): void {
+function closePlannedRows({ planned, prRef, sha, prMergedAt }: ClosureExitInput): number {
   const { plan, basis, leftover } = planned;
   const result = applyClosurePlan(plan, { prNumber: prRef, sha, repo: REPO, basis }, liveClosureEffects());
   const { code, lines } = closeRowsExit(result, "CLOSE-ROWS");
   for (const line of lines) console.error(line);
   const closedHere = [...plan.close, ...plan.already].map((row) => row.number).filter((n) => !result.failed.includes(n));
-  exitAfterSweep(verifyRowsExit({ closed: closedHere, prRef, mergedAt: prMergedAt, leftover, code }));
+  return codeAfterSweep(verifyRowsExit({ closed: closedHere, prRef, mergedAt: prMergedAt, leftover, code }));
 }
 
 /**
@@ -133,18 +142,19 @@ function verifyRowsExit(tail: VerifyRowsTail): number {
 
 /**
  * agent-org#750: GitHub resolved nothing and the body lists no `Closes #N`; a `Closes: none` that names the
- * PR's own row is the last reading. Prints and exits when the reason names a pull request (its number is not
+ * PR's own row is the last reading. Prints and answers the run's exit code when the reason names a pull request (its number is not
  * a row), says the line for a row that is open and unclaimed (nobody holds it, so it is left), and returns
  * the plan the `Closes: none` names -- the row closes as built, and what the reason left is its leftover.
  * @param pr the merged PR's facts: when it merged, its body and branch, its repository and its number
- * @returns the plan to carry on with, or `undefined` when the run keeps the plan it has
+ * @returns the plan to carry on with, `undefined` when the run keeps the plan it has, or the exit code the run ends with
  */
-function readClosesNonePlan(pr: ClosesNoneFacts): ClosesNoneReading | undefined {
+function readClosesNonePlan(pr: ClosesNoneFacts): ClosesNoneReading | number | undefined {
   const own = planClosesNone({ prMergedAt: pr.prMergedAt, prBody: pr.prBody, headRefName: pr.headRefName, prRepo: pr.repo, rowsRepo: REPO }, (n) => liveLookupDeclaredRow(n, REPO), (n) => isLivePullRequest(n, REPO));
   if (own.kind === "pull-request") {
     console.log(pullRequestNotRowLine("CLOSE-ROWS", own.number));
-    exitAfterSweep(EXIT.DONE);
-  } else if (own.kind === "unclaimed") {
+    return codeAfterSweep(EXIT.DONE);
+  }
+  if (own.kind === "unclaimed") {
     console.log(`CLOSE-ROWS: #${pr.number}'s \`Closes: none\` names #${own.number}, which is open and not claimed -- nobody holds it, so it is left (agent-org#750).`);
     return undefined;
   }

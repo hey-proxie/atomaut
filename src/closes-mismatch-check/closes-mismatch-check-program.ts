@@ -66,6 +66,7 @@ import { closesMismatchReport } from "../closes-mismatch/mismatch-report.ts";
 import { mismatchVerdict, recentClosesSiblings } from "../closes-mismatch/mismatch-verdict.ts";
 import type { ClosesFacts, ClosesVerdict, ClosesVerdictOptions, EarlierDirections, EarlierDirectionsInput, MismatchOfInput, SkippedVerdict } from "../closes-mismatch-check.types.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import { lookupClosingIssues, lookupRecentClosesPrs } from "../merge-guard/lookups.ts";
 import { REPO } from "../project/project-identity.ts";
 import { sourceLine } from "../specs/acceptance-file.ts";
@@ -78,21 +79,20 @@ export type { ConsumerDeclarationReport, ConsumerFileReader } from "../closes-mi
 /**
  * The PR body comes from an env var, never argv: a PR body is adversarial input, and GitHub Actions' `env:` mapping keeps it one opaque string, as in `acceptance-commands.ts`.
  */
-export function main() {
+export function main(): number {
   refuseUnknownFlags([], { entry: new URL("../closes-mismatch-check.ts", import.meta.url).href, command: "node packages/agent-org/src/closes-mismatch-check.ts" });
   const prNumber = prNumberArgument();
   const body = process.env.PR_BODY ?? "";
   const prRepository = process.argv[3] ?? REPO;
   const { exit, lines } = closesVerdictOf(body, prNumber, { prRepo: prRepository, facts: cliFacts(body, prNumber, prRepository) });
   for (const line of lines) console.log(line);
-  process.exit(exit);
+  return exit;
 }
 
 function prNumberArgument(): number {
   const prNumber = Number(process.argv[2]);
   if (!prNumber) {
-    console.error("usage: closes-mismatch-check.ts <pr-number> [owner/repo]  (the PR body is read from PR_BODY)");
-    process.exit(2);
+    throw new CommandStopError("usage: closes-mismatch-check.ts <pr-number> [owner/repo]  (the PR body is read from PR_BODY)", 2);
   }
   return prNumber;
 }

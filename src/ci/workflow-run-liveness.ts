@@ -10,18 +10,18 @@ import type { CommitLivenessInput, CommitVerdict, PullRequestHead, UnreadableChe
 
 export const EXIT = { TESTED: 0, NOT_TESTED: 1, CANNOT_TELL: 2 };
 
-export function main() {
+export function main(): number {
   const KNOWN_FLAGS = ["--sha"];
   refuseUnknownFlags(KNOWN_FLAGS, { entry: new URL("../commands/ci/workflow-run-liveness-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/ci/workflow-run-liveness-cli.ts" });
   const sha = flagValue(process.argv, "sha") ?? process.env.GITHUB_SHA;
   if (!sha) {
     printUsage();
-    process.exit(EXIT.CANNOT_TELL);
+    return EXIT.CANNOT_TELL;
   }
 
   const verdict = commitLiveness(facts(sha));
   reportVerdict(verdict, sha);
-  process.exit(verdict.code);
+  return verdict.code;
 }
 
 function printUsage() {
