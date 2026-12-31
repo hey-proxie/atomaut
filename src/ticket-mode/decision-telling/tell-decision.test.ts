@@ -328,6 +328,48 @@ function addedFiles(made: Made): string[] {
   return readdirSync(ticketDirectory(made.fixture.settings, KEY)).filter((name) => name.startsWith("decision-added-"));
 }
 
+test("a done agent told on a pass is not ended as no-outcome on that pass", async () => {
+  const made = await workingRun();
+  made.refuse.on = true;
+  await made.post();
+  made.refuse.on = false;
+  made.see("done");
+  await made.tick();
+  assert.equal(made.lines().length > 0, true);
+  assert.equal(made.entry().phase, "running");
+});
+
+test("a pass types nothing to a run whose given text the board does not know", async () => {
+  const made = await workingRun();
+  made.change({ briefedAgainst: undefined });
+  made.owe();
+  await made.tick();
+  assert.equal(made.lines().length, 0);
+  assert.equal(made.entry().phase, "running");
+});
+
+test("the lines that differ leave out the board's own records", async () => {
+  const made = await workingRun();
+  const description = `${OWED}* **Decision:** Moved to Todo: asked\n`;
+  made.change({ boardRecords: ["Moved to Todo: asked"], ticket: { ...made.entry().ticket, description } });
+  await made.pool.tellDecision(KEY);
+  const [differing] = namedFile(made.lines()[0]).split("## The description now", 1);
+  assert.ok(differing.includes(DECISION));
+  assert.ok(!differing.includes("Moved to Todo"));
+});
+
+test("a refusal met again and again is logged once, and a telling that throws is logged", async (testContext) => {
+  const made = await workingRun();
+  const written: string[] = [];
+  testContext.mock.method(process.stderr, "write", (line: string) => { written.push(line); return true; });
+  made.refuse.on = true;
+  await made.post();
+  await made.post();
+  await made.post({ over: { tellDecision: failingTelling } });
+  assert.equal(written.filter((line) => line.includes("could not be told of its new Decision: herdr")).length, 1);
+  assert.equal(written.filter((line) => line.includes("its run could not be told of its new Decision: no herdr")).length, 1);
+});
+
 test("a pass tells every ticket of a batched run that is owed a decision", async () => {
   const made = await workingRun();
   const first = made.entry();
