@@ -6,13 +6,11 @@
 
 The rules that are off are named in `lint-rules-to-adopt.json`. A pull request that adopts one fixes its reports and takes it off the list. A test refuses a rule added to the list, except in a change that also moves the lint package to another version, because a new version brings rules the tree has never been held to.
 
-| Rule | Reports | What it waits for |
-|---|---|---|
-| `import-x/no-cycle` | 92, in 86 files | The two circles left, of the pool and of the row claims, each end in a pull request of their own. |
+The list is empty: every rule of the package is on. A new version of the package may bring rules that go on it.
 
 `max-lines` is on as the package has it: 300 lines in a program file, and 500 in a test file.
 
-To see a rule's reports: `npx eslint --rule '{"import-x/no-cycle": "error"}' src scripts plugins ui`.
+To see the reports of a rule on the list, take it off and run `npm run lint`.
 
 ## When a rule looks wrong for a line
 
