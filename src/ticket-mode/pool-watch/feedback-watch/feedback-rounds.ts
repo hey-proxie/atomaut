@@ -12,7 +12,7 @@ import { didStartStandoffRound } from "../../pool/standoff/pool-standoff/standof
 import { rerunCancelledGate } from "../../pool-checks/pool-cancelled-gate.ts";
 import type { CheckAnswer } from "../../pool-checks/pool-checks.types.ts";
 import { conflictLines } from "../../pool-settle/pool-outcome.ts";
-import { close } from "../../pool-settle/pool-settle.ts";
+import { close } from "../../pool-settle/run-end.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { checkRound, conflictRound, feedbackRound, hasRoundsLeft, recordStackBase } from "../../queue/queue-transitions.ts";
 import { recordBlockAsked } from "../../queue/review/queue-pull-heads.ts";

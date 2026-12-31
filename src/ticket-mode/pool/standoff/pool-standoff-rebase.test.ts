@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { isStaleBlockNote, STALE_BLOCK_MINUTES } from "../../board-view/pull-reviews/stale-block.ts";
-import { VERDICT_RETRY_MS } from "../../pool-reviewers/pool-reviewers.ts";
+import { VERDICT_RETRY_MS } from "../../pool-reviewers/unposted-verdicts/verdict-lines.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";

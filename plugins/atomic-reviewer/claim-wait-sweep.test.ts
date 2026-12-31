@@ -19,9 +19,10 @@ import { claimWaitsHeardBy, goingOnWhileClaimsWait, REVIEW_SWEEP_MS } from "../.
 import { programStandIns } from "../../src/ticket-mode/pool/fixtures/program-stand-ins.test.support.ts";
 import { newPoolContext } from "../../src/ticket-mode/pool/pool-context.ts";
 import { poolFixture } from "../../src/ticket-mode/pool/pool-fixture.ts";
-import { oneLookAtATime, rereviewOnAsk } from "../../src/ticket-mode/pool-reviewers/pool-reviewers.ts";
 import { startGreenReviewers, startGreenReviewersOf } from "../../src/ticket-mode/pool-reviewers/pool-reviewers/green-head-pass.ts";
 import { reviewNewHeads } from "../../src/ticket-mode/pool-reviewers/pool-reviewers/new-head-sweep.ts";
+import { oneLookAtATime } from "../../src/ticket-mode/pool-reviewers/rereview-starts/look-guard.ts";
+import { rereviewOnAsk } from "../../src/ticket-mode/pool-reviewers/unposted-verdicts/asked-rereview.ts";
 import type { Outcome } from "../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { MAX_FEEDBACK_ROUNDS } from "../../src/ticket-mode/queue/queue-transitions.ts";
 import { emptyQueue } from "../../src/ticket-mode/queue-store/queue.ts";

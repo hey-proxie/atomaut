@@ -3,7 +3,7 @@
  * ticket, a session ask) outlives the restart and is left alone (`outside-wait.ts`).
  */
 import { redactForLog } from "../pane-screen/pane-redact.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { runMembers, updateEach } from "../pool/pool-state.ts";
 import { BACKGROUND_GONE, type Entry, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";

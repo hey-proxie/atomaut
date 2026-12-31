@@ -33,12 +33,6 @@ import { settleCyclePlanner, settlePlannerOf } from "./pool-settle/planner-round
 import { settleWrongRepository } from "./pool-settle/wrong-repository.ts";
 import { completeDone, handBackOfEdit, isWaitingToRetryWrite, resultWriteFailed } from "./result-completion.ts";
 import { end, refuseOnce, settleFailed } from "./run-end.ts";
-export { reviewAtHead } from "../pr-state-machine/settle-and-review.ts";
-export { resettleRefusedPlans } from "./parked-plans.ts";
-export { blockedPullsOf, headCommitsOf, pullFilesOf, pullHeadsOf } from "./pull-reads.ts";
-export { NOT_COMPLETED_NOTE } from "./result-completion.ts";
-export { recordReplacedRound } from "./round-records.ts";
-export { close, end, restoreStranded, restoreWorkingState } from "./run-end.ts";
 
 /**
  * A run wrote its outcome: `working` is recorded as its note and the run carries on, a planning run's plan is attached, a `done` completes its ticket,

@@ -10,7 +10,7 @@ import { isPersonHeld } from "../../merge-holds/person.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log, update } from "../../pool/pool-state.ts";
 import type { QueueAnswer } from "../../pool-merge-queue/pool-merge-queue.types.ts";
-import { headCommitsOf, pullFilesOf, pullHeadsOf } from "../../pool-settle/pool-settle.ts";
+import { headCommitsOf, pullFilesOf, pullHeadsOf } from "../../pool-settle/pull-reads.ts";
 import { keepQueueHeads, recordQueueHeads } from "../../queue/merge/queue-merge-queue.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { keepCheckHeads, recordCheckHeads, recordPullFiles } from "../../queue/queue-transitions.ts";

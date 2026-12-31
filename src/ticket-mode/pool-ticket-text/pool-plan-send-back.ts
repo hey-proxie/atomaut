@@ -10,7 +10,7 @@ import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-
 import { afterMergeLines } from "../brief-text/ticket-lines/done-when.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isSameRun, log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
-import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
+import { sendToAgentAsync } from "../pool-resume/agent-pane.ts";
 import { markOutcomeStale } from "../pool-settle/pool-outcome.ts";
 import { notSeenWorking } from "../pool-settle/pool-outcome-send-back.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

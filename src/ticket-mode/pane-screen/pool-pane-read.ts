@@ -3,7 +3,7 @@ import { herdrReason } from "../../agents/herdr-agents.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { runPlace } from "../pool/pool-state.ts";
-import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
+import { agentTargetAsync } from "../pool-resume/agent-pane.ts";
 import type { Phase } from "../queue/queue-entries-and-outcomes.ts";
 import { redact } from "../remote-access/remote/reason-redaction.ts";
 import type { PaneReadRequest, PaneTail } from "./pool-pane-read.types.ts";

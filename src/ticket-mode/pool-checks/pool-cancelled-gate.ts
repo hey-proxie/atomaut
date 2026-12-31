@@ -6,15 +6,13 @@ import type { CancelledRerun, CancelledStop } from "../board-view/pull-requests/
 import { doesHoldCancelledRuns, overrunAt } from "../overrun/overrun-step.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
-import { reviewAtHead } from "../pool-settle/pool-settle.ts";
 import { cancelledStep } from "../pr-state-machine/cancelled-run-transitions.ts";
 import type { CancelledTries } from "../pr-state-machine/cancelled-run-transitions.types.ts";
+import { reviewAtHead } from "../pr-state-machine/settle-and-review.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf, shortReason } from "../queue/run-log.ts";
 import type { OpenPull, PlannedRerun, PullHead, RerunEvent, RunsInProgressInput } from "./pool-cancelled-gate.types.ts";
-export { MAX_CANCELLED_RUNS } from "../board-view/pull-requests/cancelled-rerun-words.ts";
-export { MAX_REFUSALS } from "../pr-state-machine/cancelled-run-transitions.ts";
 
 
 /**

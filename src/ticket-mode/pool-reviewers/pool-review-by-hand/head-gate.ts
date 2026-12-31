@@ -12,8 +12,8 @@ import { isReviewPostedAt, reviewWordAt } from "../../reviewer-port/reviewer-por
 import { isWaitingOnlyForReview } from "../pool-approval-coverage/waiting-for-review.ts";
 import { carryEqualPatchApproval } from "../pool-equal-patch.ts";
 import type { Ask } from "../pool-review-by-hand.types.ts";
-import { rememberReviewers } from "../pool-reviewers.ts";
 import { paperworkHoldOf } from "../reviewer-start-attempts/head-holds.ts";
+import { rememberReviewers } from "../reviewer-start-attempts/memory-file.ts";
 import { HandReviewRefusal, shortOf } from "./hand-refusal.ts";
 
 /**

@@ -12,7 +12,7 @@ import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { rememberReviewers } from "../pool-reviewers/pool-reviewers.ts";
+import { rememberReviewers } from "../pool-reviewers/reviewer-start-attempts/memory-file.ts";
 import { reviewerRestartsOf } from "../reviewer-after-restart/restart-reviewers.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { resumeAfterRestart } from "./pool-resume.ts";

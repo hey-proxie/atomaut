@@ -12,7 +12,7 @@ import type { BoardSignal } from "../board-signals/store.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { reviewLabel } from "../pool-reviewers/pool-reviewers.ts";
+import { reviewLabel } from "../pool-reviewers/reviewer-start-attempts/fit-wait.ts";
 import { isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
 import { reviewedRepositories } from "../ticketless-pulls/sweep.ts";
 import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";

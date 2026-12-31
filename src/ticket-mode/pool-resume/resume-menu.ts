@@ -5,7 +5,7 @@
 import { chooseFromBoard } from "../pane-screen/pool-pane-input.ts";
 import { PaneInputRefusal } from "../pane-screen/pool-pane-input/refusal.ts";
 import { readSafetyPrompt, RESUME_SUMMARY } from "../pane-screen/safety-prompt.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";

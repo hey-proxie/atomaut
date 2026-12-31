@@ -14,7 +14,7 @@ import { isSamePull } from "../board-view/pull-url.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, runPlace } from "../pool/pool-state.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
-import { sayOnce } from "../pool-reviewers/pool-reviewers.ts";
+import { sayOnce } from "../pool-reviewers/rereview-starts/say-once.ts";
 import { heldPullUrlsOf } from "../pull-reading/kept-pulls.ts";
 import { readOpenedPulls } from "../pull-reading/opened-record.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";

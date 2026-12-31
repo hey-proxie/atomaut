@@ -6,7 +6,7 @@ import { answerableReview, standingBlock } from "../../reviewer-port/reviewer-po
 import { bodyChangeSince, editedSince, personAnsweredSince } from "../rereview-starts/answers-since.ts";
 import { repliesToQuote } from "../rereview-starts/replies.ts";
 import { startBriefedRereview, startRereview } from "../rereview-starts/rereview-start.ts";
-import { briefOf } from "../reviewer-start-attempts.ts";
+import { briefOf } from "../review-brief.ts";
 import type { ReviewedHead, StartAnswer } from "../reviewer-start-attempts.types.ts";
 
 /**

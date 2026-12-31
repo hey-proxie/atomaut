@@ -11,21 +11,6 @@ import { reviewerLogin,reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import type { ReviewerWord, SaidAndRetry, UnpostedLine, WordLook } from "./pool-reviewers.types.ts";
 import { noteReviewerLook, reviewPull } from "./pool-reviewers/pull-look.ts";
 import { isReviewBlocked } from "./reviewer-start-attempts/head-holds.ts";
-export { isBodyChangedSinceReview, namedCommitOf } from "./rereview-starts/answers-since.ts";
-export { oneLookAtATime } from "./rereview-starts/look-guard.ts";
-export { sayOnce } from "./rereview-starts/say-once.ts";
-export { recordReview, reviewsRecorded } from "./reviewer-look.ts";
-export { startFor } from "./reviewer-look/first-start.ts";
-export { showStartRefusals } from "./reviewer-look/refusal-card.ts";
-export { briefOf } from "./reviewer-start-attempts.ts";
-export type { ReviewedHead } from "./reviewer-start-attempts.types.ts";
-export { reviewLabel } from "./reviewer-start-attempts/fit-wait.ts";
-export { isReviewBlocked, isStillBlockedAt } from "./reviewer-start-attempts/head-holds.ts";
-export { adoptRememberedReviewers, rememberReviewers } from "./reviewer-start-attempts/memory-file.ts";
-export { REVIEW_START_LIMIT_MS } from "./reviewer-start-attempts/recorded-start.ts";
-export { rereviewAgain, rereviewOnAsk } from "./unposted-verdicts/asked-rereview.ts";
-export { isRefusedOverEarlier } from "./unposted-verdicts/kept-ask.ts";
-export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS } from "./unposted-verdicts/verdict-lines.ts";
 
 /**
  * The reviewer for each open pull request of a watched run, when the machine starts one (`reviewPull`): a `not-convinced` verdict on a head asks the worker to

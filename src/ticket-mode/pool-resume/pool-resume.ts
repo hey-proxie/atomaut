@@ -32,16 +32,13 @@ import { hasRefusedSince, hasResumedSince, isRestartable, isStillOwed, isTriedAg
 import type { OwedRun, RestartRead } from "./owed-runs.types.ts";
 import { isUntoldDecline } from "./pool-decline.ts";
 import type { JudgedRun, PromptOnePr, ResumeOverPr, RunFolderAndOwed } from "./pool-resume.types.ts";
-import { dropResume, idleCleared, idleTail, isNotIdle, reseatLostEnvironment } from "./pool-resume/idle-resume.ts";
+import { idleCleared } from "./pool-resume/idle-clock.ts";
+import { dropResume, idleTail, isNotIdle, reseatLostEnvironment } from "./pool-resume/idle-resume.ts";
 import { atPrompt } from "./pool-resume/restart-prompt.ts";
 import { isRefusedJustNow, isResumable, resumeOrReseat } from "./pool-resume/send-resume.ts";
 import { readRestartOwed, settleOwed, settleResumed, settleRun } from "./restart-reading.ts";
 import { noteWorkingOnce, staysOwed, wakeOf } from "./restart-wake.ts";
 import { MENU_WATCH_MS, watchBoardRunMenus, watchForResumeMenu } from "./resume-menu.ts";
-export { IDLE_RESUME_MS } from "../background-work/idle-limit.ts";
-export { agentTargetAsync, offerToAgentAsync, readScreen, sendToAgentAsync, SENT_AGAIN, SENT_ONCE } from "./agent-pane.ts";
-export { reseatMoved } from "./moved-workspaces.ts";
-export { LIVE_RESTART_READS, readRestart, RESTARTS_FILE } from "./restart-reading.ts";
 
 /**
  * After a restart, every running run whose agent is idle (or done) at a prompt, or whose pane shows it was interrupted, and that has written no outcome but a `working` note, is sent the resume prompt once. A run

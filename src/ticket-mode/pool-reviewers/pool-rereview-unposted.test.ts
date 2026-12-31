@@ -16,7 +16,7 @@ import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts"
 import { BODY, clock, HEAD, MINUTE, refusedFile, settled, standoffRun } from "../pool/standoff/pool-standoff-fixture.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
 import type { Run, StageDecision } from "./pool-rereview-unposted.types.ts";
-import { VERDICT_RETRY_MS } from "./pool-reviewers.ts";
+import { VERDICT_RETRY_MS } from "./unposted-verdicts/verdict-lines.ts";
 
 /** What the worker's reply says, which summons the re-review. */
 const REPLY = "That is not a defect in this diff: the bundle was 340 KB before it.";

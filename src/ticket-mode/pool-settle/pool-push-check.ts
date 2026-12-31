@@ -7,7 +7,7 @@ import { MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { worktreesIn } from "../pool/pool-paths.ts";
 import { isPlanning, runPlace } from "../pool/pool-state.ts";
-import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
+import { sendToAgentAsync } from "../pool-resume/agent-pane.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { isCapPlanner } from "../queue/rounds/queue-cap.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";

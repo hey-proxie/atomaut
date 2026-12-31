@@ -9,14 +9,15 @@ import { test } from "node:test";
 import { present } from "../../lib/present.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost, type FakePull, fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import { cancelledRerunWords } from "../board-view/pull-requests/cancelled-rerun-words.ts";
+import { cancelledRerunWords, MAX_CANCELLED_RUNS } from "../board-view/pull-requests/cancelled-rerun-words.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { MAX_REFUSALS } from "../pr-state-machine/cancelled-run-transitions.ts";
 import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
 import { type Outcome, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
-import { cancelledGateRuns, MAX_CANCELLED_RUNS, MAX_REFUSALS } from "./pool-cancelled-gate.ts";
+import { cancelledGateRuns } from "./pool-cancelled-gate.ts";
 import type { AsyncStep, CancelledWorldOptions, RerunRunsOverride, RunsInProgressOverride } from "./pool-cancelled-gate.types.ts";
 
 const NOW = 1_000_000;

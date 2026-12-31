@@ -4,7 +4,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import type { MergedStep } from "../board-view/steps/plan-steps.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
-import { pullHeadsOf } from "../pool-settle/pool-settle.ts";
+import { pullHeadsOf } from "../pool-settle/pull-reads.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { passesDue, queueNextPass } from "../queue/steps/queue-next-pass.ts";
 import type { PassDue } from "../queue/steps/queue-next-pass.types.ts";

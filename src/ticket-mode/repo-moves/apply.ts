@@ -8,7 +8,7 @@
 import { attempt } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import { rememberReviewers } from "../pool-reviewers/pool-reviewers.ts";
+import { rememberReviewers } from "../pool-reviewers/reviewer-start-attempts/memory-file.ts";
 import type { RepositoryMoves } from "./moves.types.ts";
 import { didMoveMap, didMoveMemoryInPlace, didMoveSet, movedValue, moveQueuePulls, moveReviewerFile } from "./rewrite.ts";
 

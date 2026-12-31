@@ -32,7 +32,7 @@ import { claimWarningOf, pullReviewsOf } from "../pool-reviewers/pool-reviewers/
 import { startGreenReviewers } from "../pool-reviewers/pool-reviewers/green-head-pass.ts";
 import { reviewNewHeads } from "../pool-reviewers/pool-reviewers/new-head-sweep.ts";
 import { releaseReviewers } from "../pool-reviewers/pool-reviewers/release.ts";
-import { close } from "../pool-settle/pool-settle.ts";
+import { close } from "../pool-settle/run-end.ts";
 import { rereadBlockers } from "../pool-start/link-reread.ts";
 import { noteStopping, poolFigures } from "../pool-start/pool-figures.ts";
 import { readoptRuns } from "../pool-start/pool-readopt.ts";
@@ -63,7 +63,7 @@ import type { PoolContext, QueueStore } from "./pool-context.types.ts";
 import type { PoolDependencies } from "./pool-seams.types.ts";
 import { log, messageOf } from "./pool-state.ts";
 import { contextWorkNames, contextWorkSettled, underWay } from "./work-under-way.ts";
-export { MAX_REPOST_ATTEMPTS } from "../pool-reviewers/pool-reviewers.ts";
+export { MAX_REPOST_ATTEMPTS } from "../pool-reviewers/unposted-verdicts/verdict-lines.ts";
 export { conflictLines, doneComment, feedbackSince, parseOutcome, publishResult } from "../pool-settle/pool-outcome.ts";
 export { isStartDialog } from "../pool-start/pool-start.ts";
 export { readEdit } from "../ticket-source/outcome/proposed-edit.ts";

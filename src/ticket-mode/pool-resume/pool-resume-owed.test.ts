@@ -10,9 +10,9 @@ import { releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { isStillOwed, owedAfter } from "./owed-runs.ts";
 import type { OwedRuns } from "./owed-runs.types.ts";
-import { RESTARTS_FILE } from "./pool-resume.ts";
 import { createdWith, liveRuns, MIN, T0 } from "./pool-resume-fixture.ts";
 import type { OwedFile, Run } from "./pool-resume-owed.types.ts";
+import { RESTARTS_FILE } from "./restart-reading.ts";
 import { RESUME_PROMPT } from "./resume-prompt.ts";
 
 const FOUR = ["NBF-1", "NBF-2", "NBF-3", "NBF-4"] as const;

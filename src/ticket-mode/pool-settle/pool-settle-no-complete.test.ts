@@ -14,10 +14,10 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { resultComment } from "./pool-outcome.ts";
-import { NOT_COMPLETED_NOTE } from "./pool-settle.ts";
 import type { NoCompleteOptions } from "./pool-settle-no-complete.types.ts";
 import type { CapturedAct, Restore } from "./pool-settled-drop.types.ts";
 import { poolWorkSettled } from "./pool-settled-fixture.ts";
+import { NOT_COMPLETED_NOTE } from "./result-completion.ts";
 
 const KEY = "NBF-1";
 const DONE = { kind: "done", reason: "every Done-when line holds on main", evidence: ["npm test: 12 pass"] } as const;

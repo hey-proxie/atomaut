@@ -4,7 +4,7 @@
 import { atRefusalLevel } from "../../../herdr-agents/prompt-refusals.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
-import { offerToAgentAsync } from "../../pool-resume/pool-resume.ts";
+import { offerToAgentAsync } from "../../pool-resume/agent-pane.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { recordFed } from "../../queue/waits/queue-wait-pulls.ts";
 import { MERGED_SIG, mergedEnding, mergedPrompt } from "../../wait-on/merged-pull.ts";

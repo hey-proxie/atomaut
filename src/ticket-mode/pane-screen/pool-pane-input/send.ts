@@ -3,7 +3,7 @@
 import { herdrRefusal } from "../../../agents/herdr-agents.ts";
 import { readDialogLines } from "../../../sessions/pane-dialog-read.ts";
 import { HERDR_CALL_MS } from "../../pool/pool-herdr.ts";
-import { readScreen, sendToAgentAsync } from "../../pool-resume/pool-resume.ts";
+import { readScreen, sendToAgentAsync } from "../../pool-resume/agent-pane.ts";
 import type { PaneKey } from "../pane-input-limits.ts";
 import type { PaneInput, Picked, Target } from "../pool-pane-input.types.ts";
 import { readSafetyPrompt } from "../safety-prompt.ts";

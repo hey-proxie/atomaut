@@ -16,7 +16,6 @@ import type { ReviewedHead } from "./reviewer-start-attempts.types.ts";
 import { reviewLabel } from "./reviewer-start-attempts/fit-wait.ts";
 import { paperworkHoldOf } from "./reviewer-start-attempts/head-holds.ts";
 import { unpostedOf } from "./unposted-verdicts.ts";
-export { recordReview, reviewsRecorded } from "./review-token-record.ts";
 
 /** {@link reviewPull}, with no other look at the pull request under way. A head with no review gets its first review's verdict seen to, and one with a review posted gets its re-review's (HEY-145). `context` is the pool, `reviewer` the reviewer port it starts, `url` the pull request, and `given` the state the last look read, with `early` saying whether its start may be early. */
 export async function lookAt({ ctx: context, reviewer, url, given }: LookRequest): Promise<LookResult | null> {

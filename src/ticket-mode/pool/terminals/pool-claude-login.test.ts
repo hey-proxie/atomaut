@@ -4,12 +4,12 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { IDLE_RESUME_MS } from "../../background-work/idle-limit.ts";
 import { boardSignalsPath, loadSignals, setSignals } from "../../board-signals/store.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
 import { LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, loginAct, loginSentence } from "../../claude-account/claude-login.ts";
 import type { ClaudeLoginReads } from "../../claude-account/claude-login.types.ts";
-import { IDLE_RESUME_MS } from "../../pool-resume/pool-resume.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import { deliberateHold } from "../../pool-start/pool-start.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";

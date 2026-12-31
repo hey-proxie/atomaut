@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { agentTargetAsync, sendToAgentAsync } from "../../pool-resume/pool-resume.ts";
+import { agentTargetAsync, sendToAgentAsync } from "../../pool-resume/agent-pane.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
 import { newPoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";

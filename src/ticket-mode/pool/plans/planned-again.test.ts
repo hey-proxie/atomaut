@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { parsePaths } from "../../plan-claims/overlap.ts";
 import { parseStamp, stampedPlan } from "../../plan-claims/plan-stamp.ts";
-import { briefOf } from "../../pool-reviewers/pool-reviewers.ts";
+import { briefOf } from "../../pool-reviewers/review-brief.ts";
 import { copyRefusedPlan } from "../../pool-settle/pool-replan-once.ts";
 import { pauseQueue, resumeQueue } from "../../queue/queue-transitions.ts";
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";

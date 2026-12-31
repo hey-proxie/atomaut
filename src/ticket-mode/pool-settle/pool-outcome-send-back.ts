@@ -14,7 +14,7 @@ import { join } from "node:path";
 
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isPlanning, isSameRun, log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
-import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
+import { sendToAgentAsync } from "../pool-resume/agent-pane.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { isCapPlanner } from "../queue/rounds/queue-cap.ts";

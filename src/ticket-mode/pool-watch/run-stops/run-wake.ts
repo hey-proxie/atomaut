@@ -7,7 +7,7 @@ import { ciSinceOf } from "../../ci-spend/view.ts";
 import { takeBackFiles } from "../../file-release/take-back.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { isSameRun, log, runMembers, runPlace, updateEach } from "../../pool/pool-state.ts";
-import { sendToAgentAsync, SENT_AGAIN, SENT_ONCE } from "../../pool-resume/pool-resume.ts";
+import { sendToAgentAsync, SENT_AGAIN, SENT_ONCE } from "../../pool-resume/agent-pane.ts";
 import type { Entry, Queue, WorkingNote } from "../../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../../queue/queue-entries-and-outcomes.ts";
 import { logEvent, shortReason } from "../../queue/run-log.ts";

@@ -10,7 +10,7 @@ import { IDLE_RESUME_MS } from "../../background-work/idle-limit.ts";
 import { escalationReason } from "../../decisions/escalation.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { runMembers, runPlace, updateEach } from "../../pool/pool-state.ts";
-import { end } from "../../pool-settle/pool-settle.ts";
+import { end } from "../../pool-settle/run-end.ts";
 import type { Entry, Queue, ResumeNote } from "../../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../../queue/queue-entries-and-outcomes.ts";
 import { readScreen } from "../agent-pane.ts";
@@ -21,6 +21,7 @@ import type { IdleTailPr, ReseatPr, WatchedRun } from "../pool-resume.types.ts";
 import { isOwed, wakeStillOwed } from "../restart-wake.ts";
 import { onResumeMenu } from "../resume-menu.ts";
 import { utcClock } from "../resume-prompt.ts";
+import { idleFrom, markBackground, unmarkBackground } from "./idle-clock.ts";
 import { hasBackgroundWork, hasIdleBackgroundWork, isOnItsWait } from "./run-waiting.ts";
 import { isRefusedJustNow, isStillResumable, resumeOrReseat } from "./send-resume.ts";
 
@@ -97,22 +98,6 @@ async function resumeIdleRun(pr: IdleTailPr, since: number, resume: ResumeNote |
   if (freshAgentOnce(context, current, { site: "idle-after-resume", why: "it sat idle at a prompt after the board's resume prompt" })) return;
   end(context, current, { kind: "needs-human", reason: escalationReason(undefined, `idle at a prompt since ${utcClock(since)}; the board's resume prompt at ${utcClock(resume.at)} did not start it`) });
 }
-
-/** A run first seen idle at a prompt: its idle clock starts at `since`. PURE. */
-const idleFrom = (since: number) => (queue: Queue, key: string): Queue => replace(queue, key, (entry) => ({ ...entry, idleSince: since }));
-
-/**
- * A run seen working, waiting, or answered by a person (HEY-5), has no idle clock. Written only when it had one. PURE.
- * @param queue The queue as the store holds it.
- * @param key The ticket's key.
- */
-export const idleCleared = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => entry.idleSince === undefined ? entry : withoutKeys(entry, "idleSince", "idleBackground"));
-
-/** An idle run with background work running: kept on the run, so `needs_attention` does not list it as idle (HEY-5). Written only when it was not marked: `queue` with the run of `key` so marked. PURE. */
-const markBackground = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => (entry.idleBackground === true ? entry : { ...entry, idleBackground: true }));
-
-/** An idle run with no background work now. Written only when it was marked: `queue` with the run of `key` so unmarked. PURE. */
-const unmarkBackground = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => (entry.idleBackground === true ? withoutKeys(entry, "idleBackground") : entry));
 
 /**
  * A run's resume is over ({@link isResumeOver}): it is spent, and its card no longer says it. PURE.
