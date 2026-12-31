@@ -201,13 +201,16 @@ test("HEY-627: a planning run that asked, holding a pull request, is retried as 
   assert.deepEqual([queued.phase, queued.review], ["queued", undefined]);
 });
 
-test("HEY-627: a refresh with a host that cannot say who names the ticket adopts nothing and does not fail", async () => {
+test("HEY-627: a run whose lookup the host cannot answer does not stop the next run being looked up", async () => {
   const made = await reviewing();
   emptiedRun(made, "no-outcome");
-  made.codeHost.pullsNaming = async () => null;
-  const lines = await logged(() => made.pool.refreshTracker());
-  assert.equal(run(made).review, undefined);
-  assert.doesNotMatch(lines.join(""), /TypeError|Cannot read properties/);
+  const second = { ...run(made), ticket: { ...run(made).ticket, key: "NBF-2" } };
+  made.store.set({ ...made.store.get(), entries: [run(made), second] });
+  seedPullAt(made.codeHost, made.person, { body: "Closes NBF-2", state: "open" });
+  const read = made.codeHost.pullsNaming.bind(made.codeHost);
+  made.codeHost.pullsNaming = async (key, repositories) => (key === "NBF-1" ? null : read(key, repositories));
+  await logged(() => made.pool.refreshTracker());
+  assert.deepEqual(made.store.get().entries.map(({ review }) => review?.length), [undefined, 1]);
 });
 
 test("HEY-627: a run queued again while the host is being asked is not given the pull request", async () => {
