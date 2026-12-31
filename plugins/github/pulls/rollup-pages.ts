@@ -6,7 +6,7 @@
  *
  * @module
  */
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import { presentFields } from "../present-fields.ts";
 import type { CheckPageReader, CheckPageReaderSync, CheckRepository, CommitPageAt, Contexts, ReadRollup } from "./rollup-pages.types.ts";
 
@@ -70,6 +70,6 @@ const cutWords = (error: unknown): string => `the check list could not be read w
 
 /** What `error` says went wrong. */
 function reasonOf(error: unknown): string {
-  if (error instanceof GhFailure && error.stderr.trim() !== "") return error.stderr;
+  if (error instanceof GhFailureError && error.stderr.trim() !== "") return error.stderr;
   return Error.isError(error) ? error.message : String(error);
 }

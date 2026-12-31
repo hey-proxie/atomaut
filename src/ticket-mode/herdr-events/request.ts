@@ -8,11 +8,12 @@ import type { Connection, Line, LineHandler, ReadTo, Request, Settle, Waiting } 
 const ANSWER_MS = 10_000;
 
 /** herdr's refusal of a request. */
-export class Refused extends Error {
+export class RefusedError extends Error {
+  override name = "RefusedError";
   readonly code: string | undefined;
 
-  constructor(error: NonNullable<Line["error"]>) {
-    super(error.message ?? error.code ?? "herdr refused the request");
+  constructor(error: NonNullable<Line["error"]>, options?: ErrorOptions) {
+    super(error.message ?? error.code ?? "herdr refused the request", options);
     this.code = error.code;
   }
 }
@@ -54,7 +55,7 @@ function readAnswer(socket: Socket, heard: LineHandler, to: ReadTo): void {
   let isAnswered = false;
   onLines(socket, (line) => {
     if (line.event !== undefined) return heard(line);
-    if (line.error !== undefined) return isAnswered ? void socket.destroy() : to.fail(new Refused(line.error));
+    if (line.error !== undefined) return isAnswered ? void socket.destroy() : to.fail(new RefusedError(line.error));
     isAnswered = true;
     to.answered(line);
   });

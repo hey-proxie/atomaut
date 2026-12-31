@@ -19,7 +19,7 @@ const logArguments = (job: JobAddress): string[] => ["api", `repos/${job.repo}/a
 const isRefusal = (error: unknown): boolean => /HTTP 4(?!29)\d\d/.test(wholeMessage(error));
 
 /** Whether `error` is the outside client's breaker holding the read off, which the outage's own lines cover (HEY-503). Told by its name, as a plugin imports only types from core. PURE. */
-const isHeldOff = (error: unknown): boolean => (error as Error)?.name === "ServiceUnavailable";
+const isHeldOff = (error: unknown): boolean => (error as Error)?.name === "ServiceUnavailableError";
 
 /**
  * What is logged of a log that could not be read.

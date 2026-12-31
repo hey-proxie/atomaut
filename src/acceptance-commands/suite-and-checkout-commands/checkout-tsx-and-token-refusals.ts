@@ -1,7 +1,7 @@
 /**
  * The Acceptance refusals for a `cd` into a checkout, for a `tsx` loader, and for a command that needs a credential the job does not have.
  */
-import { homeHostConfig, HostConfigRefusal } from "../../host/host-config.ts";
+import { homeHostConfig, HostConfigRefusalError } from "../../host/host-config.ts";
 import { readOrNull } from "../../lib/unreadable.ts";
 import type { Unreadable } from "../../lib/unreadable.types.ts";
 import { doesNeedToken, handRunDeclaration } from "../command-classes-and-declarations.ts";
@@ -75,7 +75,7 @@ function primaryCheckoutOfHost(): string | Unreadable {
     const host = homeHostConfig();
     return host.projects.find((project) => project.id === host.primary)?.checkout ?? unreadable;
   } catch (error) {
-    if (error instanceof HostConfigRefusal) return unreadable;
+    if (error instanceof HostConfigRefusalError) return unreadable;
     throw error;
   }
 }

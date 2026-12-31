@@ -1,4 +1,4 @@
-import type { HostConfigRefusal } from "./declaration-fields.ts";
+import type { HostConfigRefusalError } from "./declaration-fields.ts";
 
 /** The webhook receiver the gate listens on: its loopback port, the path of its secret, and the tunnel that exposes it. */
 export type EventsReceiver = { port: number, secretPath: string, tunnel: "cloudflare" | "tailscale" };
@@ -15,4 +15,4 @@ export type EventsDeclaration =
   | ({ source: "webhook", receiver: Readonly<EventsReceiver>, reconcileMinutes: number } & EventsTunnelFacts);
 
 /** Builds the refusal for a value that is not right, given why it is not. */
-export type RefusalMaker = (why: string) => HostConfigRefusal;
+export type RefusalMaker = (why: string) => HostConfigRefusalError;

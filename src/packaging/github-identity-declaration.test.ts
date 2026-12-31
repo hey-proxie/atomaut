@@ -11,7 +11,7 @@ import { temporaryDirectoryForFile } from "./../lib/temporary-fixture.ts";
 const SETUP = temporaryDirectoryForFile("github-identity-declaration-setup-");
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ projects: [{ id: "p", checkout: SETUP }], primary: "p" }));
 process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
-const { GITHUB_ROLES, HostConfigRefusal, parseHostConfig, roleIdentity } = await import("../host/host-config.ts");
+const { GITHUB_ROLES, HostConfigRefusalError, parseHostConfig, roleIdentity } = await import("../host/host-config.ts");
 const { SUPPORTED_SCHEMA } = await import("../project/project-config.ts");
 
 const HOST = {
@@ -23,7 +23,7 @@ const refusalField = (extra: Record<string, unknown>) => {
   try {
     parse(extra);
     return "not refused";
-  } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
+  } catch (error) { return error instanceof HostConfigRefusalError ? error.field : `not a refusal: ${error}`; }
 };
 const SCHEDULER_APP = { mode: "github-apps", appId: "123456", keyPath: "/home/h/.config/agent-org/apps/a11ign-scheduler.pem" };
 const role = (value: unknown, name = "scheduler") => ({ github: { identity: { [name]: value } } });

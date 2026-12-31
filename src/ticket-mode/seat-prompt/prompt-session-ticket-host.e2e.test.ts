@@ -3,7 +3,7 @@
  *
  * `handoff-queue.ts` once evaluated `SESSIONS_FILE = roleBriefPath("sessions.json").absolute` when it was imported. That reads
  * `<root>/.agent-org/project.json`, and a ticket-only host's checkout root is blank, so `node src/sessions/prompt-session.ts liaison hello`
- * died with `ProjectDeclarationRefusal` before it reached herdr. `sessionsFile()` (HEY-104) resolves the roster per call and answers a
+ * died with `ProjectDeclarationRefusalError` before it reached herdr. `sessionsFile()` (HEY-104) resolves the roster per call and answers a
  * ticket-only host with the one the tool ships.
  *
  * `src/messaging/ticket-host-delivery.test.ts` proves that the modules import and that `converse.ts` delivers. This file runs the
@@ -63,7 +63,7 @@ const sessionsNamed = (calls: string[][]): string[] => [...new Set(calls.map((co
 test("`node src/prompt-session.ts liaison hello` on a ticket-only host does not refuse, and asks herdr in the host's session", () => {
   const ran = promptLiaison();
   const output = `${ran.stdout}${ran.stderr}`;
-  assert.doesNotMatch(output, /ProjectDeclarationRefusal|REFUSED|cannot be read/, output);
+  assert.doesNotMatch(output, /ProjectDeclarationRefusalError|REFUSED|cannot be read/, output);
   assert.equal(ran.status, HELD, `an FYI order is held, which is exit ${HELD}: ${output}`);
   assert.match(output, /HELD handoff\/liaison\//);
   assert.ok(ran.calls.length > 0, "herdr was asked");

@@ -3,7 +3,7 @@
  */
 
 import type { Place, SummaryConfig } from "../config.types.ts";
-import { describe, isObject, MessagingConfigRefusal, refusalAt, refuseUnknownKeys } from "./refusal.ts";
+import { describe, isObject, MessagingConfigRefusalError, refusalAt, refuseUnknownKeys } from "./refusal.ts";
 
 /** The field defaults of a summary that is DECLARED. It is not what an absent `summary` key means: that is no summary at all. */
 export const DEFAULT_SUMMARY = Object.freeze({ at: "08:00", timezone: "Europe/London" });
@@ -47,7 +47,7 @@ function refuseUnknownTimezone(timezone: string, place: Place): void {
   try {
     new Intl.DateTimeFormat("en-GB", { timeZone: timezone });
   } catch (error) {
-    throw new MessagingConfigRefusal(`${place.key}.summary.timezone`, `\`${timezone}\` is not a timezone this runtime knows`, { source: place.source, options: { cause: error } });
+    throw new MessagingConfigRefusalError(`${place.key}.summary.timezone`, `\`${timezone}\` is not a timezone this runtime knows`, { source: place.source, cause: error });
   }
 }
 

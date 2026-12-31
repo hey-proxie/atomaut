@@ -12,7 +12,9 @@ import type { Answer, Answered, ConventionsAnswer, ParsedProfileText, Profile, P
 export const PROFILE_SCHEMA = 1;
 
 /** A profile that is not one onboard can use, refused by the field it names. */
-export class ProfileRefusal extends Error {}
+export class ProfileRefusalError extends Error {
+  override name = "ProfileRefusalError";
+}
 
 /** The keys a profile file may hold. Messaging is no profile key: it is configured in a project's `project.json`, which a ticket-only laptop has none of. */
 const TOP_KEYS = ["schema", "tracker", "codeHost", "publish", "reviewer", "exposure", "conventions", "repos", "cloneOrganisation", "notes"] as const;
@@ -31,11 +33,11 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
  */
 export function profilePathOf(profile: string, environment: Environment, home: string): string {
   if (!profile.includes("/")) {
-    if (!PROFILE_NAME.test(profile)) throw new ProfileRefusal(`--profile ${profile}: a profile's name is letters, digits, \`.\`, \`_\` and \`-\`, or a path with a \`/\` in it`);
+    if (!PROFILE_NAME.test(profile)) throw new ProfileRefusalError(`--profile ${profile}: a profile's name is letters, digits, \`.\`, \`_\` and \`-\`, or a path with a \`/\` in it`);
     return join(agentOrgHome(environment, home), "profiles", `${profile}.json`);
   }
   const path = profile === "~" || profile.startsWith("~/") ? join(home, profile.slice(1)) : profile;
-  if (!isAbsolute(path)) throw new ProfileRefusal(`--profile ${profile}: a profile given as a path must be an absolute path`);
+  if (!isAbsolute(path)) throw new ProfileRefusalError(`--profile ${profile}: a profile given as a path must be an absolute path`);
   return path;
 }
 
@@ -90,7 +92,7 @@ function answerer(ask: ProfileAnswers["ask"]): Answer {
 
 async function askPublisher(answer: Answer): Promise<string> {
   const publisher = await answer("Publisher: none", "none");
-  if (publisher !== "none") throw new ProfileRefusal("publish: onboard asks only for none; a Slack publisher is written into the profile file by hand, with its run");
+  if (publisher !== "none") throw new ProfileRefusalError("publish: onboard asks only for none; a Slack publisher is written into the profile file by hand, with its run");
   return publisher;
 }
 
@@ -144,17 +146,17 @@ export function parseProfile(text: string, catalog: Catalog = defaultCatalog()):
 
 function topLevelOf(text: string): ParsedProfileText {
   const parsed = parsedJson(text);
-  if (!isObject(parsed)) throw new ProfileRefusal("must be a JSON object");
+  if (!isObject(parsed)) throw new ProfileRefusalError("must be a JSON object");
   refuseUnknownKeys(parsed);
-  if (parsed.schema !== PROFILE_SCHEMA) throw new ProfileRefusal(`schema must be ${PROFILE_SCHEMA}, the one this release reads`);
+  if (parsed.schema !== PROFILE_SCHEMA) throw new ProfileRefusalError(`schema must be ${PROFILE_SCHEMA}, the one this release reads`);
   const { repos } = parsed;
-  if (!Array.isArray(repos) || repos.length === 0) throw new ProfileRefusal("repos must list at least one repository, as { \"name\", \"remote\", \"path\" }");
+  if (!Array.isArray(repos) || repos.length === 0) throw new ProfileRefusalError("repos must list at least one repository, as { \"name\", \"remote\", \"path\" }");
   return { ...parsed, repos };
 }
 
 function refuseUnknownKeys(parsed: Record<string, unknown>): void {
   for (const key of Object.keys(parsed)) {
-    if (!(TOP_KEYS as readonly string[]).includes(key)) throw new ProfileRefusal(`${key} is not a profile key: the keys are ${TOP_KEYS.join(", ")}`);
+    if (!(TOP_KEYS as readonly string[]).includes(key)) throw new ProfileRefusalError(`${key} is not a profile key: the keys are ${TOP_KEYS.join(", ")}`);
   }
 }
 
@@ -172,27 +174,27 @@ function parsedJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new ProfileRefusal(`is not valid JSON: ${(error as Error).message}`);
+    throw new ProfileRefusalError(`is not valid JSON: ${(error as Error).message}`);
   }
 }
 
 function repositoryOf(value: unknown, index: number): ProfileRepository {
   const field = `repos[${index}]`;
   if (!isObject(value) || typeof value.name !== "string" || !REPO_NAME.test(value.name)) {
-    throw new ProfileRefusal(`${field}.name is a clone's name: letters, digits, \`.\`, \`_\` and \`-\``);
+    throw new ProfileRefusalError(`${field}.name is a clone's name: letters, digits, \`.\`, \`_\` and \`-\``);
   }
-  if (typeof value.path !== "string" || value.path === "") throw new ProfileRefusal(`${field}.path is the checkout's path, such as "~/repos/<dir>"`);
+  if (typeof value.path !== "string" || value.path === "") throw new ProfileRefusalError(`${field}.path is the checkout's path, such as "~/repos/<dir>"`);
   const isRemoteRefused = value.remote !== undefined && (typeof value.remote !== "string" || !REPOSITORY.test(value.remote));
   if (isRemoteRefused) {
-    throw new ProfileRefusal(`${field}.remote is the repository as owner/repo, such as "<owner>/<repo>"`);
+    throw new ProfileRefusalError(`${field}.remote is the repository as owner/repo, such as "<owner>/<repo>"`);
   }
   return { name: value.name, path: value.path, ...(typeof value.remote === "string" && { remote: value.remote }) };
 }
 
 function block(value: unknown, field: string, providers: readonly string[]): ProfileBlock {
-  if (!isObject(value)) throw new ProfileRefusal(`${field} must be an object with a provider, such as { "provider": "${providers[0]}" }`);
+  if (!isObject(value)) throw new ProfileRefusalError(`${field} must be an object with a provider, such as { "provider": "${providers[0]}" }`);
   if (typeof value.provider !== "string" || !providers.includes(value.provider)) {
-    throw new ProfileRefusal(`${field}.provider must be one of ${providers.map((name) => `"${name}"`).join(", ")}, not ${JSON.stringify(value.provider)}`);
+    throw new ProfileRefusalError(`${field}.provider must be one of ${providers.map((name) => `"${name}"`).join(", ")}, not ${JSON.stringify(value.provider)}`);
   }
   return value as ProfileBlock;
 }
@@ -211,9 +213,9 @@ function codeHostOf(value: unknown, catalog: Catalog): ProfileBlock {
 function reviewerAppOf(value: unknown): ReviewerApp | undefined {
   if (value === undefined) return undefined;
   const at = "codeHost.reviewerApp";
-  if (!isObject(value) || typeof value.slug !== "string" || value.slug === "") throw new ProfileRefusal(`${at}.slug is the App's slug, as its page on GitHub names it`);
+  if (!isObject(value) || typeof value.slug !== "string" || value.slug === "") throw new ProfileRefusalError(`${at}.slug is the App's slug, as its page on GitHub names it`);
   for (const key of ["appId", "installationId"] as const) {
-    if (!Number.isSafeInteger(value[key]) || (value[key] as number) <= 0) throw new ProfileRefusal(`${at}.${key} is the id GitHub issued: a positive whole number`);
+    if (!Number.isSafeInteger(value[key]) || (value[key] as number) <= 0) throw new ProfileRefusalError(`${at}.${key} is the id GitHub issued: a positive whole number`);
   }
   return { slug: value.slug, appId: value.appId as number, installationId: value.installationId as number };
 }
@@ -221,27 +223,27 @@ function reviewerAppOf(value: unknown): ReviewerApp | undefined {
 function conventionsOf(value: unknown): Profile["conventions"] {
   if (value === undefined) return undefined;
   if (!isObject(value) || typeof value.plugin !== "string" || !PLUGIN.test(value.plugin)) {
-    throw new ProfileRefusal("conventions.plugin is the plugin as name@marketplace, such as \"<name>@<marketplace>\"");
+    throw new ProfileRefusalError("conventions.plugin is the plugin as name@marketplace, such as \"<name>@<marketplace>\"");
   }
   if (typeof value.marketplace !== "string" || !REPOSITORY.test(value.marketplace)) {
-    throw new ProfileRefusal("conventions.marketplace is the GitHub repository the plugin's marketplace is in, as owner/repo");
+    throw new ProfileRefusalError("conventions.marketplace is the GitHub repository the plugin's marketplace is in, as owner/repo");
   }
-  if (value.prReview !== undefined && typeof value.prReview !== "boolean") throw new ProfileRefusal("conventions.prReview must be true or false");
+  if (value.prReview !== undefined && typeof value.prReview !== "boolean") throw new ProfileRefusalError("conventions.prReview must be true or false");
   return { plugin: value.plugin, marketplace: value.marketplace, ...(value.prReview !== undefined && { prReview: value.prReview }) };
 }
 
 function cloneAnswerOf(value: unknown): Pick<Profile, "cloneOrganisation"> {
   if (value === undefined) return {};
-  if (typeof value !== "boolean") throw new ProfileRefusal("cloneOrganisation must be true or false");
+  if (typeof value !== "boolean") throw new ProfileRefusalError("cloneOrganisation must be true or false");
   return { cloneOrganisation: value };
 }
 
 function notesOf(value: unknown): Profile["notes"] {
   if (value === undefined) return undefined;
-  if (!isObject(value)) throw new ProfileRefusal("notes must be an object of the markdown files it copies, such as { \"worker\": \"<path>\" }");
+  if (!isObject(value)) throw new ProfileRefusalError("notes must be an object of the markdown files it copies, such as { \"worker\": \"<path>\" }");
   for (const [key, path] of Object.entries(value)) {
-    if (key !== "worker" && key !== "review") throw new ProfileRefusal(`notes.${key} is not a note: the notes are worker and review`);
-    if (typeof path !== "string" || !isAbsolute(path)) throw new ProfileRefusal(`notes.${key} must be an absolute path`);
+    if (key !== "worker" && key !== "review") throw new ProfileRefusalError(`notes.${key} is not a note: the notes are worker and review`);
+    if (typeof path !== "string" || !isAbsolute(path)) throw new ProfileRefusalError(`notes.${key} must be an absolute path`);
   }
   return value as Profile["notes"];
 }

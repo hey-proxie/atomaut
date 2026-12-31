@@ -11,7 +11,7 @@ import { CRASH_RETRIES } from "../outside-calls/crash-retry.ts";
 import { createOutsideClient } from "../outside-calls/outside-client.ts";
 import { BREAKER_FAILURES } from "../outside-calls/outside-client/breaker.ts";
 import { failureKindOf, isTransient } from "../outside-calls/outside-client/failure-kind.ts";
-import { ServiceUnavailable } from "../outside-calls/outside-client/service-unavailable.ts";
+import { ServiceUnavailableError } from "../outside-calls/outside-client/service-unavailable.ts";
 import { ensureSession } from "../pool-start/pool-start.ts";
 import { programStandIns } from "./fixtures/program-stand-ins.test.support.ts";
 import { herdrName } from "./pool.ts";
@@ -99,7 +99,7 @@ test("After ten failed herdr attempts in a row herdr's breaker refuses the next 
   for (let failed = 0; failed < BREAKER_FAILURES; failed += 1) await assert.rejects(herdr(START, 5));
   const made = options.length;
   const refusal = await rejectionOf(herdr(LIST, 5));
-  assert.ok(refusal instanceof ServiceUnavailable);
+  assert.ok(refusal instanceof ServiceUnavailableError);
   assert.match(refusal.message, /^herdr is unavailable/);
   assert.equal(options.length, made, "the call was not made");
   assert.equal(isTransient(refusal), true);
@@ -160,6 +160,6 @@ test("Whether herdr's server is up is asked directly, not through the board's cl
   const context = newPoolContext(made.store, { settings: made.settings, source: createFakeTracker([fakeTicket(KEY)]), codeHost: {} as never, ...programStandIns(), hook: { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" },
     herdr: () => assert.fail("synchronous herdr called"), herdrAsync: async (arguments_) => made.herdr.run(arguments_), restartReads: { bootId: () => "boot-1", herdrStart: () => "1" }, now: () => 100, wait: async () => {},
     startServer: () => assert.fail("the server was started although it answers") });
-  const breakerOpen = new ServiceUnavailable("herdr", BREAKER_FAILURES, 200);
+  const breakerOpen = new ServiceUnavailableError({ service: "herdr", failures: BREAKER_FAILURES, until: 200 });
   await ensureSession({ ...context, herdrCall: async () => { throw breakerOpen; } });
 });

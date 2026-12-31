@@ -8,7 +8,7 @@
  */
 import { homedir } from "node:os";
 
-import { MessagingConfigRefusal } from "../config/refusal.ts";
+import { MessagingConfigRefusalError } from "../config/refusal.ts";
 import { describeError } from "../ledger/ledger.ts";
 import { isSpokenProvider, pluginProviders } from "../providers/plugin.ts";
 import type { CommandDependencies, LineWriter, ProviderFactory } from "./reply-cli.types.ts";
@@ -77,6 +77,6 @@ function refuseSaying(writeError: LineWriter, line: string): number {
  */
 function reportFailure(error: unknown, writeError: LineWriter): number {
   if (!(Error.isError(error))) throw error;
-  writeError(`chairman:reply: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
+  writeError(`chairman:reply: ${error instanceof MessagingConfigRefusalError ? "MALFORMED -- " : ""}${describeError(error)}`);
   return exitCodeFor(error);
 }

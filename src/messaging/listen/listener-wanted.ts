@@ -36,7 +36,7 @@ function wantedBy(site: Required<WantedSite>): ListenerWanted {
 
 /**
  * THE ONE SWITCH OF CHAT: whether the parsed host file `host` has messaging on. The listener and the liaison both ask it, so a host has both or neither.
- * THROWS a `MessagingConfigRefusal` for a key the readers refuse, and another error for a project file that cannot be read or a host file that names no primary project.
+ * THROWS a `MessagingConfigRefusalError` for a key the readers refuse, and another error for a project file that cannot be read or a host file that names no primary project.
  * @param host the parsed host file
  * @param site where it was read from
  * @param site.hostPath the host file's path, which a refusal names

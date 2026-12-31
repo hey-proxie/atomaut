@@ -1,5 +1,5 @@
 // @ts-check
-import { GITHUB_ROLES, homeHostConfig, HostConfigRefusal, roleIdentity, stateEntryPath } from "../../host/host-config.ts";
+import { GITHUB_ROLES, homeHostConfig, HostConfigRefusalError, roleIdentity, stateEntryPath } from "../../host/host-config.ts";
 import type { HostConfig } from "../../host/host-config.types.ts";
 import type { HostPlace, RoleIdentity, WrapperInputs } from "../contracts/code-host.ts";
 import type { HostPlaceReading } from "../manifest/doctor.types.ts";
@@ -21,7 +21,7 @@ export function wrapperInputsOf(host: Readonly<HostConfig>): WrapperInputs {
  */
 export function hostPlaceOf(host: Readonly<HostConfig>): HostPlace {
   const primary = host.projects.find((project) => project.id === host.primary);
-  if (primary === undefined) throw new HostConfigRefusal("primary", `\`${host.primary}\` is not one of \`projects\``, { source: "host.json" });
+  if (primary === undefined) throw new HostConfigRefusalError("primary", `\`${host.primary}\` is not one of \`projects\``, { source: "host.json" });
   return { binDir: host.binDir, tool: host.tool, checkout: primary.checkout, stateEntry: (name) => stateEntryPath(name, { host, home: host.home, env: {} }) };
 }
 

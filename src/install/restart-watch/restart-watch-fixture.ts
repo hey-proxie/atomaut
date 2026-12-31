@@ -7,7 +7,7 @@ import { reportRestarts } from "./report.ts";
 import type { Loaded, Runs } from "./restart-watch-fixture.types.ts";
 import { samplesPath } from "./samples.ts";
 
-const LOG = "starting\nProjectDeclarationRefusal: host.json: field primary REFUSED: it is missing\n    at file:///x.ts:1\n}\nNode.js v24.7.0\n";
+const LOG = "starting\nProjectDeclarationRefusalError: host.json: field primary REFUSED: it is missing\n    at file:///x.ts:1\n}\nNode.js v24.7.0\n";
 export const MINUTE = 60_000;
 
 /** The service manager and journal of the loaded services, as `run` answers them: each of `units` has started `counts` times, is in `state` and logs `log` on `platform`. */

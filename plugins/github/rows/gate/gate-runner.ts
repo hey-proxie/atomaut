@@ -1,6 +1,6 @@
 import type { BatchAnswer, GateRunOptions } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { ExecResult, PluginDependencies } from "../../../../src/plugins/manifest/dependencies.types.ts";
-import { GhFailure } from "../../gh.ts";
+import { GhFailureError } from "../../gh.ts";
 import type { BatchWorkerResult, GateRunner, GhTogetherOptions } from "./gate-runner.types.ts";
 
 /** The most one `gh` call may print before it is refused: 32 MiB, as the gate has always allowed. */
@@ -35,17 +35,17 @@ export function gateRunner(dependencies: Pick<PluginDependencies, "exec" | "log"
 }
 
 /**
- * What `execFileSync` threw for a `gh` that did not succeed. One that EXITED is a {@link GhFailure} (the status, stderr and stdout, and a message that holds the command and what gh printed). One that was CUT or could
+ * What `execFileSync` threw for a `gh` that did not succeed. One that EXITED is a {@link GhFailureError} (the status, stderr and stdout, and a message that holds the command and what gh printed). One that was CUT or could
  * not start has the spawn error for its message and no stderr of its own (`refusalOf` then names the signal that stopped it), and carries `code` (`ETIMEDOUT` for a call that hit the bound, which is a refusal every
  * reader already turns into `null` for ITS lane) and `signal`. One stopped by a signal with no spawn error (an out-of-memory kill) says which command failed.
  * @param commandArguments the arguments of the `gh` call
  * @param result how the call ended: its status, its output and any spawn error
  */
-export function failureOf(commandArguments: readonly string[], result: ExecResult): GhFailure {
-  if (result.status !== null) return new GhFailure(commandArguments, result);
-  if (result.spawnError === undefined) return Object.assign(new GhFailure(commandArguments, { ...result, status: 1 }), { status: null, signal: result.signal });
+export function failureOf(commandArguments: readonly string[], result: ExecResult): GhFailureError {
+  if (result.status !== null) return new GhFailureError(commandArguments, result);
+  if (result.spawnError === undefined) return Object.assign(new GhFailureError(commandArguments, { ...result, status: 1 }), { status: null, signal: result.signal });
   const code = SPAWN_CODE.exec(result.spawnError)?.[1];
-  return Object.assign(new GhFailure(commandArguments, { ...result, stderr: result.spawnError }), { stderr: "", signal: result.signal, ...(code !== undefined && { code }) });
+  return Object.assign(new GhFailureError(commandArguments, { ...result, stderr: result.spawnError }), { stderr: "", signal: result.signal, ...(code !== undefined && { code }) });
 }
 
 /**

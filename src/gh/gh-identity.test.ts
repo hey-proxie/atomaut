@@ -4,10 +4,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { APP, HostConfigRefusal, parse, renderedFor, roleIdentity } from "./gh-identity.test.support.ts";
+import { APP, HostConfigRefusalError, parse, renderedFor, roleIdentity } from "./gh-identity.test.support.ts";
 
 const refusalField = (extra: Record<string, unknown>) => {
-  try { parse(extra); return "not refused"; } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
+  try { parse(extra); return "not refused"; } catch (error) { return error instanceof HostConfigRefusalError ? error.field : `not a refusal: ${error}`; }
 };
 
 const role = (value: unknown) => ({ github: { identity: { workers: value } } });

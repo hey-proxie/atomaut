@@ -1,11 +1,11 @@
 /**
  * Not in `acceptance-commands.ts`: importing it there closes a cycle (a temporal-dead-zone error in `project-roles.ts`) and pulls `productRegionsOf`, which needs a token, into every test of that file.
  */
-import { homeHostConfig, HostConfigRefusal } from "../host/host-config.ts";
+import { homeHostConfig, HostConfigRefusalError } from "../host/host-config.ts";
 import { rowTracker } from "../row-file/row-tracker.ts";
 import { declaredRegionFiles } from "../specs/region-paths.ts";
 import type { HomeConfigs, HomeConfigsReader } from "./built-in-checkout.types.ts";
-import { homeProjectDeclaration, ProjectDeclarationRefusal } from "./project-config.ts";
+import { homeProjectDeclaration, ProjectDeclarationRefusalError } from "./project-config.ts";
 
 /**
  * The clone of the repository this row is built in, when that is a declared second tracker's. The tracker is `rowTracker`'s answer off the
@@ -29,7 +29,7 @@ function readHomeConfigs(): HomeConfigs | null {
   try {
     return { declaration: homeProjectDeclaration(), host: homeHostConfig() };
   } catch (error) {
-    if (error instanceof HostConfigRefusal || error instanceof ProjectDeclarationRefusal) return null;
+    if (error instanceof HostConfigRefusalError || error instanceof ProjectDeclarationRefusalError) return null;
     throw error;
   }
 }

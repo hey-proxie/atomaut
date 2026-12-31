@@ -2,7 +2,7 @@
 import { renderHook } from "@testing-library/react";
 
 import { type Connection, type Connections } from "../../../src/ticket-mode/remote-access/connections.ts";
-import { Unreachable } from "../../../src/ticket-mode/remote-access/remote.ts";
+import { UnreachableError } from "../../../src/ticket-mode/remote-access/remote.ts";
 import { proxy } from "../../../src/ticket-mode/remote-access/remote-proxy.ts";
 import type { Forward } from "../../../src/ticket-mode/remote-access/remote-proxy.types.ts";
 import { createClient } from "./client.ts";
@@ -28,7 +28,7 @@ function fetchThroughProxy(broken: Break, kind: Connection["kind"]) {
   const connection = { ...PERSONAL, kind } as Connection;
   const connections = {
     get: (name: string) => (name === connection.name ? connection : undefined),
-    reach: async () => { if (broken === "reach") throw new Unreachable("ssh: connection timed out"); return TARGET; },
+    reach: async () => { if (broken === "reach") throw new UnreachableError("ssh: connection timed out"); return TARGET; },
     restart: async () => TARGET,
     answered: () => undefined,
     forget: () => undefined,

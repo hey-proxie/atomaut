@@ -6,7 +6,7 @@
  * and a page with no run that says how the workflow stands. Null too while a re-run newer than the run that says is unsettled, unless that run failed. A run a pull request started never says: a fork's branch can have the default branch's name, which the `branch` filter matches.
  */
 import type { WorkflowStanding } from "../../../src/plugins/contracts/code-host/ci.types.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { FAILED, failedJobsIn, jobsArguments } from "../merge-flow/merge-queue/failed-jobs.ts";
 import type { FailedJobs, FailedJobsOf, Run, WorkflowOnBranch } from "./workflow-standing.types.ts";
@@ -42,7 +42,7 @@ async function runsTextOf({ repository, workflow, branch }: WorkflowOnBranch, gh
   try {
     return await gh(["api", `repos/${repository}/actions/workflows/${encodeURIComponent(workflow)}/runs?branch=${encodeURIComponent(branch)}&per_page=${PER_PAGE}`]);
   } catch (error) {
-    if (error instanceof GhFailure && NOT_FOUND.test(error.stderr)) return null;
+    if (error instanceof GhFailureError && NOT_FOUND.test(error.stderr)) return null;
     throw error;
   }
 }

@@ -4,7 +4,7 @@ import type { IssueAnswer, PullAnswer, ReleaseAnswer } from "./answers.types.ts"
 import type { CannotAsk, LineLogger } from "./stall.types.ts";
 
 /** The reasons a declaration is refused, with the cause when there is one. */
-export type RefusalDetails = { reason: string; source: string; options?: { cause?: unknown; } };
+export type RefusalDetails = { reason: string; source: string; cause?: unknown };
 
 /** The condition a declared moment names: a row or a pull request by its number, or a release by its tag. */
 export type When = { subject: "row" | "pull"; repo: string | null; number: number } | { subject: "release"; repo: string | null; tag: string };

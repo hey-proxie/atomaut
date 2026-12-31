@@ -3,12 +3,12 @@ import { test } from "node:test";
 
 import { corePolicy } from "../../src/plugins/handed-to-plugins/policy.ts";
 import type { CodeHostPolicy } from "../../src/plugins/manifest/code-host-policy.types.ts";
-import { ServiceUnavailable } from "../../src/ticket-mode/outside-calls/outside-client/service-unavailable.ts";
+import { ServiceUnavailableError } from "../../src/ticket-mode/outside-calls/outside-client/service-unavailable.ts";
 import { readCheckLog, readCheckLogAsync, rerunFailedChecks, rerunFailedChecksAsync } from "./checks/check-runs.ts";
 import { readDefaultBranchRed, readDefaultBranchRedAsync } from "./checks/default-branch-checks.ts";
 import { readClosedWork, readClosedWorkAsync } from "./closed-work.ts";
 import type { AsyncOperation, FailedSay, FailingReport, FileList, JobCounts, JobNames, RepositoryNames, Run, SameOverForms, Say, Script, SettledOnly, SettledRefusal, StatusOnly, SyncOperation } from "./event-operations-async.types.ts";
-import { GhFailure } from "./gh.ts";
+import { GhFailureError } from "./gh.ts";
 import type { AsyncGh, Gh } from "./index.types.ts";
 import { readRepositoryFlows, readRepositoryFlowsAsync } from "./merge-flow/merge-flow/listed-repositories.ts";
 import { readOrganisationFlows, readOrganisationFlowsAsync } from "./merge-flow/merge-flow/organisation.ts";
@@ -21,7 +21,7 @@ import { requestStackMerge, requestStackMergeAsync, stackMergeFactsOf, stackMerg
 import { readCiRun, readCiRunAsync } from "./workflow-runs/ci-run.ts";
 import { rerunRuns, rerunRunsAsync } from "./workflow-runs/rerun-runs.ts";
 
-const failureOf = (arguments_: readonly string[], say: FailedSay): GhFailure => new GhFailure(arguments_, { status: 1, stdout: "", stderr: say.fail });
+const failureOf = (arguments_: readonly string[], say: FailedSay): GhFailureError => new GhFailureError(arguments_, { status: 1, stdout: "", stderr: say.fail });
 
 const syncGh = (script: Script, calls: string[]): Gh => (arguments_) => {
   calls.push(arguments_.join(" "));
@@ -378,7 +378,7 @@ test("HEY-448: a log GitHub gave no answer for is told to onNoAnswer and not log
 });
 
 test("HEY-503: a log the breaker held off is not logged; a 404 or a 502 with no onNoAnswer is", async () => {
-  const heldOff = new ServiceUnavailable("github", 12, 0);
+  const heldOff = new ServiceUnavailableError({ service: "github", failures: 12, until: 0 });
   const lines: string[] = [];
   const read = (error: Error) => readCheckLogAsync(JOB_URL, () => Promise.reject(error), { log: (line) => void lines.push(line) });
   assert.equal(await read(heldOff), null);

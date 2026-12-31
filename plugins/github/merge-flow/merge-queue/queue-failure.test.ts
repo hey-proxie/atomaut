@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GhFailure } from "../../gh.ts";
+import { GhFailureError } from "../../gh.ts";
 import type { GhAnswers } from "./queue-failure.test.types.ts";
 import { readQueueFailure } from "./queue-failure.ts";
 
@@ -47,7 +47,7 @@ test("A11-264: a run that cannot be found, a commit that is no commit, an addres
   assert.equal(readQueueFailure(URL, "main", calls.gh), null, "a branch name is not a merge group's commit");
   assert.equal(readQueueFailure("https://github.com/a11ign/x/issues/3", GROUPS[2], calls.gh), null);
   assert.deepEqual(calls.calls, [], "and nothing was asked");
-  assert.equal(readQueueFailure(URL, GROUPS[2], (arguments_) => { throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: HTTP 403\n" }); }), null);
+  assert.equal(readQueueFailure(URL, GROUPS[2], (arguments_) => { throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "gh: HTTP 403\n" }); }), null);
 });
 
 test("A11-264: a run that did not fail has no failing job, and a job that timed out is one", async () => {

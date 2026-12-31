@@ -32,7 +32,7 @@ const CLIENT_CUT_GRACE_MS = 1000;
 
 /**
  * herdr through the board's outside client (A11-436 step 3), the way the code host's `gh` goes through it: each attempt is cut at the call's own time, herdr's breaker refuses at once while herdr keeps failing
- * (the client's `ServiceUnavailable`, transient, which says herdr is unavailable), and the call counts once in the `herdr` figure, so `exec` is told not to count it again. A failure rejects with
+ * (the client's `ServiceUnavailableError`, transient, which says herdr is unavailable), and the call counts once in the `herdr` figure, so `exec` is told not to count it again. A failure rejects with
  * {@link herdrAnswer}'s error, which carries the exit the one rule classes it by: a herdr that never answers fails as transient. `echo` says a refusal on this process's stderr.
  *
  * EVERY herdr CALL IS MADE ONCE: herdr is this host's own server, and a herdr that does not answer within a call's 30 s does not answer 200 ms later. Tried again, a hung herdr's listing would hold the pass four

@@ -6,7 +6,9 @@ import type { RemoteInfo } from "./remote-info-parsing.types.ts";
 import { WEB_ADDRESS } from "./terminal-address.ts";
 
 /** A remote that cannot be reached now, and why, in words a person can act on. */
-export class Unreachable extends Error {}
+export class UnreachableError extends Error {
+  override name = "UnreachableError";
+}
 
 const KEY_SHAPE = /^[0-9a-f]{48}$/;
 
@@ -18,8 +20,8 @@ const KEY_SHAPE = /^[0-9a-f]{48}$/;
 export function parseRemoteInfo(stdout: string): RemoteInfo {
   const value = jsonOfLastLine(stdout);
   const { port, key, terminal } = (value ?? {}) as Record<string, unknown>;
-  if (!Number.isSafeInteger(port) || (port as number) < 1 || (port as number) > 65_535) throw new Unreachable("atomaut ticket:remote-info there gave no port");
-  if (typeof key !== "string" || !KEY_SHAPE.test(key)) throw new Unreachable("atomaut ticket:remote-info there gave no board key");
+  if (!Number.isSafeInteger(port) || (port as number) < 1 || (port as number) > 65_535) throw new UnreachableError("atomaut ticket:remote-info there gave no port");
+  if (typeof key !== "string" || !KEY_SHAPE.test(key)) throw new UnreachableError("atomaut ticket:remote-info there gave no board key");
   return { port: port as number, key, terminal: typeof terminal === "string" && WEB_ADDRESS.test(terminal) ? terminal : null };
 }
 
@@ -27,6 +29,6 @@ function jsonOfLastLine(stdout: string): unknown {
   try {
     return JSON.parse(stdout.trim().split("\n").at(-1) ?? "");
   } catch {
-    throw new Unreachable("atomaut ticket:remote-info there printed something that is not JSON: is that machine's atomaut older than this one?");
+    throw new UnreachableError("atomaut ticket:remote-info there printed something that is not JSON: is that machine's atomaut older than this one?");
   }
 }

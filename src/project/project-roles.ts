@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { projectRootOrRefuse } from "../lib/state-files/settings-root.ts";
 import { CLAUDE_EFFORTS } from "../worker-profile.ts";
-import { HOME_SETTINGS, ProjectDeclarationRefusal } from "./project-config.ts";
+import { HOME_SETTINGS, ProjectDeclarationRefusalError } from "./project-config.ts";
 import type { LaunchFields, PersistentEntry, RoleBriefPath, RosterEntry, RosterFile } from "./project-roles.types.ts";
 
 const SOURCE = ".agent-org/project.json";
@@ -38,7 +38,7 @@ export function roleBriefPath(name: string, root: string = HOME_SETTINGS): RoleB
   const directory = homeRolesDirectory(root);
   const absoluteDirectory = join(root, directory);
   if (!existsSync(absoluteDirectory)) {
-    throw new ProjectDeclarationRefusal({ field: "roles.dir", reason: `\`${directory}\` does not exist at ${root}`, source: `${root}/${SOURCE}` });
+    throw new ProjectDeclarationRefusalError({ field: "roles.dir", reason: `\`${directory}\` does not exist at ${root}`, source: `${root}/${SOURCE}` });
   }
   return { relative: `${directory}/${name}`, absolute: join(absoluteDirectory, name) };
 }
@@ -60,7 +60,7 @@ function declarationOf(path: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it is not valid JSON", source: path, options: { cause: error } });
+    throw new ProjectDeclarationRefusalError({ field: "(file)", reason: "it is not valid JSON", source: path }, { cause: error });
   }
 }
 
@@ -68,7 +68,7 @@ function declarationTextOf(path: string): string {
   try {
     return readFileSync(path, "utf8");
   } catch (error) {
-    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "the declaration cannot be read", source: path, options: { cause: error } });
+    throw new ProjectDeclarationRefusalError({ field: "(file)", reason: "the declaration cannot be read", source: path }, { cause: error });
   }
 }
 
@@ -79,13 +79,13 @@ function declarationTextOf(path: string): string {
  * @returns the role-briefs directory, relative to the project root
  */
 export function parseRolesDirectory(parsed: unknown): string {
-  if (!isObject(parsed)) throw new ProjectDeclarationRefusal({ field: "(file)", reason: `it must be a JSON object, not ${describe(parsed)}`, source: SOURCE });
-  if (!Object.hasOwn(parsed, "roles")) throw new ProjectDeclarationRefusal({ field: "roles", reason: "it is missing", source: SOURCE });
+  if (!isObject(parsed)) throw new ProjectDeclarationRefusalError({ field: "(file)", reason: `it must be a JSON object, not ${describe(parsed)}`, source: SOURCE });
+  if (!Object.hasOwn(parsed, "roles")) throw new ProjectDeclarationRefusalError({ field: "roles", reason: "it is missing", source: SOURCE });
   const roles = parsed.roles;
-  if (!isObject(roles)) throw new ProjectDeclarationRefusal({ field: "roles", reason: `it must be an object, not ${describe(roles)}`, source: SOURCE });
+  if (!isObject(roles)) throw new ProjectDeclarationRefusalError({ field: "roles", reason: `it must be an object, not ${describe(roles)}`, source: SOURCE });
   const directory = roles.dir;
   if (typeof directory !== "string" || directory === "") {
-    throw new ProjectDeclarationRefusal({ field: "roles.dir", reason: `it must be a non-empty string, not ${describe(directory)}`, source: SOURCE });
+    throw new ProjectDeclarationRefusalError({ field: "roles.dir", reason: `it must be a non-empty string, not ${describe(directory)}`, source: SOURCE });
   }
   return directory;
 }

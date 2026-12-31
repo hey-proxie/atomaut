@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import { isNowDraftAsync, isNowUndraftedAsync } from "./set-draft.ts";
 import type { DraftView } from "./set-draft.types.ts";
 
@@ -17,7 +17,7 @@ function answering(view: DraftView) {
 }
 
 /** A `gh` that GitHub refuses, whatever `arguments_` it is given. */
-async function refusing(arguments_: string[]): Promise<string> { throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "\n gh: Resource not accessible (HTTP 403)\nmore\n" });
+async function refusing(arguments_: string[]): Promise<string> { throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "\n gh: Resource not accessible (HTTP 403)\nmore\n" });
 }
 
 test("HEY-561: a pull request is made a draft with --undo, or marked without it, and read back", async () => {

@@ -47,5 +47,5 @@ test("the module loads without a project: a bad flag is refused by the flag chec
   assert.match(flag.stderr, /unknown flag --nonsense/);
   const fallback = run(outside, [], environment);
   assert.notEqual(fallback.status, 0);
-  assert.match(fallback.stderr, /ProjectDeclarationRefusal[^\n]*ATOMAUT_HOST/);
+  assert.match(fallback.stderr, /ProjectDeclarationRefusalError[^\n]*ATOMAUT_HOST/);
 });

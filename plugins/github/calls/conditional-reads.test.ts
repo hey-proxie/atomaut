@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { conditionalReads, parseReply } from "./conditional-reads.ts";
 
@@ -18,7 +18,7 @@ function github() {
   const gh: AsyncGh = async (arguments_) => {
     calls.push([...arguments_]);
     const sent = arguments_.find((argument) => argument.startsWith("If-None-Match: "))?.slice("If-None-Match: ".length);
-    if (sent === state.etag) throw new GhFailure(arguments_, { status: 1, stdout: reply("304 Not Modified", [`Etag: ${state.etag}`], ""), stderr: "gh: HTTP 304\n" });
+    if (sent === state.etag) throw new GhFailureError(arguments_, { status: 1, stdout: reply("304 Not Modified", [`Etag: ${state.etag}`], ""), stderr: "gh: HTTP 304\n" });
     return reply("200 OK", [`Etag: ${state.etag}`, "Content-Type: application/json"], state.body);
   };
   return { gh, calls, state };
@@ -62,8 +62,8 @@ test("a call that is more than a GET of a path is passed on as it was: a jq, a p
   assert.deepEqual(seen, calls);
 });
 
-const refused: AsyncGh = async (arguments_) => { throw new GhFailure(arguments_, { status: 1, stdout: reply("404 Not Found", [], ""), stderr: "gh: Not Found (HTTP 404)\n" }); };
-const strange: AsyncGh = async (arguments_) => { throw new GhFailure(arguments_, { status: 1, stdout: reply("304 Not Modified", [], ""), stderr: "gh: HTTP 304\n" }); };
+const refused: AsyncGh = async (arguments_) => { throw new GhFailureError(arguments_, { status: 1, stdout: reply("404 Not Found", [], ""), stderr: "gh: Not Found (HTTP 404)\n" }); };
+const strange: AsyncGh = async (arguments_) => { throw new GhFailureError(arguments_, { status: 1, stdout: reply("304 Not Modified", [], ""), stderr: "gh: HTTP 304\n" }); };
 
 test("a failure that is not a 304 is the failure it was, and so is a 304 for a read no ETag was kept for", async () => {
   await assert.rejects(() => conditionalReads(refused)(["api", PATH]), /HTTP 404/);

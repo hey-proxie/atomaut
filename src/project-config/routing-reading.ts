@@ -4,7 +4,7 @@
  * It reads only the field-reads module, so the router can import the route names from `project-config.ts` without a cycle.
  */
 
-import { describe, isObject, ProjectDeclarationRefusal, requiredField, requiredString } from "./declaration-field-reads.ts";
+import { describe, isObject, ProjectDeclarationRefusalError, requiredField, requiredString } from "./declaration-field-reads.ts";
 import type { RouteGuidance, RoutingDeclaration } from "./routing-reading.types.ts";
 
 /**
@@ -32,11 +32,11 @@ const isRoute = (value: unknown): value is RouteName => typeof value === "string
 export function readRouting(declaration: Record<string, unknown>, source: string): RoutingDeclaration {
   if (!Object.hasOwn(declaration, "routing")) return { ...ABSENT_ROUTING, routes: [...ABSENT_ROUTING.routes], guidance: {} };
   const block = declaration.routing;
-  if (!isObject(block)) throw new ProjectDeclarationRefusal({ field: "routing", reason: `it must be an object, not ${describe(block)}`, source: source });
+  if (!isObject(block)) throw new ProjectDeclarationRefusalError({ field: "routing", reason: `it must be an object, not ${describe(block)}`, source: source });
   const unknown = Object.keys(block).find((key) => !key.startsWith("_") && !ROUTING_KEYS.includes(key));
-  if (unknown !== undefined) throw new ProjectDeclarationRefusal({ field: `routing.${unknown}`, reason: `it is not a key of the routing block (${ROUTING_KEYS.join(", ")})`, source: source });
+  if (unknown !== undefined) throw new ProjectDeclarationRefusalError({ field: `routing.${unknown}`, reason: `it is not a key of the routing block (${ROUTING_KEYS.join(", ")})`, source: source });
   const question = block.question ?? ABSENT_ROUTING.question;
-  if (question !== "choice" && question !== "traits") throw new ProjectDeclarationRefusal({ field: "routing.question", reason: `${JSON.stringify(question)} is not \`choice\` or \`traits\``, source: source });
+  if (question !== "choice" && question !== "traits") throw new ProjectDeclarationRefusalError({ field: "routing.question", reason: `${JSON.stringify(question)} is not \`choice\` or \`traits\``, source: source });
   const routes = readRoutes(block, source);
   return { question, routes, guidance: readGuidance(block, routes, source), cheaperMinP: readThreshold(block, "cheaperMinP", source), dearerMinP: readThreshold(block, "dearerMinP", source), sonnetVetoMinP: readVetoThreshold(block, source) };
 }
@@ -50,7 +50,7 @@ function readVetoThreshold(block: Record<string, unknown>, source: string): numb
   if (!Object.hasOwn(block, "sonnetVetoMinP")) return ABSENT_ROUTING.sonnetVetoMinP;
   const value = block.sonnetVetoMinP;
   const isProbabilityRefused = typeof value !== "number" || !(value >= 0.5 && value <= 0.99);
-  if (isProbabilityRefused) throw new ProjectDeclarationRefusal({ field: "routing.sonnetVetoMinP", reason: `it must be a probability from 0.5 to 0.99, not ${JSON.stringify(value)}`, source: source });
+  if (isProbabilityRefused) throw new ProjectDeclarationRefusalError({ field: "routing.sonnetVetoMinP", reason: `it must be a probability from 0.5 to 0.99, not ${JSON.stringify(value)}`, source: source });
   return value;
 }
 
@@ -58,7 +58,7 @@ function readThreshold(block: Record<string, unknown>, name: "cheaperMinP" | "de
   if (!Object.hasOwn(block, name)) return ABSENT_ROUTING[name];
   const value = block[name];
   const isProbabilityRefused = typeof value !== "number" || !(value > 0 && value <= 1);
-  if (isProbabilityRefused) throw new ProjectDeclarationRefusal({ field: `routing.${name}`, reason: `it must be a probability above 0 and at most 1, not ${JSON.stringify(value)}`, source: source });
+  if (isProbabilityRefused) throw new ProjectDeclarationRefusalError({ field: `routing.${name}`, reason: `it must be a probability above 0 and at most 1, not ${JSON.stringify(value)}`, source: source });
   return value;
 }
 
@@ -71,19 +71,19 @@ function readThreshold(block: Record<string, unknown>, name: "cheaperMinP" | "de
 function readGuidance(block: Record<string, unknown>, routes: readonly RouteName[], source: string): Partial<Record<RouteName, RouteGuidance>> {
   if (!Object.hasOwn(block, "guidance")) return {};
   const guidance = block.guidance;
-  if (!isObject(guidance)) throw new ProjectDeclarationRefusal({ field: "routing.guidance", reason: `it must be an object, not ${describe(guidance)}`, source: source });
+  if (!isObject(guidance)) throw new ProjectDeclarationRefusalError({ field: "routing.guidance", reason: `it must be an object, not ${describe(guidance)}`, source: source });
   return Object.fromEntries(Object.entries(guidance).map(([name, entry]) => {
     const at = `routing.guidance.${name}`;
-    if (!isRoute(name) || !routes.includes(name)) throw new ProjectDeclarationRefusal({ field: at, reason: `\`${name}\` is not a configured route`, source: source });
+    if (!isRoute(name) || !routes.includes(name)) throw new ProjectDeclarationRefusalError({ field: at, reason: `\`${name}\` is not a configured route`, source: source });
     return [name, readRouteGuidance(entry, at, source)];
   }));
 }
 
 function readRouteGuidance(entry: unknown, at: string, source: string): RouteGuidance {
-  if (!isObject(entry)) throw new ProjectDeclarationRefusal({ field: at, reason: `it must be an object, not ${describe(entry)}`, source: source });
+  if (!isObject(entry)) throw new ProjectDeclarationRefusalError({ field: at, reason: `it must be an object, not ${describe(entry)}`, source: source });
   const text = (name: "what" | "notFor"): string => {
     const value = requiredString({ holder: entry, name: name, path: `${at}.`, source: source });
-    if (value === "") throw new ProjectDeclarationRefusal({ field: `${at}.${name}`, reason: "it is empty", source: source });
+    if (value === "") throw new ProjectDeclarationRefusalError({ field: `${at}.${name}`, reason: "it is empty", source: source });
     return value;
   };
   const list = (name: "signals" | "examples"): string[] => nonEmptyStrings(requiredField({ holder: entry, name: name, path: `${at}.`, source: source }), `${at}.${name}`, source);
@@ -99,7 +99,7 @@ function readRouteGuidance(entry: unknown, at: string, source: string): RouteGui
 function nonEmptyStrings(value: unknown, field: string, source: string): string[] {
   const isMalformedList = !Array.isArray(value) || value.length === 0 || value.some((entry) => typeof entry !== "string" || entry === "");
   if (isMalformedList) {
-    throw new ProjectDeclarationRefusal({ field: field, reason: "it must be a non-empty list of non-empty strings", source: source });
+    throw new ProjectDeclarationRefusalError({ field: field, reason: "it must be a non-empty list of non-empty strings", source: source });
   }
   return value;
 }
@@ -112,12 +112,12 @@ function nonEmptyStrings(value: unknown, field: string, source: string): string[
 function readRoutes(block: Record<string, unknown>, source: string): RouteName[] {
   if (!Object.hasOwn(block, "routes")) return [...ROUTES];
   const list = block.routes;
-  if (!Array.isArray(list)) throw new ProjectDeclarationRefusal({ field: "routing.routes", reason: `it must be a list, not ${describe(list)}`, source: source });
+  if (!Array.isArray(list)) throw new ProjectDeclarationRefusalError({ field: "routing.routes", reason: `it must be a list, not ${describe(list)}`, source: source });
   for (const [index, entry] of list.entries()) {
-    if (!isRoute(entry)) throw new ProjectDeclarationRefusal({ field: `routing.routes[${index}]`, reason: `${JSON.stringify(entry)} is not a route this router can start (${ROUTES.join(", ")})`, source: source });
-    if (list.indexOf(entry) !== index) throw new ProjectDeclarationRefusal({ field: `routing.routes[${index}]`, reason: `\`${entry}\` is listed twice`, source: source });
+    if (!isRoute(entry)) throw new ProjectDeclarationRefusalError({ field: `routing.routes[${index}]`, reason: `${JSON.stringify(entry)} is not a route this router can start (${ROUTES.join(", ")})`, source: source });
+    if (list.indexOf(entry) !== index) throw new ProjectDeclarationRefusalError({ field: `routing.routes[${index}]`, reason: `\`${entry}\` is listed twice`, source: source });
   }
   const missing = FALLBACK_ROUTES.find((route) => !list.includes(route));
-  if (missing !== undefined) throw new ProjectDeclarationRefusal({ field: "routing.routes", reason: `\`${missing}\` is not configured, and it is a route the fallback takes, so the fallback would be unreachable`, source: source });
+  if (missing !== undefined) throw new ProjectDeclarationRefusalError({ field: "routing.routes", reason: `\`${missing}\` is not configured, and it is a route the fallback takes, so the fallback would be unreachable`, source: source });
   return ROUTES.filter((route) => list.includes(route));
 }

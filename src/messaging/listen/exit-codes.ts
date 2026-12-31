@@ -10,7 +10,7 @@ import { parseArgs } from "node:util";
 
 import { REFUSED_EXIT } from "../../install/service/refused-exit.ts";
 import type { LineSink } from "../chats.types.ts";
-import { MessagingConfigRefusal } from "../config/refusal.ts";
+import { MessagingConfigRefusalError } from "../config/refusal.ts";
 import type { RefusalMarked, Streams } from "../listen.types.ts";
 import { SecretFileRefusalError } from "../providers/secret.ts";
 import { ListenerLockHeldError } from "./listener-lock.ts";
@@ -60,7 +60,7 @@ export function exitSaying(code: number, say: LineSink, line: string): number {
 /** The line for `error` on `streams` and its exit code; what is not an `Error` is thrown on. */
 export function reportFailure(error: unknown, streams: Streams): number {
   if (!(Error.isError(error))) throw error;
-  const line = `messaging:listen: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${error.message}`;
+  const line = `messaging:listen: ${error instanceof MessagingConfigRefusalError ? "MALFORMED -- " : ""}${error.message}`;
   if (exitCodeFor(error) === EXIT.refused) return exitRefusing(line, streams);
   return exitSaying(EXIT.failed, streams.err, line);
 }
@@ -71,7 +71,7 @@ export function reportFailure(error: unknown, streams: Streams): number {
  * @param error the failure
  */
 function exitCodeFor(error: unknown): number {
-  const isRefusal = error instanceof MessagingConfigRefusal || error instanceof SecretFileRefusalError || error instanceof ListenerLockHeldError
+  const isRefusal = error instanceof MessagingConfigRefusalError || error instanceof SecretFileRefusalError || error instanceof ListenerLockHeldError
     || (error as RefusalMarked | null)?.refusal === true;
   return isRefusal ? EXIT.refused : EXIT.failed;
 }

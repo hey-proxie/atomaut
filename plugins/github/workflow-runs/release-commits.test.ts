@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { createReleaseCommitsReader } from "./release-commits.ts";
 
@@ -115,7 +115,7 @@ const buried = (latest: unknown): AsyncGh => async (arguments_) => {
   return JSON.stringify(latest);
 };
 
-const refused = (status: number): GhFailure => new GhFailure(["api"], { status: 1, stdout: "", stderr: `gh: refused (HTTP ${status})\n` });
+const refused = (status: number): GhFailureError => new GhFailureError(["api"], { status: 1, stdout: "", stderr: `gh: refused (HTTP ${status})\n` });
 
 test("HEY-469: a published release behind a full page of prereleases is found as the latest one", async () => {
   const buriedRelease = buried(release("v1", 0));

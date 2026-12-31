@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { callerScript } from "../../../../src/gh-ledger/top-callers.ts";
 import type { ExecOptions, ExecResult } from "../../../../src/plugins/manifest.ts";
-import { GhFailure } from "../../gh.ts";
+import { GhFailureError } from "../../gh.ts";
 import { refusalOf } from "./gate-runner.test.support.ts";
 import { gateRunner, runGhTogether } from "./gate-runner.ts";
 import type { CalledExec, CodedError } from "./gate-runner.types.ts";
@@ -33,7 +33,7 @@ test("a failed call throws what `execFileSync` threw: the status, stderr and std
   const { dependencies } = injected({ status: 1, stdout: "partial", stderr: "gh: Not Found (HTTP 404)\n" });
   const run = gateRunner(dependencies, { timeoutMs: 1, capture: true });
   const error = refusalOf(() => run(["api", "x"]));
-  assert.ok(error instanceof GhFailure);
+  assert.ok(error instanceof GhFailureError);
   assert.deepEqual([error.status, error.stderr, error.stdout], [1, "gh: Not Found (HTTP 404)\n", "partial"]);
   assert.match(error.message, /^Command failed: gh api x\ngh: Not Found \(HTTP 404\)/);
   assert.equal((error as CodedError).code, undefined, "a refusal that is not a timeout carries no timeout code");

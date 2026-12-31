@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 
-import { MessagingConfigRefusal } from "../../messaging/config/refusal.ts";
+import { MessagingConfigRefusalError } from "../../messaging/config/refusal.ts";
 import { isMessagingOn } from "../../messaging/listen/listener-wanted.ts";
 import { messageOf } from "../pool/pool-state.ts";
 import type { ParsedHost } from "./index.types.ts";
@@ -34,6 +34,6 @@ function messagingWanted(host: ParsedHost, hostFile: string): Wanted {
   try {
     return { kind: isMessagingOn(host, { hostPath: hostFile, home: homedir() }) ? "on" : "off" };
   } catch (error) {
-    return error instanceof MessagingConfigRefusal ? { kind: "refused", why: messageOf(error).split("\n", 1)[0] } : { kind: "unreadable" };
+    return error instanceof MessagingConfigRefusalError ? { kind: "refused", why: messageOf(error).split("\n", 1)[0] } : { kind: "unreadable" };
   }
 }

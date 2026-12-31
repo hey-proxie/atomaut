@@ -47,7 +47,7 @@ test("loading the gate on a ticket-only host keeps its refusal: reviewerRefusal 
   const outcome = await inATicketRunsShell(() => runModule({ code: String.raw`const port = await import(${PORT_URL}); await port.loadReviewerGate(); process.stdout.write("refusal: " + port.reviewerRefusal() + "\n");`, root, host }));
   assert.equal(outcome.code, 0, outcome.stderr);
   assert.match(outcome.stdout, /^refusal: .*project\.json/m);
-  assert.doesNotMatch(outcome.stderr, /ProjectDeclarationRefusal/);
+  assert.doesNotMatch(outcome.stderr, /ProjectDeclarationRefusalError/);
 });
 
 test("importing reviewer-port.ts loads none of the gate's modules, even on a host with primary", async () => {

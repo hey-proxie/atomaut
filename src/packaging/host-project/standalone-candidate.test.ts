@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { HOST_CONFIG_ENV } from "../../host/host-config.ts";
-import { HOME_CHECKOUT, HOST_ENV, ProjectDeclarationRefusal, resolveHomeCheckout } from "../../project/project-config.ts";
+import { HOME_CHECKOUT, HOST_ENV, ProjectDeclarationRefusalError, resolveHomeCheckout } from "../../project/project-config.ts";
 import { a11ignLabels, FIXTURE_LABELS, fixtureProject, removeScratch, scratch, writeHost } from "./standalone-candidate.test.support.ts";
 import type { Refusal } from "./standalone-candidate.types.ts";
 
@@ -58,7 +58,7 @@ for (const refusal of REFUSALS) {
   test(`REFUSES ${refusal.name}, naming the path, and does not fall back to up-three`, () => {
     const hostPath = refusal.make();
     assert.throws(() => resolveHomeCheckout({ env: { [HOST_ENV]: hostPath }, beside: REPO }), (error: unknown) => {
-      assert.ok(error instanceof ProjectDeclarationRefusal, String(error));
+      assert.ok(error instanceof ProjectDeclarationRefusalError, String(error));
       assert.ok(error.message.includes(hostPath), `the refusal does not name ${hostPath}:\n${error.message}`);
       assert.match(error.message, refusal.reason);
       assert.ok(!error.message.includes(".agent-org/project.json"), `it fell back to up-three:\n${error.message}`);

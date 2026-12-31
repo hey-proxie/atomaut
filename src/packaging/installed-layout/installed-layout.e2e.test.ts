@@ -162,7 +162,7 @@ if (process.env[HOST_ENV] === undefined || process.env[HOST_ENV] === "") process
  * `project-config.ts` resolves its checkout when it is imported, so a tree with no project cannot import it; the host seeded above is for this import alone.
  * The seeding must stay above any `test(` call: a top-level `await` after one lets the first tests finish, and `test.after` deletes the seeded host mid-import.
  */
-const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../../project/project-config.ts");
+const { ProjectDeclarationRefusalError, resolveHomeCheckout } = await import("../../project/project-config.ts");
 
 const installed = installedProject({ withTypescript: true });
 const toolDirectory = (project: string) => join(project, "node_modules", "atomaut");
@@ -306,7 +306,7 @@ const STANDALONE_REFUSED = [
 for (const row of STANDALONE_REFUSED) {
   test(`layout table, ${HOST_ENV} unset: the tool's own checkout run in ${row.where} still REFUSES naming the variable (#3039)`, () => {
     assert.throws(() => resolveHomeCheckout({ env: {}, toolDir: standaloneTool, beside: upThree(standaloneTool), cwd: row.cwd() }), (error: unknown) => {
-      assert.ok(error instanceof ProjectDeclarationRefusal);
+      assert.ok(error instanceof ProjectDeclarationRefusalError);
       assert.equal(thrownFields(error).field, HOST_ENV);
       assert.ok(error.message.includes(PROJECT_FILE), error.message);
       return true;
@@ -322,7 +322,7 @@ test("layout table, installed form never answers inside node_modules", () => {
 test("layout table, installed, run where no declaration is: REFUSES naming the file and the directory, never a guess", () => {
   const bare = bareRepository();
   assert.throws(() => resolveHomeCheckout({ env: {}, toolDir: installedTool, beside: upThree(installedTool), cwd: bare }), (error: unknown) => {
-    assert.ok(error instanceof ProjectDeclarationRefusal);
+    assert.ok(error instanceof ProjectDeclarationRefusalError);
     assert.equal(thrownFields(error).field, PROJECT_FILE);
     assert.ok(error.message.includes(bare) && error.message.includes(PROJECT_FILE), error.message);
     return true;

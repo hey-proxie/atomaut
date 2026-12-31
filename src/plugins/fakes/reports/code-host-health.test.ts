@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
-import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
+import { WindowCutShortError } from "../../../ticket-port/window-cut-short.ts";
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 import { type FakeForeignPull, holdRepository, withRepositoryReads } from "./code-host-health.ts";
@@ -82,7 +82,7 @@ test("withRepositoryReads: a window longer than its pages is cut short, one that
   const world = host.rowsWorld;
   const ask = { kind: "pullRequests" as const, states: ["MERGED" as const], orderBy: "UPDATED_AT" as const, repo: "o/code", select: "number", since: "2026-10-04T00:00:00Z", maxPages: 10 };
   holdRepository(world, "o/code", { pulls: many(1001) });
-  assert.throws(() => host.rows.readRowsSince({ ask, run: refused }), WindowCutShort);
+  assert.throws(() => host.rows.readRowsSince({ ask, run: refused }), WindowCutShortError);
   holdRepository(world, "o/code", { pulls: many(1000) });
   assert.equal(host.rows.readRowsSince({ ask, run: refused }).length, 1000);
   world.failures.set("readRowsSince o/code", new Error("HTTP 502"));

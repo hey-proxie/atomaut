@@ -8,7 +8,7 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { present } from "../lib/present.ts";
 import type { AudiencePolicy, OutgoingText, PlanOptions } from "./audience.types.ts";
 import { parseMessagingConfig } from "./config.ts";
-import { MessagingConfigRefusal } from "./config/refusal.ts";
+import { MessagingConfigRefusalError } from "./config/refusal.ts";
 import { createMessenger } from "./core.ts";
 import { DEFAULT_CONFIG, resolveConfig } from "./core/config.ts";
 import { planNotification } from "./core/plan.ts";
@@ -257,12 +257,12 @@ describe("messaging.announcementsFile is the second destination, optional, and a
 
   test("a path outside the secret directory, an empty string and a non-string are each a named refusal", () => {
     for (const bad of ["/etc/shadow", "~/.config/elsewhere/announcements.json", "", 7, null]) {
-      assert.throws(() => parse({ announcementsFile: bad }), (error: unknown) => error instanceof MessagingConfigRefusal && error.field === "messaging.announcementsFile", String(bad));
+      assert.throws(() => parse({ announcementsFile: bad }), (error: unknown) => error instanceof MessagingConfigRefusalError && error.field === "messaging.announcementsFile", String(bad));
     }
   });
 
   test("the key is known: it is not refused as an unknown key, and a misspelling still is", () => {
     assert.doesNotThrow(() => parse({ announcementsFile: "~/.config/agent-org/telegram-announcements.json" }));
-    assert.throws(() => parse({ announcementFile: "~/.config/agent-org/x.json" }), (error: unknown) => error instanceof MessagingConfigRefusal && /unknown key/.test(error.message));
+    assert.throws(() => parse({ announcementFile: "~/.config/agent-org/x.json" }), (error: unknown) => error instanceof MessagingConfigRefusalError && /unknown key/.test(error.message));
   });
 });

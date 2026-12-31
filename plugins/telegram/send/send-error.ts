@@ -15,11 +15,11 @@ export class TelegramSendError extends Error {
    * @param options.status the HTTP status Telegram answered with
    * @param options.retryAfter the seconds Telegram asked the sender to wait
    */
-  constructor(message: string, { status, retryAfter }: TelegramSendErrorOptions = {}) {
-    super(message);
+  constructor(message: string, options: TelegramSendErrorOptions = {}) {
+    super(message, options);
     this.name = "TelegramSendError";
-    this.status = status;
-    this.retryAfter = retryAfter;
+    this.status = options.status;
+    this.retryAfter = options.retryAfter;
   }
 }
 

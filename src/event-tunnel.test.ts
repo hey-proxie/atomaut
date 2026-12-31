@@ -20,7 +20,7 @@ const { HOST_OPTIONAL_UNITS, SHIPPED_DIR, TOOL_ENTRIES, shippedUnitText, shipped
 const { LONG_RUNNING_TEMPLATES } = await import("./host-config/unit-templates.ts");
 const { hostUnitsInstall, hostUnitsUpkeep } = await import("./host-units/unit-install/unit-install-passes.ts");
 const { unclassifiedEntries } = await import("./host-units/unit-install/unit-writes.ts");
-const { HostConfigRefusal, parseHostConfig, readHostConfig, templateValues } = await import("./host/host-config.ts");
+const { HostConfigRefusalError, parseHostConfig, readHostConfig, templateValues } = await import("./host/host-config.ts");
 const { renderTemplate } = await import("./host-config/unit-templates.ts");
 const { temporaryDirectory } = await import("./lib/temporary-fixture.ts");
 const { SUBSCRIBED_EVENTS, declaredTunnel, deliveryLine, ensureSecretFile, main, recentDeliveries, registerWebhook } = await import("./event-tunnel/event-tunnel-program.ts");
@@ -50,7 +50,7 @@ const hostWith = (events?: unknown) => {
   return parseHostConfig(JSON.stringify(events === undefined ? rest : { ...rest, events }), "event-tunnel test host.json");
 };
 const refusalField = (events: unknown) => {
-  try { hostWith(events); return "not refused"; } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
+  try { hostWith(events); return "not refused"; } catch (error) { return error instanceof HostConfigRefusalError ? error.field : `not a refusal: ${error}`; }
 };
 /** The fixture host files name no exposure, which is `local` and ships no tunnel: these hosts reach the internet. */
 const exposureProvider = () => "tailscale";

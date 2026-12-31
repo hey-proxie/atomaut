@@ -79,16 +79,16 @@ test("the instance's patterns are the project's leakPatterns(), the generic two 
   assert.deepEqual(names.slice(0, 2), [LAN, KEY_FILE]);
 });
 
-class ProjectDeclarationRefusal extends Error {
-  override name = "ProjectDeclarationRefusal";
+class ProjectDeclarationRefusalError extends Error {
+  override name = "ProjectDeclarationRefusalError";
   readonly field: string;
-  constructor(field: string) {
-    super("REFUSED");
+  constructor(field: string, options?: ErrorOptions) {
+    super("REFUSED", options);
     this.field = field;
   }
 }
 
-const refusal = (field: string) => new ProjectDeclarationRefusal(field);
+const refusal = (field: string) => new ProjectDeclarationRefusalError(field);
 
 test("only the refusal of a process that serves no project falls back to the generic patterns: a wrong declaration is thrown on", () => {
   assert.equal(doesServeNoProject(refusal("ATOMAUT_HOST")), true);

@@ -26,7 +26,7 @@ import { TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { parseTicketSettings } from "../ticket-mode/settings/settings-parse.ts";
 import { ticketHostMessagingRefusal } from "../ticket-mode/settings-view/settings-verdict.ts";
 import { parseMessagingConfig, readMessagingConfig, readTicketHostMessagingConfig } from "./config.ts";
-import { MessagingConfigRefusal } from "./config/refusal.ts";
+import { MessagingConfigRefusalError } from "./config/refusal.ts";
 import { listenerGithub } from "./listen/github-access.ts";
 import { main, stateDirectory } from "./listen/listen-program.ts";
 import { loadMessagingModule, messagingPluginDependencies, pluginSettingsOf } from "./providers/plugin.ts";
@@ -95,10 +95,10 @@ function homeWithNoStateDirectory(): string {
 }
 
 /** The refusal `read` throws; the test fails when it does not refuse, or refuses with anything else. */
-function refusalOf(read: ConfigRead): MessagingConfigRefusal {
+function refusalOf(read: ConfigRead): MessagingConfigRefusalError {
   const attempted = attempt(read);
   assert.ok(!attempted.ok, "expected a refusal, and the read accepted it");
-  assert.ok(attempted.error instanceof MessagingConfigRefusal, `expected a MessagingConfigRefusal, got ${String(attempted.error)}`);
+  assert.ok(attempted.error instanceof MessagingConfigRefusalError, `expected a MessagingConfigRefusalError, got ${String(attempted.error)}`);
   return attempted.error;
 }
 

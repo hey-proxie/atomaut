@@ -1,5 +1,5 @@
 import type { ReviewClaimRead, ReviewClaimWrite } from "../../../src/plugins/contracts/code-host/review.types.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 
 /** The commit status context a claim is written under, and the one the door writes the verdict to. The verdict script spells it the same way, and a test holds the two spellings to one. */
@@ -39,7 +39,7 @@ function claimOf(line: string) {
  * @param error the error the `gh` call threw
  */
 export function reasonOf(error: unknown): string {
-  const printed = error instanceof GhFailure ? firstLineOf(error.stderr) : "";
+  const printed = error instanceof GhFailureError ? firstLineOf(error.stderr) : "";
   return printed === "" ? firstLineOf(String((error as Error)?.message ?? error)) : printed;
 }
 

@@ -2,7 +2,7 @@
  * Optional jev triage (#4384): who, if anybody, reads a wake order's cause and says wake, digest or drop. Absent is `{ provider: "none" }`, and so is `"none"`; both are today's behaviour exactly.
  * A leaf: it imports the field readers of `declaration-fields.ts`.
  */
-import { HostConfigRefusal, optionalPath, requiredObject, requiredString } from "./declaration-fields.ts";
+import { HostConfigRefusalError, optionalPath, requiredObject, requiredString } from "./declaration-fields.ts";
 import type { JevTriageParts, TriageDeclaration } from "./triage-declaration.types.ts";
 
 const NONE: Readonly<TriageDeclaration> = Object.freeze({ provider: "none" });
@@ -30,7 +30,7 @@ export function readTriage(host: Record<string, unknown>, source: string): Reado
 }
 
 function jevTriage({ keyPath, minConfidence, source }: JevTriageParts): Readonly<TriageDeclaration> {
-  if (keyPath === undefined) throw new HostConfigRefusal("triage.keyPath", "it is missing; a `jev` provider needs the file its key is in", { source });
+  if (keyPath === undefined) throw new HostConfigRefusalError("triage.keyPath", "it is missing; a `jev` provider needs the file its key is in", { source });
   return Object.freeze({ provider: "jev", keyPath, minConfidence });
 }
 
@@ -42,10 +42,10 @@ function jevTriage({ keyPath, minConfidence, source }: JevTriageParts): Readonly
 function readTriageProvider(triage: Record<string, unknown>, source: string): string {
   const provider = requiredString({ from: triage, name: "provider", at: "triage.", source });
   if (provider === "haiku") {
-    throw new HostConfigRefusal("triage.provider", "`haiku` is not built; the Haiku triage is row B's, if #4187 says it earns one", { source });
+    throw new HostConfigRefusalError("triage.provider", "`haiku` is not built; the Haiku triage is row B's, if #4187 says it earns one", { source });
   }
   if (!TRIAGE_PROVIDERS.includes(provider)) {
-    throw new HostConfigRefusal("triage.provider", `it must be one of ${TRIAGE_PROVIDERS.join(", ")}, not ${JSON.stringify(provider)}`, { source });
+    throw new HostConfigRefusalError("triage.provider", `it must be one of ${TRIAGE_PROVIDERS.join(", ")}, not ${JSON.stringify(provider)}`, { source });
   }
   return provider;
 }
@@ -60,7 +60,7 @@ function readMinConfidence(triage: Record<string, unknown>, source: string): num
   const value = triage.minConfidence;
   const isConfidenceRefused = typeof value !== "number" || !(value >= 0 && value <= 1);
   if (isConfidenceRefused) {
-    throw new HostConfigRefusal("triage.minConfidence", `it must be a number from 0 to 1, not ${JSON.stringify(value)}`, { source });
+    throw new HostConfigRefusalError("triage.minConfidence", `it must be a number from 0 to 1, not ${JSON.stringify(value)}`, { source });
   }
   return value;
 }

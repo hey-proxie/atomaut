@@ -37,7 +37,7 @@ import { type Declaration, judgePin } from "../lib/test-runs/pin-ratchet.ts";
 import { thrownFields } from "../lib/thrown.ts";
 import { NEEDS_CHAIRMAN } from "../messaging/sources/requests.ts";
 import { IN_PROGRESS_LABEL as SUMMARY_IN_PROGRESS, NEEDS_CHAIRMAN_LABEL as SUMMARY_NEEDS_CHAIRMAN, READY_LABEL as SUMMARY_READY } from "../messaging/sources/summary.ts";
-import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project/project-config.ts";
+import { HOME_CHECKOUT, ProjectDeclarationRefusalError } from "../project/project-config.ts";
 import {
   ACCEPTANCE_FIELD, ANSWER_PREFIX, BACKLOG_LABEL, BLOCKED_LABEL, CLAIM_LABEL, CLOSES_FIELD, DECLINED_FROM_READY_LABEL, FLEET_FIELD, FLEET_QUESTION, LANE_ANY_LABEL, LANE_PREFIX,
   LANES_FILE_PATH, NEEDS_CHAIRMAN_LABEL, OUT_OF_RELEASE_LABEL, OUT_OF_RELEASE_MILESTONE, parseVocabulary, READY_LABEL, RESOURCES, ROAD_TO_VERSION_ONE_MILESTONE, SESSION_PREFIX,
@@ -397,11 +397,11 @@ function assertRefusedFor(parsed: unknown, field: string): void {
 }
 
 /** Run `parsed` through `parseVocabulary` and return the refusal it must produce. */
-function refusalOf(parsed: unknown): ProjectDeclarationRefusal {
+function refusalOf(parsed: unknown): ProjectDeclarationRefusalError {
   const outcome = parseOutcomeOf(parsed);
   if (!outcome.threw) return assert.fail("the declaration was ACCEPTED where a refusal was required");
-  assert.ok(outcome.error instanceof ProjectDeclarationRefusal, `expected a ProjectDeclarationRefusal, got ${String(outcome.error)}`);
-  return outcome.error as ProjectDeclarationRefusal;
+  assert.ok(outcome.error instanceof ProjectDeclarationRefusalError, `expected a ProjectDeclarationRefusalError, got ${String(outcome.error)}`);
+  return outcome.error as ProjectDeclarationRefusalError;
 }
 
 function parseOutcomeOf(parsed: unknown): ParseOutcome {

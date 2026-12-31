@@ -76,7 +76,7 @@ test("the scratch tree really is the standalone layout: nothing within three lev
 test("POSITIVE CONTROL: the same tree with $ATOMAUT_HOST unset REFUSES naming the variable, not an ENOENT on a file nobody wrote (#3039)", () => {
   const reading = readIn(standaloneTree(), undefined);
   assert.notEqual(reading.status, 0);
-  assert.match(reading.stderr, /ProjectDeclarationRefusal/);
+  assert.match(reading.stderr, /ProjectDeclarationRefusalError/);
   assert.match(reading.stderr, /ATOMAUT_HOST/);
   assert.doesNotMatch(reading.stderr, /ENOENT/);
 });

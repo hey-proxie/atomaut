@@ -42,11 +42,11 @@ async function projectDelivery(now: number, checkout: string): Promise<Delivery>
 /** `checkout` is the host's checkout. A declaration that cannot be read is not "no messaging configured": the epic is for the second, and posting there would hide the first. */
 async function readConfigOrCannot(checkout: string) {
   const { readMessagingConfig } = await import("../../messaging/config.ts");
-  const { MessagingConfigRefusal } = await import("../../messaging/config/refusal.ts");
+  const { MessagingConfigRefusalError } = await import("../../messaging/config/refusal.ts");
   try {
     return readMessagingConfig(checkout);
   } catch (error) {
-    if (error instanceof MessagingConfigRefusal) return cannot(error.message);
+    if (error instanceof MessagingConfigRefusalError) return cannot(error.message);
     throw error;
   }
 }

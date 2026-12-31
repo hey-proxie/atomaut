@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { wrapperRoles } from "../../../plugins/github/wrapper/rendered-text.ts";
 import { tokenPath } from "../../gh/app-token-cache.ts";
-import { GITHUB_ROLES, HostConfigRefusal, roleIdentity } from "../../host/host-config.ts";
+import { GITHUB_ROLES, HostConfigRefusalError, roleIdentity } from "../../host/host-config.ts";
 import { APP_ROLE_LANE_OWNER } from "../../ownership/lane-ownership.ts";
 import { parse, renderedFor, REVIEWER_APP, REVIEWER_ROLE } from "./reviewer-app-role.test.support.ts";
 import type { CaughtParseError } from "./reviewer-app-role.types.ts";
@@ -22,7 +22,7 @@ const refusalField = (extra: Record<string, unknown>) => {
   const outcome = thrownByParse(extra);
   if (outcome === null) return "not refused";
   const { error } = outcome;
-  return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`;
+  return error instanceof HostConfigRefusalError ? error.field : `not a refusal: ${error}`;
 };
 
 test("#955: `reviewer` is a role `github.identity` accepts, `user-accounts` unless a host says otherwise, and the other three are unmoved", () => {

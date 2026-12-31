@@ -16,7 +16,7 @@ import { runWatch } from "../watch/pass.ts";
 import { MILESTONES } from "../watch/sources.ts";
 import { assertReadOnlyGh } from "../watch/watch-program.ts";
 import type { IssueAnswer } from "./answers.types.ts";
-import { BASELINE_KEY, milestoneKey, MilestonesRefusal, observeMilestones, parseMilestones, readMilestonesFile, seenMilestoneKeys } from "./milestones.ts";
+import { BASELINE_KEY, milestoneKey, MilestonesRefusalError, observeMilestones, parseMilestones, readMilestonesFile, seenMilestoneKeys } from "./milestones.ts";
 import type { NextNumber, NumberQuery, ReadersWorld, RepositoryQuery } from "./milestones.types.ts";
 
 const TRACKER = "a11ign/a11ign";
@@ -259,7 +259,7 @@ describe("a condition that cannot be read is cannot-ask (acceptance 5)", () => {
  */
 function assertRefused(entry: unknown, entryName: RegExp, field: string) {
   assert.throws(() => parseMilestones({ milestones: [entry] }, "f.json"),
-    (error) => error instanceof MilestonesRefusal && entryName.test(error.entry) && error.field === field && error.message.startsWith("f.json: "), `${JSON.stringify(entry)} should be refused at ${field}`);
+    (error) => error instanceof MilestonesRefusalError && entryName.test(error.entry) && error.field === field && error.message.startsWith("f.json: "), `${JSON.stringify(entry)} should be refused at ${field}`);
 }
 
 describe("an entry with a missing or malformed field is refused by name (acceptance 6)", () => {
@@ -294,13 +294,13 @@ describe("an entry with a missing or malformed field is refused by name (accepta
     assert.equal(parseMilestones({ milestones: [{ _why: "ceo, 2026-10-04", ...SPLIT }] }).length, 1);
   });
   test("a duplicate key, a non-array `milestones` and a file that is not an object are refused", () => {
-    assert.throws(() => parseMilestones({ milestones: [SPLIT, SPLIT] }), (error) => error instanceof MilestonesRefusal && /split-move-1/.test(error.message) && /twice/.test(error.message));
-    assert.throws(() => parseMilestones({ milestones: SPLIT }), (error) => error instanceof MilestonesRefusal && error.field === "milestones");
-    assert.throws(() => parseMilestones([SPLIT]), MilestonesRefusal);
+    assert.throws(() => parseMilestones({ milestones: [SPLIT, SPLIT] }), (error) => error instanceof MilestonesRefusalError && /split-move-1/.test(error.message) && /twice/.test(error.message));
+    assert.throws(() => parseMilestones({ milestones: SPLIT }), (error) => error instanceof MilestonesRefusalError && error.field === "milestones");
+    assert.throws(() => parseMilestones([SPLIT]), MilestonesRefusalError);
   });
   test("a file that is not JSON or does not exist is refused by readMilestonesFile and not read as an empty list", () => {
-    assert.throws(() => readMilestonesFile(declaration("{ nope")), (error) => error instanceof MilestonesRefusal && /not valid JSON/.test(error.message));
-    assert.throws(() => readMilestonesFile(join(scratch, "absent.json")), (error) => error instanceof MilestonesRefusal && /cannot be read/.test(error.message));
+    assert.throws(() => readMilestonesFile(declaration("{ nope")), (error) => error instanceof MilestonesRefusalError && /not valid JSON/.test(error.message));
+    assert.throws(() => readMilestonesFile(join(scratch, "absent.json")), (error) => error instanceof MilestonesRefusalError && /cannot be read/.test(error.message));
     assert.equal(readMilestonesFile(declaration({ milestones: [SPLIT] })).length, 1);
   });
 });

@@ -1,4 +1,4 @@
-import { GhFailure } from "../../gh.ts";
+import { GhFailureError } from "../../gh.ts";
 import type { AsyncGh, Gh } from "../../index.types.ts";
 import { presentFields } from "../../present-fields.ts";
 import type { AsyncAttempt, Attempt, RepositoryAnswer, RepositoryParts } from "./answers.types.ts";
@@ -62,7 +62,7 @@ function answerText(run: Gh, query: string): string {
   try {
     return run(["api", "graphql", "-f", `query=${query}`]);
   } catch (error) {
-    if (!(error instanceof GhFailure)) throw error;
+    if (!(error instanceof GhFailureError)) throw error;
     return error.stdout;
   }
 }
@@ -81,7 +81,7 @@ async function answerTextAsync(run: AsyncGh, query: string): Promise<string> {
   try {
     return await run(["api", "graphql", "-f", `query=${query}`]);
   } catch (error) {
-    if (!(error instanceof GhFailure)) throw error;
+    if (!(error instanceof GhFailureError)) throw error;
     return error.stdout;
   }
 }

@@ -2,7 +2,7 @@
 
 import type { SavedProfileInput } from "../../onboard.types.ts";
 import { inHome } from "../home-paths.ts";
-import { askProfile, parseProfile, profilePathOf, ProfileRefusal, profileText } from "../onboard-profile.ts";
+import { askProfile, parseProfile, profilePathOf, ProfileRefusalError, profileText } from "../onboard-profile.ts";
 import type { Profile, ProfileRepository } from "../onboard-profile.types.ts";
 import { askRepositories, parseRepository, pickedRepositories } from "../repository-clones.ts";
 import { OnboardRefusalError } from "../run-inputs.ts";
@@ -32,7 +32,7 @@ function readSavedProfile({ path, deps: dependencies }: SavedProfileInput): Prof
   try {
     return parseProfile(dependencies.readFile(path), dependencies.catalog());
   } catch (error) {
-    if (error instanceof ProfileRefusal) throw new OnboardRefusalError(`${path}: ${error.message}`);
+    if (error instanceof ProfileRefusalError) throw new OnboardRefusalError(`${path}: ${error.message}`);
     throw error;
   }
 }

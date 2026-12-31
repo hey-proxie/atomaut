@@ -48,8 +48,8 @@ export function answerOf<Shape>(value: unknown, isShape: AnswerCheck<Shape>): Sh
 }
 
 /** A reader throws this to say the project HAS NO SUCH SOURCE (no workflow, no fleet file): nothing to ask, so nothing failed. */
-export class NotApplicable extends Error {
-  override name = "NotApplicable";
+export class NotApplicableError extends Error {
+  override name = "NotApplicableError";
 }
 
 /**
@@ -59,7 +59,7 @@ export class NotApplicable extends Error {
 export const stillReading = (message: string): RangeError => Object.assign(new RangeError(message), { progressing: true });
 
 /**
- * Run ONE reader. A throw is `cannot-ask`: no event, one log line, and the result says which source and why. A {@link NotApplicable} is no failure to ask: it is
+ * Run ONE reader. A throw is `cannot-ask`: no event, one log line, and the result says which source and why. A {@link NotApplicableError} is no failure to ask: it is
  * returned apart and not logged here, since the caller says it once.
  * It never returns `resolved: true` for a failed read, since a false all clear would have the chairman told "cleared" about something nobody looked at, and never an event, since that is a false alarm.
  * Absence is not proof, so "could not ask" and "asked, and it is fine" are different values.
@@ -76,7 +76,7 @@ export async function observe(source: string, read: EventsReader, log: LineLogge
 }
 
 function unreadSource(source: string, error: unknown, log: LineLogger): Observation {
-  if (error instanceof NotApplicable) return { events: [], cannotAsk: [], notApplicable: [{ source, reason: error.message }] };
+  if (error instanceof NotApplicableError) return { events: [], cannotAsk: [], notApplicable: [{ source, reason: error.message }] };
   const reason = describeError(error);
   log(`cannot-ask ${source}: ${reason}`);
   return { events: [], cannotAsk: [{ source, reason, ...progressOf(error) }] };

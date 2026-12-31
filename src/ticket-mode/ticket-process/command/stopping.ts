@@ -8,7 +8,7 @@ import { readState, writeState } from "../record.ts";
 import type { ProcessSpec, ProcessState } from "../record.types.ts";
 import { hoursAndMinutes } from "../words.ts";
 import { isLive } from "./live-units.ts";
-import { Refusal } from "./refusal.ts";
+import { RefusalError } from "./refusal.ts";
 import type { Stopping } from "./stopping.types.ts";
 
 /**
@@ -22,7 +22,7 @@ export function limitLeft(spec: ProcessSpec, machine: ProcessMachine): string {
 
 /**
  * Stop `unit`, whose process is in `dir`, over `deps`, and answer whether it lived and what its supervisor said of having to kill it. `stopped` is written first, so the supervisor and the board both take the end for the stop it is, and what stood before is put back when systemd refuses.
- * THROWS {@link Refusal} when it still lives after.
+ * THROWS {@link RefusalError} when it still lives after.
  * @param dependencies the machine and the streams the command uses
  * @param unit the unit to stop
  * @param directory the folder of the process
@@ -36,7 +36,7 @@ export async function stopUnit(dependencies: ProcessDependencies, unit: string, 
   const asked = await attemptAsync(() => machine.stop(unit));
   if (asked.ok || !(await isLive(dependencies, unit))) return { wasLive: true, killed: killOf(readState(directory)) };
   writeState(directory, before);
-  throw new Refusal(`systemd did not stop it (${messageOf(asked.error)})`);
+  throw new RefusalError(`systemd did not stop it (${messageOf(asked.error)})`);
 }
 
 /** What `state` says of a kill, or "": a supervisor's last word of the command, written as the stop began, is none. PURE. */

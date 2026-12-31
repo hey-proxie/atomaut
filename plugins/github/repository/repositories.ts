@@ -8,7 +8,7 @@ import type { Offering } from "../../../src/plugins/has-features.types.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { rateLimitedUntilIn } from "../app-token/rate-limit.ts";
 import { guardedExec } from "../checks/doctor-gh.ts";
-import { asyncGhRunner, GhFailure, ghRunner } from "../gh.ts";
+import { asyncGhRunner, GhFailureError, ghRunner } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import { readOwnLogin } from "../pulls/pull-feedback/own-login.ts";
 import type { GhFactory, ListedRepository } from "./repositories.types.ts";
@@ -97,7 +97,7 @@ function cloneAs(gh: Gh, fullName: string, path: string): string | null {
     gh(repositoryCloneArguments(fullName, path));
     return null;
   } catch (error) {
-    const said = error instanceof GhFailure ? firstLineOf(error.stderr) : "";
+    const said = error instanceof GhFailureError ? firstLineOf(error.stderr) : "";
     return said === "" ? firstLineOf((error as Error).message) || "gh failed" : said;
   }
 }
@@ -157,7 +157,7 @@ export function listRepositories(owner: RepositoryOwner, gh: Gh): RepositoryList
 
 /** What {@link listRepositories} answers of the `error` its call threw. */
 function notListed(error: unknown): RepositoryListing {
-  const why = firstLineOf(error instanceof GhFailure ? error.stderr : (error as Error).message) || "gh failed";
+  const why = firstLineOf(error instanceof GhFailureError ? error.stderr : (error as Error).message) || "gh failed";
   const rateLimitedUntil = rateLimitedUntilIn(why);
   return rateLimitedUntil === null ? { unreadable: why } : { rateLimitedUntil };
 }

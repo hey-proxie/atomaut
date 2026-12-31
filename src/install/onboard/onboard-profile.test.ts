@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import type { Catalog, CatalogPlugin } from "../../plugins/manifest.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { askProfile, parseProfile, profilePathOf, ProfileRefusal, profileText, providerBlocksOf } from "./onboard-profile.ts";
+import { askProfile, parseProfile, profilePathOf, ProfileRefusalError, profileText, providerBlocksOf } from "./onboard-profile.ts";
 
 /** A complete profile with invented names, as the README's example shows one. */
 const PROFILE = {
@@ -25,7 +25,7 @@ test("a profile is a name under the agent-org home, or a path with a slash; a re
   assert.equal(profilePathOf("~/copies/laptop.json", {}, "/home/me"), "/home/me/copies/laptop.json");
   assert.equal(profilePathOf("/abs/laptop.json", {}, "/home/me"), "/abs/laptop.json");
   assert.throws(() => profilePathOf("relative/laptop.json", {}, "/home/me"), /must be an absolute path/);
-  assert.throws(() => profilePathOf("bad name", {}, "/home/me"), ProfileRefusal);
+  assert.throws(() => profilePathOf("bad name", {}, "/home/me"), ProfileRefusalError);
 });
 
 test("a profile parses, and each refusal names the field it is about", () => {

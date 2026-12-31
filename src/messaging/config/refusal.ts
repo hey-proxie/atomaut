@@ -8,12 +8,12 @@ import type { Place, RefusalOptions, UnknownKeysCheck } from "../config.types.ts
 export const PROJECT_FILE = ".agent-org/project.json";
 
 /** A configuration that is present and wrong. `field` is a dotted path (`messaging.summary.at`, or `tickets.messaging.summary.at` on a ticket-only host) and `source` names the file read. */
-export class MessagingConfigRefusal extends Error {
+export class MessagingConfigRefusalError extends Error {
   field: string;
 
-  constructor(field: string, reason: string, { source = PROJECT_FILE, options = {} }: RefusalOptions = {}) {
-    super(`${source}: ${field}: ${reason}`, options);
-    this.name = "MessagingConfigRefusal";
+  constructor(field: string, reason: string, options: RefusalOptions = {}) {
+    super(`${options.source ?? PROJECT_FILE}: ${field}: ${reason}`, options);
+    this.name = "MessagingConfigRefusalError";
     this.field = field;
   }
 }
@@ -21,8 +21,8 @@ export class MessagingConfigRefusal extends Error {
 export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The refusal of `field` of the key at `place` for `reason`; `field` is the path below the key (empty for the key itself). */
-export const refusalAt = (place: Place, field: string, reason: string): MessagingConfigRefusal =>
-  new MessagingConfigRefusal(field === "" ? place.key : `${place.key}.${field}`, reason, { source: place.source });
+export const refusalAt = (place: Place, field: string, reason: string): MessagingConfigRefusalError =>
+  new MessagingConfigRefusalError(field === "" ? place.key : `${place.key}.${field}`, reason, { source: place.source });
 
 /**
  * A name for the type, for a message that must say what it found instead.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { corePolicy } from "../../../src/plugins/handed-to-plugins/policy.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import { readPullFeedback } from "../pulls/pull-feedback.ts";
 import { snapshotsHolding } from "../pulls/pull-snapshot-fixture.ts";
 import { isPullRequestHeld, isPullRequestReleased } from "./merge-queue.ts";
@@ -114,7 +114,7 @@ function labelling(over: HoldStubOptions = {}) {
   const gh = (arguments_: string[]) => {
     calls.push(arguments_);
     const refused = over.refuse?.(arguments_) ?? null;
-    if (refused !== null) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: refused });
+    if (refused !== null) throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: refused });
     const isStays = over.stays === true;
     if (arguments_.includes("--disable-auto")) return isStays ? "" : ((state.autoMergeRequest = null), "");
     if (arguments_.some((argument) => argument.includes("dequeuePullRequest"))) return isStays ? "{}" : ((state.mergeQueueEntry = null), "{}");

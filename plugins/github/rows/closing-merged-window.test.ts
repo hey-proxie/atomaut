@@ -10,9 +10,11 @@ import { readsRowsSince, sinceAnswer } from "../../../src/packaging/row-state/ro
 import type { MergedPullOptions, SinceRunner } from "./closing-merged-window.types.ts";
 import { readMergedPullRequests } from "./row-lifecycle/rows-since.ts";
 
-class CutShort extends Error {}
+class CutShortError extends Error {
+  override name = "CutShortError";
+}
 const POOL = { probe: [], fromResponse: () => null, rawResponse: () => null, fromRateLimitField: () => null };
-const DEPS = { pool: POOL, WindowCutShort: CutShort };
+const DEPS = { pool: POOL, WindowCutShort: CutShortError };
 
 /**
  * A merged pull request as the connection returns it.

@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
 
-import { HostConfigRefusal } from "../host/host-config.ts";
+import { HostConfigRefusalError } from "../host/host-config.ts";
 import { hostPlaceOf } from "../plugins/handed-to-plugins/host-place.ts";
 import type { WrapperToolRuleInput } from "./wrapper-tool-rule.types.ts";
 
@@ -16,7 +16,7 @@ import type { WrapperToolRuleInput } from "./wrapper-tool-rule.types.ts";
  * @param input.target where the wrapper goes, or null when a whole install is asked about
  * @param input.runsFrom the folder this process runs from
  */
-export function wrapperToolRefusal({ host, hostFile, target, runsFrom }: WrapperToolRuleInput): HostConfigRefusal | null {
+export function wrapperToolRefusal({ host, hostFile, target, runsFrom }: WrapperToolRuleInput): HostConfigRefusalError | null {
   const tool = host.tool ?? join(hostPlaceOf(host).checkout, "packages/agent-org");
   const resolved = resolvedPath(tool);
   if (resolved !== null && resolved === resolvedPath(runsFrom)) return null;
@@ -24,7 +24,7 @@ export function wrapperToolRefusal({ host, hostFile, target, runsFrom }: Wrapper
   const found = resolved === null ? "which is not there" : `which resolves to ${resolved}`;
   const pointed = host.tool === undefined ? "set `tool` in it to the installed version" : "point `tool` at the installed version with `atomaut tool:check --fix`";
   const remedy = target === null ? installRemedy(resolved, pointed) : `so ${target} is not written: run the command from the tool the file names, or ${pointed}`;
-  return new HostConfigRefusal("tool", `${named}, ${found}, not the tool this process runs from (${runsFrom}), ${remedy}`, { source: hostFile });
+  return new HostConfigRefusalError("tool", `${named}, ${found}, not the tool this process runs from (${runsFrom}), ${remedy}`, { source: hostFile });
 }
 
 /**

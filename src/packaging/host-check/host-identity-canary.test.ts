@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { HostConfigRefusal, parseHostConfig } from "../../host/host-config.ts";
+import { HostConfigRefusalError, parseHostConfig } from "../../host/host-config.ts";
 import type { IdentityProofReading } from "../../host-units/gh-wrapper-and-notes.ts";
 import { identityProofFile, identityProofs, isProof, recordIdentityProof, widenIdentity } from "../../host-units/gh-wrapper-and-notes.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -144,7 +144,7 @@ test("#1247 RECORD: a proof file whose role value or reading entry is malformed 
 
 function assertMalformedRefused(garbled: string, { host, file }: MalformedRefusalInput) {
   writeFileSync(file, garbled);
-  assert.throws(() => widenIdentity("reviewer", { host, canary: CANARY, file }), HostConfigRefusal, `widening refuses ${garbled}`);
-  assert.throws(() => recordIdentityProof("reviewer", reading(), { file }), HostConfigRefusal, `the writer refuses ${garbled}`);
+  assert.throws(() => widenIdentity("reviewer", { host, canary: CANARY, file }), HostConfigRefusalError, `widening refuses ${garbled}`);
+  assert.throws(() => recordIdentityProof("reviewer", reading(), { file }), HostConfigRefusalError, `the writer refuses ${garbled}`);
   assert.equal(readFileSync(file, "utf8"), garbled, "the record is left as it was");
 }

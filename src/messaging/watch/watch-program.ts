@@ -9,7 +9,7 @@ import { settingsRootOf } from "../../lib/state-files/settings-root.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration,TICKET_ONLY_CHECKOUT } from "../../project/project-config.ts";
 import { CANARY_STATE_FILE, machineryFlagOn, parseCanaryState } from "../../ticket-mode/seat-prompt/canary-state.ts";
 import { doesTicketHostSetMessaging, readMessagingConfig } from "../config.ts";
-import { MessagingConfigRefusal, PROJECT_FILE } from "../config/refusal.ts";
+import { MessagingConfigRefusalError, PROJECT_FILE } from "../config/refusal.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG } from "../core.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { defaultLedgerPath, isAccountDeclared, trackerRepository } from "../ledger/state.ts";
@@ -87,7 +87,7 @@ function exitWithNoProject(hostPath: string, { out, err }: Pick<WatchSite, "out"
     if (!doesTicketHostSetMessaging(hostPath)) out(`messaging: OFF (no messaging is set in ${hostPath}); nothing to watch`);
     return EXIT.ok;
   } catch (error) {
-    reportRefusal(error, MessagingConfigRefusal, err);
+    reportRefusal(error, MessagingConfigRefusalError, err);
     return EXIT.refused;
   }
 }
@@ -221,7 +221,7 @@ function loadConfig(root: string, home: string, writeLine: LineWriter): ReturnTy
   try {
     return readMessagingConfig(resolve(root), { home });
   } catch (error) {
-    return reportRefusal(error, MessagingConfigRefusal, writeLine);
+    return reportRefusal(error, MessagingConfigRefusalError, writeLine);
   }
 }
 

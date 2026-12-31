@@ -188,7 +188,7 @@ test("A11-270: a request waits at most 3 seconds for a retry it starts, then is 
   const wait = harness.timers.filter((t) => t.ms === 3000);
   assert.equal(wait.length, 1, "the wait is 3 seconds");
   wait[0].fn();
-  await assert.rejects(reaching, /^Error: the tunnel dropped: Broken pipe$/);
+  await assert.rejects(reaching, /^UnreachableError: the tunnel dropped: Broken pipe$/);
   assert.equal(harness.tunnels.length, 2, "the retry was started, and goes on");
 });
 
@@ -215,7 +215,7 @@ test("A11-270: a restart of a remote that is down tries now instead of at its re
   const harness = breakable();
   const first = await harness.remotes.reach("personal");
   harness.failing.value = true;
-  await assert.rejects(harness.remotes.restart("personal", first.socket), /^Error: Broken pipe$/);
+  await assert.rejects(harness.remotes.restart("personal", first.socket), /^UnreachableError: Broken pipe$/);
   await settle();
   assert.deepEqual(harness.timers.map((t) => t.ms), [500]);
   harness.failing.value = false;
@@ -305,7 +305,7 @@ test("a tunnel that ends before it opens, or never opens, is a reason, and one t
   const reaching = early.remotes.reach("personal");
   await settle();
   early.tunnels[0].drop({ code: 255, stderr: "bind [127.0.0.1]:50001: Address already in use\nchannel_setup_fwd_listener_tcpip: cannot listen to port: 50001\n" });
-  await assert.rejects(reaching, /^Error: channel_setup_fwd_listener_tcpip: cannot listen to port: 50001$/);
+  await assert.rejects(reaching, /^UnreachableError: channel_setup_fwd_listener_tcpip: cannot listen to port: 50001$/);
   const never = remotes({ up: false }, 1);
   await assert.rejects(never.remotes.reach("personal"), /the tunnel did not open within 0 seconds/);
   assert.equal(never.tunnels[0].stopped, true);

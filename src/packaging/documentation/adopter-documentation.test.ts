@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import type { Readers } from "../../dora/index.types.ts";
-import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../../project/project-config.ts";
+import { parseProjectDeclaration, ProjectDeclarationRefusalError } from "../../project/project-config.ts";
 import { measureRepository } from "../../readings/dora/repository-reading.ts";
 import { primaryMilestoneRefusal } from "../../row-file/roadmap-and-milestone-checks/filing-refusals.ts";
 import type { PrimaryMilestoneReads } from "../../row-file/roadmap-and-milestone-checks/filing-refusals.types.ts";
@@ -79,7 +79,7 @@ test("the same Region under an adopterFacing: false repository stays org, and de
   assert.deepEqual(adopterRowKind(["lab:README.md"], onTooling).kind, "org", "the list on a tooling repository is not read");
   assert.match(String(adopterRowKind(["lab:README.md"], onTooling).because), /lies under no releasable path of an adopter-facing repository|adopterFacing: false/);
   assert.equal(adopterRowKind(["atomaut:README.md"], declared(["README.md"], "a11ign/agent-org")).kind, "org", "the tool's own entry is no adopter's either");
-  assert.throws(parseDocumentationOnTooling, ProjectDeclarationRefusal);
+  assert.throws(parseDocumentationOnTooling, ProjectDeclarationRefusalError);
   assert.throws(parseDocumentationOnTooling, /dora\[0\]\.adopterDocs.*adopterFacing: false/);
   assert.doesNotThrow(() => parseProjectDeclaration(withDora({ repo: "a11ign/lab", adopterFacing: true, adopterDocs: ["README.md"] }), "fixture"), "CONTROL: the same list on an adopter-facing entry parses");
 });

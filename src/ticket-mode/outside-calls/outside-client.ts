@@ -16,7 +16,7 @@ export const ATTEMPT_MS: Readonly<Record<OutsideService, number>> = { linear: 10
 export const RETRY_WAITS_MS: readonly number[] = [200, 800, 2000];
 
 /**
- * The client. A call whose breaker is open fails at once with {@link ServiceUnavailable}, and is neither made nor counted, unless it is a Linear call of a person's write, which is tried once: background reads that failed
+ * The client. A call whose breaker is open fails at once with {@link ServiceUnavailableError}, and is neither made nor counted, unless it is a Linear call of a person's write, which is tried once: background reads that failed
  * must not refuse it. A call to Linear outside a person's write waits while one is under way (HEY-272, `person-writes.ts`). Otherwise each attempt is cut at the service's {@link ATTEMPT_MS}; a failure of a kind
  * in {@link RETRIED} is tried again after a wait that grows ({@link RETRY_WAITS_MS}), up to three times, and any other failure is the caller's at once. The last answer, or the last throw, is the caller's: an
  * answer whose status failed it after the last try is returned, for the caller to read as it reads any answer. The call is counted once in the ledger when it ends, as failed only when it failed for good

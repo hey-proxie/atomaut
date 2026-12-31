@@ -7,12 +7,12 @@ import type { CheckFailure, CheckRunInput, CheckTables, ConformanceResult, Defer
 
 /** What a suite throws: the concern, every failed check with its message, and what passed and was skipped before it. */
 export class ContractError extends ConformanceError {
+  override name = "ContractError";
   readonly concern: Concern;
 
   constructor(concern: Concern, options: Tally) {
-    super(options.failures, options.passed, options.skipped);
+    super(`${concern} plugin failed its contract suite`, options);
     this.concern = concern;
-    this.message = `${concern} plugin failed its contract suite: ${options.failures.map((failure) => `${failure.check} (${failure.message})`).join("; ")}`;
   }
 }
 

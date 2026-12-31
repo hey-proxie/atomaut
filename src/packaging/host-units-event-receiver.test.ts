@@ -8,7 +8,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { HostConfigRefusal, parseHostConfig, stateEntryPath, templateValues } from "../host/host-config.ts";
+import { HostConfigRefusalError, parseHostConfig, stateEntryPath, templateValues } from "../host/host-config.ts";
 import { LONG_RUNNING_TEMPLATES, renderTemplate } from "../host-config/unit-templates.ts";
 import { orphanedUnits } from "../host-units/host-drift-findings-and-notes/orphaned-units-findings.ts";
 import { HOST_OPTIONAL_UNITS, SHIPPED_DIR, shippedUnits, shippedUnitText, TOOL_ENTRIES, toolForm } from "../host-units/shipped-unit-texts-and-declarations.ts";
@@ -90,13 +90,13 @@ test("agent-org#980: in tool form it runs from the tool's checkout and carries t
 
 test("agent-org#980: a path that would change what the unit line runs is refused by field name, and a poll host's values carry no receiver at all", () => {
   const spaced = parseHostConfig(JSON.stringify({ ...fixtureHostJson(), events: { ...WEBHOOK, receiver: { ...WEBHOOK.receiver, secretPath: "/etc/a b/secret" } } }), "test");
-  assert.throws(() => templateValues(spaced, UNITS), (error: unknown) => error instanceof HostConfigRefusal && error.field === "events.receiver.secretPath");
+  assert.throws(() => templateValues(spaced, UNITS), (error: unknown) => error instanceof HostConfigRefusalError && error.field === "events.receiver.secretPath");
   const poll = templateValues(pollHost(), UNITS);
   assert.deepEqual(Object.keys(poll).filter((key) => key.startsWith("events")), [], "NEGATIVE CONTROL: no port, secret or queue is defaulted for a poll host");
   const webhookValues = templateValues(webhookHost(), UNITS);
   assert.ok(Object.keys(webhookValues).includes("eventsPort"), "POSITIVE CONTROL: and a webhook host's values do carry them");
   const template = readFileSync(join(SHIPPED_DIR, TEMPLATE), "utf8");
-  assert.throws(() => renderTemplate(template, poll, TEMPLATE), (error: unknown) => error instanceof HostConfigRefusal && error.field === "@@eventsPort@@",
+  assert.throws(() => renderTemplate(template, poll, TEMPLATE), (error: unknown) => error instanceof HostConfigRefusalError && error.field === "@@eventsPort@@",
     "a template rendered for a host that declares no receiver is REFUSED, never installed with a hole in it");
 });
 

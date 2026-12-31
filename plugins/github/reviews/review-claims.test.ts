@@ -5,12 +5,12 @@ import { fileURLToPath } from "node:url";
 
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { REVIEW_CLAIM_CONTEXT as CORE_CONTEXT } from "../../../src/ticket-port/review-claim.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import { create } from "../index.ts";
 import { readReviewClaims, reasonOf, REVIEW_CLAIM_CONTEXT, writeReviewClaim } from "./review-claims.ts";
 import type { ClaimCall } from "./review-claims.types.ts";
 
-const refused = (arguments_: string[]) => new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Resource not accessible by integration (HTTP 403)\n{\"message\":\"Resource not accessible by integration\"}\n" });
+const refused = (arguments_: string[]) => new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "gh: Resource not accessible by integration (HTTP 403)\n{\"message\":\"Resource not accessible by integration\"}\n" });
 
 test("the entries are read as one line per status, past the wrapper's read cache, and a status is written with the claim's state, context and description", async () => {
   const calls: string[][] = [];
@@ -38,7 +38,7 @@ test("a head with no claim reads as no entries, which is not a failure to read",
 test("A11-172: a read or a write GitHub refuses says GitHub's reason, the first line gh printed, and the command's own message only when gh printed none", async () => {
   assert.deepEqual(await readReviewClaims("a11ign/agent-org", "abc", async (arguments_) => { throw refused(arguments_); }), { unreadable: "gh: Resource not accessible by integration (HTTP 403)" });
   assert.equal(await writeReviewClaim({ repository: "a11ign/agent-org", head: "abc", description: "d", environment: {} }, async (arguments_) => { throw refused(arguments_); }), "gh: Resource not accessible by integration (HTTP 403)");
-  assert.equal(reasonOf(new GhFailure(["api", "x"], { status: 1, stdout: "", stderr: "\n  \n" })), "Command failed: gh api x");
+  assert.equal(reasonOf(new GhFailureError(["api", "x"], { status: 1, stdout: "", stderr: "\n  \n" })), "Command failed: gh api x");
   assert.equal(reasonOf(new Error("connect ETIMEDOUT\nat somewhere")), "connect ETIMEDOUT");
 });
 

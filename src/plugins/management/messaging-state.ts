@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { DECLARATION_IN_SETTINGS } from "../../lib/state-files/settings-root.ts";
 import {  parseTicketHostMessaging, readMessagingConfig } from "../../messaging/config.ts";
-export { MessagingConfigRefusal } from "../../messaging/config/refusal.ts";
+export { MessagingConfigRefusalError } from "../../messaging/config/refusal.ts";
 import { loadMessagingModule, messagingPluginDependencies, pluginSettingsOf } from "../../messaging/providers/plugin.ts";
 import { hasBareShape, hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
 import { isObject } from "../../ticket-mode/settings-view/json-value.ts";

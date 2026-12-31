@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { readWorkflowStanding } from "./workflow-standing.ts";
 
@@ -17,7 +17,7 @@ const run = (id: number, conclusion: string | null, event = "push") => ({
 });
 const at = (id: number): number => Date.parse(run(id, null).created_at);
 
-const refusal = (status: number): GhFailure => new GhFailure(["api"], { status: 1, stdout: "", stderr: `gh: refused (HTTP ${status})\n` });
+const refusal = (status: number): GhFailureError => new GhFailureError(["api"], { status: 1, stdout: "", stderr: `gh: refused (HTTP ${status})\n` });
 
 const failedJob = (runId: number) => ({ name: "release / version", step: null, detailsUrl: `https://github.com/${REPOSITORY}/actions/runs/${runId}/job/6`, unstarted: { cause: null } });
 const read = (runs: unknown, asked?: string[]) => readWorkflowStanding(REPOSITORY, "release.yml", ghOver(runs, asked));

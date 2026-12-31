@@ -8,9 +8,9 @@ import type { SshConnection } from "./connections.types.ts";
 import type { Action, Link, Options, Runner,Shared, Tunnel } from "./remote.types.ts";
 import { createRemote } from "./remote/remote-tunnel.ts";
 import type { Remote } from "./remote/remote-tunnel.types.ts";
-import { Unreachable } from "./remote-info-parsing.ts";
+import { UnreachableError } from "./remote-info-parsing.ts";
 import { runToEnd, startDetached } from "./remote-process-runs.ts";
-export { parseRemoteInfo, Unreachable } from "./remote-info-parsing.ts";
+export { parseRemoteInfo, UnreachableError } from "./remote-info-parsing.ts";
 export { localTerminal, terminalPort } from "./terminal-address.ts";
 
 const UP_MS = 15_000;
@@ -72,8 +72,8 @@ function remotesFrom(byName: Map<string, Remote>, live: Set<Tunnel>, flag: Close
 
 function remoteNamed(byName: Map<string, Remote>, flag: CloseFlag, name: string): Remote {
   const found = byName.get(name);
-  if (found === undefined) throw new Unreachable(`no ssh connection ${name}`);
-  if (flag.closing()) throw new Unreachable("the service is closing");
+  if (found === undefined) throw new UnreachableError(`no ssh connection ${name}`);
+  if (flag.closing()) throw new UnreachableError("the service is closing");
   return found;
 }
 

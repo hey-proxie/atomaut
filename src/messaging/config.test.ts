@@ -6,7 +6,7 @@ import { after, describe, test } from "node:test";
 
 import { parseMessagingConfig, readMessagingConfig } from "./config.ts";
 import { knownProviders } from "./config/key.ts";
-import { MessagingConfigRefusal } from "./config/refusal.ts";
+import { MessagingConfigRefusalError } from "./config/refusal.ts";
 import { DEFAULT_SUMMARY } from "./config/summary.ts";
 import { runMessagingCheck } from "./selftest/check-program.ts";
 
@@ -24,7 +24,7 @@ const documentWith = (messaging: unknown): unknown => ({ schema: 1, messaging })
 const parse = (parsed: unknown) => parseMessagingConfig(parsed, { home: HOME });
 
 function assertRefusedAt(parsed: unknown, field: RegExp) {
-  assert.throws(() => parse(parsed), (error) => error instanceof MessagingConfigRefusal && field.test(error.field), `expected a refusal naming ${field}`);
+  assert.throws(() => parse(parsed), (error) => error instanceof MessagingConfigRefusalError && field.test(error.field), `expected a refusal naming ${field}`);
 }
 
 describe("absent reads as OFF, and a present key reads ON (the pair is the positive control)", () => {
@@ -121,7 +121,7 @@ describe("summary is opt-in, its field defaults and its refusals (done-when 4)",
 
   test("an unknown timezone is refused BY NAME", () => {
     assert.throws(() => parse(documentWith({ ...VALID, summary: { timezone: "Mars/Olympus_Mons" } })),
-      (error) => error instanceof MessagingConfigRefusal && error.field === "messaging.summary.timezone" && /Mars\/Olympus_Mons/.test(error.message));
+      (error) => error instanceof MessagingConfigRefusalError && error.field === "messaging.summary.timezone" && /Mars\/Olympus_Mons/.test(error.message));
   });
 
   test("a real timezone other than the default is accepted (positive control for the refusal above)", () => {
@@ -236,7 +236,7 @@ describe("reading the file, and messaging:check", () => {
   });
 
   test("an unreadable or unparseable file is a refusal, not off", () => {
-    assert.throws(() => readMessagingConfig(join(scratch, "no-such-root"), { home: HOME }), MessagingConfigRefusal);
+    assert.throws(() => readMessagingConfig(join(scratch, "no-such-root"), { home: HOME }), MessagingConfigRefusalError);
     assert.throws(() => readMessagingConfig(projectRoot("broken", "{ not json"), { home: HOME }), /not valid JSON/);
   });
 

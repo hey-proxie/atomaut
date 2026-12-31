@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { SOURCE_CHARS, sourcesFor, UnreadableSource } from "../auto-answer.ts";
+import { SOURCE_CHARS, sourcesFor, UnreadableSourceError } from "../auto-answer.ts";
 import { run, ticket } from "./answer-fixture.ts";
 
 /**
@@ -43,11 +43,11 @@ test("A11-438: a long source is cut, and says so", () => {
 test("A11-438: a source that is there and cannot be read throws, naming it, rather than being left out; a folder or doc that is not there is no source", () => {
   const directory = temporaryDirectory("auto-answer-unreadable-");
   mkdirSync(join(directory, "ticket", "attachment-1-plan.md"), { recursive: true });
-  assert.throws(readsFrom(join(directory, "ticket"), join(directory, "none")), (error: unknown) => error instanceof UnreadableSource && error.message.includes("attachment-1-plan.md could not be read"), "an attached file");
+  assert.throws(readsFrom(join(directory, "ticket"), join(directory, "none")), (error: unknown) => error instanceof UnreadableSourceError && error.message.includes("attachment-1-plan.md could not be read"), "an attached file");
   writeFileSync(join(directory, "not-a-folder"), "x");
-  assert.throws(readsFrom(join(directory, "not-a-folder"), join(directory, "none")), (error: unknown) => error instanceof UnreadableSource && error.message.includes("could not be listed"), "a ticket folder that cannot be listed");
+  assert.throws(readsFrom(join(directory, "not-a-folder"), join(directory, "none")), (error: unknown) => error instanceof UnreadableSourceError && error.message.includes("could not be listed"), "a ticket folder that cannot be listed");
   mkdirSync(join(directory, "folder", "agent-org", "AGENTS.md"), { recursive: true });
-  assert.throws(readsFrom(join(directory, "none"), join(directory, "folder")), (error: unknown) => error instanceof UnreadableSource && error.message.includes("AGENTS.md could not be read"), "a repository doc");
+  assert.throws(readsFrom(join(directory, "none"), join(directory, "folder")), (error: unknown) => error instanceof UnreadableSourceError && error.message.includes("AGENTS.md could not be read"), "a repository doc");
   assert.deepEqual(readsFrom(join(directory, "none"), join(directory, "none"))().map(({ label }) => label), ["the ticket A11-2"], "nothing there, nothing read, nothing thrown");
 });
 

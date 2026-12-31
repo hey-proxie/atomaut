@@ -13,10 +13,11 @@ export const REFUSED_EXIT = 1;
 export const USAGE_EXIT = 2;
 
 /** Nothing was done, for the reason it gives; `main` says it and exits with `code`. */
-export class Refusal extends Error {
+export class RefusalError extends Error {
+  override name = "RefusalError";
   readonly code: number;
-  constructor(message: string, code: number = REFUSED_EXIT) {
-    super(message);
+  constructor(message: string, code: number = REFUSED_EXIT, options?: ErrorOptions) {
+    super(message, options);
     this.code = code;
   }
 }

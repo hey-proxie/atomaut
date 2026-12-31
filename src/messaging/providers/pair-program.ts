@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import { hostFilePath } from "../../install/paths.ts";
 import { hostMessagingConfig, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import type { MessagingSite } from "../config.types.ts";
-import { MessagingConfigRefusal } from "../config/refusal.ts";
+import { MessagingConfigRefusalError } from "../config/refusal.ts";
 import type { FlagReading, LineWriter, PairMainOptions, SitePlaces } from "./pair.types.ts";
 import { loadMessagingModule, messagingPluginDependencies } from "./plugin.ts";
 
@@ -104,7 +104,7 @@ function notPairedSaying(say: LineWriter, line: string): number {
  */
 function reportFailure(error: unknown, writeError: LineWriter): number {
   if (!(Error.isError(error))) throw error;
-  return notPairedSaying(writeError, `messaging:pair: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${error.message}`);
+  return notPairedSaying(writeError, `messaging:pair: ${error instanceof MessagingConfigRefusalError ? "MALFORMED -- " : ""}${error.message}`);
 }
 
 /**

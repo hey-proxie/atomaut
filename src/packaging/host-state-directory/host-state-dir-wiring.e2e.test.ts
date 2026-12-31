@@ -110,6 +110,6 @@ test("#2799: with a fixture `stateDir` each of the two resolves under it, and th
 test("#2799: an unreadable host declaration REFUSES the import, and is never answered with the default directory", () => {
   const run = readBothUnder("{ not json");
   assert.notEqual(run.status, 0, "importing against a malformed host.json must fail");
-  assert.match(run.stderr, /HostConfigRefusal|not valid JSON/);
+  assert.match(run.stderr, /HostConfigRefusalError|not valid JSON/);
   assert.equal(run.stdout, "", "and nothing was printed, so no path was answered");
 });

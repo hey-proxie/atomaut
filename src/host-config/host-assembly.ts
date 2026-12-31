@@ -2,7 +2,7 @@
 import type { HostConfig } from "../host/host-config.types.ts";
 import { SUPPORTED_SCHEMA } from "../project/project-config.ts";
 import { readGh } from "./code-host-reading.ts";
-import { HostConfigRefusal, isObject, optionalPath, requiredPath, requiredString } from "./declaration-fields.ts";
+import { HostConfigRefusalError, isObject, optionalPath, requiredPath, requiredString } from "./declaration-fields.ts";
 import { readEvents } from "./events-declaration.ts";
 import { readGithub } from "./github-identity.ts";
 import type { AssembledParts, CheckoutFields, HostSpineParts } from "./host-assembly.types.ts";
@@ -17,7 +17,7 @@ import { readTriage } from "./triage-declaration.ts";
  */
 export function refuseUnknownSchema(host: Record<string, unknown>, source: string): void {
   if (host.schema !== SUPPORTED_SCHEMA) {
-    throw new HostConfigRefusal("schema", `${JSON.stringify(host.schema)} is not a schema this reader knows (${SUPPORTED_SCHEMA})`, { source });
+    throw new HostConfigRefusalError("schema", `${JSON.stringify(host.schema)} is not a schema this reader knows (${SUPPORTED_SCHEMA})`, { source });
   }
 }
 
@@ -30,7 +30,7 @@ export function refuseUnknownSchema(host: Record<string, unknown>, source: strin
 export function readPrimary(host: Record<string, unknown>, projects: HostProject[], source: string): string {
   const primary = requiredString({ from: host, name: "primary", at: "", source });
   if (projects.every((project) => project.id !== primary)) {
-    throw new HostConfigRefusal("primary", `\`${primary}\` is not one of \`projects\``, { source });
+    throw new HostConfigRefusalError("primary", `\`${primary}\` is not one of \`projects\``, { source });
   }
   return primary;
 }

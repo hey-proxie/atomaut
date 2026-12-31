@@ -1,4 +1,4 @@
-import { HostConfigRefusal } from "../../host/host-config.ts";
+import { HostConfigRefusalError } from "../../host/host-config.ts";
 import type { AddedDeclarationsInput, OtherToolFormInput, ToolFormOptions } from "./unit-tool-form.types.ts";
 
 /**
@@ -133,7 +133,7 @@ function addedDeclarations(body: string, { checkout, repo }: AddedDeclarationsIn
 function replaceOnce(text: string, anchor: RegExp, line: string) {
   const found = text.match(new RegExp(anchor.source, "gm")) ?? [];
   if (found.length !== 1) {
-    throw new HostConfigRefusal(anchor.source, `matches ${found.length} lines of the unit it renders, not one; decision 3's tool form cannot be placed`, { source: "the unit template" });
+    throw new HostConfigRefusalError(anchor.source, `matches ${found.length} lines of the unit it renders, not one; decision 3's tool form cannot be placed`, { source: "the unit template" });
   }
   return text.replace(anchor, () => line);
 }

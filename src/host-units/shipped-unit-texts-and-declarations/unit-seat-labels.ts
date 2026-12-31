@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { ProjectDeclarationRefusal } from "../../project/project-config.ts";
+import { ProjectDeclarationRefusalError } from "../../project/project-config.ts";
 import { roleBriefPath } from "../../project/project-roles.ts";
 import type { ShippedDependencies } from "./index.types.ts";
 import type { RosterDocument, RosterEntry, SeatRosterSource } from "./unit-seat-labels.types.ts";
@@ -34,7 +34,7 @@ function rosterFileOf(projectRoot: string | undefined): SeatRosterSource {
   try {
     return { path: roleBriefPath("sessions.json", projectRoot).absolute };
   } catch (error) {
-    const declaresNone = error instanceof ProjectDeclarationRefusal && error.field === "roles" && error.message.includes("it is missing");
+    const declaresNone = error instanceof ProjectDeclarationRefusalError && error.field === "roles" && error.message.includes("it is missing");
     return { labels: declaresNone ? [] : null };
   }
 }

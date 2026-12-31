@@ -9,7 +9,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Connections } from "./connections.ts";
 import type { Connection, Target } from "./connections.types.ts";
 import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
-import { Unreachable } from "./remote.ts";
+import { UnreachableError } from "./remote.ts";
 import { proxy } from "./remote-proxy.ts";
 import type { Forward, TerminalConfig } from "./remote-proxy.types.ts";
 import { CANNOT_REACH_INSTANCE, fixed, flaky, overSsh, PERSONAL, TERMINAL } from "./remote-proxy-fixture.ts";
@@ -25,7 +25,7 @@ function restartable(before: Target, after: Target, reopenFails: string | null =
     reach: async () => current,
     restart: async (_name: string, failed: Target) => {
       restarts.push(failed);
-      if (reopenFails !== null) throw new Unreachable(reopenFails);
+      if (reopenFails !== null) throw new UnreachableError(reopenFails);
       current = after;
       return after;
     },

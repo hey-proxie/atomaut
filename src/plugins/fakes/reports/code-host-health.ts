@@ -1,7 +1,7 @@
 // @ts-check
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 import { present } from "../../../lib/present.ts";
-import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
+import { WindowCutShortError } from "../../../ticket-port/window-cut-short.ts";
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { SinceRead } from "../../contracts/code-host-rows/record-shapes.types.ts";
 import type { FakeRow, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
@@ -180,7 +180,7 @@ function sinceWindow(world: FakeRowsWorld, pageSize: number, ask: SinceRead): Fa
   const from = Date.parse(String(ask.since));
   const limit = (ask.maxPages ?? DEFAULT_PAGES) * pageSize;
   if (newestFirst.length > limit && newestFirst.slice(0, limit).every((node) => Date.parse(node[field]) >= from)) {
-    throw new WindowCutShort(`the ${ask.kind} of ${ask.repo} since ${ask.since}: more than ${limit} rows, so the window may be cut short`);
+    throw new WindowCutShortError(`the ${ask.kind} of ${ask.repo} since ${ask.since}: more than ${limit} rows, so the window may be cut short`);
   }
   return newestFirst.filter((node) => Date.parse(node[field]) >= from);
 }

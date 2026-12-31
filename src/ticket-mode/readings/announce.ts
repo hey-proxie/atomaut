@@ -94,7 +94,7 @@ function readDeclaration({ checkout, home }: AnnounceSeams, messaging: Messaging
 
 /** Why a declaration was refused, when `error` is its refusal (of the refusal module of `messaging`); any other failure THROWS. */
 function refusedDeclaration(error: unknown, messaging: Messaging): Declaration {
-  if (!(error instanceof messaging.refusal.MessagingConfigRefusal)) throw error;
+  if (!(error instanceof messaging.refusal.MessagingConfigRefusalError)) throw error;
   return { config: null, why: `the messaging declaration was refused: ${error.message}` };
 }
 

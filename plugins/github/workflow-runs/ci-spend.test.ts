@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { MAX_PAGES, readBranchCi } from "./ci-spend.ts";
 
@@ -26,13 +26,13 @@ const runJobPaths = (calls: string[]) => calls.filter((path) => path.includes("/
  * A `gh` that is refused every read: the repository cannot be read.
  * @param arguments_ the `gh` argv
  */
-const refusing: AsyncGh = async (arguments_) => { throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" }); };
+const refusing: AsyncGh = async (arguments_) => { throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" }); };
 
 /**
  * A `gh` whose jobs read of run 2 is refused, and which answers the rest as run 3 and run 2 of the branch.
  * @param arguments_ the `gh` argv
  */
-const partial: AsyncGh = async (arguments_) => { if (arguments_[1].includes("/runs/2/jobs")) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "HTTP 502" }); return answering([run(3), run(2)], { 3: [job(["ubuntu-latest"])] })(arguments_); };
+const partial: AsyncGh = async (arguments_) => { if (arguments_[1].includes("/runs/2/jobs")) throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "HTTP 502" }); return answering([run(3), run(2)], { 3: [job(["ubuntu-latest"])] })(arguments_); };
 
 /**
  * A `gh` that answers the two reads from tables, page by page, and records each call's path.

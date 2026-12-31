@@ -19,7 +19,7 @@ function hostCheck(host: object) {
 }
 
 test("HEY-150: host-units.ts run as a program on a ticket-only host loads and says nothing was checked, exit 0, reading no declaration", () => {
-  assertSaysAndTouchesNothing(hostCheck(TICKET_ONLY), `host check: nothing checked, ${WHY}`, /HostConfigRefusal|projects|REFUSED/);
+  assertSaysAndTouchesNothing(hostCheck(TICKET_ONLY), `host check: nothing checked, ${WHY}`, /HostConfigRefusalError|projects|REFUSED/);
 });
 
 test("HEY-150: a row-mode host with no primary still refuses for the primary in host:check", () => {

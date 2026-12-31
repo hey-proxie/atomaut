@@ -4,7 +4,7 @@
 
 import type { Connections } from "./connections.ts";
 import type { Connection, SshConnection, Target } from "./connections.types.ts";
-import { localTerminal, Unreachable } from "./remote.ts";
+import { localTerminal, UnreachableError } from "./remote.ts";
 import type { Forward } from "./remote-proxy.types.ts";
 
 export const KEY = "b".repeat(48);
@@ -34,7 +34,7 @@ export function fixed(target: Target | string, connection: Connection = PERSONAL
 }
 
 async function reachTarget(target: Target | string): Promise<Target> {
-  if (typeof target === "string") throw new Unreachable(target);
+  if (typeof target === "string") throw new UnreachableError(target);
   return target;
 }
 

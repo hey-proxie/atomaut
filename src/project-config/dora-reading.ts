@@ -4,7 +4,7 @@
  * It reads only the field-reads module, and `project-config.ts` imports it.
  */
 
-import { checkRepository, describe, isObject, ProjectDeclarationRefusal, requiredField, requiredString } from "./declaration-field-reads.ts";
+import { checkRepository, describe, isObject, ProjectDeclarationRefusalError, requiredField, requiredString } from "./declaration-field-reads.ts";
 import type { AdopterDocumentationRead, AdopterFacingRead, DoraEntryRead, DoraRelease, DoraRepository } from "./dora-reading.types.ts";
 
 /**
@@ -17,16 +17,16 @@ import type { AdopterDocumentationRead, AdopterFacingRead, DoraEntryRead, DoraRe
 export function readDora(declaration: Record<string, unknown>, source: string): DoraRepository[] {
   if (!Object.hasOwn(declaration, "dora")) return [];
   const list = declaration.dora;
-  if (!Array.isArray(list)) throw new ProjectDeclarationRefusal({ field: "dora", reason: `it must be a list, not ${describe(list)}`, source: source });
+  if (!Array.isArray(list)) throw new ProjectDeclarationRefusalError({ field: "dora", reason: `it must be a list, not ${describe(list)}`, source: source });
   const seen: Set<string> = new Set();
   return list.map((entry, index) => readDoraEntry({ entry, at: `dora[${index}]`, source, seen }));
 }
 
 function readDoraEntry({ entry, at, source, seen }: DoraEntryRead): DoraRepository {
-  if (!isObject(entry)) throw new ProjectDeclarationRefusal({ field: at, reason: `it must be an object, not ${describe(entry)}`, source: source });
+  if (!isObject(entry)) throw new ProjectDeclarationRefusalError({ field: at, reason: `it must be an object, not ${describe(entry)}`, source: source });
   const repository = requiredString({ holder: entry, name: "repo", path: `${at}.`, source: source });
   checkRepository(`${at}.repo`, repository, source);
-  if (seen.has(repository)) throw new ProjectDeclarationRefusal({ field: `${at}.repo`, reason: `\`${repository}\` is declared twice in \`dora\``, source: source });
+  if (seen.has(repository)) throw new ProjectDeclarationRefusalError({ field: `${at}.repo`, reason: `\`${repository}\` is declared twice in \`dora\``, source: source });
   seen.add(repository);
   return { repo: repository, release: readDoraRelease(entry, at, source), releasablePaths: readReleasablePaths(entry, at, source), ...readAdopterFacing(entry, at, source), ...readAdopterDocumentation(entry, at, source) };
 }
@@ -44,10 +44,10 @@ function readAdopterDocumentation(entry: Record<string, unknown>, at: string, so
   const paths = entry.adopterDocs;
   const isMalformedPaths = !Array.isArray(paths) || paths.length === 0 || paths.some((path) => typeof path !== "string" || path === "");
   if (isMalformedPaths) {
-    throw new ProjectDeclarationRefusal({ field: `${at}.adopterDocs`, reason: "it must be a non-empty list of path prefixes an outside adopter reads", source: source });
+    throw new ProjectDeclarationRefusalError({ field: `${at}.adopterDocs`, reason: "it must be a non-empty list of path prefixes an outside adopter reads", source: source });
   }
   if (entry.adopterFacing === false) {
-    throw new ProjectDeclarationRefusal({ field: `${at}.adopterDocs`, reason: "the repository is declared `adopterFacing: false`, so its documents reach no outside adopter and cannot be declared as ones an adopter reads", source: source });
+    throw new ProjectDeclarationRefusalError({ field: `${at}.adopterDocs`, reason: "the repository is declared `adopterFacing: false`, so its documents reach no outside adopter and cannot be declared as ones an adopter reads", source: source });
   }
   return { adopterDocs: paths };
 }
@@ -62,7 +62,7 @@ function readAdopterDocumentation(entry: Record<string, unknown>, at: string, so
 function readAdopterFacing(entry: Record<string, unknown>, at: string, source: string): AdopterFacingRead {
   if (!Object.hasOwn(entry, "adopterFacing")) return {};
   const value = entry.adopterFacing;
-  if (typeof value !== "boolean") throw new ProjectDeclarationRefusal({ field: `${at}.adopterFacing`, reason: `it must be true or false, not ${describe(value)}`, source: source });
+  if (typeof value !== "boolean") throw new ProjectDeclarationRefusalError({ field: `${at}.adopterFacing`, reason: `it must be true or false, not ${describe(value)}`, source: source });
   return { adopterFacing: value };
 }
 
@@ -76,7 +76,7 @@ function readReleasablePaths(entry: Record<string, unknown>, at: string, source:
   const paths = requiredField({ holder: entry, name: "releasablePaths", path: `${at}.`, source: source });
   const isMalformedPaths = !Array.isArray(paths) || paths.length === 0 || paths.some((path) => typeof path !== "string" || path === "");
   if (isMalformedPaths) {
-    throw new ProjectDeclarationRefusal({ field: `${at}.releasablePaths`, reason: "it must be a non-empty list of path prefixes (a pull request touching none of them is not a releasable change)", source: source });
+    throw new ProjectDeclarationRefusalError({ field: `${at}.releasablePaths`, reason: "it must be a non-empty list of path prefixes (a pull request touching none of them is not a releasable change)", source: source });
   }
   return paths;
 }
@@ -89,11 +89,11 @@ function readReleasablePaths(entry: Record<string, unknown>, at: string, source:
  */
 function readDoraRelease(entry: Record<string, unknown>, at: string, source: string): DoraRelease {
   const release = requiredField({ holder: entry, name: "release", path: `${at}.`, source: source });
-  if (!isObject(release)) throw new ProjectDeclarationRefusal({ field: `${at}.release`, reason: `it must be an object, not ${describe(release)}`, source: source });
+  if (!isObject(release)) throw new ProjectDeclarationRefusalError({ field: `${at}.release`, reason: `it must be an object, not ${describe(release)}`, source: source });
   const kind = requiredString({ holder: release, name: "kind", path: `${at}.release.`, source: source });
   if (kind === "tag") return { kind };
-  if (kind !== "npm") throw new ProjectDeclarationRefusal({ field: `${at}.release.kind`, reason: `\`${kind}\` is not \`npm\` or \`tag\``, source: source });
+  if (kind !== "npm") throw new ProjectDeclarationRefusalError({ field: `${at}.release.kind`, reason: `\`${kind}\` is not \`npm\` or \`tag\``, source: source });
   const name = requiredString({ holder: release, name: "package", path: `${at}.release.`, source: source });
-  if (name === "") throw new ProjectDeclarationRefusal({ field: `${at}.release.package`, reason: "it is empty", source: source });
+  if (name === "") throw new ProjectDeclarationRefusalError({ field: `${at}.release.package`, reason: "it is empty", source: source });
   return { kind, package: name };
 }

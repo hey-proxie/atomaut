@@ -5,7 +5,7 @@ import { present } from "../../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { corePolicy } from "../../../src/plugins/handed-to-plugins/policy.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { createPullSnapshots } from "./pull-snapshot.ts";
 import type { PullSnapshots, ScriptedAnswer } from "./pull-snapshot.types.ts";
@@ -47,7 +47,7 @@ function longGithub(pulls: ReturnType<typeof pull>[], pages: Record<number, unkn
     const oid = value("oid");
     if (oid === undefined) return world.gh(arguments_);
     const number = Number(oid.slice("oid-".length));
-    if (refused.includes(number)) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: HTTP 502" });
+    if (refused.includes(number)) throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "gh: HTTP 502" });
     const index = Number(value("cursor"));
     const contexts = { pageInfo: { hasNextPage: index + 1 < pages[number].length, endCursor: String(index + 1) }, nodes: pages[number][index] };
     return JSON.stringify({ data: { repository: { object: { statusCheckRollup: { contexts } } } } });
@@ -115,7 +115,7 @@ function github(world: Record<string, Repository>, refused: string[] = []) {
     if (arguments_[0] !== "api" || arguments_[1] !== "graphql") throw new Error(`unexpected gh ${arguments_.join(" ")}`);
     const value = (name: string) => arguments_.find((argument) => argument.startsWith(`${name}=`))?.slice(name.length + 1);
     const repositoryNamed = () => `${value("owner")}/${value("repo")}`;
-    if (refused.includes(repositoryNamed())) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: HTTP 502" });
+    if (refused.includes(repositoryNamed())) throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "gh: HTTP 502" });
     const held = world[repositoryNamed()];
     if (held === undefined) return JSON.stringify({ data: { repository: null }, errors: [{ type: "NOT_FOUND" }] });
     const query = value("query") ?? "";

@@ -1,7 +1,7 @@
 /**
  * HEY-150: ON A TICKET-ONLY HOST, `host:check` IN EVERY MODE SAYS SO AND STOPS.
  *
- * HEY-101 made a host file with `tickets` and no `primary` valid for every command, so `host:check` loaded and then died on the blank project (`HostConfigRefusal: ... projects it is missing`),
+ * HEY-101 made a host file with `tickets` and no `primary` valid for every command, so `host:check` loaded and then died on the blank project (`HostConfigRefusalError: ... projects it is missing`),
  * and the interactive install had nothing to stop it writing. Each test runs the real program with `ATOMAUT_TICKET` out of its environment and `HOME` in a temporary directory.
  */
 import assert from "node:assert/strict";
@@ -29,7 +29,7 @@ test("HEY-150: ticketOnlyHostLine picks the line of the mode: the install's, --j
 });
 
 test("HEY-150: host:check, --fix and --fix --dry-run on a ticket-only host say nothing was checked, exit 0, and never read the declaration", async () => {
-  for (const arguments_ of [[], ["--fix"], ["--fix", "--dry-run"]]) assertSaysAndTouchesNothing(await hostCheckHere(arguments_), `host check: nothing checked, ${WHY}`, /HostConfigRefusal|projects|REFUSED/);
+  for (const arguments_ of [[], ["--fix"], ["--fix", "--dry-run"]]) assertSaysAndTouchesNothing(await hostCheckHere(arguments_), `host check: nothing checked, ${WHY}`, /HostConfigRefusalError|projects|REFUSED/);
 });
 
 test("HEY-150: the interactive install on a ticket-only host installs nothing and writes nothing under HOME", async () => {

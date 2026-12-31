@@ -1,7 +1,7 @@
 /**
  * The reads of windows of the fake's rows and pull requests: the nodes a connection read returns, each in the shape its caller reads it.
  */
-import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
+import { WindowCutShortError } from "../../../ticket-port/window-cut-short.ts";
 import type { SelectedRow } from "../../contracts/code-host-rows/answer-shapes.types.ts";
 import type { SinceRead } from "../../contracts/code-host-rows/record-shapes.types.ts";
 import type { LabelNode } from "../checks/code-host-rules.types.ts";
@@ -34,7 +34,7 @@ export function sinceRows(world: FakeRowsWorld, ask: SinceRead): SelectedRow[] {
   const inWindow = nodes.filter((node) => (ask.states as readonly string[]).includes(String(node.state)) && (ask.label === undefined || labelNamesOf(node).includes(ask.label)) && Date.parse(String(node[field])) >= from)
     .toSorted((a, b) => Date.parse(String(b[field])) - Date.parse(String(a[field])));
   const limit = (ask.maxPages ?? SINCE_DEFAULT_PAGES) * SINCE_PAGE_SIZE;
-  if (ask.since !== undefined && inWindow.length > limit) throw new WindowCutShort(`the ${ask.kind} of ${ask.repo} since ${ask.since}: more than ${limit} rows, so the window may be cut short`);
+  if (ask.since !== undefined && inWindow.length > limit) throw new WindowCutShortError(`the ${ask.kind} of ${ask.repo} since ${ask.since}: more than ${limit} rows, so the window may be cut short`);
   return ask.newest === undefined ? inWindow : inWindow.slice(0, ask.newest);
 }
 

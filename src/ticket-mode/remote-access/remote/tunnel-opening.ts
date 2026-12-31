@@ -2,7 +2,7 @@
 /** Opening one tunnel: read the remote's info, start ssh, and wait until the socket here listens. */
 import type { SshConnection } from "../connections.types.ts";
 import type { Action,OpenedTunnel, Runner, TerminalForward, Tunnel } from "../remote.types.ts";
-import { Unreachable } from "../remote-info-parsing.ts";
+import { UnreachableError } from "../remote-info-parsing.ts";
 import { terminalPort } from "../terminal-address.ts";
 import { redact } from "./reason-redaction.ts";
 import { readInfo, tunnelArgv } from "./ssh-commands.ts";
@@ -56,11 +56,11 @@ async function awaitListening(awaiting: Awaiting): Promise<OpenedTunnel> {
 
 async function isListeningNow(awaiting: Awaiting, deadline: number): Promise<boolean> {
   const listening = await awaiting.runner.listening(awaiting.socketPath);
-  if (awaiting.ended.exit !== null) throw new Unreachable(redact(awaiting.ended.exit.stderr) || `ssh exited ${awaiting.ended.exit.code}`);
+  if (awaiting.ended.exit !== null) throw new UnreachableError(redact(awaiting.ended.exit.stderr) || `ssh exited ${awaiting.ended.exit.code}`);
   if (listening) return true;
   if (Date.now() > deadline) {
     awaiting.tunnel.stop();
-    throw new Unreachable(`the tunnel did not open within ${Math.round(awaiting.upMs / 1000)} seconds`);
+    throw new UnreachableError(`the tunnel did not open within ${Math.round(awaiting.upMs / 1000)} seconds`);
   }
   return false;
 }

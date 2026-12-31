@@ -1,7 +1,7 @@
 // @ts-check
 /** module: THE ONE RULE for what a failure of an outside call is, and which kinds another try can get past */
 import type { ErrorCause, ErrorFields, ExitFields, FailureKind, ProgramExit } from "../outside-client.types.ts";
-import { ServiceUnavailable } from "./service-unavailable.ts";
+import { ServiceUnavailableError } from "./service-unavailable.ts";
 
 const NETWORK_ERROR_NAMES = new Set(["AbortError", "TimeoutError"]);
 const NETWORK_ERROR_CODES = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EAI_AGAIN", "ENOTFOUND", "EPIPE"]);
@@ -56,7 +56,7 @@ export function failureKindOf(error: unknown): FailureKind {
  * @param error the error, read without its cause
  */
 function kindOfOne(error: unknown): FailureKind {
-  if (error instanceof ServiceUnavailable) return "unavailable";
+  if (error instanceof ServiceUnavailableError) return "unavailable";
   if (error instanceof TypeError && error.message === "fetch failed") return "network";
   const { name, code, status, exit } = (error ?? {}) as ErrorFields;
   if (isProgramExit(exit)) return programKindOf(exit) ?? "refused";
@@ -73,7 +73,7 @@ function isServerStatus(status: unknown): boolean {
   return typeof status === "number" && status >= SERVER_ERRORS.from && status <= SERVER_ERRORS.to;
 }
 
-/** Whether `exit` is a program's answer: an error a program runner throws carries it as `exit` (the GitHub plugin's `GhFailure`). PURE. */
+/** Whether `exit` is a program's answer: an error a program runner throws carries it as `exit` (the GitHub plugin's `GhFailureError`). PURE. */
 function isProgramExit(exit: unknown): exit is ProgramExit {
   if (typeof exit !== "object" || exit === null) return false;
   const { status, stderr } = exit as ExitFields;

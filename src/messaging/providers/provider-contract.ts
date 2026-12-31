@@ -27,10 +27,10 @@ export async function runProviderConformance(provider: unknown): Promise<Conform
   const passed: string[] = [];
   const skipped: ConformanceSkip[] = [];
   const shapeOk = await didPass("provider-object", () => expect({ condition: isProviderObject(provider) }, "a provider is an object with a send function"), failures);
-  if (!shapeOk || !isProviderObject(provider)) throw new ProviderConformanceError(failures, passed, skipped);
+  if (!shapeOk || !isProviderObject(provider)) throw new ProviderConformanceError({ failures, passed, skipped });
   await runUnconditionalChecks(provider, { failures, passed });
   await runConditionalChecks(provider, { failures, passed, skipped });
-  if (failures.length > 0) throw new ProviderConformanceError(failures, passed, skipped);
+  if (failures.length > 0) throw new ProviderConformanceError({ failures, passed, skipped });
   return { passed, skipped };
 }
 

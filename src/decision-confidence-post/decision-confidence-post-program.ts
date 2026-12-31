@@ -96,7 +96,7 @@ function readConfigOrRefuse(messagingConfig: typeof configModule & typeof refusa
   try {
     return messagingConfig.readMessagingConfig(checkout);
   } catch (error) {
-    if (error instanceof messagingConfig.MessagingConfigRefusal) return cannotPost(error.message);
+    if (error instanceof messagingConfig.MessagingConfigRefusalError) return cannotPost(error.message);
     throw error;
   }
 }
