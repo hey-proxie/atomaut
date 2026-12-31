@@ -11,10 +11,13 @@ export type Short = "cores" | "memory";
 export type Asked = ReadonlyMap<string, Wait | null>;
 
 /**
- * What the filled starts of a pass are judged against: the queue, the budget's leases and waiting asks, whether a run is filled, whether a queued ticket could take a place (asked only when nothing else holds the start) and what
- * the pass has `asked` so far, which grows while it runs.
+ * What the filled starts of a pass are judged against: the queue, the budget's leases and waiting asks, whether a run is filled, whether a queued ticket could take a place (asked only when nothing else holds the start), the places
+ * `kept` for runs just planned, and what the pass has `asked` so far, which grows while it runs.
  */
-export type GiveWayWorld = Readonly<{ queue: Queue; ledger: Ledger; waiting: readonly WaitingAsk[]; isFilled: (entry: Entry) => boolean; canPlace: (entry: Entry) => boolean; asked: Asked }>;
+export type GiveWayWorld = Readonly<{ queue: Queue; ledger: Ledger; waiting: readonly WaitingAsk[]; isFilled: (entry: Entry) => boolean; canPlace: (entry: Entry) => boolean; asked: Asked; kept: number }>;
+
+/** What says which filled runs hold a place: whether a run is filled, and what the pass has asked so far. */
+export type FilledAsked = Readonly<{ isFilled: (entry: Entry) => boolean; asked: Asked }>;
 
 /** A `world` as one pass reads it: the units that hold a lease, the first waiting ask of each unit, the tickets `near` enough to hold a start, and the places asked about, by key. */
 export type GiveWayPass = Readonly<{ world: GiveWayWorld; leases: ReadonlySet<string>; asks: ReadonlyMap<string | null, WaitingAsk>; near: readonly Entry[]; places: Map<string, boolean> }>;

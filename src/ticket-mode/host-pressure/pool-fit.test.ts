@@ -305,9 +305,26 @@ test("HEY-364: a preflight that does not pass states no level, since it is a fau
   assert.doesNotMatch(log.join(""), /level=/);
 });
 
+/** A host of `cores` cores with `free` GB, whose filled runs are learnt to take 4 GB and one core. */
+const smallHost = (free: number, cores: number): HostView => ({ ...hostWith(free), sample: hostSample({ cores, availableBytes: free * GB + FLOOR }),
+  peaks: { "run:worker:unknown": peakOfGb(4) } });
+
+/** The pass of `filledBoard` on `view`, its person's ticket held, as the gate answers it for both filled tickets, the second with `second` set over it. */
+function gateBoth(view: HostView, second: Record<string, unknown> = {}) {
+  const run = filledBoard();
+  run.host.view = view;
+  const context = newPoolContext(run.store, { settings: run.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: createFakeCodeHost("worker-bot"), reviewer: createFakeReviewer(), ...programStandIns(),
+    hook: { node: "n", bin: "b" }, herdr: run.herdr.run, now: () => 100, hostView: () => run.host.view });
+  run.set("P-1", { sessionWait: "a session holds it" });
+  run.set("F-2", second);
+  const gate = fitGate(context);
+  const fits = [gate.fits(run.entry("F-1")), gate.fits(run.entry("F-2"))];
+  return { fits, wait: gate.waiting.get("F-2"), claimed: context.fit.claims.map((claim) => claim.for) };
+}
+
 /** A pool of two filled tickets and a person's one on a host with room for all, whose budget and waiting asks the test sets. */
 function filledBoard() {
-  const made = poolFixture({ keys: ["F-1", "F-2", "P-1"] });
+  const made = poolFixture({ keys: ["F-1", "F-2", "P-1"], max: 7 });
   let queue = made.store.get();
   for (const key of ["F-1", "F-2"]) queue = logEvent(queue, key, { at: 1, body: { kind: "queued", model: "sonnet", effort: "high", planFirst: false, by: "board", reason: "idle-fill" } });
   made.store.set(queue);
@@ -330,8 +347,7 @@ test("HEY-572: a person's ticket that waits on a fleet job holds no filled ticke
   const run = filledBoard();
   run.set("P-1", { phase: "running", working: { slotFreedAt: 1, waits: [{ kind: "fleetJob", id: "fj-1" }] } });
   await run.pool.tick();
-  assert.deepEqual(run.phases(), ["running", "queued"]);
-  assert.equal(run.entry("F-2").fitWait?.wait, "waits for F-1, which the board also queued: one at a time");
+  assert.deepEqual(run.phases(), ["running", "running"]);
 });
 
 testEach("HEY-572: a person's ticket that waits for cores or memory still holds a filled one", [
@@ -369,18 +385,33 @@ test("HEY-572: a filled ticket ahead of a person's waits one pass for a place, t
   assert.deepEqual(run.phases(), ["queued", "queued"]);
   assert.equal(run.entry("F-1").fitWait?.wait, "gives way to P-1, which waits for a place to start");
   await run.pool.tick();
-  assert.deepEqual(run.phases(), ["running", "queued"]);
+  assert.deepEqual(run.phases(), ["running", "running"]);
 });
 
-test("HEY-523: with a run of a person that only waits, the fill starts one filled ticket, then the next", async () => {
+test("HEY-632: with room for a person's ticket after it, a second filled ticket starts beside the first", async () => {
   const run = filledBoard();
   run.set("P-1", { sessionWait: "a session holds it" });
-  await run.pass();
-  assert.deepEqual(run.phases(), ["running", "queued"]);
-  assert.equal(run.entry("F-2").fitWait?.wait, "waits for F-1, which the board also queued: one at a time");
-  run.set("F-1", { phase: "finished" });
-  await run.pass();
-  assert.deepEqual(run.phases(), ["finished", "running"]);
+  await run.pool.tick();
+  assert.deepEqual(run.phases(), ["running", "running"]);
+});
+
+testEach("HEY-632: a further filled ticket waits, and claims nothing, when a person's would find no room after it", [
+  { name: "memory", view: smallHost(12, 16), line: "waits for memory: a person's ticket would find too little after it" },
+  { name: "cores", view: smallHost(64, 5), line: "waits for cores: a person's ticket would find too few after it" },
+], ({ view, line }) => {
+  assert.deepEqual(gateBoth(view), { fits: [true, false], wait: { wait: line, brief: line, givesWay: true }, claimed: ["F-1"] });
+});
+
+testEach("HEY-632: both start with a little more room, and a round, which is no new work, needs none", [
+  { name: "memory", view: smallHost(16, 16), second: {} },
+  { name: "cores", view: smallHost(64, 8), second: {} },
+  { name: "a round", view: smallHost(12, 16), second: { review: [] } },
+], ({ view, second }) => {
+  assert.deepEqual(gateBoth(view, second).fits, [true, true]);
+});
+
+test("HEY-632: the first filled ticket starts where a person's would find no room after it", () => {
+  assert.equal(gateBoth(smallHost(8, 3)).fits[0], true);
 });
 
 test("HEY-572: a pass asks the budget what waits at most once", async () => {
@@ -421,7 +452,7 @@ test("HEY-572: the board's log says once when a ticket begins to give way, with 
   run.host.waiting = [];
   const ended = await lines();
   assert.match(ended, /F-1 no longer gives way/);
-  assert.doesNotMatch(ended, /one at a time/, "a wait for another filled ticket is no give-way");
+  assert.doesNotMatch(ended, /waits for/, "a wait for another filled ticket is no give-way");
   assert.doesNotMatch(ended, /F-2 no longer gives way.*F-2 no longer gives way/s);
 });
 

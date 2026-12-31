@@ -7,7 +7,7 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { PullRead } from "../board-view/pull-reviews/pull-review-state.types.ts";
 import { filledRunsOf } from "../filled-tickets/filled.ts";
-import { giveWayReading, hasPendingFleetJob, isNewFilledStart, placeCheckOf } from "../filled-tickets/give-way.ts";
+import { filledHolding, giveWayReading, hasPendingFleetJob, isNewFilledStart, placeCheckOf } from "../filled-tickets/give-way.ts";
 import type { Asked, IsFilled, LineOf } from "../filled-tickets/give-way.types.ts";
 import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -16,6 +16,7 @@ import { liveRunCount } from "../queue/live-runs.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf } from "../queue/queue-transitions.ts";
+import { keptSlots } from "../queue-store/queue/held-back.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { admit } from "./admission.ts";
 import type { Candidate } from "./admission.types.ts";
@@ -92,7 +93,7 @@ export function fitGate(context: PoolContext, already: readonly Entry[] = []): R
   const waiting = new Map<string, Wait>();
   const starts = filledStartsOf(context, already);
   const doesFit = (entry: Entry): boolean => {
-    const wait = givingWay(entry, starts) ?? waitFor(context, runOf(entry), candidateOf(context, entry));
+    const wait = givingWay(entry, starts) ?? waitFor(context, runOf(entry), candidateOf(context, entry)) ?? crowding(context, entry, starts);
     starts.asked.set(runOf(entry), wait);
     if (wait !== null) waiting.set(entry.ticket.key, wait);
     return wait === null;
@@ -115,12 +116,33 @@ function givingWay(entry: Entry, starts: FilledStarts): Wait | null {
   return wait === null ? null : { wait, brief: wait, givesWay: true };
 }
 
+/** The wait of the admitted `entry`, by what the pass knows in `starts`, when it is filled new work beside another filled run and would leave a person's ticket no room on the host of `context`; null otherwise. The first filled run is never held. */
+function crowding(context: PoolContext, entry: Entry, starts: FilledStarts): Wait | null {
+  if (!isNewFilledStart(entry, starts.isFilled) || filledHolding(entry, context.store.get().entries, starts).length === 0) return null;
+  return waitForAPerson(context, runOf(entry));
+}
+
+/**
+ * Why the filled start called `label` on `context`, which {@link waitFor} has just admitted, waits after all (HEY-632): with what it claimed, a person's ticket would find too few cores or too little memory to start. It then gives its claim back.
+ * The person's ticket is a worker of a kind with no history, and asking about it claims nothing.
+ */
+function waitForAPerson(context: PoolContext, label: string): Wait | null {
+  const host = context.deps.hostView?.();
+  if (host === undefined) return null;
+  const { fit } = context;
+  const admission = admit({ role: "worker", keys: [] }, host, { runs: liveRunCount(context.store.get()), claims: fit.claims, reviewing: isAnyReviewing(context) });
+  if (!("wait" in admission)) return null;
+  fit.claims = fit.claims.filter((claim) => claim.for !== label);
+  const wait = admission.on === "memory" ? "waits for memory: a person's ticket would find too little after it" : "waits for cores: a person's ticket would find too few after it";
+  return { wait, brief: wait, givesWay: true };
+}
+
 /** What answers the filled starts of a pass of `context`, read now, with `isFilled` and what the pass has `asked`. On a host nobody has looked at, nothing gives way. */
 function readingOf(context: PoolContext, isFilled: IsFilled, asked: Asked): LineOf {
   const host = context.deps.hostView?.();
   if (host === undefined) return () => null;
   const queue = context.store.get();
-  return giveWayReading({ queue, ledger: host.ledger, waiting: context.deps.budgetWaits?.() ?? [], isFilled, canPlace: placeCheckOf(queue, context.now()), asked });
+  return giveWayReading({ queue, ledger: host.ledger, waiting: context.deps.budgetWaits?.() ?? [], isFilled, canPlace: placeCheckOf(queue, context.now()), asked, kept: keptSlots(queue, context.now()) });
 }
 
 /** What the run of `entry` is, to admission, under the `settings` of the board. */

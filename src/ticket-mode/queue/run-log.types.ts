@@ -80,7 +80,7 @@ export type ApprovedPull = Readonly<{ url: string; head: string }>;
  * An `outcome-unread` event is a round whose transcript could not be read, so no outcome record was written for it: `reason` says why. Its tokens are unknown, never 0.
  */
 export type EventBody =
-  | Readonly<{ kind: "queued"; model: string; effort: string; planFirst: boolean; by?: QueuedOrigin["by"]; reason?: QueuedOrigin["reason"]; finding?: true }>
+  | Readonly<{ kind: "queued"; model: string; effort: string; planFirst: boolean; by?: QueuedOrigin["by"]; reason?: QueuedOrigin["reason"]; finding?: true; taken?: true }>
   | Readonly<{ kind: "planned"; link: string | null }>
   | Readonly<{ kind: "started"; model: string; effort: string; instance: string | null }>
   | Readonly<{ kind: "round"; cause: RoundCause; reason: string | null; stateOnly?: true; blocks?: readonly ApprovedPull[] }>

@@ -7,11 +7,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { refusal } from "../board-routes/local-http.ts";
+import { isFilledTicket } from "../filled-tickets/filled.ts";
 import type { QueueView } from "../queue-view/queue-view.ts";
 import type { QueueEntryView } from "../queue-view/queue-view.types.ts";
 import type { ConfigView } from "../read-routes/page-reads.ts";
@@ -80,6 +82,18 @@ test("A11-543: a ticket queued again while it runs answers that the change appli
   const [, answer] = await ticketBoard.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high" } }) as [number, QueueRequestView];
   assert.deepEqual(answer.choices, [{ key: "NBF-1", outcome: "next-round", model: "sonnet", effort: "high", from: { model: "opus", effort: "medium" } }]);
   assert.deepEqual([ticketBoard.store.get().entries[0].phase, ticketBoard.store.get().entries[0].model], ["running", "sonnet"]);
+});
+
+testEach("HEY-632: a person's /api/queue takes over a ticket the board had filled, and the operator run's does not", [
+  { name: "a person", by: undefined, takenOver: true },
+  { name: "the operator run", by: "operator", takenOver: undefined },
+], async ({ by, takenOver }) => {
+  const ticketBoard = board();
+  await ticketBoard.api("GET", "/api/tickets", { body: {} });
+  ticketBoard.queueTickets([ticket("NBF-1")], { model: "sonnet", effort: "high" }, { plan: false, origin: { by: "board", reason: "idle-fill" } });
+  assert.equal(isFilledTicket(ticketBoard.store.get(), "NBF-1"), true);
+  const [, answer] = await ticketBoard.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high", ...(by !== undefined && { by }) } }) as [number, QueueRequestView];
+  assert.deepEqual([answer.choices[0].takenOver, isFilledTicket(ticketBoard.store.get(), "NBF-1")], [takenOver, takenOver !== true]);
 });
 
 const child = (key: string, parent: string | null) => ({ ...ticket(key), parent });

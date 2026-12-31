@@ -3,14 +3,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
+import { testEach } from "../../../lib/test-each.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { stalledAfterMerge } from "../../board-view/steps/plan-steps/after-merge.ts";
+import { isFilledTicket } from "../../filled-tickets/filled.ts";
 import { finishedWith, ticketOf } from "../../pull-reading/kept-pulls-fixture.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { enqueue, type Entry, find, type Queue, replace } from "../queue-entries-and-outcomes.ts";
 import { reviewRound } from "../queue-entries-and-outcomes/resumed-rounds.ts";
 import { markRunning, markStarting } from "../queue-transitions.ts";
-import { logOf } from "../run-log.ts";
+import { logEvent, logOf, markQueuedBy } from "../run-log.ts";
 import { queueOnChoice, rechoose } from "./queue-rechoose.ts";
 import type { QueueRequest } from "./queue-rechoose.types.ts";
 
@@ -144,4 +146,42 @@ test("HEY-106: queue on a finished ticket with no step left, on another model, s
 test("HEY-106: a finished ticket queued on the choice it has is never answered unchanged, which would read as already queued", () => {
   const answers = [finishedWith(KEY, { kind: "checked", reason: "r" }, { at: 3000 }), partlyMerged()].map((from) => queueOnChoice(from, request([ticketOf(KEY)])).choices[0].outcome);
   assert.deepEqual(answers, ["finished", "next-step"]);
+});
+
+/** `queue` with `KEY` marked as filled: queued by the board's idle fill. */
+const filledByTheBoard = (queue: Queue = queued()): Queue => markQueuedBy(queue, [KEY], { by: "board", reason: "idle-fill" });
+
+testEach("HEY-632: a person's queue takes over a ticket the board had filled, and the answer says so", [
+  { name: "the same model", over: { choice: OPUS }, outcome: "unchanged" },
+  { name: "another model", over: {}, outcome: "changed" },
+  { name: "keeping its choice", over: { keepExisting: true }, outcome: "unchanged" },
+], ({ over, outcome }) => {
+  const { queue, choices } = queueOnChoice(filledByTheBoard(), { ...request([ticketOf(KEY)]), byPerson: true, ...over });
+  assert.deepEqual([choices[0].outcome, choices[0].takenOver, isFilledTicket(queue, KEY)], [outcome, true, false]);
+});
+
+test("HEY-632: queuing a finished filled run's next step for a person takes it over", () => {
+  const { queue, choices } = queueOnChoice(filledByTheBoard(partlyMerged()), { ...request([ticketOf(KEY)]), byPerson: true });
+  assert.deepEqual([choices[0].outcome, choices[0].takenOver, isFilledTicket(queue, KEY)], ["next-step", true, false]);
+});
+
+test("HEY-632: a filled ticket that was taken off the board and is queued again is a new one, not taken over", () => {
+  const removed = { ...filledByTheBoard(), entries: [] };
+  const { choices } = queueOnChoice(removed, { ...request([ticketOf(KEY)]), byPerson: true });
+  assert.deepEqual([choices[0].outcome, Object.hasOwn(choices[0], "takenOver")], ["queued", false]);
+});
+
+test("HEY-632: taking a ticket over marks its newest queueing only, and keeps the older one as it was", () => {
+  const twice = logEvent(filledByTheBoard(), KEY, { at: NOW, body: { kind: "queued", model: "sonnet", effort: "high", planFirst: false, by: "board", reason: "idle-fill" } });
+  const { queue } = queueOnChoice(twice, { ...request([ticketOf(KEY)]), byPerson: true });
+  assert.deepEqual(logOf(queue, KEY).flatMap((event) => (event.kind === "queued" ? [event.taken] : [])), [undefined, true]);
+});
+
+testEach("HEY-632: nothing is taken over by the board's own queueing, from a finished run with nothing left, or from a person's ticket", [
+  { name: "the operator run", from: () => filledByTheBoard(), byPerson: false, isFilled: true },
+  { name: "a finished run", from: () => filledByTheBoard(finishedWith(KEY, { kind: "checked", reason: "r" }, { at: 3000 })), byPerson: true, isFilled: true },
+  { name: "a person's ticket", from: queued, byPerson: true, isFilled: false },
+], ({ from, byPerson, isFilled }) => {
+  const { queue, choices } = queueOnChoice(from(), { ...request([ticketOf(KEY)]), byPerson });
+  assert.deepEqual([Object.hasOwn(choices[0], "takenOver"), isFilledTicket(queue, KEY)], [false, isFilled]);
 });

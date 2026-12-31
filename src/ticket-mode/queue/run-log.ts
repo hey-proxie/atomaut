@@ -46,6 +46,19 @@ export function markQueuedBy(queue: Queue, keys: readonly string[], mark: Queued
 }
 
 /**
+ * `queue` with the newest `queued` event of ticket `key` marked as taken over (HEY-632): a person has queued the ticket since, so it is a person's. Who queued it and why stay. A log with no such event is left as it is. PURE.
+ * @param queue the queue the ticket is on
+ * @param key the ticket's key
+ */
+export function markTakenOver(queue: Queue, key: string): Queue {
+  const events = logOf(queue, key);
+  const at = events.findLastIndex((event) => event.kind === "queued");
+  if (at === -1) return queue;
+  const taken = events.map((event, index) => (index === at && event.kind === "queued" ? { ...event, taken: true as const } : event));
+  return { ...queue, runLog: { ...queue.runLog, [key]: taken } };
+}
+
+/**
  * `queue` with the `round` event just logged for ticket `key`, at `at`, marked as answering nobody's words (HEY-305). A log that does not end with it, as when the run was handed back instead, is left as it is. PURE.
  * @param queue the queue the round was just queued on
  * @param key the ticket's key
