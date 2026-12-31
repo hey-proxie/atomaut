@@ -158,3 +158,35 @@ function capturing(written: string[]): EndWait {
   process.stderr.write = ((chunk: unknown) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
+
+const CHANGED_CHECKS: readonly (readonly string[])[] = [
+  ["pnpm", "run", "check:changed", "--", "--base", "origin/main"],
+  ["npm", "run", "check:changed"],
+  ["yarn", "check:changed"],
+  ["node", join(REPOSITORY, "scripts/check-changed.ts")],
+  ["/usr/bin/node", "--max-old-space-size=4096", "scripts/check-changed.ts", "--fresh"],
+  ["timeout", "600", "pnpm", "run", "check:changed"],
+];
+
+for (const argv of CHANGED_CHECKS) {
+  test(`HEY-618: \`${argv.join(" ")}\` asks to be booked no less than 5 GiB`, async () => {
+    const { leastBytes, suite, wide } = await askedOf(argv);
+    assert.deepEqual([leastBytes, suite, wide], [5 * 1024 ** 3, true, true]);
+  });
+}
+
+const OTHER_COMMANDS: readonly (readonly string[])[] = [
+  ["pnpm", "test"],
+  ["rstest", "run"],
+  ["pnpm", "run", "check:changed", "--", "--plan"],
+  ["node", "scripts/check-changed.ts", "--plan"],
+  ["node", "eslint.js", "scripts/check-changed.ts"],
+  ["eslint", "scripts/check-changed.ts"],
+];
+
+for (const argv of OTHER_COMMANDS) {
+  test(`HEY-618: \`${argv.join(" ")}\` names no least`, async () => {
+    const { leastBytes } = await askedOf(argv);
+    assert.equal(leastBytes, undefined);
+  });
+}

@@ -17,6 +17,7 @@ import { changedDeclarations } from "./changed-declarations.ts";
 import type { ChangedDeclarations } from "./changed-declarations.types.ts";
 import type { Export, Graph, LiteralReach, NameOrigin, UnitUse, WalkStep } from "./declaration-graph.types.ts";
 import { MAIN_GUARD, readUnits } from "./declaration-units.ts";
+import type { ReadUnit } from "./declaration-units.types.ts";
 import { resolveSpecifier, sourcesNaming } from "./import-graph.ts";
 import type { Binding, Declarations, FileUnits, Origin, Reexport, SourceText, Unit } from "./index.types.ts";
 
@@ -24,9 +25,21 @@ const parsed = new WeakMap<SourceText, FileUnits>();
 
 /** The units of `source`, read once. */
 export function unitsOfSource(source: SourceText): FileUnits {
-  const known = parsed.get(source) ?? readUnits(source.path, source.raw);
+  const known = parsed.get(source) ?? keptUnits(source);
   parsed.set(source, known);
   return known;
+}
+
+/** What is kept of the file at `path` that holds `raw`: its units without their syntax nodes, so its tree can be collected once it has been read (HEY-618). */
+function keptUnits({ path, raw }: SourceText): FileUnits {
+  const read = readUnits(path, raw);
+  return { ...read, units: read.units.map(withoutNode) };
+}
+
+function withoutNode(unit: ReadUnit): Unit {
+  const kept = { ...unit };
+  Reflect.deleteProperty(kept, "node");
+  return kept;
 }
 
 /** What differs in `path`, whose `source` the checkout holds, from its `oldTexts` to its `newTexts` or the checkout's; null when it must be followed as a whole file. */

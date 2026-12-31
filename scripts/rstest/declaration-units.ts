@@ -11,8 +11,7 @@
 import ts from "typescript";
 
 import { isJsxFile } from "../../src/lib/blank-comments.ts";
-import type { NamedDeclaration, VariableBinding } from "./declaration-units.types.ts";
-import type { FileUnits, Unit } from "./index.types.ts";
+import type { NamedDeclaration, ReadFile, ReadUnit, VariableBinding } from "./declaration-units.types.ts";
 import { collectReferences } from "./unit-references.ts";
 
 /** The unit of a statement that runs only when the file is the script being run. */
@@ -20,22 +19,22 @@ export const MAIN_GUARD = "<main>";
 const MAIN_GUARD_CONDITION = /process\.argv\[1\]|import\.meta\.main|!\s*isMainThread\b|\bisEntry(Script|Point)\b|\bisMain(Module)?\b|\bisCliEntry\b|\brunAsScript\b/;
 
 /** The units of the file at `path` that holds `text`. */
-export function readUnits(path: string, text: string): FileUnits {
+export function readUnits(path: string, text: string): ReadFile {
   const file = ts.createSourceFile(isJsxFile(path) ? "/units.tsx" : "/units.ts", text, ts.ScriptTarget.Latest, true);
-  const found: FileUnits = { units: [], imports: new Map(), reexports: [], specifiers: [], exportedAs: new Map() };
+  const found: ReadFile = { units: [], imports: new Map(), reexports: [], specifiers: [], exportedAs: new Map() };
   for (const statement of file.statements) readStatement(statement, found);
   return found;
 }
 
 /** Add what the top-level `statement` declares to `found`. */
-function readStatement(statement: ts.Statement, found: FileUnits): void {
+function readStatement(statement: ts.Statement, found: ReadFile): void {
   if (ts.isImportDeclaration(statement)) readImport(statement, found);
   else if (ts.isExportDeclaration(statement)) readExport(statement, found);
   else readDeclaration(statement, found);
 }
 
 /** Add the `statement` that neither imports nor re-exports to `found`; a type and an ambient declaration are no code. */
-function readDeclaration(statement: ts.Statement, found: FileUnits): void {
+function readDeclaration(statement: ts.Statement, found: ReadFile): void {
   if (ts.isExportAssignment(statement)) addDefaultExpression(statement, found);
   else if (isTypeOnly(statement)) return;
   else if (ts.isVariableStatement(statement)) readVariables(statement, found);
@@ -52,7 +51,7 @@ const isNamedDeclaration = (statement: ts.Statement): statement is NamedDeclarat
   ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement) || ts.isModuleDeclaration(statement);
 
 /** A side-effect import `statement` is there for all the file does, so anything reached in it is reached in `found`; a type-only one is nothing. */
-function readImport(statement: ts.ImportDeclaration, found: FileUnits): void {
+function readImport(statement: ts.ImportDeclaration, found: ReadFile): void {
   noteSpecifier(statement, found);
   const clause = statement.importClause;
   const from = (statement.moduleSpecifier as ts.StringLiteral).text;
@@ -61,12 +60,12 @@ function readImport(statement: ts.ImportDeclaration, found: FileUnits): void {
 }
 
 /** Add where the `moduleSpecifier` of an import or re-export stands to `found`. */
-function noteSpecifier({ moduleSpecifier }: ts.ImportDeclaration | ts.ExportDeclaration, found: FileUnits): void {
+function noteSpecifier({ moduleSpecifier }: ts.ImportDeclaration | ts.ExportDeclaration, found: ReadFile): void {
   if (moduleSpecifier !== undefined) found.specifiers.push([moduleSpecifier.getStart(), moduleSpecifier.end]);
 }
 
 /** Add the names `clause` binds from `from` to `found`. */
-function readBindings(clause: ts.ImportClause, from: string, found: FileUnits): void {
+function readBindings(clause: ts.ImportClause, from: string, found: ReadFile): void {
   if (clause.name !== undefined) found.imports.set(clause.name.text, { from, imported: "default" });
   const named = clause.namedBindings;
   if (named === undefined) return;
@@ -75,13 +74,13 @@ function readBindings(clause: ts.ImportClause, from: string, found: FileUnits): 
 }
 
 /** Add the values among the `named` imports of `from` to `found`. */
-function readElements(named: ts.NamedImports, from: string, found: FileUnits): void {
+function readElements(named: ts.NamedImports, from: string, found: ReadFile): void {
   const values = named.elements.filter((each) => !each.isTypeOnly);
   for (const element of values) found.imports.set(element.name.text, { from, imported: (element.propertyName ?? element.name).text });
 }
 
 /** Add what the export `statement` passes on to `found`. */
-function readExport(statement: ts.ExportDeclaration, found: FileUnits): void {
+function readExport(statement: ts.ExportDeclaration, found: ReadFile): void {
   noteSpecifier(statement, found);
   if (statement.isTypeOnly) return;
   const from = statement.moduleSpecifier === undefined ? undefined : (statement.moduleSpecifier as ts.StringLiteral).text;
@@ -94,30 +93,30 @@ function readExport(statement: ts.ExportDeclaration, found: FileUnits): void {
 }
 
 /** Add `export * from` or `export * as` to `found`, under the name `exported`, taken from `from`. */
-function readStar(exported: string, from: string | undefined, found: FileUnits): void {
+function readStar(exported: string, from: string | undefined, found: ReadFile): void {
   if (from !== undefined) found.reexports.push({ from, imported: "*", exported });
 }
 
 /** Add one `element` of an `export { }` list, taken from `from` when it names a file, to `found`. */
-function readExported(element: ts.ExportSpecifier, from: string | undefined, found: FileUnits): void {
+function readExported(element: ts.ExportSpecifier, from: string | undefined, found: ReadFile): void {
   const local = (element.propertyName ?? element.name).text;
   if (from === undefined) exportAs(found, local, element.name.text);
   else found.reexports.push({ from, imported: local, exported: element.name.text });
 }
 
 /** Record in `found` that `local` is exported as `exported`. */
-function exportAs(found: FileUnits, local: string, exported: string): void {
+function exportAs(found: ReadFile, local: string, exported: string): void {
   found.exportedAs.set(local, [...(found.exportedAs.get(local) ?? []), exported]);
 }
 
 /** Add `export default <expression>` of `statement` to `found`. */
-function addDefaultExpression(statement: ts.ExportAssignment, found: FileUnits): void {
+function addDefaultExpression(statement: ts.ExportAssignment, found: ReadFile): void {
   found.units.push(unitOf("default", statement));
   exportAs(found, "default", "default");
 }
 
 /** Add a unit for each name the `statement` binds to `found`. */
-function readVariables(statement: ts.VariableStatement, found: FileUnits): void {
+function readVariables(statement: ts.VariableStatement, found: ReadFile): void {
   const isExported = hasModifier(statement, ts.SyntaxKind.ExportKeyword);
   for (const declaration of statement.declarationList.declarations) {
     for (const name of boundNames(declaration.name)) addVariable({ name, declaration, exported: isExported }, found);
@@ -125,7 +124,7 @@ function readVariables(statement: ts.VariableStatement, found: FileUnits): void 
 }
 
 /** Add the variable `name` of `declaration`, `exported` or not, to `found`. */
-function addVariable({ name, declaration, exported }: VariableBinding, found: FileUnits): void {
+function addVariable({ name, declaration, exported }: VariableBinding, found: ReadFile): void {
   found.units.push(unitOf(name, declaration));
   if (exported) exportAs(found, name, name);
 }
@@ -134,7 +133,7 @@ const boundNames = (name: ts.BindingName): string[] =>
   ts.isIdentifier(name) ? [name.text] : name.elements.flatMap((element) => (ts.isBindingElement(element) ? boundNames(element.name) : []));
 
 /** Add the function, class, enum or namespace `statement` to `found`; an overload signature has no body and is erased. */
-function readNamed(statement: NamedDeclaration, found: FileUnits): void {
+function readNamed(statement: NamedDeclaration, found: ReadFile): void {
   if (ts.isFunctionDeclaration(statement) && statement.body === undefined) return;
   const name = statement.name?.text ?? "default";
   found.units.push(unitOf(name, statement));
@@ -144,10 +143,10 @@ function readNamed(statement: NamedDeclaration, found: FileUnits): void {
 const isCall = (value: ts.Expression): boolean => ts.isCallExpression(value) || ts.isNewExpression(value) || ts.isAwaitExpression(value);
 
 /** The unit `name` of the statement or declarator `node`. */
-function unitOf(name: string | null, node: ts.Node): Unit {
+function unitOf(name: string | null, node: ts.Node): ReadUnit {
   const value = ts.isVariableDeclaration(node) ? node.initializer : undefined;
   const isCallsAtLoad = value !== undefined && isCall(value);
-  const unit: Unit = { name, refs: new Set(), dynamic: [], paths: [], built: [], words: [], start: node.getStart(), end: node.end, node, callsAtLoad: isCallsAtLoad };
+  const unit: ReadUnit = { name, refs: new Set(), dynamic: [], paths: [], built: [], words: [], start: node.getStart(), end: node.end, node, callsAtLoad: isCallsAtLoad };
   if (!ts.isImportDeclaration(node)) collectReferences(node, unit);
   return unit;
 }

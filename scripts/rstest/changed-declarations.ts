@@ -11,7 +11,8 @@ import { isJsxFile } from "../../src/lib/blank-comments.ts";
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import type { ChangedDeclarations, Compiled } from "./changed-declarations.types.ts";
 import { MAIN_GUARD, readUnits } from "./declaration-units.ts";
-import type { FileUnits, Unit } from "./index.types.ts";
+import type { ReadUnit } from "./declaration-units.types.ts";
+import type { FileUnits } from "./index.types.ts";
 
 /**
  * What differs in the file at `path` from `before` to `after`. Null when the graph cannot say more than "the file changed": it does not compile, or what it re-exports with `*` changed.
@@ -37,7 +38,7 @@ function compiled(path: string, text: string): Compiled | null {
 }
 
 /** The tokens of each named declaration of `units`. */
-function codeByName(units: readonly Unit[]): Map<string, string> {
+function codeByName(units: readonly ReadUnit[]): Map<string, string> {
   const code = new Map<string, string>([[MAIN_GUARD, ""]]);
   for (const { name, node } of units) {
     if (name !== null) code.set(name, `${code.get(name) ?? ""}\n${tokensOf(node)}`);
@@ -46,7 +47,7 @@ function codeByName(units: readonly Unit[]): Map<string, string> {
 }
 
 /** The tokens of the statements of `units` that have no name, in order. The compiler adds `"use strict"` to a file with nothing else in it, which is not one. */
-function loadOf(units: readonly Unit[]): string {
+function loadOf(units: readonly ReadUnit[]): string {
   return units.filter(({ name, node }) => name === null && !isDirective(node)).map(({ node }) => tokensOf(node)).join("\n");
 }
 

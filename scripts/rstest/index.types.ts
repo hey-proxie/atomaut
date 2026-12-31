@@ -24,7 +24,6 @@ export interface Unit {
   words: string[];
   start: number;
   end: number;
-  node: ts.Node;
   /** A variable whose initializer is a call, a `new` or an `await`. */
   callsAtLoad: boolean;
 }
@@ -35,8 +34,8 @@ export interface Binding { from: string; imported: string }
 /** `export { imported as exported } from`, and `export * from` as `*` to `*`. */
 export interface Reexport { from: string; imported: string; exported: string }
 
-export interface FileUnits {
-  units: Unit[];
+export interface FileUnits<Read extends Unit = Unit> {
+  units: Read[];
   imports: Map<string, Binding>;
   reexports: Reexport[];
   /** Where each `from "..."` specifier stands: an import or re-export is followed as one, and is no string that names the file. */

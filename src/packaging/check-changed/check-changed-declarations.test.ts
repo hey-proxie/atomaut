@@ -9,6 +9,7 @@ import { test } from "node:test";
 
 import { builtUsers } from "../../../scripts/rstest/built-paths.ts";
 import { unitsOfSource } from "../../../scripts/rstest/declaration-graph.ts";
+import { readUnits } from "../../../scripts/rstest/declaration-units.ts";
 import { buildImporterMap, loadSources } from "../../../scripts/rstest/import-graph.ts";
 import { selectTests, suiteTestFiles, type TestSelection } from "../../../scripts/rstest/select-tests.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -282,4 +283,27 @@ test("this checkout's command table is read: what starts `ticket:serve` runs the
   const sources = loadSources(join(import.meta.dirname, "..", "..", ".."), ["src/commands.ts", "src/commands/ticket-mode/server-cli.ts", "scripts/loop-load-program/instance.ts"]);
   const users = builtUsers(sources, unitsOfSource).get("src/commands/ticket-mode/server-cli.ts") ?? [];
   assert.ok(users.some((user) => user.path === "scripts/loop-load-program/instance.ts"));
+});
+
+const nodesReachable = (root: unknown): object[] => [...reachable(root)].filter((each) => "getSourceFile" in each);
+
+/** Every object reachable from `root` through its fields and the entries of its maps and sets. */
+function reachable(root: unknown): Set<object> {
+  const found = new Set<object>();
+  const walk = (value: unknown): void => {
+    if (typeof value !== "object" || value === null || found.has(value)) return;
+    found.add(value);
+    const inside = value instanceof Map || value instanceof Set ? value.values().toArray() : Object.values(value);
+    for (const each of inside) walk(each);
+  };
+  walk(root);
+  return found;
+}
+
+test("HEY-618: no cached unit reaches a syntax node, which would hold the whole tree of its file", () => {
+  const raw = 'import "./side.ts";\nimport { a } from "./a.ts";\nexport const one = a();\nexport function two() { return one; }\nexport default two;\nrun();\n';
+  const units = unitsOfSource({ path: "src/kept.ts", text: raw, raw });
+  assert.ok(units.units.length >= 5, "the units of the text");
+  assert.ok(nodesReachable(readUnits("src/kept.ts", raw)).length >= 5, "the walk finds the nodes of a text just read");
+  assert.equal(nodesReachable(units).length, 0);
 });
