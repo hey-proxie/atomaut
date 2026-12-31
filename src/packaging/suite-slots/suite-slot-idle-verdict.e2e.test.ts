@@ -25,13 +25,29 @@ const fresh = freshIn(scratch);
 const started: ChildProcess[] = [];
 after(() => killAll(started, scratch));
 
-/** Three test files of which `c` never ends, under the toolchain's config; `held` is what the config does before the run, to take a slot. The worker of `c` outlives the slot's SIGTERM, which reaches it too: one that died first would leave `c` a failed result, and nothing unfinished to name. */
-function checkout(held: string): string {
+/** The hung test of a worker that is still there when the run acts on the slot's SIGTERM, which reaches both. */
+const OUTLIVES_SIGTERM = `() => { process.on("SIGTERM", () => {}); return new Promise(() => {}); }`;
+/** The hung test of a worker that the slot's SIGTERM ends. */
+const DIES_OF_SIGTERM = "() => new Promise(() => {})";
+/** What a config does so that the run acts on a SIGTERM only 500 ms after it arrives, and its worker is dead first: every listener added from here on, rstest's among them, runs that late. */
+const RUN_ACTS_LATE = `const on = process.on.bind(process);
+process.on = (event, listener) => {
+  if (event !== "SIGTERM") return on(event, listener);
+  const late = (...heard) => { setTimeout(() => listener.apply(process, heard), 500); };
+  late.listener = listener.listener ?? listener;
+  return on(event, late);
+};`;
+
+/**
+ * Three test files of which `c` never ends, under the toolchain's config; `held` is what the config does before the run, to take a slot, and `hung` the test of `c`.
+ * A worker that dies before the run has acted on the signal leaves `c` a failed result, which the toolchain's reporter still names as a file with no result (HEY-620).
+ */
+function checkout(held: string, hung = OUTLIVES_SIGTERM): string {
   const root = fresh("repo");
   symlinkSync(MODULES, join(root, "node_modules"));
   written(root, "package.json", JSON.stringify({ name: "fixture", type: "module" }));
   for (const name of ["a", "b"]) written(root, `src/${name}.test.ts`, `test("${name}", () => {});\n`);
-  written(root, "src/c.test.ts", `test("c", () => { process.on("SIGTERM", () => {}); return new Promise(() => {}); }, 300_000);\n`);
+  written(root, "src/c.test.ts", `test("c", ${hung}, 300_000);\n`);
   written(root, "scripts/rstest/rstest.config.ts", `import { fileURLToPath } from "node:url";
 import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
 ${held}
@@ -48,6 +64,9 @@ function written(root: string, path: string, text: string): string {
   return file;
 }
 
+/** `rstest run` in `root`, whose config takes the slot itself. */
+const rstestRan = (root: string): Promise<Ended> => ran([join(MODULES, "@rstest/core/bin/rstest.js"), "run", "--config", "scripts/rstest/rstest.config.ts"], root);
+
 /** The budget variables give `check:changed` at least four workers whatever memory the host has, so the hung file never keeps another from running. */
 /** Start `node` on `arguments_` in `root`, as a run of no slot and no rstest worker would be, and answer how it ended and everything it printed. */
 async function ran(arguments_: readonly string[], root: string): Promise<Ended> {
@@ -62,10 +81,17 @@ async function ran(arguments_: readonly string[], root: string): Promise<Ended> 
 
 const SLOT_SAYS_AND_VERDICT_NAMES = /used next to no CPU for 0m08s, so it is being ended[^\n]*the test files that had not finished are named in the run's VERDICT line below; no such line means the run is red\n[\s\S]*^VERDICT fail: 1 of 3 files has no result: src\/c\.test\.ts, ended by SIGTERM/m;
 
+const HOLDS_ITS_SLOT = `import { holdSuiteSlot } from "${moduleUrl("../../suite-slots/suite-slot-hold-program.ts")}";
+await holdSuiteSlot({ label: "idle verdict", pollMs: 20, idleMs: ${IDLE_MS}, graceMs: 20_000 });`;
+
 test("HEY-577: a run ended idle says so, then names the file that had not finished, and does not exit 0", { timeout: 120_000, skip: needsProc() }, async () => {
-  const root = checkout(`import { holdSuiteSlot } from "${moduleUrl("../../suite-slots/suite-slot-hold-program.ts")}";
-await holdSuiteSlot({ label: "idle verdict", pollMs: 20, idleMs: ${IDLE_MS}, graceMs: 20_000 });`);
-  const { status, said } = await ran([join(MODULES, "@rstest/core/bin/rstest.js"), "run", "--config", "scripts/rstest/rstest.config.ts"], root);
+  const { status, said } = await rstestRan(checkout(HOLDS_ITS_SLOT));
+  assert.match(said, SLOT_SAYS_AND_VERDICT_NAMES);
+  assert.notEqual(status, 0);
+});
+
+test("HEY-620: a run ended idle names the file whose worker the SIGTERM ended before the run acted on it", { timeout: 120_000, skip: needsProc() }, async () => {
+  const { status, said } = await rstestRan(checkout(`${HOLDS_ITS_SLOT}\n${RUN_ACTS_LATE}`, DIES_OF_SIGTERM));
   assert.match(said, SLOT_SAYS_AND_VERDICT_NAMES);
   assert.notEqual(status, 0);
 });
