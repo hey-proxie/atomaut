@@ -141,5 +141,5 @@ async function endedWith(exit: number, result: string | null, scoping?: CommandD
 
 test("HEY-618: a check:changed stopped at a --memory it named is told its next try is given no less than the least it names", async () => {
   const { said } = await stoppedWithNoPeak(["oom 5\n", "oom 6\n"], [], ["pnpm", "run", "check:changed"]);
-  assert.match(said, /The next try without --memory is given 5\.0 GB/);
+  assert.match(said, /The next try without --memory is given 4\.5 GB/);
 });

@@ -23,11 +23,13 @@ Once at least 3 kept peaks of 1 GB or more were made with `n` workers or more, n
 
 Its limit is what it books: the scope's `MemoryMax` has no headroom over it, so a wrong figure costs that run and never memory that nothing booked. A run stopped there is given 20% more the next time.
 
-## `check:changed` is never booked under 5 GiB (HEY-618)
+## `check:changed` is never booked under 4.5 GiB (HEY-618, HEY-633)
 
-A booking learnt from a history supposes that the command takes about what it took before. `check:changed` does not: its peak follows the change, so a history of small checks, or of runs that died while planning, books a broad one too little. It was stopped at 2.0, 2.4, 2.9 and 3.5 GB, which is the 2 GB floor and three rises of 20%. On 31 December 2026 a whole-program typecheck with no incremental state peaked at 3.64 GB and ESLint on 63 files, which runs beside it, at 0.53 GB.
+A booking learnt from a history supposes that the command takes about what it took before. `check:changed` does not: its peak follows the change, so a history of small checks, or of runs that died while planning, books a broad one too little. It was stopped at 2.0, 2.4, 2.9 and 3.5 GB, which is the 2 GB floor and three rises of 20%. 
 
-Its `budget run` therefore names `leastBytes`, 5 GiB, in its ask: a test run the board sizes is booked and limited to no less, with a history or without one. A larger measured peak still books more. The client names it because the board sees only a hash of the command's words. `LEAST_BYTES` stays 2 GB for every other test run, and a board that does not know `leastBytes` ignores it.
+It runs its lint, then its typecheck, and starts the typed lint and the tests only after both (HEY-633). HEY-618 ran lint and typecheck side by side and set 5 GiB from a lint of 63 files at 0.53 GB; a broad change's lint takes 2 to 3 GB, and on 31 December 2026 checks were stopped at 5 and 6 GB with two Node processes of 2.2 to 3.2 GB each, while their large bookings held other runs waiting for memory (HEY-615's after-merge check). Alone that day, a whole-program typecheck with no incremental state peaked at 3.3 GiB and a whole-tree ESLint with no cache at 2.5 GiB. A run with a cold cache takes longer by the shorter of the two.
+
+Its `budget run` therefore names `leastBytes`, 4.5 GiB, in its ask: a test run the board sizes is booked and limited to no less, with a history or without one. A larger measured peak still books more. The client names it because the board sees only a hash of the command's words. `LEAST_BYTES` stays 2 GB for every other test run, and a board that does not know `leastBytes` ignores it.
 
 ## A command with no scope is booked at all it is allowed (HEY-610)
 

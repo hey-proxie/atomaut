@@ -6,7 +6,7 @@ import { closeSync, openSync, writeFileSync, writeSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { format } from "node:util";
 
-import type { InlineStage, StageResult } from "../check-changed/check-stages.types.ts";
+import type { InlineStage, Stage, StageResult } from "../check-changed/check-stages.types.ts";
 import type { RestoreConsole,Work } from "./inline-stage.types.ts";
 
 /**
@@ -15,7 +15,7 @@ import type { RestoreConsole,Work } from "./inline-stage.types.ts";
  * @param output the file its output goes to
  * @returns a failed result
  */
-export function skipInline(stage: InlineStage, output: string): StageResult {
+export function skipInline(stage: Stage, output: string): StageResult {
   writeFileSync(output, "not run: this run was told to end (SIGTERM)\n");
   return { name: stage.name, status: 1, ms: 0 };
 }

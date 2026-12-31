@@ -12,10 +12,10 @@ import { runUnitOf, scopeFor } from "./command-scope.ts";
 import { askOf } from "./lease-ask.ts";
 
 /**
- * The least the changed-files check is booked (HEY-618). Its peak follows the change, not the command, so a history of small runs says nothing of a broad one. Measured on 2026-12-31: a whole-program typecheck with no
- * incremental state peaked at 3.64 GB and ESLint on 63 files beside it at 0.53 GB, 3.9 GiB together; this is 28% over, for the check's own processes and for growth.
+ * The least the changed-files check is booked (HEY-618). Its peak follows the change, not the command, so a history of small runs says nothing of a broad one. Its lint and its typecheck run one after the other (HEY-633),
+ * and alone on 2026-12-31 a whole-program typecheck with no incremental state peaked at 3.3 GiB and a whole-tree ESLint with no cache at 2.5 GiB; this is 37% over the larger, for the check's own processes and for growth.
  */
-const CHANGED_CHECK_BYTES = 5 * BYTES_PER_GB;
+const CHANGED_CHECK_BYTES = 4.5 * BYTES_PER_GB;
 
 /** What `request` runs under `name` over `dependencies`: its ask, sized for its command, and the scope it gets. */
 export async function sharedOf(dependencies: CommandDependencies, request: BudgetRequest, name: string): Promise<Shared> {

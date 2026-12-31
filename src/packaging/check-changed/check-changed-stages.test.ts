@@ -8,17 +8,18 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout } from "node:timers/promises";
 
 import { type RunActs } from "../../../scripts/check-changed.types.ts";
 import { main } from "../../../scripts/check-changed/check-changed-program.ts";
 import type { CheckPlan } from "../../../scripts/check-changed/check-plan-program.ts";
 import { runStages } from "../../../scripts/check-changed/check-stages.ts";
-import { type Stage } from "../../../scripts/check-changed/check-stages.types.ts";
+import { type Stage, type StagedRun } from "../../../scripts/check-changed/check-stages.types.ts";
 import { checkChangesets, checkLeaks, stagesOf } from "../../../scripts/check-changed/stages.ts";
 import { describeRun, failedStages } from "../../../scripts/check-stages/outcome.ts";
 import { CHECK_LOG, recordRun } from "../../../scripts/check-stages/run-record.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { InlineStageRun } from "./check-changed-stages.types.ts";
+import type { Change, InlineStageRun, InlineStatus, WhileRunning } from "./check-changed-stages.types.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
 
 /** A plan for a change that selects no test and lints no file. */
@@ -45,13 +46,6 @@ const refuse = (): never => { throw new Error("a --plan run runs nothing"); };
 const planOnly = (): RunActs => {
   return { plan: () => PLAN, tree: refuse, execute: refuse, seed: refuse, publish: refuse };
 };
-
-/** A checkout: a package named `fixture`, and nothing else the run reads. */
-function repository(): string {
-  const root = temporaryDirectory("check-stages-repo-");
-  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "fixture" }));
-  return root;
-}
 
 test("a run that executes appends one line of nine tab-separated fields to check-changed.log in the slot directory", async () => {
   const slotDirectory = temporaryDirectory("check-stages-slots-");
@@ -155,19 +149,100 @@ test("stages in this process: each failure is named in the stages' order, a stag
   assert.match(describeRun(answer), /^check:changed: FAILED: lint, tests in /);
 });
 
-test("the command's tests start after typecheck, and its typed lint after typecheck and a lint that is a program", () => {
+/**
+ * Run `stages` with no program: each child ends only after the event loop has turned, and each start and end is noted in `events`.
+ * @param stages the stages to run
+ * @param events what started and ended, in order
+ * @param during what happens while a child of that name runs
+ */
+function recorded(stages: readonly Stage[], events: string[], during: WhileRunning = {}): Promise<StagedRun> {
+  const note = (name: string, run: InlineStatus): number => {
+    events.push(`${name} starts`);
+    const status = run();
+    events.push(`${name} ends`);
+    return status;
+  };
+  const standIn = stages.map((stage): Stage => (stage.kind === "inline" ? { ...stage, run: () => note(stage.name, () => 0) } : stage));
+  return runStages(standIn, async (stage, output) => {
+    writeFileSync(output, `said by ${stage.name}\n`);
+    events.push(`${stage.name} starts`);
+    await setTimeout(1);
+    const status = during[stage.name]?.() ?? 0;
+    events.push(`${stage.name} ends`);
+    return { name: stage.name, status, ms: 0 };
+  });
+}
+
+/** `stages` without the changeset check and the leak scan, which run beside the lint. */
+const heavy = (stages: readonly Stage[]): Stage[] => stages.filter(({ name }) => name !== "changesets" && name !== "leaks");
+
+/** A checkout with what `stagesOf` reads to make a lint that is a program and a typed lint with a file, and the plan of a change to it. */
+function lintedChange(): Change {
   const root = repository();
   mkdirSync(join(root, "node_modules", "eslint"), { recursive: true });
   writeFileSync(join(root, "node_modules", "eslint", "package.json"), JSON.stringify({ name: "eslint" }));
-  writeFileSync(join(root, "a.ts"), "");
   mkdirSync(join(root, "src"));
   writeFileSync(join(root, "src", "a.ts"), "");
-  const waitsOf = (plan: CheckPlan) => stagesOf(root, plan).map((stage) => [stage.name, stage.kind === "inline" ? stage.after : undefined]);
-  const first = [["lint", undefined], ["typecheck", undefined], ["changesets", undefined], ["leaks", undefined]];
-  const typed: CheckPlan = { ...PLAN, changed: ["src/a.ts"] };
-  assert.deepEqual(waitsOf(typed), [...first, ["lint:types", ["typecheck"]], ["tests", "typecheck"]]);
-  assert.deepEqual(waitsOf({ ...typed, lint: { kind: "files", files: ["src/a.ts"] } }), [...first, ["lint:types", ["typecheck", "lint"]], ["tests", "typecheck"]]);
-  assert.deepEqual(waitsOf({ ...PLAN, lint: { kind: "files", files: ["a.ts"] } }), [...first, ["lint:types", undefined], ["tests", "typecheck"]], "with no typed file the tests do not wait for lint");
+  return { root, plan: { ...PLAN, changed: ["src/a.ts"], lint: { kind: "files", files: ["src/a.ts"] } } };
+}
+
+/** A checkout: a package named `fixture`, and nothing else the run reads. */
+function repository(): string {
+  const root = temporaryDirectory("check-stages-repo-");
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "fixture" }));
+  return root;
+}
+
+/** A stand-in for what happens while a child runs: the run is told to end. */
+function toldToEnd(): number {
+  process.emit("SIGTERM");
+  return 0;
+}
+
+/** What `waitsOf` says of the stage `name` that waits for no stage and names none. */
+const small = (name: string): unknown[] => [name, undefined];
+
+/** A child stage called `name` that waits for the stage named in `after`, with no program a test may start. */
+const childStage = (name: string, after?: string): Stage => ({ kind: "child", name, command: "none", args: [], cwd: ".", after });
+
+test("HEY-633: the typecheck starts after the lint has ended, and the typed lint and the tests after both", async () => {
+  const { root, plan } = lintedChange();
+  const events: string[] = [];
+  await capture(() => recorded(heavy(stagesOf(root, plan)), events));
+  assert.deepEqual(events, ["lint", "typecheck", "lint:types", "tests"].flatMap((name) => [`${name} starts`, `${name} ends`]));
+});
+
+test("HEY-633: after a lint that fails the typecheck still runs, and both results are printed", async () => {
+  const { root, plan } = lintedChange();
+  const events: string[] = [];
+  const { printed, answer } = await capture(() => recorded(stagesOf(root, plan), events, { lint: () => 1 }));
+  assert.ok(events.includes("typecheck ends"), events.join(", "));
+  assert.deepEqual(failedStages(answer), ["lint"]);
+  assert.match(printed, /== lint == [^]*said by lint\n[^]*== typecheck == [^]*said by typecheck\n/);
+});
+
+test("HEY-633: a run told to end during its lint starts no typecheck and has not passed", async () => {
+  const { root, plan } = lintedChange();
+  const events: string[] = [];
+  const { printed, answer } = await capture(() => recorded(heavy(stagesOf(root, plan)), events, { lint: toldToEnd }));
+  assert.deepEqual(events, ["lint starts", "lint ends"]);
+  assert.match(printed, /== typecheck == \(0\.0 s\)\nnot run: this run was told to end \(SIGTERM\)/);
+  assert.deepEqual(failedStages(answer), ["typecheck", "lint:types", "tests", "ended by SIGTERM"]);
+});
+
+test("the command's typecheck waits for a lint that is a program, and its typed lint and tests for both", () => {
+  const { root, plan } = lintedChange();
+  writeFileSync(join(root, "a.ts"), "");
+  const waitsOf = (planned: CheckPlan) => stagesOf(root, planned).map((stage) => [stage.name, stage.after]);
+  assert.deepEqual(waitsOf(plan), [small("lint"), ["typecheck", ["lint"]], small("changesets"), small("leaks"), ["lint:types", ["typecheck", "lint"]], ["tests", ["typecheck", "lint"]]]);
+  assert.deepEqual(waitsOf({ ...plan, lint: { kind: "files", files: [] } }), [small("lint"), ["typecheck", []], small("changesets"), small("leaks"), ["lint:types", ["typecheck"]], ["tests", ["typecheck"]]]);
+  assert.deepEqual(waitsOf({ ...PLAN, lint: { kind: "files", files: ["a.ts"] } }), [small("lint"), ["typecheck", ["lint"]], small("changesets"), small("leaks"), small("lint:types"), ["tests", ["typecheck", "lint"]]]);
+});
+
+test("HEY-633: a child stage that waits for one listed after it fails the run before any stage starts", async () => {
+  const events: string[] = [];
+  await assert.rejects(recorded([childStage("typecheck", "lint"), childStage("lint")], events), /the typecheck stage starts after "lint", which names no child stage listed before it/);
+  assert.deepEqual(events, []);
 });
 
 test("an `after` that names no child stage fails the run, which says the name, before any stage runs", async () => {

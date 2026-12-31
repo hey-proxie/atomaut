@@ -47,7 +47,7 @@ function slotRefused(cause: unknown): number {
 
 const liveActs = (): RunActs => ({ plan: planInChild, tree: treeOfWorkingCopy, execute: executePlan, seed: seedCaches, publish: publishCaches });
 
-/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. Lint and typecheck run beside the changeset check and the leak scan; the typed lint and the tests start once they may (`check-stages.ts`).
+/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. The lint runs beside the changeset check and the leak scan; the typecheck, the typed lint and the tests start once they may (`check-stages.ts`).
  *
  * A run that passed stamps the tree it started on, and none when a file was edited while it ran, unless the caller named a `--base`, which may hold nothing to check. A failed one removes the stamp
  * (`src/lib/test-runs/check-stamp.ts`): the ticket-mode hook refuses a worker's push of any other tree (HEY-137).
