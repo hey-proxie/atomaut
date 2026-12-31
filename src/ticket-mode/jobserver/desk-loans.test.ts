@@ -12,11 +12,14 @@ import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 import type { MadeDesk, World } from "./desk.test.support.types.ts";
 import type { GivenShare } from "./desk-loans.test.types.ts";
 import type { Ask, Lease } from "./index.types.ts";
+import { idleLeases } from "./resizing/idle-cores.ts";
 import { lentLines, lentLineWords } from "./resizing/loans.ts";
 
 const LOOK_MS = 5000;
 /** The looks of a whole window, the first included. */
 const WINDOW_LOOKS = 60_000 / LOOK_MS + 1;
+/** The looks of the window after which a named lease is said to be mostly idle. */
+const IDLE_LOOKS = 180_000 / LOOK_MS + 1;
 const SCOPE = "agent-org-run-HEY_1-cmd-1.scope";
 
 /** A suite's ask as `check:changed` makes it: atomaut's own `--jobs`, half the host. */
@@ -405,6 +408,19 @@ test("HEY-634: a scope that is there and has no figure yet is still unknown", ()
   const made = movedCommand([{ cores: undefined }]);
   assert.deepEqual(figuresOf(made, "atomaut_cores_lease_used"), []);
   assert.deepEqual(bookedAndLent(made), [12, 0]);
+});
+
+test("HEY-634: a suite started under a --min-jobs=6 does not lower what the command said it needs", () => {
+  const made = justStarted({ ...NAMED_LEAST, jobs: 8, minJobs: 6, wide: true });
+  made.desk.suite({ pid: 1, by: {} }, () => {});
+  assert.deepEqual(bookedAndLent(made), [6, 2]);
+});
+
+test("HEY-634: a command that named --min-jobs is not also said to keep all its --jobs", () => {
+  const made = justStarted(NAMED_LEAST);
+  uses(made.world, { cores: 0.9 });
+  looks(made, 2 * IDLE_LOOKS);
+  assert.deepEqual(idleLeases(made.desk.leases()), []);
 });
 
 /** The lease of a new desk that takes on what the holder of `lease` says it has. */

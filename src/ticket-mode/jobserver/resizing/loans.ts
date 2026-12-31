@@ -39,8 +39,11 @@ const spare = (ledger: Ledger, sample: HostSample, runCores: number): number => 
 const isLender = ({ single, detached, asked, ownJobs, minJobs, scope, unit }: Lease): boolean =>
   single !== true && detached !== true && (asked === undefined || ownJobs === true || minJobs !== undefined) && (scope !== undefined || unit === null);
 
-/** The fewest cores a lease said it needs: its `suite` least, the least of its `elastic` record, or the `minJobs` it named; undefined when it said none. PURE. */
-const statedLeast = ({ suite, elastic, minJobs }: Lease): number | undefined => suite ?? elastic?.least ?? minJobs;
+/** The fewest cores a lease said it needs: its `suite` least or the least of its `elastic` record, and never under the `minJobs` it named, which a suite started under it does not lower; undefined when it said none. PURE. */
+const statedLeast = ({ suite, elastic, minJobs }: Lease): number | undefined => {
+  const own = suite ?? elastic?.least;
+  return minJobs === undefined ? own : Math.max(minJobs, own ?? minJobs);
+};
 
 /** The `lease` as it starts at `now`: one that may lend and said what it needs is booked that, with the rest lent. PURE. */
 export function startingLent(lease: Lease, now: number): Lease {
