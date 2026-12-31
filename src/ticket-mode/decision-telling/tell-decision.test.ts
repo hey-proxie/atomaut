@@ -391,6 +391,23 @@ test("the telling is saved as the line is sent, so a board stopped during the wa
   assert.equal(savedAtWait, OWED);
 });
 
+test("a planner's round that ended while the line was being typed has no telling recorded", async () => {
+  const made = await workingRun();
+  made.change({ review: [{ repo: "r", url: "https://github.com/x/r/pull/1" }], standoff: { stage: "planner" } as Entry["standoff"] });
+  made.owe();
+  const pool = made.fixture.restart({ wait: async () => { made.change({ phase: "finished" }); } });
+  await pool.tellDecision(KEY);
+  assert.equal(made.entry().plannerRead, undefined);
+});
+
+test("an entry the board wrote for the record owes a run no line", async () => {
+  const made = await workingRun();
+  const description = `${BEFORE}* **Decision:** Moved to Todo: asked\n`;
+  made.change({ boardRecords: ["Moved to Todo: asked"], ticket: { ...made.entry().ticket, description } });
+  await made.tick();
+  assert.equal(made.lines().length, 0);
+});
+
 test("a pass tells every ticket of a batched run that is owed a decision", async () => {
   const made = await workingRun();
   const first = made.entry();

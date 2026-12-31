@@ -13,7 +13,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import { boardRecordsOf, changeApartFromRecords } from "../decisions/board-records.ts";
 import { isAskingForWork } from "../decisions/decisions-change.ts";
-import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
+import { tellFromBoardAsSent } from "../pane-screen/pool-pane-input.ts";
 import { PaneInputRefusalError } from "../pane-screen/pool-pane-input/refusal.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isSameRun, log, messageOf, runMembers, runPlace, update } from "../pool/pool-state.ts";
@@ -139,6 +139,8 @@ async function typeAndRecord(context: PoolContext, run: GivenRun, read: TicketRe
  * @param context the pool
  * @param run the run, and the text its agent was last given
  * @param telling the ticket's text the agent is told of, and what records that the line was sent
+ * @param telling.read the ticket's text the agent is told of
+ * @param telling.onSent what records that the line was sent
  */
 async function typeLine(context: PoolContext, run: GivenRun, { read, onSent }: LineTelling): Promise<void> {
   const { entry, before } = run;
@@ -146,7 +148,8 @@ async function typeLine(context: PoolContext, run: GivenRun, { read, onSent }: L
   const path = join(runPlace(context, entry).dir, `decision-added-${context.now()}.md`);
   const records = boardRecordsOf(context.store.get(), key);
   await writeFile(path, changeFile(before, read, records));
-  const typed = await attemptAsync(() => tellFromBoard(context, key, `From the board: a new Decision stands on ${key}. Read ${path} before your next step: it holds the ticket as it reads now, and a Decision there overrides the plan.`, onSent));
+  const text = `From the board: a new Decision stands on ${key}. Read ${path} before your next step: it holds the ticket as it reads now, and a Decision there overrides the plan.`;
+  const typed = await attemptAsync(() => tellFromBoardAsSent(context, key, { text, onSent }));
   if (typed.ok) return;
   if (typed.error instanceof PaneInputRefusalError) await rm(path, { force: true });
   throw typed.error;
@@ -168,10 +171,12 @@ function givenText(queue: Queue, told: TypedRead): Queue {
  * The queue with the telling of a run that has since ended or been started again taken back, so the ticket still counts the Decision as not given. Nothing changes where the text was moved on again since.
  * @param queue the board's queue
  * @param told the run as it was typed into, and the text it was told of
+ * @param told.entry the run as it was typed into
+ * @param told.read the text it was told of
  */
 function withdrawn(queue: Queue, { entry, read }: TypedRead): Queue {
   const { briefedAgainst, plannerRead, ticketChanges } = entry;
-  const isTold = (each: Entry): boolean => each.ticket.key === entry.ticket.key && (each.briefedAgainst === read || each.plannerRead === read);
+  const isTold = (each: Entry): boolean => each.briefedAgainst === read || each.plannerRead === read;
   return { ...queue, entries: queue.entries.map((each) => (isTold(each) ? { ...each, briefedAgainst, plannerRead, ticketChanges } : each)) };
 }
 
