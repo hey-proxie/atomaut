@@ -1,7 +1,6 @@
 // @ts-check
 import type { Decided } from "../decisions/auto-answer.types.ts";
 import { firstLine } from "../decisions/auto-answer/first-line.ts";
-import { answerPrompt } from "../decisions/auto-answer/prompt.ts";
 import { decide } from "../decisions/auto-answer/reply.ts";
 import type { Asking } from "./answer-question.types.ts";
 import { barredQuestion, barredText } from "./never.ts";
@@ -24,9 +23,8 @@ async function askAndDecide(asked: Asking): Promise<Decided> {
   }
 }
 
-async function decideOn({ question, sources, ask, model, threshold }: Asking): Promise<Decided> {
-  const prompt = answerPrompt(question, sources);
-  const reply = await ask(prompt, model);
+async function decideOn({ question, sources, prompt, ask, model, threshold }: Asking): Promise<Decided> {
+  const reply = await ask(prompt(question, sources), model);
   return decide(reply, sources, threshold);
 }
 

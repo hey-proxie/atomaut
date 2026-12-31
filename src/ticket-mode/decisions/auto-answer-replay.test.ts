@@ -207,3 +207,12 @@ test("HEY-52: a replay with no number of jobs runs one case at a time, and none 
   assert.deepEqual(await mostAtOnce({}), [1, 2]);
   assert.deepEqual(await mostAtOnce({ jobs: 0 }), [1, 2]);
 });
+
+test("HEY-622: each kind of past question is put to the model under its own rules", async () => {
+  const prompts: string[] = [];
+  const ask = async (prompt: string): Promise<string> => { prompts.push(prompt); return sure("Yes.")(); };
+  for (const each of [asked(), reviewed()]) await replayCase(each, { ...dependencies("Yes."), ask });
+  const [run, review] = prompts;
+  assert.deepEqual([prompts.length, run.includes("ONLY if the sources below already settle it"), run.includes("by judging the evidence")], [2, true, false], "a run's own question");
+  assert.deepEqual([review.includes("ONLY if the sources below already settle it"), review.includes("by judging the evidence")], [false, true], "a reviewer's ask");
+});
