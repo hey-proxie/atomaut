@@ -15,7 +15,7 @@ import type { TextWriter } from "../../suite-slots/index.types.ts";
 import { labelWithTicket } from "../../suite-slots/suite-slot-record.ts";
 import { findOnPath, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, slotDirectory, WAIT_REPORT_MS, WAITS_LOG } from "../../suite-slots/suite-slots-program.ts";
 import { CONFLICT_EXIT } from "../../suite-slots/suite-slots-program/holder-terms.ts";
-import { SuiteSlotRefusal } from "../../suite-slots/suite-slots-program/refusal.ts";
+import { SuiteSlotRefusalError } from "../../suite-slots/suite-slots-program/refusal.ts";
 import { calmLook, heldHost, noBoard } from "./suite-board.test.support.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 import type { FakeHolder } from "./suite-slots.types.ts";
@@ -193,7 +193,7 @@ describe("done-when 6: every run starts under nice and ionice, and a missing one
       const ran = join(directory, "ran");
       const toolsPath = pathWith(...keep);
       await assert.rejects(runUnderSlot({ command: "sh", args: ["-c", 'touch "$0"', ran], dir: directory, env: environment({ PATH: toolsPath }), ...quick }),
-        (error: Error) => error instanceof SuiteSlotRefusal && error.message.includes(`\`${missing}\``) && /NOT being run/.test(error.message));
+        (error: Error) => error instanceof SuiteSlotRefusalError && error.message.includes(`\`${missing}\``) && /NOT being run/.test(error.message));
       assert.equal(existsSync(ran), false);
     });
   }

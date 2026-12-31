@@ -10,7 +10,7 @@ import type { RunEvent } from "../ticket-mode/queue/run-log.types.ts";
 import { hostShapedQueue } from "../ticket-mode/queue-view/queue-view-fixture.ts";
 import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.types.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board/board-cases.test.support.ts";
-import { BoardUnreachable } from "./board/board-client.ts";
+import { BoardUnreachableError } from "./board/board-client.ts";
 import type { BoardClient } from "./board/board-client.types.ts";
 import { fakeBoard } from "./board/fake-board.test.support.ts";
 import type { Routes } from "./board/fake-board.test.support.types.ts";
@@ -172,7 +172,7 @@ test("A11-478: a host route the busy board thread does not answer in time is one
 });
 
 test("board_status on a board that does not answer says so as an answer, not a refusal", async () => {
-  const down: BoardClient = { read: async () => { throw new BoardUnreachable("the board at http://127.0.0.1:4747 is not answering (ECONNREFUSED): is atomaut ticket:serve running?"); }, send: async () => ({}) };
+  const down: BoardClient = { read: async () => { throw new BoardUnreachableError("the board at http://127.0.0.1:4747 is not answering (ECONNREFUSED): is atomaut ticket:serve running?"); }, send: async () => ({}) };
   const { text, isError } = await toolOf("board_status", down).call({});
   assert.equal(isError, undefined);
   assert.equal(text, "Board: not answering: the board at http://127.0.0.1:4747 is not answering (ECONNREFUSED): is atomaut ticket:serve running?");

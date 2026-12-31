@@ -9,7 +9,9 @@ import { redact } from "../remote-access/remote/reason-redaction.ts";
 import type { PaneReadRequest, PaneTail } from "./pool-pane-read.types.ts";
 
 /** herdr could not read a run's pane: the message names herdr, and its reason is redacted. */
-export class PaneReadFailure extends Error {}
+export class PaneReadFailureError extends Error {
+  override name = "PaneReadFailureError";
+}
 
 /**
  * The arguments of the one read: the last `lines` lines of the agent at `target`, in the board's session. PURE. It is the only herdr verb the board calls for a pane: `agent read`.
@@ -21,7 +23,7 @@ export const paneReadArguments = (session: string, target: string, lines: number
 
 /**
  * The last `lines` lines of the terminal of `key`'s run, or null when the board has no run of `key`. A run with no workspace (queued, or ended and closed) answers `text: null` with why, and asks herdr nothing.
- * THROWS {@link PaneReadFailure} when herdr cannot read it, with herdr's reason redacted.
+ * THROWS {@link PaneReadFailureError} when herdr cannot read it, with herdr's reason redacted.
  * It only reads: what a person types goes through `pool-pane-input.ts`. The read goes through `herdrCall` with a time limit, so the board's loop goes on while herdr answers.
  * @param context the pool's context
  * @param key the ticket key of the run
@@ -40,7 +42,7 @@ async function readPaneText({ ctx, key, entry, lines }: PaneReadRequest): Promis
     const target = await agentTargetAsync(ctx, runPlace(ctx, entry));
     return { pane: target, text: await ctx.herdrCall(paneReadArguments(ctx.settings.herdrSession, target, lines), HERDR_CALL_MS) };
   } catch (error) {
-    throw new PaneReadFailure(`herdr could not read ${key}'s pane: ${redact(herdrReason(error))}`);
+    throw new PaneReadFailureError(`herdr could not read ${key}'s pane: ${redact(herdrReason(error))}`);
   }
 }
 

@@ -1,7 +1,7 @@
 /** module: the `publish` provider block, and the old `tickets.publish` object read as its alias */
 import { quoted } from "../../../plugins/management/rules.ts";
 import { PUBLISH_WHEN } from "../../board-view/publish-when.ts";
-import { TicketSettingsRefusal } from "../../settings/settings-refusal.ts";
+import { TicketSettingsRefusalError } from "../../settings/settings-refusal.ts";
 import { isObject, providerOf } from "../provider-naming.ts";
 import type { NoPublisherInputs, PublishAliasInputs, ReadInputs, UnnamedPublishInputs } from "../providers.types.ts";
 import { defaultNamed, isSameValue, ownOf, reportOf, sourceOf } from "../setting-reads.ts";
@@ -24,7 +24,7 @@ export const PUBLISHER_SHAPE = "must be { \"run\": \"<the publish run's instruct
  */
 export function publishOf({ block, tickets, read, catalog }: ReadInputs): BlockReport {
   const alias = isObject(tickets.publish) ? tickets.publish : undefined;
-  if (alias === undefined && tickets.publish !== undefined) throw new TicketSettingsRefusal("tickets.publish", PUBLISHER_SHAPE);
+  if (alias === undefined && tickets.publish !== undefined) throw new TicketSettingsRefusalError("tickets.publish", PUBLISHER_SHAPE);
   const named = providerOf("publish", block, catalog);
   const when = { when: whenOf(block) };
   if (named === undefined) return unnamedPublishOf({ alias, when }, read);
@@ -60,8 +60,8 @@ function unnamedPublishOf({ alias, when }: UnnamedPublishInputs, read: AliasRead
  */
 function noPublisherOf({ block, own, alias, named, when }: NoPublisherInputs, read: AliasRead[]): BlockReport {
   const stray = PUBLISH_SETTINGS.find((name) => own[name] !== undefined);
-  if (stray !== undefined) throw new TicketSettingsRefusal(`tickets.providers.publish.${stray}`, "does not apply under provider none, which publishes nothing");
-  if (alias !== undefined) throw new TicketSettingsRefusal("tickets.publish", "is set, but tickets.providers.publish names provider none: remove one of them");
+  if (stray !== undefined) throw new TicketSettingsRefusalError(`tickets.providers.publish.${stray}`, "does not apply under provider none, which publishes nothing");
+  if (alias !== undefined) throw new TicketSettingsRefusalError("tickets.publish", "is set, but tickets.providers.publish names provider none: remove one of them");
   return reportOf(named, when, sourceOf(block, read));
 }
 
@@ -76,7 +76,7 @@ function noPublisherOf({ block, own, alias, named, when }: NoPublisherInputs, re
 function readPublishAlias({ alias, fromBlock }: PublishAliasInputs, read: AliasRead[]): void {
   const fromAlias = Object.fromEntries(PUBLISH_SETTINGS.filter((name) => alias[name] !== undefined).map((name) => [name, alias[name]]));
   if (!isSameValue(fromBlock, fromAlias)) {
-    throw new TicketSettingsRefusal("tickets.publish", "and tickets.providers.publish both name the publish run with different values, so one would be chosen silently: remove tickets.publish, or make it match");
+    throw new TicketSettingsRefusalError("tickets.publish", "and tickets.providers.publish both name the publish run with different values, so one would be chosen silently: remove tickets.publish, or make it match");
   }
   read.push({ old: "tickets.publish", new: "tickets.providers.publish", stale: true });
 }
@@ -96,6 +96,6 @@ function fieldsOf(source: Record<string, unknown>, prefix: string): Record<strin
  */
 function whenOf(block: unknown): Setting {
   const when = ownOf(block, "publish", "when") ?? { value: undefined, at: "tickets.providers.publish.when" };
-  if (when.value !== undefined && PUBLISH_WHEN.every((value) => value !== when.value)) throw new TicketSettingsRefusal(when.at, `must be one of ${quoted(PUBLISH_WHEN)}, not ${JSON.stringify(when.value)}`);
+  if (when.value !== undefined && PUBLISH_WHEN.every((value) => value !== when.value)) throw new TicketSettingsRefusalError(when.at, `must be one of ${quoted(PUBLISH_WHEN)}, not ${JSON.stringify(when.value)}`);
   return when;
 }

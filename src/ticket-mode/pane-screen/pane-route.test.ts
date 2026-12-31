@@ -6,7 +6,7 @@ import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { PANE_FIXTURES, type PaneFixture, paneFixture, PRIVATE_ADDRESS } from "../fixtures/pane/pane-fixtures.ts";
 import { paneRoute } from "./pane-route.ts";
 import type { ErrorBody, PaneRead, PaneRouteDependencies as PaneRouteDependencies } from "./pane-route.types.ts";
-import { PaneReadFailure } from "./pool-pane-read.ts";
+import { PaneReadFailureError } from "./pool-pane-read.ts";
 import type { PaneTail } from "./pool-pane-read.types.ts";
 
 const NOW = Date.parse("2026-12-04T21:01:10Z");
@@ -37,7 +37,7 @@ testEach("a bad key or line count is a 400 that says what is allowed, and asks t
 
 test("a key with no run is a 404, a failed herdr read a 502 that names herdr, and a pool with no pane read a 501", async () => {
   assert.deepEqual(await ask("key=A11-999", async () => null), [404, { error: "A11-999 has no run on the board" }]);
-  const failed = await ask("key=A11-467", async () => { throw new PaneReadFailure("herdr could not read A11-467's pane: pane_not_found"); });
+  const failed = await ask("key=A11-467", async () => { throw new PaneReadFailureError("herdr could not read A11-467's pane: pane_not_found"); });
   assert.deepEqual(failed, [502, { error: "herdr could not read A11-467's pane: pane_not_found" }]);
   assert.deepEqual(await ask("key=A11-467"), [501, { error: "this board's pool reads no pane" }]);
 });

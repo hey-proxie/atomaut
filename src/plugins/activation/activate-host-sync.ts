@@ -13,7 +13,9 @@ import type { CodeHostLoadOptions, HostPlugin, PluginDependenciesSource } from "
 import { isPluginModule, refusalOf, settingsOfBlock } from "./loader.ts";
 
 /** A code host that cannot be loaded here: the reason, naming the plugin. */
-export class CodeHostLoadRefusal extends Error {}
+export class CodeHostLoadRefusalError extends Error {
+  override name = "CodeHostLoadRefusalError";
+}
 
 /**
  * Whether a plugin has code to run on a host: it is a bundled package with an entry module, and not a fake or a built-in.
@@ -39,13 +41,13 @@ export function loadCodeHostSync(hostFileText: string | null, options: CodeHostL
   const plugin = pluginNamed(catalog, report.provider);
   if (plugin === undefined || !isRunnableOnAHost(plugin)) throw unloadableCodeHostError(report, catalog);
   const refusal = refusalOf(plugin);
-  if (refusal !== null) throw new CodeHostLoadRefusal(`the code host plugin ${plugin.name} was refused: ${refusal}`);
+  if (refusal !== null) throw new CodeHostLoadRefusalError(`the code host plugin ${plugin.name} was refused: ${refusal}`);
   return createCodeHost(plugin, report, () => depsFor(env));
 }
 
-function unloadableCodeHostError(report: BlockReport, catalog: Catalog): CodeHostLoadRefusal {
+function unloadableCodeHostError(report: BlockReport, catalog: Catalog): CodeHostLoadRefusalError {
   const noneBundled = catalog.plugins.every((candidate) => candidate.where !== "bundled");
-  return new CodeHostLoadRefusal(noneBundled
+  return new CodeHostLoadRefusalError(noneBundled
     ? `the code host is ${report.provider}, but this tool's checkout holds no bundled plugin: its plugins/ folder is missing, so no code host can be loaded (reinstall the tool)`
     : `the code host is ${report.provider}, which has no code to run on a host: name a bundled code host plugin in tickets.providers.codeHost (\`atomaut plugin list\`)`);
 }
@@ -60,7 +62,7 @@ function createCodeHost(plugin: HostPlugin, report: BlockReport, dependencies: P
   try {
     return requirePluginModule(plugin).create(settingsOfBlock(report), dependencies()) as CodeHost;
   } catch (error) {
-    throw new CodeHostLoadRefusal(`the code host plugin ${plugin.name} was refused: ${messageOf(error)}`);
+    throw new CodeHostLoadRefusalError(`the code host plugin ${plugin.name} was refused: ${messageOf(error)}`);
   }
 }
 

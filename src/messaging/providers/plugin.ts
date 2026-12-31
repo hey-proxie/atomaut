@@ -17,7 +17,9 @@ import { messagingHelpers } from "./plugin-helpers.ts";
 import type { MessagingProvider } from "./provider-contract.types.ts";
 
 /** A messaging plugin the project names that cannot run here: not a bundled plugin of this checkout, or one the loader refuses. */
-export class MessagingPluginRefusal extends Error {}
+export class MessagingPluginRefusalError extends Error {
+  override name = "MessagingPluginRefusalError";
+}
 
 /**
  * The provider that also listens (`listen`, messaging contract 1.1), for the listener: it reads the token and the chairman's chat id, and not the announcements channel, since a listener never announces.
@@ -33,7 +35,7 @@ async function builtProvider(name: string, settings: PluginSettings, context: Me
   const { plugin, module } = await loadMessagingModule(name, context);
   const provider = module.create(settings, messagingPluginDependencies(context)) as MessagingProvider;
   if (provider.capabilities?.spoken === true && plugin.spoken !== true) {
-    throw new MessagingPluginRefusal(`the messaging plugin ${name} was refused: its provider is spoken and its manifest does not say "agentOrg.spoken": true`);
+    throw new MessagingPluginRefusalError(`the messaging plugin ${name} was refused: its provider is spoken and its manifest does not say "agentOrg.spoken": true`);
   }
   return provider;
 }
@@ -51,7 +53,7 @@ export const isSpokenProvider = (name: string, catalog: Catalog = defaultCatalog
 export async function loadMessagingModule(provider: string, { catalog = defaultCatalog(), importModule }: Pick<MessagingContext, "catalog" | "importModule"> = {}): Promise<Readonly<LoadedMessaging>> {
   const plugin = pluginNamed(catalog, provider);
   if (plugin === undefined || plugin.concern !== "messaging" || plugin.where !== "bundled") {
-    throw new MessagingPluginRefusal(`messaging.provider ${JSON.stringify(provider)} is not a messaging plugin this checkout runs: \`atomaut plugin list\` shows them`);
+    throw new MessagingPluginRefusalError(`messaging.provider ${JSON.stringify(provider)} is not a messaging plugin this checkout runs: \`atomaut plugin list\` shows them`);
   }
   return { plugin, module: await importOrRefuse(plugin, provider, importModule) };
 }
@@ -61,7 +63,7 @@ async function importOrRefuse(plugin: CatalogPlugin, provider: string, importMod
   try {
     return await importPlugin(plugin, importModule);
   } catch (error) {
-    throw new MessagingPluginRefusal(`the messaging plugin ${provider} was refused: ${Error.isError(error) ? error.message : String(error)}`);
+    throw new MessagingPluginRefusalError(`the messaging plugin ${provider} was refused: ${Error.isError(error) ? error.message : String(error)}`);
   }
 }
 

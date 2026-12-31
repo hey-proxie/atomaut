@@ -2,7 +2,7 @@
 /**
  * This route is read only, and the ticket hook refuses it to every run (`BOARD_HOST_ROUTE_REFUSAL`), as it does every route in `mcp-routes.ts`.
  */
-import { LogReadFailure, readBoardLog } from "./board-log.ts";
+import { LogReadFailureError, readBoardLog } from "./board-log.ts";
 import type { BoardLogAsk } from "./board-log.types.ts";
 import { isLogKind, LOG_KINDS } from "./board-log-kinds.ts";
 import type { BoardLogRouteDependencies, LogAsk, LogAskRefusal, RouteAnswer, RouteRequest } from "./board-log-route.types.ts";
@@ -34,7 +34,7 @@ async function readLogAnswer(dependencies: BoardLogRouteDependencies, ask: Board
   try {
     return [200, await (dependencies.boardLog ?? readBoardLog)(ask)];
   } catch (error) {
-    if (error instanceof LogReadFailure) return refuse(502, `the board's log could not be read: ${error.message}`);
+    if (error instanceof LogReadFailureError) return refuse(502, `the board's log could not be read: ${error.message}`);
     throw error;
   }
 }

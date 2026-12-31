@@ -6,7 +6,7 @@
 import { parseArgs } from "node:util";
 
 import { retroText } from "../../ticket-mode/retro-figures/text.ts";
-import { BoardRefusal, readBoardClients } from "../board/board-client.ts";
+import { BoardRefusalError, readBoardClients } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import { timeArgument } from "../tool-arguments.ts";
 import { askRetro } from "./retro-tool.ts";
@@ -23,7 +23,7 @@ export async function fromCommandLine(): Promise<void> {
 
 function fail(error: unknown): void {
   const said = `atomaut retro: ${String((error as Error).message)}\n`;
-  process.stderr.write(error instanceof BoardRefusal && error.status >= 500 ? said : `${said}${USAGE}\n`);
+  process.stderr.write(error instanceof BoardRefusalError && error.status >= 500 ? said : `${said}${USAGE}\n`);
   process.exitCode = 1;
 }
 

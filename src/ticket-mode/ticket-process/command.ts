@@ -19,7 +19,7 @@ import { liveMachine } from "./machine.ts";
 import { lastLines } from "./output-log.ts";
 import { ownedBy } from "./owner.ts";
 import type { Owned } from "./owner.types.ts";
-import { isLiveStatus, processDirectory, processUnit,recordsOf, UnreadableRecord } from "./record.ts";
+import { isLiveStatus, processDirectory, processUnit,recordsOf, UnreadableRecordError } from "./record.ts";
 import type { ProcessRecord } from "./record.types.ts";
 import { linesOf,ownArguments, startRequestOf, valueOf } from "./request.ts";
 import { boardsEnd, recordLine } from "./words.ts";
@@ -42,7 +42,7 @@ export async function main(argv: readonly string[], dependencies: ProcessDepende
   const done = await attemptAsync(() => actOn(verb, rest, dependencies));
   if (done.ok) return done.value;
   const { error } = done;
-  if (!(error instanceof Refusal || error instanceof UnreadableRecord)) throw error;
+  if (!(error instanceof Refusal || error instanceof UnreadableRecordError)) throw error;
   dependencies.err(`process: ${error.message}`);
   return error instanceof Refusal ? error.code : REFUSED_EXIT;
 }

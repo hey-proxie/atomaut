@@ -14,7 +14,7 @@ import { missingSourceBuild, pluginRelease, stagedReleaseDirectory } from "../te
 import { UPDATE_INTERVAL_SECONDS } from "../tool-copy/tool-versions.ts";
 import { herdrSessionOfHost, hostJson } from "./host-file-reads.ts";
 import type { PathCheck, Program, ServiceDependencies, UpdateChannel } from "./index.types.ts";
-import { ServiceRefusal } from "./service-refusal.ts";
+import { ServiceRefusalError } from "./service-refusal.ts";
 import type { ServiceName } from "./service-types.ts";
 import type { TerminalPlace } from "./unit-programs.types.ts";
 
@@ -58,7 +58,7 @@ export function programFor(name: ServiceName, dependencies: ServiceDependencies)
  */
 function herdrProgram(dependencies: ServiceDependencies): Program {
   const herdr = herdrBinary(servicePath(dependencies.env.PATH), dependencies.exists);
-  if (herdr === null) throw new ServiceRefusal(`the herdr service runs \`herdr\`, and this machine has none on PATH. Run \`atomaut onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, then start the herdr service again.`);
+  if (herdr === null) throw new ServiceRefusalError(`the herdr service runs \`herdr\`, and this machine has none on PATH. Run \`atomaut onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, then start the herdr service again.`);
   const session = herdrSessionOfHost(dependencies);
   return { description: `herdr server for the ${session} herdr session (the workers' terminals)`, argv: [herdr, "--session", session, "server"], environment: toolEnvironment(dependencies),
     workingDirectory: agentOrgHome(dependencies.env, dependencies.home), tool: false, everySeconds: null };
@@ -72,7 +72,7 @@ function herdrProgram(dependencies: ServiceDependencies): Program {
 function commandProgram(name: "instance" | "ui", dependencies: ServiceDependencies): Program {
   const { command, args } = SERVICE_COMMANDS[name];
   if (!Object.hasOwn(dependencies.commands, command)) {
-    throw new ServiceRefusal(`the ${name} service runs \`atomaut ${command}\`, which this version of atomaut does not have. Run \`atomaut update\` for a version that does.`);
+    throw new ServiceRefusalError(`the ${name} service runs \`atomaut ${command}\`, which this version of atomaut does not have. Run \`atomaut update\` for a version that does.`);
   }
   return { description: `atomaut ${name} service (atomaut ${command})`, argv: toolArgv(dependencies, [command, ...args]), environment: toolEnvironment(dependencies), workingDirectory: dependencies.toolRoot, tool: true, everySeconds: null };
 }
@@ -82,7 +82,7 @@ function commandProgram(name: "instance" | "ui", dependencies: ServiceDependenci
  * @param dependencies the machine
  */
 function autoUpdateProgram(dependencies: ServiceDependencies): Program {
-  if (!Object.hasOwn(dependencies.commands, "update")) throw new ServiceRefusal("the auto-update service runs `atomaut update`, which this version of atomaut does not have");
+  if (!Object.hasOwn(dependencies.commands, "update")) throw new ServiceRefusalError("the auto-update service runs `atomaut update`, which this version of atomaut does not have");
   const channel = updateChannel(dependencies);
   return {
     description: `atomaut auto-update: atomaut update${channel === "main" ? " --channel main" : ""}, every ten minutes`,
@@ -93,7 +93,7 @@ function autoUpdateProgram(dependencies: ServiceDependencies): Program {
 
 function watchdogProgram(dependencies: ServiceDependencies): Program {
   const { command } = SERVICE_COMMANDS.watchdog;
-  if (!Object.hasOwn(dependencies.commands, command)) throw new ServiceRefusal(`the watchdog service runs \`atomaut ${command}\`, which this version of atomaut does not have. Run \`atomaut update\` for a version that does.`);
+  if (!Object.hasOwn(dependencies.commands, command)) throw new ServiceRefusalError(`the watchdog service runs \`atomaut ${command}\`, which this version of atomaut does not have. Run \`atomaut update\` for a version that does.`);
   return { description: "atomaut watchdog: atomaut ticket:watchdog, every minute, restarts the instance when it is stalled", argv: toolArgv(dependencies, [command]), environment: toolEnvironment(dependencies),
     workingDirectory: dependencies.toolRoot, tool: true, everySeconds: WATCHDOG_INTERVAL_SECONDS };
 }
@@ -105,9 +105,9 @@ function watchdogProgram(dependencies: ServiceDependencies): Program {
  * @param dependencies the machine
  */
 function listenerProgram(dependencies: ServiceDependencies): Program {
-  if (dependencies.platform !== "darwin") throw new ServiceRefusal("the listener service runs on macOS; on Linux the chairman-listen host unit runs `messaging:listen`");
+  if (dependencies.platform !== "darwin") throw new ServiceRefusalError("the listener service runs on macOS; on Linux the chairman-listen host unit runs `messaging:listen`");
   const command = "messaging:listen";
-  if (!Object.hasOwn(dependencies.commands, command)) throw new ServiceRefusal(`the listener service runs \`atomaut ${command}\`, which this version of atomaut does not have. Run \`atomaut update\` for a version that does.`);
+  if (!Object.hasOwn(dependencies.commands, command)) throw new ServiceRefusalError(`the listener service runs \`atomaut ${command}\`, which this version of atomaut does not have. Run \`atomaut update\` for a version that does.`);
   return { description: `atomaut listener service (atomaut ${command}): the voice microphone loop`, argv: toolArgv({ ...dependencies, node: stableNode(dependencies.node, dependencies.exists) }, [command]),
     environment: toolEnvironment(dependencies), workingDirectory: dependencies.toolRoot, tool: true, everySeconds: null };
 }
@@ -119,7 +119,7 @@ function listenerProgram(dependencies: ServiceDependencies): Program {
 function terminalServiceProgram(dependencies: ServiceDependencies): Program {
   const pluginsFile = join(herdrConfigDirectory(dependencies.env, dependencies.home), "plugins.json");
   const root = pluginRoot(dependencies.read(pluginsFile));
-  if (root === null) throw new ServiceRefusal(`the terminal service runs herdr web ui, which herdr has not installed. Run \`atomaut onboard\`, which installs it at its newest release tag.`);
+  if (root === null) throw new ServiceRefusalError(`the terminal service runs herdr web ui, which herdr has not installed. Run \`atomaut onboard\`, which installs it at its newest release tag.`);
   const path = servicePath(dependencies.env.PATH);
   const release = pluginRelease(root, dependencies);
   const { session, port } = terminalTarget(hostJson(dependencies));
@@ -142,7 +142,7 @@ function releaseProgram(place: TerminalPlace, release: PluginRelease) {
  */
 function sourceProgram(place: TerminalPlace, isPresent: PathCheck) {
   const { machine, bun } = place;
-  if (bun === null) throw new ServiceRefusal("the terminal service runs on bun, and this machine has none in ~/.bun/bin or on PATH. Run `atomaut onboard`, which installs it.");
+  if (bun === null) throw new ServiceRefusalError("the terminal service runs on bun, and this machine has none in ~/.bun/bin or on PATH. Run `atomaut onboard`, which installs it.");
   const program = terminalProgram({ ...machine, bun });
   if (missingSourceBuild(machine.root, isPresent).length === 0) return program;
   return { ...program, unrunnable: `herdr web ui at ${machine.root} has no prebuilt release and no build, so the terminal service has nothing to run. Run \`atomaut doctor --fix\`` };

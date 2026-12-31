@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { SeatSessionRefusal } from "../seat/seat-session.ts";
+import { SeatSessionRefusalError } from "../seat/seat-session.ts";
 import { realQueue } from "./converse.ts";
 import type { SeatSessionLookup } from "./converse-seat-session.types.ts";
 
@@ -38,8 +38,8 @@ test("on a project host (the host this test run lays) it is `org`", async () => 
 });
 
 test("a host whose session cannot be told throws out of that one order, which `dispatch` reads as a refusal, and herdr is never called", async () => {
-  const queue = await realQueue(() => { throw new SeatSessionRefusal("the host file /h cannot be read"); });
+  const queue = await realQueue(() => { throw new SeatSessionRefusalError("the host file /h cannot be read"); });
   const calls: string[][] = [];
-  assert.throws(() => queue.promptOrQueue({ run: (commandArguments) => { calls.push(commandArguments); return ""; }, label: "liaison", text: "stop", agents: [{ label: "liaison", status: "working" }], path: join(scratch, "refused", "queue"), stance: queue.STANCE.ORDER, sender: null, live: true }), SeatSessionRefusal);
+  assert.throws(() => queue.promptOrQueue({ run: (commandArguments) => { calls.push(commandArguments); return ""; }, label: "liaison", text: "stop", agents: [{ label: "liaison", status: "working" }], path: join(scratch, "refused", "queue"), stance: queue.STANCE.ORDER, sender: null, live: true }), SeatSessionRefusalError);
   assert.deepEqual(calls, []);
 });

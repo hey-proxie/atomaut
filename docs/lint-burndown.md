@@ -10,7 +10,7 @@ The rules that are off are named in `lint-rules-to-adopt.json`. A pull request t
 |---|---|---|
 | `clean-code/filename-matches-module` | 2 files | `jobserver/budget-host.ts` and `jobserver/budget-command/run-ask.ts`, in `src/ticket-mode/`, are renamed once HEY-614, which changes them, has merged. |
 | `import-x/no-cycle` | 92, in 86 files | The two circles left, of the pool and of the row claims, each end in a pull request of their own. |
-| `unicorn/custom-error-definition` | 122, in 71 files | An error's class is renamed to end in `Error`, and says its `name`. What reads an old name is looked for first. |
+| `unicorn/custom-error-definition` | 41, in 27 files | An error's class is renamed to end in `Error`, and says its `name`. What reads an old name is looked for first. |
 | `unicorn/no-process-exit` | 134, in 75 files | A module throws or returns, and only a script ends the process. It changes how programs end, so it goes a few programs at a time. |
 
 `max-lines` is on as the package has it: 300 lines in a program file, and 500 in a test file.

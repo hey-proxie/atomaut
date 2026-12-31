@@ -4,8 +4,8 @@
 import type { Server } from "node:net";
 
 import { REFUSED_EXIT } from "../../install/service/refused-exit.ts";
-import { PluginActivationRefusal } from "../../plugins/activation/code-host-slot.ts";
-import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
+import { PluginActivationRefusalError } from "../../plugins/activation/code-host-slot.ts";
+import { TicketSettingsRefusalError } from "../settings/settings-refusal.ts";
 import type { LineSay, ListenFailureHandler } from "./start-exit.types.ts";
 
 const FAILED_EXIT = 1;
@@ -14,10 +14,10 @@ const FAILED_EXIT = 1;
 export const startExitCode = (error: unknown): number => (isRefusedForGood(error) ? REFUSED_EXIT : FAILED_EXIT);
 
 /** Whether `error` is a refusal that the next start would meet again. */
-const isRefusedForGood = (error: unknown): boolean => error instanceof TicketSettingsRefusal || isFinalActivationRefusal(error);
+const isRefusedForGood = (error: unknown): boolean => error instanceof TicketSettingsRefusalError || isFinalActivationRefusal(error);
 
 /** Whether `error` is a plugin's refusal that says a restart cannot mend it. */
-const isFinalActivationRefusal = (error: unknown): boolean => error instanceof PluginActivationRefusal && error.final;
+const isFinalActivationRefusal = (error: unknown): boolean => error instanceof PluginActivationRefusalError && error.final;
 
 /** Ends the process with the refusal's status when `server` cannot listen on `port`, saying so through `say`. Call it before `listen`. */
 export function refuseOnListenFailure(server: Server, port: number, say: LineSay): void {

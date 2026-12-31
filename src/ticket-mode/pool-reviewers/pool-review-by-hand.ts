@@ -13,7 +13,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ReviewerPort,ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { answerableReview, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import type { Ask, HandReview, LostTurnOption, RestartOption } from "./pool-review-by-hand.types.ts";
-import { alreadyOn, HandReviewRefusal, shortOf,STUCK_ADVICE } from "./pool-review-by-hand/hand-refusal.ts";
+import { alreadyOn, HandReviewRefusalError, shortOf,STUCK_ADVICE } from "./pool-review-by-hand/hand-refusal.ts";
 import { openStateOf, requireStartable, reviewedWords } from "./pool-review-by-hand/head-gate.ts";
 import { doesAnswerEarlier, doesAskDecision, restartRereview, restartReviewer } from "./pool-review-by-hand/restarts.ts";
 import { startNow } from "./pool-review-by-hand/retire-and-start.ts";
@@ -22,7 +22,7 @@ import { oneLookAtATime } from "./rereview-starts/look-guard.ts";
 import { adoptRememberedReviewers } from "./reviewer-start-attempts/memory-file.ts";
 
 /**
- * Start the reviewer for the pull request at its current head, or say why none is started. THROWS {@link HandReviewRefusal} on a board that starts no reviewer, a pull request that cannot be read or is not open, a restart
+ * Start the reviewer for the pull request at its current head, or say why none is started. THROWS {@link HandReviewRefusalError} on a board that starts no reviewer, a pull request that cannot be read or is not open, a restart
  * the reviewer does not allow, a head whose checks have not settled green, and a start that is refused.
  *
  * @param context the pool
@@ -36,7 +36,7 @@ export async function reviewByHand(context: PoolContext, url: string, how: Reado
 
 /**
  * The board's restart of a reviewer a restart left without a pane (HEY-141): a person's `restart`, counted as a restart in the reviewer figures. THE CALLER HOLDS THE PULL REQUEST'S LOOK (`oneLookAtATime`), so what it judged
- * lost is still lost when it is retired. THROWS {@link HandReviewRefusal} as {@link reviewByHand} does.
+ * lost is still lost when it is retired. THROWS {@link HandReviewRefusalError} as {@link reviewByHand} does.
  *
  * @param context the pool
  * @param url the pull request's address
@@ -48,7 +48,7 @@ export async function restartLostReviewer(context: PoolContext, url: string, how
 
 /**
  * The board's restart of a re-review a restart left without a pane (HEY-141): the old reviewer is retired and the head is re-reviewed again, told what the lost one was told, whether the review it answers is a block or a request for
- * a decision. A head with neither is left as it is. THE CALLER HOLDS THE PULL REQUEST'S LOOK. THROWS {@link HandReviewRefusal} as {@link reviewByHand} does.
+ * a decision. A head with neither is left as it is. THE CALLER HOLDS THE PULL REQUEST'S LOOK. THROWS {@link HandReviewRefusalError} as {@link reviewByHand} does.
  *
  * @param context the pool
  * @param url the pull request's address
@@ -66,12 +66,12 @@ export async function restartLostRereview(context: PoolContext, url: string, how
 const doesOweRereview = (summoned: ReviewBrief["rereview"], { reviews, head }: ReviewState): boolean => answerableReview(reviews, head) !== null || doesAnswerEarlier(summoned, { reviews, head });
 
 /**
- * The reviewer of the board `ctx`. THROWS {@link HandReviewRefusal} when it starts none.
+ * The reviewer of the board `ctx`. THROWS {@link HandReviewRefusalError} when it starts none.
  *
  * @param context the pool
  */
 export function requireReviewer(context: PoolContext): ReviewerPort {
-  if (context.reviewer === undefined) throw new HandReviewRefusal(409, "this board starts no reviewer: none is enabled, drafts are on, or the reviewer cannot start on this host");
+  if (context.reviewer === undefined) throw new HandReviewRefusalError(409, "this board starts no reviewer: none is enabled, drafts are on, or the reviewer cannot start on this host");
   return context.reviewer;
 }
 

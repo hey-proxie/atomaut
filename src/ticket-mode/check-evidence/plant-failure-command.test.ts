@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { BoardClient } from "../../mcp/board/board-client.types.ts";
-import { BoardUnreachable } from "../../mcp/board/board-unreachable.ts";
+import { BoardUnreachableError } from "../../mcp/board/board-unreachable.ts";
 import { failsOnce, main } from "./plant-failure-command.ts";
 import type { FakeWorld, FakeWorldOptions, PlantDependencies } from "./plant-failure-command.types.ts";
 
@@ -94,7 +94,7 @@ test("HEY-412: a failure listed only after the minute is not listed within it", 
 });
 
 test("HEY-412: a board that does not answer the errors read gets no plant, is named, exit 3", async () => {
-  const here = world({ read: () => { throw new BoardUnreachable("the board is not answering"); } });
+  const here = world({ read: () => { throw new BoardUnreachableError("the board is not answering"); } });
   const result = await main([], here.deps);
   assert.deepEqual([result.code, here.launches.length], [3, 0]);
   assert.match(result.out, /errors read did not answer, so nothing was planted: the board is not answering/);

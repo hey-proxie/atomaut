@@ -7,7 +7,7 @@ import { after, describe, test } from "node:test";
 import { inspect } from "node:util";
 
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
-import { createSecret, readSecretFile, redactingFetch, secretFileProblem, SecretFileRefusal } from "./secret.ts";
+import { createSecret, readSecretFile, redactingFetch, secretFileProblem, SecretFileRefusalError } from "./secret.ts";
 import type { ActionUnderTest } from "./secret.types.ts";
 
 /** The scratch directory's random name may hold digits or letters of the token, so a test takes the path out before it looks for leaks. */
@@ -34,11 +34,11 @@ function fileWith(content: string, mode: number): string {
   return path;
 }
 
-/** @param action @returns {SecretFileRefusal} */
-function refusal(action: ActionUnderTest): SecretFileRefusal {
+/** @param action @returns {SecretFileRefusalError} */
+function refusal(action: ActionUnderTest): SecretFileRefusalError {
   const attempted = attempt(action);
   if (attempted.ok) assert.fail("expected a refusal");
-  assert.ok(attempted.error instanceof SecretFileRefusal, `expected a SecretFileRefusal, got ${attempted.error}`);
+  assert.ok(attempted.error instanceof SecretFileRefusalError, `expected a SecretFileRefusalError, got ${attempted.error}`);
   return attempted.error;
 }
 

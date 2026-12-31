@@ -3,12 +3,12 @@ import type { Edit } from "../../../../src/ticket-mode/settings-view/json-edit.t
 import type { Board, Reach, TrackerEntry } from "../preflight-checks.types.ts";
 import type { AbsentRowContext, BoardAnswer, BoardListAnswer, BoardRepairContext, MadeBoardAnswer, Numbered } from "./absent-board.types.ts";
 import { graphql, hasBoard, rootOf } from "./board-queries.ts";
-import { failed, NeedsPerson, reasonOf, refusalIsAPersons } from "./rows.ts";
+import { failed, NeedsPersonError, reasonOf, refusalIsAPersons } from "./rows.ts";
 
-/** The failing row `name` of a `board` GitHub does not hold, with its repair where `deps` give repairs. THROWS a {@link NeedsPerson} when the `reach` may only read there. */
+/** The failing row `name` of a `board` GitHub does not hold, with its repair where `deps` give repairs. THROWS a {@link NeedsPersonError} when the `reach` may only read there. */
 export function absentRow(name: string, board: Board, { reach, deps }: AbsentRowContext): PluginCheck {
   const missing = `${board.owner} has no project board #${board.number}, which project.json declares for ${board.title}`;
-  if (!reach.access.mayCreate) throw new NeedsPerson(`${missing}, and it may only be read there`, reach.access.grant);
+  if (!reach.access.mayCreate) throw new NeedsPersonError(`${missing}, and it may only be read there`, reach.access.grant);
   const row = failed(name, missing, `run \`atomaut doctor --fix\`, which creates a board and writes its number into project.json, or set that board.number to a board ${board.owner} has`);
   const { repairs } = deps;
   return repairs === undefined ? row : { ...row, repair: boardRepair(board, reach, { repairs, deps }) };

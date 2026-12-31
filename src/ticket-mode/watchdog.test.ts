@@ -12,7 +12,7 @@ import { GB } from "./host-pressure/samples.test.support.ts";
 import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 import { noStartForMs } from "./instance-health/no-start.ts";
 import { readRecord, watchdogPath } from "./instance-health/watchdog-record.ts";
-import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";
+import { TicketSettingsRefusalError } from "./settings/settings-refusal.ts";
 import { ACTIVE_GRACE_MS, decide, main, NO_ANSWER_MS, NO_START_MS, runWatchdog } from "./watchdog.ts";
 import type { ActRun,  NotedVerdict, Observation, Probe, WatchdogDependencies, WatchdogOverOptions } from "./watchdog.types.ts";
 import { NO_FILL_MS, STARTING_GRACE_MS } from "./watchdog/figures-verdict.ts";
@@ -339,7 +339,7 @@ test("HEY-49: runWatchdog logs why it left a board with a waiting queue alone, a
 
 test("HEY-374: a settings refusal is one line and exit 2, which launchd does not restart", async () => {
   const said: string[] = [];
-  const status = await main([], { readSettings: () => { throw new TicketSettingsRefusal("clones", "it is empty"); }, err: (line) => { said.push(line); } });
+  const status = await main([], { readSettings: () => { throw new TicketSettingsRefusalError("clones", "it is empty"); }, err: (line) => { said.push(line); } });
   assert.equal(status, 2);
   assert.equal(said.length, 1);
   assert.match(said[0], /^atomaut ticket:watchdog: .*clones.*it is empty/);

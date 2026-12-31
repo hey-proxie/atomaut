@@ -12,7 +12,7 @@ import { createPool } from "../../ticket-mode/pool/pool.ts";
 import { herdrServerCommand, herdrServiceOf } from "../../ticket-mode/pool/pool-herdr.ts";
 import { emptyQueue } from "../../ticket-mode/queue-store/queue.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings-parse.ts";
-import { main, runAutoUpdateNow, type RunResult, SERVICE_NAMES, type ServiceDependencies, ServiceRefusal, startService, TOOL_SERVICES, unitFor } from "../service.ts";
+import { main, runAutoUpdateNow, type RunResult, SERVICE_NAMES, type ServiceDependencies, ServiceRefusalError, startService, TOOL_SERVICES, unitFor } from "../service.ts";
 import { startHerdr } from "./herdr-move.ts";
 import type { MoveDependencies } from "./herdr-move.types.ts";
 import { cgroupPath, herdrPlace, isHerdrServer } from "./herdr-place.ts";
@@ -227,7 +227,7 @@ function setup(platform: NodeJS.Platform = "linux") {
 
 test("start herdr refuses while a server runs outside the unit, saying how many runs are live, and starts nothing", async () => {
   const { deps, calls } = mover({ kind: "instance", where: "/app.slice/atomaut-instance.service" }, { live: 2 });
-  await assert.rejects(() => startHerdr({ move: false }, deps), (error: Error) => error instanceof ServiceRefusal
+  await assert.rejects(() => startHerdr({ move: false }, deps), (error: Error) => error instanceof ServiceRefusalError
     && /runs outside atomaut-herdr.service \(\/app\.slice\/atomaut-instance.service\), and moving it ends every pane and agent in it: 2 runs are live/.test(error.message)
     && error.message.includes("atomaut start herdr --move"));
   assert.deepEqual(calls, []);

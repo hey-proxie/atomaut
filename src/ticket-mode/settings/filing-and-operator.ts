@@ -2,7 +2,7 @@
 import { gatherRulesOf } from "./filing-gather.ts";
 import type { FilingSettings, IdleFillSettings, OperatorSettings } from "./index.types.ts";
 import { DEFAULT_FILING_AFTER_HOURS, DEFAULT_FILING_DAILY_CAP, DEFAULT_IDLE_FILL, DEFAULT_OPERATOR } from "./setting-defaults.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { TicketSettingsRefusalError } from "./settings-refusal.ts";
 import { isObject, nonNegativeInteger, positiveInteger } from "./value-readers.ts";
 
 const FILING_KEYS: ReadonlySet<string> = new Set(["afterHours", "dailyCap", "gather", "staleDays"]);
@@ -15,7 +15,7 @@ const FILING_KEYS: ReadonlySet<string> = new Set(["afterHours", "dailyCap", "gat
 export function filingOf(value: unknown): FilingSettings {
   if (value === undefined) return Object.freeze({ afterHours: DEFAULT_FILING_AFTER_HOURS, dailyCap: DEFAULT_FILING_DAILY_CAP });
   const field = "tickets.filing";
-  if (!isObject(value) || Object.keys(value).some((key) => !FILING_KEYS.has(key))) throw new TicketSettingsRefusal(field, `must be { "afterHours": <hours>, "dailyCap": <tickets>, "gather": <rules>, "staleDays": <days> }, each optional, not ${JSON.stringify(value)}`);
+  if (!isObject(value) || Object.keys(value).some((key) => !FILING_KEYS.has(key))) throw new TicketSettingsRefusalError(field, `must be { "afterHours": <hours>, "dailyCap": <tickets>, "gather": <rules>, "staleDays": <days> }, each optional, not ${JSON.stringify(value)}`);
   const gather = gatherRulesOf(value.gather);
   const staleDays = filingStaleDays(value.staleDays);
   return Object.freeze({ afterHours: filingHours(value.afterHours), dailyCap: nonNegativeInteger(value.dailyCap, `${field}.dailyCap`, DEFAULT_FILING_DAILY_CAP), ...(gather !== undefined && { gather }), ...(staleDays !== undefined && { staleDays }) });
@@ -27,7 +27,7 @@ export function filingOf(value: unknown): FilingSettings {
  */
 function filingStaleDays(value: unknown): number | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new TicketSettingsRefusal("tickets.filing.staleDays", `must be a number of days above 0, not ${JSON.stringify(value)}`);
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new TicketSettingsRefusalError("tickets.filing.staleDays", `must be a number of days above 0, not ${JSON.stringify(value)}`);
   return value;
 }
 
@@ -37,7 +37,7 @@ function filingStaleDays(value: unknown): number | undefined {
  */
 function filingHours(value: unknown): number {
   if (value === undefined) return DEFAULT_FILING_AFTER_HOURS;
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new TicketSettingsRefusal("tickets.filing.afterHours", `must be a number of hours above 0, not ${JSON.stringify(value)}`);
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new TicketSettingsRefusalError("tickets.filing.afterHours", `must be a number of hours above 0, not ${JSON.stringify(value)}`);
   return value;
 }
 
@@ -49,8 +49,8 @@ function filingHours(value: unknown): number {
 export function idleFillOf(value: unknown): IdleFillSettings {
   if (value === undefined) return DEFAULT_IDLE_FILL;
   const field = "tickets.idleFill";
-  if (!isObject(value) || Object.keys(value).some((key) => key !== "enabled" && key !== "perDay")) throw new TicketSettingsRefusal(field, `must be { "enabled": <true|false>, "perDay": <runs> }, each optional, not ${JSON.stringify(value)}`);
-  if (value.enabled !== undefined && typeof value.enabled !== "boolean") throw new TicketSettingsRefusal(`${field}.enabled`, `must be true or false, not ${JSON.stringify(value.enabled)}`);
+  if (!isObject(value) || Object.keys(value).some((key) => key !== "enabled" && key !== "perDay")) throw new TicketSettingsRefusalError(field, `must be { "enabled": <true|false>, "perDay": <runs> }, each optional, not ${JSON.stringify(value)}`);
+  if (value.enabled !== undefined && typeof value.enabled !== "boolean") throw new TicketSettingsRefusalError(`${field}.enabled`, `must be true or false, not ${JSON.stringify(value.enabled)}`);
   return Object.freeze({ enabled: value.enabled ?? DEFAULT_IDLE_FILL.enabled, perDay: positiveInteger(value.perDay, `${field}.perDay`, DEFAULT_IDLE_FILL.perDay) });
 }
 
@@ -74,26 +74,26 @@ export function operatorSettingsOf(value: unknown): OperatorSettings {
 /** `value` as the object `tickets.operator` is, with only the operator's own keys; REFUSES naming `tickets.operator` for anything else. */
 function operatorBlock(value: unknown): Readonly<Record<string, unknown>> {
   if (isObject(value) && Object.keys(value).every((key) => Object.hasOwn(DEFAULT_OPERATOR, key))) return value;
-  throw new TicketSettingsRefusal("tickets.operator", `must be { "enabled": <true|false>, "runsPerDay": <runs>, "actionsPerRun": <actions>, "model": "<model>", "maxBudgetUsd": <dollars> }, each optional, not ${JSON.stringify(value)}`);
+  throw new TicketSettingsRefusalError("tickets.operator", `must be { "enabled": <true|false>, "runsPerDay": <runs>, "actionsPerRun": <actions>, "model": "<model>", "maxBudgetUsd": <dollars> }, each optional, not ${JSON.stringify(value)}`);
 }
 
 /** `tickets.operator.enabled`: the `value` as a boolean, or on when it is absent. */
 function isOperatorEnabled(value: unknown): boolean {
   if (value === undefined) return DEFAULT_OPERATOR.enabled;
-  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.operator.enabled", `must be true or false, not ${JSON.stringify(value)}`);
+  if (typeof value !== "boolean") throw new TicketSettingsRefusalError("tickets.operator.enabled", `must be true or false, not ${JSON.stringify(value)}`);
   return value;
 }
 
 /** `tickets.operator.model`: the `value` as one word `claude --model` takes (a letter or digit first, then letters, digits, `.`, `_` or `-`), or {@link DEFAULT_OPERATOR}'s when it is absent. */
 function operatorModel(value: unknown): string {
   if (value === undefined) return DEFAULT_OPERATOR.model;
-  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)) throw new TicketSettingsRefusal("tickets.operator.model", `must be one word, such as "haiku" or "sonnet", not ${JSON.stringify(value)}`);
+  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)) throw new TicketSettingsRefusalError("tickets.operator.model", `must be one word, such as "haiku" or "sonnet", not ${JSON.stringify(value)}`);
   return value;
 }
 
 /** `tickets.operator.maxBudgetUsd`: the `value` as a number of dollars above 0, or {@link DEFAULT_OPERATOR}'s when it is absent. */
 function operatorBudget(value: unknown): number {
   if (value === undefined) return DEFAULT_OPERATOR.maxBudgetUsd;
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new TicketSettingsRefusal("tickets.operator.maxBudgetUsd", `must be a number of dollars above 0, not ${JSON.stringify(value)}`);
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new TicketSettingsRefusalError("tickets.operator.maxBudgetUsd", `must be a number of dollars above 0, not ${JSON.stringify(value)}`);
   return value;
 }

@@ -10,7 +10,7 @@ import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import { pairingCode } from "../remote-access/pair-command.ts";
 import { readTicketSettings } from "../settings/host-file-reading.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import { captureName, CaptureRefusal, READY_SELECTOR, routeAddress } from "../ui-server/capture.ts";
+import { captureName, CaptureRefusalError, READY_SELECTOR, routeAddress } from "../ui-server/capture.ts";
 
 /** Whether `path` is an existing folder. */
 const isExistingDirectory = (path: string): boolean => existsSync(path) && statSync(path).isDirectory();
@@ -48,6 +48,6 @@ async function pairedCookie(settings: TicketSettings, dependencies: CaptureDepen
   const { code } = await pairingCode(settings, dependencies.request);
   const response = await dependencies.request(`http://127.0.0.1:${settings.uiPort}/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
   const match = response.headers.getSetCookie().map((line) => /^(ticket_session)=([^;]+)/.exec(line)).find((found) => found !== null);
-  if (match === undefined || match === null || !response.ok) throw new CaptureRefusal(`the throwaway board did not pair (${response.status})`);
+  if (match === undefined || match === null || !response.ok) throw new CaptureRefusalError(`the throwaway board did not pair (${response.status})`);
   return { name: match[1], value: match[2] };
 }

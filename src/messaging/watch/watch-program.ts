@@ -16,7 +16,7 @@ import { defaultLedgerPath, isAccountDeclared, trackerRepository } from "../ledg
 import type { Readers } from "../placeholders.types.ts";
 import { pluginProviders } from "../providers/plugin.ts";
 import type { MessagingProvider } from "../providers/provider-contract.types.ts";
-import { SecretFileRefusal } from "../providers/secret.ts";
+import { SecretFileRefusalError } from "../providers/secret.ts";
 import { createGhReader } from "../replies/gh-reader.ts";
 import type { IncidentReaders } from "../sources/incidents.types.ts";
 import type { BuildProviderInput, ConfiguredWatch, ErrorClass, ExitCodeInput, ExitSignal, LineWriter, MainDependencies, ProviderTable, ProviderToStartInput, ReaderAndRefuses, ReaderAndRefusesInput, RefusalInput, StartedProvider, StartRefusal, WatchArgumentsInput, WatchNeeds, WatchReader, WatchSite } from "../watch.types.ts";
@@ -156,7 +156,7 @@ async function buildProvider({ config, providers, fetch: fetchImpl, err }: Build
   try {
     return await providers[config.provider](config, { fetch: fetchImpl, log: err });
   } catch (error) {
-    return reportRefusal(error, SecretFileRefusal, err);
+    return reportRefusal(error, SecretFileRefusalError, err);
   }
 }
 

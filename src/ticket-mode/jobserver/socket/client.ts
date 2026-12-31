@@ -19,7 +19,9 @@ import type { Numbering, Outcome, Send, Sending, Taking, Waiting } from "./clien
 import { readLines, sendLine } from "./lines.ts";
 
 /** The jobserver did not answer. */
-export class JobserverUnreachable extends Error {}
+export class JobserverUnreachableError extends Error {
+  override name = "JobserverUnreachableError";
+}
 
 /** How long a first answer is waited for. A request that waits for its turn is not timed. */
 const ANSWER_MS = 10_000;
@@ -65,7 +67,7 @@ const budgetOf = ({ budget, held, small, heldBack, waiting, parked, givingBack, 
 const connected = (path: string): Promise<Socket> => new Promise((done, failed) => {
   const socket = createConnection(path);
   socket.once("connect", () => done(socket));
-  socket.once("error", (error) => failed(new JobserverUnreachable(error.message)));
+  socket.once("error", (error) => failed(new JobserverUnreachableError(error.message)));
 });
 
 /** A {@link Send} over `socket`, giving each first answer `answerMs` and saying of each pid the `numbering` it is of. One request at a time. */
@@ -75,7 +77,7 @@ function sender(socket: Socket, { answerMs, numbering }: Sending): Send {
   socket.on("error", () => socket.destroy());
   socket.on("close", () => current?.fail("the connection closed"));
   return (request, onWaiting) => new Promise((done, failed) => {
-    if (socket.destroyed) return void failed(new JobserverUnreachable("the connection closed"));
+    if (socket.destroyed) return void failed(new JobserverUnreachableError("the connection closed"));
     current = waitingFor({ done, failed, onWaiting }, answerMs);
     sendLine(socket, typeof request.pid === "number" ? { ...request, ...numbering(request.pid) } : request);
   });
@@ -97,7 +99,7 @@ async function numberingIn(environment: NodeJS.ProcessEnv): Promise<Numbering> {
 function waitingFor({ done, failed, onWaiting }: Outcome, answerMs: number): Waiting {
   const fail = (why: string): void => {
     clearTimeout(timer);
-    failed(new JobserverUnreachable(why));
+    failed(new JobserverUnreachableError(why));
   };
   const timer = setTimeout(() => fail(`no answer within ${answerMs / 1000} s`), answerMs);
   return { take: (message) => take(message, { done, fail, onWaiting, timer }), fail };

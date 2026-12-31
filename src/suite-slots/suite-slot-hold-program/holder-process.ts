@@ -12,7 +12,7 @@ import type { FreeSlot, Hold } from "../suite-slot-hold.types.ts";
 import { isSlotLocked } from "../suite-slot-record.ts";
 import { HOLDER_NAME, lockFileOf, NAMED_RUN } from "../suite-slot-record/slot-folder.ts";
 import { CONFLICT_EXIT, REFUSED_EXIT } from "../suite-slots-program/holder-terms.ts";
-import { SuiteSlotRefusal } from "../suite-slots-program/refusal.ts";
+import { SuiteSlotRefusalError } from "../suite-slots-program/refusal.ts";
 
 /**
  * As `sh`: take `flock` on fd 9, record the CALLER as the holder, say "held" on fd 3, then stay until the caller is gone ({@link WATCH_SCRIPT}). Positional: lock file, flock, then
@@ -67,7 +67,7 @@ function startHolder(hold: Hold, index: number): Promise<ChildProcess | null> {
 /**
  * Start the watch of the run of named test files that `hold` describes.
  *
- * @throws {SuiteSlotRefusal} when it cannot be started
+ * @throws {SuiteSlotRefusalError} when it cannot be started
  */
 export async function startNamedWatch(hold: Hold): Promise<ChildProcess> {
   const holder = spawnHolder(hold, [NAMED_SCRIPT], NAMED_RUN);
@@ -83,14 +83,14 @@ function saidHeld(holder: ChildProcess, lockFile: string): Promise<ChildProcess 
       keepUntilExit(holder);
       settle(holder);
     });
-    holder.on("error", (cause) => fail(new SuiteSlotRefusal(`suite-slots: could not start /bin/sh: ${cause.message}`)));
+    holder.on("error", (cause) => fail(new SuiteSlotRefusalError(`suite-slots: could not start /bin/sh: ${cause.message}`)));
     holder.on("close", (code, signal) => (code === CONFLICT_EXIT ? settle(null) : fail(notTaken(signal === null ? code : signal, lockFile))));
   });
 }
 
 /** The refusal for a holder of `lockFile` that ended with `ending`, neither holding the slot nor finding it held. */
-function notTaken(ending: NodeJS.Signals | number | null, lockFile: string): SuiteSlotRefusal {
-  return new SuiteSlotRefusal(`suite-slots: taking the slot ended with ${ending} (lock ${lockFile}), so nothing ran and no slot was taken`);
+function notTaken(ending: NodeJS.Signals | number | null, lockFile: string): SuiteSlotRefusalError {
+  return new SuiteSlotRefusalError(`suite-slots: taking the slot ended with ${ending} (lock ${lockFile}), so nothing ran and no slot was taken`);
 }
 
 /**

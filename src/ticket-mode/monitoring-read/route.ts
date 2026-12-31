@@ -13,7 +13,7 @@ import { DOOR_LIMITS } from "../../monitoring/read-door/limits.ts";
 import { linesAsk } from "../../monitoring/read-door/log-reads/lines-ask.ts";
 import { storedLines } from "../../monitoring/read-door/log-reads/stored-lines.ts";
 import type { Answer } from "../board-routes/index.types.ts";
-import { askDoor, DoorUnread } from "./door-client.ts";
+import { askDoor, DoorUnreadError } from "./door-client.ts";
 import type { DoorAnswer } from "./door-client.types.ts";
 import type { MonitoringReadDependencies, MonitoringReadKind, MonitoringReadRequest } from "./route.types.ts";
 import { safeWords, scrubbed } from "./scrub.ts";
@@ -67,7 +67,7 @@ async function doorAnswer(address: string, kind: MonitoringReadKind, parameters:
   try {
     return await passedOn(await askDoor(address, kind, parameters));
   } catch (error) {
-    if (error instanceof DoorUnread) return refuse(502, error.message);
+    if (error instanceof DoorUnreadError) return refuse(502, error.message);
     throw error;
   }
 }

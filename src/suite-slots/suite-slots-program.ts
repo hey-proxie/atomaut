@@ -44,7 +44,7 @@ import { SLOT_ENV, slotDirectory, WAITS_LOG } from "./suite-slot-record/slot-fol
 import type { ListeningRun, PreparedRun, RecordWaitOptions, RunSetup, RunUnderSlotOptions, SlotTools, SlotTries } from "./suite-slots.types.ts";
 import { runAsked, USAGE } from "./suite-slots-program/command-line.ts";
 import { signalStatus } from "./suite-slots-program/exit-status.ts";
-import { SuiteSlotRefusal } from "./suite-slots-program/refusal.ts";
+import { SuiteSlotRefusalError } from "./suite-slots-program/refusal.ts";
 import { runAsIs } from "./suite-slots-program/run-as-is.ts";
 import { trySlotOnce } from "./suite-slots-program/slot-attempt.ts";
 export { overrunMessage, type Start, WATCH_SCRIPT, watchArguments } from "./hold-ceiling.ts";
@@ -91,7 +91,7 @@ async function statusOf(sub: string | undefined, rest: string[]): Promise<number
   try {
     return await commandStatus(sub, rest);
   } catch (error) {
-    if (!(error instanceof SuiteSlotRefusal)) throw error;
+    if (!(error instanceof SuiteSlotRefusalError)) throw error;
     return refusedStatus(error);
   }
 }
@@ -107,7 +107,7 @@ async function runLeased(options: RunUnderSlotOptions): Promise<number> {
   return leased ?? (await runUnderSlot(options));
 }
 
-function refusedStatus(refusal: SuiteSlotRefusal): number {
+function refusedStatus(refusal: SuiteSlotRefusalError): number {
   process.stderr.write(`${refusal.message}\n`);
   return 1;
 }
@@ -124,7 +124,7 @@ function refusedStatus(refusal: SuiteSlotRefusal): number {
  *
  * @param options the options: `command`, `args`, `env`, `cwd`, `label`, `dir`, `write`, `output`, `now`, `sleep`, `connect`, `look`, `pollMs`, `reportMs`, `maxHoldMs`, `idleMs`, `graceMs` and `start`, as {@link RunUnderSlotOptions} names them
  * @returns
- * @throws {SuiteSlotRefusal} when `flock`, `nice` or `ionice` is missing, before anything runs
+ * @throws {SuiteSlotRefusalError} when `flock`, `nice` or `ionice` is missing, before anything runs
  */
 export async function runUnderSlot(options: RunUnderSlotOptions): Promise<number> {
   const { command, args: arguments_ = [], env: environment = process.env, cwd, dir: directory, output = "inherit" } = options;
@@ -255,12 +255,12 @@ export function recordWait({ slotDir, index, waited, label, cwd, at, write }: Re
   }
 }
 
-/** @param environment @returns {{ flock: string, nice: string, ionice: string }} @throws {SuiteSlotRefusal} naming every tool that is missing */
+/** @param environment @returns {{ flock: string, nice: string, ionice: string }} @throws {SuiteSlotRefusalError} naming every tool that is missing */
 export function requiredTools(environment: Record<string, string | undefined>): SlotTools {
   const found = { flock: findOnPath("flock", environment.PATH), nice: findOnPath("nice", environment.PATH), ionice: findOnPath("ionice", environment.PATH) };
   const missing = Object.entries(found).filter(([, path]) => path === null).map(([name]) => `\`${name}\``);
   if (missing.length > 0) {
-    throw new SuiteSlotRefusal(`suite-slots: ${missing.join(" and ")} not found on PATH, so this suite is NOT being run: the host-wide limit on concurrent suites cannot be taken without `
+    throw new SuiteSlotRefusalError(`suite-slots: ${missing.join(" and ")} not found on PATH, so this suite is NOT being run: the host-wide limit on concurrent suites cannot be taken without `
       + "it, and running without the limit is the one outcome this refuses. Install util-linux (flock, ionice) and coreutils (nice), or run on a runner (`CI` set).");
   }
   return (found as SlotTools);

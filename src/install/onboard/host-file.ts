@@ -3,7 +3,7 @@
  */
 import { describeMoves, planHostFix, writeHostFix } from "../migration/migrate-host.ts";
 import { inHome } from "./home-paths.ts";
-import { OnboardRefusal } from "./run-inputs.ts";
+import { OnboardRefusalError } from "./run-inputs.ts";
 import type { Session } from "./run-inputs.types.ts";
 
 export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -30,7 +30,7 @@ function textOrRefuse(hostFile: string, dependencies: Session): string {
   try {
     return dependencies.readFile(hostFile);
   } catch (error) {
-    throw new OnboardRefusal(`${hostFile} cannot be read (${(error as Error).message}), so onboard will not write over it. Fix its permissions, then run onboard again.`);
+    throw new OnboardRefusalError(`${hostFile} cannot be read (${(error as Error).message}), so onboard will not write over it. Fix its permissions, then run onboard again.`);
   }
 }
 
@@ -41,7 +41,7 @@ function textOrRefuse(hostFile: string, dependencies: Session): string {
  */
 function parseHostText(path: string, text: string): Record<string, unknown> {
   const parsed = jsonOrRefuse(path, text);
-  if (!isObject(parsed)) throw new OnboardRefusal(`${path} does not hold a JSON object`);
+  if (!isObject(parsed)) throw new OnboardRefusalError(`${path} does not hold a JSON object`);
   return parsed;
 }
 
@@ -49,7 +49,7 @@ function jsonOrRefuse(path: string, text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    throw new OnboardRefusal(`${path} is not valid JSON, so onboard will not write over it. Fix or move it, then run onboard again.`);
+    throw new OnboardRefusalError(`${path} is not valid JSON, so onboard will not write over it. Fix or move it, then run onboard again.`);
   }
 }
 
@@ -64,7 +64,7 @@ export async function currentHost(path: string, dependencies: Session): Promise<
   if (text === null) return {};
   const parsed = parseHostText(path, text);
   const fix = await planHostFix(text, dependencies.catalog());
-  if (fix.kind === "refused") throw new OnboardRefusal(`${path}: ${fix.reason}`);
+  if (fix.kind === "refused") throw new OnboardRefusalError(`${path}: ${fix.reason}`);
   if (fix.kind === "nothing") return parsed;
   const backup = writeHostFix(path, text, { after: fix.text, mode: 0o600, now: dependencies.now(), write: (file, body) => dependencies.writeFile(file, String(body)) });
   dependencies.say.done(`Old settings in ${inHome(path, dependencies.home)} moved into its provider blocks (the old file is kept at ${inHome(backup, dependencies.home)})`, ...describeMoves(fix.moves));

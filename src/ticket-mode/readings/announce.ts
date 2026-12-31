@@ -126,7 +126,7 @@ async function providerOf(config: MessagingOn, readings: readonly Reading[], { s
 
 /** Null after `say`, when `error` is a refused secret file of the secret module of `messaging`; any other failure THROWS. */
 function refusedSecret(error: unknown, messaging: Messaging, say: OnRefusal): null {
-  if (!(error instanceof messaging.secret.SecretFileRefusal)) throw error;
+  if (!(error instanceof messaging.secret.SecretFileRefusalError)) throw error;
   say();
   return null;
 }

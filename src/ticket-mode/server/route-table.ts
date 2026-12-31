@@ -1,7 +1,7 @@
 /**
  * The route table: each request is answered by the first route group that names its method and path, and a path none names is a 404.
  */
-import { PluginCommandRefusal } from "../../plugins/management/manage/refusal.ts";
+import { PluginCommandRefusalError } from "../../plugins/management/manage/refusal.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";
 import { filingsRoute } from "../board-filing/route.ts";
 import { budgetRoute } from "../board-routes/budget-route.ts";
@@ -23,7 +23,7 @@ import { realOriginRun, warmOrigins } from "../reviewer-port/reviewer-port/clone
 import { sessionAnswerRoute } from "../session-asks/session-answers.ts";
 import { sessionAsksRoute } from "../session-asks/session-asks.ts";
 import { isObject } from "../settings-view/json-value.ts";
-import { SecretRefusal } from "../settings-view/secrets.ts";
+import { SecretRefusalError } from "../settings-view/secrets.ts";
 import { previewEdit, restoreBackup, saveEdit } from "../settings-view/settings-edit.ts";
 import type { Change, EditFile } from "../settings-view/settings-edit.types.ts";
 import { maxRoute, pausedRoute, publishRoute, recordFix, terminalPairRoute } from "./board-controls.ts";
@@ -148,7 +148,7 @@ async function pluginActionAnswer(board: Board, path: string, body: Json): Promi
   try {
     return [200, path === "/api/plugins/secret" ? await board.plugins.secret(body) : await board.plugins.act(body)];
   } catch (error) {
-    if (!(error instanceof PluginCommandRefusal) && !(error instanceof SecretRefusal)) throw error;
+    if (!(error instanceof PluginCommandRefusalError) && !(error instanceof SecretRefusalError)) throw error;
     return [400, { error: error.message }];
   }
 }

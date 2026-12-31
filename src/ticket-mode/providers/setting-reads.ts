@@ -3,7 +3,7 @@
  */
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { ProviderBlock } from "../../plugins/concerns.ts";
-import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
+import { TicketSettingsRefusalError } from "../settings/settings-refusal.ts";
 import { DEFAULT_PROVIDER, isObject } from "./provider-naming.ts";
 import type { Named } from "./provider-naming.types.ts";
 import type { AliasRead, BlockReport, Choice, Found, Setting, Source } from "./setting-reads.types.ts";
@@ -87,7 +87,7 @@ export function choose({ own, alias, newAt, same = isSameValue }: Choice, read: 
   if (own === undefined) return aliasOrNone({ alias, newAt }, read);
   if (alias === undefined) return own;
   if (!same(own.value, alias.value)) {
-    throw new TicketSettingsRefusal(alias.at, `and ${own.at} both name the same setting with different values, so one would be chosen silently: remove ${alias.at}, or make it match ${own.at}`);
+    throw new TicketSettingsRefusalError(alias.at, `and ${own.at} both name the same setting with different values, so one would be chosen silently: remove ${alias.at}, or make it match ${own.at}`);
   }
   read.push({ old: alias.at, new: newAt, stale: true });
   return own;

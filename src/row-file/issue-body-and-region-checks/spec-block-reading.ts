@@ -8,7 +8,7 @@ import { projectRootOrRefuse } from "../../lib/state-files/settings-root.ts";
 import { HOME_SETTINGS } from "../../project/project-config.ts";
 import type { SpecMap, SpecValue } from "./index.types.ts";
 import type { CaseSentence, SpecCaseAt, SpecFence, SpecFences, SpecProblems } from "./spec-block-reading.types.ts";
-import { SpecUnreadable } from "./spec-unreadable.ts";
+import { SpecUnreadableError } from "./spec-unreadable.ts";
 import { parseSpecYaml } from "./spec-yaml-reading.ts";
 
 /** The words a `then` may be made of and still assert nothing. The deeper vagueness lint is a11ign#5117's, at Ready. */
@@ -50,7 +50,7 @@ function specProblemsOf(source: string): SpecProblems {
   try {
     return { problems: specFieldProblems(parseSpecYaml(source)) };
   } catch (error) {
-    if (!(error instanceof SpecUnreadable)) throw error;
+    if (!(error instanceof SpecUnreadableError)) throw error;
     return { unreadable: error.message };
   }
 }

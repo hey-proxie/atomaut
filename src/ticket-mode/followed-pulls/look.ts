@@ -32,7 +32,7 @@ import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { isWaitingOnlyForReview } from "../pool-reviewers/pool-approval-coverage/waiting-for-review.ts";
 import { reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
-import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
+import { HandReviewRefusalError } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import { isBodyChangedSinceReview } from "../pool-reviewers/rereview-starts/answers-since.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
 import { isStillBlockedAt } from "../pool-reviewers/reviewer-start-attempts/head-holds.ts";
@@ -228,7 +228,7 @@ async function askReview(context: PoolContext, url: string, { head, before, body
 
 /** What to record of a start the reviewer refused with `error` on `context`, of the ask for `head` and `body` of `url` beside what was asked `before`. THROWS `error` when it is anything but a refusal. */
 function refusalOf(context: PoolContext, error: unknown, { url, head, before, body }: RefusalInput): Asked {
-  if (!(error instanceof HandReviewRefusal)) throw error;
+  if (!(error instanceof HandReviewRefusalError)) throw error;
   const refused = { head, words: error.message, retryAt: context.now() + RETRY_MS };
   if (body !== undefined) return { ...before, refused: { ...refused, body } };
   return { asked: null, refused: { ...refused, ...heldBodyOf(context, url, head) } };
@@ -240,7 +240,7 @@ function heldBodyOf(context: PoolContext, url: string, head: string): HeldBody {
   return body === undefined ? {} : { body };
 }
 
-/** Ask for the review as `review` does on `context`, with its `restart` for a re-review, and say what came of it for `head` of the pull request at `url` in the board's log: no error, also when the host has no room yet and the start waits. THROWS {@link HandReviewRefusal} as it does. */
+/** Ask for the review as `review` does on `context`, with its `restart` for a re-review, and say what came of it for `head` of the pull request at `url` in the board's log: no error, also when the host has no room yet and the start waits. THROWS {@link HandReviewRefusalError} as it does. */
 async function askSaying(context: PoolContext, url: string, { head, restart }: SayingAsk): Promise<void> {
   const { said } = await reviewByHand(context, url, { restart });
   log(levelLine(`followed: ${pullLabel(url)} at ${head.slice(0, 8)}: ${said}`, "info"));

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { previewEdit, saveEdit } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
-import { SettingsEditRefusal } from "../../../src/ticket-mode/settings-view/settings-edit/file-reading.ts";
+import { SettingsEditRefusalError } from "../../../src/ticket-mode/settings-view/settings-edit/file-reading.ts";
 import { CONFLICT_SENTENCE, isConflict } from "../../src/settings/settings-model.ts";
 
 const HOST = `{ "clones": { "nbl-ui-netbox": "/r/netbox" }, "stateDir": "STATE", "tickets": { "port": 4747, "uiPort": 4748, "drafts": true } }\n`;
@@ -35,7 +35,7 @@ async function assertStaleSaveSaysConflict(directory: string): Promise<void> {
   const preview = await previewEdit(options, "host.json", changes);
   writeFileSync(hostPath, HOST.replace("STATE", () => join(directory, "state")).replace("4747", "4749"), { mode: 0o600 });
   const refusal = await outcomeOf(saveEdit(options, "host.json", { changes, answer: { base: preview.base, confirmed: ["tickets.drafts"] } }));
-  expect(refusal).toBeInstanceOf(SettingsEditRefusal);
+  expect(refusal).toBeInstanceOf(SettingsEditRefusalError);
   expect((refusal as Error).message).toBe(CONFLICT_SENTENCE);
   expect(isConflict((refusal as Error).message)).toBe(true);
 }

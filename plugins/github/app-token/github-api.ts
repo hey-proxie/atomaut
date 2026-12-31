@@ -1,4 +1,4 @@
-import { AppTokenFailure } from "./failure.ts";
+import { AppTokenFailureError } from "./failure.ts";
 import type { Fetch, GithubRequest, Reply } from "./github-api.types.ts";
 import { isRateLimited, rateLimitedWords, retryTime } from "./rate-limit.ts";
 
@@ -16,7 +16,7 @@ export async function callGithub(fetch: Fetch, request: GithubRequest) {
   if (reply.status === request.absent) return null;
   if (reply.status !== expect) {
     const when = isRateLimited(reply, body) ? `${rateLimitedWords(retryTime(reply))}: ` : "";
-    throw new AppTokenFailure(stage, `${when}${method} ${new URL(url).pathname} answered ${reply.status}: ${body.slice(0, 200)}`);
+    throw new AppTokenFailureError(stage, `${when}${method} ${new URL(url).pathname} answered ${reply.status}: ${body.slice(0, 200)}`);
   }
   return parseJson(body, request);
 }
@@ -26,7 +26,7 @@ async function sendRequest(fetch: Fetch, { url, method, jwt, stage }: GithubRequ
   try {
     return await fetch(url, { method, headers: { authorization: `Bearer ${jwt}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" } });
   } catch (error) {
-    throw new AppTokenFailure(stage, `${method} ${new URL(url).pathname} did not answer`, { cause: error });
+    throw new AppTokenFailureError(stage, `${method} ${new URL(url).pathname} did not answer`, { cause: error });
   }
 }
 
@@ -35,6 +35,6 @@ function parseJson(body: string, { url, method, stage }: GithubRequest): unknown
   try {
     return JSON.parse(body) as unknown;
   } catch (error) {
-    throw new AppTokenFailure(stage, `${method} ${new URL(url).pathname} answered something that is not JSON`, { cause: error });
+    throw new AppTokenFailureError(stage, `${method} ${new URL(url).pathname} answered something that is not JSON`, { cause: error });
   }
 }

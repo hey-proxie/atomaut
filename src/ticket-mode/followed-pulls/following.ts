@@ -7,7 +7,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import { requireReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
 import type { HandReview } from "../pool-reviewers/pool-review-by-hand.types.ts";
-import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
+import { HandReviewRefusalError } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import { isHandedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
 import type { Following } from "./following.types.ts";
 import { lookAtFollowed, writeFollowedSignals } from "./look.ts";
@@ -26,7 +26,7 @@ export function followingOf(context: PoolContext): Following {
 }
 
 /**
- * Follow the pull request at `url`, and look at it at once. THROWS {@link HandReviewRefusal} on a board with no reviewer, for a pull request the board follows as its own, and for one that cannot be read or is not open.
+ * Follow the pull request at `url`, and look at it at once. THROWS {@link HandReviewRefusalError} on a board with no reviewer, for a pull request the board follows as its own, and for one that cannot be read or is not open.
  * @param context the board
  * @param url the pull request's address
  */
@@ -41,18 +41,18 @@ async function startFollowing(context: PoolContext, url: string): Promise<HandRe
   return { said: `${isNew ? "following" : "already following"} ${line === undefined ? `${pullLabel(url)}, which ended meanwhile` : followedWords(line)}` };
 }
 
-/** THROWS {@link HandReviewRefusal} when a run of `context`, or a ticket the board filed for it, has the pull request at `url`. */
+/** THROWS {@link HandReviewRefusalError} when a run of `context`, or a ticket the board filed for it, has the pull request at `url`. */
 function requireNoRun(context: PoolContext, url: string): void {
   const holder = heldBy(context, url);
-  if (holder !== undefined) throw new HandReviewRefusal(409, `${pullLabel(url)} belongs to ${holder.ticket.key}'s run, so the board already follows it: nothing was changed`);
-  if (isHandedOffTo(context, url)) throw new HandReviewRefusal(409, `${pullLabel(url)} was handed to a ticket whose run is under way, so the board already follows it: nothing was changed`);
+  if (holder !== undefined) throw new HandReviewRefusalError(409, `${pullLabel(url)} belongs to ${holder.ticket.key}'s run, so the board already follows it: nothing was changed`);
+  if (isHandedOffTo(context, url)) throw new HandReviewRefusalError(409, `${pullLabel(url)} was handed to a ticket whose run is under way, so the board already follows it: nothing was changed`);
 }
 
-/** THROWS {@link HandReviewRefusal} when the code host of `context` cannot read the pull request at `url`, or says it is not open. */
+/** THROWS {@link HandReviewRefusalError} when the code host of `context` cannot read the pull request at `url`, or says it is not open. */
 async function requireOpen(context: PoolContext, url: string): Promise<void> {
   const state = await context.codeHost.readPullState(url);
-  if (state === null) throw new HandReviewRefusal(503, `${pullLabel(url)} could not be read from the code host: it is not followed`);
-  if (state !== "OPEN") throw new HandReviewRefusal(409, `${pullLabel(url)} is ${state.toLowerCase()}, so there is nothing to follow`);
+  if (state === null) throw new HandReviewRefusalError(503, `${pullLabel(url)} could not be read from the code host: it is not followed`);
+  if (state !== "OPEN") throw new HandReviewRefusalError(409, `${pullLabel(url)} is ${state.toLowerCase()}, so there is nothing to follow`);
 }
 
 /**

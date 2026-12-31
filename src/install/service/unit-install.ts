@@ -11,7 +11,7 @@ import { machineName, refuseTakenPort, removeServe, servedAt } from "./exposure-
 import type { Served } from "./exposure-serving.types.ts";
 import type { LaunchdAgent, ServiceDependencies, Started, Unit, WarnLine } from "./index.types.ts";
 import { bootOutOldJob, bootstrap, installLaunchd, isLoaded, isOwnUpdaterJob, keepOwnJob, launchctlMust, loadLaunchd, stopLaunchd } from "./launchd-control.ts";
-import { ServiceRefusal } from "./service-refusal.ts";
+import { ServiceRefusalError } from "./service-refusal.ts";
 import { hasOldUnit, oldUnitFiles, oldUnitNames } from "./service-state.ts";
 import { type ServiceName, UPDATER } from "./service-types.ts";
 import { deleteSystemdUnits, didFreePort, freeAndRestart, installSystemd, restartUnit, startJob } from "./systemd-control.ts";
@@ -110,7 +110,7 @@ function writeUnitFiles(unit: Unit, dependencies: ServiceDependencies): string |
 
 /** What every writer of a unit does first: REFUSES `unit` when it has nothing to run, and copies the release it names into place with `dependencies`. */
 export function prepareUnit(unit: Unit, dependencies: ServiceDependencies): void {
-  if (unit.unrunnable !== undefined) throw new ServiceRefusal(unit.unrunnable);
+  if (unit.unrunnable !== undefined) throw new ServiceRefusalError(unit.unrunnable);
   if (unit.release !== undefined) stageRelease(unit.release, dependencies.env, dependencies.home);
 }
 
@@ -144,7 +144,7 @@ export function restartService(name: ServiceName, dependencies: ServiceDependenc
     const agent = { name, unit, deps: dependencies };
     if (isLoaded(agent)) launchctlMust(agent, "restart", ["kickstart", "-k", launchdTarget(unit, dependencies)]);
     else if (dependencies.exists(unit.path)) bootstrap(agent);
-    else throw new ServiceRefusal(`the ${name} service is not registered. \`atomaut start ${name}\` registers and starts it.`);
+    else throw new ServiceRefusalError(`the ${name} service is not registered. \`atomaut start ${name}\` registers and starts it.`);
   } else freeAndRestart(name, unit, dependencies);
 }
 
@@ -156,7 +156,7 @@ export function restartFreedTerminal(dependencies: ServiceDependencies): void {
 
 /**
  * Run the auto-update job now, rather than at its next timer (A11-169): a draining update applies the moment the last run has been stopped. Systemd starts the oneshot service the timer
- * starts, and launchd kickstarts the interval job. Throws a {@link ServiceRefusal} when the manager refuses.
+ * starts, and launchd kickstarts the interval job. Throws a {@link ServiceRefusalError} when the manager refuses.
  * @param dependencies the machine
  */
 export function runAutoUpdateNow(dependencies: ServiceDependencies): void {
@@ -174,7 +174,7 @@ export function runAutoUpdateNow(dependencies: ServiceDependencies): void {
 export async function stopService(name: ServiceName, dependencies: ServiceDependencies): Promise<void> {
   const unit = unitFor(name, dependencies);
   const isRegistered = dependencies.exists(unit.path);
-  if (!isRegistered && name !== UPDATER) throw new ServiceRefusal(`the ${name} service is not registered. \`atomaut start ${name}\` registers and starts it.`);
+  if (!isRegistered && name !== UPDATER) throw new ServiceRefusalError(`the ${name} service is not registered. \`atomaut start ${name}\` registers and starts it.`);
   if (isRegistered) stopUnit({ name, unit, deps: dependencies });
   if (name === UPDATER) turnUpdatesOff(dependencies);
   const served = await servedAt(name, dependencies);
@@ -239,12 +239,12 @@ export async function startService(name: ServiceName, dependencies: ServiceDepen
 
 function requireHostFile(dependencies: ServiceDependencies): void {
   const hostFile = hostFilePath(dependencies.env, dependencies.home, dependencies.read);
-  if (!dependencies.exists(hostFile)) throw new ServiceRefusal(`there is no host file at ${hostFile}. Run \`atomaut onboard\` first.`);
+  if (!dependencies.exists(hostFile)) throw new ServiceRefusalError(`there is no host file at ${hostFile}. Run \`atomaut onboard\` first.`);
 }
 
 function serveStarted(name: ServiceName, served: Served): void {
   const result = served.exposure.serve(served.port, served.local);
-  if (result.status !== 0) throw new ServiceRefusal(`the ${name} service started on 127.0.0.1, but the exposure does not reach it: ${result.refusal ?? result.stderr}`, "out-of-reach");
+  if (result.status !== 0) throw new ServiceRefusalError(`the ${name} service started on 127.0.0.1, but the exposure does not reach it: ${result.refusal ?? result.stderr}`, "out-of-reach");
 }
 
 function servedAddress(served: Served, dns: string): string {

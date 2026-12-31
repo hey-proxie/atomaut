@@ -7,7 +7,7 @@ import { delimiter, join } from "node:path";
 
 import type { CaptureDependencies, PortWait, RemovesExitCleanup, Running, StartedBoard, Throwaway, ThrowawayFacts } from "../capture-command.types.ts";
 import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
-import { captureHost,CaptureRefusal, HERDR_STUB } from "../ui-server/capture.ts";
+import { captureHost,CaptureRefusalError, HERDR_STUB } from "../ui-server/capture.ts";
 
 /** How long each child may take to answer on its port before the capture is refused, with what it printed. */
 const START_MS = 30_000;
@@ -120,11 +120,11 @@ async function waitForPort(wait: PortWait): Promise<void> {
     if (await hasAnsweredYet(wait)) return;
     await dependencies.sleep(POLL_MS);
   }
-  throw new CaptureRefusal(`${name} did not answer on 127.0.0.1:${port} within ${START_MS / 1000} seconds: ${lastLines(child)}`);
+  throw new CaptureRefusalError(`${name} did not answer on 127.0.0.1:${port} within ${START_MS / 1000} seconds: ${lastLines(child)}`);
 }
 
 async function hasAnsweredYet({ port, child, name, dependencies }: PortWait): Promise<boolean> {
   if (await dependencies.listening(port)) return true;
-  if (child.exited()) throw new CaptureRefusal(`${name} stopped before it answered on 127.0.0.1:${port}: ${lastLines(child)}`);
+  if (child.exited()) throw new CaptureRefusalError(`${name} stopped before it answered on 127.0.0.1:${port}: ${lastLines(child)}`);
   return false;
 }

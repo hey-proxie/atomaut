@@ -5,7 +5,7 @@ import { basename, isAbsolute, resolve } from "node:path";
 
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { repositoryCloneArguments } from "../../ticket-port/repository-arguments.ts";
-import { PromptCancelled } from "../prompts/prompts.ts";
+import { PromptCancelledError } from "../prompts/prompts.ts";
 import { expandHome, inHome } from "./home-paths.ts";
 import { isObject, ticketsOf } from "./host-file.ts";
 import type { Profile, ProfileRepository } from "./onboard-profile.types.ts";
@@ -14,7 +14,7 @@ import type { PickedRepository, PickerDependencies } from "./onboard-repos.types
 import { isOrganisationCloneWanted } from "./onboard-repos/organisation-offer.ts";
 import { firstLine } from "./program-lines.ts";
 import type { CloneOrganisationInput, ClonesInput, PromptAction } from "./repository-clones.types.ts";
-import { OnboardRefusal } from "./run-inputs.ts";
+import { OnboardRefusalError } from "./run-inputs.ts";
 import type { Session } from "./run-inputs.types.ts";
 
 /**
@@ -35,7 +35,7 @@ export async function clonesOf({ options, profile, host, deps: dependencies }: C
   for (const { name, path } of pickedInOrder) clones[name] ??= path;
   const typed = picked === null && asking ? await askRepositories(dependencies) : options.repos;
   clones = addRepositoryClones(clones, typed, dependencies);
-  if (Object.keys(clones).length === 0) throw new OnboardRefusal("no repository to offer: give at least one --repo <name>=<path>, or a profile that names one");
+  if (Object.keys(clones).length === 0) throw new OnboardRefusalError("no repository to offer: give at least one --repo <name>=<path>, or a profile that names one");
   return clones;
 }
 
@@ -80,15 +80,15 @@ function addRepositoryClones(clones: Readonly<Record<string, string>>, repos: re
  */
 function repositoryOfProfile(repository: ProfileRepository, dependencies: Session): [string, string] {
   const path = resolve(expandHome(repository.path, dependencies.home));
-  if (!isAbsolute(path)) throw new OnboardRefusal(`repos ${repository.name}: the checkout must be an absolute path, or start with ~/`);
+  if (!isAbsolute(path)) throw new OnboardRefusalError(`repos ${repository.name}: the checkout must be an absolute path, or start with ~/`);
   if (!dependencies.isDirectory(path)) cloneMissing(repository, path, dependencies);
   return [repository.name, path];
 }
 
 function cloneMissing({ name, remote }: ProfileRepository, path: string, dependencies: Session): void {
-  if (remote === undefined) throw new OnboardRefusal(`repos ${name}: ${path} is not a directory, and the profile names no repository to clone it from`);
+  if (remote === undefined) throw new OnboardRefusalError(`repos ${name}: ${path} is not a directory, and the profile names no repository to clone it from`);
   const cloned = dependencies.ghAs({})(repositoryCloneArguments(remote, path));
-  if (cloned.status !== 0) throw new OnboardRefusal(`could not clone ${remote} to ${path}: ${firstLine(cloned)}. Run \`gh auth login\`, then onboard again.`);
+  if (cloned.status !== 0) throw new OnboardRefusalError(`could not clone ${remote} to ${path}: ${firstLine(cloned)}. Run \`gh auth login\`, then onboard again.`);
   dependencies.say.done(`${remote}  ${inHome(path, dependencies.home)}`);
 }
 
@@ -101,9 +101,9 @@ export function parseRepository(text: string, dependencies: Session): [string, s
   const at = text.indexOf("=");
   const [name, raw] = at > 0 ? [text.slice(0, at), text.slice(at + 1)] : [basename(text.replace(/\/+$/, "")), text];
   const path = expandHome(raw.trim(), dependencies.home);
-  if (!isAbsolute(path)) throw new OnboardRefusal(`--repo ${text}: the checkout must be an absolute path`);
-  if (!/^[A-Za-z0-9._-]+$/.test(name)) throw new OnboardRefusal(`--repo ${text}: a repository name is letters, digits, \`.\`, \`_\` and \`-\``);
-  if (!dependencies.isDirectory(path)) throw new OnboardRefusal(`--repo ${text}: ${path} is not a directory`);
+  if (!isAbsolute(path)) throw new OnboardRefusalError(`--repo ${text}: the checkout must be an absolute path`);
+  if (!/^[A-Za-z0-9._-]+$/.test(name)) throw new OnboardRefusalError(`--repo ${text}: a repository name is letters, digits, \`.\`, \`_\` and \`-\``);
+  if (!dependencies.isDirectory(path)) throw new OnboardRefusalError(`--repo ${text}: ${path} is not a directory`);
   return [name, resolve(path)];
 }
 
@@ -112,7 +112,7 @@ export function parseRepository(text: string, dependencies: Session): [string, s
  * @param held the host file's clones, kept as they are
  * @param dependencies the session's dependencies
  * @returns null when the code host lists no repositories or nothing was found to pick from: the caller asks for paths, as it always did
- * @throws OnboardRefusal when the person stops a prompt
+ * @throws OnboardRefusalError when the person stops a prompt
  */
 export async function pickedRepositories(held: Readonly<Record<string, string>>, dependencies: Session): Promise<PickedRepository[] | null> {
   const repositories = dependencies.codeHost().repositories;
@@ -133,7 +133,7 @@ async function refusingCancel<T>(ask: PromptAction<T>): Promise<T> {
   try {
     return await ask();
   } catch (error) {
-    if (error instanceof PromptCancelled) throw new OnboardRefusal("onboard was stopped at the repositories, and its other steps did not run");
+    if (error instanceof PromptCancelledError) throw new OnboardRefusalError("onboard was stopped at the repositories, and its other steps did not run");
     throw error;
   }
 }

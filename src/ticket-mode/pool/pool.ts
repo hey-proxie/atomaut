@@ -68,7 +68,7 @@ export { conflictLines, doneComment, feedbackSince, parseOutcome, publishResult 
 export { isStartDialog } from "../pool-start/pool-start.ts";
 export { readEdit } from "../ticket-source/outcome/proposed-edit.ts";
 export { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
-export { AnswerNotDelivered } from "./pool-answer.ts";
+export { AnswerNotDeliveredError } from "./pool-answer.ts";
 export type { Answered } from "./pool-answer.types.ts";
 export type { QueueStore } from "./pool-context.types.ts";
 export { herdrName, herdrServerCommand } from "./pool-herdr.ts";

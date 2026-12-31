@@ -17,7 +17,7 @@ import type { Host } from "./service.types.ts";
 import { ENTRY, keysOfQueue, made, QUEUE, seams } from "./service/made-host.test.support.ts";
 import { shareOf } from "./share/budget-share.ts";
 import { jobserverSocket } from "./socket.ts";
-import { connectJobserver,JobserverUnreachable } from "./socket/client.ts";
+import { connectJobserver,JobserverUnreachableError } from "./socket/client.ts";
 
 /** A `/proc` cgroup file that says `path`, for a process. */
 const cgroup = (path: string) => () => `0::${path}\n`;
@@ -36,7 +36,7 @@ test("HEY-143: the started jobserver serves its socket with the host as it was l
   assert.equal(pressured.state, "pressure");
   assert.deepEqual([jobserver.view().budget.state, jobserver.view().runs], ["pressure", 1]);
   await jobserver.close();
-  await assert.rejects(connectJobserver(jobserverSocket(stateDirectory)), JobserverUnreachable);
+  await assert.rejects(connectJobserver(jobserverSocket(stateDirectory)), JobserverUnreachableError);
 });
 
 test("HEY-143: a host that cannot be read is said once, and everything is then granted on a local estimate", async () => {

@@ -5,7 +5,7 @@ import { inHome } from "../home-paths.ts";
 import { askProfile, parseProfile, profilePathOf, ProfileRefusal, profileText } from "../onboard-profile.ts";
 import type { Profile, ProfileRepository } from "../onboard-profile.types.ts";
 import { askRepositories, parseRepository, pickedRepositories } from "../repository-clones.ts";
-import { OnboardRefusal } from "../run-inputs.ts";
+import { OnboardRefusalError } from "../run-inputs.ts";
 import type { OnboardOptions, Session } from "../run-inputs.types.ts";
 
 /**
@@ -20,7 +20,7 @@ export async function profileFor(options: OnboardOptions, held: Readonly<Record<
   const path = profilePathOf(options.profile ?? "", dependencies.env, dependencies.home);
   if (dependencies.exists(path)) return readSavedProfile({ path, deps: dependencies });
   if (!dependencies.interactive) {
-    throw new OnboardRefusal(`there is no profile at ${path}. A profile is the answers onboard asks, saved as JSON with no secret in it; run \`atomaut onboard --profile ${options.profile}\` at a terminal to answer them and write it there, or copy one from another machine to ${path}.`);
+    throw new OnboardRefusalError(`there is no profile at ${path}. A profile is the answers onboard asks, saved as JSON with no secret in it; run \`atomaut onboard --profile ${options.profile}\` at a terminal to answer them and write it there, or copy one from another machine to ${path}.`);
   }
   const profile = await askProfile({ ask: dependencies.ask }, await profileRepos(options, held, dependencies), dependencies.catalog());
   dependencies.writeFile(path, profileText(profile));
@@ -32,7 +32,7 @@ function readSavedProfile({ path, deps: dependencies }: SavedProfileInput): Prof
   try {
     return parseProfile(dependencies.readFile(path), dependencies.catalog());
   } catch (error) {
-    if (error instanceof ProfileRefusal) throw new OnboardRefusal(`${path}: ${error.message}`);
+    if (error instanceof ProfileRefusal) throw new OnboardRefusalError(`${path}: ${error.message}`);
     throw error;
   }
 }

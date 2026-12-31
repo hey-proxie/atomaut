@@ -8,7 +8,7 @@ import type { Catalog } from "../../plugins/manifest.types.ts";
 import { buildCatalog } from "../../plugins/registry.ts";
 import { clones, PUBLISH_RUN } from "../settings-view/settings-fixture.ts";
 import { parseTicketSettings } from "./settings-parse.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { TicketSettingsRefusalError } from "./settings-refusal.ts";
 
 /**
  * The settings a publisher block with the given fields gives the board.
@@ -47,21 +47,21 @@ test("A11-158: disabling the reviewer starts none, and disabling the tailscale e
   assert.deepEqual(parseTicketSettings({ clones, tickets: { providers: { exposure: { provider: "tailscale" } } } }).providers.blocks.exposure.enabled, true);
   assert.equal(parseTicketSettings({ clones, tickets: { providers: { exposure: { provider: "tailscale", enabled: false } } } }).providers.blocks.exposure.enabled, false);
   assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { exposure: { provider: "tailscale", enabled: false, tailnetPorts: { ui: 9443, terminal: 9443 } } } } }),
-    (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.providers.exposure.tailnetPorts", "a disabled exposure's ports are still validated");
+    (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.providers.exposure.tailnetPorts", "a disabled exposure's ports are still validated");
 });
 
 test("A11-158: disabling the only tracker or code host refuses the host file at start, by name", () => {
   assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { tracker: { provider: "linear", enabled: false } } } }),
-    (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.providers.tracker.enabled" && /linear is the only tracker/.test(error.message));
+    (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.providers.tracker.enabled" && /linear is the only tracker/.test(error.message));
   assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { codeHost: { provider: "github", enabled: false } } } }),
-    (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.providers.codeHost.enabled" && /github is the only code host/.test(error.message));
+    (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.providers.codeHost.enabled" && /github is the only code host/.test(error.message));
 });
 
 test("A11-158: a plugin of an unsupported contract major is refused at start, by the catalog the reader is given", () => {
   const catalog = buildCatalog({ root: "/none", files: { directories: () => [], text: () => null, isFile: () => false } });
   const unread: Catalog = { ...catalog, plugins: catalog.plugins.map((plugin) => (plugin.name === "fake-tracker" ? { ...plugin, contract: "2.0" } : plugin)) };
   assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { tracker: { provider: "fake-tracker" } } } }, { home: "/home/me", machine: "machine", catalog: unread }),
-    (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.providers.tracker.provider" && /plugin fake-tracker implements tracker contract 2\.0; this atomaut reads tracker 1\.x/.test(error.message));
+    (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.providers.tracker.provider" && /plugin fake-tracker implements tracker contract 2\.0; this atomaut reads tracker 1\.x/.test(error.message));
 });
 
 test("A11-161: reviewerRequired is the block's `required` when it holds one, else true when the block or the old tickets.reviewer names a reviewer plugin (enabled or not), else false: no host file is migrated", () => {

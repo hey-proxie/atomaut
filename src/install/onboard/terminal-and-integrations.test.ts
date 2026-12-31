@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { onboard, OnboardRefusal } from "../onboard.ts";
+import { onboard, OnboardRefusalError } from "../onboard.ts";
 import { hostOf, onboardWorld, options, PLUGINS, TERMINAL, trimmed } from "./onboard-world-fixture.ts";
 
 test("onboard installs herdr web ui when herdr lists it not, with bun's directory first on PATH, and writes the exposure block's terminal", async () => {
@@ -79,7 +79,7 @@ test("A11-184: an integration that does not install is said with its reason and 
 test("A11-184: with herdr gone after the first step every integration line says so, with onboard's command and the same integration commands, and nothing is run", async () => {
   let asked = 0;
   const harness = onboardWorld({ which: (name) => (name === "herdr" ? (asked++ === 0 ? "/usr/local/bin/herdr" : null) : "/usr/local/bin/tool") });
-  await assert.rejects(onboard(options({ repos: [harness.repo], terminal: false }), harness.deps), OnboardRefusal);
+  await assert.rejects(onboard(options({ repos: [harness.repo], terminal: false }), harness.deps), OnboardRefusalError);
   assert.deepEqual(harness.printed.filter((line) => line.includes("integration")), [
     "    herdr is not on PATH. Run `atomaut onboard`, which installs herdr 0.9.3, then run `herdr integration install claude`.",
     "    herdr is not on PATH. Run `atomaut onboard`, which installs herdr 0.9.3, then run `herdr integration install codex`.",

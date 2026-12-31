@@ -1,6 +1,6 @@
 // @ts-check
 import { providersOfText } from "../ticket-mode/providers/providers.ts";
-import { hostFileTextForRows, loadedCodeHost, PluginActivationRefusal, registerRowsReadHelpers } from "./activation/code-host-slot.ts";
+import { hostFileTextForRows, loadedCodeHost, PluginActivationRefusalError, registerRowsReadHelpers } from "./activation/code-host-slot.ts";
 import type { CodeHostRows } from "./contracts/code-host-rows.types.ts";
 import type { RowsRun } from "./contracts/code-host-rows/record-shapes.types.ts";
 import { rowsReadHelpers } from "./handed-to-plugins/rows-light-helpers.ts";
@@ -37,7 +37,7 @@ export function delegate<Name extends RowOperation>(name: Name): CodeHostRows[Na
  */
 export function rows(): CodeHostRows {
   const host = loadedCodeHost();
-  if (host.rows === undefined) throw new PluginActivationRefusal(`row mode needs a code host that implements rows: ${codeHostNamed()} does not`);
+  if (host.rows === undefined) throw new PluginActivationRefusalError(`row mode needs a code host that implements rows: ${codeHostNamed()} does not`);
   return host.rows;
 }
 

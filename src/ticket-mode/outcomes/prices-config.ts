@@ -1,5 +1,5 @@
 // @ts-check
-import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
+import { TicketSettingsRefusalError } from "../settings/settings-refusal.ts";
 import type { PriceRow } from "./index.types.ts";
 import { PRICES } from "./prices.ts";
 
@@ -36,7 +36,7 @@ const DEFAULT_PRICES: readonly PriceRow[] = PRICES.map(({ prefix, model, input, 
  */
 export function pricesOf(value: unknown): readonly PriceRow[] {
   if (value === undefined) return DEFAULT_PRICES;
-  if (!Array.isArray(value)) throw new TicketSettingsRefusal(PRICES_KEY, `must be a list of { prefix or model, input, output, cacheRead, maxPrompt }, not ${JSON.stringify(value)}`);
+  if (!Array.isArray(value)) throw new TicketSettingsRefusalError(PRICES_KEY, `must be a list of { prefix or model, input, output, cacheRead, maxPrompt }, not ${JSON.stringify(value)}`);
   return value.map((row, index) => priceRowOf(row, `${PRICES_KEY}[${index}]`));
 }
 
@@ -47,7 +47,7 @@ export function pricesOf(value: unknown): readonly PriceRow[] {
  * @param at where the row sits in the file, named in a refusal
  */
 function priceRowOf(value: unknown, at: string): PriceRow {
-  if (!isObject(value)) throw new TicketSettingsRefusal(at, `must be an object of { prefix or model, input, output, cacheRead }, not ${JSON.stringify(value)}`);
+  if (!isObject(value)) throw new TicketSettingsRefusalError(at, `must be an object of { prefix or model, input, output, cacheRead }, not ${JSON.stringify(value)}`);
   const { prefix, model } = value;
   refuseUnnamedModel(prefix, model, at);
   refuseBadRate(value, at);
@@ -68,7 +68,7 @@ function priceRowOf(value: unknown, at: string): PriceRow {
 function refuseUnnamedModel(prefix: unknown, model: unknown, at: string): void {
   const names = [prefix, model].filter((name) => name !== undefined);
   if (names.length !== 1 || typeof names[0] !== "string" || names[0] === "") {
-    throw new TicketSettingsRefusal(at, "must name exactly one of prefix (the start of a Claude model id) or model (any other model's exact name)");
+    throw new TicketSettingsRefusalError(at, "must name exactly one of prefix (the start of a Claude model id) or model (any other model's exact name)");
   }
 }
 
@@ -81,7 +81,7 @@ function refuseUnnamedModel(prefix: unknown, model: unknown, at: string): void {
 function refuseBadRate(value: Record<string, unknown>, at: string): void {
   for (const field of RATE_FIELDS) {
     const rate = value[field];
-    if (typeof rate !== "number" || !Number.isFinite(rate) || rate < 0) throw new TicketSettingsRefusal(`${at}.${field}`, `must be dollars per million tokens, 0 or more, not ${JSON.stringify(rate)}`);
+    if (typeof rate !== "number" || !Number.isFinite(rate) || rate < 0) throw new TicketSettingsRefusalError(`${at}.${field}`, `must be dollars per million tokens, 0 or more, not ${JSON.stringify(rate)}`);
   }
 }
 
@@ -93,5 +93,5 @@ function refuseBadRate(value: Record<string, unknown>, at: string): void {
  */
 function maxPromptOf(maxPrompt: unknown, at: string): number | undefined {
   if (maxPrompt === undefined || isWholeTokens(maxPrompt)) return maxPrompt;
-  throw new TicketSettingsRefusal(`${at}.maxPrompt`, `must be a whole number of tokens, 1 or more, not ${JSON.stringify(maxPrompt)}`);
+  throw new TicketSettingsRefusalError(`${at}.maxPrompt`, `must be a whole number of tokens, 1 or more, not ${JSON.stringify(maxPrompt)}`);
 }

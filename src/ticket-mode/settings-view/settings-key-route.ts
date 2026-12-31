@@ -5,7 +5,7 @@ import { isBadName } from "../pool/pool-answer.ts";
 import type { PathExists } from "./index.types.ts";
 import { previewEdit, saveEdit } from "./settings-edit.ts";
 import type { ChangeShown, EditFile, EditOptions, Preview } from "./settings-edit.types.ts";
-import { SettingsEditRefusal } from "./settings-edit/file-reading.ts";
+import { SettingsEditRefusalError } from "./settings-edit/file-reading.ts";
 import { describedEntry } from "./settings-edit/key-entry.ts";
 import type { Answer, Body, DecisionRecord, DecisionTextRequest, ErrorBody, KeyAnswer, KeyRow, KeySet, KeysRead, RecordThenSaveRequest, SaveAfterDecisionRequest, SettingChange, SettingsKeyDependencies, SettingsKeyRequest } from "./settings-key-route.types.ts";
 import type { Row, View } from "./settings-view.types.ts";
@@ -112,7 +112,7 @@ async function previewOrRefusal(dependencies: SettingsKeyDependencies, change: S
   try {
     return await previewEdit(optionsOf(dependencies), "host.json", [change]);
   } catch (error) {
-    if (!(error instanceof SettingsEditRefusal)) throw error;
+    if (!(error instanceof SettingsEditRefusalError)) throw error;
     return `${error.message}: nothing was written, and no decision was recorded`;
   }
 }
@@ -167,7 +167,7 @@ async function saveAfterDecision(request: SaveAfterDecisionRequest): Promise<Ans
     const saved = await saveEdit(optionsOf(dependencies), "host.json", { changes: [change], answer: { base, confirmed: [answer.key] } });
     return [200, { ...answer, written: true, heading, backup: saved.backup } satisfies KeySet];
   } catch (error) {
-    if (!(error instanceof SettingsEditRefusal)) throw error;
+    if (!(error instanceof SettingsEditRefusalError)) throw error;
     return refuse(409, `the decision was recorded in ${answer.ticket}'s Decisions under "${heading}", but host.json was not changed: ${error.message}`);
   }
 }

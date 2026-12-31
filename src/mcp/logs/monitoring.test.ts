@@ -8,7 +8,7 @@ import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { MONITORING_LINE } from "../../ticket-mode/brief-text/brief-common.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
 import { briefText, planBriefText, reviewBriefText } from "../../ticket-mode/worker-files/worker-files.ts";
-import { BoardRefusal } from "../board/board-client.ts";
+import { BoardRefusalError } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import type { Tool } from "../protocol.types.ts";
 import { askErrors } from "./errors-tool.ts";
@@ -49,8 +49,8 @@ async function assertUsage(argv: readonly string[]): Promise<void> {
 
 test("HEY-592: an argument the command does not take exits 1 with the usage, a read that cannot be answered exits 3", async () => {
   for (const argv of [[], ["raw"], ["logs", "--query=up"], ["figures", "--host=a"], ["logs", "--since=soon"]]) await assertUsage(argv);
-  assert.equal(monitoringFailure(new BoardRefusal(400, "level is info, warn or error")).code, 1);
-  assert.deepEqual(monitoringFailure(new BoardRefusal(502, "down")), { said: "atomaut monitoring: down\n", code: 3 });
+  assert.equal(monitoringFailure(new BoardRefusalError(400, "level is info, warn or error")).code, 1);
+  assert.deepEqual(monitoringFailure(new BoardRefusalError(502, "down")), { said: "atomaut monitoring: down\n", code: 3 });
 });
 
 /** The monitoring tool over a board that answers `answer`. */

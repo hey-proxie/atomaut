@@ -19,7 +19,7 @@ import { labelWithTicket, recordRun, slotHeldByAncestor } from "./suite-slot-rec
 import { NAMED_RUN, SLOT_ENV } from "./suite-slot-record/slot-folder.ts";
 import { END_GRACE_MS, IDLE_MS, isInsideSlot, MAX_HOLD_MS, oneLine, recordWait, requiredTools, SLOT_DIR_MODE, slotDirectory, WAIT_POLL_MS, WAIT_REPORT_MS } from "./suite-slots-program.ts";
 import { IONICE_CLASS, NICE_LEVEL } from "./suite-slots-program/holder-terms.ts";
-import { SuiteSlotRefusal } from "./suite-slots-program/refusal.ts";
+import { SuiteSlotRefusalError } from "./suite-slots-program/refusal.ts";
 import { runAsIs } from "./suite-slots-program/run-as-is.ts";
 
 const NOTHING_HELD: SlotRelease = async () => {};
@@ -34,7 +34,7 @@ const USAGE = "usage: node src/suite-slots/suite-slot-hold.ts low -- <command> [
  * A run of a few named test files takes no slot and waits for none, but has the same priority, ceiling and idle end.
  * It does nothing when `request` is on a runner (`CI` set), inside a slot already (also one an ancestor holds, whatever `env` says: HEY-506), or `rstest list`, which runs no test.
  *
- * @throws {SuiteSlotRefusal} when `flock`, `nice` or `ionice` is missing, or the slot cannot be taken
+ * @throws {SuiteSlotRefusalError} when `flock`, `nice` or `ionice` is missing, or the slot cannot be taken
  * @throws the reason of `request.signal` when that ends the wait
  */
 export async function holdSuiteSlot(request: HoldRequest): Promise<SlotRelease> {
@@ -68,7 +68,7 @@ function makeSlotDirectory(directory: string): void {
   try {
     mkdirSync(directory, { recursive: true, mode: SLOT_DIR_MODE });
   } catch (error) {
-    throw new SuiteSlotRefusal(`suite-slots: the slot directory ${directory} cannot be made (${(error as Error).message}), so this suite is NOT being run`);
+    throw new SuiteSlotRefusalError(`suite-slots: the slot directory ${directory} cannot be made (${(error as Error).message}), so this suite is NOT being run`);
   }
 }
 
@@ -161,7 +161,7 @@ async function runLowOrRefuse(command: string, arguments_: string[]): Promise<nu
 
 /** The exit code 1 for a run that was refused, after printing why; an `error` that is not a refusal is thrown again. */
 function refused(error: unknown): number {
-  if (!(error instanceof SuiteSlotRefusal)) throw error;
+  if (!(error instanceof SuiteSlotRefusalError)) throw error;
   process.stderr.write(`${error.message}\n`);
   return 1;
 }

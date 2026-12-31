@@ -10,7 +10,7 @@ import { isSame } from "./repository-words.ts";
  * Asks whether the board may clone every other repository of the chosen ones' organisations by itself, default no. Nothing is asked, and the answer is no, when they have no other live repository or a list cannot be read.
  * @param clones the chosen repositories, each name with its path
  * @param dependencies the picker's dependencies
- * @throws PromptCancelled when the person stops the prompt
+ * @throws PromptCancelledError when the person stops the prompt
  */
 export async function isOrganisationCloneWanted(clones: Held, dependencies: PickerDependencies): Promise<boolean> {
   const others = othersOf(clones, dependencies);

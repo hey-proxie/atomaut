@@ -6,7 +6,7 @@ import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { FleetClientAbsent } from "./read.ts";
+import { FleetClientAbsentError } from "./read.ts";
 import { FAILING_FOR_MS, READ_EVERY_MS, RECORD_TARGET, spanOf, syncFleetBoxes } from "./sweep.ts";
 
 const NOW = Date.parse("2026-12-19T12:00:00.000Z");
@@ -132,7 +132,7 @@ test("HEY-209: with no good read since the board started, 24 h of failed reads l
 });
 
 test("HEY-209: a host with no fleet client lists nothing and says so once per board start, not hourly, and never raises the record signal", async () => {
-  const board = boardOver(new FleetClientAbsent("fleet is not on this host"));
+  const board = boardOver(new FleetClientAbsentError("fleet is not on this host"));
   for (let hour = 0; hour < 30; hour += 1) { await board.sweep(); board.clock.ms += READ_EVERY_MS; }
   assert.deepEqual(board.listed(), []);
   assert.deepEqual(board.said, ["fleet boxes: this host has no fleet client, so no box is listed"]);
@@ -142,7 +142,7 @@ test("HEY-209: a client that goes absent after a good read clears the boxes it l
   const board = boardOver();
   await board.sweep();
   assert.equal(board.listed().length, 2);
-  board.board.answer = new FleetClientAbsent("fleet is not on this host");
+  board.board.answer = new FleetClientAbsentError("fleet is not on this host");
   board.clock.ms += READ_EVERY_MS;
   await board.sweep();
   assert.deepEqual(board.listed(), []);

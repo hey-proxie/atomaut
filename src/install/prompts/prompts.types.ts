@@ -1,7 +1,7 @@
 import type { Readable, Writable } from "node:stream";
 
 import type { ListModel } from "./list-model.ts";
-import type { PromptCancelled } from "./prompts.ts";
+import type { PromptCancelledError } from "./prompts.ts";
 
 /** One line of a list: what it answers, how it reads, and a hint shown beside it. */
 export type Choice<V> = Readonly<{ value: V; label: string; hint?: string }>;
@@ -40,7 +40,7 @@ export type Asking<V extends string> = Readonly<{
   model: ListModel<V>;
   rows: number;
   resolve: (picked: V[]) => void;
-  reject: (cancelled: PromptCancelled) => void;
+  reject: (cancelled: PromptCancelledError) => void;
 }>;
 
 /** Draws one frame of a list over the lines it drew last. */

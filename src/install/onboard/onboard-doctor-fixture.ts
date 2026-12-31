@@ -14,7 +14,7 @@ import type { RepairSeams } from "../doctor/doctor-repair.types.ts";
 import { editHostFile } from "../doctor/doctor-repair/real-repair-seams.ts";
 import type { Check } from "../doctor/rows/check-row.types.ts";
 import { type OnboardDependencies } from "../onboard.ts";
-import { PromptCancelled } from "../prompts/prompts.ts";
+import { PromptCancelledError } from "../prompts/prompts.ts";
 import type { Prompts } from "../prompts/prompts.types.ts";
 import type { ShellReading } from "../shell-command/shell-command.types.ts";
 import type { DiagnoseRun, GraphqlOf, GreenPart, HomeOf, NewTrackerTeamOptions, ProjectMachineParts, RealDoctorParts } from "./onboard-doctor-fixture.types.ts";
@@ -66,7 +66,7 @@ function realDoctorOf({ home, world, rows, machine }: RealDoctorParts): Diagnose
 function offeringPrompts(offered: string[], confirm: boolean | "cancel" | undefined): Prompts {
   return { ...NO_PROMPTS, confirm: async ({ message, initial }) => {
     offered.push(`${message} [${initial ? "yes" : "no"}]`);
-    if (confirm === "cancel") throw new PromptCancelled();
+    if (confirm === "cancel") throw new PromptCancelledError();
     if (confirm === undefined) throw new Error(`nothing is asked of this run: ${message}`);
     return confirm;
   } };

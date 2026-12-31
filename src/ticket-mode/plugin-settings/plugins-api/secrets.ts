@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { agentOrgHome } from "../../../install/paths.ts";
 import type { Catalog } from "../../../plugins/manifest.types.ts";
 import type { Json } from "../../board-routes/local-http.types.ts";
-import { SecretRefusal, secretRequestOf, storeSecret, withoutValue } from "../../settings-view/secrets.ts";
+import { SecretRefusalError, secretRequestOf, storeSecret, withoutValue } from "../../settings-view/secrets.ts";
 import type { SecretDependencies, SecretRequest, Stored } from "../../settings-view/secrets.types.ts";
 import type { PluginsSeam } from "../plugins-api.types.ts";
 import type { Page } from "./page-setup.ts";
@@ -49,7 +49,7 @@ async function storeScrubbed(request: SecretRequest, dependencies: SecretDepende
     const stored = await storeSecret(request, dependencies);
     return { ...stored, said: withoutValue(request.value)(stored.said) };
   } catch (error) {
-    throw new SecretRefusal(withoutValue(request.value)(messageOf(error)));
+    throw new SecretRefusalError(withoutValue(request.value)(messageOf(error)));
   }
 }
 

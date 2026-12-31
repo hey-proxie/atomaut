@@ -5,7 +5,7 @@ import { parseHostConfig } from "../../host/host-config.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings-parse.ts";
-import { TicketSettingsRefusal } from "../../ticket-mode/settings/settings-refusal.ts";
+import { TicketSettingsRefusalError } from "../../ticket-mode/settings/settings-refusal.ts";
 import { AGENTS_HOST, BASE, DESIGN, LINEAR, TICKET_ONLY_FILE, WORK_HOST } from "./host-shapes.test.support.ts";
 import { describeMoves, migrateHost, planHostFix, writeHostFix } from "./migrate-host.ts";
 
@@ -77,7 +77,7 @@ test("a host file the ticket settings refuse is not migrated: two refusals would
 
 test("a host file whose blocks and aliases disagree is refused by name, and nothing is migrated", async () => {
   const host = { ...AGENTS_HOST, tickets: { ...AGENTS_HOST.tickets, providers: { tracker: { provider: "linear", key: { path: "/other" } } } } };
-  await assert.rejects(planHostFix(text(host)), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.linearKey");
+  await assert.rejects(planHostFix(text(host)), (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.linearKey");
 });
 
 /** The machine facts without the top-level `gh`, which is an alias once it is read through the code host's block. */

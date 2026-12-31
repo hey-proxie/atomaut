@@ -5,7 +5,7 @@ import { chmodSync, closeSync, copyFileSync, existsSync, fsyncSync, openSync, re
 
 import { spliceJson } from "./json-edit.ts";
 import type { Change, CheckedBackupRequest,DeclarationEdits, EditFile, EditOptions, FileSystem, PlanRequest, Preview, RestoreResult, SaveRequest, SaveResult } from "./settings-edit.types.ts";
-import { locate, objectOfText, SettingsEditRefusal, verdictOf } from "./settings-edit/file-reading.ts";
+import { locate, objectOfText, SettingsEditRefusalError, verdictOf } from "./settings-edit/file-reading.ts";
 import { replaceWhole } from "./settings-edit/replace-file.ts";
 import { resolvedChange, restoredChanges } from "./settings-edit/shown-changes.ts";
 import { messagingRefusal, ticketHostMessagingRefusal } from "./settings-verdict.ts";
@@ -66,13 +66,13 @@ export async function previewEdit(options: EditOptions, file: EditFile, changes:
  */
 async function planned(request: PlanRequest) {
   const { options, file, changes, fs } = request;
-  if (changes.length === 0) throw new SettingsEditRefusal("name a change to save");
+  if (changes.length === 0) throw new SettingsEditRefusalError("name a change to save");
   const located = await locate(options, file, fs);
   const current = objectOfText(located.text, located.path);
   const resolved = changes.map((change) => resolvedChange(request, current, change));
   const next = spliceJson(located.text, resolved.map((r) => r.edit));
   const refusal = await verdictOf({ file, text: next, path: located.path, hostPath: options.hostPath, judge: options.plugins === true ? (file === "project.json" ? messagingRefusal : ticketHostMessagingRefusal) : undefined });
-  if (refusal !== null) throw new SettingsEditRefusal(refusal);
+  if (refusal !== null) throw new SettingsEditRefusalError(refusal);
   return { ...located, base: createHash("sha256").update(located.text).digest("hex"), next, changes: resolved.map((r) => r.shown), dangerous: resolved.filter((r) => r.shown.dangerous !== null && r.shown.changed) };
 }
 
@@ -88,10 +88,10 @@ export async function saveEdit(options: EditOptions, file: EditFile, request: Sa
   const { changes, answer } = request;
   const fs = options.fs ?? NODE_FS;
   const plan = await planned({ options, file, changes, fs });
-  if (answer.base !== plan.base) throw new SettingsEditRefusal("the file changed since you looked: read it again");
+  if (answer.base !== plan.base) throw new SettingsEditRefusalError("the file changed since you looked: read it again");
   const confirmed = answer.confirmed ?? [];
   for (const { shown } of plan.dangerous) {
-    if (!confirmed.includes(shown.key)) throw new SettingsEditRefusal(`${shown.key} is dangerous and needs a second confirmation that names it. It can break this: ${shown.dangerous}`);
+    if (!confirmed.includes(shown.key)) throw new SettingsEditRefusalError(`${shown.key} is dangerous and needs a second confirmation that names it. It can break this: ${shown.dangerous}`);
   }
   const backup = replaceWhole(fs, plan.path, plan.next);
   return { file, changes: plan.changes, backup, note: file === "project.json" ? PROJECT_NOTE : null };
@@ -108,7 +108,7 @@ export async function editProjectDeclaration(options: EditOptions, edits: Declar
   if (wanted.length === 0) return null;
   const next = spliceJson(located.text, wanted);
   const refusal = await verdictOf({ file: "project.json", text: next, path: located.path, hostPath: options.hostPath });
-  if (refusal !== null) throw new SettingsEditRefusal(refusal);
+  if (refusal !== null) throw new SettingsEditRefusalError(refusal);
   return replaceWhole(fs, located.path, next);
 }
 
@@ -131,9 +131,9 @@ export async function restoreBackup(options: EditOptions, file: EditFile): Promi
 async function checkedBackup(request: CheckedBackupRequest): Promise<string> {
   const { options, file, fs, current } = request;
   const backup = `${current.path}.bak`;
-  if (!fs.exists(backup)) throw new SettingsEditRefusal(`there is no backup of ${file} to restore`);
+  if (!fs.exists(backup)) throw new SettingsEditRefusalError(`there is no backup of ${file} to restore`);
   const text = fs.readFile(backup);
   const refusal = await verdictOf({ file, text, path: current.path, hostPath: options.hostPath });
-  if (refusal !== null) throw new SettingsEditRefusal(`the backup is refused by the readers, so it is not restored: ${refusal}`);
+  if (refusal !== null) throw new SettingsEditRefusalError(`the backup is refused by the readers, so it is not restored: ${refusal}`);
   return text;
 }

@@ -12,7 +12,7 @@ import { TOOL_SERVICES } from "./service.ts";
 import { withUpdateLock } from "./tool-copy/tool-install/update-lock.ts";
 import { toolDirectory } from "./tool-copy/tool-versions.ts";
 import type { ApplyFacts, MoveFacts, MoveStep, StayFacts, Target, UpdateRequest } from "./update.types.ts";
-import { UpdateRefusal } from "./update/dependencies.ts";
+import { UpdateRefusalError } from "./update/dependencies.ts";
 import type { Channel, UpdateDependencies, UpdateLock } from "./update/index.types.ts";
 import { breakingTo, didDrain, shouldDrain } from "./update/move/breaking-drain.ts";
 import { migrateAndRestart, restartRunning, sayMigrated, waitForStarts } from "./update/move/restarts.ts";
@@ -21,7 +21,7 @@ import { choose, installedName, sayNotReleased } from "./update/move/target-rele
 import { keepHostCheck, keepRepaired, runUpkeep } from "./update/upkeep.ts";
 import { defaultUpdateDependencies } from "./update/wiring.ts";
 
-export { UpdateRefusal } from "./update/dependencies.ts";
+export { UpdateRefusalError } from "./update/dependencies.ts";
 export type { Channel, UpdateDependencies, UpdateLock } from "./update/index.types.ts";
 export { herdrPluginWiring, herdrWiring } from "./update/wiring/herdr-upkeep-wiring.ts";
 export { pinnedVersion } from "./update/wiring/mirror-and-builds.ts";
@@ -115,8 +115,8 @@ function didMoveTool({ version, channel, force = false }: UpdateRequest, depende
 }
 
 function refuseBadVersionFlags(version: string | undefined, channel: Channel): void {
-  if (version !== undefined && channel === "main") throw new UpdateRefusal("--version picks a release, and --channel main follows main: give one of them");
-  if (version !== undefined && !isReleaseTag(version)) throw new UpdateRefusal(`--version ${version} is not a release tag such as v0.3.0`);
+  if (version !== undefined && channel === "main") throw new UpdateRefusalError("--version picks a release, and --channel main follows main: give one of them");
+  if (version !== undefined && !isReleaseTag(version)) throw new UpdateRefusalError(`--version ${version} is not a release tag such as v0.3.0`);
 }
 
 /**
@@ -129,7 +129,7 @@ function buildOrRefuse(dependencies: UpdateDependencies, target: Target, install
   const built = dependencies.build(target.name, target.ref);
   if (built.state === "failed") {
     dependencies.drain.clear();
-    throw new UpdateRefusal(`atomaut stays at ${installed ?? "its current version"}, not moved to ${target.name}, because building it failed: ${built.reason}. Run \`atomaut doctor\`, then update again.`);
+    throw new UpdateRefusalError(`atomaut stays at ${installed ?? "its current version"}, not moved to ${target.name}, because building it failed: ${built.reason}. Run \`atomaut doctor\`, then update again.`);
   }
   if (built.said !== undefined) dependencies.out.log(`atomaut update: ${built.said}`);
 }
@@ -172,7 +172,7 @@ function didStayAt(dependencies: UpdateDependencies, { target, latest, installed
   const noBuild = completeCurrentUi(dependencies, target.name);
   migrateAndRestart(dependencies, running);
   finish(dependencies, channel, { latest, installed });
-  if (noBuild !== null) throw new UpdateRefusal(`atomaut is at ${target.name}, but it has no UI build, so the board shows "The UI build is missing": ${noBuild}`);
+  if (noBuild !== null) throw new UpdateRefusalError(`atomaut is at ${target.name}, but it has no UI build, so the board shows "The UI build is missing": ${noBuild}`);
   return false;
 }
 
@@ -220,12 +220,12 @@ function swapTo(dependencies: UpdateDependencies, name: string, installed: strin
   try {
     dependencies.swap(name);
   } catch (error) {
-    throw new UpdateRefusal(`atomaut stays at ${installed ?? "its current version"}, not moved to ${name}, because current could not be moved to it: ${(error as Error).message}. Run \`atomaut doctor\`, then update again.`);
+    throw new UpdateRefusalError(`atomaut stays at ${installed ?? "its current version"}, not moved to ${name}, because current could not be moved to it: ${(error as Error).message}. Run \`atomaut doctor\`, then update again.`);
   }
 }
 
 function updateOptions(arguments_: string[]): Parameters<typeof didUpdate>[0] {
   const { values } = parseArgs({ args: arguments_, strict: true, options: { version: { type: "string" }, channel: { type: "string", default: "release" }, force: { type: "boolean", default: false } } });
-  if (values.channel !== "release" && values.channel !== "main") throw new UpdateRefusal(`--channel ${values.channel} is not release or main`);
+  if (values.channel !== "release" && values.channel !== "main") throw new UpdateRefusalError(`--channel ${values.channel} is not release or main`);
   return { version: values.version, channel: values.channel, force: values.force };
 }

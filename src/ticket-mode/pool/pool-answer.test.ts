@@ -7,7 +7,7 @@ import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { answerFixture } from "./fixtures/pool-answer-fixture.ts";
-import { AnswerNotDelivered } from "./pool.ts";
+import { AnswerNotDeliveredError } from "./pool.ts";
 import type { AnswerEvent, RefusalCase } from "./pool-answer.types.ts";
 import { ANSWER_CHARS } from "./pool-answer/answer-refusals.ts";
 
@@ -80,7 +80,7 @@ test("A11-250: an answer herdr will not take is in the ticket and says so (502 i
   const made = answerFixture();
   await made.endsOn(ASKED);
   made.control.refuseMessage = "agent_blocked";
-  await assert.rejects(made.pool.answer("NBF-1", { answer: "Keep it.", who: "the chairman" }), (error: unknown) => error instanceof AnswerNotDelivered && /answer is in the ticket, but herdr would not take it to the run \(agent_blocked\)/.test(error.message));
+  await assert.rejects(made.pool.answer("NBF-1", { answer: "Keep it.", who: "the chairman" }), (error: unknown) => error instanceof AnswerNotDeliveredError && /answer is in the ticket, but herdr would not take it to the run \(agent_blocked\)/.test(error.message));
   assert.equal(made.writes.length, 1, "the ticket has the entry");
   assert.equal(logOf(made.store.get(), "NBF-1").some((event) => event.kind === "answered"), false, "the run is not logged as told");
   made.control.refuseMessage = null;

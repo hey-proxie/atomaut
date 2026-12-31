@@ -14,7 +14,7 @@ import { lockFileOf,SLOT_ENV } from "../suite-slot-record/slot-folder.ts";
 import type { CloseHolderInput, Closing, SlotAttempt, SpawnedHolder, StartedHolder, TryOnceOptions, TryOutcome } from "../suite-slots.types.ts";
 import { endedStatus, exitStatus, signalStatus } from "./exit-status.ts";
 import { CONFLICT_EXIT, IONICE_CLASS, NICE_LEVEL, REFUSED_EXIT } from "./holder-terms.ts";
-import { SuiteSlotRefusal } from "./refusal.ts";
+import { SuiteSlotRefusalError } from "./refusal.ts";
 
 /**
  * What runs in place of the command, as `sh`: open the slot's lock file on fd 9 and take `flock` on it (`flock -n 9`, so a held slot is exit 200 and nothing else happens), record who
@@ -53,7 +53,7 @@ function holdSlot(attempt: SlotAttempt): void {
   const stopListening = attempt.interrupts.during((signal) => ending.end(signal));
   child.on("error", (cause) => {
     stopListening();
-    attempt.fail(new SuiteSlotRefusal(`suite-slots: could not start /bin/sh: ${cause.message}`));
+    attempt.fail(new SuiteSlotRefusalError(`suite-slots: could not start /bin/sh: ${cause.message}`));
   });
   child.on("close", (code, signal) => closeHolder({ attempt, started, ending, stopListening, code, signal }));
 }
@@ -77,7 +77,7 @@ function closeHolder({ attempt, started, ending, stopListening, code, signal }: 
   const overran = started.close?.() ?? false;
   if (started.close !== undefined) return attempt.settle({ held: true, status: closedStatus({ status, signalled, overran }) });
   if (signalled !== null || code === CONFLICT_EXIT) return attempt.settle({ held: false });
-  return attempt.fail(new SuiteSlotRefusal(`suite-slots: taking the slot ended with ${signal ?? code} before the command started (lock ${attempt.lockFile}), so nothing ran and no slot was taken`));
+  return attempt.fail(new SuiteSlotRefusalError(`suite-slots: taking the slot ended with ${signal ?? code} before the command started (lock ${attempt.lockFile}), so nothing ran and no slot was taken`));
 }
 
 /** The status of the run of a command that `closing` says closed (its `status`, `signalled` and `overran`): never 0 for one that a signal or the ceiling ended. */

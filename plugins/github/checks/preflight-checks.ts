@@ -35,7 +35,7 @@ import { accountGrant, accountRunnerOf } from "./preflight-checks/account-access
 import { hasBoard, ownerNamed } from "./preflight-checks/board-queries.ts";
 import { installationChecks } from "./preflight-checks/installation-rows.ts";
 import { askMinter, installationOn, SCHEDULER } from "./preflight-checks/minter.ts";
-import { failed, installWords, leftForPerson, NeedsPerson, ok, reasonOf, refusalIsAPersons } from "./preflight-checks/rows.ts";
+import { failed, installWords, leftForPerson, NeedsPersonError, ok, reasonOf, refusalIsAPersons } from "./preflight-checks/rows.ts";
 
 /** The rows about the project's boards and the Apps' installations, read with the code host's `settings` through `dependencies`; none on a host whose declaration names no project. */
 export async function preflightChecks(settings: PluginSettings, dependencies: PluginDependencies): Promise<PluginCheck[]> {
@@ -66,7 +66,7 @@ async function boardCheck(board: Board, asking: Asking): Promise<PluginCheck> {
 
 /** The failing row `name` of a `board` whose reading threw `error`: a person's to grant, or unknown. */
 function unansweredRow(name: string, board: Board, error: unknown): PluginCheck {
-  if (error instanceof NeedsPerson) return leftForPerson(name, error.why, error.says);
+  if (error instanceof NeedsPersonError) return leftForPerson(name, error.why, error.says);
   return failed(name, `whether ${board.owner} has it is unknown: ${reasonOf(error)}`, "fix what it names, then run `atomaut doctor` again");
 }
 
@@ -79,7 +79,7 @@ async function readBoard(name: string, board: Board, asking: Asking): Promise<Pl
 
 /**
  * Who `login` is and how its boards are reached, `asking` with the settings: as the scheduler App they declare where it is installed on the organisation, else as the workers' account. THROWS a
- * {@link NeedsPerson} when the App cannot see them.
+ * {@link NeedsPersonError} when the App cannot see them.
  */
 async function reachOf(login: string, asking: Asking): Promise<Reach> {
   const identity = identityOfRole(asking.settings, SCHEDULER);
@@ -121,18 +121,18 @@ async function attempted<T>(work: AttemptAsyncWork<T>): Promise<Attempted<T>> {
 /** Why the boards of `login` are not read with the App `slug`, which is not installed there: the `accountError`, unless the account the `settings` and `deps` name is signed out, which is a person's to mend either way. */
 function notInstalled({ login, slug }: UninstalledApp, accountError: unknown, { settings, deps }: Asking): unknown {
   const missing = `the scheduler App is not installed on ${login}, so its boards cannot be read`;
-  if (accountError === null) return new NeedsPerson(missing, installWords(slug, login));
+  if (accountError === null) return new NeedsPersonError(missing, installWords(slug, login));
   if (!NOT_SIGNED_IN.test(reasonOf(accountError))) return accountError;
   const { GH_CONFIG_DIR: directory } = workerAccount(settings.gh, deps.env);
   const signIn = `${directory === undefined ? "" : `GH_CONFIG_DIR=${directory} `}gh auth login`;
-  return new NeedsPerson(`${missing}, and ${reasonOf(accountError)}`, `${installWords(slug, login)}, or, if ${login} is your own account, sign it in (\`${signIn}\`)`);
+  return new NeedsPersonError(`${missing}, and ${reasonOf(accountError)}`, `${installWords(slug, login)}, or, if ${login} is your own account, sign it in (\`${signIn}\`)`);
 }
 
 /** {@link reachOf} as the scheduler App `app`, with a token of its `installation` on `login`, minted through `deps` and sent from the folder `settings` name for the workers. */
 async function appReach(login: string, { app, installation }: AppInstallation, { settings, deps }: Asking): Promise<Reach> {
   const grant = `grant the scheduler App Projects: read and write on ${login}, then run \`atomaut doctor --fix\``;
   const level = installation.permissions.organization_projects;
-  if (level === undefined) throw new NeedsPerson(`the scheduler App has no permission on the projects of ${login}, so its boards cannot be read`, grant);
+  if (level === undefined) throw new NeedsPersonError(`the scheduler App has no permission on the projects of ${login}, so its boards cannot be read`, grant);
   const token = await installationToken(deps, app, installation.id);
   const gh = asyncGhRunner(deps, { environment: { ...workerAccount(settings.gh, deps.env), GH_TOKEN: token } });
   return { owner: await ownerNamed(gh, login), access: { gh, mayCreate: level !== "read", grant } };

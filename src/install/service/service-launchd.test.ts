@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { main, reloadService, restartService, runAutoUpdateNow, type RunResult, SERVICE_NAMES, type ServiceDependencies, type ServiceName, ServiceRefusal, startService, stopService, unitFor } from "../service.ts";
+import { main, reloadService, restartService, runAutoUpdateNow, type RunResult, SERVICE_NAMES, type ServiceDependencies, type ServiceName, ServiceRefusalError, startService, stopService, unitFor } from "../service.ts";
 import type { LaunchdStandIn } from "./service-launchd.types.ts";
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
@@ -130,7 +130,7 @@ test("a bootout that fails for another reason stops the registration, saying whi
   const { services, files, plist, calls } = mac({ loaded: true, answers: { bootout: { status: 1, stdout: "", stderr: "Boot-out failed: 1: Operation not permitted\n" } } });
   files.set(plist, "an older plist");
   await assert.rejects(startService("instance", services), (error: Error) => {
-    assert.ok(error instanceof ServiceRefusal);
+    assert.ok(error instanceof ServiceRefusalError);
     assert.match(error.message, /^the instance service \(io\.github\.atomaut\.instance\) did not load: launchctl bootout /);
     assert.match(error.message, /Boot-out failed: 1: Operation not permitted/);
     return true;
@@ -169,7 +169,7 @@ test("update's restart of a registered service that is not loaded bootstraps it,
   restartService("instance", registered.services);
   assert.deepEqual(registered.calls, [`launchctl print ${TARGET}`, `launchctl bootstrap gui/501 ${registered.plist}`]);
   const never = mac();
-  assert.throws(() => restartService("instance", never.services), (error: Error) => error instanceof ServiceRefusal && /the instance service is not registered\. `atomaut start instance` registers and starts it\./.test(error.message));
+  assert.throws(() => restartService("instance", never.services), (error: Error) => error instanceof ServiceRefusalError && /the instance service is not registered\. `atomaut start instance` registers and starts it\./.test(error.message));
   assert.deepEqual(never.calls, [`launchctl print ${TARGET}`], "nothing is bootstrapped from a plist that is not there");
 });
 
@@ -191,7 +191,7 @@ test("update's reload of a loaded service with a changed plist boots it out, wai
 test("a failed bootstrap says which service, what launchctl said, and the one line that fixes it, and never sends a person to root", async () => {
   const { services, plist } = mac({ answers: { bootstrap: BOOTSTRAP_5 } });
   await assert.rejects(startService("instance", services), (error: Error) => {
-    assert.ok(error instanceof ServiceRefusal);
+    assert.ok(error instanceof ServiceRefusalError);
     assert.match(error.message, /the instance service/);
     assert.match(error.message, /Bootstrap failed: 5: Input\/output error/);
     assert.ok(error.message.includes(`launchctl bootout ${TARGET}; launchctl bootstrap gui/501 ${plist}`), error.message);
@@ -211,7 +211,7 @@ test("a label that is still loaded after the wait refuses with the fix line, aft
   const { services, files, plist, calls, pauses } = mac({ loaded: true, answers: { print: done("state = running\n") } });
   files.set(plist, "an older plist");
   await assert.rejects(startService("instance", services), (error: Error) => {
-    assert.ok(error instanceof ServiceRefusal);
+    assert.ok(error instanceof ServiceRefusalError);
     assert.match(error.message, /the instance service .* did not load: launchctl bootout .* did not finish: the service is still loaded after 25 s\./);
     assert.ok(error.message.includes(`To fix it by hand, run: launchctl bootout ${TARGET}; launchctl bootstrap gui/501 ${plist}`));
     assert.doesNotMatch(error.message, /root/);

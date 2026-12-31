@@ -16,7 +16,7 @@ import { herdrSessionOfHost } from "./service/host-file-reads.ts";
 import type { LaunchdAgent, ServiceDependencies, ServiceState } from "./service/index.types.ts";
 import { isLoaded, isOwnUpdaterJob, LABEL_NOT_LOADED } from "./service/launchd-control.ts";
 import { REFUSED_EXIT } from "./service/refused-exit.ts";
-import { ServiceRefusal } from "./service/service-refusal.ts";
+import { ServiceRefusalError } from "./service/service-refusal.ts";
 import { areUpdatesMarkedOff, hasOldUnit, ioWeightWarning, isOldScheduleActive, oldUnitEnvironment, oldUnitNames, serviceName, serviceState, unitProblem } from "./service/service-state.ts";
 import { SERVICE_NAMES, type ServiceName, UPDATER } from "./service/service-types.ts";
 import type { UnitEnvironment } from "./service/unit-environment.types.ts";
@@ -32,7 +32,7 @@ export type { ServeCheck } from "./service/exposure-serving.types.ts";
 export { herdrSessionOfHost } from "./service/host-file-reads.ts";
 export type { Companion, DisabledProbe, Run, RunResult, ScheduleNames, ServiceDependencies, ServiceState, Started, Unit, UpdateChannel } from "./service/index.types.ts";
 export { didReloadRewrittenLaunchd } from "./service/launchd-control.ts";
-export { ServiceRefusal } from "./service/service-refusal.ts";
+export { ServiceRefusalError } from "./service/service-refusal.ts";
 export { activeForMs, areUpdatesMarkedOff, areUpdatesOff, disabledProbe, hasOldUnit, ioWeightWarning, oldUnitEnvironment, oldUnitNames, serviceName, serviceState, serviceStateAsync, unitProblem, UPDATER_NAMES } from "./service/service-state.ts";
 export type { ServiceName } from "./service/service-types.ts";
 export { SERVICE_NAMES, TOOL_SERVICES, UPDATER } from "./service/service-types.ts";
@@ -191,16 +191,16 @@ async function runAction(argv: string[], cli: Cli): Promise<number> {
   if (action === "start") return startAndReport(name, cli);
   if (action === "stop") return stopAndReport(name, cli);
   if (action === "status") return reportStatus(name, cli);
-  throw new ServiceRefusal(`\`${action ?? ""}\` is not start, stop or status`);
+  throw new ServiceRefusalError(`\`${action ?? ""}\` is not start, stop or status`);
 }
 
 /** The action, the service and `--move` that `argv` gives. REFUSES a second service, an unknown one, and `--move` on anything but `start herdr`. */
 function commandLineOf(argv: string[]) {
   const { positionals, values } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { move: { type: "boolean", default: false } } });
   const [action, word, ...extra] = positionals;
-  if (extra.length > 0) throw new ServiceRefusal(`one service at a time, and \`${extra.join(" ")}\` is extra`);
+  if (extra.length > 0) throw new ServiceRefusalError(`one service at a time, and \`${extra.join(" ")}\` is extra`);
   const name = serviceName(word);
-  if (values.move && !(action === "start" && name === "herdr")) throw new ServiceRefusal("--move is for `atomaut start herdr`, which moves a herdr server that runs outside its unit");
+  if (values.move && !(action === "start" && name === "herdr")) throw new ServiceRefusalError("--move is for `atomaut start herdr`, which moves a herdr server that runs outside its unit");
   return { action, name, move: values.move };
 }
 

@@ -5,7 +5,7 @@ import type { RunnableRepair } from "../../plugins/manifest/doctor.types.ts";
 import { isFixNeeded } from "../doctor/doctor-repair.ts";
 import { messageOf } from "../doctor/doctor-repair/repair-makers.ts";
 import type { Check } from "../doctor/rows/check-row.types.ts";
-import { PromptCancelled } from "../prompts/prompts.ts";
+import { PromptCancelledError } from "../prompts/prompts.ts";
 import type { Prompts } from "../prompts/prompts.types.ts";
 import type { Consent, Offer, RepairOutcome } from "./repair-offers.types.ts";
 import type { OnboardOptions, Session } from "./run-inputs.types.ts";
@@ -70,7 +70,7 @@ async function confirmedOrStopped(prompts: Prompts, message: string): Promise<bo
   try {
     return await prompts.confirm({ message, initial: true });
   } catch (error) {
-    if (error instanceof PromptCancelled) return null;
+    if (error instanceof PromptCancelledError) return null;
     throw error;
   }
 }

@@ -5,7 +5,7 @@
  * directory, and `gh --repo ""` is `gh` in the working directory, so a reader took the directory it was started in for the project. Each test here would fail on the code before the fix.
  *
  *  1. The real programs (`outside-trunk`, `primary:update`, a role-brief reader, the work gate) run on a ticket-only host: see the end-to-end file.
- *  2. Each chokepoint refuses `""` with `TicketOnlyHostRefusal` and answers a named root as before.
+ *  2. Each chokepoint refuses `""` with `TicketOnlyHostRefusalError` and answers a named root as before.
  *  3. `blankRepositoryIn`, `realExec`, `gateRunner` and `runGhTogether` refuse a blank repository before a `gh` starts.
  */
 import assert from "node:assert/strict";
@@ -16,7 +16,7 @@ import { gateRunner, runGhTogether } from "../../../plugins/github/rows/gate/gat
 import { decisionSwitchesPath } from "../../decision-provider/project-files.ts";
 import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketOnlyHostRefusal } from "../../lib/state-files/settings-root.ts";
+import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketOnlyHostRefusalError } from "../../lib/state-files/settings-root.ts";
 import { readTestsFirstFlag } from "../../merge-guard/safety-verdict.ts";
 import { readMessagingConfig } from "../../messaging/config.ts";
 import { trackerRepository } from "../../messaging/ledger/state.ts";
@@ -32,12 +32,12 @@ import { freshDirectory, inProjectDirectory } from "./ticket-only-host-readers.t
 import type { Run } from "./ticket-only-host-readers.types.ts";
 
 function assertRefused(run: Run<unknown>, what: string | RegExp): void {
-  assert.throws(run, (error: unknown) => error instanceof TicketOnlyHostRefusal && (typeof what === "string" ? error.what.includes(what) : what.test(error.message)));
+  assert.throws(run, (error: unknown) => error instanceof TicketOnlyHostRefusalError && (typeof what === "string" ? error.what.includes(what) : what.test(error.message)));
 }
 
 test("HEY-149: projectRootOrRefuse answers a named root unchanged and refuses a blank one, naming the host file, the ticket-only host and `primary`", () => {
   assert.equal(projectRootOrRefuse("/srv/project", "anything"), "/srv/project");
-  assert.throws(() => projectRootOrRefuse("", "the thing", { ATOMAUT_HOST: "/h/host.json" }), (error: unknown) => error instanceof TicketOnlyHostRefusal && error.name === "TicketOnlyHostRefusal"
+  assert.throws(() => projectRootOrRefuse("", "the thing", { ATOMAUT_HOST: "/h/host.json" }), (error: unknown) => error instanceof TicketOnlyHostRefusalError && error.name === "TicketOnlyHostRefusalError"
     && error.message.startsWith("/h/host.json: REFUSED: the thing needs a project, and this is a ticket-only host") && error.message.includes("`primary`"));
   assert.throws(() => projectRootOrRefuse("", "the thing", {}), /\$ATOMAUT_HOST: REFUSED/);
 });

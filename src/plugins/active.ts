@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { messagingHelpers } from "../messaging/providers/plugin-helpers.ts";
 import { isActive } from "../ticket-mode/providers/providers.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
-import { activatedHost, forgetSlot, lightPluginDependencies, PluginActivationRefusal, setActivated, substitutedHost, substituteHost } from "./activation/code-host-slot.ts";
+import { activatedHost, forgetSlot, lightPluginDependencies, PluginActivationRefusalError, setActivated, substitutedHost, substituteHost } from "./activation/code-host-slot.ts";
 import { loadDefault, loadEnabled } from "./activation/loader.ts";
 import type { LoadResult } from "./activation/loader.types.ts";
 import type { ActivationMemo, ActivationOptions, Active, BuiltBlocks, ExposureDefaultInput, ImplementationInput, LoadedForBlocks, OptionalImplementationInput, RealPluginDependenciesOptions } from "./active.types.ts";
@@ -21,14 +21,14 @@ import { scrubbedRefusals, storedSecrets } from "./health-report/stored-secrets.
 import type { RefusalOptions } from "./index.types.ts";
 import type { Catalog, LoadedPlugin } from "./manifest.types.ts";
 import type { PluginDependencies } from "./manifest/dependencies.types.ts";
-export { coreRowsHelpers, loadedCodeHost, PluginActivationRefusal } from "./activation/code-host-slot.ts";
+export { coreRowsHelpers, loadedCodeHost, PluginActivationRefusalError } from "./activation/code-host-slot.ts";
 export { realExec, realExecAsync, realMode, realPlace, realProbe } from "./programs/real-seams.ts";
 
 
 
 
 const refused = (message: string, options: RefusalOptions = {}): never => {
-  throw new PluginActivationRefusal(message, options);
+  throw new PluginActivationRefusalError(message, options);
 };
 
 const activationMemo: ActivationMemo = { promise: null };
@@ -148,7 +148,7 @@ export function activeCodeHost(): CodeHost {
   const substitute = substitutedHost();
   if (substitute !== null) return substitute;
   const activated = activatedHost();
-  if (activated === null) throw new PluginActivationRefusal("no code host is active in this process: its entry point activates the plugins before it asks (atomaut plugin list shows the code host)");
+  if (activated === null) throw new PluginActivationRefusalError("no code host is active in this process: its entry point activates the plugins before it asks (atomaut plugin list shows the code host)");
   return activated.codeHost();
 }
 

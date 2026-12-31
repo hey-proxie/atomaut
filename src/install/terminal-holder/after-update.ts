@@ -8,7 +8,7 @@
  * @module
  */
 import { attempt } from "../../lib/attempt.ts";
-import { restartFreedTerminal, type ServiceDependencies, ServiceRefusal, type Unit, unitFor } from "../service.ts";
+import { restartFreedTerminal, type ServiceDependencies, ServiceRefusalError, type Unit, unitFor } from "../service.ts";
 import type { WarnLine } from "../service/index.types.ts";
 
 /**
@@ -34,7 +34,7 @@ function registeredTerminal(services: ServiceDependencies): Unit | null {
     const unit = unitFor("terminal", services);
     return services.exists(unit.path) && unit.unrunnable === undefined ? unit : null;
   } catch (error) {
-    if (error instanceof ServiceRefusal) return null;
+    if (error instanceof ServiceRefusalError) return null;
     throw error;
   }
 }

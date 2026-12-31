@@ -22,9 +22,10 @@ const NO_MACHINE_SETTINGS = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTE
 const SYMLINK_ENTRY = "120000 ";
 
 /** What the opt-in names cannot be served. It fails the run: falling back to the fixture would skip in silence. */
-export class ProjectTreeRefusal extends Error {
-  constructor(path: string, why = "which is not a git checkout") {
-    super(`${PROJECT_TREE_ENV} names ${path}, ${why}: unset it to run against the fixture project`);
+export class ProjectTreeRefusalError extends Error {
+  override name = "ProjectTreeRefusalError";
+  constructor(path: string, why = "which is not a git checkout", options?: ErrorOptions) {
+    super(`${PROJECT_TREE_ENV} names ${path}, ${why}: unset it to run against the fixture project`, options);
   }
 }
 
@@ -56,7 +57,7 @@ export function cloneProjectTree(named: string, into: string, git: Git = machine
 function refuseLinksThatLeave(clone: string, named: string, git: Git): void {
   const root = realpathSync(clone);
   const leaving = committedLinksIn(root, git).find((link) => isLeavingTree(root, join(root, link)));
-  if (leaving !== undefined) throw new ProjectTreeRefusal(named, `whose committed symlink \`${leaving}\` leads out of the clone`);
+  if (leaving !== undefined) throw new ProjectTreeRefusalError(named, `whose committed symlink \`${leaving}\` leads out of the clone`);
 }
 
 /** The paths `git` records as symlinks in the checkout at `root`. */
@@ -76,7 +77,7 @@ function isLeavingTree(root: string, link: string): boolean {
 /** The commit checked out at `path`, which must be the top of a checkout: `git` cannot clone a folder inside one. */
 function headOfCheckout(path: string, git: Git): string {
   const [top = "", head = ""] = topAndHeadOf(path, git);
-  if (top === "" || realpathSync(top) !== realpathSync(path)) throw new ProjectTreeRefusal(path);
+  if (top === "" || realpathSync(top) !== realpathSync(path)) throw new ProjectTreeRefusalError(path);
   return head;
 }
 

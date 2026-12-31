@@ -3,7 +3,7 @@ import type { CheckedRun } from "../../src/lib/test-runs/check-stamp.types.ts";
 import { startLeased } from "../../src/suite-slots/leased-start.ts";
 import { labelWithTicket } from "../../src/suite-slots/suite-slot-record.ts";
 import { isInsideSlot, runUnderSlot, slotDirectory } from "../../src/suite-slots/suite-slots-program.ts";
-import { SuiteSlotRefusal } from "../../src/suite-slots/suite-slots-program/refusal.ts";
+import { SuiteSlotRefusalError } from "../../src/suite-slots/suite-slots-program/refusal.ts";
 import type { ChecksInput, ExecuteBy,RunActs, RunOptions, SettleInput } from "../check-changed.types.ts";
 import { describeRun, failedStages } from "../check-stages/outcome.ts";
 import { recordRun } from "../check-stages/run-record.ts";
@@ -40,7 +40,7 @@ async function runInSlot(root: string): Promise<number> {
 
 /** The exit code 2 for a run whose slot was refused, after printing why; a `cause` that is not a refusal is thrown again. */
 function slotRefused(cause: unknown): number {
-  if (!(cause instanceof SuiteSlotRefusal)) throw cause;
+  if (!(cause instanceof SuiteSlotRefusalError)) throw cause;
   console.error(cause.message);
   return 2;
 }

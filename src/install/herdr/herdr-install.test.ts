@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { handInstallCommand, HERDR_MANIFEST_URL, herdrAsset, herdrInstallDirectory, HerdrInstallRefusal, installHerdr, TOOL_HERDR_VERSION } from "./herdr-install.ts";
+import { handInstallCommand, HERDR_MANIFEST_URL, herdrAsset, herdrInstallDirectory, HerdrInstallRefusalError, installHerdr, TOOL_HERDR_VERSION } from "./herdr-install.ts";
 import type { HerdrInstallDependencies, ManifestOptions, SetupOverrides, SetupRun, WrittenFile } from "./herdr-install.types.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
@@ -54,7 +54,7 @@ test("A11-223: the pinned herdr is the one install.sh installs with, so one valu
 
 test("A11-223: each supported machine takes its own herdr build, and any other is refused by name", () => {
   assert.deepEqual([herdrAsset("darwin", "arm64"), herdrAsset("darwin", "x64"), herdrAsset("linux", "x64"), herdrAsset("linux", "arm64")], ["macos-aarch64", "macos-x86_64", "linux-x86_64", "linux-aarch64"]);
-  assert.throws(() => herdrAsset("win32", "x64"), (error: Error) => error instanceof HerdrInstallRefusal && /win32 on x64/.test(error.message));
+  assert.throws(() => herdrAsset("win32", "x64"), (error: Error) => error instanceof HerdrInstallRefusalError && /win32 on x64/.test(error.message));
   assert.throws(() => herdrAsset("linux", "ia32"), /linux on ia32/);
 });
 
@@ -95,13 +95,13 @@ test("A11-223: HERDR_INSTALL_DIR moves where the binary is written and placed", 
 test("A11-223: a checksum that does not match is refused, and nothing is written", async () => {
   const asset = "linux-x86_64";
   const run = setup("linux", "x64", { manifestText: manifest(asset, { pinned: { assets: { [asset]: PINNED_URL(asset) }, sha256: { [asset]: sha(NEWEST_BINARY) } } }) });
-  await assert.rejects(installHerdr(run.deps), (error: Error) => error instanceof HerdrInstallRefusal && /does not match its published checksum/.test(error.message));
+  await assert.rejects(installHerdr(run.deps), (error: Error) => error instanceof HerdrInstallRefusalError && /does not match its published checksum/.test(error.message));
   assert.deepEqual([run.written, run.placed], [[], []]);
 });
 
 test("A11-223: a manifest with no entry for the pin is refused, and the newest version is not a fallback", async () => {
   const run = setup("linux", "x64", { manifestText: manifest("linux-x86_64", { pinned: false }) });
-  await assert.rejects(installHerdr(run.deps), (error: Error) => error instanceof HerdrInstallRefusal && error.message.includes("lists no herdr 0.9.3"));
+  await assert.rejects(installHerdr(run.deps), (error: Error) => error instanceof HerdrInstallRefusalError && error.message.includes("lists no herdr 0.9.3"));
   assert.deepEqual(run.downloaded, [HERDR_MANIFEST_URL], "no binary is downloaded");
   assert.deepEqual([run.written, run.placed], [[], []]);
 });
@@ -117,14 +117,14 @@ test("A11-223: a manifest that is not JSON is refused", async () => {
 
 test("A11-223: a manifest or a download that cannot be reached is refused with the address and why", async () => {
   const down = setup("linux", "x64", { download: async () => { throw new Error("getaddrinfo ENOTFOUND herdr.dev\nmore"); } });
-  await assert.rejects(installHerdr(down.deps), (error: Error) => error instanceof HerdrInstallRefusal && error.message === `${HERDR_MANIFEST_URL} could not be read: getaddrinfo ENOTFOUND herdr.dev`);
+  await assert.rejects(installHerdr(down.deps), (error: Error) => error instanceof HerdrInstallRefusalError && error.message === `${HERDR_MANIFEST_URL} could not be read: getaddrinfo ENOTFOUND herdr.dev`);
   const missing = setup("linux", "x64", { manifestText: manifest("linux-x86_64", { pinned: { assets: { "linux-x86_64": "https://example.invalid/gone" }, sha256: { "linux-x86_64": sha(BINARY) } } }) });
   await assert.rejects(installHerdr(missing.deps), /https:\/\/example\.invalid\/gone could not be read: answered 404/);
 });
 
 test("A11-223: a binary that prints another version, or cannot run, is removed and never placed", async () => {
   const other = setup("linux", "x64", { printed: "herdr 0.9.5" });
-  await assert.rejects(installHerdr(other.deps), (error: Error) => error instanceof HerdrInstallRefusal && error.message === 'the download prints "herdr 0.9.5", not herdr 0.9.3');
+  await assert.rejects(installHerdr(other.deps), (error: Error) => error instanceof HerdrInstallRefusalError && error.message === 'the download prints "herdr 0.9.5", not herdr 0.9.3');
   assert.deepEqual([other.removed, other.placed], [["/h/.local/bin/herdr.download"], []]);
   const broken = setup("linux", "x64", { printed: false });
   await assert.rejects(installHerdr(broken.deps), /prints nothing, so it cannot run here/);
@@ -146,7 +146,7 @@ test("A11-223: the hand command follows HERDR_INSTALL_DIR, quoted when it needs 
 
 test("A11-223: a directory that cannot be written is a refusal, not a bare errno, and no half-written side file is left", async () => {
   const unwritable = setup("linux", "x64", { writeExecutable: () => { throw new Error("EACCES: permission denied, open '/h/.local/bin/herdr.download'\nmore"); } });
-  await assert.rejects(installHerdr(unwritable.deps), (error: Error) => error instanceof HerdrInstallRefusal && error.message === "/h/.local/bin/herdr could not be written: EACCES: permission denied, open '/h/.local/bin/herdr.download'");
+  await assert.rejects(installHerdr(unwritable.deps), (error: Error) => error instanceof HerdrInstallRefusalError && error.message === "/h/.local/bin/herdr could not be written: EACCES: permission denied, open '/h/.local/bin/herdr.download'");
   assert.deepEqual(unwritable.removed, ["/h/.local/bin/herdr.download"]);
   const unmovable = setup("linux", "x64", { place: () => { throw new Error("EXDEV: cross-device link not permitted"); } });
   await assert.rejects(installHerdr(unmovable.deps), /could not be written: EXDEV/);

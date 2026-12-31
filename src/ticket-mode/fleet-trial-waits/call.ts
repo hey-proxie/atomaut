@@ -4,7 +4,7 @@
  */
 import { execFile } from "node:child_process";
 
-import { FleetClientAbsent } from "../fleet-boxes/read.ts";
+import { FleetClientAbsentError } from "../fleet-boxes/read.ts";
 import type { KilledFailure } from "../fleet-boxes/read.types.ts";
 import type { FleetRun } from "../wait-on/wait-read.types.ts";
 import { DEFAULT_FLEET_COMMAND, READ_TIMEOUT_MS } from "../wait-on/wait-read/fleet-client.ts";
@@ -13,11 +13,13 @@ import type { FailedRun, FleetTrial } from "./index.types.ts";
 const MS_PER_SECOND = 1000;
 
 /** The client does not know `trial`: it answered with its general usage line, which names no `fleet trial`. */
-export class FleetTrialUnknown extends Error {}
+export class FleetTrialUnknownError extends Error {
+  override name = "FleetTrialUnknownError";
+}
 
 /**
- * Runs `command trial <arguments>` (no shell) and answers what it printed. Rejects, saying so, when it exits non-zero or outlives its time, with {@link FleetClientAbsent} when it cannot start and with
- * {@link FleetTrialUnknown} when the client is too old to know `trial`.
+ * Runs `command trial <arguments>` (no shell) and answers what it printed. Rejects, saying so, when it exits non-zero or outlives its time, with {@link FleetClientAbsentError} when it cannot start and with
+ * {@link FleetTrialUnknownError} when the client is too old to know `trial`.
  * @param run the client's argv prefix `command`, how long it may run (`timeoutMs`) and its environment (`env`)
  */
 export function fleetTrialVia(run: FleetRun = {}): FleetTrial {
@@ -35,8 +37,8 @@ export function fleetTrialVia(run: FleetRun = {}): FleetTrial {
 function failureOf(run: FailedRun): Error {
   const { error, stdout, stderr, program, timeoutMs, subcommand } = run;
   const failure = error as KilledFailure;
-  if (failure.code === "ENOENT") return new FleetClientAbsent(`${program} is not on this host`);
-  if (isOlderClientsUsage(`${stderr}\n${stdout}`)) return new FleetTrialUnknown(`${program} does not know \`trial\``);
+  if (failure.code === "ENOENT") return new FleetClientAbsentError(`${program} is not on this host`);
+  if (isOlderClientsUsage(`${stderr}\n${stdout}`)) return new FleetTrialUnknownError(`${program} does not know \`trial\``);
   const why = failure.killed === true ? `did not answer in ${timeoutMs / MS_PER_SECOND} s` : `failed: ${oneLine(stderr) || oneLine(error.message)}`;
   return new Error(`fleet trial ${subcommand} ${why}`);
 }

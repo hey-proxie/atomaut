@@ -12,7 +12,7 @@ import { clones } from "../settings-view/settings-fixture.ts";
 import { defaultInstance } from "./instance-identity.ts";
 import { hasPlansInBatches } from "./planning-readers.ts";
 import { parseTicketSettings } from "./settings-parse.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { TicketSettingsRefusalError } from "./settings-refusal.ts";
 
 test("HEY-52: the switch for a reviewer's ask is off by default, is its own, and takes only true or false", () => {
   assert.equal(parseTicketSettings({ clones }).autoAnswer?.reviews, false);
@@ -179,7 +179,7 @@ test("a machine names how a person's chosen pull requests are published, on haik
     [{ run: "post {prs}" }, "tickets.publish.run"], [{ run: "write {dir}" }, "tickets.publish.run"], ["post", "tickets.publish"],
     [{ run, model: "two words" }, "tickets.publish.model"], [{ run, connectors: ["slack"] }, "tickets.publish.connectors[0]"],
   ] as const) {
-    assert.throws(() => parseTicketSettings({ clones, tickets: { publish } }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === field, JSON.stringify(publish));
+    assert.throws(() => parseTicketSettings({ clones, tickets: { publish } }), (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === field, JSON.stringify(publish));
   }
 });
 
@@ -192,20 +192,20 @@ test("a machine gives its workers no design tool unless it says so", () => {
 test("A11-428: a machine files fix tickets for checks red on main unless tickets.fixRedMain is false, and refuses any other value by name", () => {
   assert.equal(parseTicketSettings({ clones }).fixRedMain, true);
   assert.equal(parseTicketSettings({ clones, tickets: { fixRedMain: false } }).fixRedMain, false);
-  assert.throws(() => parseTicketSettings({ clones, tickets: { fixRedMain: "no" } }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.fixRedMain");
+  assert.throws(() => parseTicketSettings({ clones, tickets: { fixRedMain: "no" } }), (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.fixRedMain");
 });
 
 test("A11-443: the readiness score is off unless tickets.readiness is true, and any other value is refused by name", () => {
   assert.equal(parseTicketSettings({ clones }).readiness, false);
   assert.equal(parseTicketSettings({ clones, tickets: { readiness: true } }).readiness, true);
-  assert.throws(() => parseTicketSettings({ clones, tickets: { readiness: "yes" } }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.readiness");
+  assert.throws(() => parseTicketSettings({ clones, tickets: { readiness: "yes" } }), (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.readiness");
 });
 
 test("A11-432: the daily retro and its lessons are on unless tickets.lessons is false (on by default since step 3's eval), and any other value is refused by name", () => {
   assert.equal(parseTicketSettings({ clones }).lessons, true);
   assert.equal(parseTicketSettings({ clones, tickets: { lessons: false } }).lessons, false);
   assert.equal(parseTicketSettings({ clones, tickets: { lessons: true } }).lessons, true);
-  assert.throws(() => parseTicketSettings({ clones, tickets: { lessons: "yes" } }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.lessons");
+  assert.throws(() => parseTicketSettings({ clones, tickets: { lessons: "yes" } }), (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.lessons");
 });
 
 test("a machine can capture the board for its workers only where both Chromium builds start, which onboard says by writing tickets.capture", () => {
@@ -231,7 +231,7 @@ test("A11-86: the pre-PR review skill is named by its name or plugin:name, is nu
       parseTicketSettings({ clones, tickets: { prReview } }, { home: "/home/me" });
       return "accepted";
     } catch (error) {
-      assert.ok(error instanceof TicketSettingsRefusal);
+      assert.ok(error instanceof TicketSettingsRefusalError);
       return error.field;
     }
   };
@@ -332,7 +332,7 @@ test("a machine names how a new ticket is written from a person's request: the w
     ["write {request} into {dir}", "tickets.writer"], [{ run: 7 }, "tickets.writer"],
     [{ run, model: "two words" }, "tickets.writer.model"], [{ run, effort: "" }, "tickets.writer.effort"],
   ] as const) {
-    assert.throws(() => parseTicketSettings({ clones, tickets: { writer } }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === field, JSON.stringify(writer));
+    assert.throws(() => parseTicketSettings({ clones, tickets: { writer } }), (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === field, JSON.stringify(writer));
   }
 });
 

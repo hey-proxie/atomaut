@@ -5,14 +5,14 @@
  * said only after the pane took the text.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { FleetClientAbsent } from "../fleet-boxes/read.ts";
+import { FleetClientAbsentError } from "../fleet-boxes/read.ts";
 import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
 import { untilStop } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { underWay } from "../pool/work-under-way.ts";
 import { waitAnswerOf } from "./answer.ts";
-import { FleetTrialUnknown } from "./call.ts";
+import { FleetTrialUnknownError } from "./call.ts";
 import type { Ask, BoxWaiter, Failure, Refreshed, Sync, WaitAnswer } from "./index.types.ts";
 import { TrialMemory } from "./memory.ts";
 import { boxWaiters, stopArguments, toldArguments, waitArguments } from "./waiting.ts";
@@ -114,7 +114,7 @@ function answerOf(text: string): WaitAnswer {
 /** A `failure` of a call of `sync`: a client with no `trial` turns the feature off for a while, and any other failure is said once. */
 function noteFailure(sync: Sync, failure: Failure): void {
   const { about, ticket, error } = failure;
-  if (error instanceof FleetClientAbsent || error instanceof FleetTrialUnknown) return sync.memory.turnOff(sync.at, messageOf(error));
+  if (error instanceof FleetClientAbsentError || error instanceof FleetTrialUnknownError) return sync.memory.turnOff(sync.at, messageOf(error));
   sync.memory.sayOnce(about, `${ticket}: ${messageOf(error)}`);
 }
 

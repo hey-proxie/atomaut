@@ -18,13 +18,14 @@ import { loadCodeHostSync } from "./activate-host-sync.ts";
 import type { ActivatedHost, HostFileReader, LightPluginDependenciesOptions, RowsProjectSource, RowsReadSource, SlotState } from "./code-host-slot.types.ts";
 
 /** A plugin that cannot run the host, or a concern with nothing to run it: the start is refused with the reason, naming the concern and the plugin. */
-export class PluginActivationRefusal extends Error {
+export class PluginActivationRefusalError extends Error {
+  override name = "PluginActivationRefusalError";
   /** Whether a restart of the process cannot mend the refusal (HEY-180): `ticket:serve` and `ticket:ui` then exit 2 and are not restarted. */
   readonly final: boolean;
 
-  constructor(message: string, { final = false }: RefusalOptions = {}) {
-    super(message);
-    this.final = final;
+  constructor(message: string, options: RefusalOptions = {}) {
+    super(message, options);
+    this.final = options.final ?? false;
   }
 }
 

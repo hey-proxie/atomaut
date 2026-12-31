@@ -2,7 +2,7 @@
 import { isAbsolute } from "node:path";
 
 import type { BlockReport, Setting } from "../providers/setting-reads.types.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { TicketSettingsRefusalError } from "./settings-refusal.ts";
 
 export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -21,12 +21,12 @@ export const settingOf = (report: BlockReport, name: string): Setting => report.
 
 export function positiveInteger(value: unknown, field: string, fallback: number): number {
   if (value === undefined) return fallback;
-  if (!Number.isSafeInteger(value) || (value as number) < 1) throw new TicketSettingsRefusal(field, `must be a whole number of 1 or more, not ${JSON.stringify(value)}`);
+  if (!Number.isSafeInteger(value) || (value as number) < 1) throw new TicketSettingsRefusalError(field, `must be a whole number of 1 or more, not ${JSON.stringify(value)}`);
   return value as number;
 }
 
 export function absolutePath(value: unknown, field: string): string {
-  if (typeof value !== "string" || !isAbsolute(value)) throw new TicketSettingsRefusal(field, `must be an absolute path, not ${JSON.stringify(value)}`);
+  if (typeof value !== "string" || !isAbsolute(value)) throw new TicketSettingsRefusalError(field, `must be an absolute path, not ${JSON.stringify(value)}`);
   return value;
 }
 
@@ -35,7 +35,7 @@ export function refuseUnlessRegularExpression(pattern: string, field: string): v
   try {
     new RegExp(pattern);
   } catch {
-    throw new TicketSettingsRefusal(field, `is not a regular expression: ${JSON.stringify(pattern)}`);
+    throw new TicketSettingsRefusalError(field, `is not a regular expression: ${JSON.stringify(pattern)}`);
   }
 }
 
@@ -46,7 +46,7 @@ export function refuseUnlessRegularExpression(pattern: string, field: string): v
  */
 export function stateName(value: unknown, field: string): string | null {
   if (value === undefined) return null;
-  if (typeof value !== "string" || value.trim() === "") throw new TicketSettingsRefusal(field, "must be a state's name, such as \"In Progress\"");
+  if (typeof value !== "string" || value.trim() === "") throw new TicketSettingsRefusalError(field, "must be a state's name, such as \"In Progress\"");
   return value.trim();
 }
 
@@ -58,13 +58,13 @@ export function stateName(value: unknown, field: string): string | null {
  */
 export function word(value: unknown, field: string, fallback: string): string {
   if (value === undefined) return fallback;
-  if (typeof value !== "string" || !/^[\w.-]+$/.test(value)) throw new TicketSettingsRefusal(field, `must be one word, such as "${fallback}", not ${JSON.stringify(value)}`);
+  if (typeof value !== "string" || !/^[\w.-]+$/.test(value)) throw new TicketSettingsRefusalError(field, `must be one word, such as "${fallback}", not ${JSON.stringify(value)}`);
   return value;
 }
 
 /** A whole number of 0 or more read from the host file as `value`, named `field` when refused, or `fallback` when the key is absent: for a setting where 0 is "off". */
 export function nonNegativeInteger(value: unknown, field: string, fallback: number): number {
   if (value === undefined) return fallback;
-  if (!Number.isSafeInteger(value) || (value as number) < 0) throw new TicketSettingsRefusal(field, `must be a whole number of 0 or more, not ${JSON.stringify(value)}`);
+  if (!Number.isSafeInteger(value) || (value as number) < 0) throw new TicketSettingsRefusalError(field, `must be a whole number of 0 or more, not ${JSON.stringify(value)}`);
   return value as number;
 }

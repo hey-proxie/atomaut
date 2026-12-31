@@ -7,7 +7,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { ran, world } from "../../ticket-mode/check-here/check-here.test.support.ts";
 import { actionTools } from "../action-tools.ts";
 import { NOW } from "../board/board-cases.test.support.ts";
-import { BoardRefusal } from "../board/board-client.ts";
+import { BoardRefusalError } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { ToolAnswer } from "../protocol.types.ts";
@@ -22,7 +22,7 @@ import { checksHerePart } from "./check-in-part.ts";
 function clientOf(made: ReturnType<typeof world>): BoardClient {
   const call = async (method: string, path: string, body: Record<string, unknown> = {}) => {
     const [status, value] = await made.api(method, path, body);
-    if (status >= 400) throw new BoardRefusal(status, String((value as Refused).error));
+    if (status >= 400) throw new BoardRefusalError(status, String((value as Refused).error));
     return value;
   };
   return { read: (path) => call("GET", path), send: (path, body) => call("POST", path, body) };

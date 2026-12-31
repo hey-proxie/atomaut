@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { updatesOffPath } from "../update/update-safety.ts";
 import type { DisabledProbe, ScheduleNames, ServiceDependencies, ServiceState, Unit } from "./index.types.ts";
 import { IO_NOT_DELEGATED } from "./service-memory.ts";
-import { ServiceRefusal } from "./service-refusal.ts";
+import { ServiceRefusalError } from "./service-refusal.ts";
 import type { AsyncRun, OldUnitNames, StateProbe } from "./service-state.types.ts";
 import { SERVICE_NAMES, type ServiceName, UPDATER } from "./service-types.ts";
 import { unitEnvironment } from "./unit-environment.ts";
@@ -81,7 +81,7 @@ function unitOrNull(name: ServiceName, dependencies: ServiceDependencies): Unit 
   try {
     return unitFor(name, dependencies);
   } catch (error) {
-    if (error instanceof ServiceRefusal) return null;
+    if (error instanceof ServiceRefusalError) return null;
     throw error;
   }
 }
@@ -200,5 +200,5 @@ export function unitProblem(name: ServiceName, dependencies: ServiceDependencies
 export function serviceName(word: string | undefined): ServiceName {
   if (word === undefined) return "instance";
   if ((SERVICE_NAMES as readonly string[]).includes(word)) return word as ServiceName;
-  throw new ServiceRefusal(`\`${word}\` is not a service. Services: ${SERVICE_NAMES.join(", ")}`);
+  throw new ServiceRefusalError(`\`${word}\` is not a service. Services: ${SERVICE_NAMES.join(", ")}`);
 }

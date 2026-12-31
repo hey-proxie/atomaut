@@ -6,7 +6,7 @@
  */
 import { parseArgs } from "node:util";
 
-import { BoardRefusal, readBoardClients } from "../board/board-client.ts";
+import { BoardRefusalError, readBoardClients } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import { timeArgument } from "../tool-arguments.ts";
 import type { MonitoringAsk, MonitoringCommandAsk, MonitoringFailure } from "./monitoring.types.ts";
@@ -23,7 +23,9 @@ const OPTIONS = {
 } as const;
 
 /** An argument the command does not take. */
-class ArgumentRefusal extends Error {}
+class ArgumentRefusalError extends Error {
+  override name = "ArgumentRefusalError";
+}
 
 export async function fromCommandLine(): Promise<void> {
   try {
@@ -41,7 +43,7 @@ function printFailure({ said, code }: MonitoringFailure): void {
 /** What stderr says of `error`, with the usage line when the arguments are at fault. PURE. */
 export function monitoringFailure(error: unknown): MonitoringFailure {
   const said = `atomaut monitoring: ${String((error as Error).message)}\n`;
-  const isArgument = error instanceof ArgumentRefusal || (error instanceof BoardRefusal && error.status === 400);
+  const isArgument = error instanceof ArgumentRefusalError || (error instanceof BoardRefusalError && error.status === 400);
   return isArgument ? { said: `${said}${USAGE}\n`, code: 1 } : { said, code: 3 };
 }
 
@@ -54,12 +56,12 @@ export async function monitoringAnswer(argv: readonly string[], board: BoardClie
   return [head, ...lines].join("\n");
 }
 
-/** The ask `argv` names at `now`. THROWS an {@link ArgumentRefusal} for an argument it does not take. */
+/** The ask `argv` names at `now`. THROWS an {@link ArgumentRefusalError} for an argument it does not take. */
 function parsed(argv: readonly string[], now: number): MonitoringCommandAsk {
   try {
     return askedBy(argv, now);
   } catch (error) {
-    throw new ArgumentRefusal(String((error as Error).message));
+    throw new ArgumentRefusalError(String((error as Error).message));
   }
 }
 

@@ -13,7 +13,7 @@ import type { Exec, Git } from "../../tool-copy/tool-install.types.ts";
 import { currentVersionName, swapCurrent } from "../../tool-copy/tool-install/current-version.ts";
 import { didSeedMirror, fetchMirror, mirrorGit } from "../../tool-copy/tool-install/git-mirror.ts";
 import { toolDirectory } from "../../tool-copy/tool-versions.ts";
-import { UpdateRefusal } from "../dependencies.ts";
+import { UpdateRefusalError } from "../dependencies.ts";
 import type { Channel, UpdateDependencies } from "../index.types.ts";
 import type { HostFilePin, WiringFacts } from "../wiring.types.ts";
 
@@ -61,6 +61,6 @@ export function pinnedVersion(environment: NodeJS.ProcessEnv = process.env): str
   const pinned = attempt(() => (JSON.parse(text) as HostFilePin).toolVersion);
   if (!pinned.ok || pinned.value === undefined || pinned.value === LATEST) return undefined;
   const { value } = pinned;
-  if (!isToolVersion(value)) throw new UpdateRefusal(`the host file's toolVersion is ${JSON.stringify(value)}, which is neither "latest" nor a release tag such as v0.3.0: fix it, and the update will not follow the newest release meanwhile`);
+  if (!isToolVersion(value)) throw new UpdateRefusalError(`the host file's toolVersion is ${JSON.stringify(value)}, which is neither "latest" nor a release tag such as v0.3.0: fix it, and the update will not follow the newest release meanwhile`);
   return String(value);
 }

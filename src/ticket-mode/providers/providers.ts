@@ -26,7 +26,7 @@ import type { ProviderBlock } from "../../plugins/concerns.ts";
 import { PROVIDER_BLOCKS } from "../../plugins/concerns.ts";
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
+import { TicketSettingsRefusalError } from "../settings/settings-refusal.ts";
 import { knownHostFile } from "../settings/unknown-settings.ts";
 import { codeHostOf } from "./blocks/code-host.ts";
 import { exposureOf } from "./blocks/exposure.ts";
@@ -119,7 +119,7 @@ function blocksOf(tickets: Record<string, unknown>): Record<string, unknown> {
   const providers = tickets.providers;
   if (providers === undefined) return {};
   if (!isObject(providers)) {
-    throw new TicketSettingsRefusal("tickets.providers", "must be an object of named blocks, such as { \"tracker\": { \"provider\": \"linear\" } }");
+    throw new TicketSettingsRefusalError("tickets.providers", "must be an object of named blocks, such as { \"tracker\": { \"provider\": \"linear\" } }");
   }
   refuseUnknownBlocks(providers);
   return providers;
@@ -132,7 +132,7 @@ function blocksOf(tickets: Record<string, unknown>): Record<string, unknown> {
 function refuseUnknownBlocks(providers: Record<string, unknown>): void {
   for (const name of Object.keys(providers)) {
     if (!(PROVIDER_BLOCKS as readonly string[]).includes(name)) {
-      throw new TicketSettingsRefusal(`tickets.providers.${name}`, `is not a provider block: the blocks are ${PROVIDER_BLOCKS.join(", ")}`);
+      throw new TicketSettingsRefusalError(`tickets.providers.${name}`, `is not a provider block: the blocks are ${PROVIDER_BLOCKS.join(", ")}`);
     }
   }
 }

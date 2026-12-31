@@ -6,7 +6,7 @@ import { refuseUnderTests } from "../../plugins/programs/real-seams.ts";
 import { MS_PER_SECOND } from "../time-limit.ts";
 import type { Guarded } from "./command-runs.types.ts";
 import type { Run, RunResult } from "./index.types.ts";
-import { ServiceRefusal } from "./service-refusal.ts";
+import { ServiceRefusalError } from "./service-refusal.ts";
 
 /** The longest one `launchctl`, `systemctl` or `herdr` call may take: the limit `agent-tool-update.ts` gives herdr. A call that passes it is killed and answers a non-zero result that says so. */
 const RUN_TIMEOUT_MS = 120_000;
@@ -43,5 +43,5 @@ export function runGuarded(file: string, arguments_: readonly string[], { timeou
 }
 
 export function must(result: RunResult, what: string) {
-  if (result.status !== 0) throw new ServiceRefusal(`${what} failed: ${(result.stderr || result.stdout).trim() || `exit ${result.status}`}`);
+  if (result.status !== 0) throw new ServiceRefusalError(`${what} failed: ${(result.stderr || result.stdout).trim() || `exit ${result.status}`}`);
 }

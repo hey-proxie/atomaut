@@ -5,7 +5,7 @@
 import { readAgents } from "../../agents/herdr-agents.ts";
 import { factOf } from "../../lib/unreadable.ts";
 import type { Unreadable } from "../../lib/unreadable.types.ts";
-import { homeSeatSession,SeatSessionRefusal } from "../../seat/seat-session.ts";
+import { homeSeatSession,SeatSessionRefusalError } from "../../seat/seat-session.ts";
 import type { AgentRoster } from "../converse.types.ts";
 import { describeError } from "../ledger/ledger.ts";
 
@@ -23,7 +23,7 @@ export function homeRoster(): AgentRoster {
 
 /** The roster of a host whose session cannot be told (`error`): not read, and said on stderr. Any other `error` was not expected, and is thrown on. */
 function unknownRoster(error: unknown): Unreadable {
-  if (!(error instanceof SeatSessionRefusal)) throw error;
+  if (!(error instanceof SeatSessionRefusalError)) throw error;
   const why = describeError(error);
   process.stderr.write(`${why}\n`);
   return { unreadable: why };

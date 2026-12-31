@@ -12,7 +12,7 @@ import { gapsOf, journalText, literalPattern, readJournal, readShippingHosts } f
 import type { JournalRead } from "../../ticket-mode/failure-alerts/journal.types.ts";
 import { standInStore } from "../../ticket-mode/failure-alerts/journal-store-fixture.ts";
 import type { StandInStore, StoredLine } from "../../ticket-mode/failure-alerts/journal-store-fixture.types.ts";
-import { BoardRefusal } from "../board/board-client.ts";
+import { BoardRefusalError } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import type { ErrorSentence } from "./errors.types.ts";
 import type { RefusedQuery } from "./journal.test.types.ts";
@@ -42,7 +42,7 @@ const boardOver = (monitoringLogs: string | undefined): BoardClient => ({
   read: async (path) => {
     const url = new URL(path, "http://board");
     const [status, body] = (await journalRoute({ now: () => NOW, monitoringLogs }, { method: "GET", path: url.pathname, query: url.searchParams })) ?? [0, {}];
-    if (status !== 200) throw new BoardRefusal(status, (body as ErrorSentence).error);
+    if (status !== 200) throw new BoardRefusalError(status, (body as ErrorSentence).error);
     return body;
   },
   send: async () => assert.fail("a read only"),

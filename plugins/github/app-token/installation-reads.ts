@@ -1,4 +1,4 @@
-import { AppTokenFailure } from "./failure.ts";
+import { AppTokenFailureError } from "./failure.ts";
 import { callGithub, GITHUB_API, HTTP_NOT_FOUND, HTTP_OK } from "./github-api.ts";
 import type { Fetch } from "./github-api.types.ts";
 import type { AsTheApp, InstallationGrant, InstallationReply, OwnerInstallation, OwnerQuery, OwnerReply, ReadIfThereOptions, RepositoryInstallations, ReposQuery, SlugOptions, SlugReply, SuspensionReply } from "./installation-reads.types.ts";
@@ -59,7 +59,7 @@ function isInUse(installation: unknown): boolean {
 /** The App's own slug, the name its install page is under, read through `fetch` from `apiBase` as the App `jwt` signs for. */
 async function slugOfApp(fetch: Fetch, { jwt, apiBase }: SlugOptions): Promise<string> {
   const app = await callGithub(fetch, { url: `${apiBase}/app`, method: "GET", jwt, expect: HTTP_OK, stage: "installation" }) as SlugReply;
-  if (typeof app.slug !== "string") throw new AppTokenFailure("installation", "GET /app answered no slug");
+  if (typeof app.slug !== "string") throw new AppTokenFailureError("installation", "GET /app answered no slug");
   return app.slug;
 }
 

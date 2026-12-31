@@ -1,7 +1,7 @@
 // @ts-check
 import { createInterface } from "node:readline";
 
-import { BoardPending, noted } from "./board/board-pending.ts";
+import { BoardPendingError, noted } from "./board/board-pending.ts";
 import type { LineServer, NoCallRequest, ParsedJsonLine, Reply, RequestMessage, ServeOptions, ServerInfo, Tool, ToolAnswer, ToolRun } from "./protocol.types.ts";
 
 /** The protocol versions this server speaks, newest first: a client that asks for one of them is answered in it, any other in the newest. */
@@ -134,7 +134,7 @@ async function answerOrThrown(run: ToolRun): Promise<ToolAnswer> {
   try {
     return await run();
   } catch (error) {
-    return { text: String((error as Error)?.message ?? error), isError: !(error instanceof BoardPending) };
+    return { text: String((error as Error)?.message ?? error), isError: !(error instanceof BoardPendingError) };
   }
 }
 

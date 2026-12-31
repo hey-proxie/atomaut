@@ -8,7 +8,7 @@ import { journalReader } from "../../monitoring/own-journal/reader.ts";
 import type { OwnJournal } from "../../monitoring/own-journal/reader.types.ts";
 import { errorsRoute } from "../../ticket-mode/board-routes/errors-route.ts";
 import { CODE_KIND, errorsText, readErrors } from "../../ticket-mode/failure-alerts/errors.ts";
-import { BoardRefusal } from "../board/board-client.ts";
+import { BoardRefusalError } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import type { ClosableServer, ErrorSentence, ErrorsJson, JournalOptions, ListeningAddress } from "./errors.types.ts";
 import { errorsAnswer, failureText } from "./errors-command.ts";
@@ -46,7 +46,7 @@ const boardOver = (monitoringLogs: string | undefined, journal?: OwnJournal): Bo
   read: async (path) => {
     const url = new URL(path, "http://board");
     const [status, body] = (await errorsRoute({ now: () => NOW, monitoringLogs, journal }, { method: "GET", path: url.pathname, query: url.searchParams })) ?? [0, {}];
-    if (status !== 200) throw new BoardRefusal(status, (body as ErrorSentence).error);
+    if (status !== 200) throw new BoardRefusalError(status, (body as ErrorSentence).error);
     return body;
   },
   send: async () => assert.fail("a read only"),
@@ -174,7 +174,7 @@ test("another 400 is not asked again, and an argument's refusal still says the u
   const logs = await store({ refusals: Infinity, refusal: "cannot parse query" });
   await assert.rejects(errorsAnswer([], boardOver(logs.url), NOW), /answered 400: cannot parse query/);
   assert.equal(logs.queries.length, 1);
-  assert.match(failureText(new BoardRefusal(400, "unit must be a unit's name")), /usage: atomaut errors/);
+  assert.match(failureText(new BoardRefusalError(400, "unit must be a unit's name")), /usage: atomaut errors/);
 });
 
 test("the three alert rules over error lines and the dashboard count a coded line as this list does", () => {

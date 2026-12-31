@@ -1,5 +1,5 @@
 /** module: the `exposure` provider block, and the old keys that stand for its settings */
-import { TicketSettingsRefusal } from "../../settings/settings-refusal.ts";
+import { TicketSettingsRefusalError } from "../../settings/settings-refusal.ts";
 import { providerOf } from "../provider-naming.ts";
 import type { Named } from "../provider-naming.types.ts";
 import type { ExposureNamingInputs, OwnReader, ReadInputs, TailnetInputs } from "../providers.types.ts";
@@ -34,7 +34,7 @@ export function exposureOf({ block, tickets, read, catalog }: ReadInputs): Block
 function serveOf(tickets: Record<string, unknown>): Found | undefined {
   const serve = found(tickets.serve, "tickets.serve");
   if (serve !== undefined && serve.value !== "tailscale") {
-    throw new TicketSettingsRefusal("tickets.serve", `must be "tailscale", or absent to serve the board on loopback only, not ${JSON.stringify(serve.value)}`);
+    throw new TicketSettingsRefusalError("tickets.serve", `must be "tailscale", or absent to serve the board on loopback only, not ${JSON.stringify(serve.value)}`);
   }
   return serve;
 }
@@ -49,7 +49,7 @@ function serveOf(tickets: Record<string, unknown>): Found | undefined {
 function exposureNamed({ given, serve, read }: ExposureNamingInputs): Named {
   if (given === undefined) return namedWithoutBlock(serve, read);
   if (serve !== undefined && given.provider !== "tailscale") {
-    throw new TicketSettingsRefusal("tickets.serve", "is set, but tickets.providers.exposure names provider local: remove one of them");
+    throw new TicketSettingsRefusalError("tickets.serve", "is set, but tickets.providers.exposure names provider local: remove one of them");
   }
   if (serve !== undefined) read.push({ old: "tickets.serve", new: "tickets.providers.exposure.provider", stale: true });
   return given;
@@ -86,9 +86,9 @@ function tailnetOf({ named, tickets, own, read }: TailnetInputs): Setting {
  */
 function unnamedTailnetOf(own: OwnReader, tickets: Record<string, unknown>): Setting {
   const tailnet = own("tailnetPorts");
-  if (tailnet !== undefined) throw new TicketSettingsRefusal(tailnet.at, "is read only with provider tailscale, which this block does not name");
+  if (tailnet !== undefined) throw new TicketSettingsRefusalError(tailnet.at, "is read only with provider tailscale, which this block does not name");
   if (tickets.servePorts !== undefined) {
-    throw new TicketSettingsRefusal("tickets.servePorts", "is read only with a tailscale exposure, which is not named");
+    throw new TicketSettingsRefusalError("tickets.servePorts", "is read only with a tailscale exposure, which is not named");
   }
   return { value: undefined, at: "tickets.providers.exposure.tailnetPorts" };
 }

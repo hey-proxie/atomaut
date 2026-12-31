@@ -5,9 +5,9 @@ import { test } from "node:test";
 
 import { capText, fitLines } from "../cap.ts";
 import { answerOrRefusal } from "../protocol.ts";
-import { ANSWER_WITHIN_MS, boardClientOf, BoardRefusal, BoardUnreachable, CALL_MS, PAGE_SERVICE } from "./board-client.ts";
+import { ANSWER_WITHIN_MS, boardClientOf, BoardRefusalError, BoardUnreachableError, CALL_MS, PAGE_SERVICE } from "./board-client.ts";
 import type { AbortableInit, SlowServer } from "./board-client.types.ts";
-import { BoardPending } from "./board-pending.ts";
+import { BoardPendingError } from "./board-pending.ts";
 import { serveFakeBoard } from "./fake-board.test.support.ts";
 
 const KEY = "a".repeat(48);
@@ -23,8 +23,8 @@ test("the client sends the key and a JSON body, and answers the route's JSON", a
 test("a refusal carries the board's own sentence and status; a wrong key is the board's refusal too", async () => {
   await using board = await serveFakeBoard({ "POST /api/queue/A11-1/retry": () => [409, { error: "A11-1 cannot be retried: it is running" }] }, KEY);
   await assert.rejects(boardClientOf(board.port, KEY).send("/api/queue/A11-1/retry", {}), (error: unknown) =>
-    error instanceof BoardRefusal && error.status === 409 && error.message === "A11-1 cannot be retried: it is running");
-  await assert.rejects(boardClientOf(board.port, "b".repeat(48)).read("/api/queue"), /^Error: this server answers only to its key$/);
+    error instanceof BoardRefusalError && error.status === 409 && error.message === "A11-1 cannot be retried: it is running");
+  await assert.rejects(boardClientOf(board.port, "b".repeat(48)).read("/api/queue"), /^BoardRefusalError: this server answers only to its key$/);
 });
 
 test("HEY-5: a write is given up after the time it names, as a read is", async () => {
@@ -32,7 +32,7 @@ test("HEY-5: a write is given up after the time it names, as a read is", async (
   const alive = setTimeout(() => {}, CALL_MS);
   const asked = performance.now();
   try {
-    await assert.rejects(boardClientOf(1, KEY, { request: silent }).send("/api/pulls/review", {}, { timeoutMs: 10 }), BoardUnreachable);
+    await assert.rejects(boardClientOf(1, KEY, { request: silent }).send("/api/pulls/review", {}, { timeoutMs: 10 }), BoardUnreachableError);
     assert.ok(performance.now() - asked < CALL_MS / 2, "given up after the time the call named, not the ordinary call's");
   } finally {
     clearTimeout(alive);
@@ -41,12 +41,12 @@ test("HEY-5: a write is given up after the time it names, as a read is", async (
 
 test("a board that is not running is unreachable, with its address and what to check", async () => {
   await assert.rejects(boardClientOf(1, KEY).read("/api/queue"), (error: unknown) =>
-    error instanceof BoardUnreachable && /^the board at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is atomaut ticket:serve running\?$/.test(error.message));
+    error instanceof BoardUnreachableError && /^the board at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is atomaut ticket:serve running\?$/.test(error.message));
 });
 
 test("A11-480: a page client that is not answering names the page and the command that runs it, not the board's", async () => {
   await assert.rejects(boardClientOf(1, KEY, { service: PAGE_SERVICE }).send("/api/pair-code", {}), (error: unknown) =>
-    error instanceof BoardUnreachable && /^the board's page at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is atomaut ticket:ui running\?$/.test(error.message));
+    error instanceof BoardUnreachableError && /^the board's page at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is atomaut ticket:ui running\?$/.test(error.message));
 });
 
 test("capText cuts on a character boundary and says what it cut; fitLines keeps the newest lines when asked", () => {
@@ -135,7 +135,7 @@ test("HEY-272: a write asks to be answered in time, and a 202 is the board's sen
     return Response.json({ notYet: "not yet: queue HEY-1 is accepted, not done." }, { status: 202 });
   }) as unknown as typeof fetch;
   const board = boardClientOf(1, KEY, { request: answering });
-  await assert.rejects(board.send("/api/queue", {}, { accepts: true }), BoardPending);
+  await assert.rejects(board.send("/api/queue", {}, { accepts: true }), BoardPendingError);
   assert.deepEqual(urls, [`http://127.0.0.1:1/api/queue?answerWithin=${ANSWER_WITHIN_MS}`]);
   assert.ok(ANSWER_WITHIN_MS < CALL_MS);
   const answer = await answerOrRefusal(async () => ({ text: String(await board.send("/api/queue", {}, { accepts: true })) }));

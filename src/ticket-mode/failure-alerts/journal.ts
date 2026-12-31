@@ -18,12 +18,14 @@ const READ_MS = 15_000;
 const HOSTS_SINCE_MS = 24 * 60 * 60_000;
 
 /** The store has no line to judge the ask by: none of the host, or none of the unit. */
-export class JournalSilence extends Error {}
+export class JournalSilenceError extends Error {
+  override name = "JournalSilenceError";
+}
 
 /** `text` as a regular expression that finds it, and nothing else, anywhere in a line. PURE. */
 export const literalPattern = (text: string): string => text.replaceAll(/[\\^$.*+?()[\]{}|]/g, String.raw`\$&`);
 
-/** What the store at `logs` holds for `ask`, read within `readMs`. THROWS {@link JournalSilence} when it has no line of the host or the unit, and an Error when it does not answer. */
+/** What the store at `logs` holds for `ask`, read within `readMs`. THROWS {@link JournalSilenceError} when it has no line of the host or the unit, and an Error when it does not answer. */
 export async function readJournal(logs: string, ask: JournalAsk, readMs: number = READ_MS): Promise<JournalRead> {
   const { host, unit, sinceMs, untilMs } = ask;
   const reading: Reading = { logs, sinceMs, untilMs, signal: AbortSignal.timeout(readMs) };
@@ -36,17 +38,17 @@ export async function readJournal(logs: string, ask: JournalAsk, readMs: number 
   };
 }
 
-/** The first and last line of `host` in each ten minutes of `reading` that has one, oldest first. THROWS {@link JournalSilence} when there is none. */
+/** The first and last line of `host` in each ten minutes of `reading` that has one, oldest first. THROWS {@link JournalSilenceError} when there is none. */
 async function bucketsOf(reading: Reading, host: string): Promise<Bucket[]> {
   const rows = await storeRows(reading, `${exactFilter("host", host).trim()} | stats by (_time:10m) min(_time) first, max(_time) last`);
-  if (rows.length === 0) throw new JournalSilence(`the store holds no line from host ${host} in this window`);
+  if (rows.length === 0) throw new JournalSilenceError(`the store holds no line from host ${host} in this window`);
   return rows.map(({ first = "", last = "" }) => ({ first: Date.parse(first), last: Date.parse(last) })).toSorted((a, b) => a.first - b.first);
 }
 
-/** The filter of `host`'s lines, of `unit` alone when named, checked against the lines of `reading`. THROWS {@link JournalSilence} when the named unit has none. */
+/** The filter of `host`'s lines, of `unit` alone when named, checked against the lines of `reading`. THROWS {@link JournalSilenceError} when the named unit has none. */
 async function unitFilter(reading: Reading, host: string, unit: string | undefined): Promise<string> {
   const filter = `${exactFilter("host", host).trim()}${exactFilter("unit", unit)}`;
-  if (unit !== undefined && await countOf(reading, filter) === 0) throw new JournalSilence(`the store holds no line from unit ${unit} of host ${host} in this window`);
+  if (unit !== undefined && await countOf(reading, filter) === 0) throw new JournalSilenceError(`the store holds no line from unit ${unit} of host ${host} in this window`);
   return filter;
 }
 

@@ -1,3 +1,5 @@
 /** The refusal that stops one onboard run. */
-export class OnboardRefusal extends Error {}
+export class OnboardRefusalError extends Error {
+  override name = "OnboardRefusalError";
+}
 

@@ -31,7 +31,7 @@ const REFUSAL = /REFUSED: .* needs a project, and this is a ticket-only host: it
 test("HEY-149: outside-trunk on a ticket-only host refuses by name, and does not read the working directory's switches", () => {
   const result = runOnTicketOnlyHost([OUTSIDE_TRUNK]);
   assert.notEqual(result.status, 0, result.stdout);
-  assert.match(result.stderr, /TicketOnlyHostRefusal/);
+  assert.match(result.stderr, /TicketOnlyHostRefusalError/);
   assert.match(result.stderr, REFUSAL);
   assert.doesNotMatch(result.stdout, /nothing ran/);
   assert.deepEqual(result.inHome, []);

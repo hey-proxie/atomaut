@@ -6,7 +6,7 @@ import type { StallTimeoutHours, TicketSettings } from "./index.types.ts";
 import { monitoringOf } from "./monitoring-settings.ts";
 import type { CiLimits, CloneOrganisationLimit } from "./run-limits.types.ts";
 import { DEFAULT_EVAL_TOKEN_CAP, DEFAULT_OVERLAP_RESERVE_MINUTES, DEFAULT_STALL_TIMEOUT_HOURS } from "./setting-defaults.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { TicketSettingsRefusalError } from "./settings-refusal.ts";
 import { isObject, nonNegativeInteger, positiveInteger } from "./value-readers.ts";
 
 /**
@@ -33,7 +33,7 @@ export function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick
 export function fleetCommandOf(value: unknown): readonly string[] {
   if (value === undefined) return DEFAULT_FLEET_COMMAND;
   if (!Array.isArray(value) || value.length === 0 || value.some((part) => typeof part !== "string" || part.trim() === "")) {
-    throw new TicketSettingsRefusal("tickets.fleetCommand", `must be a non-empty list of non-empty strings, the job service's client as a command, such as ["fleet"], not ${JSON.stringify(value)}`);
+    throw new TicketSettingsRefusalError("tickets.fleetCommand", `must be a non-empty list of non-empty strings, the job service's client as a command, such as ["fleet"], not ${JSON.stringify(value)}`);
   }
   return Object.freeze([...value] as string[]);
 }
@@ -46,7 +46,7 @@ export function fleetCommandOf(value: unknown): readonly string[] {
 function stallTimeoutOf(value: unknown): StallTimeoutHours {
   if (value === undefined) return Object.freeze({ run: DEFAULT_STALL_TIMEOUT_HOURS, pull: DEFAULT_STALL_TIMEOUT_HOURS });
   const field = "tickets.stallTimeoutHours";
-  if (!isObject(value) || Object.keys(value).some((key) => key !== "run" && key !== "pull")) throw new TicketSettingsRefusal(field, `must be { "run": <hours>, "pull": <hours> }, each optional, not ${JSON.stringify(value)}`);
+  if (!isObject(value) || Object.keys(value).some((key) => key !== "run" && key !== "pull")) throw new TicketSettingsRefusalError(field, `must be { "run": <hours>, "pull": <hours> }, each optional, not ${JSON.stringify(value)}`);
   return Object.freeze({ run: positiveHours(value.run, `${field}.run`), pull: positiveHours(value.pull, `${field}.pull`) });
 }
 
@@ -57,7 +57,7 @@ function stallTimeoutOf(value: unknown): StallTimeoutHours {
  */
 function positiveHours(value: unknown, field: string): number {
   if (value === undefined) return DEFAULT_STALL_TIMEOUT_HOURS;
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new TicketSettingsRefusal(field, `must be a number of hours above 0, not ${JSON.stringify(value)}`);
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new TicketSettingsRefusalError(field, `must be a number of hours above 0, not ${JSON.stringify(value)}`);
   return value;
 }
 
@@ -65,13 +65,13 @@ function positiveHours(value: unknown, field: string): number {
 export function cloneOrganisationOf(tickets: Readonly<Record<string, unknown>>): CloneOrganisationLimit {
   const { cloneOrganisation } = tickets;
   if (cloneOrganisation === undefined) return {};
-  if (typeof cloneOrganisation !== "boolean") throw new TicketSettingsRefusal("tickets.cloneOrganisation", `must be true or false, not ${JSON.stringify(cloneOrganisation)}`);
+  if (typeof cloneOrganisation !== "boolean") throw new TicketSettingsRefusalError("tickets.cloneOrganisation", `must be true or false, not ${JSON.stringify(cloneOrganisation)}`);
   return { cloneOrganisation };
 }
 
 /** The two CI keys of the `tickets` block: `ciBudgetMinutes` and `ciHoldPublic`, refused by name. The board's start reads them with this, and so does each CI sweep (`ci-spend/live-settings.ts`). */
 export function ciLimitsOf(tickets: Readonly<Record<string, unknown>>): CiLimits {
   const ciHoldPublic = tickets.ciHoldPublic === undefined ? false : tickets.ciHoldPublic;
-  if (typeof ciHoldPublic !== "boolean") throw new TicketSettingsRefusal("tickets.ciHoldPublic", `must be true or false, not ${JSON.stringify(ciHoldPublic)}`);
+  if (typeof ciHoldPublic !== "boolean") throw new TicketSettingsRefusalError("tickets.ciHoldPublic", `must be true or false, not ${JSON.stringify(ciHoldPublic)}`);
   return { ciBudgetMinutes: nonNegativeInteger(tickets.ciBudgetMinutes, "tickets.ciBudgetMinutes", DEFAULT_CI_BUDGET_MINUTES), ciHoldPublic };
 }

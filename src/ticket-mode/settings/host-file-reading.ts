@@ -6,7 +6,7 @@ import { HOST_FILE_ENV, hostFilePath } from "../jobserver/ticket-state-directory
 import type { HostFileReader } from "./host-file-reading.types.ts";
 import type { TicketSettings } from "./index.types.ts";
 import { parseTicketSettings } from "./settings-parse.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { TicketSettingsRefusalError } from "./settings-refusal.ts";
 import { sayUnknownSettings } from "./unknown-setting-notice.ts";
 import type { SayUnknown } from "./unknown-setting-notice.types.ts";
 import { knownHostFile } from "./unknown-settings.ts";
@@ -34,7 +34,7 @@ function readHostFile(path: string, read: HostFileReader): string {
   try {
     return read(path);
   } catch {
-    throw new TicketSettingsRefusal(HOST_FILE_ENV, `names ${path}, which cannot be read`);
+    throw new TicketSettingsRefusalError(HOST_FILE_ENV, `names ${path}, which cannot be read`);
   }
 }
 
@@ -42,8 +42,8 @@ function parsedHostFile(text: string, path: string, say: SayUnknown): TicketSett
   try {
     return parseTicketSettings(saidKnown(JSON.parse(text), say));
   } catch (error) {
-    if (error instanceof TicketSettingsRefusal) throw error;
-    throw new TicketSettingsRefusal(HOST_FILE_ENV, `names ${path}, which is not valid JSON`);
+    if (error instanceof TicketSettingsRefusalError) throw error;
+    throw new TicketSettingsRefusalError(HOST_FILE_ENV, `names ${path}, which is not valid JSON`);
   }
 }
 

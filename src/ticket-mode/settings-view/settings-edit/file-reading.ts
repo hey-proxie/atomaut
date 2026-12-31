@@ -8,7 +8,9 @@ import type { Json } from "../settings-verdict.types.ts";
 import type { VerdictRequest } from "./file-reading.types.ts";
 
 /** Thrown for a change the readers, the schema or the file's state refuses. Its message is the one the page shows. */
-export class SettingsEditRefusal extends Error {}
+export class SettingsEditRefusalError extends Error {
+  override name = "SettingsEditRefusalError";
+}
 
 /**
  * The file to change, resolved to its real path, and its text. The host file is read for a project too: it says whether there is a project.
@@ -21,7 +23,7 @@ export async function locate(options: EditOptions, file: EditFile, fs: FileSyste
   const hostText = fs.readFile(hostPath);
   if (file === "host.json") return { path: hostPath, text: hostText };
   const projectPath = await projectPathOf(options, objectOfText(hostText, options.hostPath));
-  if (projectPath === null) throw new SettingsEditRefusal("this machine declares no project, so there is no project.json to change");
+  if (projectPath === null) throw new SettingsEditRefusalError("this machine declares no project, so there is no project.json to change");
   const path = fs.realpath(projectPath);
   return { path, text: fs.readFile(path) };
 }
@@ -33,7 +35,7 @@ export async function locate(options: EditOptions, file: EditFile, fs: FileSyste
  */
 export function objectOfText(text: string, what: string): Json {
   const parsed = parsedText(text, what);
-  if (!isObject(parsed)) throw new SettingsEditRefusal(`${what} is not a JSON object`);
+  if (!isObject(parsed)) throw new SettingsEditRefusalError(`${what} is not a JSON object`);
   return parsed;
 }
 
@@ -41,7 +43,7 @@ function parsedText(text: string, what: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    throw new SettingsEditRefusal(`${what} is not valid JSON`);
+    throw new SettingsEditRefusalError(`${what} is not valid JSON`);
   }
 }
 

@@ -8,7 +8,7 @@ import { agentOrgHome } from "../paths.ts";
 import type { ServiceDependencies, Unit, UnitSource } from "./index.types.ts";
 import { REFUSED_EXIT, REFUSED_EXIT_ENV } from "./refused-exit.ts";
 import { memoryLines } from "./service-memory.ts";
-import { ServiceRefusal } from "./service-refusal.ts";
+import { ServiceRefusalError } from "./service-refusal.ts";
 import type { ServiceName } from "./service-types.ts";
 import type { PlistSource, SystemdServiceParts, TimerSource } from "./unit-files.types.ts";
 import { programFor } from "./unit-programs.ts";
@@ -21,12 +21,12 @@ import { programFor } from "./unit-programs.ts";
  */
 export function unitFor(name: ServiceName, dependencies: ServiceDependencies): Unit {
   if (dependencies.platform !== "darwin" && dependencies.platform !== "linux") {
-    throw new ServiceRefusal(`atomaut runs its services under launchd (macOS) or systemd (Linux), and this machine is ${dependencies.platform}`);
+    throw new ServiceRefusalError(`atomaut runs its services under launchd (macOS) or systemd (Linux), and this machine is ${dependencies.platform}`);
   }
   const { description, argv, environment, workingDirectory, tool, everySeconds, ...beforeWrite } = programFor(name, dependencies);
   const log = join(agentOrgHome(dependencies.env, dependencies.home), "logs", `${name}.log`);
   if ([...argv, ...Object.values(environment), workingDirectory, log].some((value) => /[\n\r]/.test(value))) {
-    throw new ServiceRefusal("a path holds a line break, which no unit file can carry");
+    throw new ServiceRefusalError("a path holds a line break, which no unit file can carry");
   }
   const source: UnitSource = { description, argv, environment, workingDirectory, tool, everySeconds, log };
   return { ...(dependencies.platform === "darwin" ? launchdUnit(name, dependencies, source) : systemdUnit(name, dependencies, source)), ...beforeWrite };

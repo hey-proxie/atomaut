@@ -2,7 +2,7 @@
 import { dirname } from "node:path";
 
 import { readLiveRuns } from "../instance-queue.ts";
-import { defaultServiceDependencies, herdrSessionOfHost, type ServiceDependencies, ServiceRefusal, type Started, startService, unitFor } from "../service.ts";
+import { defaultServiceDependencies, herdrSessionOfHost, type ServiceDependencies, ServiceRefusalError, type Started, startService, unitFor } from "../service.ts";
 import { MS_PER_SECOND, TimeLimitError, withinTime } from "../time-limit.ts";
 import type { AnswerInUnitInput, MoveDependencies, MoveStartOptions, MoveTarget, RefusalInput, RegisterUnitInput, SayLine, StartInUnitInput, StepInput, StopOutsideInput } from "./herdr-move.types.ts";
 import { hostHerdrPlace } from "./herdr-place.ts";
@@ -39,10 +39,10 @@ export async function startHerdr({ move }: MoveStartOptions, dependencies: MoveD
 
 function refuseUnmoved({ move, session, place, outside, dependencies }: RefusalInput): void {
   if (!move && place.kind === "unknown") {
-    throw new ServiceRefusal(`where the herdr server for session ${session} runs cannot be read (${place.why}), so it is not started. Run \`atomaut start herdr --move\` to stop whatever runs and start the unit`);
+    throw new ServiceRefusalError(`where the herdr server for session ${session} runs cannot be read (${place.why}), so it is not started. Run \`atomaut start herdr --move\` to stop whatever runs and start the unit`);
   }
   if (outside && !move) {
-    throw new ServiceRefusal(`the herdr server for session ${session} runs outside atomaut-herdr.service (${whereOf(place)}), and moving it ends every pane and agent in it: ${running(dependencies.liveRuns())}. `
+    throw new ServiceRefusalError(`the herdr server for session ${session} runs outside atomaut-herdr.service (${whereOf(place)}), and moving it ends every pane and agent in it: ${running(dependencies.liveRuns())}. `
       + "Run `atomaut start herdr --move` at a quiet moment");
   }
 }
@@ -88,7 +88,7 @@ async function stopOutsideServer({ session, place, outside, dependencies, report
     return;
   }
   const stopped = dependencies.services.run("herdr", ["--session", session, "server", "stop"]);
-  if (stopped.status !== 0) throw new ServiceRefusal(`herdr would not stop its server for session ${session}: ${(stopped.stderr || stopped.stdout).trim() || `exit ${stopped.status}`}. Nothing was started`);
+  if (stopped.status !== 0) throw new ServiceRefusalError(`herdr would not stop its server for session ${session}: ${(stopped.stderr || stopped.stdout).trim() || `exit ${stopped.status}`}. Nothing was started`);
   await goneOrRefuse(session, dependencies);
   report(STEP.stop, `stopped the herdr server that ran outside the unit (${whereOf(place)}); herdr restores its workspaces when the unit's server is up`);
 }
@@ -104,7 +104,7 @@ async function answerInUnit({ session, dependencies, report }: AnswerInUnitInput
 }
 
 /**
- * The unit's start under `withinTime`, with the time-out refused as a `ServiceRefusal` like every other refusal here, so a caller that prints refusals and carries on (onboard) does so for it too.
+ * The unit's start under `withinTime`, with the time-out refused as a `ServiceRefusalError` like every other refusal here, so a caller that prints refusals and carries on (onboard) does so for it too.
  * @param ms the longest the start may take, in ms
  * @param promise the start being bounded
  */
@@ -112,7 +112,7 @@ async function bounded<T>(ms: number, promise: Promise<T>): Promise<T> {
   try {
     return await withinTime(ms, "starting the herdr unit", promise);
   } catch (error) {
-    throw error instanceof TimeLimitError ? new ServiceRefusal(error.message) : error;
+    throw error instanceof TimeLimitError ? new ServiceRefusalError(error.message) : error;
   }
 }
 
@@ -128,7 +128,7 @@ async function step<T>({ stepNumber, doing, fix, body }: StepInput<T>): Promise<
   try {
     return await body();
   } catch (error) {
-    throw new ServiceRefusal(`step ${stepNumber} of ${MOVE_STEPS} (${doing}) failed: ${(error as Error).message.replace(/\.+$/, "")}. ${fix}`);
+    throw new ServiceRefusalError(`step ${stepNumber} of ${MOVE_STEPS} (${doing}) failed: ${(error as Error).message.replace(/\.+$/, "")}. ${fix}`);
   }
 }
 
@@ -137,7 +137,7 @@ async function goneOrRefuse(session: string, dependencies: MoveDependencies): Pr
     if (dependencies.placeOf(session).kind === "none") return;
     await dependencies.wait(STOP_WAIT_MS);
   }
-  throw new ServiceRefusal(`the herdr server for session ${session} still runs after \`server stop\`. Nothing was started`);
+  throw new ServiceRefusalError(`the herdr server for session ${session} still runs after \`server stop\`. Nothing was started`);
 }
 
 /** Where the server runs once it reads as in the unit. atomaut has no call that asks herdr itself, so "answering" is the place check naming the unit's own process group or cgroup.
@@ -149,7 +149,7 @@ async function answeringInUnit(session: string, dependencies: MoveDependencies):
     const where = await unitPlaceOrWait(session, dependencies);
     if (where !== null) return where;
   }
-  throw new ServiceRefusal(`the herdr server for session ${session} is not running in the unit ${STOP_TRIES * STOP_WAIT_MS / MS_PER_SECOND}s after it started`);
+  throw new ServiceRefusalError(`the herdr server for session ${session} is not running in the unit ${STOP_TRIES * STOP_WAIT_MS / MS_PER_SECOND}s after it started`);
 }
 
 /**

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { asked, closedAfter, UNIT_A, until } from "../desk.test.support.ts";
-import { connectJobserver,JobserverUnreachable } from "./client.ts";
+import { connectJobserver,JobserverUnreachableError } from "./client.ts";
 import { leaseOf, served, servedSandboxed } from "./served-desk.test.support.ts";
 
 test("HEY-560: the budget answer says what each lease booked and uses, and has no leases when there are none", async () => {
@@ -36,7 +36,7 @@ test("HEY-610: a sandboxed caller finds its own wait by the pid it sent", { skip
   const client = await connectJobserver(path);
   let isWaiting = false;
   const pending = client.acquire({ pid: 21, name: "suite", jobs: 4, wait: true }, () => { isWaiting = true; });
-  const dropped = assert.rejects(pending, JobserverUnreachable);
+  const dropped = assert.rejects(pending, JobserverUnreachableError);
   closedAfter(() => {
     client.close();
     return dropped;

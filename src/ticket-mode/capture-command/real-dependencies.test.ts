@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { checkoutFolder } from "../capture-command.test.support.ts";
 import { openQueueFiles } from "../queue-store/files.ts";
 import { emptyQueue, loadQueue } from "../queue-store/queue.ts";
-import { CaptureRefusal } from "../ui-server/capture.ts";
+import { CaptureRefusalError } from "../ui-server/capture.ts";
 import { checkoutAround, copyQueue } from "./real-dependencies.ts";
 
 test("HEY-274: the copied queue is whole, whether the board keeps it in a database or in one file, and a file that is not there is refused", () => {
@@ -19,7 +19,7 @@ test("HEY-274: the copied queue is whole, whether the board keeps it in a databa
   assert.deepEqual(loadQueue(to, 9), queue);
   copyQueue(to, join(directory, "again.json"));
   assert.deepEqual(loadQueue(join(directory, "again.json"), 9), queue);
-  assert.throws(() => copyQueue(join(directory, "none.json"), to), CaptureRefusal);
+  assert.throws(() => copyQueue(join(directory, "none.json"), to), CaptureRefusalError);
 });
 
 test("HEY-349: the checkout around a folder is found from a nested one, past a package.json of another name, and is null outside one", () => {

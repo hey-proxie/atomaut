@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { defaultLogDependencies, JOURNAL_LINES, journalArguments, LogReadFailure, readBoardLog } from "./board-log.ts";
+import { defaultLogDependencies, JOURNAL_LINES, journalArguments, LogReadFailureError, readBoardLog } from "./board-log.ts";
 import type { KindCase, LogDependencies, RecordedOptions } from "./board-log.types.ts";
 import { kindsOf } from "./board-log-kinds.ts";
 
@@ -141,7 +141,7 @@ test("a read of the newest 20 000 lines says where it stopped", async () => {
 test("a journalctl that fails throws its first line of stderr with the command, never an empty log", async () => {
   const { deps } = recorded("linux", { journal: new Error("No journal files were found.\n-- No entries --") });
   await assert.rejects(readBoardLog({ sinceMs: WINDOW }, deps), (error: unknown) => {
-    assert.ok(error instanceof LogReadFailure);
+    assert.ok(error instanceof LogReadFailureError);
     assert.equal(error.message, `journalctl --user -u atomaut-instance.service -u agent-org-instance.service -u atomaut-watchdog.service -u agent-org-watchdog.service --since @${WINDOW / 1000}: No journal files were found.`);
     return true;
   });
@@ -170,7 +170,7 @@ test("a launchd log file that is not there has no lines, and one that cannot be 
   const directory = temporaryDirectory("board-log-read-");
   const { read } = defaultLogDependencies();
   assert.equal(read(`${directory}/instance.log`), null);
-  assert.throws(() => read(directory), (error: unknown) => error instanceof LogReadFailure && error.message.startsWith(`${directory}: `) && /EISDIR/.test(error.message));
+  assert.throws(() => read(directory), (error: unknown) => error instanceof LogReadFailureError && error.message.startsWith(`${directory}: `) && /EISDIR/.test(error.message));
   mkdirSync(`${directory}/.atomaut/logs/instance.log`, { recursive: true });
-  await assert.rejects(readBoardLog({ sinceMs: WINDOW }, { ...recorded("darwin").deps, home: directory, read }), LogReadFailure);
+  await assert.rejects(readBoardLog({ sinceMs: WINDOW }, { ...recorded("darwin").deps, home: directory, read }), LogReadFailureError);
 });

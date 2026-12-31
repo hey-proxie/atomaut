@@ -14,7 +14,7 @@ import { createBoard } from "../../ticket-mode/server.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings-parse.ts";
 import { ticketReadOf } from "../../ticket-mode/ticket-source/ticket-read.ts";
 import { actionTools } from "../action-tools.ts";
-import { BoardRefusal } from "../board/board-client.ts";
+import { BoardRefusalError } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import { fieldOf } from "../field-of.test.support.ts";
 import { readTools } from "../read-tools.ts";
@@ -43,7 +43,7 @@ function boardOf(over: RunOverride = () => ({})) {
   const { api } = createBoard({ settings, source: tracker, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath, choicePath: join(directory, "choice.json"), pool, now: () => Date.UTC(2026, 11, 22, 12), version: "v0.1.0", next: () => null });
   const call = async (method: string, path: string, body: Record<string, unknown> = {}) => {
     const [status, value] = await api(method, path, { body });
-    if (status >= 400) throw new BoardRefusal(status, String((value as ErrorBody).error));
+    if (status >= 400) throw new BoardRefusalError(status, String((value as ErrorBody).error));
     return value;
   };
   const board: BoardClient = { read: (path) => call("GET", path), send: (path, body) => call("POST", path, body) };

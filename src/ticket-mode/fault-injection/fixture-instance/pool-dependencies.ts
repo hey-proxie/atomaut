@@ -2,7 +2,7 @@
 /** module: what the fixture's pool is made with: the fakes and the clock in place of everything outside */
 import { join } from "node:path";
 
-import { FleetClientAbsent } from "../../fleet-boxes/read.ts";
+import { FleetClientAbsentError } from "../../fleet-boxes/read.ts";
 import type { PoolDependencies } from "../../pool/pool-seams.types.ts";
 import type { DrainStore } from "../../pool-start/pool-drain.types.ts";
 import { faultyTracker } from "../fault-tracker.ts";
@@ -14,7 +14,7 @@ export function poolDependenciesOf({ files, clock, switches, fakes }: PoolParts)
     load: () => ({ load: 1, cores: 8 }), transcriptsRoot: join(files.dir, "transcripts"), pluginRecord: join(files.dir, "no-plugin-record.json"), wait: async () => {},
     herdrService: { registered: () => true, start: () => { fakes.serviceStarts.push(clock.time.now); } },
     git: async (_cwd, gitArguments) => { throw new Error(`the fixture runs no git (git ${gitArguments.join(" ")})`); },
-    originRun: async () => ({ status: 128, stdout: "" }), fleetStatus: async () => { throw new FleetClientAbsent("the fixture has no fleet client"); }, fleetTrial: async () => { throw new FleetClientAbsent("the fixture has no fleet client"); },
+    originRun: async () => ({ status: 128, stdout: "" }), fleetStatus: async () => { throw new FleetClientAbsentError("the fixture has no fleet client"); }, fleetTrial: async () => { throw new FleetClientAbsentError("the fixture has no fleet client"); },
     restartReads: fakes.herdr.restartReads, calls: clock.calls, paneEnv: (pane) => fakes.herdr.envs.get(pane) ?? null, drain: memoryDrain(), startUpdate: () => {},
   };
 }

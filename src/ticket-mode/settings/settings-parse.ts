@@ -23,7 +23,7 @@ import { isReviewerRequired, publisherOf, publishWhenOf } from "./publisher-read
 import { fleetCommandOf, workerLimitsOf } from "./run-limits.ts";
 import { denyRules, pluginList, preflightOf, reviewCommentsOf, terminalTemplate } from "./run-rule-readers.ts";
 import type { Head, ParseGiven, Parts } from "./settings-parse.types.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { TicketSettingsRefusalError } from "./settings-refusal.ts";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
 import { connectorPatterns, repositoryNameOf, takenStatesOf, ticketKeyOf } from "./tracker-readers.ts";
 import { absolutePath, isObject, positiveInteger, settingOf, stateName } from "./value-readers.ts";
@@ -38,7 +38,7 @@ import { absolutePath, isObject, positiveInteger, settingOf, stateName } from ".
  */
 export function parseTicketSettings(host: unknown, given: ParseGiven = {}): TicketSettings {
   const { home = homedir(), machine = hostname(), catalog = defaultCatalog() } = given;
-  if (!isObject(host)) throw new TicketSettingsRefusal("(root)", "must be a JSON object");
+  if (!isObject(host)) throw new TicketSettingsRefusalError("(root)", "must be a JSON object");
   const head = headOf(host, home, machine);
   const parts = partsOf(head, catalog);
   return Object.freeze({
@@ -72,7 +72,7 @@ function partsOf(head: Head, catalog: Catalog): Parts {
 
 function isCodeHostStackRequired(codeHost: BlockReport): boolean {
   const stack = settingOf(codeHost, "stack");
-  if (stack.value !== undefined && typeof stack.value !== "boolean") throw new TicketSettingsRefusal(stack.at, `must be true or false, not ${JSON.stringify(stack.value)}`);
+  if (stack.value !== undefined && typeof stack.value !== "boolean") throw new TicketSettingsRefusalError(stack.at, `must be true or false, not ${JSON.stringify(stack.value)}`);
   return stack.value ?? true;
 }
 
@@ -209,7 +209,7 @@ function limitsOf({ tickets }: Head, { providers, stackRequired }: Parts) {
 function clonesOf(host: Record<string, unknown>): Record<string, string> {
   const clones = host.clones;
   if (!isObject(clones) || Object.keys(clones).length === 0) {
-    throw new TicketSettingsRefusal("clones", "must map at least one repository name to its checkout, e.g. { \"nbl-ui-netbox\": \"/abs/nbl-ui-netbox\" }");
+    throw new TicketSettingsRefusalError("clones", "must map at least one repository name to its checkout, e.g. { \"nbl-ui-netbox\": \"/abs/nbl-ui-netbox\" }");
   }
   return Object.fromEntries(Object.entries(clones).map(([name, path]) => [name, absolutePath(path, `clones.${name}`)]));
 }
@@ -217,14 +217,14 @@ function clonesOf(host: Record<string, unknown>): Record<string, string> {
 /** The `tickets` of `host`, refusing the host when it is present and no object. */
 function ticketsOf(host: Record<string, unknown>): Record<string, unknown> {
   const tickets = host.tickets ?? {};
-  if (!isObject(tickets)) throw new TicketSettingsRefusal("tickets", "must be an object when present");
+  if (!isObject(tickets)) throw new TicketSettingsRefusalError("tickets", "must be an object when present");
   return tickets;
 }
 
 /** The `herdrSession` of `tickets` as a herdr session name, refusing the host when it is none. */
 function sessionOf(tickets: Record<string, unknown>): string {
   const session = tickets.herdrSession ?? "tickets";
-  if (typeof session !== "string" || !/^[A-Za-z0-9_-]+$/.test(session)) throw new TicketSettingsRefusal("tickets.herdrSession", "must be a herdr session name");
+  if (typeof session !== "string" || !/^[A-Za-z0-9_-]+$/.test(session)) throw new TicketSettingsRefusalError("tickets.herdrSession", "must be a herdr session name");
   return session;
 }
 
@@ -234,7 +234,7 @@ function sessionOf(tickets: Record<string, unknown>): string {
  */
 function refuseMessagingOfAHostWithAProject(host: Record<string, unknown>, tickets: Record<string, unknown>): void {
   if (Object.hasOwn(tickets, "messaging") && !hasTicketOnlyShape(host)) {
-    throw new TicketSettingsRefusal("tickets.messaging", "is not read on a host that declares a project: messaging is set in its project.json's messaging key");
+    throw new TicketSettingsRefusalError("tickets.messaging", "is not read on a host that declares a project: messaging is set in its project.json's messaging key");
   }
 }
 

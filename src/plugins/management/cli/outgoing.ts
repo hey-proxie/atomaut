@@ -10,7 +10,7 @@ import type { CatalogPlugin } from "../../manifest.types.ts";
 import type { PluginDependencies } from "../../manifest/dependencies.types.ts";
 import type { PluginModule, PluginSettings } from "../../manifest/module.types.ts";
 import type { MachineNamed, Outgoing, OutgoingMachine, ReleaseStep } from "../cli.types.ts";
-import { PluginCommandRefusal } from "../manage/refusal.ts";
+import { PluginCommandRefusalError } from "../manage/refusal.ts";
 
 /**
  * The plugin's module and implementation, loaded for this machine to release what it put there. A plugin whose code is not a bundled module has nothing to release.
@@ -24,7 +24,7 @@ import { PluginCommandRefusal } from "../manage/refusal.ts";
  */
 export async function loadOutgoing(plugin: CatalogPlugin, settings: PluginSettings, { stateDir: stateDirectory, importModule = (url) => import(url) }: OutgoingMachine): Promise<Outgoing> {
   if (plugin.where !== "bundled" || plugin.dir === null || plugin.entry === null) return { machineName: null, release: () => ({ ok: true, detail: "" }) };
-  if (!doesReadConcernContract(plugin.concern, plugin.contract)) throw new PluginCommandRefusal(unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract }));
+  if (!doesReadConcernContract(plugin.concern, plugin.contract)) throw new PluginCommandRefusalError(unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract }));
   const module = (await importModule(pathToFileURL(join(plugin.dir, plugin.entry)).href)) as PluginModule;
   const dependencies = realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: stateDirectory, pick: "assigned" });
   const machineName = module.release === undefined ? null : await nameOfBuilt(module, settings, dependencies);

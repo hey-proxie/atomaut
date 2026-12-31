@@ -5,13 +5,13 @@ import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../.
 import { mainVersionName, mirrorTags } from "../../tool-copy/tool-install/git-mirror.ts";
 import { toolVersionAt } from "../../tool-copy/tool-versions.ts";
 import type { Choice, NewestRelease } from "../../update.types.ts";
-import { UpdateRefusal } from "../dependencies.ts";
+import { UpdateRefusalError } from "../dependencies.ts";
 import type { Channel, UpdateDependencies } from "../index.types.ts";
 import { doesDeclareUiBuildIn } from "../ui-asset.ts";
 
 const refuseNoRelease = (tags: readonly string[], wanted: string): never => {
   const why = wanted === LATEST ? `it holds no release tag after fetching them; the tags it has: ${tags.join(", ") || "none"}` : `${wanted} is not a release it holds; the release tags it has: ${tags.filter(isReleaseTag).join(", ") || "none"}`;
-  throw new UpdateRefusal(`atomaut was not moved: ${why}. It stays where it is and does not fall back to main.`);
+  throw new UpdateRefusalError(`atomaut was not moved: ${why}. It stays where it is and does not fall back to main.`);
 };
 
 /**

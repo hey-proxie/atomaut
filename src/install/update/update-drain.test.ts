@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { currentVersionName } from "../tool-copy/tool-install/current-version.ts";
-import { didUpdate, pinnedVersion, UpdateRefusal } from "../update.ts";
+import { didUpdate, pinnedVersion, UpdateRefusalError } from "../update.ts";
 import { breakingLines } from "./breaking-release.ts";
 import { readDrain, writeDrain } from "./update-drain.ts";
 import type { InstalledOptions } from "./update-drain.types.ts";
@@ -173,6 +173,6 @@ test("a host file toolVersion that is neither latest nor a release tag is refuse
   const host = (toolVersion: unknown) => { writeFileSync(rig.hostPath, JSON.stringify({ clones: {}, toolVersion })); return { ...rig.env, ATOMAUT_HOST: rig.hostPath }; };
   assert.equal(pinnedVersion(host("v0.2.0")), "v0.2.0");
   assert.equal(pinnedVersion(host("latest")), undefined);
-  assert.throws(() => pinnedVersion(host("main")), (error: Error) => error instanceof UpdateRefusal && /toolVersion is "main", which is neither "latest" nor a release tag/.test(error.message));
+  assert.throws(() => pinnedVersion(host("main")), (error: Error) => error instanceof UpdateRefusalError && /toolVersion is "main", which is neither "latest" nor a release tag/.test(error.message));
   mkdirSync(rig.tool, { recursive: true });
 });

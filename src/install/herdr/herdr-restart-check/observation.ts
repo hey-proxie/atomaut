@@ -9,7 +9,7 @@ import { runPlace } from "../../../ticket-mode/pool/pool-state.ts";
 import { readScreen } from "../../../ticket-mode/pool-resume/agent-pane.ts";
 import { resumeAfterRestart } from "../../../ticket-mode/pool-resume/pool-resume.ts";
 import { readRestart, RESTARTS_FILE } from "../../../ticket-mode/pool-resume/restart-reading.ts";
-import { asked, awaitAnswer, CheckFailed, isReadyWithin, LOOK_MS, restartUnit } from "../herdr-restart-scratch.ts";
+import { asked, awaitAnswer, CheckFailedError, isReadyWithin, LOOK_MS, restartUnit } from "../herdr-restart-scratch.ts";
 import type { Scratch } from "../herdr-restart-scratch.types.ts";
 import type { AgentRow, CollectedWork, Observation, RunState } from "./observation.types.ts";
 import { contextWithStandIns, entryOf, KEYS, missingAt } from "./stand-ins.ts";
@@ -54,14 +54,14 @@ async function restartedStatus(context: PoolContext, scratch: Scratch): Promise<
   await restartUnit(scratch);
   await awaitAnswer(scratch, "after the restart");
   const lost = await missingAt(context, scratch, 2);
-  if (lost !== null) throw new CheckFailed(`herdr restored no pane for ${lost} after the restart`);
+  if (lost !== null) throw new CheckFailedError(`herdr restored no pane for ${lost} after the restart`);
   return statusByLabel(context);
 }
 
 /** The status of each run herdr lists to `context`, by label. */
 async function statusByLabel(context: PoolContext): Promise<ReadonlyMap<string, string>> {
   const agents = await readAgentsAsync({ run: (arguments_) => context.herdrCall(arguments_, HERDR_CALL_MS), ...context.session });
-  if (agents === null) throw new CheckFailed("herdr's listing could not be read after the restart");
+  if (agents === null) throw new CheckFailedError("herdr's listing could not be read after the restart");
   return new Map(agents.map((agent) => [agent.label, agent.status]));
 }
 

@@ -29,8 +29,8 @@ const HOST_ENV = "ATOMAUT_HOST";
 export const BAD_SESSION_NAME = "tickets.herdrSession must be a herdr session name";
 
 /** The seat session cannot be told: a name that is no herdr session's, or a host file that is named and cannot be read. Typing into a guessed session would reach the wrong seat, so callers report it. */
-export class SeatSessionRefusal extends Error {
-  override name = "SeatSessionRefusal";
+export class SeatSessionRefusalError extends Error {
+  override name = "SeatSessionRefusalError";
 }
 
 
@@ -63,7 +63,7 @@ function parsedHostFile(path: string, read: HostFileReader): unknown {
   try {
     return JSON.parse(read(path));
   } catch (error) {
-    throw new SeatSessionRefusal(`the host file ${path} (${HOST_ENV}) cannot be read, so the herdr session of the seats is not known: ${Error.isError(error) ? error.message : String(error)}`, { cause: error });
+    throw new SeatSessionRefusalError(`the host file ${path} (${HOST_ENV}) cannot be read, so the herdr session of the seats is not known: ${Error.isError(error) ? error.message : String(error)}`, { cause: error });
   }
 }
 
@@ -77,7 +77,7 @@ export function seatSessionOf(host: unknown): string {
   if (!hasBoard(host)) return ORG_SESSION;
   const named = (host as HostFileWithTickets).tickets.herdrSession;
   if (named === undefined) return DEFAULT_HERDR_SESSION;
-  if (typeof named !== "string" || !HERDR_SESSION_NAME.test(named)) throw new SeatSessionRefusal(BAD_SESSION_NAME);
+  if (typeof named !== "string" || !HERDR_SESSION_NAME.test(named)) throw new SeatSessionRefusalError(BAD_SESSION_NAME);
   return named;
 }
 

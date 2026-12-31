@@ -3,11 +3,11 @@
 import { attempt, messageOf } from "../../../lib/attempt.ts";
 import type { saveEdit } from "../../../ticket-mode/settings-view/settings-edit.ts";
 import type { Change } from "../../../ticket-mode/settings-view/settings-edit.types.ts";
-import { SettingsEditRefusal } from "../../../ticket-mode/settings-view/settings-edit/file-reading.ts";
+import { SettingsEditRefusalError } from "../../../ticket-mode/settings-view/settings-edit/file-reading.ts";
 import type { StepResult } from "../../manifest/module.types.ts";
 import type { Outgoing, SaveOrRestoreInput } from "../cli.types.ts";
 import type { Plan } from "../manage.types.ts";
-import { PluginCommandRefusal } from "../manage/refusal.ts";
+import { PluginCommandRefusalError } from "../manage/refusal.ts";
 
 /**
  * Whether a release took anything off the machine: one that said nothing took nothing, so there is nothing to put back.
@@ -46,7 +46,7 @@ function doesNameMachine(address: string, machineName: string | null): boolean {
 export function releasePlugin(plan: Plan, outgoing: Outgoing | null): StepResult | null {
   if (outgoing === null) return null;
   const released = outgoing.release();
-  if (!released.ok) throw new PluginCommandRefusal(`${plan.leaves?.plugin.name} could not be released, so nothing was changed: ${released.detail}`);
+  if (!released.ok) throw new PluginCommandRefusalError(`${plan.leaves?.plugin.name} could not be released, so nothing was changed: ${released.detail}`);
   return released;
 }
 
@@ -68,8 +68,8 @@ export async function saveOrRestore({ save, plan, outgoing, released }: SaveOrRe
 }
 
 /** The refusal of a save that failed with `error` after the plugin `name` was released: it says whether `back`, the putting back, worked. */
-function refusalAfterRelease(error: unknown, name: string | undefined, back: StepResult): SettingsEditRefusal {
-  return new SettingsEditRefusal(`${messageOf(error)}. ${name} had been released, so ${back.ok ? "it was put back" : "it could NOT be put back"}${back.detail === "" ? "" : `: ${back.detail}`}`);
+function refusalAfterRelease(error: unknown, name: string | undefined, back: StepResult): SettingsEditRefusalError {
+  return new SettingsEditRefusalError(`${messageOf(error)}. ${name} had been released, so ${back.ok ? "it was put back" : "it could NOT be put back"}${back.detail === "" ? "" : `: ${back.detail}`}`);
 }
 
 /**

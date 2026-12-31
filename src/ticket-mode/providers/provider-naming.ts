@@ -6,7 +6,7 @@ import { CONCERN_OF_BLOCK, type ProviderBlock } from "../../plugins/concerns.ts"
 import { enableRefusal, onlyOneSentence, quoted } from "../../plugins/management/rules.ts";
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import { blockSettings, pluginNamed, pluginsOfConcern } from "../../plugins/registry.ts";
-import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
+import { TicketSettingsRefusalError } from "../settings/settings-refusal.ts";
 import type { Named, PluginEnablement, UndeclaredKeys } from "./provider-naming.types.ts";
 
 /** The provider a block with no block of its own, and no alias, is: what a machine with no `tickets.providers` runs today. */
@@ -78,7 +78,7 @@ function providerNameOf(block: ProviderBlock, value: Record<string, unknown>, ca
 function refuseEnabledPlugin({ block, provider, enabled, catalog }: PluginEnablement): void {
   const plugin = pluginNamed(catalog, provider);
   const refusal = enabled && plugin !== undefined ? enableRefusal(plugin) : null;
-  if (refusal !== null) throw new TicketSettingsRefusal(`tickets.providers.${block}.provider`, `is refused: ${refusal}`);
+  if (refusal !== null) throw new TicketSettingsRefusalError(`tickets.providers.${block}.provider`, `is refused: ${refusal}`);
 }
 
 /**
@@ -87,8 +87,8 @@ function refuseEnabledPlugin({ block, provider, enabled, catalog }: PluginEnable
  * @param block the block's name, whose default plugin the refusal names
  * @param value the block's value, which is not an object
  */
-function notAnObject(at: string, block: ProviderBlock, value: unknown): TicketSettingsRefusal {
-  return new TicketSettingsRefusal(at, `must be an object with a provider, such as { "provider": "${DEFAULT_PROVIDER[block]}" }, not ${JSON.stringify(value)}`);
+function notAnObject(at: string, block: ProviderBlock, value: unknown): TicketSettingsRefusalError {
+  return new TicketSettingsRefusalError(at, `must be an object with a provider, such as { "provider": "${DEFAULT_PROVIDER[block]}" }, not ${JSON.stringify(value)}`);
 }
 
 /**
@@ -96,8 +96,8 @@ function notAnObject(at: string, block: ProviderBlock, value: unknown): TicketSe
  * @param at where the block's `provider` is named in the host file
  * @param names the plugins the block may name, as the refusal lists them
  */
-function missingProvider(at: string, names: string[]): TicketSettingsRefusal {
-  return new TicketSettingsRefusal(at, `is required: name the block's provider, one of ${quoted(names)}, as onboard does`);
+function missingProvider(at: string, names: string[]): TicketSettingsRefusalError {
+  return new TicketSettingsRefusalError(at, `is required: name the block's provider, one of ${quoted(names)}, as onboard does`);
 }
 
 /**
@@ -106,10 +106,10 @@ function missingProvider(at: string, names: string[]): TicketSettingsRefusal {
  * @param provider the provider the block names, which may not even be a string
  * @param catalog the registry the provider is looked up in
  */
-function unusableProvider(block: ProviderBlock, provider: unknown, catalog: Catalog): TicketSettingsRefusal {
+function unusableProvider(block: ProviderBlock, provider: unknown, catalog: Catalog): TicketSettingsRefusalError {
   const at = `tickets.providers.${block}.provider`;
   const refused = catalog.refusals.find(({ plugin: refusedName }) => refusedName === provider);
-  return new TicketSettingsRefusal(at, refused === undefined ? `must be one of ${quoted(choosable(block, catalog))}, not ${JSON.stringify(provider)}` : `names a plugin that was refused: ${refused.why}`);
+  return new TicketSettingsRefusalError(at, refused === undefined ? `must be one of ${quoted(choosable(block, catalog))}, not ${JSON.stringify(provider)}` : `names a plugin that was refused: ${refused.why}`);
 }
 
 /**
@@ -124,7 +124,7 @@ function unusableProvider(block: ProviderBlock, provider: unknown, catalog: Cata
 function refuseUndeclaredKeys({ block, value, provider, allowed, at }: UndeclaredKeys): void {
   for (const key of Object.keys(value)) {
     if (key !== "provider" && key !== "enabled" && !allowed.includes(key)) {
-      throw new TicketSettingsRefusal(`${at}.${key}`, `is not a setting of ${provider === "none" ? block : provider}: its settings are ${["provider", "enabled", ...allowed].join(", ")}`);
+      throw new TicketSettingsRefusalError(`${at}.${key}`, `is not a setting of ${provider === "none" ? block : provider}: its settings are ${["provider", "enabled", ...allowed].join(", ")}`);
     }
   }
 }
@@ -138,9 +138,9 @@ function refuseUndeclaredKeys({ block, value, provider, allowed, at }: Undeclare
 function isEnabledOf(block: ProviderBlock, value: Record<string, unknown>, provider: string): boolean {
   if (value.enabled === undefined) return true;
   const at = `tickets.providers.${block}.enabled`;
-  if (typeof value.enabled !== "boolean") throw new TicketSettingsRefusal(at, `must be true or false, not ${JSON.stringify(value.enabled)}`);
+  if (typeof value.enabled !== "boolean") throw new TicketSettingsRefusalError(at, `must be true or false, not ${JSON.stringify(value.enabled)}`);
   const only = value.enabled ? null : onlyOneSentence(CONCERN_OF_BLOCK[block], provider);
-  if (only !== null) throw new TicketSettingsRefusal(at, `is false, but ${only}: leave it enabled`);
+  if (only !== null) throw new TicketSettingsRefusalError(at, `is false, but ${only}: leave it enabled`);
   return value.enabled;
 }
 

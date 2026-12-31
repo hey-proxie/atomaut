@@ -26,7 +26,9 @@ import { previewEdit } from "./settings-edit.ts";
 export const withoutValue = (value: Secret) => (text: string): string => text.split(value.reveal()).join("<redacted>");
 
 /** A secret the page cannot store, said without the value. */
-export class SecretRefusal extends Error {}
+export class SecretRefusalError extends Error {
+  override name = "SecretRefusalError";
+}
 
 /** One line of printable ASCII with no space, quote or backslash: what an API token is, and what `security -i` reads inside double quotes as it is. */
 const TOKEN = /^[\u{21}\u{23}-\u{5B}\u{5D}-\u{7E}]+$/u;
@@ -42,7 +44,7 @@ const SECRET_MODE = 0o600;
  * Throws a refusal. Every refusal is worded without the value: the shape of a wrong value is described, never quoted.
  * @param why what is wrong, in words that do not carry the value
  */
-const refuse = (why: string): never => { throw new SecretRefusal(why); };
+const refuse = (why: string): never => { throw new SecretRefusalError(why); };
 
 /**
  * The request a body makes, or the refusal that says what is wrong with it. A wrong value is described by its shape and never quoted.

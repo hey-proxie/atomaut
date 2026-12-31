@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { PromptCancelled } from "../prompts/prompts.ts";
+import { PromptCancelledError } from "../prompts/prompts.ts";
 import type { Prompts } from "../prompts/prompts.types.ts";
 import { onboardOutput } from "./onboard-output.ts";
 import { pickRepositories } from "./onboard-repos.ts";
@@ -451,8 +451,8 @@ test("a destination directory that cannot be read is not called empty and is not
 
 test("a prompt that is cancelled stops the picker", async () => {
   const { cwd, home } = repos();
-  const { dependencies } = pickerOver({ cwd: cwd, home: home, answers: [() => { throw new PromptCancelled(); }] });
-  await assert.rejects(pickRepositories({}, dependencies), PromptCancelled);
+  const { dependencies } = pickerOver({ cwd: cwd, home: home, answers: [() => { throw new PromptCancelledError(); }] });
+  await assert.rejects(pickRepositories({}, dependencies), PromptCancelledError);
 });
 
 test("the clone commands are shown with --verbose, one for each repository, above the list, and not without it", async () => {

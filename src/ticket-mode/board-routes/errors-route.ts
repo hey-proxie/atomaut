@@ -8,11 +8,11 @@
  * that is not a name are refused with a 400; a read that fails is an error, never an empty list. The ticket hook refuses a run that calls this path itself, as it does every route in `mcp-routes.ts`.
  * @module
  */
-import { JournalRefusal, ownJournal } from "../../monitoring/own-journal/reader.ts";
+import { JournalRefusalError, ownJournal } from "../../monitoring/own-journal/reader.ts";
 import type { OwnJournal } from "../../monitoring/own-journal/reader.types.ts";
 import { isName, readErrors } from "../failure-alerts/errors.ts";
 import type { ErrorsAsk, ErrorsRead } from "../failure-alerts/errors.types.ts";
-import { askDoor, DoorUnread } from "../monitoring-read/door-client.ts";
+import { askDoor, DoorUnreadError } from "../monitoring-read/door-client.ts";
 import { safeWords, scrubbedErrors } from "../monitoring-read/scrub.ts";
 import type { DoorReach, ErrorsAskOutcome, ErrorsRouteDependencies, ErrorsRouteRequest, Refusal, SourceReach } from "./errors-route.types.ts";
 import type { Answer } from "./index.types.ts";
@@ -60,7 +60,7 @@ async function doorAnswer(reach: DoorReach, ask: ErrorsAsk): Promise<Answer> {
   try {
     return await passedOn(reach, ask);
   } catch (error) {
-    if (error instanceof DoorUnread) return insteadOfDoor(reach, ask, error.message);
+    if (error instanceof DoorUnreadError) return insteadOfDoor(reach, ask, error.message);
     throw error;
   }
 }
@@ -96,7 +96,7 @@ async function readOfJournal(journal: OwnJournal, ask: ErrorsAsk): Promise<Answe
   try {
     return [200, await journal.read(ask)];
   } catch (error) {
-    if (error instanceof JournalRefusal) return refuse(error.status, error.message);
+    if (error instanceof JournalRefusalError) return refuse(error.status, error.message);
     return refuse(502, `this host's journal could not be read: ${String((error as Error).message)}`);
   }
 }

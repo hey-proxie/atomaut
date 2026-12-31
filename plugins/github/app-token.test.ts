@@ -8,7 +8,7 @@ import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { HOUR, textFor } from "./app-token.test.support.ts";
 import type { FakeGithubOptions, InstallationFakeOptions, RecordedCall } from "./app-token.types.ts";
 import { appToken } from "./app-token/cached-token.ts";
-import { AppTokenFailure } from "./app-token/failure.ts";
+import { AppTokenFailureError } from "./app-token/failure.ts";
 import type { Fetch } from "./app-token/github-api.types.ts";
 import { installationGrant } from "./app-token/installation-reads.ts";
 import type { AppIdentity } from "./app-token/jwt.types.ts";
@@ -38,7 +38,7 @@ const expiresAtOf = (secondsFromNow: number) => new Date((NOW + secondsFromNow) 
 const reply = (status: number, body: unknown) => ({ status, text: async () => JSON.stringify(body) });
 
 /**
- * The stage a run failed at, `no failure` when it did not fail, or `wrong error` when it failed with something that is not an {@link AppTokenFailure}.
+ * The stage a run failed at, `no failure` when it did not fail, or `wrong error` when it failed with something that is not an {@link AppTokenFailureError}.
  * @param run the call to make
  */
 const stage = async (run: AnswerRun): Promise<string> => {
@@ -46,7 +46,7 @@ const stage = async (run: AnswerRun): Promise<string> => {
     await run();
     return "no failure";
   } catch (error) {
-    return error instanceof AppTokenFailure ? error.stage : "wrong error";
+    return error instanceof AppTokenFailureError ? error.stage : "wrong error";
   }
 };
 
@@ -113,7 +113,7 @@ test("#4900: a declared installation id skips discovery; two installations and n
   assert.deepEqual(declared.calls.map((c) => new URL(c.url).pathname), ["/app/installations/77/access_tokens"]);
   for (const installations of [[1, 2], []]) {
     await assert.rejects(mintInstallationToken({ app: APP, privateKey, fetch: fakeGithub({ installations }).fetch, now: NOW }),
-      (error: unknown) => error instanceof AppTokenFailure && error.stage === "installation" && /installationId/.test(error.message));
+      (error: unknown) => error instanceof AppTokenFailureError && error.stage === "installation" && /installationId/.test(error.message));
   }
 });
 
@@ -159,7 +159,7 @@ test("#4900: a torn, foreign or absent cache file is a miss and never a token; o
 test("#4900: an unreadable key is a failure at the `key` stage, and nothing is written", async () => {
   const directory = temporaryDirectory("app-token-4900-");
   await assert.rejects(appToken({ role: "scheduler", app: APP, cacheDirectory: directory, dependencies: { now: () => NOW, fetch: fakeGithub().fetch, readKey: unreadable } }),
-    (error: unknown) => error instanceof AppTokenFailure && error.stage === "key" && error.message.includes(APP.keyPath));
+    (error: unknown) => error instanceof AppTokenFailureError && error.stage === "key" && error.message.includes(APP.keyPath));
   assert.equal(existsSync(tokenPath(directory, "scheduler")), false);
 });
 
@@ -214,8 +214,8 @@ test("A11-172: an App with one installation, declared nowhere, is found and read
   await installationGrant({ app: APP, privateKey, fetch, now: NOW });
   assert.deepEqual(calls.map((call) => new URL(call.url).pathname), ["/app/installations", "/app/installations/7"]);
   const refused = githubWithInstallation({ status: 401 });
-  await assert.rejects(() => installationGrant({ app: { ...APP, installationId: "42" }, privateKey, fetch: refused.fetch, now: NOW }), (error: unknown) => error instanceof AppTokenFailure && error.stage === "installation" && /answered 401/.test(error.message));
-  await assert.rejects(() => installationGrant({ app: APP, privateKey: "not a key", fetch, now: NOW }), (error: unknown) => error instanceof AppTokenFailure && error.stage === "key");
+  await assert.rejects(() => installationGrant({ app: { ...APP, installationId: "42" }, privateKey, fetch: refused.fetch, now: NOW }), (error: unknown) => error instanceof AppTokenFailureError && error.stage === "installation" && /answered 401/.test(error.message));
+  await assert.rejects(() => installationGrant({ app: APP, privateKey: "not a key", fetch, now: NOW }), (error: unknown) => error instanceof AppTokenFailureError && error.stage === "key");
 });
 
 test("A11-172: `app-token.ts permissions <role>` prints the grant as JSON for the doctor row, and says why on stderr when it cannot", async () => {

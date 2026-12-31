@@ -1,14 +1,14 @@
 /**
- * The small YAML grammar a build row's `spec` block is written in, read without a YAML parser: one block's value, or a thrown `SpecUnreadable` for anything outside that grammar.
+ * The small YAML grammar a build row's `spec` block is written in, read without a YAML parser: one block's value, or a thrown `SpecUnreadableError` for anything outside that grammar.
  */
 import type { SpecMap, SpecValue } from "./index.types.ts";
-import { SpecUnreadable } from "./spec-unreadable.ts";
+import { SpecUnreadableError } from "./spec-unreadable.ts";
 import type { SpecLine, ValueAfter } from "./spec-yaml-reading.types.ts";
 
 const SPEC_KEY_LINE = /^("[^"]*"|'[^']*'|[A-Za-z_][\w.-]*):(?:\s+(.*))?$/;
 
 /**
- * The block's value, or a thrown `SpecUnreadable`. Read without a YAML parser, deliberately: `yaml` is a devDependency and this file runs from the tool's checkout without one, so anything outside the small grammar a spec uses is refused as unreadable rather than guessed at.
+ * The block's value, or a thrown `SpecUnreadableError`. Read without a YAML parser, deliberately: `yaml` is a devDependency and this file runs from the tool's checkout without one, so anything outside the small grammar a spec uses is refused as unreadable rather than guessed at.
  * `spec-block-refusal.test.ts` parses the same blocks with `yaml` and asserts that the two agree, which makes this a reading of YAML rather than a second dialect. A `+` chomping indicator is read as clip, which no check here can tell apart.
  * @param source the spec block's text, without its fences
  */
@@ -30,7 +30,7 @@ class SpecReader {
     if (this.at >= this.lines.length) return {};
     const value = this.node(this.lines[this.at].indent);
     this.skipBlank();
-    if (this.at < this.lines.length) throw new SpecUnreadable(`line \`${this.lines[this.at].text.slice(0, 40)}\` is outside the block's top-level map`);
+    if (this.at < this.lines.length) throw new SpecUnreadableError(`line \`${this.lines[this.at].text.slice(0, 40)}\` is outside the block's top-level map`);
     return value;
   }
 
@@ -67,16 +67,16 @@ class SpecReader {
       map[key] = value;
     }
     const stray = this.lines[this.at];
-    if (stray && stray.indent > indent) throw new SpecUnreadable(`line \`${stray.text.slice(0, 40)}\` is indented under a value that cannot hold it`);
+    if (stray && stray.indent > indent) throw new SpecUnreadableError(`line \`${stray.text.slice(0, 40)}\` is indented under a value that cannot hold it`);
     return map;
   }
 
   private mappingEntry(map: SpecMap, indent: number): [string, SpecValue] {
     const line = this.lines[this.at];
     const found = SPEC_KEY_LINE.exec(line.text);
-    if (!found) throw new SpecUnreadable(`line \`${line.text.slice(0, 40)}\` is not a \`key: value\` line`);
+    if (!found) throw new SpecUnreadableError(`line \`${line.text.slice(0, 40)}\` is not a \`key: value\` line`);
     const key = found[1].replace(/^(["'])(.*)\1$/, "$2");
-    if (Object.hasOwn(map, key)) throw new SpecUnreadable(`the key \`${key}\` appears twice at one level`);
+    if (Object.hasOwn(map, key)) throw new SpecUnreadableError(`the key \`${key}\` appears twice at one level`);
     this.at += 1;
     return [key, this.valueAfter({ parentIndent: indent, rest: found[2]?.trim() ?? "", sameIndentSequence: true })];
   }
@@ -125,12 +125,12 @@ class SpecReader {
 }
 
 /**
- * The block's lines, each with its indent, trimmed text and raw text, or a thrown `SpecUnreadable` for a tab-indented one.
+ * The block's lines, each with its indent, trimmed text and raw text, or a thrown `SpecUnreadableError` for a tab-indented one.
  * @param source the spec block's text
  */
 function specLinesOf(source: string): SpecLine[] {
   return source.split("\n").map((raw) => {
-    if (/^\s*\t/.test(raw)) throw new SpecUnreadable("a line is indented with a tab, which YAML does not allow");
+    if (/^\s*\t/.test(raw)) throw new SpecUnreadableError("a line is indented with a tab, which YAML does not allow");
     return { indent: raw.length - raw.trimStart().length, text: raw.trim(), raw };
   });
 }
@@ -145,21 +145,21 @@ function readSpecScalar(rest: string): SpecValue {
   if (text === "[]") return [];
   if (text === "{}") return {};
   if (text.startsWith("\"") || text.startsWith("'")) return unquoteSpecScalar(text);
-  if (/^[&*!{|>]/.test(text) && !/^[|>][+-]?$/.test(text)) throw new SpecUnreadable(`\`${text.slice(0, 20)}\` (an anchor, alias, tag or flow map) is not read in a spec block`);
+  if (/^[&*!{|>]/.test(text) && !/^[|>][+-]?$/.test(text)) throw new SpecUnreadableError(`\`${text.slice(0, 20)}\` (an anchor, alias, tag or flow map) is not read in a spec block`);
   if (text.startsWith("[")) return flowListOf(text);
   return text;
 }
 
 function flowListOf(text: string): SpecValue[] {
-  if (!text.endsWith("]") || /[[{]/.test(text.slice(1, -1))) throw new SpecUnreadable(`the flow list \`${text.slice(0, 30)}\` is nested or not closed on its line`);
+  if (!text.endsWith("]") || /[[{]/.test(text.slice(1, -1))) throw new SpecUnreadableError(`the flow list \`${text.slice(0, 30)}\` is nested or not closed on its line`);
   return text.slice(1, -1).split(",").map((item) => item.trim()).filter((item) => item !== "").map((item) => String(readSpecScalar(item)));
 }
 
 function unquoteSpecScalar(text: string): string {
   if (text.startsWith("\"")) {
-    if (!/^"(?:[^"\\]|\\.)*"$/.test(text)) throw new SpecUnreadable(`the double-quoted scalar \`${text}\` is not closed on its line`);
+    if (!/^"(?:[^"\\]|\\.)*"$/.test(text)) throw new SpecUnreadableError(`the double-quoted scalar \`${text}\` is not closed on its line`);
     return text.slice(1, -1).replaceAll(/\\(["\\n])/g, (_all, c: string) => (c === "n" ? "\n" : c));
   }
-  if (!/^'(?:[^']|'')*'$/.test(text)) throw new SpecUnreadable(`the single-quoted scalar \`${text}\` is not closed on its line`);
+  if (!/^'(?:[^']|'')*'$/.test(text)) throw new SpecUnreadableError(`the single-quoted scalar \`${text}\` is not closed on its line`);
   return text.slice(1, -1).replaceAll("''", "'");
 }

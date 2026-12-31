@@ -9,7 +9,7 @@ import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { FleetClientAbsent } from "./read.ts";
+import { FleetClientAbsentError } from "./read.ts";
 import { boxRecordOf } from "./record.ts";
 import type { BoxAlert } from "./record.types.ts";
 import type { Answer, FleetBoxReads, Read } from "./sweep.types.ts";
@@ -117,7 +117,7 @@ async function answerOf(reads: FleetBoxReads): Promise<Answer> {
   try {
     return { text: await reads.fleetStatus() };
   } catch (error) {
-    return error instanceof FleetClientAbsent ? { absent: true } : { why: messageOf(error) };
+    return error instanceof FleetClientAbsentError ? { absent: true } : { why: messageOf(error) };
   }
 }
 

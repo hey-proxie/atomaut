@@ -24,7 +24,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { CAUSES, parseProjectCauseModule, PROFILES, TOOL_CAUSE_DECLARATIONS } from "../../failures/cause-declaration.ts";
-import { CauseDeclarationRefusal, causesOf, declareCause, declaredCauses, GROUPS, profilesOf } from "../../failures/cause-shape.ts";
+import { CauseDeclarationRefusalError, causesOf, declareCause, declaredCauses, GROUPS, profilesOf } from "../../failures/cause-shape.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../../project/project-config.ts";
@@ -63,7 +63,7 @@ testEach("a refusal is REFUSED naming what it refuses", [
   {
     name: "a cause declared with a missing or unknown GROUP is REFUSED naming it",
     attempts: [undefined, null, "", "action-ish"].map((badGroup) => () => Reflect.apply(declareCause, undefined, ["x", badGroup, validProfile])),
-    refusal: CauseDeclarationRefusal,
+    refusal: CauseDeclarationRefusalError,
     key: "subject",
     value: "x",
     pattern: /group/,
@@ -90,7 +90,7 @@ testEach("a refusal is REFUSED naming what it refuses", [
 test("a cause declared with a missing PROFILE is REFUSED naming it", () => {
   for (const badProfile of [undefined, null]) {
     assert.throws(() => Reflect.apply(declareCause, undefined, ["y", GROUPS.JUDGMENT, badProfile]), (error: unknown) => {
-      assert.ok(error instanceof CauseDeclarationRefusal);
+      assert.ok(error instanceof CauseDeclarationRefusalError);
       assert.equal(error.subject, "y");
       assert.match(error.message, /profile/);
       return true;
@@ -114,7 +114,7 @@ test("declaredCauses combines lists and REFUSES a cause declared twice", () => {
   assert.deepEqual(declaredCauses(FIXTURE, []), FIXTURE, "a fixture project with NO causes changes nothing");
   const collision = [declareCause("a", GROUPS.ACTION, { kind: "claude", model: "sonnet", effort: "high", why: "w" })];
   assert.throws(() => declaredCauses(FIXTURE, collision), (error: unknown) => {
-    assert.ok(error instanceof CauseDeclarationRefusal);
+    assert.ok(error instanceof CauseDeclarationRefusalError);
     assert.equal(error.subject, "a");
     return true;
   });

@@ -6,7 +6,7 @@ import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import { PaneReadFailure, readPaneTail } from "./pool-pane-read.ts";
+import { PaneReadFailureError, readPaneTail } from "./pool-pane-read.ts";
 import type { HerdrAnswer } from "./pool-pane-read.types.ts";
 
 const ticket = (key: string): Ticket => ({ parent: null, key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "In Progress", statusOrder: 0, team: "A11", project: null, priority: 0 });
@@ -52,7 +52,7 @@ test("herdr's refusal is thrown on as a PaneReadFailure that names herdr, with a
   const token = "ghp_0123456789abcdefghijklmnopqrstuvwxyz";
   const { ctx } = contextOf([RUNNING], async () => { throw Object.assign(new Error("exit 1"), { stderr: `pane_not_found: w7-1 (auth ${token})\n` }); });
   await assert.rejects(readPaneTail(ctx, "A11-467", 40), (error: unknown) => {
-    assert.ok(error instanceof PaneReadFailure);
+    assert.ok(error instanceof PaneReadFailureError);
     assert.equal(error.message, "herdr could not read A11-467's pane: pane_not_found: w7-1 (auth [redacted])");
     return true;
   });

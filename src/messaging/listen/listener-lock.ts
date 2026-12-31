@@ -15,19 +15,19 @@ const STATE_DIRECTORY_MODE = 0o700;
 const START_TIME_FIELD = 19;
 
 /** The lock is held by a live listener. `holder` is its pid. */
-export class ListenerLockHeld extends Error {
+export class ListenerLockHeldError extends Error {
   holder: number;
 
-  /** `path` is the lock file, `holder` the pid it names. */
-  constructor(path: string, holder: number) {
-    super(`another messaging:listen is running here (pid ${holder}, lock ${path}): one listener per bot; stop it first`);
-    this.name = "ListenerLockHeld";
+  /** `path` is the lock file, `holder` the pid it names, and `options` the error behind this one, when there is one. */
+  constructor(path: string, holder: number, options?: ErrorOptions) {
+    super(`another messaging:listen is running here (pid ${holder}, lock ${path}): one listener per bot; stop it first`, options);
+    this.name = "ListenerLockHeldError";
     this.holder = holder;
   }
 }
 
 /**
- * Takes the lock at `path` or throws `ListenerLockHeld`. Created exclusively (`wx`), so two instances starting together cannot both succeed on a
+ * Takes the lock at `path` or throws `ListenerLockHeldError`. Created exclusively (`wx`), so two instances starting together cannot both succeed on a
  * fresh file; a stale file is removed and the exclusive create tried once more. Two instances racing for the SAME stale file are the
  * one gap, and Telegram's 409 is what closes it. `pid`, `exists` and `startOf` stand in for this process and the kernel in a test.
  */
@@ -61,7 +61,7 @@ function clearStaleLock(path: string, failure: LockFailure, processes: Processes
   const { error, turn } = failure;
   if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
   const holder = readLock(path);
-  if (holder !== null && isHolderLive(holder, processes)) throw new ListenerLockHeld(path, holder.pid);
+  if (holder !== null && isHolderLive(holder, processes)) throw new ListenerLockHeldError(path, holder.pid);
   if (turn === 2) throw new Error(`${path}: could not take the lock after clearing a stale one`, { cause: error });
   unlinkSync(path);
 }

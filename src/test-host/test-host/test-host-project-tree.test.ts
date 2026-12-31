@@ -13,7 +13,7 @@ import { memoryTreeGit } from "../stand-ins/tree-git-memory.test.support.ts";
 import type { Checkout } from "../stand-ins/tree-git-memory.test.support.types.ts";
 import { layTestHost } from "../test-host.ts";
 import type { LaidHost } from "../test-host.types.ts";
-import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
+import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusalError } from "./test-host-project-tree.ts";
 import type { CheckoutTarget } from "./test-host-project-tree.types.ts";
 
 const HEAD = "a".repeat(40);
@@ -40,7 +40,7 @@ test("what is not the top of a checkout with a commit is refused in one line tha
   mkdirSync(gitDirectory);
   const git = memoryTreeGit({ [checkout]: oneCommit(), [unborn]: { head: null } });
   for (const path of [plain, join(plain, "absent"), inside, unborn, gitDirectory]) {
-    assert.throws(() => cloneProjectTree(path, into(), git), (error) => error instanceof ProjectTreeRefusal && error.message === refusalOf(path), path);
+    assert.throws(() => cloneProjectTree(path, into(), git), (error) => error instanceof ProjectTreeRefusalError && error.message === refusalOf(path), path);
   }
 });
 
@@ -56,7 +56,7 @@ test("a refused checkout leaves no scratch directory behind and the environment 
   const temporary = temporaryDirectory("named-tree-temp-");
   const path = temporaryDirectory("named-tree-refused-");
   const environment: NodeJS.ProcessEnv = { [PROJECT_TREE_ENV]: path, ATOMAUT_HOST: "/live/host.json" };
-  withEnvironment({ TMPDIR: temporary }, () => assert.throws(() => layTestHost(environment, memoryTreeGit()), ProjectTreeRefusal));
+  withEnvironment({ TMPDIR: temporary }, () => assert.throws(() => layTestHost(environment, memoryTreeGit()), ProjectTreeRefusalError));
   assert.deepEqual(readdirSync(temporary), []);
   assert.deepEqual(environment, { [PROJECT_TREE_ENV]: path, ATOMAUT_HOST: "/live/host.json" });
 });
@@ -106,7 +106,7 @@ function assertLinkRefused(targetIn: CheckoutTarget): void {
   writeCommitted(checkout);
   const git = memoryTreeGit({ [checkout]: oneCommit({ link: targetIn(checkout) }) });
   const why = `${PROJECT_TREE_ENV} names ${checkout}, whose committed symlink \`link\` leads out of the clone: unset it to run against the fixture project`;
-  assert.throws(() => cloneProjectTree(checkout, into(), git), (error) => error instanceof ProjectTreeRefusal && error.message === why, targetIn(checkout));
+  assert.throws(() => cloneProjectTree(checkout, into(), git), (error) => error instanceof ProjectTreeRefusalError && error.message === why, targetIn(checkout));
 }
 
 /** Write the one file `checkout` has committed. */

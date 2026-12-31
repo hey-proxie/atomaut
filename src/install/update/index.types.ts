@@ -1,5 +1,5 @@
 /**
- * What an update moves and repairs with: the dependencies its move and upkeep run on (`UpdateDependencies`), the lock it takes (`UpdateLock`), the release channel (`Channel`), and the refusal it throws when it cannot move (`UpdateRefusal`).
+ * What an update moves and repairs with: the dependencies its move and upkeep run on (`UpdateDependencies`), the lock it takes (`UpdateLock`), the release channel (`Channel`), and the refusal it throws when it cannot move (`UpdateRefusalError`).
  */
 import type { StepResult } from "../../plugins/manifest/module.types.ts";
 import type { RepairableRow } from "../doctor/doctor-repair.types.ts";

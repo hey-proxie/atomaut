@@ -3,7 +3,7 @@
  * when it pressed. A menu it could not answer waits for a person, and never gets a fresh agent, which would lose the session the menu is about. It never picks "Don't ask again", a setting of the host's Claude Code.
  */
 import { chooseFromBoard } from "../pane-screen/pool-pane-input.ts";
-import { PaneInputRefusal } from "../pane-screen/pool-pane-input/refusal.ts";
+import { PaneInputRefusalError } from "../pane-screen/pool-pane-input/refusal.ts";
 import { readSafetyPrompt, RESUME_SUMMARY } from "../pane-screen/safety-prompt.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
@@ -134,7 +134,7 @@ async function chooseOrRefused(run: MenuRun): Promise<MenuAnswer> {
 }
 
 function refusedPress(run: MenuRun, error: unknown): MenuAnswer {
-  if (!(error instanceof PaneInputRefusal)) throw error;
+  if (!(error instanceof PaneInputRefusalError)) throw error;
   log(`${run.who}: its resume menu could not be answered (${error.message})`);
   return "lane";
 }

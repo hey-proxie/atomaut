@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { BoardRefusal } from "./board-client.ts";
+import { BoardRefusalError } from "./board-client.ts";
 import type { Answered, Body, Call, ErrorField, FakeBoard, ReceivedRequest, RequestSpec, RouteFunction, Routes, ServedBoard } from "./fake-board.test.support.types.ts";
 
 /** A board client over `routes`, in memory, and the calls it was sent. */
@@ -11,7 +11,7 @@ export function fakeBoard(routes: Routes): FakeBoard {
   const call = async (method: string, path: string, body: Body = {}): Promise<unknown> => {
     calls.push(method === "GET" ? { method, path } : { method, path, body });
     const [status, value] = await answerOf(routes, { method, path, body });
-    if (status >= 400) throw new BoardRefusal(status, String((value as ErrorField)?.error ?? status));
+    if (status >= 400) throw new BoardRefusalError(status, String((value as ErrorField)?.error ?? status));
     return value;
   };
   return { calls, read: (path) => call("GET", path), send: (path, body) => call("POST", path, body) };

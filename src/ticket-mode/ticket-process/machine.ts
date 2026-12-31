@@ -5,7 +5,7 @@ import { connect, createServer } from "node:net";
 import { setTimeout as wait } from "node:timers/promises";
 
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
-import { acquireLock, ListenerLockHeld } from "../../messaging/listen/listener-lock.ts";
+import { acquireLock, ListenerLockHeldError } from "../../messaging/listen/listener-lock.ts";
 import { assertServiceManagerAllowed } from "../../plugins/programs/service-manager-under-tests.ts";
 import { unitOfProcess } from "../jobserver/service.ts";
 import type { Lock, LockHeld, ProcessMachine, UnitCleaner, UnitSeams } from "./machine.types.ts";
@@ -48,7 +48,7 @@ export function liveMachine(): ProcessMachine {
 function lockAt(path: string): Lock | LockHeld {
   const taken = attempt(() => acquireLock(path));
   if (taken.ok) return taken.value;
-  if (taken.error instanceof ListenerLockHeld) return { holder: taken.error.holder };
+  if (taken.error instanceof ListenerLockHeldError) return { holder: taken.error.holder };
   throw taken.error;
 }
 

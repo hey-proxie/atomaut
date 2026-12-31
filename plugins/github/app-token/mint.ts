@@ -1,4 +1,4 @@
-import { AppTokenFailure } from "./failure.ts";
+import { AppTokenFailureError } from "./failure.ts";
 import { callGithub, GITHUB_API, HTTP_CREATED, HTTP_OK } from "./github-api.ts";
 import { signJwt } from "./jwt.ts";
 import type { AppIdentity } from "./jwt.types.ts";
@@ -25,7 +25,7 @@ export async function mintInstallationToken({ app, privateKey, fetch, now, apiBa
 function tokenOfGrant(granted: GrantReply): InstallationToken {
   const expiresAt = typeof granted.expires_at === "string" ? Math.floor(Date.parse(granted.expires_at) / 1000) : NaN;
   if (typeof granted.token !== "string" || granted.token === "" || !Number.isFinite(expiresAt)) {
-    throw new AppTokenFailure("token", "the reply carried no token and expiry");
+    throw new AppTokenFailureError("token", "the reply carried no token and expiry");
   }
   return { token: granted.token, expiresAt };
 }
@@ -43,7 +43,7 @@ export async function installationFor(app: AppIdentity, { fetch, jwt, apiBase }:
   const list = await callGithub(fetch, { url: `${apiBase}/app/installations?per_page=100`, method: "GET", jwt, expect: HTTP_OK, stage: "installation" });
   const ids = Array.isArray(list) ? list.map((entry) => (entry as InstallationListEntry)?.id).filter((id) => typeof id === "number") : [];
   if (ids.length !== 1) {
-    throw new AppTokenFailure("installation", `the app has ${ids.length} installations; declare \`installationId\` for the one to use`);
+    throw new AppTokenFailureError("installation", `the app has ${ids.length} installations; declare \`installationId\` for the one to use`);
   }
   return String(ids[0]);
 }

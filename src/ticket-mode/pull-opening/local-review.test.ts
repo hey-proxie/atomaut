@@ -13,7 +13,7 @@ import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
-import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
+import { TicketSettingsRefusalError } from "../settings/settings-refusal.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import type { GitAsync } from "./index.types.ts";
@@ -35,7 +35,7 @@ test("A11-440: tickets.localReview is off unless it is true, any other value is 
   const clones = { "agent-org": TREE };
   assert.equal(parseTicketSettings({ clones }).localReview, false);
   assert.equal(parseTicketSettings({ clones, tickets: { localReview: true } }).localReview, true);
-  assert.throws(() => parseTicketSettings({ clones, tickets: { localReview: "yes" } }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.localReview");
+  assert.throws(() => parseTicketSettings({ clones, tickets: { localReview: "yes" } }), (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.localReview");
   const entry = SCHEMA.find(({ key }) => key === "tickets.localReview");
   assert.equal(entry?.default, "false");
 });
