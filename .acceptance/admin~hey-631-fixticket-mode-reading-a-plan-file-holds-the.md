@@ -8,5 +8,5 @@ Acceptance:
 
 ```bash
 node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/pool-watch/recorded-steps-wait.e2e.test.ts src/ticket-mode/pool-ticket-text/plan-files.e2e.test.ts
-node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/pool/plans/planned-again.test.ts src/ticket-mode/plan-claims/current-plan.test.ts src/ticket-mode/request-threads/board-thread-sync-guard.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/pool/plans/planned-again.test.ts src/ticket-mode/plan-claims/current-plan.test.ts src/ticket-mode/request-threads/board-thread-sync-guard.test.ts plugins/linear/tickets/uploads.test.ts
 ```

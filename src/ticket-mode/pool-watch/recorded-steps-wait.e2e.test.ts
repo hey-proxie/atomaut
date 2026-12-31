@@ -76,3 +76,19 @@ test("HEY-631: a run whose recorded steps change during the read keeps the newer
   await writer.terminate();
   assert.deepEqual(made.titles(), ["Written since"]);
 });
+
+test("HEY-631: a run whose plan cannot be read does not stop the next run's steps from being refreshed", async () => {
+  const keys = ["NBF-1", "NBF-2"];
+  const made = setup({ max: 2, keys, tickets: { plan: "plan" }, source: followed(keys).tracker });
+  await made.pool.tick();
+  await made.pool.tick();
+  await settled();
+  const queue = made.store.get();
+  made.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, plannedSteps: STALE })) });
+  const [unreadable, readable] = keys.map((key) => join(ticketDirectory(made.settings, key), "paths"));
+  mkdirSync(join(unreadable, "NBF-1-0001-plan-x.md"), { recursive: true });
+  mkdirSync(readable, { recursive: true });
+  writeFileSync(join(readable, "NBF-2-0001-plan-x.md"), PLAN_TEXT);
+  await made.restart().tick();
+  assert.deepEqual(keys.map((key) => made.entry(key).plannedSteps?.map(({ title }) => title)), [["The old step"], ["Read", "Write"]]);
+});

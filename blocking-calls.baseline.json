@@ -34,7 +34,6 @@
     "plugins/linear/key.ts": 2,
     "plugins/linear/onboard.ts": 3,
     "plugins/linear/tickets/plan-attachments.ts": 1,
-    "plugins/linear/tickets/uploads.ts": 1,
     "plugins/tailscale/checks.ts": 1,
     "plugins/tailscale/exposure.ts": 1,
     "plugins/tailscale/onboard.ts": 2,

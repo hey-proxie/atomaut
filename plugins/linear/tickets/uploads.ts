@@ -1,8 +1,9 @@
 /**
  * The uploads a ticket links and attaches: how each one is downloaded, and the name it is saved under.
  */
-import { writeFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { rename, writeFile } from "node:fs/promises";
+import { dirname, extname, join } from "node:path";
 
 import type { Ticket } from "../../../src/plugins/contracts/tracker-records.types.ts";
 import { send } from "../calls/call-send.ts";
@@ -40,8 +41,18 @@ async function downloadUpload(client: Client, upload: PendingUpload, directory: 
   const response = await send(client, { url: upload.url, init: { headers: { Authorization: client.key } } });
   if (!response.ok) return null;
   const path = join(directory, downloadName(upload, response.headers.get("content-type") ?? ""));
-  writeFileSync(path, Buffer.from(await response.arrayBuffer()));
+  await writeWhole(path, Buffer.from(await response.arrayBuffer()));
   return path;
+}
+
+/** Puts `bytes` at `path` in one step, so a reader off the board's thread sees the file that was there or the new one, never a part of it (HEY-631). It is written beside the folder, where no listing of the folder sees it.
+ * @param path where the file goes
+ * @param bytes the file's content
+ */
+async function writeWhole(path: string, bytes: Buffer): Promise<void> {
+  const part = join(dirname(dirname(path)), `.download-${randomUUID()}.part`);
+  await writeFile(part, bytes);
+  await rename(part, path);
 }
 
 /** Every Linear upload a description links to, once each, in the order they appear. PURE.
