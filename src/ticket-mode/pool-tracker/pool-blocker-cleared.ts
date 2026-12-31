@@ -124,7 +124,7 @@ async function ownPullsNaming(context: PoolContext, entry: Entry): Promise<reado
 
 /**
  * Record the pull requests of `read` as the pull requests of its run, with their states, and say so. The run's `review` names a repository by its name alone, as {@link adoptNamedBlockers} records it. A run that was given a pull request
- * while the host was asked keeps it. `context` is the pool.
+ * while the host was asked keeps it, and one queued again or ended differently meanwhile is left as it is then. `context` is the pool.
  * @param context the pool
  * @param read the host's pull requests of the run's ticket, with the time of the read
  */
@@ -132,7 +132,7 @@ function adopt(context: PoolContext, read: NamingRead): void {
   const { key, pulls } = read;
   if (pulls.length === 0) return;
   const review = pulls.map(({ repo, url }) => ({ repo: parsePull(url)?.repo ?? repo, url }));
-  const adopted = (entry: Entry): Entry => (pullsOf(entry).length === 0 ? { ...entry, review, pullStates: { ...entry.pullStates, ...stateRecord(pulls) } } : entry);
+  const adopted = (entry: Entry): Entry => (isLookingForPulls(entry) && pullsOf(entry).length === 0 ? { ...entry, review, pullStates: { ...entry.pullStates, ...stateRecord(pulls) } } : entry);
   update(context, (queue) => withMergedLogged(replace(queue, key, adopted), read));
   log(`${key}: ${pulls.map(({ url }) => pullLabel(url)).join(", ")}, found on the code host, naming it with Closes/Refs, adopted`);
 }

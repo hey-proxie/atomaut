@@ -11,6 +11,7 @@ import { fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import type { ViewEntry } from "../../board-view/view-types-and-filters.ts";
 import { closed, logged, parkedNeedsHuman, PR, QUESTION, run, seedMerged, seedPullAt, type World, world } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
+import { retry } from "../../queue/person-actions/queue-retry.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { recordPullStates } from "../../queue/queue-transitions.ts";
 import { logEvent } from "../../queue/run-log.ts";
@@ -176,6 +177,30 @@ test("HEY-627: a wrong-repo run is not looked up, so its Retry stays in the repo
   emptiedRun(made, "wrong-repo");
   await made.pool.refreshTracker();
   assert.deepEqual([naming(made), run(made).review], [[], undefined]);
+});
+
+test("HEY-627: a planning run that adopted a pull request is retried as a planner, not as a review round of it", async () => {
+  const made = await reviewing();
+  emptiedRun(made, "no-outcome");
+  made.store.set({ ...made.store.get(), entries: [{ ...run(made), workspace: undefined, plan: { model: "opus", effort: "max" } }] });
+  await made.pool.refreshTracker();
+  assert.equal(run(made).review?.length, 1, "POSITIVE CONTROL: adopted");
+  const [queued] = retry(made.store.get(), "NBF-1", { now: 200 }).entries;
+  assert.deepEqual([queued.phase, queued.review, queued.plan?.model], ["queued", undefined, "opus"]);
+  const [asked] = retry({ ...made.store.get(), entries: [{ ...run(made), asked: true }] }, "NBF-1", { now: 200 }).entries;
+  assert.equal(asked.review?.length, 1, "a review round a person asked for stays one");
+});
+
+test("HEY-627: a run queued again while the host is being asked is not given the pull request", async () => {
+  const made = await reviewing();
+  emptiedRun(made, "no-outcome");
+  const read = made.codeHost.pullsNaming.bind(made.codeHost);
+  made.codeHost.pullsNaming = async (key, repositories) => {
+    made.store.set({ ...made.store.get(), entries: [{ ...run(made), phase: "queued", outcome: undefined }] });
+    return read(key, repositories);
+  };
+  await made.pool.refreshTracker();
+  assert.equal(run(made).review, undefined);
 });
 
 const HELD = "https://github.com/hey-proxie/atomaut/pull/2311";

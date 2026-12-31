@@ -103,7 +103,14 @@ function repositoriesOfClones(clones: Clones, remote: OriginReader): ClonedRepos
  */
 export function searchedRepositoriesOf(clones: Clones, remote: OriginReader): string[] {
   if (isReviewerGateLoaded()) return reviewedRepositoriesOf(clones, remote);
-  return [...new Set(Object.entries(clones).flatMap(([key, path]) => repositoryOfClone(key, path, { code: [], remote }) ?? []))];
+  return [...new Set(Object.entries(clones).map(([key, path]) => remoteRepositoryOf(key, path, remote)))];
+}
+
+/** The repository the clone `key` at `path` is the checkout of, by its remote alone (`remote`). THROWS when that names none, since a search that left it out would read as no pull request there. */
+function remoteRepositoryOf(key: string, path: string, remote: OriginReader): string {
+  const repository = repositoryOfClone(key, path, { code: [], remote });
+  if (repository === undefined) throw new Error(`the clone ${key} has no remote that names its repository`);
+  return repository;
 }
 
 /**

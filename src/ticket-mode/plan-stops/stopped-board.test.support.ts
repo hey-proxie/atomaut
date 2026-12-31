@@ -20,6 +20,7 @@ import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
+import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { ticketFolder } from "../ticket-source/ticket-paths.ts";
@@ -27,6 +28,7 @@ import type { BoardParts, ErrorBody, LazyPool, StoppedBoardOptions, Worktree } f
 
 export const KEY = "HEY-1";
 export const PLAN = { model: "opus", effort: "max" };
+await loadReviewerGate();
 const noop = (): void => {};
 /** The repositories the board over these settings reviews: the code host holds them, so it can be asked who names a ticket. */
 const REVIEWED = ["a11ign/a11ign", "a11ign/agent-org", "a11ign/lab"];
