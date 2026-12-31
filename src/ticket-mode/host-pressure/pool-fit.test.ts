@@ -309,13 +309,14 @@ test("HEY-364: a preflight that does not pass states no level, since it is a fau
 const smallHost = (free: number, cores: number): HostView => ({ ...hostWith(free), sample: hostSample({ cores, availableBytes: free * GB + FLOOR }),
   peaks: { "run:worker:unknown": peakOfGb(4) } });
 
-/** The pass of `filledBoard` on `view`, its person's ticket held, as the gate answers it for both filled tickets. */
-function gateBoth(view: HostView) {
+/** The pass of `filledBoard` on `view`, its person's ticket held, as the gate answers it for both filled tickets, the second with `second` set over it. */
+function gateBoth(view: HostView, second: Record<string, unknown> = {}) {
   const run = filledBoard();
   run.host.view = view;
   const context = newPoolContext(run.store, { settings: run.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: createFakeCodeHost("worker-bot"), reviewer: createFakeReviewer(), ...programStandIns(),
     hook: { node: "n", bin: "b" }, herdr: run.herdr.run, now: () => 100, hostView: () => run.host.view });
   run.set("P-1", { sessionWait: "a session holds it" });
+  run.set("F-2", second);
   const gate = fitGate(context);
   const fits = [gate.fits(run.entry("F-1")), gate.fits(run.entry("F-2"))];
   return { fits, wait: gate.waiting.get("F-2"), claimed: context.fit.claims.map((claim) => claim.for) };
@@ -401,11 +402,12 @@ testEach("HEY-632: a further filled ticket waits, and claims nothing, when a per
   assert.deepEqual(gateBoth(view), { fits: [true, false], wait: { wait: line, brief: line, givesWay: true }, claimed: ["F-1"] });
 });
 
-testEach("HEY-632: the same hosts with a little more room start both", [
-  { name: "memory", view: smallHost(16, 16) },
-  { name: "cores", view: smallHost(64, 8) },
-], ({ view }) => {
-  assert.deepEqual(gateBoth(view).fits, [true, true]);
+testEach("HEY-632: both start with a little more room, and a round, which is no new work, needs none", [
+  { name: "memory", view: smallHost(16, 16), second: {} },
+  { name: "cores", view: smallHost(64, 8), second: {} },
+  { name: "a round", view: smallHost(12, 16), second: { review: [] } },
+], ({ view, second }) => {
+  assert.deepEqual(gateBoth(view, second).fits, [true, true]);
 });
 
 test("HEY-632: the first filled ticket starts where a person's would find no room after it", () => {

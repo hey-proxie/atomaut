@@ -12,7 +12,7 @@ import { emptyQueue } from "../../queue-store/queue.ts";
 import { enqueue, type Entry, find, type Queue, replace } from "../queue-entries-and-outcomes.ts";
 import { reviewRound } from "../queue-entries-and-outcomes/resumed-rounds.ts";
 import { markRunning, markStarting } from "../queue-transitions.ts";
-import { logOf, markQueuedBy } from "../run-log.ts";
+import { logEvent, logOf, markQueuedBy } from "../run-log.ts";
 import { queueOnChoice, rechoose } from "./queue-rechoose.ts";
 import type { QueueRequest } from "./queue-rechoose.types.ts";
 
@@ -169,6 +169,12 @@ test("HEY-632: a filled ticket that was taken off the board and is queued again 
   const removed = { ...filledByTheBoard(), entries: [] };
   const { choices } = queueOnChoice(removed, { ...request([ticketOf(KEY)]), byPerson: true });
   assert.deepEqual([choices[0].outcome, Object.hasOwn(choices[0], "takenOver")], ["queued", false]);
+});
+
+test("HEY-632: taking a ticket over marks its newest queueing only, and keeps the older one as it was", () => {
+  const twice = logEvent(filledByTheBoard(), KEY, { at: NOW, body: { kind: "queued", model: "sonnet", effort: "high", planFirst: false, by: "board", reason: "idle-fill" } });
+  const { queue } = queueOnChoice(twice, { ...request([ticketOf(KEY)]), byPerson: true });
+  assert.deepEqual(logOf(queue, KEY).flatMap((event) => (event.kind === "queued" ? [event.taken] : [])), [undefined, true]);
 });
 
 testEach("HEY-632: nothing is taken over by the board's own queueing, from a finished run with nothing left, or from a person's ticket", [
