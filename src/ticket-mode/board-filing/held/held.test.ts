@@ -92,6 +92,11 @@ testEach("HEY-628: the place does not join what titles may not join either", [
   assert.equal(groupHeld([placed("1", APART[0]), placed("2", APART[1], other)]).length, 2);
 });
 
+test("HEY-628: a third finding at their place does not chain one worker's two findings", () => {
+  const groups = groupHeld([placed("1", APART[0]), placed("2", APART[1], { runKey: "HEY-1" }), placed("3", APART[2])]);
+  assert.deepEqual(groups.map(({ members }) => members.map(({ id }) => id)), [["1", "3"], ["2"]]);
+});
+
 test("HEY-628: a held finding's place is read back, and a place of another shape is no held filing", () => {
   const directory = temporaryDirectory("held-filings-");
   saveHeld(directory, [placed("1", APART[0])]);

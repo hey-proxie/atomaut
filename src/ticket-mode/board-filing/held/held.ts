@@ -52,12 +52,26 @@ export function groupHeld(entries: readonly HeldEntry[]): HeldGroup[] {
   const tokens = entries.map(({ title }) => tokensOf(title));
   const weights = weightsOf(tokens);
   const indexes = entries.map((_, index) => index);
-  const isAlike = (one: number, two: number): boolean => classOf(entries[one]) === classOf(entries[two]) && !isSameFinder(entries[one], entries[two])
-    && (doesJoin([tokens[one], tokens[two]], weights, HELD_LIKENESS) || isSamePlace(entries[one].place, entries[two].place));
-  const pairs = indexes.flatMap((one) => indexes.filter((two) => two > one && isAlike(one, two)).map((two) => [one, two] as const));
+  const canJoin = (one: number, two: number): boolean => classOf(entries[one]) === classOf(entries[two]) && !isSameFinder(entries[one], entries[two]);
+  const pairs = indexes.flatMap((one) => indexes.filter((two) => two > one && canJoin(one, two)).map((two) => [one, two] as const));
   let labels = indexes;
-  for (const [one, two] of pairs) labels = labels.map((label) => (label === labels[two] ? labels[one] : label));
+  for (const [one, two] of pairs) if (doesJoin([tokens[one], tokens[two]], weights, HELD_LIKENESS)) labels = relabelled(labels, one, two);
+  for (const [one, two] of pairs) if (isSamePlace(entries[one].place, entries[two].place) && !haveOneFinder(entries, labels, [one, two])) labels = relabelled(labels, one, two);
   return [...new Set(labels)].map((label) => groupOf(entries.filter((_, index) => labels[index] === label)));
+}
+
+/** `labels` with the group of `two` taken into the group of `one`. PURE. */
+const relabelled = (labels: readonly number[], one: number, two: number): number[] => labels.map((label) => (label === labels[two] ? labels[one] : label));
+
+/**
+ * Whether one worker found a member of each of the two groups that `pair` stands in, which a join by place must not make one: findings of one worker are often at one place, and a third would chain them (HEY-265). PURE.
+ * @param entries the held filings
+ * @param labels the group of each
+ * @param pair two of them
+ */
+function haveOneFinder(entries: readonly HeldEntry[], labels: readonly number[], pair: readonly [number, number]): boolean {
+  const [mine, theirs] = pair.map((index) => entries.filter((_, each) => labels[each] === labels[index]));
+  return labels[pair[0]] !== labels[pair[1]] && mine.some((one) => theirs.some((other) => isSameFinder(one, other)));
 }
 
 /**

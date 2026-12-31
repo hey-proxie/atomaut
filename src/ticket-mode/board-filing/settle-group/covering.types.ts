@@ -7,7 +7,7 @@ import type { ClosedAt } from "../../tracker-upkeep/state.types.ts";
 export type Covering = Readonly<{ state: "covered"; key: string; alike?: true } | { state: "clear" } | { state: "unknown" }>;
 
 /** What a search looks for: a text a ticket names whole, which of the open tickets found is `alike` when none does, and the words searched `again` for one when the first search has none. A plain text is looked for whole only. */
-export type Sought = Readonly<{ text: string; alike?: (open: readonly Ticket[]) => string | null | Promise<string | null>; again?: readonly string[] }>;
+export type Sought = Readonly<{ text: string; alike?: (open: readonly Ticket[]) => string | null | Promise<string | null>; again?: Readonly<{ words: readonly string[]; alike: (open: readonly Ticket[]) => Promise<string | null> }> }>;
 
 /** A tracker that can search. */
 export type Searching = Offering<TicketSource, "search">;

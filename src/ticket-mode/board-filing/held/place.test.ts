@@ -50,6 +50,26 @@ test("HEY-628: names are read from code spans and from straight or curly quotes,
   assert.deepEqual(at(description)?.names, ['run "the inner words" now', "the curly quoted words", "words over two lines"]);
 });
 
+test("HEY-628: a text that lacks a mark has no place, and a bracketed number quoted in one stays as written", () => {
+  assert.equal(at(`\`${FILE}\` and \`${OTHER}\``), undefined);
+  assert.deepEqual(at(`${FILE} ${OTHER} "see note ⟦7⟧ there"`)?.names, ["see note there"]);
+});
+
+test("HEY-628: a path inside the quoted name is that mark again, so a command shared does not join two findings", () => {
+  const command = at("In `src/a.ts` run `node --test src/a.test.ts`.");
+  assert.equal(isSamePlace(command, command), false);
+});
+
+test("HEY-628: the file as an import writes it, with no extension, is not another path", () => {
+  assert.equal(at('`src/lib/page.ts` "three quoted words" `src/lib/page`'), undefined);
+});
+
+test("HEY-628: thousands of backticks are read at once", () => {
+  const started = performance.now();
+  at(`${FILE} ${OTHER} ${"`".repeat(4000)} a b c`);
+  assert.ok(performance.now() - started < 5000);
+});
+
 test("HEY-628: a tracker's markdown escapes do not change a place", () => {
   assert.deepEqual(at(String.raw`${FILE} "a\_b reads the ledger" ${OTHER}`)?.names, ["a_b reads the ledger"]);
 });

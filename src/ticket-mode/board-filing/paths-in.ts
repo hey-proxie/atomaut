@@ -8,7 +8,7 @@ const ADDRESS = /https?:\/\/\S+/g;
 /** A path with a folder and an extension; a line number after it (`:139`) is not part of it. */
 const PATH = /(?:[\w@.-]+\/)+[\w@.-]*\w\.[A-Za-z][A-Za-z0-9]{0,5}(?![\w/])/g;
 /** Anything written with a folder, whatever it ends in. */
-const FOLDERED = /(?:[\w@.-]+\/)+[\w@.-]*/g;
+const FOLDERED = /(?<![\w@.-])(?:[\w@.-]+\/)+[\w@.-]*/g;
 /** The end of a name that has an extension. */
 const EXTENSION = /\.[A-Za-z][A-Za-z0-9]{0,5}$/;
 /** A folder that reads as a file or ends in a full stop, so the words are a list (`Node.js/Next.js`, `i.e./e.g.`) and no path. */

@@ -5,14 +5,16 @@
  */
 import type { Text } from "../descent/subject.types.ts";
 import { extensionlessPathsIn, isSamePath, pathsIn } from "../paths-in.ts";
-import type { Place, SharedMarks, SharedPaths } from "./place.types.ts";
+import type { BacktickRun, CodeSpans, Place, RunLinks, SharedMarks } from "./place.types.ts";
 
 /** The fewest words of a name: a shorter one is a symbol or a flag, which many faults of one file quote. */
 const NAME_WORDS = 3;
 /** A fenced block, which is quoted output and no name. */
 const FENCED = /^[ \t]*(`{3,}|~{3,})[\s\S]*?^[ \t]*\1[ \t]*$/gm;
-/** A code span: what stands between two runs of backticks of one length. */
-const CODE_SPAN = /(`+)((?:(?!\1)[\s\S])+?)\1/g;
+/** A run of backticks, which opens a code span or closes one of its own length. */
+const BACKTICKS = /`+/g;
+/** The end of a name that has an extension. */
+const EXTENSION = /\.[A-Za-z][A-Za-z0-9]{0,5}$/;
 /** Words in straight or curly double quotes. */
 const QUOTED = /"([^"]+)"|“([^”]+)”/g;
 /** The backslash a tracker writes before a character that markdown would read. */
@@ -33,32 +35,33 @@ export const isSamePlace = (one: Place | undefined, other: Place | undefined): b
  * @param other another
  */
 export function sharedMarks(one: Place, other: Place): SharedMarks | null {
-  const name = one.names.find((each) => other.names.includes(each));
-  if (name === undefined) return null;
-  const paths = sharedPaths(one, other);
-  return paths === null ? null : { ...paths, name };
+  const names = one.names.filter((each) => other.names.includes(each));
+  return names.map((name) => marksBeside(one, other, name)).find((marks) => marks !== null) ?? null;
 }
 
 /**
- * The file and the other path that the places `one` and `other` share, or null.
+ * The marks of the places `one` and `other` with the `name` both quote, or null when they share no file and other path beside it. A path that stands inside the name, as in a quoted command, is that mark again and neither.
  * @param one a place
  * @param other another
+ * @param name a name both quote
  */
-function sharedPaths(one: Place, other: Place): SharedPaths | null {
-  const paths = samePaths([...one.files, ...one.paths], [...other.files, ...other.paths]);
-  for (const files of samePaths(one.files, other.files)) {
-    const another = paths.find((pair) => pair.every((path) => files.every((file) => !isPartOf(path, file) && !isPartOf(file, path))));
-    if (another !== undefined) return { file: files[0], path: another[0] };
-  }
-  return null;
+function marksBeside(one: Place, other: Place, name: string): SharedMarks | null {
+  const isBeside = (pair: readonly string[]): boolean => pair.every((path) => !name.includes(path));
+  const paths = samePaths([...one.files, ...one.paths], [...other.files, ...other.paths]).filter(isBeside);
+  const found = samePaths(one.files, other.files).filter(isBeside).map((files) => ({ file: files[0], path: paths.find((pair) => isApart(pair, files))?.[0] }));
+  const shared = found.find(({ path }) => path !== undefined);
+  return shared?.path === undefined ? null : { file: shared.file, path: shared.path, name };
 }
+
+/** Whether neither spelling of `paths` is part of either spelling of `files`, nor the other way round. PURE. */
+const isApart = (paths: readonly string[], files: readonly string[]): boolean => paths.every((path) => files.every((file) => !isPartOf(path, file) && !isPartOf(file, path)));
 
 /** Each pair of one path of `one` and one of `other` that are the same path. PURE. */
 const samePaths = (one: readonly string[], other: readonly string[]): (readonly [string, string])[] =>
   one.flatMap((path) => other.filter((each) => isSamePath(path, each)).map((each) => [path, each] as const));
 
-/** Whether `path` is `file`, another spelling of it, or a folder it stands in. PURE. */
-const isPartOf = (path: string, file: string): boolean => isSamePath(path, file) || file.startsWith(`${path}/`) || file.includes(`/${path}/`);
+/** Whether `path` is `file`, another spelling of it (as an import writes it, with no extension), or a folder it stands in. PURE. */
+const isPartOf = (path: string, file: string): boolean => isSamePath(path, file) || isSamePath(path, file.replace(EXTENSION, "")) || file.startsWith(`${path}/`) || file.includes(`/${path}/`);
 
 /**
  * The place `text` names, or undefined when it lacks one of the three marks and so can be the same place as nothing.
@@ -89,9 +92,69 @@ function namesIn(text: string): string[] {
  * @param paragraph words with no blank line, so that a stray backtick or quote pairs with nothing far away
  */
 function quotedIn(paragraph: string): string[] {
-  const spans = paragraph.matchAll(CODE_SPAN).map((match) => match[2]).toArray();
-  let next = 0;
-  const masked = paragraph.replaceAll(CODE_SPAN, () => `⟦${next++}⟧`);
+  const { spans, masked } = codeSpansOf(paragraph);
   const quotes = masked.matchAll(QUOTED).map((match) => (match[1] ?? match[2]).replaceAll(MASKED, (_, index: string) => spans[Number(index)] ?? ""));
   return [...spans, ...quotes];
+}
+
+/**
+ * The code spans of `paragraph`, and the paragraph with each one masked by its place among them. The runs of backticks are paired in one walk: a pattern that looks for the closing run backtracks for minutes over a few thousand.
+ * @param paragraph words with no blank line
+ */
+function codeSpansOf(paragraph: string): CodeSpans {
+  const runs = paragraph.matchAll(BACKTICKS).map((match) => ({ at: match.index, length: match[0].length })).toArray();
+  const pairs = spanPairs(runs);
+  const spans = pairs.map(([open, close]) => paragraph.slice(open.at + open.length, close.at));
+  const starts = [0, ...pairs.map(([, close]) => close.at + close.length)];
+  const masked = starts.map((start, index) => (index < pairs.length ? `${paragraph.slice(start, pairs[index][0].at)}⟦${index}⟧` : paragraph.slice(start))).join("");
+  return { spans, masked };
+}
+
+/**
+ * The runs that open and close each code span: a run and the first later one of its length, none inside a span. PURE.
+ * @param runs the runs of backticks of a paragraph, in order
+ */
+function spanPairs(runs: readonly BacktickRun[]): (readonly [BacktickRun, BacktickRun])[] {
+  const closing = closingRuns(runs);
+  const pairs: (readonly [BacktickRun, BacktickRun])[] = [];
+  let free = 0;
+  for (const [index, run] of runs.entries()) {
+    const end = index < free ? undefined : closing.get(index);
+    free = end === undefined ? free : takeSpan(pairs, [run, runs[end]], end);
+  }
+  return pairs;
+}
+
+/**
+ * Add `pair` to `pairs`, answering the place of the first run after the span it opens.
+ * @param pairs the spans so far
+ * @param pair the runs that open and close one
+ * @param end the place of the closing run
+ */
+function takeSpan(pairs: (readonly [BacktickRun, BacktickRun])[], pair: readonly [BacktickRun, BacktickRun], end: number): number {
+  pairs.push(pair);
+  return end + 1;
+}
+
+/**
+ * For each of `runs` that a later one of its length follows, the first such one, by their places. PURE.
+ * @param runs the runs of backticks of a paragraph, in order
+ */
+function closingRuns(runs: readonly BacktickRun[]): ReadonlyMap<number, number> {
+  const later = new Map<number, number>();
+  const closing = new Map<number, number>();
+  for (const [index, { length }] of runs.entries().toArray().toReversed()) link({ later, closing }, index, length);
+  return closing;
+}
+
+/**
+ * Note in `links` the run at `index`, walking from the last run to the first.
+ * @param links the nearest later run of each length, and each run's closing one
+ * @param index the run's place
+ * @param length how many backticks it has
+ */
+function link(links: RunLinks, index: number, length: number): void {
+  const end = links.later.get(length);
+  if (end !== undefined) links.closing.set(index, end);
+  links.later.set(length, index);
 }

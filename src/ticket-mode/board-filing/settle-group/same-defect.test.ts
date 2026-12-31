@@ -93,6 +93,11 @@ test("HEY-628: a ticket the title's search does not answer is found by a search 
   assert.deepEqual(later.asked, [REWORDED, ...names.slice(0, 3)], "at most three names are searched for");
 });
 
+test("HEY-628: a ticket that only a search for a name answers is not covered by a like title", async () => {
+  const { tracker } = searching((words) => (words === REWORDED ? [] : [fakeTicket("A-2", { title: TITLE })]));
+  assert.deepEqual(await coveringOf(tracker, say, atPlace), { state: "clear" });
+});
+
 test("HEY-628: a finding with no place is searched for by its title alone, and a failing search for a name is an unknown", async () => {
   const bare = searching(() => []);
   await coveringOf(bare.tracker, say, { ...atPlace, place: undefined });

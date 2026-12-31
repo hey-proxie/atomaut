@@ -27,7 +27,7 @@ const NAMES_SEARCHED = 3;
  * @param compared the finding
  */
 export const coveringOf = (tracker: Tracker, say: SayLine, compared: Compared): Promise<Covering> =>
-  coveredBy(tracker, say, { text: compared.title, alike: (open) => alikeTicket(compared, open) ?? ticketAtPlace(tracker.source, compared, open), again: compared.place?.names.slice(0, NAMES_SEARCHED) ?? [] });
+  coveredBy(tracker, say, { text: compared.title, alike: (open) => alikeTicket(compared, open) ?? ticketAtPlace(tracker.source, compared, open), again: { words: compared.place?.names.slice(0, NAMES_SEARCHED) ?? [], alike: (open) => ticketAtPlace(tracker.source, compared, open) } });
 
 /**
  * The key of the first of `open` whose title is like the finding's, or null. PURE.
@@ -51,6 +51,7 @@ const isFoundBy = (text: string, { runKeys }: Compared): boolean => runKeys.some
  * @param open the open tickets a search found, best first
  */
 async function ticketAtPlace(source: Partial<Commenting>, compared: Compared, open: readonly Ticket[]): Promise<string | null> {
+  if (compared.place === undefined) return null;
   for (const ticket of open) {
     const isCandidate = !compared.runKeys.includes(ticket.key) && !isFoundBy(ticket.description, compared) && isSamePlace(compared.place, placeOf(ticket));
     if (isCandidate && !(await isJoinedByFinder(source, ticket.key, compared))) return ticket.key;
