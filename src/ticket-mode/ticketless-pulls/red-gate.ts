@@ -26,6 +26,8 @@ const JOB_ADDRESS = /\/actions\/runs\/\d+\/job\/\d+/;
 
 /** Nothing to list: the check is not red, or the board's rerun is under way. */
 const QUIET: RedVerdict = { why: null };
+/** Not known whether the rerun is under way: the sweep keeps what it last listed. */
+const UNREAD: RedVerdict = { why: null, isUnread: true };
 
 /**
  * What the board does about the failed checks of the pull request `input` on the board `context`, and what of them is listed: undefined when the pull request is not in scope (a `hold:` label), so it is listed as before. A draft, an
@@ -96,17 +98,21 @@ const refusedVerdict = (why: string): RedVerdict => ({ why: `the code host would
 async function afterRerun(context: PoolContext, red: RedCase, made: RedRerun): Promise<RedVerdict> {
   if (made.refused !== undefined) return refusedVerdict(made.refused);
   const { failedAt } = red.feedback;
-  if (failedAt !== null && failedAt > made.failedAt) return { why: "failed again after the board reran the failed jobs" };
-  if (context.now() - made.at < RED_LISTED_AFTER_MS || (await isGoing(context, red))) return QUIET;
-  return { why: "the board asked for a rerun, and the check has not run again" };
+  if (failedAt !== null && failedAt > made.failedAt) return { why: "a check failed after the board reran the failed jobs" };
+  if (context.now() - made.at < RED_LISTED_AFTER_MS) return QUIET;
+  const going = await readGoing(context, red);
+  if (going === "unread") return UNREAD;
+  return going === "going" ? QUIET : { why: "the board asked for a rerun, and the check has not run again" };
 }
 
-/** Whether the host of `context` says a run behind the jobs at `addresses` is still going at the head of `state`; a read that fails is not a yes. */
-async function isGoing(context: PoolContext, { addresses, state }: RedCase): Promise<boolean> {
+/** Whether the host of `context` says a run behind the jobs at `addresses` is still going at the head of `state`: `unread` when it cannot say or the read fails, and `none` when the host has no such read. */
+async function readGoing(context: PoolContext, { addresses, state }: RedCase): Promise<"going" | "none" | "unread"> {
   try {
-    return (await context.codeHost.runsInProgress?.(addresses, state.head)) === true;
+    const answer = await context.codeHost.runsInProgress?.(addresses, state.head);
+    if (answer === null) return "unread";
+    return answer === true ? "going" : "none";
   } catch {
-    return false;
+    return "unread";
   }
 }
 

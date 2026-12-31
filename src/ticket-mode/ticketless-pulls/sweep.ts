@@ -147,6 +147,7 @@ async function handedReading(sweep: Sweep, read: Readonly<PullSnapshot>, stop: G
   if (handed === "unknown") return unseenReading(sweep);
   if (handed === "handed") return { signal: null };
   const red = await answerRed(sweep, read);
+  if (red?.isUnread === true) return unseenReading(sweep);
   return { signal: ticketlessSignal({ ...read, stop, red, ...(handed !== "none" && { failedHandOff: handed.failed }) }, sweep.ctx.now()) };
 }
 

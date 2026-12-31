@@ -82,7 +82,7 @@ test("HEY-635: #3256 replayed: gate fails, is rerun once, fails again, and is on
   const listed = await run.logged();
   assert.deepEqual(run.signals(), [{
     kind: "ticketless-pull", key: null, target: run.url, since: at("05:30:00"), lane: "needs-you",
-    reason: `${LEAD}is red at 83f345b: gate (failed again after the board reran the failed jobs)`,
+    reason: `${LEAD}is red at 83f345b: gate (a check failed after the board reran the failed jobs)`,
     act: `no board action: a person fixes ${run.url} and pushes, or calls rerun_checks(pull: "${run.url}")`,
   }]);
   assert.match(listed.join(""), /ticketless: listed: hey-proxie\/atomaut #3256 .*83f345b: gate/);
@@ -115,11 +115,26 @@ test("HEY-635: the failure the rerun answered is listed only once it is 8 minute
   run.host.checksAndClaims.runsInProgress = false;
   await run.sweep();
   assert.deepEqual(run.reasons(), [`${LEAD}is red at 83f345b: gate (the board asked for a rerun, and the check has not run again)`]);
-  run.host.runsInProgress = async () => { throw new Error("no answer"); };
-  await run.sweep();
-  assert.equal(run.signals().length, 1, "a read that fails is no run going");
   assert.equal(run.reruns().length, 1);
 });
+
+for (const [what, read] of [["answers that it could not", async () => null], ["throws", async () => { throw new Error("no answer"); }]] as const) {
+  test(`HEY-635: after the rerun, a read of the runs that ${what} keeps what was last listed, and lists nothing new`, async () => {
+    const run = board();
+    await run.sweep();
+    const working = run.host.runsInProgress.bind(run.host);
+    run.host.runsInProgress = read;
+    await run.sweepAt(run.clock.now + 8 * MIN);
+    assert.deepEqual(run.signals(), [], "not known to have stopped");
+    run.host.runsInProgress = working;
+    await run.sweep();
+    const listed = run.signals();
+    assert.equal(listed.length, 1);
+    run.host.runsInProgress = read;
+    await run.sweep();
+    assert.deepEqual(run.signals(), listed);
+  });
+}
 
 test("HEY-635: a rerun the host refuses is listed at once with its reason, and not asked for again", async () => {
   const run = board();

@@ -10,8 +10,8 @@ export type RedCase = RedInput & Readonly<{ addresses: readonly string[]; jobles
 /** A red pull request whose record of reruns was read: what was kept of it at its head, if anything. */
 export type ReadRedCase = Omit<RedCase, "tries"> & Readonly<{ tries: PullTries | undefined }>;
 
-/** Why the failed checks of a pull request are a person's, or null while there is nothing to list. */
-export type RedVerdict = Readonly<{ why: string | null }>;
+/** Why the failed checks of a pull request are a person's, or null while there is nothing to list; `isUnread` when a read failed, so the last item stands. */
+export type RedVerdict = Readonly<{ why: string | null; isUnread?: boolean }>;
 
 /** Writes down the rerun asked for, with why the host refused it when it did; it answers true, as a rerun's claim does. */
 export type RecordRerun = (refused?: string) => boolean;
