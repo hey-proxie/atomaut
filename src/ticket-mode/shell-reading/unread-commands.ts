@@ -40,12 +40,13 @@ export function readCommand(command: string): Reading {
   const record: Recorded = { seen: [], scripts: new Set(), givenUp: [] };
   const calls = followCommands(command, recorderInto(record));
   const judged: Judged = { scripts: record.scripts, written: new Set(), assignedPhrases: [], earlierPhrases: [] };
-  return { calls, sure: record.givenUp.length === 0 && record.seen.every((each) => judgeInOrder(each, judged)) };
+  const commands = record.seen.map(({ command: { words }, remote }) => ({ words, remote }));
+  return { calls, commands, sure: record.givenUp.length === 0 && record.seen.every((each) => judgeInOrder(each, judged)) };
 }
 
 /** A follower that keeps in `record` what the reader tells it. */
 const recorderInto = (record: Recorded): Follower => ({
-  command: (command, upstream) => { record.seen.push({ command, upstream }); },
+  command: (command, upstream, { remote }) => { record.seen.push({ command, upstream, remote }); },
   script: (text) => record.scripts.add(text),
   gaveUp: () => { record.givenUp.push("too many handed-on scripts"); },
 });

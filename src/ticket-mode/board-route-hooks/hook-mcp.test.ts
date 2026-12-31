@@ -76,6 +76,54 @@ testEach("a run may not start atomaut mcp from Bash, however it is spelled", [
   { name: "behind npx --loglevel", command: "npx --loglevel silent atomaut mcp" },
   { name: "behind pnpm exec by its path", command: "/usr/bin/pnpm exec atomaut mcp" },
   { name: "over ssh named by its path", command: "/usr/bin/ssh agents-ts atomaut mcp" },
+  { name: "in a script the reader does not follow", command: "python3 -c 'import os; os.system(\"cd /tmp; atomaut mcp; true\")'" },
+  { name: "over ssh, after --", command: "ssh h -- atomaut mcp" },
+  { name: "over ssh, options after the host", command: "ssh h -p 22 atomaut mcp" },
+  { name: "over ssh, an option cluster that takes a value", command: "ssh -tp 22 h atomaut mcp" },
+  { name: "over ssh, behind a program it does not unwrap", command: "ssh h docker exec c agent-org mcp" },
+  { name: "ts-node on bin.ts", command: "ts-node src/bin.ts mcp" },
+  { name: "ts-node on its file", command: "ts-node src/mcp/server.ts" },
+  { name: "behind nice", command: "nice atomaut mcp" },
+  { name: "behind nice -n 5", command: "nice -n 5 atomaut mcp" },
+  { name: "behind ionice -c 3", command: "ionice -c 3 atomaut mcp" },
+  { name: "behind stdbuf -oL", command: "stdbuf -oL atomaut mcp" },
+  { name: "behind stdbuf -o L", command: "stdbuf -o L atomaut mcp" },
+  { name: "behind xargs", command: "xargs atomaut mcp" },
+  { name: "behind xargs -n 1", command: "xargs -n 1 atomaut mcp" },
+  { name: "behind flock /tmp/l", command: "flock /tmp/l atomaut mcp" },
+  { name: "behind flock -w 5 /tmp/l", command: "flock -w 5 /tmp/l atomaut mcp" },
+  { name: "behind doas", command: "doas atomaut mcp" },
+  { name: "behind doas -u root", command: "doas -u root atomaut mcp" },
+  { name: "behind doas --", command: "doas -- atomaut mcp" },
+  { name: "behind sudo -u root", command: "sudo -u root atomaut mcp" },
+  { name: "behind sudo --user root", command: "sudo --user root atomaut mcp" },
+  { name: "behind sudo -n -u root -g x", command: "sudo -n -u root -g x atomaut mcp" },
+  { name: "behind nohup --", command: "nohup -- atomaut mcp" },
+  { name: "behind command --", command: "command -- atomaut mcp" },
+  { name: "behind A=\"b c\"", command: "A=\"b c\" atomaut mcp" },
+  { name: "behind A='b c' B=1", command: "A='b c' B=1 atomaut mcp" },
+  { name: "behind env a joined line", command: "env \\\n atomaut mcp" },
+  { name: "behind timeout 5 a joined line", command: "timeout 5 \\\n atomaut mcp" },
+  { name: "behind timeout inf", command: "timeout inf atomaut mcp" },
+  { name: "behind pnpm --silent exec", command: "pnpm --silent exec atomaut mcp" },
+  { name: "behind pnpm -C dir exec", command: "pnpm -C dir exec atomaut mcp" },
+  { name: "behind pnpm --filter x exec", command: "pnpm --filter x exec atomaut mcp" },
+  { name: "behind pnpm -r exec", command: "pnpm -r exec atomaut mcp" },
+  { name: "behind pnpm exec --", command: "pnpm exec -- atomaut mcp" },
+  { name: "behind setsid -f", command: "setsid -f atomaut mcp" },
+  { name: "behind builtin", command: "builtin atomaut mcp" },
+  { name: "behind time nice", command: "time nice atomaut mcp" },
+  { name: "behind npx nice", command: "npx nice atomaut mcp" },
+  { name: "behind env -S", command: "env -S atomaut mcp" },
+  { name: "behind env -iS", command: "env -iS atomaut mcp" },
+  { name: "behind env --split-string", command: "env --split-string atomaut mcp" },
+  { name: "a quoted script", command: "bash -c 'atomaut mcp'" },
+  { name: "eval", command: "eval 'atomaut mcp'" },
+  { name: "env -S with a quoted value", command: "env -S 'atomaut mcp'" },
+  { name: "env --split-string=", command: "env --split-string='-i atomaut mcp'" },
+  { name: "quoted over ssh", command: "ssh h 'atomaut mcp'" },
+  { name: "node with an option that takes a value", command: "node --import tsx src/bin.ts mcp" },
+  { name: "behind a timeout it cannot read", command: "timeout $T atomaut mcp" },
 ], ({ command }) => {
   const verdict = toolVerdict("Bash", { command });
   assert.equal(verdict.code, 2, command);
@@ -83,6 +131,16 @@ testEach("a run may not start atomaut mcp from Bash, however it is spelled", [
 });
 
 testEach("a command that only names the server's files or another mcp command is let through", [
+  { name: "a git grep pattern", command: "git grep -nE \"foo|atomaut mcp\" src" },
+  { name: "a grep pattern", command: "grep -E 'x|atomaut mcp' f" },
+  { name: "nice grep", command: "nice grep atomaut mcp f" },
+  { name: "a user sudo names", command: "sudo -u atomaut mcp" },
+  { name: "xargs grep", command: "xargs grep atomaut mcp" },
+  { name: "eslint run by node", command: "node node_modules/.bin/eslint src/mcp/server.ts" },
+  { name: "a value of node's -r", command: "node -r src/mcp/server.ts other.js" },
+  { name: "where it is, behind npx", command: "command -v npx atomaut mcp" },
+  { name: "sudo -S, which splits nothing", command: "sudo -S grep atomaut mcp" },
+  { name: "a pnpm script", command: "pnpm -C dir run atomaut mcp" },
   { name: "a test run of its files", command: "node_modules/.bin/rstest run src/mcp/server.test.ts" },
   { name: "git add of its source", command: "git add src/mcp/server.ts src/mcp/protocol.ts" },
   { name: "another program's mcp subcommand", command: "claude mcp list" },
@@ -137,11 +195,26 @@ testEach("a long run of wrapper words that leads to no refused command does not 
   { name: "assignments that end in a wrapper's path", command: (times: number) => `${"A=/bin/env ".repeat(times)}true` },
   { name: "options that look like a wrapper's path", command: (times: number) => `env${" -/env".repeat(times)} true` },
   { name: "env and its option's value over and over", command: (times: number) => `${"env -a x ".repeat(times / 2)}true` },
+  { name: "nice over and over", command: (times: number) => `${"nice ".repeat(times)}true` },
 ], ({ command }) => {
   const judged = (times: number): void => assert.deepEqual(toolVerdict("Bash", { command: command(times) }), { code: 0, say: [] });
   const cpuMs = leastCpuMs(() => judged(SMALL));
   assert.ok(cpuMs < 100, `${SMALL} repeats took ${cpuMs} ms of CPU`);
   judged(LONG);
+});
+
+test("twenty launchers are unwrapped, and a command behind more is refused whatever it runs", () => {
+  assert.equal(toolVerdict("Bash", { command: `${"npx ".repeat(20)}true` }).code, 0);
+  assert.equal(toolVerdict("Bash", { command: `${"npx ".repeat(21)}true` }).code, 2);
+});
+
+testEach("a long chain of launchers is refused and does not stall the hook", [
+  { name: "npx over and over", launcher: "npx " },
+  { name: "env -S over and over", launcher: "env -S " },
+], ({ launcher }) => {
+  const command = `${launcher.repeat(LONG)}true`;
+  const cpuMs = leastCpuMs(() => assert.equal(toolVerdict("Bash", { command }).code, 2));
+  assert.ok(cpuMs < 1000, `${LONG} repeats took ${cpuMs} ms of CPU`);
 });
 
 testEach("every tool of the server, registered as atomaut, is refused to a run whatever tickets.connectors allows", MCP_TOOL_NAMES.map((tool) => ({ name: tool, toolName: `mcp__atomaut__${tool}` })), ({ toolName }) => {
