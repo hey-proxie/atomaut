@@ -18,7 +18,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { main as serviceMain } from "../service.ts";
+import { main as serviceMain } from "../service/service-command.ts";
 import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/directory-command.ts";
 import { MS_PER_SECOND, TimeLimitError, withinTime } from "../time-limit.ts";
 import { macStandIn } from "./herdr-move-mac.ts";
