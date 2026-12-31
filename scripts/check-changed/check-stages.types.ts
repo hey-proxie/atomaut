@@ -52,8 +52,8 @@ export type StartChild = (stage: ChildStage, output: string, scratch: string) =>
 /** What a run's stages are started with: the directory for their files and what starts a child. */
 export type StageMeans = { scratch: string; start: StartChild };
 
-/** What the child stages of a run are started with: its {@link StageMeans}, and what {@link InlineRun} says of the run. */
-export type ChildrenRun = StageMeans & Omit<InlineRun, "children">;
+/** What the child stages of a run are started with: its {@link StageMeans}, and what {@link TurnRun} says of the run. */
+export type ChildrenRun = StageMeans & Omit<TurnRun, "children">;
 
 /** What a stage that takes its turn is run with: how each started child ends, the file a stage's output goes to, and whether the run has been told to end. */
-export type InlineRun = { children: ReadonlyMap<string, Promise<StageResult>>; outputOf: OutputOf; ending: Ending };
+export type TurnRun = { children: ReadonlyMap<string, Promise<StageResult>>; outputOf: OutputOf; ending: Ending };

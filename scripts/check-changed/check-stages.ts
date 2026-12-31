@@ -5,10 +5,10 @@ import { performance } from "node:perf_hooks";
 import { setTimeout } from "node:timers/promises";
 
 import { startChild } from "../check-stages/child-stage.ts";
-import { runInline,skipInline } from "../check-stages/inline-stage.ts";
+import { runInline,skipStage } from "../check-stages/inline-stage.ts";
 import type { Work } from "../check-stages/inline-stage.types.ts";
 import { seconds } from "../check-stages/outcome.ts";
-import type { ChildrenRun, ChildStage, Ending, InlineRun, InlineStage, OutputOf, Stage, StagedRun, StageMeans, StageResult, StartChild } from "./check-stages.types.ts";
+import type { ChildrenRun, ChildStage, Ending, InlineStage, OutputOf, Stage, StagedRun, StageMeans, StageResult, StartChild,TurnRun } from "./check-stages.types.ts";
 
 /** Long enough for the event loop to turn once through its poll phase, where a signal is read. */
 const SIGNAL_DELIVERY_MS = 10;
@@ -20,7 +20,7 @@ const isInline = (stage: Stage): stage is InlineStage => stage.kind === "inline"
 /**
  * Run `stages`, every one whatever another does, print each one's output under `== <name> == (<seconds> s)` once all have ended, and answer how each ended.
  *
- * No stage depends on what another produces, so the child stages start first and the inline ones run while they do, in their order. A stage with `after` waits for those children to end, because they
+ * No stage depends on what another produces, so the child stages that wait for none start first and the inline ones run while they do, in their order. A stage with `after` waits for those children to end, because they
  * do not fit in a worker command's memory together (HEY-416, HEY-633). Each stage writes to a file of its own, never a pipe:
  * an inline stage blocks this process's event loop, and a piped child that wrote more than the pipe holds would block with it. The output is printed in the order of `stages`, so what a reader sees does
  * not depend on which stage ended first.
@@ -96,13 +96,13 @@ const awaitedBy = (stage: Stage): readonly string[] => [stage.after ?? []].flat(
  * @param stages the stages to run
  */
 function requireAwaitedChildren(stages: readonly Stage[]): void {
-  const children = stages.filter(isChild).map((stage) => stage.name);
-  for (const stage of stages) requireStartable(stage, children);
+  const childNames = stages.filter(isChild).map((stage) => stage.name);
+  for (const stage of stages) requireStartable(stage, childNames);
 }
 
-/** Throw when `stage` waits for a name that is not in `children`, the child stages in their order, or, being a child itself, for one that is not listed before it. */
-function requireStartable(stage: Stage, children: readonly string[]): void {
-  const startable = isChild(stage) ? children.slice(0, children.indexOf(stage.name)) : children;
+/** Throw when `stage` waits for a name that is not in `childNames`, those of the child stages in their order, or, being a child itself, for one that is not listed before it. */
+function requireStartable(stage: Stage, childNames: readonly string[]): void {
+  const startable = isChild(stage) ? childNames.slice(0, childNames.indexOf(stage.name)) : childNames;
   const unknown = awaitedBy(stage).find((name) => !startable.includes(name));
   if (unknown !== undefined) throw new Error(`check:changed: the ${stage.name} stage starts after "${unknown}", which names no child stage${isChild(stage) ? " listed before it" : ""}`);
 }
@@ -129,7 +129,7 @@ function startChildren(stages: readonly ChildStage[], run: ChildrenRun): Readonl
  * @param children how each child listed before it ends, by its name
  * @returns how it ends
  */
-function startChildInTurn(stage: ChildStage, run: ChildrenRun, children: InlineRun["children"]): Promise<StageResult> {
+function startChildInTurn(stage: ChildStage, run: ChildrenRun, children: TurnRun["children"]): Promise<StageResult> {
   const { scratch, start, outputOf, ending } = run;
   const begin = (): Promise<StageResult> => start(stage, outputOf(stage), scratch);
   return awaitedBy(stage).length === 0 ? begin() : inTurn(stage, begin, { children, outputOf, ending });
@@ -144,7 +144,7 @@ function startChildInTurn(stage: ChildStage, run: ChildrenRun, children: InlineR
  * @param run.ending whether the run has been told to end
  * @returns how each inline stage ended
  */
-async function runInTurn(stages: readonly InlineStage[], { children, outputOf, ending }: InlineRun): Promise<StageResult[]> {
+async function runInTurn(stages: readonly InlineStage[], { children, outputOf, ending }: TurnRun): Promise<StageResult[]> {
   const results: StageResult[] = [];
   for (const stage of stages) results.push(await inTurn(stage, () => runInline(stage, outputOf(stage)), { children, outputOf, ending }));
   return results;
@@ -160,10 +160,10 @@ async function runInTurn(stages: readonly InlineStage[], { children, outputOf, e
  * @param run.ending whether the run has been told to end
  * @returns how it ended
  */
-async function inTurn(stage: Stage, begin: Work<StageResult | Promise<StageResult>>, { children, outputOf, ending }: InlineRun): Promise<StageResult> {
+async function inTurn(stage: Stage, begin: Work<StageResult | Promise<StageResult>>, { children, outputOf, ending }: TurnRun): Promise<StageResult> {
   await Promise.all(awaitedBy(stage).map((name) => children.get(name)));
   await signalsDelivered();
-  return ending.isEnded ? skipInline(stage, outputOf(stage)) : begin();
+  return ending.isEnded ? skipStage(stage, outputOf(stage)) : begin();
 }
 
 /**

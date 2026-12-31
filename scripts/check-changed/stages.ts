@@ -43,21 +43,21 @@ export function executePlan(root: string, plan: CheckPlan): Promise<StagedRun> {
  */
 export function stagesOf(root: string, plan: CheckPlan): Stage[] {
   const lint = lintStage(root, plan.lint);
-  const { linted, checked } = waitsAfter(lint);
+  const { typecheck, later } = waitsAfter(lint);
   return [
     lint,
-    { kind: "child", name: "typecheck", command: "npm", args: ["run", "--silent", "typecheck"], cwd: root, after: linted },
+    { kind: "child", name: "typecheck", command: "npm", args: ["run", "--silent", "typecheck"], cwd: root, after: typecheck },
     { kind: "inline", name: "changesets", run: (out) => checkChangesets(root, out) },
     { kind: "inline", name: "leaks", run: (out) => checkLeaks(root, plan.changed, out) },
-    typedLintStage({ root, changed: plan.changed, after: checked }),
-    { kind: "inline", name: "tests", after: checked, run: (out) => runTests(root, plan, out) },
+    typedLintStage({ root, changed: plan.changed, after: later }),
+    { kind: "inline", name: "tests", after: later, run: (out) => runTests(root, plan, out) },
   ];
 }
 
-/** What the stages that follow `lint` wait for: the typecheck for `linted`, which is the lint when it is a program, and the typed lint and the tests for `checked`, which is the typecheck too. */
+/** What the stages that follow `lint` wait for: `typecheck` for the lint when it is a program, and `later`, the typed lint and the tests, for the typecheck too. */
 function waitsAfter(lint: Stage): Waits {
   const linted = lint.kind === "child" ? ["lint"] : [];
-  return { linted, checked: ["typecheck", ...linted] };
+  return { typecheck: linted, later: ["typecheck", ...linted] };
 }
 
 /** The `changesets` stage of the checkout at `root`: each problem goes to the file `out`, and any makes it fail. A change of only a changeset selects no test, so the suite's own test would not run here (HEY-303). */

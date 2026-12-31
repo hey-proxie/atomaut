@@ -199,8 +199,8 @@ function toldToEnd(): number {
   return 0;
 }
 
-/** What `waitsOf` says of the stage `name` that waits for no stage and names none. */
-const small = (name: string): unknown[] => [name, undefined];
+/** What `waitsOf` says of the stage `name` that has no `after`. */
+const withoutAfter = (name: string): unknown[] => [name, undefined];
 
 /** A child stage called `name` that waits for the stage named in `after`, with no program a test may start. */
 const childStage = (name: string, after?: string): Stage => ({ kind: "child", name, command: "none", args: [], cwd: ".", after });
@@ -234,9 +234,9 @@ test("the command's typecheck waits for a lint that is a program, and its typed 
   const { root, plan } = lintedChange();
   writeFileSync(join(root, "a.ts"), "");
   const waitsOf = (planned: CheckPlan) => stagesOf(root, planned).map((stage) => [stage.name, stage.after]);
-  assert.deepEqual(waitsOf(plan), [small("lint"), ["typecheck", ["lint"]], small("changesets"), small("leaks"), ["lint:types", ["typecheck", "lint"]], ["tests", ["typecheck", "lint"]]]);
-  assert.deepEqual(waitsOf({ ...plan, lint: { kind: "files", files: [] } }), [small("lint"), ["typecheck", []], small("changesets"), small("leaks"), ["lint:types", ["typecheck"]], ["tests", ["typecheck"]]]);
-  assert.deepEqual(waitsOf({ ...PLAN, lint: { kind: "files", files: ["a.ts"] } }), [small("lint"), ["typecheck", ["lint"]], small("changesets"), small("leaks"), small("lint:types"), ["tests", ["typecheck", "lint"]]]);
+  assert.deepEqual(waitsOf(plan), [withoutAfter("lint"), ["typecheck", ["lint"]], withoutAfter("changesets"), withoutAfter("leaks"), ["lint:types", ["typecheck", "lint"]], ["tests", ["typecheck", "lint"]]]);
+  assert.deepEqual(waitsOf({ ...plan, lint: { kind: "files", files: [] } }), [withoutAfter("lint"), ["typecheck", []], withoutAfter("changesets"), withoutAfter("leaks"), ["lint:types", ["typecheck"]], ["tests", ["typecheck"]]]);
+  assert.deepEqual(waitsOf({ ...PLAN, lint: { kind: "files", files: ["a.ts"] } }), [withoutAfter("lint"), ["typecheck", ["lint"]], withoutAfter("changesets"), withoutAfter("leaks"), withoutAfter("lint:types"), ["tests", ["typecheck", "lint"]]]);
 });
 
 test("HEY-633: a child stage that waits for one listed after it fails the run before any stage starts", async () => {

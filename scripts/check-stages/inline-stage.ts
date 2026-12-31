@@ -15,7 +15,7 @@ import type { RestoreConsole,Work } from "./inline-stage.types.ts";
  * @param output the file its output goes to
  * @returns a failed result
  */
-export function skipInline(stage: Stage, output: string): StageResult {
+export function skipStage(stage: Stage, output: string): StageResult {
   writeFileSync(output, "not run: this run was told to end (SIGTERM)\n");
   return { name: stage.name, status: 1, ms: 0 };
 }
