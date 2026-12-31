@@ -7,6 +7,7 @@
 import { closeRowsExit, fileVerifyRowsFor, LIVE_SETTLE_DEPS, liveVerifyEffects, logRateLimit, stripClaimLabels } from "../close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
 import { settleClosedStatus } from "../close-rows-for-merged-pr/settle-closed-status.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import { rows } from "../plugins/rows.ts";
 import type { ClosedRowCommentInput, CloseOnePrDependencies, CloseReadArguments, CloseRowsArguments, CloseSweptRowInput, SweepExitInput, SweepExitReport, SweepOutcome, VerifyRowsOfPrOptions } from "./close-rows-sweep.types.ts";
 import { planOfMergedPr } from "./closing-plan.ts";
@@ -31,54 +32,53 @@ export const DEFAULT_WINDOW_MINUTES = 45;
  * It runs on each push to main, not on a schedule, because GitHub disables scheduled workflows after 60 days of inactivity.
  * Every line says SWEEP, so a sweep that does all the work shows that the pull_request trigger has degraded.
  */
-export function main() {
+export function main(): number {
   refuseUnknownFlags(["--window"], { entry: new URL("../commands/close-rows-sweep-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/close-rows-sweep-cli.ts" });
-  const repository = repositoryOrExit();
+  const repository = repositoryOrStop();
   const windowMinutes = Number(flagValue(process.argv, "window") ?? DEFAULT_WINDOW_MINUTES);
   logRateLimit("before sweep (push)");
-  const prs = mergedPrsOrExit(repository, windowMinutes);
-  if (prs.length === 0) {
-    console.log(`SWEEP: no PRs merged into main in the last ${windowMinutes}m.`);
-    exitAfterSweep(EXIT.DONE);
-  }
-  sweepPrsAndExit(prs, repository, windowMinutes);
+  const prs = mergedPrsOrNull(repository, windowMinutes);
+  if (prs === null) return codeAfterSweep(EXIT.CANNOT_ASK);
+  return prs.length === 0 ? sweepNothing(windowMinutes) : sweepPrs(prs, repository, windowMinutes);
 }
 
-function repositoryOrExit(): string {
+function sweepNothing(windowMinutes: number): number {
+  console.log(`SWEEP: no PRs merged into main in the last ${windowMinutes}m.`);
+  return codeAfterSweep(EXIT.DONE);
+}
+
+function repositoryOrStop(): string {
   const repository = process.env.GITHUB_REPOSITORY;
-  if (!repository) {
-    console.error("CANNOT ASK: GITHUB_REPOSITORY is unset, so there is no repo to sweep.");
-    process.exit(EXIT.CANNOT_ASK);
-  }
+  if (!repository) throw new CommandStopError("CANNOT ASK: GITHUB_REPOSITORY is unset, so there is no repo to sweep.", EXIT.CANNOT_ASK);
   return repository;
 }
 
-function mergedPrsOrExit(repository: string, windowMinutes: number): MergedPr[] {
+function mergedPrsOrNull(repository: string, windowMinutes: number): MergedPr[] | null {
   try {
     return isRetryTransientOn() ? readWithRetry(() => mergedPrsInWindow(repository, windowMinutes)) : mergedPrsInWindow(repository, windowMinutes);
   } catch (error) {
     console.error(`CANNOT ASK: listing merged PRs failed -- ${Error.isError(error) ? error.message : error}`);
-    return exitAfterSweep(EXIT.CANNOT_ASK);
+    return null;
   }
 }
 
-function sweepPrsAndExit(prs: MergedPr[], repository: string, windowMinutes: number): void {
+function sweepPrs(prs: MergedPr[], repository: string, windowMinutes: number): number {
   console.log(`SWEEP: ${prs.length} PR(s) merged into main in the last ${windowMinutes}m: `
     + `${prs.map((p) => p.number).join(" ")}`);
   const outcomes = prs.map(({ number }) => closeOnePr(number, repository));
   const { code, lines } = sweepExit({
     failed: outcomes.flatMap((o) => o.failed), unsettled: outcomes.flatMap((o) => o.unsettled), lost: outcomes.flatMap((o) => o.lost ?? []) });
   for (const line of lines) console.error(line);
-  exitAfterSweep(code);
+  return codeAfterSweep(code);
 }
 
 /**
- * Every exit pairs with the "before sweep" reading, so the two reads bracket the whole run.
+ * Every exit code after it pairs with the "before sweep" reading, so the two reads bracket the whole run.
  * @param code the exit code
  */
-function exitAfterSweep(code: number): never {
+function codeAfterSweep(code: number): number {
   logRateLimit("after sweep (push)");
-  process.exit(code);
+  return code;
 }
 
 /**

@@ -8,6 +8,7 @@ import { closurePlan } from "../../close-rows-for-merged-pr/close-rows-for-merge
 import { refusalCause } from "../../close-rows-for-merged-pr/settle-closed-status.ts";
 import { closeOnePr, DEFAULT_WINDOW_MINUTES, EXIT,main, sweepExit } from "../../close-rows-sweep/close-rows-sweep.ts";
 import { mergedPrsInWindow } from "../../close-rows-sweep/merged-pull-window.ts";
+import { exitCodeOf } from "../../lib/processes/command-end.ts";
 import { asProgram,inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
@@ -65,7 +66,7 @@ test("ACCEPTANCE (#394, criterion 2): the sweep is idempotent -- a second closur
  * @param invocation.unset the variables to unset
  */
 const sweepRefusalOf = ({ argv, unset }: SweepInvocation) =>
-  inProcess(asProgram(SCRIPT, [...argv], main), Object.fromEntries(unset.map((name) => [name, undefined])));
+  inProcess(asProgram(SCRIPT, [...argv], () => exitCodeOf(main)), Object.fromEntries(unset.map((name) => [name, undefined])));
 
 testEach("close-rows-sweep.ts refuses what it cannot run", [
   { name: "an unknown flag rather than silently ignoring it", argv: ["--bogus"], unset: [], stderr: /unknown flag --bogus/, message: "an unknown flag must exit non-zero, not silently run the default window" },

@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { exitCodeOf } from "../lib/processes/command-end.ts";
 import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { main } from "./gh-ledger-program.ts";
 import { parseLedger } from "./parse-ledger.ts";
@@ -51,7 +52,7 @@ test("agent-org#1618: a graphql call whose body the wrapper cannot read stays `a
 test("agent-org#1618: `--by-query` is the command that prints the table for a window", async () => {
   const rig = host();
   assert.equal(rig.run({}, "", "api", "graphql", "-f", `query=${ISSUE_CLOSERS}`).status, 0);
-  const run = (...flags: string[]) => inProcess(() => main([rig.ledger, "--by-query", ...flags]));
+  const run = (...flags: string[]) => inProcess(() => exitCodeOf(() => main([rig.ledger, "--by-query", ...flags])));
   const all = await run();
   assert.equal(all.status, 0, all.stderr);
   assert.match(all.stdout, /1 graphql calls, 1 points/);

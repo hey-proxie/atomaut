@@ -6,6 +6,7 @@ import type { ConfidenceReading } from "../decisions/provider-confidence.types.t
 import { confidenceReading } from "../decisions/provider-confidence-program/confidence-reading.ts";
 import { DEFAULT_WINDOW_MS } from "../decisions/provider-confidence-program/window.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import type * as configModule from "../messaging/config.ts";
 import type { MessagingOff, MessagingOn } from "../messaging/config.types.ts";
 import type * as refusalModule from "../messaging/config/refusal.ts";
@@ -49,15 +50,15 @@ const EXIT = { POSTED_OR_NOTHING_TO_DO: 0, NOT_SENT: 1, CANNOT_POST: 2 };
 /**
  * Host modules are imported only when they are needed: imported up front, the reading and its test would refuse on a machine with no `ATOMAUT_HOST`.
  */
-export async function main(): Promise<void> {
+export async function main(): Promise<number> {
   refuseUnknownFlags(["--log="], { entry: new URL("../decision-confidence-post.ts", import.meta.url).href, command: "node src/decision-confidence-post.ts" });
-  if (!await isProviderDeclared()) process.exit(EXIT.POSTED_OR_NOTHING_TO_DO);
+  if (!await isProviderDeclared()) return EXIT.POSTED_OR_NOTHING_TO_DO;
   const now = Date.now();
   const reading = confidenceReading(readLog(await logPath()), { now, windowMs: DEFAULT_WINDOW_MS });
   const result = await postConfidenceReading({ reading, providerDeclared: true, delivery: await deliveryFromHost(now), now });
   if (result.posted) process.stdout.write(`posted: ${result.destination} ${result.ref}\n`);
   else process.stdout.write(`not posted: ${result.why}${result.detail === undefined ? "" : ` (${result.detail})`}\n`);
-  process.exit(result.posted || result.why === "already-posted" ? EXIT.POSTED_OR_NOTHING_TO_DO : EXIT.NOT_SENT);
+  return result.posted || result.why === "already-posted" ? EXIT.POSTED_OR_NOTHING_TO_DO : EXIT.NOT_SENT;
 }
 
 /**
@@ -102,8 +103,7 @@ function readConfigOrRefuse(messagingConfig: typeof configModule & typeof refusa
 }
 
 function cannotPost(message: string): never {
-  process.stderr.write(`CANNOT POST: ${message}\n`);
-  process.exit(EXIT.CANNOT_POST);
+  throw new CommandStopError(`CANNOT POST: ${message}`, EXIT.CANNOT_POST);
 }
 
 /**

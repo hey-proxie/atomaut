@@ -3,6 +3,7 @@ import { statSync } from "node:fs";
 
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 
 const KEY = "a11y.primaryCheckout";
 
@@ -21,8 +22,7 @@ export function main() {
 }
 
 function refuseBothFlags() {
-  process.stderr.write("mark-primary-checkout: --set and --unset together say nothing. Pick one.\n");
-  process.exit(2);
+  throw new CommandStopError("mark-primary-checkout: --set and --unset together say nothing. Pick one.", 2);
 }
 
 function unsetMark() {
