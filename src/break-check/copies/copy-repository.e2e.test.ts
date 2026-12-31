@@ -46,6 +46,7 @@ test("HEY-621: a copy is judged against the checkout's base: the same merge base
   assert.equal(fixtureGit(copy, "rev-parse", "HEAD^").trim(), head);
   assert.equal(fixtureGit(copy, "status", "--porcelain"), "");
   assert.equal(readFileSync(join(copy, "pop/held"), "utf8"), "edited\n");
+  for (const path of [".git/info/exclude", ".git/hooks/pre-commit"]) writeFileSync(join(copy, path), "a test's own\n");
   const { undeclared } = judgePin({ repo: copy, paths: ["pop"], scan: popOf, current: ["added", "held"], declared: [], env: {} });
   assert.deepEqual(undeclared, ["added"]);
 });

@@ -1,7 +1,7 @@
 /**
  * The repository of a copy (HEY-621). Tests ask git for more than the tree: what a change added since its base, for one. So the copy's one commit, made of the files as they are, has the checkout's
  * `HEAD` as its parent, and `origin/main` is the checkout's. The history is borrowed through git's alternates file, never copied, and git writes no object into the checkout.
- * The repository is laid out here rather than by `git init`, so that a copy starts no more programs than the three it always did: one reads the checkout, two make the commit.
+ * The repository is laid out here rather than by `git init`, so that a copy starts three programs: one reads the checkout, two make the commit.
  */
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -50,7 +50,7 @@ async function layRepository(directory: string, history: History): Promise<void>
   await writeInto(join(repository, "HEAD"), `ref: ${COPY_BRANCH}\n`);
   await writeInto(join(repository, "config"), configOf(history.format));
   await writeInto(alternatesOf(directory), `${history.objects}\n`);
-  await mkdir(join(repository, "refs"), { recursive: true });
+  for (const folder of ["refs", "hooks", "info"]) await mkdir(join(repository, folder), { recursive: true });
   if (history.head !== null) await writeInto(join(repository, COPY_BRANCH), `${history.head}\n`);
   if (history.base !== null) await writeInto(join(repository, BASE_REF), `${history.base}\n`);
   const copied = await attemptAsync(() => copyFile(history.shallow, join(repository, "shallow")));
