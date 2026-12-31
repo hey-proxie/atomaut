@@ -17,6 +17,7 @@ const OPTIONAL: Readonly<Record<string, ValueTest>> = {
   jobs: (value) => Number.isSafeInteger(value) && (value as number) >= 1,
   minJobs: (value) => Number.isSafeInteger(value) && (value as number) >= 1,
   memoryBytes: (value) => Number.isFinite(value) && (value as number) >= 0,
+  leastBytes: (value) => Number.isFinite(value) && (value as number) >= 0,
   command: isName,
   scope: isName,
   wait: (value) => typeof value === "boolean",

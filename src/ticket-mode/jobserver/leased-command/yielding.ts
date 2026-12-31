@@ -19,12 +19,23 @@ const PYTHON = /^python(?:3(?:\.\d+)?)?$/;
 const PYTHON_TESTS = new Set(["pytest", "unittest"]);
 const BIN = /(?:^|\/)bin\.[cm]?[jt]s$/;
 const BREAK_CHECK = "break-check";
+const SCRIPT_FILE = /\.[cm]?[jt]s$/;
+const CHANGED_CHECK_FILE = /(?:^|\/)scripts\/check-changed\.ts$/;
 
 /** A package manager, the `program`, whose verb or script among `words` is a test or the changed-files check. PURE. */
-const packageScript: Recognised = (program, words) => {
-  if (!PACKAGE_MANAGERS.has(program)) return false;
+const packageScript: Recognised = (program, words) => PACKAGE_MANAGERS.has(program) && PACKAGE_SCRIPTS.has(scriptOf(words));
+
+/** The script or verb a package manager runs, among its `words`. PURE. */
+function scriptOf(words: readonly string[]): string {
   const [verb, script] = pastOptions(words, PNPM_OPTIONS) ?? [];
-  return PACKAGE_SCRIPTS.has((verb === "run" ? script : verb) ?? "");
+  return (verb === "run" ? script : verb) ?? "";
+}
+
+/** The changed-files check: the `program` is a package manager whose script among `words` is it, or `node` with its file as the script it runs. A `--plan` of it runs none of its stages. PURE. */
+const changedCheck: Recognised = (program, words) => {
+  if (words.includes("--plan")) return false;
+  if (PACKAGE_MANAGERS.has(program)) return scriptOf(words) === "check:changed";
+  return program === "node" && CHANGED_CHECK_FILE.test(words.find((word) => SCRIPT_FILE.test(word)) ?? "");
 };
 
 const testRunner: Recognised = (program) => TEST_RUNNERS.has(program);
@@ -46,6 +57,9 @@ const breakCheck: Recognised = (program, words) => {
 
 /** Whether the command of `argv` is a break check. PURE. */
 export const isBreakCheck = (argv: readonly string[]): boolean => isRead(argv, [breakCheck]);
+
+/** Whether the command of `argv` is the changed-files check that runs its stages. PURE. */
+export const isChangedCheck = (argv: readonly string[]): boolean => isRead(argv, [changedCheck]);
 
 /** Whether one of `recognised` picks the command of `argv`, read through what stands in front of it. PURE. */
 function isRead(argv: readonly string[], recognised: readonly Recognised[]): boolean {

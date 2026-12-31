@@ -7,11 +7,24 @@ import { FLOOR, GB } from "../host-pressure/samples.test.support.ts";
 import { ADDED_WORKER_BYTES } from "./booking/worker-memory.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { AskedDesk, MadeDesk } from "./desk.test.support.types.ts";
-import type { Lease } from "./index.types.ts";
+import type { Ask, Lease } from "./index.types.ts";
 import { isHelpedByCores } from "./waiting/waiting.ts";
+
+/** The least a `check:changed` names. */
+const NAMING_LEAST: Partial<Ask> = { leastBytes: 5 * GB };
 
 /** What the desk keeps back of the memory available, past its floor. */
 const RESERVE_GB = 2 * GB;
+
+/** The lease of a `check:changed` that asks with `ask` too, on a host whose 3 kept peaks of it were `gigabytes` each, made with 1 job; no peak for 0. */
+function changedCheck(gigabytes: number, ask: Partial<Ask> = NAMING_LEAST): Lease {
+  const made = learnt(40 * GB);
+  const peak = { at: 0, memoryBytes: gigabytes * GB, cores: 1, jobs: 1 };
+  Object.assign(made.world, { peaks: gigabytes === 0 ? {} : { "cmd:check": [peak, peak, peak] } });
+  made.world.units[1] = "agent-org-run-HEY_1";
+  asked(made.desk, { pid: 1, name: "check", suite: true, wide: true, wait: true, capsApart: true, scope: "check.scope", jobs: 3, ...ask });
+  return leaseOf(made, 1);
+}
 
 /** A desk whose host has `free` bytes above its floor, and whose `check` was measured three times at 4.4 GB with 1 job. */
 function learnt(free: number): MadeDesk {
@@ -79,4 +92,33 @@ test("the desk says a run is short of memory when its wait names something else 
 test("a run short of memory whose words name the cores is still not one that cores would help", () => {
   assert.equal(isHelpedByCores({ reason: "waits for CPU: asks for 3 jobs, 0 free", shortOfMemory: true }), false);
   assert.equal(isHelpedByCores({ reason: "waits for CPU: asks for 3 jobs, 0 free" }), true);
+});
+
+const booking = ({ memoryBytes, allowedBytes = memoryBytes, isLimitBooked }: Lease): unknown[] => [memoryBytes, allowedBytes, isLimitBooked];
+
+test("HEY-618: a run with a history of small ones is booked the least its ask names, and limited to it", () => {
+  assert.deepEqual(booking(changedCheck(1)), [5 * GB, 5 * GB, true]);
+});
+
+test("HEY-618: a history over the least its ask names still books more", () => {
+  const bytes = Math.ceil(4.4 * GB * 1.2 + 2 * ADDED_WORKER_BYTES);
+  assert.deepEqual(booking(changedCheck(4.4)), [bytes, bytes, true]);
+});
+
+test("HEY-618: a suite whose ask names no least keeps the 2 GB one", () => {
+  assert.deepEqual(booking(changedCheck(1, {})), [2 * GB, 2 * GB, true]);
+});
+
+test("HEY-618: a run with no history at all is booked the least its ask names, and limited to it", () => {
+  assert.deepEqual(booking(changedCheck(0)), [5 * GB, 5 * GB, true]);
+});
+
+test("HEY-618: a history of totals that say no jobs is booked the larger of its total and the least", () => {
+  const of = (gigabytes: number): number => {
+    const made = learnt(40 * GB);
+    Object.assign(made.world, { peaks: { "cmd:check": [{ at: 0, memoryBytes: gigabytes * GB, cores: 1 }] } });
+    asked(made.desk, { pid: 2, name: "check", suite: true, wide: true, wait: true, jobs: 3, leastBytes: 5 * GB });
+    return leaseOf(made, 2).memoryBytes;
+  };
+  assert.deepEqual([of(1), of(7)], [5 * GB, Math.ceil(7 * GB * 1.2)]);
 });

@@ -1,4 +1,4 @@
-import type { FileUnits } from "./index.types.ts";
+import type { ReadFile } from "./declaration-units.types.ts";
 
 /** Which top-level declarations of one file differ between its old text and its new one. */
 export interface ChangedDeclarations {
@@ -12,7 +12,7 @@ export interface ChangedDeclarations {
 
 /** One file's text read into units: the units themselves, the tokens of each named declaration, the links of each import and re-export, and the tokens of the statements that have no name. */
 export interface Compiled {
-  units: FileUnits;
+  units: ReadFile;
   code: Map<string, string>;
   links: Map<string, string>;
   load: string;

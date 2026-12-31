@@ -283,3 +283,24 @@ test("this checkout's command table is read: what starts `ticket:serve` runs the
   const users = builtUsers(sources, unitsOfSource).get("src/commands/ticket-mode/server-cli.ts") ?? [];
   assert.ok(users.some((user) => user.path === "scripts/loop-load-program/instance.ts"));
 });
+
+/** Every object reachable from `root` through its fields and the entries of its maps and sets. */
+function reachable(root: unknown): Set<object> {
+  const found = new Set<object>();
+  const walk = (value: unknown): void => {
+    if (typeof value !== "object" || value === null || found.has(value)) return;
+    found.add(value);
+    const inside = value instanceof Map || value instanceof Set ? value.values().toArray() : Object.values(value);
+    for (const each of inside) walk(each);
+  };
+  walk(root);
+  return found;
+}
+
+test("HEY-618: no cached unit reaches a syntax node, which would hold the whole tree of its file", () => {
+  const raw = 'import "./side.ts";\nimport { a } from "./a.ts";\nexport const one = a();\nexport function two() { return one; }\nexport default two;\nrun();\n';
+  const units = unitsOfSource({ path: "src/kept.ts", text: raw, raw });
+  assert.ok(units.units.length >= 5, "the units of the text");
+  const nodes = [...reachable(units)].filter((each) => "kind" in each && "pos" in each);
+  assert.equal(nodes.length, 0);
+});

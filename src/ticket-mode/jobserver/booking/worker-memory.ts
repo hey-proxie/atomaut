@@ -10,7 +10,7 @@
  */
 import { BYTES_PER_GB } from "../budget.ts";
 import type { Ask } from "../index.types.ts";
-import type { MeasuredPeak } from "./booking.types.ts";
+import type { MeasuredPeak, WorkerSizing } from "./booking.types.ts";
 
 /** What each worker more is booked: of 974 tests of this repository, 1, 4 and 8 workers peaked at 513, 715 and 1032 MiB, under 0.1 GiB for each (HEY-552). */
 export const ADDED_WORKER_BYTES = BYTES_PER_GB / 4;
@@ -27,11 +27,11 @@ const COUNTED_BYTES = BYTES_PER_GB;
 /** Whether `ask` is of a test run that the board sizes: a `wide` one that names no `memoryBytes`, and is neither `single` nor `elastic`. PURE. */
 export const isSizedByWorkers = ({ wide, memoryBytes, single, elastic }: Ask): boolean => wide === true && memoryBytes === undefined && single !== true && elastic !== true;
 
-/** What `workers` workers of a command are booked by the `kept` peaks of it, of which there is one at least: the largest over them of the peak with the `margin`, and what each worker it had fewer adds while under {@link BOOKED_FROM} of them had `workers` or more and took {@link COUNTED_BYTES}, never under {@link LEAST_BYTES}. PURE. */
-export function workerBytes(kept: readonly MeasuredPeak[], workers: number, margin: number): number {
+/** What `workers` workers of a command are booked by the `kept` peaks of it, of which there is one at least: the largest over them of the peak with the `margin`, and what each worker it had fewer adds while under {@link BOOKED_FROM} of them had `workers` or more and took {@link COUNTED_BYTES}, never under {@link LEAST_BYTES} nor under the `leastBytes` its ask names. PURE. */
+export function workerBytes(kept: readonly MeasuredPeak[], { workers, margin, leastBytes = 0 }: WorkerSizing): number {
   const ofSize = kept.filter(({ memoryBytes, jobs }) => jobs >= workers && memoryBytes >= COUNTED_BYTES);
   const addedBytes = ofSize.length < BOOKED_FROM ? ADDED_WORKER_BYTES : 0;
   const figures = kept.map(({ memoryBytes, jobs }) => memoryBytes * margin + Math.max(0, workers - jobs) * addedBytes);
   const largest = Math.ceil(Math.max(...figures));
-  return Math.max(LEAST_BYTES, largest);
+  return Math.max(LEAST_BYTES, leastBytes, largest);
 }

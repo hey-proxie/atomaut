@@ -73,3 +73,17 @@ test("HEY-610: a share of a pid that was not found in its sandbox makes no lease
   assert.deepEqual(answer, { ok: false, reason: `no process ${UNSEEN_PID}` });
   assert.deepEqual(desk.leases(), []);
 });
+
+test("HEY-618: the socket carries the least an ask names, and refuses one that is no number", async () => {
+  const { path, desk } = await served();
+  const acquire = desk.acquire.bind(desk);
+  const seen: unknown[] = [];
+  desk.acquire = (ask, reply) => {
+    seen.push(ask.leastBytes);
+    return acquire(ask, reply);
+  };
+  const send = (leastBytes: unknown): Promise<string> => raw(path, `${JSON.stringify({ op: "acquire", pid: 1, name: "check", leastBytes })}\n`);
+  await send(5);
+  assert.match(await send("5"), /leastBytes is not of its kind/);
+  assert.deepEqual(seen, [5]);
+});

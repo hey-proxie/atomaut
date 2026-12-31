@@ -2,13 +2,20 @@
 /** What `budget run` asks for, sized for its command: how many cores it needs, and whether it is wide, a suite, or booked at what it was seen to use. */
 import { isNamedFilesRun } from "../../../suite-slots/named-files.ts";
 import { REVIEWER_UNIT } from "../../run-scope/cut-off-sandboxes.ts";
+import { BYTES_PER_GB } from "../budget.ts";
 import type { Asking, Shared } from "../budget-command.types.ts";
 import type { Ask, BudgetRequest, CommandDependencies } from "../index.types.ts";
 import { commandKeyOf } from "../leased-command/command-key.ts";
 import { oneProcessCommand, pastWrappers } from "../leased-command/one-process.ts";
-import { isBreakCheck, isYielding } from "../leased-command/yielding.ts";
+import { isBreakCheck, isChangedCheck, isYielding } from "../leased-command/yielding.ts";
 import { runUnitOf, scopeFor } from "./command-scope.ts";
 import { askOf } from "./lease-ask.ts";
+
+/**
+ * The least the changed-files check is booked (HEY-618). Its peak follows the change, not the command, so a history of small runs says nothing of a broad one. Measured on 2026-12-31: a whole-program typecheck with no
+ * incremental state peaked at 3.64 GB and ESLint on 63 files beside it at 0.53 GB, 3.9 GiB together; this is 28% over, for the check's own processes and for growth.
+ */
+const CHANGED_CHECK_BYTES = 5 * BYTES_PER_GB;
 
 /** What `request` runs under `name` over `dependencies`: its ask, sized for its command, and the scope it gets. */
 export async function sharedOf(dependencies: CommandDependencies, request: BudgetRequest, name: string): Promise<Shared> {
@@ -28,7 +35,8 @@ async function asked(dependencies: CommandDependencies, sized: BudgetRequest, { 
   const canBeWide = scope !== null || sized.suite === true;
   const wide = canBeWide && isStartingWide(sized) ? { wide: true as const } : {};
   const suite = sized.suite === true ? { suite: true as const, askedAt: dependencies.now() } : {};
-  return { ...askOf(dependencies, sized, name), ...wide, ...suite, ...(key !== undefined && { command: key }) };
+  const least = isChangedCheck(sized.command) ? { leastBytes: CHANGED_CHECK_BYTES } : {};
+  return { ...askOf(dependencies, sized, name), ...wide, ...suite, ...least, ...(key !== undefined && { command: key }) };
 }
 
 /** `request` as its lease is sized, run from `cwd`: one core for a command read as `oneProcess`; else elastic when it asked for that, or when its `command` is a break check that names `minJobs`, so it can give the other cores back (HEY-526); and a suite's when its command is one. */
