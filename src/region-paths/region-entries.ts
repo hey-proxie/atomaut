@@ -10,10 +10,12 @@ import { extractRegionSection } from "./region-section.ts";
  * @param entry a declared Region entry
  */
 export const isTreePath = (entry: string) => splitRegionEntry(entry).path.split("/").every((segment) => !(segment === "." || segment === ".."));
-const REGION_KEY_PREFIX = /^([a-z0-9][a-z0-9-]*):(?=[^:]*[/.])/;
+
+/** The `key:` before a path. A key is a repository's name, which may hold dots: `a11ign.github.io:src/`. */
+const REGION_KEY_PREFIX = /^([a-z0-9][a-z0-9.-]*):(?=[^:]*[/.])/;
 
 /** A Region path token, keyed or bare: the shape `unrecognisedRegionPaths` reads, plus the `key:` prefix it cannot see (#855). */
-const REGION_PATH_TOKEN = /(?:^|[\s`"'(])((?:[a-z0-9][a-z0-9-]*:)?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)/g;
+const REGION_PATH_TOKEN = /(?:^|[\s`"'(])((?:[a-z0-9][a-z0-9.-]*:)?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)/g;
 
 /**
  * Every path token of the body's `## Region` section as written, with its `key:` prefix kept: `unrecognisedRegionPaths` and `declaredRegionFiles` cannot see a keyed token, since a whitespace, backtick, quote or paren must precede the path.

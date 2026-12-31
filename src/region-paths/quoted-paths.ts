@@ -5,7 +5,7 @@
 import type { QuotedSection } from "./quoted-paths.types.ts";
 
 /** A whole line: an optional list bullet, `` `<repo>:<path>` ``, and optionally a note in parentheses. The key is required, so a backticked command is not one. */
-const QUOTED_LINE = /^\s*(?:[-*+]\s+)?`([a-z0-9][a-z0-9-]*):([^`]+)`(?:\s+\([^()]*\))?\s*$/;
+const QUOTED_LINE = /^\s*(?:[-*+]\s+)?`([a-z0-9][a-z0-9.-]*):([^`]+)`(?:\s+\([^()]*\))?\s*$/;
 
 /**
  * Whether the path is one the plain token readers take whole. PURE.

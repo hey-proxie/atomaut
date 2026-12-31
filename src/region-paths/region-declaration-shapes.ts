@@ -62,7 +62,7 @@ export const BARE_ROOT_ITEM = /^(?:[-*+]\s+)?`?([A-Za-z0-9][A-Za-z0-9_-]*)`?$/;
  * `examples/`, `data/` and `.claude/skills/` as `[]` -- #941's own defect for three of the eight roots
  * the tree tracks (worker-judge's review of #945). `region-paths.test.ts` checks every tracked root.
  */
-export const DIRECTORY_ITEM = /^(?:[-*+]\s+)?(?:[^`]*:\s+)?`?((?:[a-z0-9][a-z0-9-]*:)?(?:[A-Za-z0-9_.-]+\/)+)`?\.?$/;
+export const DIRECTORY_ITEM = /^(?:[-*+]\s+)?(?:[^`]*:\s+)?`?((?:[a-z0-9][a-z0-9.-]*:)?(?:[A-Za-z0-9_.-]+\/)+)`?\.?$/;
 
 /** A lead-in that says the folders after it are NOT this work's ("Not touched: "), bold or not. Neither it nor any item after it on its line declares a folder. */
 export const NEGATED_LEAD_IN = /^[^`]*(?:(?<![\w-])(?:not|never|no|except|without|outside|excluding|excluded|unchanged|untouched|out of)(?![\w-])|n['’]t(?![\w-]))[^`]*:(?:\*\*|__)?\s/i;
@@ -103,5 +103,5 @@ export const FENCE_LINE = /^\s*(?:```|~~~)/;
  * An item may name another repository by its declared key, as in `nvda-worker:src/x.ts`; a bare path belongs to the project's first repository. The prefix needs a `/` or a `.` after the colon, so a fenced `npm:test` is not a path.
  * A trailing parenthetical such as `(new)` is a note, not part of the path, and nothing else may follow the path; prose still declares nothing.
  */
-export const FENCED_PATH_ITEM = /^(?:[-*+]\s+)?`?((?:[a-z0-9][a-z0-9-]*:(?=[^:]*[/.])[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*|[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+))`?(?:\s+\([^()]*\))?$/;
+export const FENCED_PATH_ITEM = /^(?:[-*+]\s+)?`?((?:[a-z0-9][a-z0-9.-]*:(?=[^:]*[/.])[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*|[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+))`?(?:\s+\([^()]*\))?$/;
 
