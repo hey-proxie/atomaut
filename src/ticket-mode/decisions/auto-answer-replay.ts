@@ -2,8 +2,10 @@
 import { answerQuestion } from "../auto-answers/answer-question.ts";
 import { barredQuestion } from "../auto-answers/never.ts";
 import { isAccepting, isTicketDecision, planDecisionIn, reviewQuestion } from "../auto-answers/review-gate.ts";
+import { reviewPrompt } from "../auto-answers/review-prompt.ts";
 import { readVerdictForAnswer } from "../auto-answers/verdict.ts";
 import { firstLine } from "./auto-answer/first-line.ts";
+import { answerPrompt } from "./auto-answer/prompt.ts";
 import { objectIn, percent } from "./auto-answer/reply.ts";
 import type { CaseResult, GateResult, JudgeCall, Judgement, JudgeReply, Kind, KindScored, KindScores, Outcome, Passed, PublicCase, PublicResult, ReplayCase, ReplayDependencies, ReplayLimits, ReplayResult, ReplayScore, ReviewCase, RunCase, Scored } from "./auto-answer-replay.types.ts";
 
@@ -113,7 +115,7 @@ export async function replay(cases: readonly ReplayCase[], dependencies: ReplayD
 }
 
 /**
- * Replay one case: the live gates that read the question, the live prompt and the live decision, then the judge on what would have been recorded: a run's answer, or a reviewer's Reading 2 once the model accepts it. A judge that cannot be asked counts the answer as not agreeing: an unchecked answer is never a pass.
+ * Replay one case: the live gates that read the question, the live prompt of its kind and the live decision, then the judge on what would have been recorded: a run's answer, or a reviewer's Reading 2 once the model accepts it. A judge that cannot be asked counts the answer as not agreeing: an unchecked answer is never a pass.
  * @param each the past question to replay
  * @param dependencies what the replay asks with
  * @param dependencies.ask the answerer
@@ -139,7 +141,7 @@ export async function replayCase(each: ReplayCase, dependencies: ReplayDependenc
  * @param each.ticket the ticket's key
  */
 function runGate({ question, escalation, description, sources, ticket }: RunCase): GateResult {
-  const asked = { question, escalation, sources, ticket: description ?? sources.find(({ label }) => label === `the ticket ${ticket}`)?.text ?? "" };
+  const asked = { question, escalation, sources, prompt: answerPrompt, ticket: description ?? sources.find(({ label }) => label === `the ticket ${ticket}`)?.text ?? "" };
   const barred = barredQuestion(asked) ?? (escalation === undefined ? ITEM_NOT_STORED : null);
   return barred === null ? { asked } : { barred };
 }
@@ -158,7 +160,7 @@ function reviewGate({ verdict, planDecisions, description, sources }: ReviewCase
   const decision = planDecisions === null ? null : planDecisionIn(planDecisions, read);
   if (decision === null) return { barred: "it quotes no line of the plan's decisions" };
   if (isTicketDecision(description, decision)) return { barred: "it quotes a line of the ticket's own Decisions" };
-  const asked = { question: reviewQuestion(decision, read.reading2), ticket: description, sources };
+  const asked = { question: reviewQuestion(decision, read.reading2), ticket: description, sources, prompt: reviewPrompt };
   const barred = barredQuestion(asked);
   return barred === null ? { asked, recorded: read.reading2 } : { barred };
 }

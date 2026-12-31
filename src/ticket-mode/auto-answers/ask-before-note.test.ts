@@ -354,6 +354,8 @@ test("HEY-52: the model is asked over the decision, Reading 2, the verdict and t
   const run = await asked();
   await run.watch();
   const [prompt] = run.prompts;
+  assert.ok(prompt.includes("by judging the evidence in the sources"), "the rules of a reviewer's ask");
+  for (const runOnly of ["ONLY if the sources below already settle it", "do not decide anything the sources leave open"]) assert.ok(!prompt.includes(runOnly), runOnly);
   for (const part of [`The plan decision: "Code-host contract 5.8`, `recommends recording: ${READING_2}`, "needs a decision", "ONLY if the evidence", "the pull request's description", present(DESCRIPTION.split("\n").at(-1), "the last line of the description")]) assert.ok(prompt.includes(part), part);
   const { question, confidence, pull } = present(run.entry().autoAnswer, "the auto answer of the run entry");
   assert.deepEqual([question.startsWith(`Departure from the plan decision "Code-host`), confidence, pull], [true, 0.97, { url: run.url, head: HEAD }]);

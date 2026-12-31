@@ -18,7 +18,7 @@ import type { SourceReads } from "../../src/ticket-mode/decisions/auto-answer.ty
 import type { ReplayCase } from "../../src/ticket-mode/decisions/auto-answer-replay.types.ts";
 import { planDecisionsOf } from "../../src/ticket-mode/plan-claims/plan-decisions.ts";
 import type { PoolContext } from "../../src/ticket-mode/pool/pool-context.types.ts";
-import { planTexts } from "../../src/ticket-mode/pool-ticket-text/pool-ticket-text.ts";
+import { readCurrentPlanText } from "../../src/ticket-mode/pool-ticket-text/pool-ticket-text.ts";
 import { trackerOf } from "../../src/ticket-mode/pull-opening/pr-open-ticket/ticket-region.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { readTicketSettings } from "../../src/ticket-mode/settings/host-file-reading.ts";
@@ -62,12 +62,21 @@ const listed = (directory: string): readonly string[] => (existsSync(directory) 
 /** The files attached to the ticket `key`, which the answerer reads. */
 const attachedFiles = (key: string): readonly string[] => listed(join(tickets, key)).filter((name) => name.startsWith("attachment-") && name.endsWith(".md")).map((name) => join(tickets, key, name));
 
-/** The plans of the ticket `key`, read as the live gate reads them. */
-const plansOf = (key: string): readonly string[] => [...planTexts({ settings } as PoolContext, key)];
+/** Each asked ticket's current plan, or null when this host holds none it can read. */
+const plans = new Map<string, string | null>();
+
+/** The current plan of the ticket `key`, read as the live gate reads it; null when there is none or it cannot be read. */
+const currentPlanOrNull = async (key: string): Promise<string | null> => {
+  try {
+    return await readCurrentPlanText({ settings } as PoolContext, key);
+  } catch {
+    return null;
+  }
+};
 
 const planDecisionsFor = (key: string): string | null => {
-  const found = plansOf(key).map((text) => planDecisionsOf(text)).filter((text) => text !== null);
-  return found.length === 0 ? null : found.join("\n\n");
+  const plan = plans.get(key) ?? null;
+  return plan === null ? null : planDecisionsOf(plan);
 };
 
 const remoteOf = (clone: string): readonly string[] => /github\.com[/:]([^/]+)\/(.+?)(?:\.git)?\s*$/.exec(run("git", ["remote", "get-url", "origin"], clone))?.slice(1) ?? [];
@@ -93,6 +102,7 @@ for (const key of keys) {
 }
 
 const asks = readCodeHost<PastPull[]>("pulls", ...organisations).flatMap((pull) => asksOn(pull));
+for (const { ticket } of asks) plans.set(ticket, await currentPlanOrNull(ticket));
 const cases: ReplayCase[] = [];
 for (const ask of firstAsks(asks, planDecisionsFor)) cases.push(...(await reviewCaseOf(ask)));
 for (const asked of pastQuestions()) cases.push(...(await runCaseOf(asked)));
@@ -101,7 +111,7 @@ write();
 async function reviewCaseOf(ask: PostedAsk): Promise<readonly ReplayCase[]> {
   const ticket = await ticketOf(ask.ticket);
   if (ticket === null) return leftOut(ask.ticket, "the ticket cannot be read");
-  if (plansOf(ask.ticket).length === 0) return leftOut(ask.ticket, "the plan cannot be read: this host holds no plan file for the ticket");
+  if (plans.get(ask.ticket) === null) return leftOut(ask.ticket, "the plan cannot be read: this host holds no plan file for the ticket");
   const answered = answerToReview(ticket.description, ask, sessions);
   if (answered === null) return leftOut(ask.ticket, "no answer of a person's can be told from the ticket's Decisions or the session's queue");
   return reviewCaseAnswered(ask, answered.answer);

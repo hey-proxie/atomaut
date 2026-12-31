@@ -28,6 +28,7 @@ import type { Accepted, Answering, Ask, Askable, Asked, Attempt, Eligible, Found
 import { AUTOMATIC_WHO, automaticAnswersIn } from "./entry.ts";
 import { compared, isAccepting, isTicketDecision, planDecisionIn, reviewQuestion } from "./review-gate.ts";
 import type { Verdict } from "./review-gate.types.ts";
+import { reviewPrompt } from "./review-prompt.ts";
 import { readVerdictForAnswer } from "./verdict.ts";
 
 /** The longest a card is held for an answered verdict while no re-review looks at its head. */
@@ -173,7 +174,7 @@ async function tryVerdict(answering: Answering): Promise<void> {
 async function askModel({ context, ask }: Answering, { decision, ticket, sources }: Askable): Promise<Decided> {
   const { threshold = 1, model = "haiku" } = context.settings.autoAnswer ?? {};
   const question = reviewQuestion(decision, ask.verdict.reading2);
-  return answerQuestion({ question, ticket: ticket.description, sources, ask: context.deps.answerer ?? askClaude, threshold, model });
+  return answerQuestion({ question, ticket: ticket.description, sources, prompt: reviewPrompt, ask: context.deps.answerer ?? askClaude, threshold, model });
 }
 
 /**

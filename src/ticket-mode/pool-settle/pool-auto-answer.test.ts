@@ -76,6 +76,7 @@ test("A11-438: with the key on, a question the parent ticket settles is answered
   assert.deepEqual(entry.autoAnswer, { question: HELD, answer: "agent-org", confidence: 0.97, sources: [{ label: "the parent ticket NBF-0", url: "https://linear.app/x/NBF-0" }], at: made.entry("NBF-1").autoAnswer?.at });
   assert.equal(made.asked.length, 1);
   assert.equal(made.asked[0].model, "haiku", "the cheap model by default");
+  assert.ok(made.asked[0].prompt.includes("Answer it ONLY if the sources below already settle it"), "a run's own question is put under a run's rules");
   assert.ok(made.asked[0].prompt.includes(PARENT.description) && made.asked[0].prompt.includes(`<source label="the parent ticket NBF-0">`), "the model is given the parent ticket under its label");
   const message = made.prompts().at(-1)?.at(-1) ?? "";
   assert.match(message, /answered your question automatically/);

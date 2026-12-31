@@ -7,6 +7,7 @@ import { answerQuestion } from "../auto-answers/answer-question.ts";
 import { askClaude, sourcesFor, UnreadableSourceError } from "../decisions/auto-answer.ts";
 import type { Decided } from "../decisions/auto-answer.types.ts";
 import { messageOf } from "../decisions/auto-answer/message.ts";
+import { answerPrompt } from "../decisions/auto-answer/prompt.ts";
 import { percent } from "../decisions/auto-answer/reply.ts";
 import { writeAutomaticAnswer } from "../pool/pool-answer.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -151,7 +152,7 @@ async function ask(context: PoolContext, entry: Entry, { question, escalation }:
   const { threshold = 1, model = "haiku" } = context.settings.autoAnswer ?? {};
   const read = await sourcesOf(context, entry);
   if ("parked" in read) return read;
-  return answerQuestion({ question, escalation, ...read, ask: context.deps.answerer ?? askClaude, threshold, model });
+  return answerQuestion({ question, escalation, ...read, prompt: answerPrompt, ask: context.deps.answerer ?? askClaude, threshold, model });
 }
 
 /**
