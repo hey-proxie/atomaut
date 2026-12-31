@@ -11,7 +11,7 @@ import { eventSourcesLine } from "../../ticket-mode/change-hints/event-source.ts
 import { receivedFigures } from "../../ticket-mode/instance-health/received-figures.ts";
 import type { PaneRead } from "../../ticket-mode/pane-screen/pane-route.types.ts";
 import { isSlotFree } from "../../ticket-mode/queue/waits/slot-free-wait.ts";
-import { BoardRefusal } from "./board-client.ts";
+import { BoardRefusalError } from "./board-client.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import type { AsksRead, ConfigRead, EntryRead, FoundTicket, HealthRead, QueueRead, SearchOptions } from "./board-reads.types.ts";
 /** How many repositories have each source of GitHub changes (HEY-287); no line when `health` does not say. PURE. */
@@ -28,7 +28,7 @@ export async function runOrNone(board: BoardClient, key: string): Promise<EntryR
   try {
     return await readEntry(board, key);
   } catch (error) {
-    if (error instanceof BoardRefusal && error.status === 404) return null;
+    if (error instanceof BoardRefusalError && error.status === 404) return null;
     throw error;
   }
 }

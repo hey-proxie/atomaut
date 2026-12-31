@@ -2,4 +2,4 @@
 export type Environment = Readonly<Record<string, string | undefined>>;
 
 /** Whether a refusal is final, so that a retry cannot clear it. */
-export type RefusalOptions = Readonly<{ final?: boolean }>;
+export type RefusalOptions = Readonly<{ final?: boolean; cause?: unknown }>;

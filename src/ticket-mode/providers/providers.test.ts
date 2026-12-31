@@ -6,7 +6,7 @@ import { CONCERN_OF_BLOCK, PROVIDER_BLOCKS } from "../../plugins/concerns.ts";
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import { blockSettings, buildCatalog, defaultCatalog, pluginsOfConcern } from "../../plugins/registry.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
-import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
+import { TicketSettingsRefusalError } from "../settings/settings-refusal.ts";
 import { ALIASES_REFUSED_FROM, isActive, providersOfText, resolveProviders } from "./providers.ts";
 
 const clones = { netbox: "/r/netbox" };
@@ -23,7 +23,7 @@ const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}";
  * @param field the setting the refusal names
  */
 const assertRefuses = (tickets: Record<string, unknown>, field: string): void => assert.throws(() => parseTicketSettings({ clones, tickets }), (error: unknown) =>
-  error instanceof TicketSettingsRefusal && error.field === field, JSON.stringify(tickets));
+  error instanceof TicketSettingsRefusalError && error.field === field, JSON.stringify(tickets));
 
 /** A host file as an install from before the provider blocks writes it: loose keys, one per concern. */
 const OLD_KEYS = {
@@ -106,7 +106,7 @@ test("a block that agrees with its alias reads the alias as stale, and a block t
   assert.deepEqual(agreeing.aliases, [{ old: "tickets.linearKey", new: "tickets.providers.tracker.key", stale: true }]);
   assert.equal(agreeing.blocks.tracker.from, "block");
   assert.throws(() => resolveProviders({ tickets: { linearKey: { path: "/k" }, providers: { tracker: { provider: "linear", key: { path: "/other" } } } } }), (error: unknown) =>
-    error instanceof TicketSettingsRefusal && error.field === "tickets.linearKey" && /tickets\.providers\.tracker\.key/.test(error.message));
+    error instanceof TicketSettingsRefusalError && error.field === "tickets.linearKey" && /tickets\.providers\.tracker\.key/.test(error.message));
 });
 
 test("a provider is refused by name when it is not one its concern names, or the block is not one of the five", () => {
@@ -173,18 +173,18 @@ test("a block's settings are read in their own place: the tracker's connectors, 
 const NO_PACKAGES = { directories: () => [], text: () => null, isFile: () => false };
 /** The fakes alone: no bundled package, so a fake may be named. */
 const unpinned = (): Catalog => buildCatalog({ root: "/none", files: NO_PACKAGES });
-const refusalOf = (host: Record<string, unknown>, catalog?: Catalog): TicketSettingsRefusal => {
+const refusalOf = (host: Record<string, unknown>, catalog?: Catalog): TicketSettingsRefusalError => {
   const refusal = refusalFrom(host, catalog);
   if (refusal !== null) return refusal;
   throw new assert.AssertionError({ message: `the host file was not refused: ${JSON.stringify(host)}` });
 };
 
-function refusalFrom(host: Record<string, unknown>, catalog?: Catalog): TicketSettingsRefusal | null {
+function refusalFrom(host: Record<string, unknown>, catalog?: Catalog): TicketSettingsRefusalError | null {
   try {
     resolveProviders(host, catalog);
     return null;
   } catch (error) {
-    if (error instanceof TicketSettingsRefusal) return error;
+    if (error instanceof TicketSettingsRefusalError) return error;
     throw error;
   }
 }
@@ -224,7 +224,7 @@ test("A11-158: `enabled` that is not true or false is refused by name", () => {
 
 test("A11-158: a disabled plugin's settings are still validated, so `enable` cannot restore what the reader refuses", () => {
   assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { exposure: { provider: "tailscale", enabled: false, port: 0 } } } }),
-    (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.providers.exposure.port");
+    (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.providers.exposure.port");
   assert.equal(refusalOf({ tickets: { providers: { reviewer: { provider: "atomic", enabled: false, model: "opus" } } } }).field, "tickets.providers.reviewer.model");
 });
 

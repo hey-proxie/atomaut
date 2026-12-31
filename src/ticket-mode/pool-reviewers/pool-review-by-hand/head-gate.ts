@@ -14,7 +14,7 @@ import { carryEqualPatchApproval } from "../pool-equal-patch.ts";
 import type { Ask } from "../pool-review-by-hand.types.ts";
 import { paperworkHoldOf } from "../reviewer-start-attempts/head-holds.ts";
 import { rememberReviewers } from "../reviewer-start-attempts/memory-file.ts";
-import { HandReviewRefusal, shortOf } from "./hand-refusal.ts";
+import { HandReviewRefusalError, shortOf } from "./hand-refusal.ts";
 
 /**
  * The pull request's review state, read afresh, when it is open.
@@ -25,8 +25,8 @@ export async function openStateOf(ask: Ask): Promise<ReviewState> {
   const { ctx: context, url } = ask;
   const state = await context.codeHost.readReviewState(url, { fresh: true });
   const pull = state === null ? null : await context.codeHost.readPullState(url);
-  if (state === null || pull === null) throw new HandReviewRefusal(503, `${url} could not be read from the code host: nothing was started or retired`);
-  if (pull !== "OPEN") throw new HandReviewRefusal(409, `${url} is ${pull.toLowerCase()}, so nothing reviews it`);
+  if (state === null || pull === null) throw new HandReviewRefusalError(503, `${url} could not be read from the code host: nothing was started or retired`);
+  if (pull !== "OPEN") throw new HandReviewRefusalError(409, `${url} is ${pull.toLowerCase()}, so nothing reviews it`);
   return state;
 }
 
@@ -44,7 +44,7 @@ export async function reviewedWords(ask: Ask, state: ReviewState): Promise<strin
 }
 
 /**
- * THROWS {@link HandReviewRefusal}, before anything is started or retired, for a head no sweep would start.
+ * THROWS {@link HandReviewRefusalError}, before anything is started or retired, for a head no sweep would start.
  *
  * @param ask the pool and pull request
  * @param state what the code host says of it
@@ -52,8 +52,8 @@ export async function reviewedWords(ask: Ask, state: ReviewState): Promise<strin
 export async function requireStartable(ask: Ask, state: ReviewState): Promise<void> {
   const missing = await isStartable(ask.ctx, ask.url, state) ? await paperworkHoldOf(ask.ctx, ask.url, state) : undefined;
   if (missing === null) return;
-  if (missing !== undefined) throw new HandReviewRefusal(409, missing);
-  throw new HandReviewRefusal(409, `${ask.url} at ${shortOf(state.head)}: ${notGreenWords(state)}, so nothing is started or retired`);
+  if (missing !== undefined) throw new HandReviewRefusalError(409, missing);
+  throw new HandReviewRefusalError(409, `${ask.url} at ${shortOf(state.head)}: ${notGreenWords(state)}, so nothing is started or retired`);
 }
 
 /**

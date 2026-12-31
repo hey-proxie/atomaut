@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import type { ChangeFunnelDependencies, ChangeTunnelDependencies, FailureOfInput, Mount, WaitDependencies } from "../event-tunnel.types.ts";
 import { hostFilePath, instanceHostFilePath } from "../install/paths.ts";
 import type { Exposure } from "../plugins/contracts/exposure.types.ts";
-import { EventTunnelFailure, refusal } from "./failure.ts";
+import { EventTunnelFailureError, refusal } from "./failure.ts";
 
 const MS_PER_SECOND = 1000;
 
@@ -65,7 +65,7 @@ export function changeFunnel(command: "up" | "down", mount: Mount, dependencies:
   const result = isWanted ? exposure.serve(FUNNEL_PORT, mount.port, { path, funnel: true }) : exposure.unserve(FUNNEL_PORT, { path, funnel: true, local: mount.port });
   if (result.status !== 0) throw failureOf({ exposure, command, path, why: result.refusal ?? (result.stderr || `exit ${result.status}`) });
   if (isPathServed(exposure, mount) !== isWanted) {
-    throw new EventTunnelFailure(`the exposure returned and ${path} is still ${isWanted ? "NOT served" : "served"}: what it holds at the path says so`);
+    throw new EventTunnelFailureError(`the exposure returned and ${path} is still ${isWanted ? "NOT served" : "served"}: what it holds at the path says so`);
   }
 }
 
@@ -77,9 +77,9 @@ export function changeFunnel(command: "up" | "down", mount: Mount, dependencies:
  * @param failure.path the path the change was for
  * @param failure.why the exposure's own reason
  */
-function failureOf({ exposure, command, path, why }: FailureOfInput): EventTunnelFailure {
-  if (exposure.ports() === null) return new EventTunnelFailure(`the events tunnel needs an exposure that serves to the internet: ${why}`);
-  return new EventTunnelFailure(`the exposure could not ${command === "up" ? "serve" : "remove"} ${path}: ${why}`);
+function failureOf({ exposure, command, path, why }: FailureOfInput): EventTunnelFailureError {
+  if (exposure.ports() === null) return new EventTunnelFailureError(`the events tunnel needs an exposure that serves to the internet: ${why}`);
+  return new EventTunnelFailureError(`the exposure could not ${command === "up" ? "serve" : "remove"} ${path}: ${why}`);
 }
 
 /**
@@ -109,7 +109,7 @@ export async function waitUntilReady(exposure: Pick<Exposure, "readiness">, depe
 async function isReadyNow(exposure: Pick<Exposure, "readiness">, dependencies: WaitDependencies, waited: number): Promise<boolean> {
   const why = exposure.readiness();
   if (why === null) return true;
-  if (waited >= READY_WAIT_MS) throw new EventTunnelFailure(`the exposure was not ready after ${READY_WAIT_MS / MS_PER_SECOND} s: ${why}`);
+  if (waited >= READY_WAIT_MS) throw new EventTunnelFailureError(`the exposure was not ready after ${READY_WAIT_MS / MS_PER_SECOND} s: ${why}`);
   if (waited === 0) dependencies.out(`the exposure is not ready (${why}): waiting up to ${READY_WAIT_MS / MS_PER_SECOND} s`);
   await dependencies.sleep(READY_POLL_MS);
   return false;
@@ -120,7 +120,7 @@ async function isReadyNow(exposure: Pick<Exposure, "readiness">, dependencies: W
  * @param environment the process environment, which names the host file
  * @param home the home directory the host files are under
  */
-function loopbackOnly(environment: NodeJS.ProcessEnv, home: string): EventTunnelFailure {
+function loopbackOnly(environment: NodeJS.ProcessEnv, home: string): EventTunnelFailureError {
   const mine = hostFilePath(environment, home);
   const instance = instanceHostFilePath(environment, home);
   const files = mine === instance ? mine : `${mine} and the instance's ${instance}`;

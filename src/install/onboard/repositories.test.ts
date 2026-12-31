@@ -5,8 +5,8 @@ import { PassThrough, Writable } from "node:stream";
 import { test } from "node:test";
 
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { onboard, type OnboardDependencies, OnboardRefusal } from "../onboard.ts";
-import { clackPrompts, PromptCancelled } from "../prompts/prompts.ts";
+import { onboard, type OnboardDependencies, OnboardRefusalError } from "../onboard.ts";
+import { clackPrompts, PromptCancelledError } from "../prompts/prompts.ts";
 import type { Prompts } from "../prompts/prompts.types.ts";
 import { Screen } from "../prompts/screen-fixture.ts";
 import { hostOf, KEY, laptop, NO_PROMPTS, onboardWorld, options, pressEnter, trimmed } from "./onboard-world-fixture.ts";
@@ -146,9 +146,9 @@ test("A11-222: the whole flow reads as a setup wizard: Space ticks in both lists
 });
 
 test("A11-186: stopping a prompt refuses onboard by its sentence and writes nothing", async () => {
-  const prompts: Prompts = { ...pressEnter(), pickMany: () => Promise.reject(new PromptCancelled()) };
+  const prompts: Prompts = { ...pressEnter(), pickMany: () => Promise.reject(new PromptCancelledError()) };
   const { deps: onboardDependencies, home, written } = laptop({ prompts });
-  await assert.rejects(onboard(options({ start: false }), onboardDependencies), (error: unknown) => error instanceof OnboardRefusal && error.message === "onboard was stopped at the repositories, and its other steps did not run");
+  await assert.rejects(onboard(options({ start: false }), onboardDependencies), (error: unknown) => error instanceof OnboardRefusalError && error.message === "onboard was stopped at the repositories, and its other steps did not run");
   assert.deepEqual(written, []);
   assert.ok(!existsSync(join(home, ".atomaut", "host.json")));
 });
@@ -168,7 +168,7 @@ test("A11-186: without a terminal --repo and a profile behave as they did: no li
   assert.deepEqual(hostOf(home).clones, { "nbl-ui-netbox": repo });
   assert.ok(printed.every((text) => !text.includes("Repositories\n\n")), "no summary without a terminal");
   assert.deepEqual(host.calls.filter((call) => /^(readOwners|readRepositories|cloneRepository)/.test(call)), [], "the code host's repositories are not read");
-  await assert.rejects(onboard(options({ profile: "absent", start: false }), onboardDependencies), (error: unknown) => error instanceof OnboardRefusal && /there is no profile at/.test(error.message));
+  await assert.rejects(onboard(options({ profile: "absent", start: false }), onboardDependencies), (error: unknown) => error instanceof OnboardRefusalError && /there is no profile at/.test(error.message));
   assert.deepEqual(host.calls.filter((call) => /^(readOwners|readRepositories|cloneRepository)/.test(call)), []);
 });
 

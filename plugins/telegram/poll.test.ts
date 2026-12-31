@@ -16,7 +16,7 @@ import { createInbound } from "../../src/messaging/inbound.ts";
 import type { Accepted } from "../../src/messaging/inbound.types.ts";
 import { createLedger, readLedgerLines } from "../../src/messaging/ledger/ledger.ts";
 import { EXIT } from "../../src/messaging/listen/exit-codes.ts";
-import { acquireLock, ListenerLockHeld, main, processStart } from "../../src/messaging/listen/listen-program.ts";
+import { acquireLock, ListenerLockHeldError, main, processStart } from "../../src/messaging/listen/listen-program.ts";
 import { createOffsetStore } from "../../src/messaging/listen/offsets.ts";
 import { runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
@@ -183,7 +183,7 @@ describe("the 409 and the lock (done-when 2)", () => {
   test("a second instance fails the lock, naming the holder; the free lock and a stale one are taken, and release frees it", () => {
     const path = join(freshDirectory(), "listener.lock");
     const first = acquireLock(path, { pid: process.ppid });
-    assert.throws(() => acquireLock(path, { pid: process.ppid + 1 }), (error) => error instanceof ListenerLockHeld && error.holder === process.ppid && /one listener per bot/.test(error.message));
+    assert.throws(() => acquireLock(path, { pid: process.ppid + 1 }), (error) => error instanceof ListenerLockHeldError && error.holder === process.ppid && /one listener per bot/.test(error.message));
     first.release();
     assert.ok(!existsSync(path), "release removed it");
     acquireLock(path, { pid: 1234, exists: () => true, startOf: () => "100" });

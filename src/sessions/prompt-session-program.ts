@@ -8,7 +8,7 @@ import { promptOrQueue } from "../prompt-session/deliver-or-queue.ts";
 import { EXIT } from "../prompt-session/exit-codes.ts";
 import { resolveSender } from "../prompt-session/sender-identity.ts";
 import { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, parseStance } from "../prompt-session/stance-declaration.ts";
-import { homeSeatSession, SeatSessionRefusal } from "../seat/seat-session.ts";
+import { homeSeatSession, SeatSessionRefusalError } from "../seat/seat-session.ts";
 import { handoffQueuePath, ledgerPathFrom } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { CommandOrder, ParsedArguments } from "./prompt-session.types.ts";
 
@@ -60,11 +60,11 @@ function homeSeatSessionOrExit(): string {
 }
 
 /**
- * Says a {@link SeatSessionRefusal} and ends the command with `EXIT.REFUSED`; anything else was not expected, and is thrown on.
+ * Says a {@link SeatSessionRefusalError} and ends the command with `EXIT.REFUSED`; anything else was not expected, and is thrown on.
  * @param error the thrown value
  */
 function exitRefusing(error: unknown): never {
-  if (!(error instanceof SeatSessionRefusal)) throw error;
+  if (!(error instanceof SeatSessionRefusalError)) throw error;
   process.stderr.write(`${error.message}\n`);
   return process.exit(EXIT.REFUSED);
 }

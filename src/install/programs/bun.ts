@@ -6,7 +6,9 @@ import { crc32, inflateRawSync } from "node:zlib";
 import { writeAtomic } from "../write-atomic.ts";
 import type { BunDependencies, BunInstall, DirectoryRecord, PathCheck } from "./bun.types.ts";
 
-export class BunRefusal extends Error {}
+export class BunRefusalError extends Error {
+  override name = "BunRefusalError";
+}
 
 export const bunReleaseUrl = (asset: string) => `https://github.com/oven-sh/bun/releases/latest/download/${asset}.zip`;
 
@@ -31,7 +33,7 @@ export function realBunDependencies(machine: Pick<BunDependencies, "home" | "env
     exists: existsSync,
     download: async (url) => {
       const response = await fetch(url);
-      if (!response.ok) throw new BunRefusal(`${url} answered ${response.status}`);
+      if (!response.ok) throw new BunRefusalError(`${url} answered ${response.status}`);
       return Buffer.from(await response.arrayBuffer());
     },
     writeExecutable: (path, data) => writeAtomic(path, data, 0o755),
@@ -70,18 +72,18 @@ export function zipEntry(zip: Buffer, name: string): Buffer {
     record = directoryRecord(zip, record?.next ?? first);
     if (record.entry === name || record.entry.endsWith(`/${name}`)) return entryData(zip, record);
   }
-  throw new BunRefusal(`the zip holds no ${name}`);
+  throw new BunRefusalError(`the zip holds no ${name}`);
 }
 
 function endRecordAt(zip: Buffer): number {
   for (let at = zip.length - 22; at >= Math.max(0, zip.length - EOCD_SEARCH); at--) {
     if (zip.readUInt32LE(at) === EOCD) return at;
   }
-  throw new BunRefusal("the download is not a zip file");
+  throw new BunRefusalError("the download is not a zip file");
 }
 
 function directoryRecord(zip: Buffer, at: number): DirectoryRecord {
-  if (zip.readUInt32LE(at) !== CENTRAL) throw new BunRefusal("the zip's directory is damaged");
+  if (zip.readUInt32LE(at) !== CENTRAL) throw new BunRefusalError("the zip's directory is damaged");
   return {
     method: zip.readUInt16LE(at + 10),
     crc: zip.readUInt32LE(at + 16),
@@ -93,12 +95,12 @@ function directoryRecord(zip: Buffer, at: number): DirectoryRecord {
 }
 
 function entryData(zip: Buffer, { entry, method, crc, size, local }: DirectoryRecord): Buffer {
-  if (zip.readUInt32LE(local) !== LOCAL) throw new BunRefusal(`the zip's entry ${entry} is damaged`);
-  if (method !== STORED && method !== DEFLATED) throw new BunRefusal(`the zip's entry ${entry} uses compression method ${method}`);
+  if (zip.readUInt32LE(local) !== LOCAL) throw new BunRefusalError(`the zip's entry ${entry} is damaged`);
+  if (method !== STORED && method !== DEFLATED) throw new BunRefusalError(`the zip's entry ${entry} uses compression method ${method}`);
   const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
   const raw = zip.subarray(start, start + size);
   const data = method === STORED ? Buffer.from(raw) : inflateRawSync(raw);
-  if (crc32(data) !== crc) throw new BunRefusal(`the zip's entry ${entry} does not match its checksum: the download was cut short`);
+  if (crc32(data) !== crc) throw new BunRefusalError(`the zip's entry ${entry} does not match its checksum: the download was cut short`);
   return data;
 }
 
@@ -121,6 +123,6 @@ export function findBun(home: string, path: string | undefined, isPresent: PathC
 export function bunAsset(platform: NodeJS.Platform, arch: string): string {
   const os = platform === "darwin" ? "darwin" : (platform === "linux" ? "linux" : null);
   const cpu = arch === "arm64" ? "aarch64" : (arch === "x64" ? "x64" : null);
-  if (os === null || cpu === null) throw new BunRefusal(`bun publishes no build for ${platform} on ${arch}: install bun yourself, then run onboard again`);
+  if (os === null || cpu === null) throw new BunRefusalError(`bun publishes no build for ${platform} on ${arch}: install bun yourself, then run onboard again`);
   return `bun-${os}-${cpu}`;
 }

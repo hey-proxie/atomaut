@@ -7,7 +7,7 @@ import { TAILSCALE_MISSING } from "../../../plugins/tailscale/tailnet.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
 import { TAILSCALE_UNDER_TESTS } from "../../plugins/programs/real-seams.ts";
-import { reapplyServes, type RunResult, runWithin, type ServiceDependencies, ServiceRefusal, startService, stopService, unitFor } from "../service.ts";
+import { reapplyServes, type RunResult, runWithin, type ServiceDependencies, ServiceRefusalError, startService, stopService, unitFor } from "../service.ts";
 import { addSourceBuild, dependencies, done, ROOT } from "./service-rig-fixture.ts";
 import type { CheckBody, TailnetAnswers } from "./tailscale-serve.types.ts";
 
@@ -75,7 +75,7 @@ test("the instance and auto-update never touch tailscale, even with tickets.serv
 
 test("a port that is on Funnel, or that another entry serves, is refused before anything starts, and the fix is named", async () => {
   const funnel = onTailnet(SERVED, { serve: JSON.stringify({ Web: { "agents.tail1234.ts.net:9443": { Handlers: { "/": { Proxy: "http://127.0.0.1:4748" } } } }, AllowFunnel: { "agents.tail1234.ts.net:9443": true } }) });
-  await assert.rejects(startService("ui", funnel.deps), (error: unknown) => error instanceof ServiceRefusal
+  await assert.rejects(startService("ui", funnel.deps), (error: unknown) => error instanceof ServiceRefusalError
     && /on Funnel, which makes it public/.test(error.message) && /tickets\.providers\.exposure\.tailnetPorts\.ui/.test(error.message));
   assert.ok(funnel.calls.every((call) => !(call.includes("--bg") || call.startsWith("systemctl"))), "no unit was started and nothing was served");
   const foreign = onTailnet(SERVED, { serve: JSON.stringify({ Web: { "agents.tail1234.ts.net:9443": { Handlers: { "/": { Proxy: "http://127.0.0.1:9999" } } } } }) });
@@ -85,11 +85,11 @@ test("a port that is on Funnel, or that another entry serves, is refused before 
 
 test("a missing tailscale, a node that is not Running and a serve call the user may not make each say what to do", async () => {
   const missing = onTailnet(SERVED, { status: { status: null, stdout: "", stderr: "spawnSync tailscale ENOENT" } });
-  await assert.rejects(startService("ui", missing.deps), (error: unknown) => error instanceof ServiceRefusal && error.message === TAILSCALE_MISSING);
+  await assert.rejects(startService("ui", missing.deps), (error: unknown) => error instanceof ServiceRefusalError && error.message === TAILSCALE_MISSING);
   const stopped = onTailnet(SERVED, { status: done(JSON.stringify({ BackendState: "Stopped", Self: { DNSName: "agents.tail1234.ts.net." } })) });
   await assert.rejects(startService("ui", stopped.deps), /is not Running on this machine \(BackendState Stopped\): run `sudo tailscale up`/);
   const denied = onTailnet(SERVED, { put: { status: 1, stdout: "", stderr: "Access denied: serve config denied" } });
-  await assert.rejects(startService("ui", denied.deps), (error: unknown) => error instanceof ServiceRefusal
+  await assert.rejects(startService("ui", denied.deps), (error: unknown) => error instanceof ServiceRefusalError
     && error.message.startsWith("the ui service started on 127.0.0.1, but the exposure does not reach it:")
     && error.message.includes("run `sudo tailscale set --operator=alice`, then start the service again"));
   assert.ok(denied.calls.includes("systemctl --user restart atomaut-ui.service"), "the unit started before the serve call was refused, and the refusal says so");
@@ -115,7 +115,7 @@ test("stop leaves an entry that is not this board's, and says so when its own re
   assert.ok(foreign.calls.every((call) => !call.includes(" off")), "another's entry is not removed");
   const failing = onTailnet(SERVED, { serve: AGENTS_HOST, remove: { status: 1, stdout: "", stderr: "tailscaled is not running" } });
   failing.files.set(unitFor("ui", failing.deps).path, "");
-  await assert.rejects(stopService("ui", failing.deps), (error: unknown) => error instanceof ServiceRefusal
+  await assert.rejects(stopService("ui", failing.deps), (error: unknown) => error instanceof ServiceRefusalError
     && error.message === "the ui service is stopped, but its entry on port 9443 was not removed: `tailscale serve --https=9443 off` failed: tailscaled is not running");
   assert.ok(failing.calls.includes("systemctl --user disable --now atomaut-ui.service"), "the service was stopped first");
 });
@@ -124,7 +124,7 @@ test("a host file the tailnet cannot be checked from refuses before anything sta
   const hostPath = (t: ReturnType<typeof onTailnet>) => join(t.home, ".atomaut", "host.json");
   const notJson = onTailnet({});
   notJson.files.set(hostPath(notJson), "{ not json");
-  await assert.rejects(startService("ui", notJson.deps), (error: unknown) => error instanceof ServiceRefusal && error.message.includes(`${hostPath(notJson)} is not valid JSON, so the exposure cannot be checked`));
+  await assert.rejects(startService("ui", notJson.deps), (error: unknown) => error instanceof ServiceRefusalError && error.message.includes(`${hostPath(notJson)} is not valid JSON, so the exposure cannot be checked`));
   const list = onTailnet({});
   list.files.set(hostPath(list), "[]");
   await assert.rejects(startService("ui", list.deps), /does not hold a JSON object, so the exposure cannot be checked/);
@@ -175,7 +175,7 @@ test("A11-162: the tailnet ports the block names are the ones served on, and the
 
 test("A11-162: a tailnetPorts that names two equal ports refuses the start by name, before anything starts", async () => {
   const tailnet = onTailnet({ providers: { exposure: { provider: "tailscale", tailnetPorts: { ui: 9500, terminal: 9500 } } } });
-  await assert.rejects(startService("ui", tailnet.deps), (error: unknown) => error instanceof ServiceRefusal && /tickets\.providers\.exposure\.tailnetPorts.*ui and terminal must be different ports, and both are 9500/.test(error.message));
+  await assert.rejects(startService("ui", tailnet.deps), (error: unknown) => error instanceof ServiceRefusalError && /tickets\.providers\.exposure\.tailnetPorts.*ui and terminal must be different ports, and both are 9500/.test(error.message));
   assert.deepEqual(tailnet.calls, [], "no unit was written and nothing was asked");
 });
 
@@ -191,7 +191,7 @@ test("A11-162: an exposure handed in serves the port it names, with the readines
   await stopService("ui", served);
   assert.equal(exposure.entries.size, 0, "stop removed the one entry that was this service's");
   const refusing = Object.assign(createFakeExposure({ name: "board.example.net" }), { readiness: () => "the fake is not ready: run the fake" });
-  await assert.rejects(startService("ui", { ...tailnet.deps, exposure: async () => refusing }), (error: unknown) => error instanceof ServiceRefusal && error.message === "the fake is not ready: run the fake");
+  await assert.rejects(startService("ui", { ...tailnet.deps, exposure: async () => refusing }), (error: unknown) => error instanceof ServiceRefusalError && error.message === "the fake is not ready: run the fake");
   assert.deepEqual(refusing.calls, [], "and nothing was claimed or served");
 });
 

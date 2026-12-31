@@ -31,14 +31,16 @@ const LIST_OUTPUT_BYTES = 1 << 28;
 const RECORD = /^(\d+) ([^/]+)(\/?)$/;
 
 /** The folder could not be listed with its inode numbers: the one failure after which it is emptied another way. */
-export class UnlistableFolder extends Error {}
+export class UnlistableFolderError extends Error {
+  override name = "UnlistableFolderError";
+}
 
 /** How many entries of `whole` have been removed, by its `fates`. */
 export const removedOf = ({ fates }: Pick<Whole, "fates">): number => fates.get("removed") ?? 0;
 
 /**
  * Empties the set-aside folder `whole`, batch by batch, handing each entry to `take` in inode order. False when the folder's turn ended with entries still to try: the time ran out, or a guard
- * no longer holds. THROWS {@link UnlistableFolder} when the folder cannot be listed.
+ * no longer holds. THROWS {@link UnlistableFolderError} when the folder cannot be listed.
  */
 export function didEmptyInInodeOrder(whole: Whole, take: EntryTaker): boolean {
   const held = statOrNull(whole.path);
@@ -73,12 +75,12 @@ function didRemoveBatch(whole: Whole, take: EntryTaker, kept: Set<string>): bool
   return removedOf(whole) > before;
 }
 
-/** The next batch of the folder at `path`, by `list`. THROWS {@link UnlistableFolder}. */
+/** The next batch of the folder at `path`, by `list`. THROWS {@link UnlistableFolderError}. */
 function listed(list: BatchLister, path: string): ListedEntry[] {
   try {
     return list(path, BATCH_ENTRIES);
   } catch (error) {
-    throw new UnlistableFolder((error as Error).message, { cause: error });
+    throw new UnlistableFolderError((error as Error).message, { cause: error });
   }
 }
 

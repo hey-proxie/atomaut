@@ -2,7 +2,7 @@
 import { DEFAULT_PANE_LINES, MAX_PANE_LINES } from "./pane-lines.ts";
 import { instanceLeakPatterns, panePrompt, redactPane } from "./pane-redact.ts";
 import type { Answer, ErrorBody, PaneAsk, PaneRead, PaneRecord, PaneRequest, PaneRouteDependencies, WithPane } from "./pane-route.types.ts";
-import { PaneReadFailure } from "./pool-pane-read.ts";
+import { PaneReadFailureError } from "./pool-pane-read.ts";
 
 const refuse = (status: number, error: string): Answer => [status, { error }];
 
@@ -34,7 +34,7 @@ async function paneAnswerOf(dependencies: PaneRouteDependencies & WithPane, aske
     const tail = await dependencies.pane(asked.key, asked.lines);
     return tail === null ? refuse(404, `${asked.key} has no run on the board`) : [200, paneRecord({ tail, lines: asked.lines, readAt: dependencies.now(), patterns: await instanceLeakPatterns() })];
   } catch (error) {
-    if (error instanceof PaneReadFailure) return refuse(502, error.message);
+    if (error instanceof PaneReadFailureError) return refuse(502, error.message);
     throw error;
   }
 }

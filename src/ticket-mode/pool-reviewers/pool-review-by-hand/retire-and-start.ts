@@ -16,12 +16,12 @@ import { startFor } from "../reviewer-look/first-start.ts";
 import { showStartRefusals } from "../reviewer-look/refusal-card.ts";
 import { paperworkHoldOf } from "../reviewer-start-attempts/head-holds.ts";
 import { rereviewAgain, rereviewOnAsk } from "../unposted-verdicts/asked-rereview.ts";
-import { alreadyOn, HandReviewRefusal, refusedStart, shortOf } from "./hand-refusal.ts";
+import { alreadyOn, HandReviewRefusalError, refusedStart, shortOf } from "./hand-refusal.ts";
 import { isStartable, notGreenWords } from "./head-gate.ts";
 import type { Asked } from "./retire-and-start.types.ts";
 
 /**
- * Retire the pull request's reviewer, a stalled one (HEY-260), or one whose turn a restart ended (`turnLost`, HEY-550), although herdr calls it working. A person's restart of a stalled one gives the reviewer started next its own continues and replacement, on the fallback model. THROWS {@link HandReviewRefusal} when the reviewer does not allow it.
+ * Retire the pull request's reviewer, a stalled one (HEY-260), or one whose turn a restart ended (`turnLost`, HEY-550), although herdr calls it working. A person's restart of a stalled one gives the reviewer started next its own continues and replacement, on the fallback model. THROWS {@link HandReviewRefusalError} when the reviewer does not allow it.
  *
  * @param ask the pool, reviewer and pull request
  * @param head the pull request's head
@@ -34,13 +34,13 @@ export async function retireReviewer(ask: Ask, head: string): Promise<void> {
   const how = stalled || ask.turnLost === true ? { stalled: true as const } : undefined;
   const retired = await retireReviewerAndScopes(ask.ctx, ask.reviewer, { pr: ask.url, how });
   const unread = read.ok ? "" : `; whether it is stalled cannot be read: ${messageOf(read.error)}`;
-  if ("refusal" in retired) throw new HandReviewRefusal(409, `not restarted, and nothing was forgotten: ${retired.refusal}${unread}`);
+  if ("refusal" in retired) throw new HandReviewRefusalError(409, `not restarted, and nothing was forgotten: ${retired.refusal}${unread}`);
   if (retired.report !== null) log(retired.report);
   if (stalled && ask.byBoard !== true) await writeStall(stateDirectory, key, { fallback: true });
 }
 
 /**
- * The review state once a reviewer is retired, read afresh: a retire can outlast what the read before it is good for, and the head can have moved. THROWS {@link HandReviewRefusal} when the head is now one no sweep would start.
+ * The review state once a reviewer is retired, read afresh: a retire can outlast what the read before it is good for, and the head can have moved. THROWS {@link HandReviewRefusalError} when the head is now one no sweep would start.
  *
  * @param ask the pool and pull request
  * @param before what was read before the retire, used when the code host does not answer

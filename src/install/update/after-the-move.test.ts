@@ -15,7 +15,7 @@ import { herdrConfigDirectory } from "../terminal.ts";
 import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
 import { currentVersionName } from "../tool-copy/tool-install/current-version.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import { didUpdate, herdrWiring, runUpdate, UpdateRefusal, watchdogWiring } from "../update.ts";
+import { didUpdate, herdrWiring, runUpdate, UpdateRefusalError, watchdogWiring } from "../update.ts";
 import type { RepairOptions, Work } from "./after-the-move.types.ts";
 import { installed } from "./installed-rig-fixture.ts";
 import { stubServices, updateFixture } from "./update-fixture.ts";
@@ -325,7 +325,7 @@ test("HEY-37: an update that finds nothing newer, a drain and a refused move add
   assert.equal(didUpdate({ version: undefined, channel: "release" }, drained.deps({ state: () => "running" })), false);
   const refused = keepingHistory();
   refused.rig.state.failBuild = true;
-  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, refused.deps()), UpdateRefusal);
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, refused.deps()), UpdateRefusalError);
   const cases = Object.entries({ nothing, drained, refused });
   for (const [label, { history, order }] of cases) {
     assert.deepEqual([history(), order], [[], ["host:install"]], label);

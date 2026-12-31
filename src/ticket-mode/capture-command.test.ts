@@ -10,7 +10,7 @@ import { checkoutFolder } from "./capture-command.test.support.ts";
 import { captureRoute } from "./capture-command.ts";
 import type { CaptureDependencies, Child, ChildOptions, ChildStart, Harness, Shot, Spawned } from "./capture-command.types.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
-import { CaptureRefusal } from "./ui-server/capture.ts";
+import { CaptureRefusalError } from "./ui-server/capture.ts";
 
 const READY: ChromiumReport = {
   builds: [{ build: "chromium", binary: "/cache/chromium/chrome", missing: [] }, { build: "chromium-headless-shell", binary: "/cache/shell/chrome-headless-shell", missing: [] }],
@@ -92,14 +92,14 @@ function childThat({ stderr = "", exited = false }: ChildOptions = {}): Child {
 test("a capture refuses before anything starts when a Chromium build is missing, and names the command", async () => {
   const missing: ChromiumReport = { builds: [{ build: "chromium", binary: null, missing: [] }, READY.builds[1]], unchecked: null };
   const rig = harness({ chromium: () => missing });
-  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusal && error.message === chromiumProblems(missing).join("\n"));
+  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusalError && error.message === chromiumProblems(missing).join("\n"));
   assert.equal(rig.spawned.length, 0, "no child starts");
   assert.equal(existsSync(rig.directory), true, "nothing was made, so nothing needed removing");
 });
 
 test("A11-202: a capture refuses before anything starts when the checkout has no UI build, and names the command that makes it", async () => {
   const rig = harness({ build: () => null });
-  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusal && /no board UI build/.test(error.message) && /pnpm ui:build/.test(error.message));
+  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusalError && /no board UI build/.test(error.message) && /pnpm ui:build/.test(error.message));
   assert.equal(rig.spawned.length, 0, "no child starts");
 });
 
@@ -148,7 +148,7 @@ test("the throwaway directory and both children are removed when the browser fai
 
 test("a server that stops before it answers is refused with what it printed, and the rest is removed", async () => {
   const rig = harness({ listening: async () => false }, () => childThat({ stderr: "ERROR: the state folder is locked", exited: true }));
-  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusal && /ticket:serve stopped before it answered .*the state folder is locked/.test(error.message));
+  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusalError && /ticket:serve stopped before it answered .*the state folder is locked/.test(error.message));
   assert.equal(existsSync(rig.directory), false);
   assert.equal(rig.children.every((running) => running.stopped), true);
 });
@@ -156,7 +156,7 @@ test("a server that stops before it answers is refused with what it printed, and
 test("a server that never answers is refused once its start time has passed, and the rest is removed", async () => {
   let tick = 0;
   const rig = harness({ listening: async () => false, now: () => { tick += 20_000; return tick; } });
-  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusal && /ticket:serve did not answer on 127\.0\.0\.1:\d+ within 30 seconds/.test(error.message));
+  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusalError && /ticket:serve did not answer on 127\.0\.0\.1:\d+ within 30 seconds/.test(error.message));
   assert.equal(existsSync(rig.directory), false);
   assert.equal(rig.children.every((running) => running.stopped), true);
 });
@@ -178,7 +178,7 @@ test("a capture writes to the file it is given, making the folders it needs", as
 test("HEY-349: a capture run in another checkout is refused before anything starts, and names both checkouts and the command to run", async () => {
   const [running, working] = [checkoutFolder(), checkoutFolder()];
   const rig = harness({ checkout: running, workingCheckout: () => working, chromium: () => assert.fail("the refusal comes before the Chromium check") });
-  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusal
+  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusalError
     && error.message.includes(`this would capture ${running}, not ${working}`) && error.message.includes(`From ${working}, run "pnpm ui:build && node src/bin.ts ticket:capture /settings"`));
   assert.equal(rig.spawned.length, 0, "no child starts");
   assert.equal(rig.shots.length, 0, "no PNG");

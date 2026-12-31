@@ -2,7 +2,7 @@
  * Reads a row's labels and state from its tracker, and refuses to guess when it cannot.
  */
 
-import { PluginActivationRefusal } from "../../../plugins/activation/code-host-slot.ts";
+import { PluginActivationRefusalError } from "../../../plugins/activation/code-host-slot.ts";
 import type { CodeHostRows } from "../../../plugins/contracts/code-host-rows.types.ts";
 import { rows } from "../../../plugins/rows.ts";
 import { homeProjectDeclaration } from "../../../project/project-config.ts";
@@ -35,7 +35,7 @@ function readRow(issueNumber: number, { repo, declaration }: RowWhere): ReturnTy
   try {
     return rows().readRestRow({ repo, number: issueNumber, run: claimGh });
   } catch (error) {
-    if (error instanceof PluginActivationRefusal) throw error;
+    if (error instanceof PluginActivationRefusalError) throw error;
     throw new Error(`row-claim: could not read issue #${issueNumber} from ${repo} -- refusing to guess `
       + `whether it is claimed${ghSaid(error)}. ${(error as Error).message}${missingRowHint(issueNumber, { repo, cause: error }, declaration)}`, { cause: error });
   }

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { present } from "../../lib/present.ts";
 import { beforeRemoval, temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { BoardRefusal } from "../../mcp/board/board-client.ts";
+import { BoardRefusalError } from "../../mcp/board/board-client.ts";
 import type { BoardClient, ErrorBody } from "../../mcp/board/board-client.types.ts";
 import { trackerTools } from "../../mcp/tickets/tracker-tools.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
@@ -75,7 +75,7 @@ async function linkBoard({ blocked = false, slots = 1 } = {}) {
     send: async (path, body) => {
       const [status, said] = await board.api("POST", path, { body });
       answers.push([status, said]);
-      if (status >= 400) throw new BoardRefusal(status, String((said as ErrorBody).error));
+      if (status >= 400) throw new BoardRefusalError(status, String((said as ErrorBody).error));
       return said;
     },
   };

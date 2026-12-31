@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ORG_SESSION as HERDR_ORG_SESSION } from "../herdr-agents/org-session.ts";
-import { claudeProjectFolder, DEFAULT_HERDR_SESSION, homeSeatSession, liaisonTranscripts, ORG_SESSION, seatSessionOf, SeatSessionRefusal } from "./seat-session.ts";
+import { claudeProjectFolder, DEFAULT_HERDR_SESSION, homeSeatSession, liaisonTranscripts, ORG_SESSION, seatSessionOf, SeatSessionRefusalError } from "./seat-session.ts";
 
 const TICKET_HOST = { tickets: { herdrSession: "board-x" } };
 const PROJECT_HOST = { primary: "app", projects: [{ name: "app" }], tickets: { herdrSession: "board-x" } };
@@ -31,7 +31,7 @@ test("a ticket-only host that leaves the key out answers the board's default, `t
 
 test("a ticket-only host whose value is no herdr session name is refused in settings.ts's words", () => {
   for (const herdrSession of ["has space", "", "a/b", 7, null]) {
-    assert.throws(() => seatSessionOf({ tickets: { herdrSession } }), (error: unknown) => error instanceof SeatSessionRefusal && /tickets\.herdrSession must be a herdr session name/.test(error.message), JSON.stringify(herdrSession));
+    assert.throws(() => seatSessionOf({ tickets: { herdrSession } }), (error: unknown) => error instanceof SeatSessionRefusalError && /tickets\.herdrSession must be a herdr session name/.test(error.message), JSON.stringify(herdrSession));
   }
 });
 
@@ -58,8 +58,8 @@ test("with $ATOMAUT_HOST unset or empty the answer is `org`, and nothing is read
 });
 
 test("a host file that is set and cannot be read or parsed is refused, naming the path, never guessed as `org`", () => {
-  assert.throws(() => homeSeatSession({ env: { ATOMAUT_HOST: "/h/gone.json" }, read: missingFile }), (error: unknown) => error instanceof SeatSessionRefusal && error.message.includes("/h/gone.json"));
-  assert.throws(() => homeSeatSession({ env: { ATOMAUT_HOST: "/h/bad.json" }, read: () => "{not json" }), (error: unknown) => error instanceof SeatSessionRefusal && error.message.includes("/h/bad.json"));
+  assert.throws(() => homeSeatSession({ env: { ATOMAUT_HOST: "/h/gone.json" }, read: missingFile }), (error: unknown) => error instanceof SeatSessionRefusalError && error.message.includes("/h/gone.json"));
+  assert.throws(() => homeSeatSession({ env: { ATOMAUT_HOST: "/h/bad.json" }, read: () => "{not json" }), (error: unknown) => error instanceof SeatSessionRefusalError && error.message.includes("/h/bad.json"));
 });
 
 test("the process's own answer, from the test run's fixture host, is `org` and is the same every time", () => {

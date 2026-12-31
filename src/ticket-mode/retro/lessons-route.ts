@@ -1,7 +1,7 @@
 // @ts-check
 import type { Json } from "../board-routes/local-http.types.ts";
 import type { LessonsBoard, LessonsRequest, LessonsView, LessonTextBody, RepositoryLessonsView, UnreadableLessons } from "./lessons-route.types.ts";
-import { deleteLesson, editLesson, LessonRefusal, readLessons, reposWithLessons } from "./lessons-store.ts";
+import { deleteLesson, editLesson, LessonRefusalError, readLessons, reposWithLessons } from "./lessons-store.ts";
 
 export const LESSONS_PATH = "/api/lessons";
 export const LESSON_EDIT_PATH = "/api/lessons/edit";
@@ -28,12 +28,12 @@ function isLessonChangeRoute(method: string, path: string): boolean {
   return method === "POST" && (path === LESSON_EDIT_PATH || path === LESSON_DELETE_PATH);
 }
 
-function refusalOfLessonChange(board: LessonsBoard, path: string, body: Json): LessonRefusal | undefined {
+function refusalOfLessonChange(board: LessonsBoard, path: string, body: Json): LessonRefusalError | undefined {
   try {
     applyLessonChange(board, path, body);
     return undefined;
   } catch (error) {
-    if (!(error instanceof LessonRefusal)) throw error;
+    if (!(error instanceof LessonRefusalError)) throw error;
     return error;
   }
 }
@@ -46,7 +46,7 @@ function applyLessonChange(board: LessonsBoard, path: string, body: Json): void 
 }
 
 function lessonTextOf({ text }: LessonTextBody): string {
-  if (typeof text !== "string") throw new LessonRefusal("text must be the lesson's new text");
+  if (typeof text !== "string") throw new LessonRefusalError("text must be the lesson's new text");
   return text;
 }
 
@@ -57,7 +57,7 @@ function lessonTextOf({ text }: LessonTextBody): string {
  */
 function named(body: Json, field: string): string {
   const value = body[field];
-  if (typeof value !== "string" || value === "") throw new LessonRefusal(`${field} must name the lesson's ${field === "repo" ? "repository" : field}`);
+  if (typeof value !== "string" || value === "") throw new LessonRefusalError(`${field} must name the lesson's ${field === "repo" ? "repository" : field}`);
   return value;
 }
 

@@ -9,7 +9,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { secretPlace } from "../../plugins/health-report/secret-place.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { resolveProviders } from "../providers/providers.ts";
-import { SecretRefusal, secretRequestOf, storeSecret } from "./secrets.ts";
+import { SecretRefusalError, secretRequestOf, storeSecret } from "./secrets.ts";
 import type { HostWithTrackerKey, RefusedPlace, SecretDependencies } from "./secrets.types.ts";
 import { baseOf } from "./settings-edit.ts";
 
@@ -49,10 +49,10 @@ const modeOf = (path: string) => (lstatSync(path).mode & 0o777).toString(8);
  */
 const textOf = (value: unknown) => (Error.isError(value) ? `${value.message} ${String(value)}` : JSON.stringify(value));
 
-async function refusalOf(work: Promise<unknown>): Promise<SecretRefusal> {
+async function refusalOf(work: Promise<unknown>): Promise<SecretRefusalError> {
   const thrown = await thrownBy(work);
   if (thrown === STORED) return assert.fail("it was stored");
-  assert.ok(thrown instanceof SecretRefusal, `refused as a secret is: ${String(thrown)}`);
+  assert.ok(thrown instanceof SecretRefusalError, `refused as a secret is: ${String(thrown)}`);
   return thrown;
 }
 
@@ -177,7 +177,7 @@ test("A11-445: a value that is not one token is refused by its shape, and the re
     [`SECRET${"x".repeat(4096)}`]: /longer than 4096 characters/,
   };
   for (const [value, why] of Object.entries(shapes)) {
-    assert.throws(() => secretRequestOf({ name: "linear", setting: "key.path", value }), (error: unknown) => error instanceof SecretRefusal && why.test(error.message) && !/SECRET/.test(error.message), JSON.stringify(value.slice(0, 20)));
+    assert.throws(() => secretRequestOf({ name: "linear", setting: "key.path", value }), (error: unknown) => error instanceof SecretRefusalError && why.test(error.message) && !/SECRET/.test(error.message), JSON.stringify(value.slice(0, 20)));
   }
   const request = secretRequestOf({ name: "linear", setting: "key.path", value: TOKEN });
   assert.equal(JSON.stringify(request).includes("SECRET"), false, "the request itself prints as <secret>");

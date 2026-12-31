@@ -39,7 +39,7 @@ import { markRunRefused } from "./run-refusal.ts";
 import type { AmendLaidHost, BrowsersEnvironment, LaidHost, LayStep, NamedTreeTarget, RemoveLaid } from "./test-host.types.ts";
 import { dropAgentRunVariables, dropRunVariables, TEST_HOST_LAID_ENV } from "./test-host/run-variables.ts";
 import { changedLine, failOn, watchRun } from "./test-host/sentinel.ts";
-import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host/test-host-project-tree.ts";
+import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusalError } from "./test-host/test-host-project-tree.ts";
 import type { Git } from "./test-host/test-host-project-tree.types.ts";
 /**
  * WHAT A RUN READS FROM THE MACHINE'S HOME THAT IS NOT THE MACHINE'S STATE (A11-587): variable -> the path under the machine's home that it names when the
@@ -116,7 +116,7 @@ function layOrExit(environment: NodeJS.ProcessEnv): RemoveLaid {
 
 /** Say the refusal `error` in its one line and end the process; any other error is thrown on. */
 function exitOnRefusal(error: unknown): never {
-  if (!(error instanceof ProjectTreeRefusal)) throw error;
+  if (!(error instanceof ProjectTreeRefusalError)) throw error;
   console.error(error.message);
   process.exit(1);
 }

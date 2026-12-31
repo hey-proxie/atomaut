@@ -5,7 +5,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { NotedAnswer, NotedRun } from "./board-pending.types.ts";
 
 /** A write the board accepted and has not finished: the board's own sentence, which is no failure. */
-export class BoardPending extends Error {}
+export class BoardPendingError extends Error {
+  override name = "BoardPendingError";
+}
 
 const notes = new AsyncLocalStorage<string[]>();
 

@@ -5,7 +5,7 @@ import { readlinkSync } from "node:fs";
 import { test } from "node:test";
 
 import { asked, closedAfter, UNIT_A, until } from "../desk.test.support.ts";
-import { connectJobserver,JobserverUnreachable } from "./client.ts";
+import { connectJobserver,JobserverUnreachableError } from "./client.ts";
 import { leaseOf, raw, served, servedSandboxed } from "./served-desk.test.support.ts";
 
 test("HEY-143: closing a connection gives back its leases, but not a detached one", async () => {
@@ -26,7 +26,7 @@ test("HEY-143: a connection that closes while it waits is given nothing", async 
   const pending = client.acquire({ pid: 1, name: "suite", jobs: 4, wait: true }, () => { isWaiting = true; });
   await until(() => isWaiting);
   client.close();
-  await assert.rejects(pending, JobserverUnreachable);
+  await assert.rejects(pending, JobserverUnreachableError);
   assert.ok(first.answers[0].ok);
   desk.release(first.answers[0].lease.id);
   assert.equal(desk.leases().length, 0);

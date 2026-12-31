@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { NODE_FS, previewEdit, PROJECT_NOTE, restoreBackup, saveEdit } from "./settings-edit.ts";
 import type { EditOptions, FileSystem, SeamOverrides, SetupOptions } from "./settings-edit.types.ts";
-import { SettingsEditRefusal } from "./settings-edit/file-reading.ts";
+import { SettingsEditRefusalError } from "./settings-edit/file-reading.ts";
 import { readSettingsView } from "./settings-read.ts";
 
 /**
@@ -112,7 +112,7 @@ test("a value the readers refuse is not written, and the message names the field
   const { hostPath, options } = setup();
   const before = readFileSync(hostPath, "utf8");
   writeFileSync(`${hostPath}.bak`, "an older backup");
-  await assert.rejects(previewEdit(options, "host.json", [{ key: "tickets.port", value: "x" }]), (error: unknown) => error instanceof SettingsEditRefusal && /tickets\.port/.test(error.message));
+  await assert.rejects(previewEdit(options, "host.json", [{ key: "tickets.port", value: "x" }]), (error: unknown) => error instanceof SettingsEditRefusalError && /tickets\.port/.test(error.message));
   await assert.rejects(saveEdit(options, "host.json", { changes: [{ key: "tickets.port", value: "x" }], answer: { base: "" } }), /tickets\.port/);
   assert.equal(readFileSync(hostPath, "utf8"), before);
   assert.equal(readFileSync(`${hostPath}.bak`, "utf8"), "an older backup", "an existing backup is not touched by a refused save");
@@ -273,7 +273,7 @@ test("the page's refusal and a save's refusal of the same file are the same word
   const shown = view.refusals.find((refusal) => refusal.file === "host.json (tickets)")?.message;
   assert.ok(shown, "the page refuses the tickets block");
   const preview = await previewOrError({ hostPath, projectPath, queuePath });
-  assert.ok(preview instanceof SettingsEditRefusal);
+  assert.ok(preview instanceof SettingsEditRefusalError);
   assert.equal(preview.message, shown);
 });
 

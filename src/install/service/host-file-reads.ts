@@ -3,7 +3,7 @@
 import { hostFilePath } from "../paths.ts";
 import { terminalTarget } from "../terminal.ts";
 import type { ServiceDependencies } from "./index.types.ts";
-import { ServiceRefusal } from "./service-refusal.ts";
+import { ServiceRefusalError } from "./service-refusal.ts";
 
 /** The herdr session ticket mode runs in, from the host file: `tickets.herdrSession`, `tickets` when it names none. REFUSES a host file that cannot be read.
  * @param dependencies the machine
@@ -22,7 +22,7 @@ export function hostJson(dependencies: ServiceDependencies, service: "terminal" 
   const path = hostFilePath(dependencies.env, dependencies.home, dependencies.read);
   const text = dependencies.read(path);
   const reads = service === "herdr" ? "its herdr session" : "its herdr session and port";
-  if (text === null) throw new ServiceRefusal(`the ${service} service reads ${reads} from the host file, and ${path} cannot be read. Run \`atomaut onboard\` first.`);
+  if (text === null) throw new ServiceRefusalError(`the ${service} service reads ${reads} from the host file, and ${path} cannot be read. Run \`atomaut onboard\` first.`);
   return parseHostObject(text, `the ${service} service reads ${reads} from the host file, and ${path} is not valid JSON. Fix it, then start the ${service} service again.`,
     `${path} does not hold a JSON object, so the ${service} service has no herdr session${service === "terminal" ? " or port to serve" : ""}`);
 }
@@ -34,7 +34,7 @@ export function hostJson(dependencies: ServiceDependencies, service: "terminal" 
  */
 function parseHostObject(text: string, notJson: string, notObject: string): Record<string, unknown> {
   const parsed = parseJsonOrRefuse(text, notJson);
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new ServiceRefusal(notObject);
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new ServiceRefusalError(notObject);
   return parsed as Record<string, unknown>;
 }
 
@@ -42,7 +42,7 @@ function parseJsonOrRefuse(text: string, refusal: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    throw new ServiceRefusal(refusal);
+    throw new ServiceRefusalError(refusal);
   }
 }
 
@@ -55,7 +55,7 @@ export function hostObject(dependencies: ServiceDependencies): Record<string, un
   const path = hostFilePath(dependencies.env, dependencies.home, dependencies.read);
   const text = dependencies.read(path);
   if (text === null) {
-    if (dependencies.exists(path)) throw new ServiceRefusal(`${path} exists but cannot be read, so the exposure cannot be checked: make it readable, then run the command again`);
+    if (dependencies.exists(path)) throw new ServiceRefusalError(`${path} exists but cannot be read, so the exposure cannot be checked: make it readable, then run the command again`);
     return null;
   }
   return parseHostObject(text, `${path} is not valid JSON, so the exposure cannot be checked: fix it, then run the command again`,

@@ -6,7 +6,7 @@
  * The path is one of the board's pull request routes, so the ticket hook refuses it to every run (`BOARD_PULL_ROUTE_REFUSAL`).
  */
 import { commonRefusal } from "../board-routes/tracker-write-route/request-checks.ts";
-import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
+import { HandReviewRefusalError } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import type { Body } from "./index.types.ts";
 import type { ReviewByHand, ReviewDependencies, ReviewHow } from "./pull-review-route.types.ts";
 
@@ -41,7 +41,7 @@ async function reviewedBy(review: ReviewByHand, url: string, how: ReviewHow): Pr
   try {
     return [200, await review(url, how)];
   } catch (error) {
-    if (error instanceof HandReviewRefusal) return [error.status, { error: error.message }];
+    if (error instanceof HandReviewRefusalError) return [error.status, { error: error.message }];
     throw error;
   }
 }

@@ -23,7 +23,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { instanceLeakPatterns, redactPane } from "./pane-redact.ts";
 import type { Clean, PaneInput, PaneRun, PaneTyped, PaneTyping, Release, Target, Typing } from "./pool-pane-input.types.ts";
-import { PaneInputRefusal } from "./pool-pane-input/refusal.ts";
+import { PaneInputRefusalError } from "./pool-pane-input/refusal.ts";
 import { send } from "./pool-pane-input/send.ts";
 import { noPaneWhy } from "./pool-pane-read.ts";
 
@@ -34,7 +34,7 @@ const PANE_SETTLE_MS = 2000;
 const typingInto = new WeakMap<PoolContext, Set<string>>();
 
 /**
- * Type into the pane of a run, record it in the board's log and the run's log, and answer what was sent and the screen {@link PANE_SETTLE_MS} later. THROWS {@link PaneInputRefusal} for a ticket with no run,
+ * Type into the pane of a run, record it in the board's log and the run's log, and answer what was sent and the screen {@link PANE_SETTLE_MS} later. THROWS {@link PaneInputRefusalError} for a ticket with no run,
  * a run that holds no workspace, a screen that does not allow the input, and an input herdr does not take.
  *
  * @param context the pool
@@ -99,8 +99,8 @@ async function typeOn(context: PoolContext, run: PaneRun, typing: Omit<Typing, "
  */
 function runWithPane(context: PoolContext, key: string): Entry {
   const entry = context.store.get().entries.find((each) => each.ticket.key === key);
-  if (entry === undefined) throw new PaneInputRefusal(404, `${key} has no run on the board`);
-  if (entry.workspace === undefined || !(entry.phase === "running" || isParked(entry))) throw new PaneInputRefusal(409, noPaneWhy(key, entry.phase, "to type into"));
+  if (entry === undefined) throw new PaneInputRefusalError(404, `${key} has no run on the board`);
+  if (entry.workspace === undefined || !(entry.phase === "running" || isParked(entry))) throw new PaneInputRefusalError(409, noPaneWhy(key, entry.phase, "to type into"));
   return entry;
 }
 
@@ -117,7 +117,7 @@ async function targetOf(context: PoolContext, { key, place }: PaneRun, clean: Cl
   try {
     return { ctx: context, key, clean, name: place.name, pane: await agentTargetAsync(context, place) };
   } catch (error) {
-    throw new PaneInputRefusal(502, clean(`herdr could not reach ${key}'s pane: ${herdrReason(error)}`));
+    throw new PaneInputRefusalError(502, clean(`herdr could not reach ${key}'s pane: ${herdrReason(error)}`));
   }
 }
 
@@ -129,7 +129,7 @@ async function targetOf(context: PoolContext, { key, place }: PaneRun, clean: Cl
 function claimPane(target: Target): Release {
   const busy = typingInto.get(target.ctx) ?? new Set<string>();
   typingInto.set(target.ctx, busy);
-  if (busy.has(target.pane)) throw new PaneInputRefusal(409, `${target.key}'s pane is being typed into by another call: read it with pane, then call again`);
+  if (busy.has(target.pane)) throw new PaneInputRefusalError(409, `${target.key}'s pane is being typed into by another call: read it with pane, then call again`);
   busy.add(target.pane);
   return () => { busy.delete(target.pane); };
 }

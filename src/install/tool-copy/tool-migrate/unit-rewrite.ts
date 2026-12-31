@@ -3,7 +3,7 @@ import { attempt } from "../../../lib/attempt.ts";
 import type { Warn } from "../../migration/index.types.ts";
 import type { Environment } from "../../paths.types.ts";
 import type { ServiceDependencies, Unit } from "../../service.ts";
-import { hasOldUnit, oldUnitNames, prepareUnit, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER } from "../../service.ts";
+import { hasOldUnit, oldUnitNames, prepareUnit, SERVICE_NAMES, ServiceRefusalError, unitFor, UPDATER } from "../../service.ts";
 import { unitEnvironment } from "../../service/unit-environment.ts";
 import { repointUnitHomes } from "../../service/unit-home-references.ts";
 import { reloadRewrittenUnits, reloadSystemdManager } from "./unit-reload.ts";
@@ -55,7 +55,7 @@ const didRewriteUnit = (unit: Unit, services: ServiceDependencies, warn: Warn): 
  */
 function didPrepare(unit: Unit, services: ServiceDependencies, warn: Warn): boolean {
   const ready = attempt(() => prepareUnit(unit, services));
-  if (!ready.ok && !(ready.error instanceof ServiceRefusal)) warn(`atomaut update: ${unit.id} was not rewritten: ${(ready.error as Error).message}`);
+  if (!ready.ok && !(ready.error instanceof ServiceRefusalError)) warn(`atomaut update: ${unit.id} was not rewritten: ${(ready.error as Error).message}`);
   return ready.ok;
 }
 
@@ -93,7 +93,7 @@ function unitOrNull(name: (typeof SERVICE_NAMES)[number], services: ServiceDepen
   try {
     return unitFor(name, services);
   } catch (error) {
-    if (error instanceof ServiceRefusal) return null;
+    if (error instanceof ServiceRefusalError) return null;
     throw error;
   }
 }

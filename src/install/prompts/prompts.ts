@@ -13,7 +13,8 @@ const ESC = "\u{1B}";
 const DEL = "\u{7F}";
 
 /** The person stopped a prompt (Ctrl-C or Esc). */
-export class PromptCancelled extends Error {
+export class PromptCancelledError extends Error {
+  override name = "PromptCancelledError";
   constructor() {
     super("the prompt was cancelled");
   }
@@ -41,11 +42,11 @@ export function clackPrompts(streams: Streams = {}): Prompts {
 }
 
 /**
- * The answer of a prompt, or {@link PromptCancelled} when it was cancelled.
+ * The answer of a prompt, or {@link PromptCancelledError} when it was cancelled.
  * @param value what the prompt returned
  */
 function answered<T>(value: unknown): T {
-  if (isCancel(value)) throw new PromptCancelled();
+  if (isCancel(value)) throw new PromptCancelledError();
   return value as T;
 }
 
@@ -98,7 +99,7 @@ function screenOn(output: Writable): Show {
 function onPickKey<V extends string>(session: Session<V>, string_: string | undefined, key: Key | undefined): void {
   const { question, model, rows } = session;
   const action = actionOf(string_, key);
-  if (action === "cancel") return finishPick(session, () => session.reject(new PromptCancelled()), `${question.message}  cancelled`);
+  if (action === "cancel") return finishPick(session, () => session.reject(new PromptCancelledError()), `${question.message}  cancelled`);
   if (action === "submit") return answerOrRedraw(session);
   if (action !== "nothing") model.press(action);
   session.show(model.frame(rows));

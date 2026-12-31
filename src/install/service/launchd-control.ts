@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 
 import type { LaunchdAgent, RunResult, ServiceDependencies, Unit } from "./index.types.ts";
 import type { LaunchdFailure, LaunchdStep, LineWarning } from "./launchd-control.types.ts";
-import { ServiceRefusal } from "./service-refusal.ts";
+import { ServiceRefusalError } from "./service-refusal.ts";
 import { serviceState } from "./service-state.ts";
 import { type ServiceName, UPDATER } from "./service-types.ts";
 import { launchdTarget } from "./unit-files.ts";
@@ -59,7 +59,7 @@ function failureOf(step: LaunchdStep, arguments_: string[], result: RunResult): 
  * @param failure.command the launchctl command line that failed
  * @param failure.said what launchctl said about it
  */
-function launchdRefusal({ name, unit, deps }: LaunchdAgent, { step, command, said }: LaunchdFailure): ServiceRefusal {
+function launchdRefusal({ name, unit, deps }: LaunchdAgent, { step, command, said }: LaunchdFailure): ServiceRefusalError {
   const target = launchdTarget(unit, deps);
   const byHand = `launchctl bootout ${target}; launchctl bootstrap gui/${deps.uid} ${unit.path}`;
   const fix = {
@@ -69,7 +69,7 @@ function launchdRefusal({ name, unit, deps }: LaunchdAgent, { step, command, sai
     restart: byHand,
     register: byHand,
   }[step];
-  return new ServiceRefusal(`the ${name} service (${unit.id}) ${LAUNCHD_PROBLEM[step]}: ${command}: ${said.replace(/\.$/, "")}. To fix it by hand, run: ${fix}`);
+  return new ServiceRefusalError(`the ${name} service (${unit.id}) ${LAUNCHD_PROBLEM[step]}: ${command}: ${said.replace(/\.$/, "")}. To fix it by hand, run: ${fix}`);
 }
 
 /**
@@ -115,7 +115,7 @@ export function bootOutOldJob(label: string, dependencies: ServiceDependencies):
   const target = `gui/${dependencies.uid}/${label}`;
   const booted = dependencies.run("launchctl", ["bootout", target]);
   if (booted.status !== 0 && !LABEL_NOT_LOADED.includes(booted.status)) {
-    throw new ServiceRefusal(`launchctl bootout ${target} failed: ${(booted.stderr || booted.stdout).trim() || `exit ${booted.status}`}`);
+    throw new ServiceRefusalError(`launchctl bootout ${target} failed: ${(booted.stderr || booted.stdout).trim() || `exit ${booted.status}`}`);
   }
 }
 

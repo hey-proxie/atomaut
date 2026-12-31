@@ -79,7 +79,7 @@ export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[]; he
 /** What the leases hold together, and the live runs with the cores they hold (HEY-446). An older board does not say. */
 export type Held = Readonly<{ jobs: number; memoryBytes: number; runs: number; runCores: number }>;
 
-/** A connection to the jobserver. Each call rejects with {@link JobserverUnreachable} when it gets no answer. */
+/** A connection to the jobserver. Each call rejects with {@link JobserverUnreachableError} when it gets no answer. */
 export type JobserverClient = Readonly<{
   budget: (pid: number) => Promise<BudgetAnswer>;
   share: (ask: ShareAsk) => Promise<ShareAnswer>;

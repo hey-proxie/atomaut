@@ -3,7 +3,7 @@
  */
 import { CLAIM_LABEL, CLAIM_RECORD_MARKER, STARTED_LABEL } from "../claims/claim-labels.ts";
 import { claimedScopeOf } from "../claims/claim-scope.ts";
-import { PluginActivationRefusal } from "../plugins/activation/code-host-slot.ts";
+import { PluginActivationRefusalError } from "../plugins/activation/code-host-slot.ts";
 import type { CodeHostRows } from "../plugins/contracts/code-host-rows.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
@@ -83,7 +83,7 @@ function readComments(issueNumber: number, repository: string): ReturnType<CodeH
   try {
     return rows().readRestComments({ repo: repository, number: issueNumber, run: claimGh });
   } catch (error) {
-    if (error instanceof PluginActivationRefusal) throw error;
+    if (error instanceof PluginActivationRefusalError) throw error;
     throw new Error(`row-claim: could not read issue #${issueNumber}'s comments from ${repository} -- refusing `
       + `to guess what branch or worktree its claim recorded${ghSaid(error)}. ${(error as Error).message}`,
     { cause: error });

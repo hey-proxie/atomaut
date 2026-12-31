@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { resumeLine } from "../../../ticket-mode/board-view/run-reason/worker-words.ts";
 import { RESUME_PROMPT } from "../../../ticket-mode/pool-resume/resume-prompt.ts";
 import { replaceFile } from "../../shell-command/directory-command.ts";
-import { CheckFailed } from "../herdr-restart-scratch.ts";
+import { CheckFailedError } from "../herdr-restart-scratch.ts";
 import type { ScratchResult } from "../herdr-scratch.types.ts";
 import { COMMAND } from "./command-words.ts";
 import type { JudgedRun, Judgement } from "./evidence.types.ts";
@@ -13,7 +13,7 @@ import type { ServeReport } from "./serve-report.types.ts";
 
 /** What ended the check `error` tells of, written into `directory`. Anything else that was thrown is thrown on, and said once the unit is stopped. */
 export function failedCheck(directory: string, error: unknown): ScratchResult {
-  if (!(error instanceof CheckFailed)) throw error;
+  if (!(error instanceof CheckFailedError)) throw error;
   replaceFile(join(directory, "summary.txt"), `resume result: failed: ${error.message}\n`);
   return { code: 1, out: directory, err: `${COMMAND}: ${error.message}` };
 }

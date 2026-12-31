@@ -24,7 +24,7 @@ import { cloneOrganisationAnswer, clonesOf } from "./onboard/repository-clones.t
 import { isChromiumSetUp } from "./onboard/run/chromium-step.ts";
 import { finishOnboard } from "./onboard/run/finish.ts";
 import { profileFor } from "./onboard/run/saved-profile.ts";
-import { OnboardRefusal } from "./onboard/run-inputs.ts";
+import { OnboardRefusalError } from "./onboard/run-inputs.ts";
 import type { OnboardDependencies, OnboardOptions, Session } from "./onboard/run-inputs.types.ts";
 import { hostFilePath, hostPointerPath } from "./paths.ts";
 import type { UpdateChannel } from "./service.ts";
@@ -33,7 +33,7 @@ import { UPDATES_OFF_TEXT, updatesOffPath } from "./update/update-safety.ts";
 
 export { herdrStep } from "./onboard/herdr-setup.ts";
 export { whichOn } from "./onboard/machine-dependencies.ts";
-export { OnboardRefusal } from "./onboard/run-inputs.ts";
+export { OnboardRefusalError } from "./onboard/run-inputs.ts";
 export type { HerdrStepDependencies, OnboardDependencies, OnboardOptions } from "./onboard/run-inputs.types.ts";
 export { onboardServices, startEach, startServices } from "./onboard/service-starts.ts";
 export type { ServiceOutcome } from "./onboard/service-starts.types.ts";
@@ -58,7 +58,7 @@ const isUpdateChannel = (channel: string): channel is UpdateChannel => UPDATE_CH
 function commandOptions(arguments_: string[]): OnboardOptions {
   const { values } = parseArgs({ args: arguments_, strict: true, options: FLAGS });
   const channel = values["update-channel"];
-  if (channel !== undefined && !isUpdateChannel(channel)) throw new OnboardRefusal(`--update-channel ${channel} is not release or main`);
+  if (channel !== undefined && !isUpdateChannel(channel)) throw new OnboardRefusalError(`--update-channel ${channel} is not release or main`);
   return {
     repos: values.repo, keychain: values["linear-keychain"], keyFile: values["linear-key-file"], profile: values.profile, start: !values["no-start"],
     terminal: !values["no-terminal"], autoUpdate: !values["no-auto-update"], updateChannel: channel, verbose: values.verbose,

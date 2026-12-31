@@ -1,6 +1,6 @@
 import { createSign } from "node:crypto";
 
-import { AppTokenFailure } from "./failure.ts";
+import { AppTokenFailureError } from "./failure.ts";
 import type { AppIdentity, JwtOptions, KeyReader } from "./jwt.types.ts";
 
 /** GitHub refuses a JWT living past ten minutes; `iat` is set a minute back for the clock skew it also refuses. */
@@ -14,7 +14,7 @@ export function signJwt(app: AppIdentity, privateKey: string, now: number): stri
   try {
     return appJwt({ appId: app.appId, privateKey, now });
   } catch (error) {
-    throw new AppTokenFailure("key", `${app.keyPath} is not a private key that can sign`, { cause: error });
+    throw new AppTokenFailureError("key", `${app.keyPath} is not a private key that can sign`, { cause: error });
   }
 }
 
@@ -37,6 +37,6 @@ export function readPrivateKey(readKey: KeyReader, keyPath: string): string {
   try {
     return readKey(keyPath);
   } catch (error) {
-    throw new AppTokenFailure("key", `${keyPath} cannot be read`, { cause: error });
+    throw new AppTokenFailureError("key", `${keyPath} cannot be read`, { cause: error });
   }
 }

@@ -125,7 +125,7 @@ async function providerOrRefuse(plugin: typeof pluginModule, secret: typeof secr
   try {
     return await plugin.messagingProvider(config, { log: (line: string) => process.stderr.write(`${line}\n`) });
   } catch (error) {
-    if (error instanceof secret.SecretFileRefusal) return cannotPost(error.message);
+    if (error instanceof secret.SecretFileRefusalError) return cannotPost(error.message);
     throw error;
   }
 }

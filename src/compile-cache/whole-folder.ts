@@ -9,7 +9,7 @@ import { basename, dirname, join } from "node:path";
 import { DOOMED_PREFIX } from "./cache-root.ts";
 import { SizeSample } from "./figures.ts";
 import type { Act } from "./index.types.ts";
-import { didEmptyInInodeOrder, removedOf, UnlistableFolder } from "./inode-order.ts";
+import { didEmptyInInodeOrder, removedOf, UnlistableFolderError } from "./inode-order.ts";
 import { LOOKS_PER_PAUSE, SET_ASIDE_PACE } from "./pace.ts";
 import { didRemoveEntry, doesGoOn, eachEntry, noteDirectory } from "./pass.ts";
 import type { Entry, Pass } from "./pass.types.ts";
@@ -63,7 +63,7 @@ function didWalk(whole: Whole, inInodeOrder: Walk): boolean {
   try {
     return inInodeOrder();
   } catch (error) {
-    if (!(error instanceof UnlistableFolder)) throw error;
+    if (!(error instanceof UnlistableFolderError)) throw error;
     return didReadUnlisted(whole, error.message);
   }
 }

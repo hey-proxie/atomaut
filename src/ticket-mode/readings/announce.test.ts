@@ -8,7 +8,7 @@ import { readLedgerLines } from "../../messaging/ledger/ledger.ts";
 import { defaultLedgerPath } from "../../messaging/ledger/state.ts";
 import { createFakeProvider } from "../../messaging/providers/fake-provider.ts";
 import { AUDIENCE } from "../../messaging/providers/provider-contract/audience.ts";
-import { SecretFileRefusal } from "../../messaging/providers/secret.ts";
+import { SecretFileRefusalError } from "../../messaging/providers/secret.ts";
 import { announceReadings, NOTHING_ASKED, READING_CONFIG, renderAnnouncement, titleOf } from "./announce.ts";
 import type { AnnounceSeams, HostOptions } from "./announce.types.ts";
 import { PASS_RATE, readingOf } from "./reading.test.support.ts";
@@ -108,7 +108,7 @@ test("A11-548: a declaration that is refused, and a secret file that is refused,
   await announceReadings([readingOf("2026-11-30")], bad.seams);
   assert.match(bad.said[0], /was not sent: the messaging declaration was refused: .*tokenFile/);
   const refused = host();
-  await announceReadings([readingOf("2026-11-30")], { ...refused.seams, providerFor: async () => { throw new SecretFileRefusal("/home/x/.config/agent-org/telegram-token", "it is readable by others"); } });
+  await announceReadings([readingOf("2026-11-30")], { ...refused.seams, providerFor: async () => { throw new SecretFileRefusalError("/home/x/.config/agent-org/telegram-token", "it is readable by others"); } });
   assert.match(refused.said[0], /was not sent: a secret file was refused: .*readable by others/);
   const broken = host();
   await announceReadings([readingOf("2026-11-30")], { ...broken.seams, providerFor: async () => { throw new Error("the catalog could not load"); } });

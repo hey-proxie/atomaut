@@ -42,18 +42,18 @@ export function isSettingsPath(relative: string): boolean {
  * What a reader that needs a project is refused with on a ticket-only host (HEY-149): a host file with a `tickets` block, no `primary` and no projects resolves the project root to `""`, and a path joined
  * onto `""` is relative to the working directory, so a reader would take the cwd's `.agent-org/` for the project's. `what` names what was asked for.
  */
-export class TicketOnlyHostRefusal extends Error {
-  override name = "TicketOnlyHostRefusal";
+export class TicketOnlyHostRefusalError extends Error {
+  override name = "TicketOnlyHostRefusalError";
   readonly what: string;
-  constructor(what: string, hostFile: string) {
+  constructor(what: string, hostFile: string, options?: ErrorOptions) {
     super(`${hostFile}: REFUSED: ${what} needs a project, and this is a ticket-only host: its host file has a \`tickets\` block and names no \`primary\` and no projects. `
-      + "Run this command on a host whose host file names a `primary` project.");
+      + "Run this command on a host whose host file names a `primary` project.", options);
     this.what = what;
   }
 }
 
 /**
- * Throws a {@link TicketOnlyHostRefusal} for a `gh` call that is aimed at no repository (`aimedAt` is `undefined`: it runs in the working directory, which is the project's own checkout) when the project's repository
+ * Throws a {@link TicketOnlyHostRefusalError} for a `gh` call that is aimed at no repository (`aimedAt` is `undefined`: it runs in the working directory, which is the project's own checkout) when the project's repository
  * `projectRepository` is blank, as a ticket-only host's is: the call would read the repository of whatever directory the command was started in.
  * @param aimedAt the repository the call is aimed at, or `undefined` for none
  * @param projectRepository the project's declared repository
@@ -64,7 +64,7 @@ export function projectRepositoryOrRefuse(aimedAt: string | undefined, projectRe
 }
 
 /**
- * `root` unchanged when it names a project, and a {@link TicketOnlyHostRefusal} when it is blank (a ticket-only host resolves its project root to `""`). The one refusal every reader that turns a root into a path or a
+ * `root` unchanged when it names a project, and a {@link TicketOnlyHostRefusalError} when it is blank (a ticket-only host resolves its project root to `""`). The one refusal every reader that turns a root into a path or a
  * process shares, so a blank root is never read as "the directory I am in". `environment` names the host file the refusal cites.
  * @param root the project root a reader was handed
  * @param what what the reader needs it for, as the refusal says it
@@ -72,7 +72,7 @@ export function projectRepositoryOrRefuse(aimedAt: string | undefined, projectRe
  */
 export function projectRootOrRefuse(root: string, what: string, environment: Readonly<Record<string, string | undefined>> = process.env): string {
   if (root !== "") return root;
-  throw new TicketOnlyHostRefusal(what, environment.ATOMAUT_HOST || "$ATOMAUT_HOST");
+  throw new TicketOnlyHostRefusalError(what, environment.ATOMAUT_HOST || "$ATOMAUT_HOST");
 }
 
 /**

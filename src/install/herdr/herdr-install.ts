@@ -15,7 +15,9 @@ import type { HerdrInstallDependencies, InstalledHerdr, PinnedEntry } from "./he
  */
 export const TOOL_HERDR_VERSION = "0.9.3";
 
-export class HerdrInstallRefusal extends Error {}
+export class HerdrInstallRefusalError extends Error {
+  override name = "HerdrInstallRefusalError";
+}
 
 export const HERDR_MANIFEST_URL = "https://herdr.dev/latest.json";
 export const HERDR_INSTALL_PAGE = "https://herdr.dev/docs/install/";
@@ -62,7 +64,7 @@ function assetOrNull(platform: NodeJS.Platform, arch: string): string | null {
 export function herdrAsset(platform: NodeJS.Platform, arch: string): string {
   const os = platform === "darwin" ? "macos" : (platform === "linux" ? "linux" : null);
   const cpu = arch === "arm64" ? "aarch64" : (arch === "x64" ? "x86_64" : null);
-  if (os === null || cpu === null) throw new HerdrInstallRefusal(`herdr publishes no build for ${platform} on ${arch}; see ${HERDR_INSTALL_PAGE}`);
+  if (os === null || cpu === null) throw new HerdrInstallRefusalError(`herdr publishes no build for ${platform} on ${arch}; see ${HERDR_INSTALL_PAGE}`);
   return `${os}-${cpu}`;
 }
 
@@ -101,14 +103,14 @@ const stringAt = (from: unknown, key: string): string | null => (isObject(from) 
  * Put the pinned herdr in herdr's install dir. @returns where it is, and the version it prints
  * Herdr's own script installs the newest herdr and has no version flag, so the version would depend on the day a machine is set up; this reads the pinned entry of herdr's manifest instead.
  * @param dependencies the machine's seams: the download, the files written, and the version read by running a binary
- * @throws HerdrInstallRefusal with the reason: an unsupported platform, no entry for the pin, an unreachable manifest or download, a checksum that does not match, or a binary that prints another version
+ * @throws HerdrInstallRefusalError with the reason: an unsupported platform, no entry for the pin, an unreachable manifest or download, a checksum that does not match, or a binary that prints another version
  */
 export async function installHerdr(dependencies: HerdrInstallDependencies): Promise<InstalledHerdr> {
   const asset = herdrAsset(dependencies.platform, dependencies.arch);
   const manifest = await reaching(HERDR_MANIFEST_URL, dependencies);
   const { url, sha256 } = pinnedEntry(manifest.toString("utf8"), asset);
   const binary = await reaching(url, dependencies);
-  if (createHash("sha256").update(binary).digest("hex") !== sha256.toLowerCase()) throw new HerdrInstallRefusal(`the download from ${url} does not match its published checksum`);
+  if (createHash("sha256").update(binary).digest("hex") !== sha256.toLowerCase()) throw new HerdrInstallRefusalError(`the download from ${url} does not match its published checksum`);
   const path = join(herdrInstallDirectory(dependencies.env, dependencies.home), "herdr");
   placeVerified(binary, path, dependencies);
   return { path, version: TOOL_HERDR_VERSION };
@@ -118,7 +120,7 @@ async function reaching(url: string, dependencies: HerdrInstallDependencies): Pr
   try {
     return await dependencies.download(url);
   } catch (error) {
-    throw new HerdrInstallRefusal(`${url} could not be read: ${(error as Error).message.split("\n", 1)[0]}`);
+    throw new HerdrInstallRefusalError(`${url} could not be read: ${(error as Error).message.split("\n", 1)[0]}`);
   }
 }
 
@@ -130,10 +132,10 @@ async function reaching(url: string, dependencies: HerdrInstallDependencies): Pr
 function pinnedEntry(manifestText: string, asset: string): PinnedEntry {
   const manifest = parsedManifest(manifestText);
   const release = isObject(manifest) && isObject(manifest.releases) ? manifest.releases[TOOL_HERDR_VERSION] : undefined;
-  if (!isObject(release)) throw new HerdrInstallRefusal(`${HERDR_MANIFEST_URL} lists no herdr ${TOOL_HERDR_VERSION}`);
+  if (!isObject(release)) throw new HerdrInstallRefusalError(`${HERDR_MANIFEST_URL} lists no herdr ${TOOL_HERDR_VERSION}`);
   const url = stringAt(release.assets, asset);
   const sha256 = stringAt(release.sha256, asset);
-  if (url === null || sha256 === null) throw new HerdrInstallRefusal(`${HERDR_MANIFEST_URL} lists no ${asset} build of herdr ${TOOL_HERDR_VERSION}`);
+  if (url === null || sha256 === null) throw new HerdrInstallRefusalError(`${HERDR_MANIFEST_URL} lists no ${asset} build of herdr ${TOOL_HERDR_VERSION}`);
   return { url, sha256 };
 }
 
@@ -141,7 +143,7 @@ function parsedManifest(manifestText: string): unknown {
   try {
     return JSON.parse(manifestText);
   } catch {
-    throw new HerdrInstallRefusal(`${HERDR_MANIFEST_URL} is not JSON`);
+    throw new HerdrInstallRefusalError(`${HERDR_MANIFEST_URL} is not JSON`);
   }
 }
 
@@ -167,11 +169,11 @@ function writePinned(binary: Buffer, side: string, dependencies: HerdrInstallDep
   dependencies.writeExecutable(side, binary);
   const printed = dependencies.versionOf(side);
   if (printed === null || herdrVersionOf(printed) !== TOOL_HERDR_VERSION) {
-    throw new HerdrInstallRefusal(`the download prints ${printed === null ? "nothing, so it cannot run here" : `"${printed.trim()}"`}, not herdr ${TOOL_HERDR_VERSION}`);
+    throw new HerdrInstallRefusalError(`the download prints ${printed === null ? "nothing, so it cannot run here" : `"${printed.trim()}"`}, not herdr ${TOOL_HERDR_VERSION}`);
   }
 }
 
-function asRefusal(error: unknown, path: string): HerdrInstallRefusal {
-  if (error instanceof HerdrInstallRefusal) return error;
-  return new HerdrInstallRefusal(`${path} could not be written: ${(error as Error).message.split("\n", 1)[0]}`);
+function asRefusal(error: unknown, path: string): HerdrInstallRefusalError {
+  if (error instanceof HerdrInstallRefusalError) return error;
+  return new HerdrInstallRefusalError(`${path} could not be written: ${(error as Error).message.split("\n", 1)[0]}`);
 }

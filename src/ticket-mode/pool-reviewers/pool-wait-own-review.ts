@@ -17,7 +17,7 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { underWay } from "../pool/work-under-way.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reviewByHand } from "./pool-review-by-hand.ts";
-import { HandReviewRefusal } from "./pool-review-by-hand/hand-refusal.ts";
+import { HandReviewRefusalError } from "./pool-review-by-hand/hand-refusal.ts";
 import type { Ask, OwedReview } from "./pool-wait-own-review.types.ts";
 
 
@@ -108,7 +108,7 @@ async function startOwedReview(context: PoolContext, entry: Entry, { url, head }
     const { said } = await reviewByHand(context, url, { restart: false });
     sayOnce(context, `${url}@${head}:asked:${said}`, `${who}: asked for the review of ${pullLabel(url)}, which it waits on to merge: ${said}`);
   } catch (error) {
-    const why = error instanceof HandReviewRefusal ? error.message : messageOf(error).split("\n", 1)[0];
+    const why = error instanceof HandReviewRefusalError ? error.message : messageOf(error).split("\n", 1)[0];
     sayOnce(context, `${url}@${head}:refused:${why}`, `${who}: the review of ${pullLabel(url)} it waits on was not started: ${why}`);
   }
 }

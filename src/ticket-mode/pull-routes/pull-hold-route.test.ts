@@ -14,7 +14,7 @@ import type { Hold } from "../merge-holds/decide.types.ts";
 import { holdEndOf } from "../merge-holds/ends.ts";
 import type { PersonHoldRead } from "../merge-holds/person-read.types.ts";
 import { readHolds, writeHolds } from "../merge-holds/store.ts";
-import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
+import { HandReviewRefusalError } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import { readHeldPulls } from "../pull-opening/held-pulls.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { ErrorBody } from "./index.types.ts";
@@ -112,7 +112,7 @@ test("HEY-561: release records, marks ready, ends the hold, comments, asks the a
 });
 
 test("HEY-561: an unapproved head is not asked of the arm bot, and a review not yet due starts by itself later", async () => {
-  const world = board({ holds: { [URL]: HELD }, over: { review: async () => { throw new HandReviewRefusal(409, "its required checks have not settled green"); } } });
+  const world = board({ holds: { [URL]: HELD }, over: { review: async () => { throw new HandReviewRefusalError(409, "its required checks have not settled green"); } } });
   const [, answer] = await world.release();
   const { arm, review } = answer as Released;
   assert.match(arm, /not approved yet/);

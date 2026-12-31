@@ -14,7 +14,7 @@ import { terminalTarget } from "../terminal.ts";
 import type { ServeCheck, Served } from "./exposure-serving.types.ts";
 import { hostObject } from "./host-file-reads.ts";
 import type { ServiceDependencies } from "./index.types.ts";
-import { ServiceRefusal } from "./service-refusal.ts";
+import { ServiceRefusalError } from "./service-refusal.ts";
 import { serviceState } from "./service-state.ts";
 import type { ServiceName } from "./service-types.ts";
 
@@ -89,7 +89,7 @@ export async function servedAt(name: ServiceName, dependencies: ServiceDependenc
 function ticketsBlockOf(host: Record<string, unknown>, dependencies: ServiceDependencies): unknown {
   const block = host.tickets ?? {};
   if (typeof block !== "object" || block === null || Array.isArray(block)) {
-    throw new ServiceRefusal(`the \`tickets\` block of ${hostFilePath(dependencies.env, dependencies.home, dependencies.read)} must be an object, so the exposure cannot be checked`);
+    throw new ServiceRefusalError(`the \`tickets\` block of ${hostFilePath(dependencies.env, dependencies.home, dependencies.read)} must be an object, so the exposure cannot be checked`);
   }
   return block;
 }
@@ -108,7 +108,7 @@ async function bundledExposure(host: Record<string, unknown>, dependencies: Serv
     const active = await loadExposurePlugin(host, dependencies);
     return active.exposure();
   } catch (error) {
-    throw Error.isError(error) ? new ServiceRefusal(error.message) : error;
+    throw Error.isError(error) ? new ServiceRefusalError(error.message) : error;
   }
 }
 
@@ -128,7 +128,7 @@ export function removeServe(served: Served): void {
   const left = `the ${served.name} service is stopped, but its entry on port ${served.port} was not removed`;
   if (portStateOrRefuse(served, left).kind !== "ours") return;
   const removed = served.exposure.unserve(served.port, { local: served.local });
-  if (removed.status !== 0) throw new ServiceRefusal(`${left}: ${removed.refusal ?? removed.stderr}`);
+  if (removed.status !== 0) throw new ServiceRefusalError(`${left}: ${removed.refusal ?? removed.stderr}`);
 }
 
 /** The state of the port `served` is on. REFUSES, after what was `left` undone, an exposure that cannot say. */
@@ -136,7 +136,7 @@ function portStateOrRefuse(served: Served, left: string) {
   try {
     return served.exposure.portState(served.port, served.local);
   } catch (error) {
-    throw new ServiceRefusal(`${left}: ${(error as Error).message}`);
+    throw new ServiceRefusalError(`${left}: ${(error as Error).message}`);
   }
 }
 
@@ -147,13 +147,13 @@ function portStateOrRefuse(served: Served, left: string) {
 export async function machineName(served: Served): Promise<string> {
   const { exposure } = served;
   const why = exposure.readiness();
-  if (why !== null) throw new ServiceRefusal(why);
+  if (why !== null) throw new ServiceRefusalError(why);
   const name = await exposure.machineName();
-  if (name === null) throw new ServiceRefusal("the exposure has no name for this machine, so there is no name for the board to answer to");
+  if (name === null) throw new ServiceRefusalError("the exposure has no name for this machine, so there is no name for the board to answer to");
   return name;
 }
 
 export function refuseTakenPort(served: Served): void {
   const taken = served.exposure.claim(served.port, served.local, served.name);
-  if (taken !== null) throw new ServiceRefusal(taken);
+  if (taken !== null) throw new ServiceRefusalError(taken);
 }

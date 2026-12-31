@@ -4,7 +4,7 @@ import type { Access } from "../preflight-checks.types.ts";
 import type { Attempt } from "./rows.types.ts";
 
 /** Something only a person can do on GitHub, so the row names it and no repair runs it. Its message, which a repair that met it prints, is why and what they do. */
-export class NeedsPerson extends Error {
+export class NeedsPersonError extends Error {
   readonly why: string;
   readonly says: string;
   constructor(why: string, says: string) {
@@ -29,7 +29,7 @@ export async function refusalIsAPersons<T>(access: Access, work: Attempt<T>): Pr
   try {
     return await work();
   } catch (error) {
-    if (REFUSED_PERMISSION.test(reasonOf(error))) throw new NeedsPerson(`GitHub refused (${reasonOf(error)})`, access.grant);
+    if (REFUSED_PERMISSION.test(reasonOf(error))) throw new NeedsPersonError(`GitHub refused (${reasonOf(error)})`, access.grant);
     throw error;
   }
 }

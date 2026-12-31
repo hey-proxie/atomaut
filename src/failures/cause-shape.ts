@@ -21,7 +21,7 @@ export const GROUPS = Object.freeze({
 const KNOWN_GROUPS = (new Set(Object.values(GROUPS)) as Set<string>);
 
 /** A refusal that names the cause it is about, so a caller (and a test) can tell which rule fired. */
-export class CauseDeclarationRefusal extends Error {
+export class CauseDeclarationRefusalError extends Error {
   subject: string;
   /**
    * @param cause the cause the refusal names
@@ -31,7 +31,7 @@ export class CauseDeclarationRefusal extends Error {
    */
   constructor(cause: string, reason: string, options?: ErrorOptions) {
     super(`cause "${cause}" REFUSED: ${reason}. Nothing is defaulted to another cause's group or profile.`, options);
-    this.name = "CauseDeclarationRefusal";
+    this.name = "CauseDeclarationRefusalError";
     this.subject = cause;
   }
 }
@@ -46,18 +46,18 @@ export class CauseDeclarationRefusal extends Error {
  */
 export function declareCause(cause: string, group: string, profile: CauseProfile): CauseDeclaration {
   if (!cause || typeof cause !== "string") {
-    throw new CauseDeclarationRefusal(`${cause}`, "the cause name is missing or not a non-empty string");
+    throw new CauseDeclarationRefusalError(`${cause}`, "the cause name is missing or not a non-empty string");
   }
   refuseUnknownGroup(cause, group);
   if (!profile || typeof profile !== "object") {
-    throw new CauseDeclarationRefusal(cause, "profile is missing");
+    throw new CauseDeclarationRefusalError(cause, "profile is missing");
   }
   return Object.freeze({ cause, group, profile: Object.freeze({ ...profile }) });
 }
 
 function refuseUnknownGroup(cause: string, group: string): void {
   if (!KNOWN_GROUPS.has(group)) {
-    throw new CauseDeclarationRefusal(cause, `group ${JSON.stringify(group)} is missing or not one of `
+    throw new CauseDeclarationRefusalError(cause, `group ${JSON.stringify(group)} is missing or not one of `
       + `${[...KNOWN_GROUPS].join(", ")}`);
   }
 }
@@ -76,7 +76,7 @@ export function declaredCauses(...lists: readonly (readonly CauseDeclaration[])[
 function noteDeclarations(list: readonly CauseDeclaration[], byName: Map<string, CauseDeclaration>): void {
   for (const declaration of list) {
     if (byName.has(declaration.cause)) {
-      throw new CauseDeclarationRefusal(declaration.cause, "declared twice -- a project cause must not reuse "
+      throw new CauseDeclarationRefusalError(declaration.cause, "declared twice -- a project cause must not reuse "
         + "a name the tool, or another project, already declared");
     }
     byName.set(declaration.cause, declaration);

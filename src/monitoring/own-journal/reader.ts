@@ -14,10 +14,11 @@ import type { ErrorsAsk, ErrorsRead } from "../../ticket-mode/failure-alerts/err
 import type { AtMostAtOnce, ChildAnswerLimits, ChildEnded, ChildLimits, LateTimer, OwnJournal, ReaderOptions, SlotSource } from "./reader.types.ts";
 
 /** Why a journal is not read, with the HTTP status that says whose turn it is. */
-export class JournalRefusal extends Error {
+export class JournalRefusalError extends Error {
+  override name = "JournalRefusalError";
   readonly status: number;
-  constructor(status: number, message: string) {
-    super(message);
+  constructor(status: number, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.status = status;
   }
 }
@@ -30,7 +31,7 @@ const CHILD = fileURLToPath(new URL("child.ts", import.meta.url));
 export function journalReader({ host = hostname(), platform = process.platform, readMs = READ_MS, env: environment = process.env }: ReaderOptions = {}): OwnJournal {
   const inTurn = atMostAtOnce(AT_ONCE);
   async function read(ask: ErrorsAsk): Promise<ErrorsRead> {
-    if (platform !== "linux") throw new JournalRefusal(404, noJournal(environment));
+    if (platform !== "linux") throw new JournalRefusalError(404, noJournal(environment));
     const arguments_ = [host, JSON.stringify(ask)];
     return inTurn(() => childRead(arguments_, { readMs, env: environment }));
   }
@@ -64,7 +65,7 @@ function slotsOf(limit: number): SlotSource {
   let running = 0;
   return {
     take: () => {
-      if (running >= limit) throw new JournalRefusal(503, "this host's journal is already being read for two other calls: try again in a moment");
+      if (running >= limit) throw new JournalRefusalError(503, "this host's journal is already being read for two other calls: try again in a moment");
       running += 1;
       return { release: () => { running -= 1; } };
     },
@@ -103,7 +104,7 @@ function killAfter(child: ReturnType<typeof spawn>, readMs: number): LateTimer {
  */
 function answerOf(ended: ChildEnded, limits: ChildAnswerLimits): ErrorsRead {
   const { code, out, said } = ended;
-  if (limits.isLate) throw new JournalRefusal(502, `this host's journal was not read in ${limits.readMs / 1000} s: ask for a shorter time (--since)`);
+  if (limits.isLate) throw new JournalRefusalError(502, `this host's journal was not read in ${limits.readMs / 1000} s: ask for a shorter time (--since)`);
   if (code !== 0) throw new Error(said.trim().split("\n", 1)[0] || `the reader ended with ${code}`);
   return JSON.parse(out) as ErrorsRead;
 }

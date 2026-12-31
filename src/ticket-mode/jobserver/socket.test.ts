@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { asked, closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
 import { serveJobserver } from "./socket.ts";
-import { connectJobserver,JobserverUnreachable } from "./socket/client.ts";
+import { connectJobserver,JobserverUnreachableError } from "./socket/client.ts";
 import { UNSEEN_PID } from "./socket/sandbox-pid.ts";
 import { leaseOf, raw, served } from "./socket/served-desk.test.support.ts";
 
@@ -58,8 +58,8 @@ test("HEY-143: a client of no jobserver, or of one that stopped, is told it cann
   const { path, server } = await served();
   const client = await connectJobserver(path);
   await server.close();
-  await assert.rejects(client.budget(1), JobserverUnreachable);
-  await assert.rejects(connectJobserver(path), JobserverUnreachable);
+  await assert.rejects(client.budget(1), JobserverUnreachableError);
+  await assert.rejects(connectJobserver(path), JobserverUnreachableError);
 });
 
 test("HEY-610: a share of a pid that was not found in its sandbox makes no lease, which nothing would end", async () => {

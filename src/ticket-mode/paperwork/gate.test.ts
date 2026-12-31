@@ -20,7 +20,7 @@ import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
-import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
+import { HandReviewRefusalError } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import { reviewerWordOn } from "../pool-reviewers/pool-reviewers.ts";
 import { reviewNewHeads } from "../pool-reviewers/pool-reviewers/new-head-sweep.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
@@ -169,7 +169,7 @@ test("HEY-393: a pull request a run holds stays out of needs_attention past 5 mi
 test("a review by hand of a head with a miss is refused with the list, with restart as without", async () => {
   const run = await board();
   for (const restart of [false, true]) {
-    await assert.rejects(reviewByHand(run.live.ctx, run.url, { restart }), (error: unknown) => error instanceof HandReviewRefusal && error.status === 409 && error.message.includes(LINE));
+    await assert.rejects(reviewByHand(run.live.ctx, run.url, { restart }), (error: unknown) => error instanceof HandReviewRefusalError && error.status === 409 && error.message.includes(LINE));
   }
   assert.equal(run.reviewer.started.length, 0);
 });
@@ -220,7 +220,7 @@ test("a head held after its reviewer started keeps one block and one round throu
   assert.equal(run.reviewer.started.length, 1);
   run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: START, body: "Review\nSend-back: paperwork" }];
   run.pull.body = "nothing declared";
-  await assert.rejects(reviewByHand(run.live.ctx, run.url, { restart: true }), HandReviewRefusal);
+  await assert.rejects(reviewByHand(run.live.ctx, run.url, { restart: true }), HandReviewRefusalError);
   const asked = [...(await run.look()), ...(await run.look()), ...(await run.look())];
   assert.equal(asked.filter((line) => line.includes("piece of paperwork")).length, 1, asked.join("\n"));
   assert.ok(run.live.ctx.reviewerReposts.get(`${run.url}@${HEAD}`)?.blocked?.misses, "the block stands");

@@ -17,7 +17,7 @@ import { emptyQueue } from "../../../ticket-mode/queue-store/queue.ts";
 import { livePaneEnvironment, runEnvironmentOf } from "../../../ticket-mode/run-environment/run-environment.ts";
 import { parseTicketSettings } from "../../../ticket-mode/settings/settings-parse.ts";
 import { defaultGit } from "../../../ticket-mode/worktree-ready/worktree.ts";
-import { asked, awaitAnswer, CheckFailed, isReadyWithin, poolHerdr, refusalFrom, STARTED, unitStart } from "../herdr-restart-scratch.ts";
+import { asked, awaitAnswer, CheckFailedError, isReadyWithin, poolHerdr, refusalFrom, STARTED, unitStart } from "../herdr-restart-scratch.ts";
 import type { Scratch } from "../herdr-restart-scratch.types.ts";
 import { COMMAND } from "./command-words.ts";
 import type { StandInWorkspace } from "./stand-ins.types.ts";
@@ -61,7 +61,7 @@ const unused = <T extends object>(name: string): T => new Proxy({} as T, { get: 
 async function startStandIns(context: PoolContext, scratch: Scratch): Promise<void> {
   for (const key of KEYS) await openStandIn(context, scratch, key);
   const absent = await missingAt(context, scratch, 1);
-  if (absent !== null) throw new CheckFailed(`the stand-in for ${absent} did not start`);
+  if (absent !== null) throw new CheckFailedError(`the stand-in for ${absent} did not start`);
   for (const key of KEYS) await reportResume(context, scratch, key);
 }
 
@@ -115,7 +115,7 @@ async function reportResume(context: PoolContext, scratch: Scratch, key: string)
     refusal = await refusalFrom(scratch, arguments_);
     return refusal === "";
   });
-  if (!taken) throw new CheckFailed(`herdr would not take the command that resumes ${key}: ${refusal}`);
+  if (!taken) throw new CheckFailedError(`herdr would not take the command that resumes ${key}: ${refusal}`);
 }
 
 /** The herdr call that reports how the stand-in of `scratch` for `key` in `context` is resumed: its launch command and a session id. */

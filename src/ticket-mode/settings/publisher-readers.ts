@@ -4,7 +4,7 @@ import { PUBLISHER_SHAPE } from "../providers/blocks/publish.ts";
 import { isActive } from "../providers/providers.ts";
 import type { BlockReport } from "../providers/setting-reads.types.ts";
 import type { Publisher } from "./index.types.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { TicketSettingsRefusalError } from "./settings-refusal.ts";
 import { connectorPatterns } from "./tracker-readers.ts";
 import { settingOf, word } from "./value-readers.ts";
 
@@ -26,7 +26,7 @@ export function publisherOf(publish: BlockReport): Publisher | null {
 function publisherSettingsOf(publish: BlockReport): Publisher {
   const run = settingOf(publish, "run");
   if (typeof run.value !== "string" || !run.value.includes("{prs}") || !run.value.includes("{dir}")) {
-    throw new TicketSettingsRefusal(run.at, PUBLISHER_SHAPE);
+    throw new TicketSettingsRefusalError(run.at, PUBLISHER_SHAPE);
   }
   const model = settingOf(publish, "model");
   const effort = settingOf(publish, "effort");

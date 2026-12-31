@@ -5,7 +5,7 @@ import type { Json } from "../board-routes/local-http.types.ts";
 import { decisionWritingRoute, isDecisionWrite } from "../decisions/decision-writing-route.ts";
 import type { Retried } from "../held-plans/held-plans.types.ts";
 import { paneInputRoute } from "../pane-screen/pane-input-route.ts";
-import { AnswerNotDelivered } from "../pool/pool.ts";
+import { AnswerNotDeliveredError } from "../pool/pool.ts";
 import { amend } from "../queue/queue-entries-and-outcomes.ts";
 import { approve, startAnyway } from "../queue/queue-transitions.ts";
 import { queueView } from "../queue-view/queue-view.ts";
@@ -150,12 +150,12 @@ async function answeredOrNotDelivered({ board, answer, key, reply }: AnswerGiven
     const answered = await answerRun({ board, answer, key, reply });
     return [200, { ...queueView(board), ...answered }];
   } catch (error) {
-    if (!(error instanceof AnswerNotDelivered)) throw error;
+    if (!(error instanceof AnswerNotDeliveredError)) throw error;
     return notDelivered(board, error);
   }
 }
 
-function notDelivered(board: Board, error: AnswerNotDelivered): [number, unknown] {
+function notDelivered(board: Board, error: AnswerNotDeliveredError): [number, unknown] {
   board.wake();
   return [502, { error: error.message, written: true, delivered: false }];
 }

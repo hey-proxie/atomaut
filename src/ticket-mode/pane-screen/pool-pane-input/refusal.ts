@@ -2,10 +2,11 @@
 /** module: why nothing was typed into a pane, and how a dialog's choices are quoted in saying so */
 
 /** Nothing was typed, or herdr did not take it: `status` is the route's (404 no run, 409 the run or its screen does not allow it, 502 herdr). */
-export class PaneInputRefusal extends Error {
+export class PaneInputRefusalError extends Error {
+  override name = "PaneInputRefusalError";
   readonly status: 404 | 409 | 502;
-  constructor(status: 404 | 409 | 502, message: string) {
-    super(message);
+  constructor(status: 404 | 409 | 502, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.status = status;
   }
 }

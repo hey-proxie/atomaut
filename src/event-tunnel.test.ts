@@ -24,11 +24,11 @@ const { HostConfigRefusal, parseHostConfig, readHostConfig, templateValues } = a
 const { renderTemplate } = await import("./host-config/unit-templates.ts");
 const { temporaryDirectory } = await import("./lib/temporary-fixture.ts");
 const { SUBSCRIBED_EVENTS, declaredTunnel, deliveryLine, ensureSecretFile, main, recentDeliveries, registerWebhook } = await import("./event-tunnel/event-tunnel-program.ts");
-const { EventTunnelFailure } = await import("./event-tunnel/failure.ts");
+const { EventTunnelFailureError } = await import("./event-tunnel/failure.ts");
 const { changeFunnel } = await import("./event-tunnel/funnel.ts");
 const { createFakeExposure } = await import("./plugins/fakes/exposure.ts");
-const { TicketSettingsRefusal } = await import("./ticket-mode/settings/settings-refusal.ts");
-const { PluginActivationRefusal } = await import("./plugins/activation/code-host-slot.ts");
+const { TicketSettingsRefusalError } = await import("./ticket-mode/settings/settings-refusal.ts");
+const { PluginActivationRefusalError } = await import("./plugins/activation/code-host-slot.ts");
 
 const TEMPLATE = "event-tunnel.service.in";
 const UNIT = "a11ign-event-tunnel.service";
@@ -181,12 +181,12 @@ test("#5197: a refused or mismatched registration is a failure that names the st
   const SECRET = "s3cr3t-value-that-must-not-leak";
   const refused = recorder([{ status: 422, body: { message: `Validation failed for ${SECRET}` } }]);
   await assert.rejects(registerWebhook(refused.call, { publicUrl: PUBLIC_URL, secret: SECRET }), (error: unknown) =>
-    error instanceof EventTunnelFailure && error.message.includes("422") && !error.message.includes(SECRET));
+    error instanceof EventTunnelFailureError && error.message.includes("422") && !error.message.includes(SECRET));
   const wrong = recorder([{ status: 200, body: { url: "https://elsewhere.example/hook" } }]);
-  await assert.rejects(registerWebhook(wrong.call, { publicUrl: PUBLIC_URL, secret: SECRET }), (error: unknown) => error instanceof EventTunnelFailure && !error.message.includes(SECRET));
+  await assert.rejects(registerWebhook(wrong.call, { publicUrl: PUBLIC_URL, secret: SECRET }), (error: unknown) => error instanceof EventTunnelFailureError && !error.message.includes(SECRET));
   const down: Fetch = async () => { throw new Error(`connect refused with ${SECRET}`); };
-  await assert.rejects(registerWebhook({ ...refused.call, fetch: down }, { publicUrl: PUBLIC_URL, secret: SECRET }), (error: unknown) => error instanceof EventTunnelFailure && !error.message.includes(SECRET));
-  await assert.rejects(registerWebhook(recorder([{ status: 200, body: "not json" }]).call, { publicUrl: PUBLIC_URL, secret: "" }), EventTunnelFailure, "an empty secret is refused before any call");
+  await assert.rejects(registerWebhook({ ...refused.call, fetch: down }, { publicUrl: PUBLIC_URL, secret: SECRET }), (error: unknown) => error instanceof EventTunnelFailureError && !error.message.includes(SECRET));
+  await assert.rejects(registerWebhook(recorder([{ status: 200, body: "not json" }]).call, { publicUrl: PUBLIC_URL, secret: "" }), EventTunnelFailureError, "an empty secret is refused before any call");
   const webhook = await registerWebhook(recorder([{ status: 200, body: { url: PUBLIC_URL } }]).call, { publicUrl: PUBLIC_URL, secret: SECRET });
   assert.equal(webhook.url, PUBLIC_URL, "NEGATIVE CONTROL: the same call, answered properly, succeeds");
 });
@@ -204,7 +204,7 @@ test("#5197: the delivery read lists id, event, action and status from GitHub's 
     "2026-10-12T10:00:00Z aaaa-1111 ping 200 OK",
     "2026-10-12T10:05:00Z bbbb-2222 pull_request.opened 200 OK (redelivery)",
   ]);
-  await assert.rejects(recentDeliveries(recorder([{ status: 200, body: { not: "a list" } }]).call), EventTunnelFailure);
+  await assert.rejects(recentDeliveries(recorder([{ status: 200, body: { not: "a list" } }]).call), EventTunnelFailureError);
 });
 
 test("#5197: `declaredTunnel` reads the scheduler App, the URL and the secret path, and names what is missing", () => {
@@ -297,15 +297,15 @@ test("HEY-296: `up` exits 2, which the unit does not retry, for each setting no 
   assert.equal(await upOn(undefined, createFakeExposure({ name: NAME })), 2, "no `events` field");
   assert.equal(await upOn({ source: "poll", tunnel: "sideways" }, createFakeExposure({ name: NAME })), 2, "a wrong `events` field");
   assert.equal(await upOn("{ not json", createFakeExposure({ name: NAME })), 2, "a host file that does not parse");
-  assert.equal(await upOn(FUNNEL, () => { throw new TicketSettingsRefusal("tickets.serve", "must be tailscale"); }), 2, "a host file the exposure's reader refuses");
+  assert.equal(await upOn(FUNNEL, () => { throw new TicketSettingsRefusalError("tickets.serve", "must be tailscale"); }), 2, "a host file the exposure's reader refuses");
 });
 
 test("HEY-296: `up` exits 1, which the unit retries, for an exposure that is not ready and for any other failure", async () => {
   const notReady = { ...createFakeExposure({ name: NAME }), readiness: () => "Tailscale is Stopped, not Running" };
   assert.equal(await upOn(FUNNEL, notReady), 1);
   assert.equal(await upOn(FUNNEL, () => { throw new Error("the daemon did not answer"); }), 1);
-  assert.equal(await upOn(FUNNEL, () => { throw new PluginActivationRefusal("the exposure plugin did not load this time"); }), 1, "a load failure a restart may mend");
-  assert.equal(await upOn(FUNNEL, () => { throw new PluginActivationRefusal("plugin: wrong contract", { final: true }); }), 2, "a load failure no restart can mend");
+  assert.equal(await upOn(FUNNEL, () => { throw new PluginActivationRefusalError("the exposure plugin did not load this time"); }), 1, "a load failure a restart may mend");
+  assert.equal(await upOn(FUNNEL, () => { throw new PluginActivationRefusalError("plugin: wrong contract", { final: true }); }), 2, "a load failure no restart can mend");
 });
 
 test("#5197: the chairman's subscription list is the ten the row names", () => {

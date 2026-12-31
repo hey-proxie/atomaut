@@ -9,7 +9,7 @@
 import { parseArgs } from "node:util";
 
 import { errorsText } from "../../ticket-mode/failure-alerts/errors.ts";
-import { BoardRefusal, readBoardClients } from "../board/board-client.ts";
+import { BoardRefusalError, readBoardClients } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import { timeArgument } from "../tool-arguments.ts";
 import { askErrors } from "./errors-tool.ts";
@@ -29,7 +29,7 @@ export async function fromCommandLine(): Promise<void> {
 /** What stderr says of `error`. The usage line follows unless the board failed (a status of 500 or more) or has nothing to answer from (404), where the arguments are not at fault. PURE. */
 export function failureText(error: unknown): string {
   const said = `atomaut errors: ${String((error as Error).message)}\n`;
-  return error instanceof BoardRefusal && isNotTheArguments(error.status) ? said : `${said}${USAGE}\n`;
+  return error instanceof BoardRefusalError && isNotTheArguments(error.status) ? said : `${said}${USAGE}\n`;
 }
 
 const isNotTheArguments = (status: number): boolean => status === 404 || status >= 500;

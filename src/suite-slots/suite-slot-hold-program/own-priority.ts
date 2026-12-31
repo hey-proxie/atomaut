@@ -6,7 +6,7 @@ import { readdirSync } from "node:fs";
 import { getPriority, setPriority } from "node:os";
 
 import { IONICE_CLASS, NICE_LEVEL } from "../suite-slots-program/holder-terms.ts";
-import { SuiteSlotRefusal } from "../suite-slots-program/refusal.ts";
+import { SuiteSlotRefusalError } from "../suite-slots-program/refusal.ts";
 import { endHolder } from "./holder-process.ts";
 
 const MAX_NICE = 19;
@@ -39,11 +39,11 @@ function lowerPriority(ionice: string): void {
 /**
  * Put `target`, the threads or the command `ionice` is given, in the suites' I/O class.
  *
- * @throws {SuiteSlotRefusal} when `ionice` fails or cannot be started
+ * @throws {SuiteSlotRefusalError} when `ionice` fails or cannot be started
  */
 function setIdleClass(ionice: string, target: string[]): void {
   const result = spawnSync(ionice, ["-c", String(IONICE_CLASS), ...target], { encoding: "utf8" });
   if (result.status === 0) return;
   const why = result.error?.message ?? result.stderr.trim();
-  throw new SuiteSlotRefusal(`suite-slots: \`ionice\` failed (${why}), so this suite is NOT being run at normal I/O priority`);
+  throw new SuiteSlotRefusalError(`suite-slots: \`ionice\` failed (${why}), so this suite is NOT being run at normal I/O priority`);
 }

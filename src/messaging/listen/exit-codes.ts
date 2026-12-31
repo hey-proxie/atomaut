@@ -12,8 +12,8 @@ import { REFUSED_EXIT } from "../../install/service/refused-exit.ts";
 import type { LineSink } from "../chats.types.ts";
 import { MessagingConfigRefusal } from "../config/refusal.ts";
 import type { RefusalMarked, Streams } from "../listen.types.ts";
-import { SecretFileRefusal } from "../providers/secret.ts";
-import { ListenerLockHeld } from "./listener-lock.ts";
+import { SecretFileRefusalError } from "../providers/secret.ts";
+import { ListenerLockHeldError } from "./listener-lock.ts";
 
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: REFUSED_EXIT });
 
@@ -71,7 +71,7 @@ export function reportFailure(error: unknown, streams: Streams): number {
  * @param error the failure
  */
 function exitCodeFor(error: unknown): number {
-  const isRefusal = error instanceof MessagingConfigRefusal || error instanceof SecretFileRefusal || error instanceof ListenerLockHeld
+  const isRefusal = error instanceof MessagingConfigRefusal || error instanceof SecretFileRefusalError || error instanceof ListenerLockHeldError
     || (error as RefusalMarked | null)?.refusal === true;
   return isRefusal ? EXIT.refused : EXIT.failed;
 }

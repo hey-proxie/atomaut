@@ -12,12 +12,12 @@ const MODE_MASK = 0o777;
 const WHITESPACE = /\s/;
 
 /** A secret file that is not safe to read, or cannot be. The message names a path, a mode and an owner and nothing it read. */
-export class SecretFileRefusal extends Error {
+export class SecretFileRefusalError extends Error {
   path: string;
 
   constructor(path: string, reason: string, options: SecretFileRefusalOptions = {}) {
     super(`${path}: ${reason}`, options);
-    this.name = "SecretFileRefusal";
+    this.name = "SecretFileRefusalError";
     this.path = path;
   }
 }
@@ -77,19 +77,19 @@ function openWithoutFollowing(path: string): number {
   }
 }
 
-function openRefusal(path: string, cause: unknown): SecretFileRefusal {
+function openRefusal(path: string, cause: unknown): SecretFileRefusalError {
   const code = (cause as ErrorWithCode).code;
   const reason = code === "ELOOP" ? "it is a symbolic link, and a secret is read from the file itself" : `it cannot be opened (${code ?? "unknown error"})`;
-  return new SecretFileRefusal(path, reason, { cause });
+  return new SecretFileRefusalError(path, reason, { cause });
 }
 
 function refuseUnsafe(path: string, stats: Stats, uid: number) {
-  if (!stats.isFile()) throw new SecretFileRefusal(path, "it is not a regular file");
+  if (!stats.isFile()) throw new SecretFileRefusalError(path, "it is not a regular file");
   if (stats.uid !== uid) {
-    throw new SecretFileRefusal(path, `it is owned by uid ${stats.uid}, not the running user (uid ${uid}); refusing to read it`);
+    throw new SecretFileRefusalError(path, `it is owned by uid ${stats.uid}, not the running user (uid ${uid}); refusing to read it`);
   }
   if ((stats.mode & MODE_MASK) !== SECRET_MODE) {
-    throw new SecretFileRefusal(path, `it has mode ${formatMode(stats.mode)}, not ${formatMode(SECRET_MODE)}; refusing to read it (chmod 600)`);
+    throw new SecretFileRefusalError(path, `it has mode ${formatMode(stats.mode)}, not ${formatMode(SECRET_MODE)}; refusing to read it (chmod 600)`);
   }
 }
 
@@ -100,8 +100,8 @@ function refuseUnsafe(path: string, stats: Stats, uid: number) {
  */
 function tokenFrom(path: string, content: string): string {
   const token = content.trim();
-  if (token === "") throw new SecretFileRefusal(path, "it is empty");
-  if (WHITESPACE.test(token)) throw new SecretFileRefusal(path, "it holds more than one word or line; a token file holds the token alone");
+  if (token === "") throw new SecretFileRefusalError(path, "it is empty");
+  if (WHITESPACE.test(token)) throw new SecretFileRefusalError(path, "it holds more than one word or line; a token file holds the token alone");
   return token;
 }
 
@@ -134,7 +134,7 @@ export function secretFileProblem(path: string, { uid = runningUid() }: SecretRe
     closeSync(openChecked(path, uid));
     return null;
   } catch (error) {
-    if (error instanceof SecretFileRefusal) return error.message;
+    if (error instanceof SecretFileRefusalError) return error.message;
     throw error;
   }
 }

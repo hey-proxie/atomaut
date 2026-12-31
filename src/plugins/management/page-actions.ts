@@ -5,7 +5,7 @@ import type { PluginCliDependencies } from "./cli.types.ts";
 import { writePlan } from "./cli/plan-write.ts";
 import { planDisable, planEnable, planInstallOrSwitch, planUninstall, replacementOf } from "./manage.ts";
 import type { GivenSettings, PlanContext } from "./manage.types.ts";
-import { PluginCommandRefusal } from "./manage/refusal.ts";
+import { PluginCommandRefusalError } from "./manage/refusal.ts";
 import type { ActionDone, ActionPlanner, ActionRequest } from "./page-actions.types.ts";
 
 export const PAGE_ACTIONS = ["install", "enable", "disable", "uninstall"] as const;
@@ -26,9 +26,9 @@ const PLANS: Readonly<Record<PageAction, ActionPlanner>> = {
  */
 export function actionRequestOf(body: Readonly<Record<string, unknown>>): ActionRequest {
   const { action, name, base, confirmed, settings } = body;
-  if (typeof action !== "string" || !(PAGE_ACTIONS as readonly string[]).includes(action)) throw new PluginCommandRefusal(`action must be one of ${PAGE_ACTIONS.join(", ")}`);
-  if (typeof name !== "string" || name === "") throw new PluginCommandRefusal("name must be the plugin's name");
-  if (typeof base !== "string" || base === "") throw new PluginCommandRefusal("base must be the hash of the file as you read it: read the plugins again");
+  if (typeof action !== "string" || !(PAGE_ACTIONS as readonly string[]).includes(action)) throw new PluginCommandRefusalError(`action must be one of ${PAGE_ACTIONS.join(", ")}`);
+  if (typeof name !== "string" || name === "") throw new PluginCommandRefusalError("name must be the plugin's name");
+  if (typeof base !== "string" || base === "") throw new PluginCommandRefusalError("base must be the hash of the file as you read it: read the plugins again");
   return { action: action as PageAction, name, base, confirmed: confirmed === true, ...(settings !== undefined && { settings: givenOf(settings) }) };
 }
 
@@ -39,7 +39,7 @@ export function actionRequestOf(body: Readonly<Record<string, unknown>>): Action
 function givenOf(settings: unknown): GivenSettings {
   const isMap = typeof settings === "object" && settings !== null && !Array.isArray(settings);
   const entries = isMap ? Object.entries(settings) : [];
-  if (!isMap || entries.some(([, value]) => typeof value !== "string")) throw new PluginCommandRefusal("settings must be a map of setting name to text");
+  if (!isMap || entries.some(([, value]) => typeof value !== "string")) throw new PluginCommandRefusalError("settings must be a map of setting name to text");
   return Object.fromEntries(entries.map(([name, value]) => [name, (value as string).trim()]));
 }
 
@@ -54,7 +54,7 @@ export async function runAction(request: ActionRequest, dependencies: PluginCliD
   refuseUnlessGiven(request, context);
   const plan = PLANS[request.action](request.name, context, request.settings ?? {});
   if (plan.changes.length > 0 && !request.confirmed && isConfirmationNeeded(request, context)) {
-    throw new PluginCommandRefusal(`${request.action} ${request.name} needs the person's confirmation first: ask again with it`);
+    throw new PluginCommandRefusalError(`${request.action} ${request.name} needs the person's confirmation first: ask again with it`);
   }
   const { inForce, backup } = await writePlan(plan, { ...dependencies, log: () => undefined }, { confirmed: [], base: request.base });
   return { said: plan.said, changed: plan.changes.length > 0, inForce, backup };
@@ -68,15 +68,15 @@ export async function runAction(request: ActionRequest, dependencies: PluginCliD
  */
 function refuseUnlessGiven(request: ActionRequest, context: PlanContext): void {
   const { action, name, settings } = request;
-  if (settings !== undefined && action !== "install") throw new PluginCommandRefusal(`settings are given only with install, not ${action}`);
+  if (settings !== undefined && action !== "install") throw new PluginCommandRefusalError(`settings are given only with install, not ${action}`);
   const plugin = pluginNamed(context.catalog, name);
   if (action !== "install" || plugin === undefined) return;
   const asked = Object.entries(plugin.settings).filter(([, entry]) => entry.atInstall !== undefined).map(([setting]) => setting);
   const given = settings ?? {};
   const unasked = Object.keys(given).filter((setting) => !asked.includes(setting));
-  if (unasked.length > 0) throw new PluginCommandRefusal(`${unasked.join(", ")} ${unasked.length === 1 ? "is" : "are"} not asked at install by ${name}: ${asked.length === 0 ? `${name} asks for none` : `it asks for ${asked.join(", ")}`}`);
+  if (unasked.length > 0) throw new PluginCommandRefusalError(`${unasked.join(", ")} ${unasked.length === 1 ? "is" : "are"} not asked at install by ${name}: ${asked.length === 0 ? `${name} asks for none` : `it asks for ${asked.join(", ")}`}`);
   const missing = asked.filter((setting) => (given[setting] ?? "") === "");
-  if (missing.length > 0) throw new PluginCommandRefusal(`installing ${name} needs ${missing.join(", ")}: give ${missing.length === 1 ? "it" : "each"} before it is installed`);
+  if (missing.length > 0) throw new PluginCommandRefusalError(`installing ${name} needs ${missing.join(", ")}: give ${missing.length === 1 ? "it" : "each"} before it is installed`);
 }
 
 /**

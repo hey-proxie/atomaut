@@ -2,7 +2,7 @@
 import { resolveKnownProviders } from "../providers/providers.ts";
 import type { BlockReport, Setting } from "../providers/setting-reads.types.ts";
 import type { PortPair } from "./ports.types.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { TicketSettingsRefusalError } from "./settings-refusal.ts";
 import { isObject, positiveInteger, settingOf } from "./value-readers.ts";
 
 const HIGHEST_PORT = 65_535;
@@ -24,9 +24,9 @@ export function uiPortOf(tickets: Record<string, unknown>): number {
  */
 export function refuseUnservablePorts({ value, at }: Setting): Record<string, never> {
   if (value === undefined) return {};
-  if (!isObject(value) || Object.keys(value).some((key) => key !== "ui" && key !== "terminal")) throw new TicketSettingsRefusal(at, SERVE_PORTS_SHAPE);
+  if (!isObject(value) || Object.keys(value).some((key) => key !== "ui" && key !== "terminal")) throw new TicketSettingsRefusalError(at, SERVE_PORTS_SHAPE);
   const ports = { ui: servePort(value.ui, `${at}.ui`, 9443), terminal: servePort(value.terminal, `${at}.terminal`, 9444) };
-  if (ports.ui === ports.terminal) throw new TicketSettingsRefusal(at, `ui and terminal must be different ports, and both are ${ports.ui}`);
+  if (ports.ui === ports.terminal) throw new TicketSettingsRefusalError(at, `ui and terminal must be different ports, and both are ${ports.ui}`);
   return {};
 }
 
@@ -38,7 +38,7 @@ export function refuseUnservablePorts({ value, at }: Setting): Record<string, ne
  */
 function servePort(value: unknown, field: string, fallback: number): number {
   if (value === undefined) return fallback;
-  if (!Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > HIGHEST_PORT) throw new TicketSettingsRefusal(field, `must be a port from 1 to ${HIGHEST_PORT}, not ${JSON.stringify(value)}`);
+  if (!Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > HIGHEST_PORT) throw new TicketSettingsRefusalError(field, `must be a port from 1 to ${HIGHEST_PORT}, not ${JSON.stringify(value)}`);
   return value as number;
 }
 
@@ -51,13 +51,13 @@ export function portsOf(exposure: BlockReport): PortPair {
   const uiPort = settingOf(exposure, "uiPort");
   const portNumber = listenPortOf(port.value, port.at, 4747);
   const uiPortNumber = listenPortOf(uiPort.value, uiPort.at, 4748);
-  if (uiPortNumber === portNumber) throw new TicketSettingsRefusal(uiPort.at, `must differ from ${port.at}, which is ${portNumber} too`);
+  if (uiPortNumber === portNumber) throw new TicketSettingsRefusalError(uiPort.at, `must differ from ${port.at}, which is ${portNumber} too`);
   return { port: portNumber, uiPort: uiPortNumber };
 }
 
 /** The port a daemon listens on, `value` or `fallback`. REFUSES, naming `field`, one past the last port there is: `listen` would throw on it at every start. */
 function listenPortOf(value: unknown, field: string, fallback: number): number {
   const port = positiveInteger(value, field, fallback);
-  if (port > HIGHEST_PORT) throw new TicketSettingsRefusal(field, `must be a port from 1 to ${HIGHEST_PORT}, not ${port}`);
+  if (port > HIGHEST_PORT) throw new TicketSettingsRefusalError(field, `must be a port from 1 to ${HIGHEST_PORT}, not ${port}`);
   return port;
 }

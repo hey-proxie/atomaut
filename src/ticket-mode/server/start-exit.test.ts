@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import { after, test } from "node:test";
 
-import { PluginActivationRefusal } from "../../plugins/activation/code-host-slot.ts";
-import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
+import { PluginActivationRefusalError } from "../../plugins/activation/code-host-slot.ts";
+import { TicketSettingsRefusalError } from "../settings/settings-refusal.ts";
 import { onListenFailure, startExitCode } from "./start-exit.ts";
 
 test("a host file the settings refuse exits 2, and any other error that stops a start exits 1", () => {
-  assert.equal(startExitCode(new TicketSettingsRefusal("clones", "is missing")), 2);
+  assert.equal(startExitCode(new TicketSettingsRefusalError("clones", "is missing")), 2);
   assert.equal(startExitCode(new Error("herdr is not up")), 1);
 });
 
@@ -31,8 +31,8 @@ test("an error after the server listens is not a failed listen: it is left unhan
 });
 
 test("HEY-180: a plugin refusal that a restart cannot mend exits 2, and one that it may mend exits 1", () => {
-  assert.equal(startExitCode(new PluginActivationRefusal("no key", { final: true })), 2);
-  assert.equal(startExitCode(new PluginActivationRefusal("keychain locked")), 1);
+  assert.equal(startExitCode(new PluginActivationRefusalError("no key", { final: true })), 2);
+  assert.equal(startExitCode(new PluginActivationRefusalError("keychain locked")), 1);
   const notRefusal = Object.assign(new Error("not a refusal of the activation"), { final: true });
   assert.equal(startExitCode(notRefusal), 1);
 });

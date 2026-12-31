@@ -9,7 +9,7 @@ import { stripAnsi } from "../../lib/text/strip-ansi.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { onboardOutput } from "../onboard/onboard-output.ts";
 import { pickRepositories } from "../onboard/onboard-repos.ts";
-import { clackPrompts, PromptCancelled } from "./prompts.ts";
+import { clackPrompts, PromptCancelledError } from "./prompts.ts";
 import type { ConfirmQuestion, FilterableList, Prompts } from "./prompts.types.ts";
 import { Screen } from "./screen-fixture.ts";
 
@@ -182,14 +182,14 @@ async function assertEscCancels(ask: (prompts: ReturnType<typeof terminal>["prom
   const { input, prompts } = terminal();
   const answer = ask(prompts);
   await type(input, [ESC]);
-  await assert.rejects(answer, PromptCancelled);
+  await assert.rejects(answer, PromptCancelledError);
 }
 
 test("Ctrl-C cancels", async () => {
   const { input, prompts } = terminal();
   const answer = prompts.confirm({ message: "Sure?", initial: true });
   await type(input, [CTRL_C]);
-  await assert.rejects(answer, PromptCancelled);
+  await assert.rejects(answer, PromptCancelledError);
 });
 
 test("Ctrl-C cancels both kinds of list, and the stream is left for the next prompt: a later yes or no is answered", async () => {
@@ -200,7 +200,7 @@ async function isConfirmedAfterCancelledList(list: FilterableList): Promise<bool
   const { input, prompts } = terminal();
   const answer = prompts.pickMany({ message: "Pick", choices: CHOICES, ticked: [], required: false, ...list });
   await type(input, [CTRL_C]);
-  await assert.rejects(answer, PromptCancelled);
+  await assert.rejects(answer, PromptCancelledError);
   const next = prompts.confirm({ message: "Sure?", initial: true });
   await type(input, [ENTER]);
   return next;

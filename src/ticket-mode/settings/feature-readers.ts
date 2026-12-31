@@ -2,7 +2,7 @@
 import type { ProjectPick, TeamPick } from "./feature-readers.types.ts";
 import type { AutoAnswerSettings, PickScope } from "./index.types.ts";
 import { DEFAULT_AUTO_ANSWER_THRESHOLD, IS_AUTO_ANSWER_ON_BY_DEFAULT, IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, IS_READINESS_ON_BY_DEFAULT } from "./setting-defaults.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { TicketSettingsRefusalError } from "./settings-refusal.ts";
 import { isObject } from "./value-readers.ts";
 
 const PR_REVIEW_SHAPE = "must be a skill's name, `name` or `plugin:name`, such as \"a11ign:clean-code-review\"";
@@ -17,7 +17,7 @@ const TEAM_KEY = /^[A-Za-z][A-Za-z0-9]*$/;
  */
 export function hasDesignTools(value: unknown): boolean {
   if (value === undefined) return false;
-  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.designTools", `must be true or false, not ${JSON.stringify(value)}`);
+  if (typeof value !== "boolean") throw new TicketSettingsRefusalError("tickets.designTools", `must be true or false, not ${JSON.stringify(value)}`);
   return value;
 }
 
@@ -28,11 +28,11 @@ export function hasDesignTools(value: unknown): boolean {
  */
 export function autoAnswerOf(tickets: Readonly<Record<string, unknown>>): AutoAnswerSettings {
   const { autoAnswer: on = IS_AUTO_ANSWER_ON_BY_DEFAULT, autoAnswerReviews: reviews = IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, autoAnswerThreshold: threshold = DEFAULT_AUTO_ANSWER_THRESHOLD, autoAnswerModel: model = "haiku" } = tickets;
-  if (typeof on !== "boolean") throw new TicketSettingsRefusal("tickets.autoAnswer", `must be true or false, not ${JSON.stringify(on)}`);
-  if (typeof reviews !== "boolean") throw new TicketSettingsRefusal("tickets.autoAnswerReviews", `must be true or false, not ${JSON.stringify(reviews)}`);
+  if (typeof on !== "boolean") throw new TicketSettingsRefusalError("tickets.autoAnswer", `must be true or false, not ${JSON.stringify(on)}`);
+  if (typeof reviews !== "boolean") throw new TicketSettingsRefusalError("tickets.autoAnswerReviews", `must be true or false, not ${JSON.stringify(reviews)}`);
   const isThresholdRefused = typeof threshold !== "number" || !(threshold > 0 && threshold <= 1);
-  if (isThresholdRefused) throw new TicketSettingsRefusal("tickets.autoAnswerThreshold", `must be a number above 0 and at most 1, not ${JSON.stringify(threshold)}`);
-  if (typeof model !== "string" || !/^[\w.[\]-]+$/.test(model)) throw new TicketSettingsRefusal("tickets.autoAnswerModel", `must be a model name, such as "haiku", not ${JSON.stringify(model)}`);
+  if (isThresholdRefused) throw new TicketSettingsRefusalError("tickets.autoAnswerThreshold", `must be a number above 0 and at most 1, not ${JSON.stringify(threshold)}`);
+  if (typeof model !== "string" || !/^[\w.[\]-]+$/.test(model)) throw new TicketSettingsRefusalError("tickets.autoAnswerModel", `must be a model name, such as "haiku", not ${JSON.stringify(model)}`);
   return { on, reviews, threshold, model };
 }
 
@@ -42,7 +42,7 @@ export function autoAnswerOf(tickets: Readonly<Record<string, unknown>>): AutoAn
  */
 export function isFixRedMainOn(value: unknown): boolean {
   if (value === undefined) return true;
-  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.fixRedMain", `must be true or false, not ${JSON.stringify(value)}`);
+  if (typeof value !== "boolean") throw new TicketSettingsRefusalError("tickets.fixRedMain", `must be true or false, not ${JSON.stringify(value)}`);
   return value;
 }
 
@@ -53,7 +53,7 @@ export function isFixRedMainOn(value: unknown): boolean {
  */
 export function isLessonsOn(value: unknown): boolean {
   if (value === undefined) return true;
-  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.lessons", `must be true or false, not ${JSON.stringify(value)}`);
+  if (typeof value !== "boolean") throw new TicketSettingsRefusalError("tickets.lessons", `must be true or false, not ${JSON.stringify(value)}`);
   return value;
 }
 
@@ -63,7 +63,7 @@ export function isLessonsOn(value: unknown): boolean {
  */
 export function isReadinessOn(value: unknown): boolean {
   if (value === undefined) return IS_READINESS_ON_BY_DEFAULT;
-  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.readiness", `must be true or false, not ${JSON.stringify(value)}`);
+  if (typeof value !== "boolean") throw new TicketSettingsRefusalError("tickets.readiness", `must be true or false, not ${JSON.stringify(value)}`);
   return value;
 }
 
@@ -73,7 +73,7 @@ export function isReadinessOn(value: unknown): boolean {
  */
 export function isLocalReviewOn(value: unknown): boolean {
   if (value === undefined) return false;
-  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.localReview", `must be true or false, not ${JSON.stringify(value)}`);
+  if (typeof value !== "boolean") throw new TicketSettingsRefusalError("tickets.localReview", `must be true or false, not ${JSON.stringify(value)}`);
   return value;
 }
 
@@ -83,7 +83,7 @@ export function isLocalReviewOn(value: unknown): boolean {
  */
 export function isCaptureOn(value: unknown): boolean {
   if (value === undefined) return false;
-  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.capture", `must be true or false, not ${JSON.stringify(value)}`);
+  if (typeof value !== "boolean") throw new TicketSettingsRefusalError("tickets.capture", `must be true or false, not ${JSON.stringify(value)}`);
   return value;
 }
 
@@ -93,7 +93,7 @@ export function isCaptureOn(value: unknown): boolean {
  */
 export function isDraftsOn(value: unknown): boolean {
   if (value === undefined) return true;
-  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.drafts", `must be true or false, not ${JSON.stringify(value)}`);
+  if (typeof value !== "boolean") throw new TicketSettingsRefusalError("tickets.drafts", `must be true or false, not ${JSON.stringify(value)}`);
   return value;
 }
 
@@ -104,7 +104,7 @@ export function isDraftsOn(value: unknown): boolean {
  */
 export function prReviewOf(value: unknown): string | null {
   if (value === undefined) return null;
-  if (typeof value !== "string" || !/^[\w.-]+(:[\w.-]+)?$/.test(value)) throw new TicketSettingsRefusal("tickets.prReview", `${PR_REVIEW_SHAPE}, not ${JSON.stringify(value)}`);
+  if (typeof value !== "string" || !/^[\w.-]+(:[\w.-]+)?$/.test(value)) throw new TicketSettingsRefusalError("tickets.prReview", `${PR_REVIEW_SHAPE}, not ${JSON.stringify(value)}`);
   return value;
 }
 
@@ -121,5 +121,5 @@ export function pickOf(value: unknown): PickScope {
     && typeof candidate.project === "string" && candidate.project.trim() !== "";
   if (isTeamPick(value)) return Object.freeze({ team: value.team.toUpperCase() });
   if (isProjectPick(value)) return Object.freeze({ project: value.project.trim() });
-  throw new TicketSettingsRefusal("tickets.pick", `${PICK_SHAPE}, not ${JSON.stringify(value)}`);
+  throw new TicketSettingsRefusalError("tickets.pick", `${PICK_SHAPE}, not ${JSON.stringify(value)}`);
 }

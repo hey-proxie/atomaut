@@ -12,7 +12,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
+import { HandReviewRefusalError } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import { loadReviewerGate, noReviewerMemory, REVIEWER_LOGIN, type ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import { restartReviewersAfter } from "./restart-reviewers.ts";
 import type { LostPull, RestartRead, RestartSeams, Started, Turn } from "./restart-reviewers.types.ts";
@@ -278,7 +278,7 @@ test("HEY-141: a refusal to start, or a pull request that cannot be read, is one
   const read = run.host.readReviewState.bind(run.host);
   const context = { ...run.ctx, codeHost: { ...run.host, readReviewState: async (url: string) => (url === unread.url ? null : read(url)) } } as PoolContext;
   const review = async (url: string) => {
-    if (url === closed.url) throw new HandReviewRefusal(409, `${url} is closed, so nothing reviews it`);
+    if (url === closed.url) throw new HandReviewRefusalError(409, `${url} is closed, so nothing reviews it`);
     return run.seams.review(url, {});
   };
   await restartReviewersAfter(context, INSTANCE, { ...run.seams, review });

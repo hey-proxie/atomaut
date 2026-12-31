@@ -13,7 +13,7 @@ import { holdSuiteSlot, main } from "../../suite-slots/suite-slot-hold-program.t
 import { labelWithTicket, runsOutsideSlot } from "../../suite-slots/suite-slot-record.ts";
 import { HOLDER_NAME } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { describeSlot, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
-import { SuiteSlotRefusal } from "../../suite-slots/suite-slots-program/refusal.ts";
+import { SuiteSlotRefusalError } from "../../suite-slots/suite-slots-program/refusal.ts";
 import type { CaseBody, CliOutcome, FakeProcess, Restore, TextKeeper } from "./suite-slot-hold.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
@@ -77,7 +77,7 @@ describe("what takes no slot", () => {
 
   test("a missing tool is a refusal that names it", async () => {
     const refusal = holdSuiteSlot({ label: "no tools", env: { PATH: fresh("empty-path") }, dir: fresh("refused"), platform: "linux" });
-    await assert.rejects(refusal, (error: Error) => error instanceof SuiteSlotRefusal && error.message.includes("`flock`"));
+    await assert.rejects(refusal, (error: Error) => error instanceof SuiteSlotRefusalError && error.message.includes("`flock`"));
   });
 });
 
@@ -86,7 +86,7 @@ describe("what a run that cannot take a slot is told", () => {
     const file = join(fresh("not-a-directory"), "file");
     writeFileSync(file, "");
     const refusal = holdSuiteSlot({ label: "blocked", env: { PATH: process.env.PATH }, dir: join(file, "slots"), platform: "linux" });
-    await assert.rejects(refusal, (error: Error) => error instanceof SuiteSlotRefusal && error.message.includes(join(file, "slots")));
+    await assert.rejects(refusal, (error: Error) => error instanceof SuiteSlotRefusalError && error.message.includes(join(file, "slots")));
   });
 
   test("a holder whose process cannot be seen from here (another pid namespace) is still named by its ticket", () => {

@@ -8,7 +8,7 @@ import { dirname } from "node:path";
 import type { AppJwtInput, AppRequest, Call, Declared, DeliverRecentInput, Delivery, Fetch, FunnelFacts, HostDeclaration, JsonNumberContext, NowClock, OutLine, ReadHost, RecentDeliveriesOptions, RegisterWebhookInput, Reply, RequestTarget, Runtime, SchedulerIdentity, SecretFileOptions, SendRequestInput, TunnelDependencies, WebhookConfigReply, WebhookReply } from "../event-tunnel.types.ts";
 import { REFUSED_EXIT } from "../install/service/refused-exit.ts";
 import { hostExposure } from "../plugins/activation/host-exposure.ts";
-import { EventTunnelFailure, exitAfter, refusal } from "./failure.ts";
+import { EventTunnelFailureError, exitAfter, refusal } from "./failure.ts";
 import { changeTunnel } from "./funnel.ts";
 
 /** GitHub's API. */
@@ -129,11 +129,11 @@ function isKnownCommand(command: string | undefined): boolean {
 export function declaredTunnel(host: HostDeclaration): Declared {
   const scheduler = host.github?.identity?.scheduler as SchedulerIdentity | undefined;
   if (scheduler?.mode !== "github-apps" || !scheduler.appId || !scheduler.keyPath) {
-    throw new EventTunnelFailure("`github.identity.scheduler` is not a `github-apps` identity with an appId and keyPath: there is no App to register");
+    throw new EventTunnelFailureError("`github.identity.scheduler` is not a `github-apps` identity with an appId and keyPath: there is no App to register");
   }
   const { events } = host;
   if (events?.tunnel !== "tailscale-funnel" || events.publicUrl === undefined || events.receiver === undefined) {
-    throw new EventTunnelFailure("`events.tunnel` is not `tailscale-funnel` with a `publicUrl` and a `receiver`: nothing is exposed to register");
+    throw new EventTunnelFailureError("`events.tunnel` is not `tailscale-funnel` with a `publicUrl` and a `receiver`: nothing is exposed to register");
   }
   return { app: { appId: scheduler.appId, keyPath: scheduler.keyPath }, publicUrl: events.publicUrl, secretPath: events.receiver.secretPath };
 }
@@ -181,7 +181,7 @@ export async function redeliver(call: Call, id: string): Promise<void> {
 
 async function listDeliveries(call: Call, query: string): Promise<Delivery[]> {
   const list = await callApp(call, { method: "GET", path: `/app/hook/deliveries?${query}` });
-  if (!Array.isArray(list)) throw new EventTunnelFailure("the delivery list is not a list");
+  if (!Array.isArray(list)) throw new EventTunnelFailureError("the delivery list is not a list");
   return list.map((entry: Record<string, unknown>) => ({
     id: String(entry.id), guid: String(entry.guid), event: String(entry.event), action: textOrNull(entry.action), status: String(entry.status),
     statusCode: Number(entry.status_code), deliveredAt: String(entry.delivered_at), redelivery: entry.redelivery === true,
@@ -195,7 +195,7 @@ async function callApp({ fetch, app, privateKey, now, apiBase = GITHUB_API }: Ca
   const reply = await sendRequest({ fetch, apiBase, headers, request });
   const text = await reply.text();
   const { answers = HTTP_OK } = request;
-  if (reply.status !== answers) throw new EventTunnelFailure(`${request.method} ${request.path} answered ${reply.status}`);
+  if (reply.status !== answers) throw new EventTunnelFailureError(`${request.method} ${request.path} answered ${reply.status}`);
   return answers === HTTP_ACCEPTED ? null : parseJsonOf(text, request);
 }
 
@@ -203,7 +203,7 @@ async function sendRequest({ fetch, apiBase, headers, request }: SendRequestInpu
   try {
     return await fetch(`${apiBase}${request.path}`, { method: request.method, headers, ...(request.body !== undefined && { body: JSON.stringify(request.body) }) });
   } catch (error) {
-    throw new EventTunnelFailure(`${request.method} ${request.path} did not answer`, { cause: error });
+    throw new EventTunnelFailureError(`${request.method} ${request.path} did not answer`, { cause: error });
   }
 }
 
@@ -214,7 +214,7 @@ function parseJsonOf(text: string, request: RequestTarget): unknown {
   try {
     return JSON.parse(text, asWritten) as unknown;
   } catch (error) {
-    throw new EventTunnelFailure(`${request.method} ${request.path} answered something that is not JSON`, { cause: error });
+    throw new EventTunnelFailureError(`${request.method} ${request.path} answered something that is not JSON`, { cause: error });
   }
 }
 
@@ -242,9 +242,9 @@ export function appJwt({ appId, privateKey, now }: AppJwtInput): string {
  * @param input.secret the secret GitHub signs with
  */
 export async function registerWebhook(call: Call, { publicUrl, secret }: RegisterWebhookInput): Promise<WebhookReply> {
-  if (secret === "") throw new EventTunnelFailure("the secret is empty: refusing to set a webhook that signs with nothing");
+  if (secret === "") throw new EventTunnelFailureError("the secret is empty: refusing to set a webhook that signs with nothing");
   const config = await callApp(call, { method: "PATCH", path: "/app/hook/config", body: { url: publicUrl, content_type: "json", secret, insecure_ssl: "0" } }) as WebhookConfigReply;
-  if (config.url !== publicUrl) throw new EventTunnelFailure(`GitHub answered with a webhook URL other than the one set`);
+  if (config.url !== publicUrl) throw new EventTunnelFailureError(`GitHub answered with a webhook URL other than the one set`);
   return { url: publicUrl };
 }
 

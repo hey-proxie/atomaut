@@ -72,7 +72,7 @@ export type OnboardDependencies = Readonly<{
   color: boolean;
   /** The `bun` this machine has, installed into `~/.bun/bin` when it has none. */
   ensureBun: () => Promise<{ path: string; installed: boolean }>;
-  /** Put the herdr this release pins into herdr's install dir (A11-223); THROWS `HerdrInstallRefusal` with the reason when it cannot. */
+  /** Put the herdr this release pins into herdr's install dir (A11-223); THROWS `HerdrInstallRefusalError` with the reason when it cannot. */
   installHerdr: () => Promise<{ path: string; version: string }>;
   /** Put `directory` last on this process's PATH (so it shadows nothing the person already has), so the herdr just installed is found by the steps and services that follow. */
   putOnPath: (directory: string) => void;

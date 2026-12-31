@@ -53,7 +53,9 @@ function repositoryOfFile(name: string): string[] {
 export const LESSON_TEXT_MAX = 300;
 
 /** Why an edit or a delete was refused: the lesson or its repository is not there, or the text is not one a lesson may hold. The route answers it as the page's sentence. */
-export class LessonRefusal extends Error {}
+export class LessonRefusalError extends Error {
+  override name = "LessonRefusalError";
+}
 
 /**
  * A person's edit of lesson `id` of `repo`: its text becomes `text`, made one line; its runs and dates are kept. Answers the repository's lessons after it.
@@ -69,7 +71,7 @@ export function editLesson(stateDirectory: string, repository: string, edit: Les
   return changeLesson({ stateDir: stateDirectory, repo: repository, id, change: (lesson) => ({ ...lesson, text: line }) });
 }
 /**
- * `repo`'s lessons with lesson `id` changed by `change`, written. Throws a {@link LessonRefusal} when the repository has no such lesson.
+ * `repo`'s lessons with lesson `id` changed by `change`, written. Throws a {@link LessonRefusalError} when the repository has no such lesson.
  * @param target the board's state directory, the repository, the lesson to change, and what it becomes
  * @param target.stateDir the board's state directory
  * @param target.repo the repository, as `owner/name`
@@ -79,7 +81,7 @@ export function editLesson(stateDirectory: string, repository: string, edit: Les
 function changeLesson({ stateDir, repo, id, change }: LessonChange): readonly Lesson[] {
   const lessons = readableLessons(stateDir, repo);
   const found = lessons.find((lesson) => lesson.id === id);
-  if (found === undefined) throw new LessonRefusal(`${repo} has no lesson ${id}: it may have expired, or been deleted`);
+  if (found === undefined) throw new LessonRefusalError(`${repo} has no lesson ${id}: it may have expired, or been deleted`);
   const changed = change(found);
   const next = lessons.flatMap((lesson) => (lesson.id === id ? (changed === null ? [] : [changed]) : [lesson]));
   writeLessons(stateDir, repo, next);
@@ -101,7 +103,7 @@ export function writeLessons(stateDirectory: string, repository: string, lessons
 }
 
 /**
- * `repo`'s lessons for a change, or a {@link LessonRefusal} naming why its file cannot be read: a person's edit is never written over a file the board cannot read.
+ * `repo`'s lessons for a change, or a {@link LessonRefusalError} naming why its file cannot be read: a person's edit is never written over a file the board cannot read.
  * @param stateDirectory the board's state directory
  * @param repository the repository, as `owner/name`
  */
@@ -109,7 +111,7 @@ function readableLessons(stateDirectory: string, repository: string): readonly L
   try {
     return readLessons(stateDirectory, repository);
   } catch (error) {
-    throw new LessonRefusal(`${repository}'s lessons cannot be changed: ${(error as Error).message}`);
+    throw new LessonRefusalError(`${repository}'s lessons cannot be changed: ${(error as Error).message}`);
   }
 }
 
@@ -134,11 +136,11 @@ function parsedLessonsFile(path: string): unknown {
   }
 }
 
-/** `text` as a lesson holds it: one line, trimmed. Throws a {@link LessonRefusal} for an empty text or one over {@link LESSON_TEXT_MAX}. PURE. */
+/** `text` as a lesson holds it: one line, trimmed. Throws a {@link LessonRefusalError} for an empty text or one over {@link LESSON_TEXT_MAX}. PURE. */
 function lessonTextOf(text: string): string {
   const line = text.replaceAll(/\s+/g, " ").trim();
-  if (line === "") throw new LessonRefusal("a lesson needs some text; delete it to drop it");
-  if (line.length > LESSON_TEXT_MAX) throw new LessonRefusal(`a lesson is one line of at most ${LESSON_TEXT_MAX} characters, not ${line.length}`);
+  if (line === "") throw new LessonRefusalError("a lesson needs some text; delete it to drop it");
+  if (line.length > LESSON_TEXT_MAX) throw new LessonRefusalError(`a lesson is one line of at most ${LESSON_TEXT_MAX} characters, not ${line.length}`);
   return line;
 }
 

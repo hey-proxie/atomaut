@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { FleetClientAbsent, fleetStatusVia } from "./read.ts";
+import { FleetClientAbsentError, fleetStatusVia } from "./read.ts";
 import { boxRecordOf } from "./record.ts";
 
 /** A `fleet` on a PATH of its own, which is the one the read runs: a script of `body`, cut after `timeoutMs`. */
@@ -23,7 +23,7 @@ test("HEY-209: the client is run with status --json and no shell, rejects on a n
   const started = Date.now();
   await assert.rejects(fleetThat("exec sleep 30", 200)(), /^Error: fleet status did not answer in 0.2 s$/);
   assert.ok(Date.now() - started < 5000, "the program that outlives its timeout does not hold the read");
-  await assert.rejects(fleetStatusVia({ env: { PATH: "" } })(), FleetClientAbsent, "a host with no fleet program");
+  await assert.rejects(fleetStatusVia({ env: { PATH: "" } })(), FleetClientAbsentError, "a host with no fleet program");
 });
 
 test("HEY-209: the host's command comes first, and a pnpm banner before the JSON is read past", async () => {

@@ -3,14 +3,14 @@
  */
 import { delimiter, dirname, join } from "node:path";
 
-import { handInstallCommand, herdrInstallDirectory, HerdrInstallRefusal, TOOL_HERDR_VERSION } from "../herdr/herdr-install.ts";
+import { handInstallCommand, herdrInstallDirectory, HerdrInstallRefusalError, TOOL_HERDR_VERSION } from "../herdr/herdr-install.ts";
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
 import { type HerdrIntegration, integrationInstallCommand } from "../herdr-upkeep/integrations.ts";
 import { pluginRoot, TERMINAL_PLUGIN } from "../terminal.ts";
 import type { InstalledHerdr, IntegrationOutcome, StepStyle } from "./herdr-setup.types.ts";
 import { onboardOutput } from "./onboard-output.ts";
 import { firstLine } from "./program-lines.ts";
-import { OnboardRefusal } from "./run-inputs.ts";
+import { OnboardRefusalError } from "./run-inputs.ts";
 import type { HerdrStepDependencies, OnboardDependencies, Session } from "./run-inputs.types.ts";
 
 /**
@@ -35,7 +35,7 @@ const joinWords = (words: readonly string[]): string =>
  * @param options the output's style
  * @param options.color draw ✓ and ✗ in colour
  * @param options.verbose show the detail lines (`at <path>`)
- * @throws OnboardRefusal after the ✗ line and the hand command, when herdr cannot be put in place
+ * @throws OnboardRefusalError after the ✗ line and the hand command, when herdr cannot be put in place
  */
 export async function herdrStep(dependencies: Omit<HerdrStepDependencies, "say"> & Pick<OnboardDependencies, "out">, { color, verbose }: StepStyle): Promise<void> {
   await ensureHerdr({ ...dependencies, say: onboardOutput(dependencies.out, { verbose, color }) });
@@ -67,7 +67,7 @@ async function installOrRefuse(dependencies: HerdrStepDependencies): Promise<Ins
   try {
     return await dependencies.installHerdr();
   } catch (error) {
-    if (!(error instanceof HerdrInstallRefusal)) throw error;
+    if (!(error instanceof HerdrInstallRefusalError)) throw error;
     return refuseWithoutHerdr(error.message, NOTHING_YET, dependencies);
   }
 }
@@ -82,7 +82,7 @@ async function installOrRefuse(dependencies: HerdrStepDependencies): Promise<Ins
 export function refuseWithoutHerdr(why: string, stopped: string, dependencies: Pick<HerdrStepDependencies, "platform" | "arch" | "env" | "say">): never {
   const command = handInstallCommand(dependencies.platform, dependencies.arch, dependencies.env);
   dependencies.say.failed(`herdr was not installed: ${why}`, `Run this, then run \`atomaut onboard\` again:\n${command}`);
-  throw new OnboardRefusal(`stopped at herdr, ${stopped}`);
+  throw new OnboardRefusalError(`stopped at herdr, ${stopped}`);
 }
 
 /**
@@ -149,7 +149,7 @@ function installWebTerminal(bunPath: string, dependencies: Session): string {
   const tag = dependencies.newestPluginTag(TERMINAL_PLUGIN);
   const command = `herdr plugin install ${TERMINAL_PLUGIN} --ref ${tag} --yes`;
   const installed = dependencies.run("herdr", ["plugin", "install", TERMINAL_PLUGIN, "--ref", tag, "--yes"], { PATH: `${bunDirectory}:${dependencies.env.PATH ?? "/usr/bin:/bin"}` });
-  if (installed.status !== 0) throw new OnboardRefusal(`\`${command}\` failed: ${firstLine(installed)}`);
-  if (pluginRoot(dependencies.herdrPlugins()) === null) throw new OnboardRefusal(`herdr installed ${TERMINAL_PLUGIN}, but its plugins.json does not list it`);
+  if (installed.status !== 0) throw new OnboardRefusalError(`\`${command}\` failed: ${firstLine(installed)}`);
+  if (pluginRoot(dependencies.herdrPlugins()) === null) throw new OnboardRefusalError(`herdr installed ${TERMINAL_PLUGIN}, but its plugins.json does not list it`);
   return `installed the herdr plugin ${TERMINAL_PLUGIN} ${tag}, the web terminal`;
 }

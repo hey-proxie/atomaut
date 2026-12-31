@@ -23,7 +23,9 @@ import { isPlanning, runPlace, update } from "./pool-state.ts";
 export { isBadName } from "../decisions/answer-decision.ts";
 
 /** The answer is in the ticket, and herdr would not take the message to the run: a repeat of the same answer only sends. */
-export class AnswerNotDelivered extends Error {}
+export class AnswerNotDeliveredError extends Error {
+  override name = "AnswerNotDeliveredError";
+}
 
 /**
  * A person's answer to the run that is waiting on them for `key`. Refused, naming why, unless the run is finished on a `needs-human` the board could read and the ticket is not settled, the request is well formed,
@@ -76,7 +78,7 @@ export async function writeAutomaticAnswer(context: PoolContext, entry: Entry, {
 
 /**
  * Send the run its answer, if a run is waiting for it: one message to the agent of a parked run, which the pool then sees working again and resumes (`watchParked`). A run whose workspace is gone gets nothing, and
- * the answer says so. Throws {@link AnswerNotDelivered} when herdr refuses the message.
+ * the answer says so. Throws {@link AnswerNotDeliveredError} when herdr refuses the message.
  * @param context the pool's context
  * @param key the ticket's key
  * @param told the answer the run is told: its question, answer, heading, and whether it overrules an automatic one
@@ -96,7 +98,7 @@ async function sendAnswer(context: PoolContext, sent: SentAnswer): Promise<void>
   try {
     await promptUnlessAsked(context, runPlace(context, sent.entry), { text: messageOf(sent.entry, sent.told) });
   } catch (error) {
-    throw new AnswerNotDelivered(`${sent.key}'s answer is in the ticket, but herdr would not take it to the run (${herdrRefusal(error)}): answer again to send it, and nothing is written twice`);
+    throw new AnswerNotDeliveredError(`${sent.key}'s answer is in the ticket, but herdr would not take it to the run (${herdrRefusal(error)}): answer again to send it, and nothing is written twice`);
   }
 }
 

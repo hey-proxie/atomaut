@@ -7,7 +7,7 @@
  * @module
  */
 import { isName } from "../failure-alerts/errors.ts";
-import { JournalSilence, readJournal } from "../failure-alerts/journal.ts";
+import { JournalSilenceError, readJournal } from "../failure-alerts/journal.ts";
 import type { JournalAsk } from "../failure-alerts/journal.types.ts";
 import { STORE_REACH } from "./errors-route.ts";
 import type { Answer } from "./index.types.ts";
@@ -29,7 +29,7 @@ async function storeAnswer(logs: string, ask: JournalAsk): Promise<Answer> {
   try {
     return [200, await readJournal(logs, ask)];
   } catch (error) {
-    if (error instanceof JournalSilence) return refuse(404, error.message);
+    if (error instanceof JournalSilenceError) return refuse(404, error.message);
     return refuse(502, `the monitoring store could not be read: ${String((error as Error).message)}`);
   }
 }

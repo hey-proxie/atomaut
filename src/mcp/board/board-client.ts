@@ -2,16 +2,17 @@
 import { boardKeyPath, readBoardKey } from "../../ticket-mode/remote-access/board-key.ts";
 import { readTicketSettings } from "../../ticket-mode/settings/host-file-reading.ts";
 import type { AcceptedMark, BoardClient, BoardClients, CallSpec, ClientOptions, ErrorBody, ErrorWithCause, NotYetAnswer, SendOnce, Service, Unanswered } from "./board-client.types.ts";
-import { BoardPending, footnote } from "./board-pending.ts";
-import { BoardUnreachable } from "./board-unreachable.ts";
+import { BoardPendingError, footnote } from "./board-pending.ts";
+import { BoardUnreachableError } from "./board-unreachable.ts";
 
-export { BoardUnreachable } from "./board-unreachable.ts";
+export { BoardUnreachableError } from "./board-unreachable.ts";
 
 /** A call the board answered with an error: its status and its own sentence. */
-export class BoardRefusal extends Error {
+export class BoardRefusalError extends Error {
+  override name = "BoardRefusalError";
   readonly status: number;
-  constructor(status: number, message: string) {
-    super(message);
+  constructor(status: number, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.status = status;
   }
 }
@@ -67,10 +68,10 @@ async function callBoard({ base, key, request, service, method, path, body, opti
   return answerOf(response);
 }
 
-/** The JSON of a `response` that did not fail; THROWS {@link BoardPending} with the board's sentence for a write it has not finished. */
+/** The JSON of a `response` that did not fail; THROWS {@link BoardPendingError} with the board's sentence for a write it has not finished. */
 async function answerOf(response: Response): Promise<unknown> {
   const said = await response.json() as unknown;
-  if (response.status === ACCEPTED) throw new BoardPending((said as NotYetAnswer).notYet);
+  if (response.status === ACCEPTED) throw new BoardPendingError((said as NotYetAnswer).notYet);
   noteAccepted(said);
   return said;
 }
@@ -84,12 +85,12 @@ function noteAccepted(said: unknown): void {
 /** The local time of `at`, as HH:MM. PURE. */
 const clockOf = (at: number): string => new Date(at).toTimeString().slice(0, "00:00".length);
 
-/** What `send` answers; THROWS {@link BoardUnreachable} when it gets no response, saying of the call `to` whether its service answers at all (HEY-272). */
+/** What `send` answers; THROWS {@link BoardUnreachableError} when it gets no response, saying of the call `to` whether its service answers at all (HEY-272). */
 async function responseOrUnreachable(send: SendOnce, to: Unanswered): Promise<Response> {
   try {
     return await send();
   } catch (error) {
-    throw new BoardUnreachable(await unansweredSentence(error, to));
+    throw new BoardUnreachableError(await unansweredSentence(error, to));
   }
 }
 
@@ -126,11 +127,11 @@ async function isAnsweringAtAll(running: Unanswered["running"]): Promise<boolean
  * The sentence a failed `response` carries: its `error`, else its text, else its status.
  * It is the board's own sentence, never reworded, so an agent reads the reason the page would show.
  */
-async function refusalOf(response: Response): Promise<BoardRefusal> {
+async function refusalOf(response: Response): Promise<BoardRefusalError> {
   const text = await textOrEmpty(response);
   noteAccepted(parsedOrNull(text));
   const said = errorSentenceOf(text);
-  return new BoardRefusal(response.status, said === "" ? `the board answered ${response.status}` : said);
+  return new BoardRefusalError(response.status, said === "" ? `the board answered ${response.status}` : said);
 }
 
 /** The text of a `response`, or the empty text when it cannot be read. */

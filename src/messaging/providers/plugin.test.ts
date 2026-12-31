@@ -7,8 +7,8 @@ import { after, test } from "node:test";
 import { buildCatalog } from "../../plugins/registry.ts";
 import type { MessagingOn } from "../config.types.ts";
 import type { ManifestOptions, SpokenCapabilities, WireInit } from "./plugin.test.types.ts";
-import { isSpokenProvider, loadMessagingModule, messagingListener, messagingPluginDependencies, MessagingPluginRefusal, messagingProvider, pluginProviders, pluginSettingsOf } from "./plugin.ts";
-import { SecretFileRefusal } from "./secret.ts";
+import { isSpokenProvider, loadMessagingModule, messagingListener, messagingPluginDependencies, MessagingPluginRefusalError, messagingProvider, pluginProviders, pluginSettingsOf } from "./plugin.ts";
+import { SecretFileRefusalError } from "./secret.ts";
 
 const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
 const scratch = mkdtempSync(join(tmpdir(), "messaging-plugin-"));
@@ -54,7 +54,7 @@ test("a provider name is looked up in the registry: a bundled messaging plugin l
   const { plugin, module } = await loadMessagingModule("telegram");
   assert.deepEqual([plugin.name, plugin.where, typeof module.create, typeof module.pair], ["telegram", "bundled", "function", "function"]);
   for (const name of ["fake-messaging", "linear", "carrier-pigeon"]) {
-    await assert.rejects(loadMessagingModule(name), (error: unknown) => error instanceof MessagingPluginRefusal && error.message.startsWith(`messaging.provider "${name}" is not a messaging plugin this checkout runs`), name);
+    await assert.rejects(loadMessagingModule(name), (error: unknown) => error instanceof MessagingPluginRefusalError && error.message.startsWith(`messaging.provider "${name}" is not a messaging plugin this checkout runs`), name);
   }
 });
 
@@ -78,7 +78,7 @@ test("messagingProvider builds the provider the plugin gives, reading the token 
 
 test("the listener's provider is the one that listens, and a listener never reads the announcements channel", async () => {
   const bad = { ...CONFIG, announcementsFile: secret("announcements", "notachatid") };
-  await assert.rejects(messagingProvider(bad, { fetch: telegram().fetch }), (error: unknown) => error instanceof SecretFileRefusal && /holds no chat id/.test(error.message), "the sender reads it, as it always did");
+  await assert.rejects(messagingProvider(bad, { fetch: telegram().fetch }), (error: unknown) => error instanceof SecretFileRefusalError && /holds no chat id/.test(error.message), "the sender reads it, as it always did");
   const listening = await messagingListener(bad, { fetch: telegram().fetch });
   assert.equal(listening.capabilities.conversation, true);
   assert.equal(typeof listening.listen, "function");
@@ -86,7 +86,7 @@ test("the listener's provider is the one that listens, and a listener never read
 
 test("a token file others can read is refused by the core's own reader, so every caller's handling of that refusal is unchanged", async () => {
   const loose = { ...CONFIG, tokenFile: secret("loose", TOKEN, 0o644) };
-  await assert.rejects(messagingProvider(loose, { fetch: telegram().fetch }), (error: unknown) => error instanceof SecretFileRefusal && error.message.includes("mode 0644") && !error.message.includes(TOKEN));
+  await assert.rejects(messagingProvider(loose, { fetch: telegram().fetch }), (error: unknown) => error instanceof SecretFileRefusalError && error.message.includes("mode 0644") && !error.message.includes(TOKEN));
 });
 
 test("pluginProviders keys a factory by each known provider, which builds through its plugin", async () => {
@@ -108,7 +108,7 @@ test("the deps a messaging plugin runs with carry the caller's fetch, clock and 
 
 test("a command that speaks only to the chairman's chat builds its provider without reading the announcements channel, as chairman:reply never did", async () => {
   const bad = { ...CONFIG, announcementsFile: secret("announcements-bad", "notachatid") };
-  await assert.rejects(pluginProviders().telegram(bad, { fetch: telegram().fetch }), SecretFileRefusal, "the default reads it");
+  await assert.rejects(pluginProviders().telegram(bad, { fetch: telegram().fetch }), SecretFileRefusalError, "the default reads it");
   const provider = await pluginProviders({ announcements: false }).telegram(bad, { fetch: telegram().fetch });
   assert.equal(provider.id, "telegram");
 });

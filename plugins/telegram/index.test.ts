@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { messagingHelpers } from "../../src/messaging/providers/plugin-helpers.ts";
-import { SecretFileRefusal } from "../../src/messaging/providers/secret.ts";
+import { SecretFileRefusalError } from "../../src/messaging/providers/secret.ts";
 import { runMessagingConformance } from "../../src/plugins/conformance/messaging.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
@@ -102,7 +102,7 @@ test("the announcements channel is read when a file names it, and an announcemen
 
 test("a token file others can read is refused by name, with the path and the mode and never the token, when the provider is built", () => {
   const loose = secret("loose-token", TOKEN, 0o644);
-  assert.throws(() => create({ ...FILES, tokenFile: loose }, telegramDependencies()), (error: unknown) => error instanceof SecretFileRefusal && error.message.includes(loose) && /mode 0644/.test(error.message) && !error.message.includes(TOKEN));
+  assert.throws(() => create({ ...FILES, tokenFile: loose }, telegramDependencies()), (error: unknown) => error instanceof SecretFileRefusalError && error.message.includes(loose) && /mode 0644/.test(error.message) && !error.message.includes(TOKEN));
 });
 
 test("a settings with no file for the token or the chairman is refused by name", () => {

@@ -6,7 +6,7 @@ import type { Providers } from "../../ticket-mode/providers/providers.types.ts";
 import { DEFAULT_TERMINAL_PORT, terminalAddress } from "../terminal.ts";
 import { isObject } from "./host-file.ts";
 import type { BlockMap, BlocksInput, PlannedProvidersInput } from "./provider-blocks.types.ts";
-import { OnboardRefusal } from "./run-inputs.ts";
+import { OnboardRefusalError } from "./run-inputs.ts";
 
 /**
  * The provider blocks onboard fills: each plugin the machine uses is INSTALLED AND ENABLED, as `atomaut plugin install` would write it: `provider` and `enabled: true`, beside
@@ -46,7 +46,7 @@ export function plannedProviders({ host, tickets, planned, catalog }: PlannedPro
   try {
     return resolveProviders({ ...host, tickets: { ...tickets, providers: names } }, catalog);
   } catch (error) {
-    throw new OnboardRefusal(`the providers onboard would write are refused, so nothing is written: ${(error as Error).message}`);
+    throw new OnboardRefusalError(`the providers onboard would write are refused, so nothing is written: ${(error as Error).message}`);
   }
 }
 

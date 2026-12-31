@@ -10,7 +10,9 @@ import { kindsOf } from "./board-log-kinds.ts";
 import type { LogUnit } from "./board-log-kinds.types.ts";
 
 /** A read of the log that could not be made: its message names the command or file, and why. */
-export class LogReadFailure extends Error {}
+export class LogReadFailureError extends Error {
+  override name = "LogReadFailureError";
+}
 
 /** The most lines one read takes: of the journal in all, or of each launchd file. A day of both units on the agents host is about 8 600 lines, of which the watchdog timer's routine is half. */
 export const JOURNAL_LINES = 20_000;
@@ -48,13 +50,13 @@ const journalWindow = (sinceMs: number): string[] => ["--user", ...Object.keys(U
 const ownText = (unit: LogUnit, text: string): string => (text.replace(unit === "instance" ? INSTANCE_PREFIX : LEADING_ISO, ""));
 
 /**
- * The board's own log lines after `ask.sinceMs` (a line with no time is kept), of `ask.kind` when one is named, newest last. THROWS {@link LogReadFailure} when the log cannot be read.
+ * The board's own log lines after `ask.sinceMs` (a line with no time is kept), of `ask.kind` when one is named, newest last. THROWS {@link LogReadFailureError} when the log cannot be read.
  * The board reads its own log because the MCP server has no host access of its own, and the route answers a failed read as a 502, never as an empty log.
  * @param ask what to read: the lines after `sinceMs`, and the kind named, if any
  * @param dependencies the platform, the journal and file readers, and the agent-org home
  */
 export async function readBoardLog(ask: BoardLogAsk, dependencies: LogDependencies = defaultLogDependencies()): Promise<BoardLogRead> {
-  if (dependencies.platform !== "linux" && dependencies.platform !== "darwin") throw new LogReadFailure(`the board's log is read from systemd's journal or launchd's log files, and this machine is ${dependencies.platform}`);
+  if (dependencies.platform !== "linux" && dependencies.platform !== "darwin") throw new LogReadFailureError(`the board's log is read from systemd's journal or launchd's log files, and this machine is ${dependencies.platform}`);
   const read = dependencies.platform === "linux" ? await journalLines(ask.sinceMs, dependencies) : launchdLines(dependencies);
   const lines = read.lines.filter(({ at, kinds }) => (at === null || at > ask.sinceMs) && (ask.kind === undefined || kinds.includes(ask.kind)));
   return { ...read, lines, unknownTimes: lines.filter(({ at }) => at === null).length };
@@ -100,7 +102,7 @@ function lineOf(unit: LogUnit, at: number | null, raw: string): BoardLogLine {
 }
 
 /**
- * The lines of the user journal after `sinceMs`. THROWS {@link LogReadFailure} naming the command when `journalctl` fails.
+ * The lines of the user journal after `sinceMs`. THROWS {@link LogReadFailureError} naming the command when `journalctl` fails.
  * @param sinceMs the time the lines are read after, in milliseconds
  * @param dependencies the platform, the journal reader, and the agent-org home
  */
@@ -115,7 +117,7 @@ async function journalOutput(commandArguments: readonly string[], source: string
   try {
     return await dependencies.journal(commandArguments);
   } catch (error) {
-    throw new LogReadFailure(`${source}: ${firstLine(String((error as Error)?.message ?? error)) || "it failed with no message"}`);
+    throw new LogReadFailureError(`${source}: ${firstLine(String((error as Error)?.message ?? error)) || "it failed with no message"}`);
   }
 }
 
@@ -178,7 +180,7 @@ export function defaultLogDependencies(): LogDependencies {
 }
 
 /**
- * A log file's text, or null when there is no such file. A file that is there and cannot be read THROWS {@link LogReadFailure} naming it: an unreadable log is not an empty one.
+ * A log file's text, or null when there is no such file. A file that is there and cannot be read THROWS {@link LogReadFailureError} naming it: an unreadable log is not an empty one.
  * @param path the log file's path
  */
 function readOrNull(path: string): string | null {
@@ -186,7 +188,7 @@ function readOrNull(path: string): string | null {
     return readFileSync(path, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw new LogReadFailure(`${path}: ${String((error as Error)?.message ?? error)}`);
+    throw new LogReadFailureError(`${path}: ${String((error as Error)?.message ?? error)}`);
   }
 }
 

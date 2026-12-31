@@ -8,7 +8,7 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { NO_MESSAGING_HELPERS, NO_PUBLISHING_HELPERS } from "./activation/code-host-slot.ts";
-import { activatePlugins, activeCodeHost, forgetActivation, loadActive, PluginActivationRefusal, realPluginDependencies } from "./active.ts";
+import { activatePlugins, activeCodeHost, forgetActivation, loadActive, PluginActivationRefusalError, realPluginDependencies } from "./active.ts";
 import type { AccessorCall, AskActive, ProvidersAndCatalog, RefusedConcern } from "./active.types.ts";
 import { receivingCodeHost } from "./contract-compatibility/code-host-answers.ts";
 import { createFakeCodeHost } from "./fakes/code-host.ts";
@@ -50,7 +50,7 @@ test("a plugin the loader refuses refuses the start, naming the concern, the plu
   const providers = resolveProviders(host({ tracker: { provider: "my-tracker" } }), catalog);
   const throwing = moduleOf(() => { throw new Error("ticket mode: no Linear key in the Keychain under agent-org-linear"); });
   await assert.rejects(loadActive(providers, catalog, { deps: fakePluginDependencies(), importModule: importing({ [MY_TRACKER_URL]: throwing }) }),
-    (error: unknown) => error instanceof PluginActivationRefusal && error.message === "the tracker plugin my-tracker was refused: ticket mode: no Linear key in the Keychain under agent-org-linear");
+    (error: unknown) => error instanceof PluginActivationRefusalError && error.message === "the tracker plugin my-tracker was refused: ticket mode: no Linear key in the Keychain under agent-org-linear");
   const noExports = { create: () => ({}) };
   await assert.rejects(loadActive(providers, catalog, { deps: fakePluginDependencies(), importModule: importing({ [MY_TRACKER_URL]: noExports }) }),
     /the tracker plugin my-tracker was refused: plugin my-tracker: index\.ts must export create, doctorChecks and onboardSteps/);
@@ -62,7 +62,7 @@ test("HEY-591: the refusal of a plugin whose create threw its stored secret says
   const providers = resolveProviders(host({ tracker: { provider: "my-tracker" } }), catalog);
   const throwing = moduleOf(() => { throw new Error("the tracker refused stored-token"); });
   await assert.rejects(loadActive(providers, catalog, { deps: fakePluginDependencies({ readFile: () => "stored-token\n" }), importModule: importing({ [MY_TRACKER_URL]: throwing }) }),
-    (error: unknown) => error instanceof PluginActivationRefusal && error.message === "the tracker plugin my-tracker was refused: the tracker refused <redacted>");
+    (error: unknown) => error instanceof PluginActivationRefusalError && error.message === "the tracker plugin my-tracker was refused: the tracker refused <redacted>");
 });
 
 test("a block that names a plugin with no code to run on a host (a fake) is refused when its implementation is asked for, naming the block's concern and the plugin", async () => {
@@ -70,7 +70,7 @@ test("a block that names a plugin with no code to run on a host (a fake) is refu
   const refusals = { tracker: ["tracker", "fake-tracker", "tracker"], codeHost: ["code host", "fake-codeHost", "codeHost"] } as const;
   for (const [concern, [label, fake, block]] of Object.entries(refusals)) {
     const active = await loadActive(resolveProviders(host({ [block]: { provider: fake } }), catalog), catalog, { deps: fakePluginDependencies(), importModule: importing({}) });
-    assert.throws(() => (concern === "tracker" ? active.tracker() : active.codeHost()), (error: unknown) => error instanceof PluginActivationRefusal
+    assert.throws(() => (concern === "tracker" ? active.tracker() : active.codeHost()), (error: unknown) => error instanceof PluginActivationRefusalError
       && error.message === `the ${label} is ${fake}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${block} (\`atomaut plugin list\`)`);
   }
 });
@@ -136,7 +136,7 @@ test("A11-162: an exposure always resolves: a block that is switched off runs th
   assert.equal(active.exposure().ports(), null);
   const fake = resolveProviders(host({ exposure: { provider: "fake-exposure" } }));
   const refused = await loadActive(fake, defaultCatalog(), { deps: fakePluginDependencies(), blocks: ["exposure"] });
-  assert.throws(() => refused.exposure(), (error: unknown) => error instanceof PluginActivationRefusal
+  assert.throws(() => refused.exposure(), (error: unknown) => error instanceof PluginActivationRefusalError
     && error.message === "the exposure is fake-exposure, which has no code to run on a host: name a bundled exposure plugin in tickets.providers.exposure (`atomaut plugin list`)");
 });
 
@@ -201,7 +201,7 @@ async function assertRefusedWhenAsked(
   { label, fake, block }: RefusedConcern,
 ): Promise<void> {
   const active = await loadActive(providers, catalog, { deps: fakePluginDependencies(), importModule: importing({}) });
-  assert.throws(() => ask(active), (error: unknown) => error instanceof PluginActivationRefusal
+  assert.throws(() => ask(active), (error: unknown) => error instanceof PluginActivationRefusalError
     && error.message === `the ${label} is ${fake}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${block} (\`atomaut plugin list\`)`);
   const narrowed = await loadActive(providers, catalog, { deps: fakePluginDependencies(), importModule: importing({}), blocks: ["codeHost"] });
   assert.throws(() => ask(narrowed), new RegExp(`the ${label} was not built by this process: it asked for the other plugins only`));
@@ -217,7 +217,7 @@ test("HEY-180: a load whose every refusal is final throws a final refusal, and o
       await loadActive(providers, catalog, { deps: fakePluginDependencies(), importModule: importing(modules) });
       return undefined;
     } catch (error) {
-      return (error as PluginActivationRefusal).final;
+      return (error as PluginActivationRefusalError).final;
     }
   };
   assert.equal(await finalOf({ [MY_TRACKER_URL]: final, [MY_PUBLISHER_URL]: final }), true);
@@ -227,9 +227,9 @@ test("HEY-180: a load whose every refusal is final throws a final refusal, and o
 
 test("HEY-180: a fake or a built-in has no code to run on a host, and its accessor's refusal is final; an activation that did not build a concern refuses it non-final", async () => {
   const catalog = defaultCatalog();
-  const refusalOf = (ask: AccessorCall): PluginActivationRefusal => {
+  const refusalOf = (ask: AccessorCall): PluginActivationRefusalError => {
     const outcome = attempt(ask);
-    assert.ok(!outcome.ok && outcome.error instanceof PluginActivationRefusal, "it refuses");
+    assert.ok(!outcome.ok && outcome.error instanceof PluginActivationRefusalError, "it refuses");
     return outcome.error;
   };
   const fakeTracker = await loadActive(resolveProviders(host({ tracker: { provider: "fake-tracker" } }), catalog), catalog, { deps: fakePluginDependencies(), blocks: ["tracker"] });
@@ -245,16 +245,16 @@ test("HEY-180: a fake or a built-in has no code to run on a host, and its access
 test("HEY-180: through the real loader, the Linear plugin's missing Keychain item (status 44) refuses the start finally, and a locked Keychain (status 36) does not", async () => {
   const catalog = defaultCatalog();
   const providers = resolveProviders(host({ tracker: { provider: "linear" } }), catalog);
-  const refusalOf = async (dependencies: ReturnType<typeof fakePluginDependencies>): Promise<PluginActivationRefusal | null> => {
+  const refusalOf = async (dependencies: ReturnType<typeof fakePluginDependencies>): Promise<PluginActivationRefusalError | null> => {
     try {
       await loadActive(providers, catalog, { deps: dependencies, blocks: ["tracker"] });
       return null;
     } catch (error) {
-      return error as PluginActivationRefusal;
+      return error as PluginActivationRefusalError;
     }
   };
   const missing = await refusalOf(security(44, "could not be found"));
-  assert.ok(missing instanceof PluginActivationRefusal && missing.final && /no Linear key in the Keychain under agent-org-linear/.test(missing.message));
+  assert.ok(missing instanceof PluginActivationRefusalError && missing.final && /no Linear key in the Keychain under agent-org-linear/.test(missing.message));
   const locked = await refusalOf(security(36, "User interaction is not allowed."));
-  assert.ok(locked instanceof PluginActivationRefusal && !locked.final && /could not be read/.test(locked.message));
+  assert.ok(locked instanceof PluginActivationRefusalError && !locked.final && /could not be read/.test(locked.message));
 });

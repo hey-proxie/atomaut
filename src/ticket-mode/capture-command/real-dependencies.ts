@@ -17,7 +17,7 @@ import { stopChild } from "../../lib/processes/stop-child.ts";
 import type { CaptureDependencies, PackageManifest, ReadText, Running, Shot } from "../capture-command.types.ts";
 import { saveQueue } from "../queue-store/queue.ts";
 import { readQueueAt } from "../queue-store/read.ts";
-import { CaptureRefusal } from "../ui-server/capture.ts";
+import { CaptureRefusalError } from "../ui-server/capture.ts";
 import { buildCandidates, findBuild } from "../ui-server/ui-build.ts";
 
 /** How long a child may take to stop after its SIGTERM before it is killed. */
@@ -87,7 +87,7 @@ function isCheckout(directory: string): boolean {
  * @param to the file in the throwaway state directory to write the queue into
  */
 export function copyQueue(from: string, to: string): void {
-  if (!existsSync(from)) throw new CaptureRefusal(`there is no queue file ${from}`);
+  if (!existsSync(from)) throw new CaptureRefusalError(`there is no queue file ${from}`);
   saveQueue(to, readQueueAt(from, 1));
 }
 

@@ -7,10 +7,10 @@ import type { ListenerWanted } from "../../../messaging/listen/listener-wanted.t
 import { stateDirectoryOfHostFile } from "../../../ticket-mode/jobserver/ticket-state-directory.ts";
 import { previewEdit, saveEdit } from "../../../ticket-mode/settings-view/settings-edit.ts";
 import type { ChangeShown, EditFile } from "../../../ticket-mode/settings-view/settings-edit.types.ts";
-import { SettingsEditRefusal } from "../../../ticket-mode/settings-view/settings-edit/file-reading.ts";
+import { SettingsEditRefusalError } from "../../../ticket-mode/settings-view/settings-edit/file-reading.ts";
 import type { Consent, PlanWrite, PluginCliDependencies, Release, WriteOptions, Written } from "../cli.types.ts";
 import type { Plan } from "../manage.types.ts";
-import { PluginCommandRefusal } from "../manage/refusal.ts";
+import { PluginCommandRefusalError } from "../manage/refusal.ts";
 import { didRemoveSomething, releasePlugin, saveOrRestore, withoutOwnTerminal } from "./leaving-plugin.ts";
 import { loadOutgoing } from "./outgoing.ts";
 
@@ -49,7 +49,7 @@ async function followListener(before: ListenerWanted, dependencies: PluginCliDep
   if (after === before || after === "unknown" || dependencies.switchListener === undefined) return;
   const want = after === "on" ? "start" : "stop";
   const done = await dependencies.switchListener(want);
-  if (!done.ok) throw new PluginCommandRefusal(`the settings are saved, but the listener did not ${want}: ${done.said}. Run \`atomaut ${want} listener\``);
+  if (!done.ok) throw new PluginCommandRefusalError(`the settings are saved, but the listener did not ${want}: ${done.said}. Run \`atomaut ${want} listener\``);
 }
 
 /**
@@ -69,8 +69,8 @@ async function writeThroughPage(write: PlanWrite, consent: Consent, dependencies
 
 /** What a write that failed with `error` throws: a refusal of the page's path as a command refusal, and anything else as it is. */
 function commandRefusalOf(error: unknown): unknown {
-  if (!(error instanceof SettingsEditRefusal)) return error;
-  return new PluginCommandRefusal(/needs a second confirmation/.test(error.message) ? `${error.message}. Run it again with --confirm to make the change` : error.message);
+  if (!(error instanceof SettingsEditRefusalError)) return error;
+  return new PluginCommandRefusalError(/needs a second confirmation/.test(error.message) ? `${error.message}. Run it again with --confirm to make the change` : error.message);
 }
 
 async function releaseAndSave({ plan, outgoing, changes }: PlanWrite, { confirmed, base }: Consent, dependencies: PluginCliDependencies): Promise<Release> {
@@ -86,7 +86,7 @@ async function releaseAndSave({ plan, outgoing, changes }: PlanWrite, { confirme
 
 /** Refuses a file whose hash is `current` when the caller last read it as `seen`. */
 function refuseStale(current: string, seen: string | undefined): void {
-  if (seen !== undefined && seen !== current) throw new PluginCommandRefusal("the file changed since you looked: read it again");
+  if (seen !== undefined && seen !== current) throw new PluginCommandRefusalError("the file changed since you looked: read it again");
 }
 
 function sayWritten({ plan, changes }: PlanWrite, { released, saved }: Release, dependencies: PluginCliDependencies): Written {
@@ -107,5 +107,5 @@ function sayWritten({ plan, changes }: PlanWrite, { released, saved }: Release, 
  */
 function refuseUnconfirmed(shown: readonly ChangeShown[], confirmed: readonly string[]): void {
   const unconfirmed = shown.find(({ dangerous, changed, key }) => dangerous !== null && changed && !confirmed.includes(key));
-  if (unconfirmed !== undefined) throw new SettingsEditRefusal(`${unconfirmed.key} is dangerous and needs a second confirmation that names it. It can break this: ${unconfirmed.dangerous}`);
+  if (unconfirmed !== undefined) throw new SettingsEditRefusalError(`${unconfirmed.key} is dangerous and needs a second confirmation that names it. It can break this: ${unconfirmed.dangerous}`);
 }

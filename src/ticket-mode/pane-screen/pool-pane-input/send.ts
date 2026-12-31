@@ -8,7 +8,7 @@ import type { PaneKey } from "../pane-input-limits.ts";
 import type { PaneInput, Picked, Target } from "../pool-pane-input.types.ts";
 import { readSafetyPrompt } from "../safety-prompt.ts";
 import { pickChoice } from "./choice.ts";
-import { PaneInputRefusal, quoted } from "./refusal.ts";
+import { PaneInputRefusalError, quoted } from "./refusal.ts";
 
 /**
  * Send the input, and say what was sent.
@@ -38,7 +38,7 @@ async function sendText(target: Target, text: string): Promise<string> {
   const refused = await sendToAgentAsync(target.ctx, target, text);
   if (refused === null) return `text "${text}"`;
   const onDialog = refused.includes("agent_blocked") ? "; it is on a dialog, which choice or keys answer" : "";
-  throw new PaneInputRefusal(502, target.clean(`herdr did not take the text for ${target.key}'s pane: ${refused}${onDialog}`));
+  throw new PaneInputRefusalError(502, target.clean(`herdr did not take the text for ${target.key}'s pane: ${refused}${onDialog}`));
 }
 
 /**
@@ -51,7 +51,7 @@ function refuseOnDialog(target: Target, screen: string): void {
   const dialog = readDialogLines(screen)?.dialog;
   if (dialog === undefined && readSafetyPrompt(screen) === null) return;
   const answer = dialog === undefined ? "read it with pane and answer it with keys" : `answer it with choice or keys. Its choices are ${quoted(dialog.choices)}`;
-  throw new PaneInputRefusal(409, `${target.key}'s pane shows a dialog, whose selected choice a text's enter would press: ${answer}`);
+  throw new PaneInputRefusalError(409, `${target.key}'s pane shows a dialog, whose selected choice a text's enter would press: ${answer}`);
 }
 
 /**
@@ -62,7 +62,7 @@ function refuseOnDialog(target: Target, screen: string): void {
  */
 async function screenBefore(target: Target, undone: string): Promise<string> {
   const screen = await readScreen(target.ctx, target);
-  if (screen === null) throw new PaneInputRefusal(502, `herdr could not read ${target.key}'s pane, so ${undone}`);
+  if (screen === null) throw new PaneInputRefusalError(502, `herdr could not read ${target.key}'s pane, so ${undone}`);
   return target.clean(screen);
 }
 
@@ -77,7 +77,7 @@ async function sendKeys(target: Target, keys: readonly PaneKey[]): Promise<void>
   try {
     await ctx.herdrCall(["--session", ctx.settings.herdrSession, "agent", "send-keys", pane, ...keys], HERDR_CALL_MS);
   } catch (error) {
-    throw new PaneInputRefusal(502, clean(`herdr did not take the keys for ${key}'s pane: ${herdrRefusal(error)}`));
+    throw new PaneInputRefusalError(502, clean(`herdr did not take the keys for ${key}'s pane: ${herdrRefusal(error)}`));
   }
 }
 
@@ -89,6 +89,6 @@ async function sendKeys(target: Target, keys: readonly PaneKey[]): Promise<void>
  */
 async function choiceKeys(target: Target, wanted: string): Promise<Picked> {
   const found = pickChoice(await screenBefore(target, "no choice was made"), wanted);
-  if ("refusal" in found) throw new PaneInputRefusal(409, target.clean(`${target.key}'s pane ${found.refusal}`));
+  if ("refusal" in found) throw new PaneInputRefusalError(409, target.clean(`${target.key}'s pane ${found.refusal}`));
   return found;
 }

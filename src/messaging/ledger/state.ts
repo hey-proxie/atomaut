@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { settingsRootOf } from "../../lib/state-files/settings-root.ts";
 import { PROJECT_FILE } from "../config/refusal.ts";
-import { readSecretFile, secretFileProblem, SecretFileRefusal } from "../providers/secret.ts";
+import { readSecretFile, secretFileProblem, SecretFileRefusalError } from "../providers/secret.ts";
 import type { ChairmanIds } from "./state.types.ts";
 
 export { defaultLedgerPath } from "./ledger-path.ts";
@@ -33,9 +33,9 @@ export function isAccountDeclared(environment: Record<string, string | undefined
  */
 export function readChairman(path: string): ChairmanIds {
   const problem = secretFileProblem(path);
-  if (problem !== null) throw new SecretFileRefusal(path, `the chairman file is not usable (${problem}); has \`messaging:pair\` been run?`);
+  if (problem !== null) throw new SecretFileRefusalError(path, `the chairman file is not usable (${problem}); has \`messaging:pair\` been run?`);
   const { userId, chatId } = parsedIds(path);
-  if (!Number.isSafeInteger(userId) || !Number.isSafeInteger(chatId)) throw new SecretFileRefusal(path, "it holds no integer userId and chatId; pair again");
+  if (!Number.isSafeInteger(userId) || !Number.isSafeInteger(chatId)) throw new SecretFileRefusalError(path, "it holds no integer userId and chatId; pair again");
   return { userId: userId as number, chatId: chatId as number };
 }
 
@@ -48,7 +48,7 @@ function parsedIds(path: string): Record<string, unknown> {
     const parsed = JSON.parse(readFileSync(path, "utf8"));
     return parsed !== null && typeof parsed === "object" ? parsed : {};
   } catch (error) {
-    throw new SecretFileRefusal(path, "it is not valid JSON; pair again", { cause: error });
+    throw new SecretFileRefusalError(path, "it is not valid JSON; pair again", { cause: error });
   }
 }
 
@@ -62,6 +62,6 @@ function parsedIds(path: string): Record<string, unknown> {
 export function readAnnouncementsChatId(path: string | null): number | undefined {
   if (path === null) return undefined;
   const held = readSecretFile(path).reveal();
-  if (!CHAT_ID.test(held) || !Number.isSafeInteger(Number(held))) throw new SecretFileRefusal(path, "it holds no chat id (one integer, the announcements channel's); a channel file holds the id alone");
+  if (!CHAT_ID.test(held) || !Number.isSafeInteger(Number(held))) throw new SecretFileRefusalError(path, "it holds no chat id (one integer, the announcements channel's); a channel file holds the id alone");
   return Number(held);
 }

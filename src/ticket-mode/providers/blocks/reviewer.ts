@@ -1,5 +1,5 @@
 /** module: the `reviewer` provider block, and the old `tickets.reviewer` key read as its alias */
-import { TicketSettingsRefusal } from "../../settings/settings-refusal.ts";
+import { TicketSettingsRefusalError } from "../../settings/settings-refusal.ts";
 import { providerOf } from "../provider-naming.ts";
 import type { ReadInputs, UnnamedReviewerInputs } from "../providers.types.ts";
 import { defaultNamed, ownOf, reportOf, sourceOf } from "../setting-reads.ts";
@@ -21,7 +21,7 @@ export function reviewerOf({ block, tickets, read, catalog }: ReadInputs): Block
   const settings = { ...ownSettingsOf({ block: "reviewer", value: block, provider }, catalog), required: requiredOf(block) };
   if (named === undefined) return unnamedReviewerOf({ alias, settings }, read);
   if (alias !== undefined) {
-    if (named.provider !== "atomic") throw new TicketSettingsRefusal("tickets.reviewer", "is set, but tickets.providers.reviewer names provider none: remove one of them");
+    if (named.provider !== "atomic") throw new TicketSettingsRefusalError("tickets.reviewer", "is set, but tickets.providers.reviewer names provider none: remove one of them");
     read.push({ old: "tickets.reviewer", new: "tickets.providers.reviewer", stale: true });
   }
   return reportOf(named, settings, sourceOf(block, read));
@@ -33,7 +33,7 @@ export function reviewerOf({ block, tickets, read, catalog }: ReadInputs): Block
  */
 function reviewerAliasOf(tickets: Record<string, unknown>): "atomic" | undefined {
   const alias = tickets.reviewer;
-  if (alias !== undefined && alias !== "atomic") throw new TicketSettingsRefusal("tickets.reviewer", `must be "atomic" or absent, not ${JSON.stringify(alias)}`);
+  if (alias !== undefined && alias !== "atomic") throw new TicketSettingsRefusalError("tickets.reviewer", `must be "atomic" or absent, not ${JSON.stringify(alias)}`);
   return alias;
 }
 
@@ -56,6 +56,6 @@ function unnamedReviewerOf({ alias, settings }: UnnamedReviewerInputs, read: Ali
  */
 function requiredOf(block: unknown): Setting {
   const required = ownOf(block, "reviewer", "required") ?? { value: undefined, at: "tickets.providers.reviewer.required" };
-  if (required.value !== undefined && typeof required.value !== "boolean") throw new TicketSettingsRefusal(required.at, `must be true or false, not ${JSON.stringify(required.value)}`);
+  if (required.value !== undefined && typeof required.value !== "boolean") throw new TicketSettingsRefusalError(required.at, `must be true or false, not ${JSON.stringify(required.value)}`);
   return required;
 }

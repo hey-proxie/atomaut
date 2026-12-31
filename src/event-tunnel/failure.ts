@@ -4,26 +4,26 @@
 
 import type { FailureOptions } from "../event-tunnel.types.ts";
 import { REFUSED_EXIT } from "../install/service/refused-exit.ts";
-import { PluginActivationRefusal } from "../plugins/activation/code-host-slot.ts";
-import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
+import { PluginActivationRefusalError } from "../plugins/activation/code-host-slot.ts";
+import { TicketSettingsRefusalError } from "../ticket-mode/settings/settings-refusal.ts";
 
 /** The errors known by name that say a setting is wrong: this file's own, and the host declaration reader's, whose module is imported only once a command runs. */
 const SETTING_REFUSALS: ReadonlySet<string> = new Set(["EventTunnelRefusal", "HostConfigRefusal"]);
 
 /** Whether `error` says a setting is wrong, so that no retry can succeed: a refusal of a host file's reader, or one the plugin loader calls final. */
 const isSettingRefusal = (error: unknown): boolean =>
-  error instanceof TicketSettingsRefusal || (error instanceof PluginActivationRefusal && error.final) || (Error.isError(error) && SETTING_REFUSALS.has(error.name));
+  error instanceof TicketSettingsRefusalError || (error instanceof PluginActivationRefusalError && error.final) || (Error.isError(error) && SETTING_REFUSALS.has(error.name));
 
 /** A failure that names the call and its status, never a body that could echo a secret. */
-export class EventTunnelFailure extends Error {
+export class EventTunnelFailureError extends Error {
   constructor(why: string, options?: FailureOptions) {
     super(`event-tunnel: ${why}`, options);
-    this.name = "EventTunnelFailure";
+    this.name = "EventTunnelFailureError";
   }
 }
 
 /** A setting no retry can mend, which `why` says. `up` exits {@link REFUSED_EXIT} on it, and the unit's `RestartPreventExitStatus` stops on that (HEY-296). */
-export const refusal = (why: string): EventTunnelFailure => Object.assign(new EventTunnelFailure(why), { name: "EventTunnelRefusal" });
+export const refusal = (why: string): EventTunnelFailureError => Object.assign(new EventTunnelFailureError(why), { name: "EventTunnelRefusal" });
 
 /** What `command` exits with after `error`: {@link REFUSED_EXIT} when `up` met a setting no retry can mend, else 1. */
 export const exitAfter = (command: string | undefined, error: unknown): number =>

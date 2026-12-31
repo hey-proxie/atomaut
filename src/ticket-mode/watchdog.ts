@@ -9,7 +9,7 @@ import { liveSampleSeams } from "./host-pressure/sample.ts";
 import { DEFECT_RESTARTS, emptyRecord, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
 import type { WatchdogRecord } from "./instance-health/watchdog-record.types.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
-import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";
+import { TicketSettingsRefusalError } from "./settings/settings-refusal.ts";
 import type { CommandSeams, LineLog, NoneVerdict, Observation, ReadKey, ReadSettings, RestartVerdict, RunVerdict, UnansweredContext, UnansweredProbe, Verdict, WatchdogDependencies } from "./watchdog.types.ts";
 import { judgeFigures, leave } from "./watchdog/figures-verdict.ts";
 import { probeHealth, seconds } from "./watchdog/probe.ts";
@@ -84,7 +84,7 @@ function settingsOrRefusal(read: ReadSettings, reportError: LineLog): TicketSett
  * @param reportError says a refusal in one line
  */
 function sayRefusal(error: unknown, reportError: LineLog): null {
-  if (!(error instanceof TicketSettingsRefusal)) throw error;
+  if (!(error instanceof TicketSettingsRefusalError)) throw error;
   reportError(`atomaut ticket:watchdog: ${error.message.split("\n", 1)[0]}`);
   return null;
 }

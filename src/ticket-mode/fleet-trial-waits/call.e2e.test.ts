@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { FleetTrialUnknown,fleetTrialVia } from "./call.ts";
+import { FleetTrialUnknownError,fleetTrialVia } from "./call.ts";
 
 /** A `fleet` that does what `body` says. */
 function clientThat(body: string): string {
@@ -17,7 +17,7 @@ function clientThat(body: string): string {
 
 test("HEY-558: the usage line of a client that knows trial is an ordinary failure, not an older client", async () => {
   const client = clientThat('echo "usage: fleet trial wait --label <ticket>" >&2; exit 2');
-  await assert.rejects(fleetTrialVia({ command: [client] })(["wait"]), (error: Error) => !(error instanceof FleetTrialUnknown) && error.message === "fleet trial wait failed: usage: fleet trial wait --label <ticket>");
+  await assert.rejects(fleetTrialVia({ command: [client] })(["wait"]), (error: Error) => !(error instanceof FleetTrialUnknownError) && error.message === "fleet trial wait failed: usage: fleet trial wait --label <ticket>");
 });
 
 test("HEY-558: a client that ignores the polite signal is killed at its time limit, and the failure says so", async () => {

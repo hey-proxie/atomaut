@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { CommandResult } from "../event-tunnel.types.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeExposure } from "../plugins/fakes/exposure.ts";
-import { EventTunnelFailure } from "./failure.ts";
+import { EventTunnelFailureError } from "./failure.ts";
 import { changeFunnel, changeTunnel, isPathServed, READY_POLL_MS, READY_WAIT_MS } from "./funnel.ts";
 
 const PUBLIC_URL = "https://agents.example.ts.net/webhook";
@@ -76,7 +76,7 @@ test("#5197: under an exposure that serves nothing (`local`), `up` is refused by
   const local = createFakeExposure();
   const out: string[] = [];
   assert.throws(() => changeFunnel("up", MOUNT, { out: (line) => { out.push(line); }, exposure: local }),
-    (error: unknown) => error instanceof EventTunnelFailure && error.message === "event-tunnel: the events tunnel needs an exposure that serves to the internet: fake exposure: serve 443: this exposure serves on loopback only");
+    (error: unknown) => error instanceof EventTunnelFailureError && error.message === "event-tunnel: the events tunnel needs an exposure that serves to the internet: fake exposure: serve 443: this exposure serves on loopback only");
   changeFunnel("down", MOUNT, { out: (line) => { out.push(line); }, exposure: local });
   assert.match(out.join("\n"), /\/webhook is already off as far as this exposure can tell \(it serves on loopback only: a path an earlier exposure opened is that exposure's to remove\): nothing to change/,
     "and says it cannot tell, rather than that the path is off, since a Funnel path a tailscale exposure opened stays public until it is removed");
@@ -127,7 +127,7 @@ test("A11-279: an exposure that is never ready fails `up` after the wait, naming
   const { wrapped, order, looks } = readyAfter(Number.MAX_SAFE_INTEGER);
   const { slept, sleep } = noSleep();
   await assert.rejects(changeTunnel("up", MOUNT, { out: () => undefined, sleep, exposure: wrapped, env: {} }),
-    (error: unknown) => error instanceof EventTunnelFailure && error.message === "event-tunnel: the exposure was not ready after 45 s: Tailscale is Stopped, not Running");
+    (error: unknown) => error instanceof EventTunnelFailureError && error.message === "event-tunnel: the exposure was not ready after 45 s: Tailscale is Stopped, not Running");
   assert.equal(order.includes("serve"), false);
   assert.equal(slept.reduce((sum, ms) => sum + ms, 0), READY_WAIT_MS, "it waited the whole bound and no longer");
   assert.equal(looks(), READY_WAIT_MS / READY_POLL_MS + 1);
@@ -147,8 +147,8 @@ test("A11-279: a host whose exposure serves nothing to the internet is refused b
   const { slept, sleep } = noSleep();
   const refusal = (environment: NodeJS.ProcessEnv) => changeTunnel("up", MOUNT, { out: () => undefined, sleep, exposure: local, env: environment, home });
   await assert.rejects(refusal({ ATOMAUT_HOST: "/work/project/.agent-org/host.json", ATOMAUT_HOME: home }),
-    (error: unknown) => error instanceof EventTunnelFailure && error.message.startsWith("event-tunnel: the events tunnel needs an exposure that serves to the internet: /work/project/.agent-org/host.json and the instance's ")
+    (error: unknown) => error instanceof EventTunnelFailureError && error.message.startsWith("event-tunnel: the events tunnel needs an exposure that serves to the internet: /work/project/.agent-org/host.json and the instance's ")
       && error.message.includes(`${home}/host.json name no exposure but local, which serves on loopback only`));
-  await assert.rejects(refusal({ ATOMAUT_HOME: home }), (error: unknown) => error instanceof EventTunnelFailure && error.message.includes(`serves to the internet: ${home}/host.json name no exposure`) && !error.message.includes("and the instance's"));
+  await assert.rejects(refusal({ ATOMAUT_HOME: home }), (error: unknown) => error instanceof EventTunnelFailureError && error.message.includes(`serves to the internet: ${home}/host.json name no exposure`) && !error.message.includes("and the instance's"));
   assert.deepEqual(slept, [], "nothing was waited for");
 });

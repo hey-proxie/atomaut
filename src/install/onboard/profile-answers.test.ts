@@ -7,7 +7,7 @@ import { CONNECTORS as LINEAR_CONNECTORS } from "../../../plugins/linear/connect
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { diagnose } from "../doctor/diagnose.ts";
-import { onboard, OnboardRefusal } from "../onboard.ts";
+import { onboard, OnboardRefusalError } from "../onboard.ts";
 import { greenDoctor } from "./onboard-doctor-fixture.ts";
 import { hostOf, KEY, laptop, onboardWorld, options, PEM, snapshot, TERMINAL } from "./onboard-world-fixture.ts";
 import { PLUGIN, pluginWorld, seedProfile } from "./onboard-world-fixture/example-plugin.ts";
@@ -125,7 +125,7 @@ async function assertRefusedBeforeAsking(text: string, said: RegExp): Promise<vo
   const { deps: onboardDependencies, home, asked, written } = laptop({}, answers);
   mkdirSync(join(home, ".atomaut"), { recursive: true });
   writeFileSync(join(home, ".atomaut", "host.json"), text);
-  await assert.rejects(onboard(options({ profile: "new-laptop", start: false }), onboardDependencies), (error: unknown) => error instanceof OnboardRefusal && said.test(error.message));
+  await assert.rejects(onboard(options({ profile: "new-laptop", start: false }), onboardDependencies), (error: unknown) => error instanceof OnboardRefusalError && said.test(error.message));
   assert.deepEqual(asked, [], "no profile question was asked");
   assert.deepEqual(written, []);
   assert.ok(!existsSync(join(home, ".atomaut", "profiles", "new-laptop.json")));
@@ -138,6 +138,6 @@ test("A11-186: a host file that is not JSON, or cannot be read, refuses an absen
   const { deps: onboardDependencies, home, written } = laptop({ readFile: (path) => { if (path.endsWith("host.json")) throw new Error("EACCES: permission denied"); return readFileSync(path, "utf8"); } });
   mkdirSync(join(home, ".atomaut"), { recursive: true });
   writeFileSync(join(home, ".atomaut", "host.json"), "{}");
-  await assert.rejects(onboard(options({ profile: "new-laptop", start: false }), onboardDependencies), (error: unknown) => error instanceof OnboardRefusal && /cannot be read \(EACCES: permission denied\), so onboard will not write over it/.test(error.message));
+  await assert.rejects(onboard(options({ profile: "new-laptop", start: false }), onboardDependencies), (error: unknown) => error instanceof OnboardRefusalError && /cannot be read \(EACCES: permission denied\), so onboard will not write over it/.test(error.message));
   assert.deepEqual(written, []);
 });

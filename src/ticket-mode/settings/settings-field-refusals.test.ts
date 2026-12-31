@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { clones, PUBLISH_RUN } from "../settings-view/settings-fixture.ts";
 import { parseTicketSettings } from "./settings-parse.ts";
-import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { TicketSettingsRefusalError } from "./settings-refusal.ts";
 
 /** The field a host file's `tickets` block refuses when `key` holds `value`, or null when it is accepted. */
 const refusedAtKey = (key: string, value: unknown): string | null => {
@@ -14,7 +14,7 @@ const refusedAtKey = (key: string, value: unknown): string | null => {
     parseTicketSettings({ clones, tickets: { [key]: value } }, { home: "/home/me" });
     return null;
   } catch (error) {
-    return error instanceof TicketSettingsRefusal ? error.field : String(error);
+    return error instanceof TicketSettingsRefusalError ? error.field : String(error);
   }
 };
 
@@ -25,7 +25,7 @@ test("a planner is refused without the ticket and folder it is given, without a 
       parseTicketSettings({ clones, tickets }, { home: "/home/me" });
       return "accepted";
     } catch (error) {
-      assert.ok(error instanceof TicketSettingsRefusal);
+      assert.ok(error instanceof TicketSettingsRefusalError);
       return `${error.field}: ${error.message}`;
     }
   };
@@ -39,7 +39,7 @@ test("a planner is refused without the ticket and folder it is given, without a 
 
 test("a capture value that is not true or false is refused by name", () => {
   for (const capture of ["true", 1]) {
-    assert.throws(() => parseTicketSettings({ clones, tickets: { capture } }, { home: "/home/me" }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.capture", String(capture));
+    assert.throws(() => parseTicketSettings({ clones, tickets: { capture } }, { home: "/home/me" }), (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.capture", String(capture));
   }
 });
 
@@ -49,7 +49,7 @@ test("a drafts or reviewer value of the wrong shape is refused by its name", () 
       parseTicketSettings({ clones, tickets }, { home: "/home/me" });
       return "accepted";
     } catch (error) {
-      assert.ok(error instanceof TicketSettingsRefusal);
+      assert.ok(error instanceof TicketSettingsRefusalError);
       return error.field;
     }
   };
@@ -67,7 +67,7 @@ test("a bad field is refused by its name", () => {
       parseTicketSettings(host, { home: "/home/me" });
       return "accepted";
     } catch (error) {
-      assert.ok(error instanceof TicketSettingsRefusal);
+      assert.ok(error instanceof TicketSettingsRefusalError);
       return error.field;
     }
   };
@@ -110,7 +110,7 @@ test("a bad field is refused by its name", () => {
 test("A11-69: a tickets.pick of any other shape is refused by its name", () => {
   for (const pick of ["all", "", 3, null, [], {}, { team: "" }, { team: "A-11" }, { project: "  " }, { team: "A11", project: "Witness" }, { team: "A11", extra: true }, { assigned: true }]) {
     assert.throws(() => parseTicketSettings({ clones, tickets: { pick } }),
-      (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.pick" && /must be "assigned", \{ "team"/.test(error.message), JSON.stringify(pick));
+      (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.pick" && /must be "assigned", \{ "team"/.test(error.message), JSON.stringify(pick));
   }
 });
 
@@ -144,7 +144,7 @@ test("A11-555: tickets.operator refuses a value of the wrong kind, and a shape t
 });
 
 test("a serve setting that is not valid is refused by name: another value, ports without serve, a port that is not a port, and two equal ports", () => {
-  const refuses = (tickets: Record<string, unknown>, field: string) => assert.throws(() => parseTicketSettings({ clones, tickets }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === field);
+  const refuses = (tickets: Record<string, unknown>, field: string) => assert.throws(() => parseTicketSettings({ clones, tickets }), (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === field);
   refuses({ serve: "funnel" }, "tickets.serve");
   refuses({ serve: true }, "tickets.serve");
   refuses({ servePorts: { ui: 9443 } }, "tickets.servePorts");
@@ -173,25 +173,25 @@ test("tickets.preflight: anything else is refused by name and place", () => {
 
 test("a publisher `when` that is not ready-to-merge or awaiting-review is refused by name, whichever provider the block names", () => {
   for (const publish of [{ provider: "slack", run: PUBLISH_RUN, when: "always" }, { provider: "none", when: true }]) {
-    assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { publish } } }), (error: unknown) => error instanceof TicketSettingsRefusal
+    assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { publish } } }), (error: unknown) => error instanceof TicketSettingsRefusalError
       && error.field === "tickets.providers.publish.when" && /must be one of "ready-to-merge", "awaiting-review", not /.test(error.message), publish.provider);
   }
 });
 
 test("A11-158: a disabled publisher whose run is not one is still refused by name, so `enable` never restores a refused file", () => {
   assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { publish: { provider: "slack", run: "post", enabled: false } } } }),
-    (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.providers.publish.run");
+    (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.providers.publish.run");
 });
 
 test("A11-162: tailnetPorts are refused where they were: after the fields before them, so two bad values still name the same one first", () => {
   const bad = { stallMinutes: 0, serve: "tailscale", servePorts: { ui: 9443, terminal: 9443 } };
-  assert.throws(() => parseTicketSettings({ clones, tickets: bad }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.stallMinutes");
-  assert.throws(() => parseTicketSettings({ clones, tickets: { ...bad, stallMinutes: 30 } }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.servePorts");
+  assert.throws(() => parseTicketSettings({ clones, tickets: bad }), (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.stallMinutes");
+  assert.throws(() => parseTicketSettings({ clones, tickets: { ...bad, stallMinutes: 30 } }), (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === "tickets.servePorts");
 });
 
 test("A11-161: a `required` that is not true or false is refused by name, whichever provider the block names", () => {
   for (const provider of ["atomic", "none"]) {
-    assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { reviewer: { provider, required: "yes" } } } }), (error: unknown) => error instanceof TicketSettingsRefusal
+    assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { reviewer: { provider, required: "yes" } } } }), (error: unknown) => error instanceof TicketSettingsRefusalError
       && error.field === "tickets.providers.reviewer.required" && /must be true or false, not "yes"/.test(error.message), provider);
   }
 });

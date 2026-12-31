@@ -9,7 +9,7 @@ import { doesReadConcernContract, unreadMajorRefusal } from "../contract-compati
 import { planDisable, planEnable, planInstallOrSwitch, planUninstall, replacementOf } from "../management/manage.ts";
 import type { PlanContext, PlanMaker } from "../management/manage.types.ts";
 import { installCommandOf } from "../management/manage/install-command.ts";
-import { PluginCommandRefusal } from "../management/manage/refusal.ts";
+import { PluginCommandRefusalError } from "../management/manage/refusal.ts";
 import { messagingReport } from "../management/manage/target.ts";
 import { enableRefusal } from "../management/rules.ts";
 import { messagingKeyAt, messagingPlaceOf, PROJECT_MESSAGING, whereOf } from "../management/view.ts";
@@ -182,7 +182,7 @@ function refusalOf(plan: PlanMaker): string | null {
     plan();
     return null;
   } catch (error) {
-    if (error instanceof PluginCommandRefusal) return error.message;
+    if (error instanceof PluginCommandRefusalError) return error.message;
     throw error;
   }
 }

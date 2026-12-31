@@ -15,7 +15,7 @@ const NAME_THEM_BY_PATH = ", so name them by path";
  * Prints the summary before it returns, with a blank line either side to set it apart from the prompts above and the steps that follow. @returns the repositories picked, or null when none were found and the code host could not list any: the caller asks for paths instead
  * @param clones the host file's own clones, kept as they are
  * @param dependencies the picker's dependencies
- * @throws PromptCancelled when the person stops a prompt
+ * @throws PromptCancelledError when the person stops a prompt
  */
 export async function pickRepositories(clones: Held, dependencies: PickerDependencies): Promise<PickedRepository[] | null> {
   const surroundings = surroundingsOf(dependencies);

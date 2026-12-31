@@ -6,11 +6,11 @@ export type BoardFetch = (url: string, init: RequestInit) => Promise<Response>;
 /** How long a call may take, when it is not `CALL_MS`: the doctor's read waits for the doctor, which takes minutes (A11-504), and a review's write for a reviewer to start (HEY-5). */
 export type CallOptions = Readonly<{
   timeoutMs?: number;
-  /** A write the board answers in time (HEY-272): it may answer "not yet", which is thrown as {@link BoardPending}, and finish it itself. */
+  /** A write the board answers in time (HEY-272): it may answer "not yet", which is thrown as {@link BoardPendingError}, and finish it itself. */
   accepts?: boolean;
 }>;
 
-/** What the tools ask of the board: a read, and a write with a JSON body. Each answers the route's JSON, or throws {@link BoardRefusal} or {@link BoardUnreachable}. */
+/** What the tools ask of the board: a read, and a write with a JSON body. Each answers the route's JSON, or throws {@link BoardRefusalError} or {@link BoardUnreachableError}. */
 export type BoardClient = Readonly<{
   read(path: string, options?: CallOptions): Promise<unknown>;
   send(path: string, body: Readonly<Record<string, unknown>>, options?: CallOptions): Promise<unknown>;

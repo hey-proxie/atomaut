@@ -3,7 +3,7 @@
 import { defaultSchema } from "../../../plugins/schema.ts";
 import type { SchemaEntry } from "../../config-schema/config-schema.types.ts";
 import type { EditFile, EditOptions } from "../settings-edit.types.ts";
-import { SettingsEditRefusal } from "./file-reading.ts";
+import { SettingsEditRefusalError } from "./file-reading.ts";
 import type { Editable, EditableEdit, KeyPattern,ResolvedEntry } from "./key-entry.types.ts";
 
 const PLACEHOLDER = /^<[a-z]+>$/;
@@ -46,9 +46,9 @@ export function resolve(options: EditOptions, file: EditFile, key: string): Reso
   const matched = matchingEntries(file, key);
   const isForPlugin = options.plugins === true && ((file === "host.json" && (PLUGIN_KEY.test(key) || HOST_MESSAGING_KEY.test(key))) || (file === "project.json" && MESSAGING_KEY.test(key)));
   const best = matched[0] ?? (isForPlugin ? { entry: pluginEntry(key, file), literal: 0, name: "" } : undefined);
-  if (best === undefined) throw new SettingsEditRefusal(`${key} is not a key this page describes in ${file}`);
+  if (best === undefined) throw new SettingsEditRefusalError(`${key} is not a key this page describes in ${file}`);
   if (!best.entry.edit.editable) {
-    if (!isForPlugin) throw new SettingsEditRefusal(`${key} cannot be changed from this page: ${best.entry.edit.why}`);
+    if (!isForPlugin) throw new SettingsEditRefusalError(`${key} cannot be changed from this page: ${best.entry.edit.why}`);
     return { entry: { ...best.entry, edit: editOfPluginKey(key) } as Editable, path: key.split(".") };
   }
   return { entry: best.entry as Editable, path: pathOf(best.entry.key, best.name, key) };

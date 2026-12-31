@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { readTicketSettings } from "../settings/host-file-reading.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { readSettingsView } from "../settings-view/settings-read.ts";
-import { captureHost, captureName, CaptureRefusal, HERDR_STUB, parseRoute, parseSize, pngSize, READY_SELECTOR, routeAddress, routeSlug } from "./capture.ts";
+import { captureHost, captureName, CaptureRefusalError, HERDR_STUB, parseRoute, parseSize, pngSize, READY_SELECTOR, routeAddress, routeSlug } from "./capture.ts";
 
 /** The facts the throwaway host file is built from. The tests read it with the reader the instance uses, so a key renamed on either side breaks them rather than a capture. */
 const FACTS = { checkout: "/work/agent-org", stateDir: "/tmp/cap/state", binDir: "/tmp/cap/bin", port: 47_901, uiPort: 47_902, keyPath: "/tmp/cap/linear-key" };
@@ -50,7 +50,7 @@ test("HEY-350: the Settings page reads the throwaway host with no refusal, as a 
 test("a size is WIDTHxHEIGHT in whole pixels, and anything else is refused by name", () => {
   assert.deepEqual(parseSize("1280x800"), { width: 1280, height: 800 });
   for (const bad of ["0x0", "1280", "abc", "1280x0", "-1x800", "1280x800px", "99999x800"]) {
-    assert.throws(() => parseSize(bad), (error: Error) => error instanceof CaptureRefusal && error.message.includes("--size must be WIDTHxHEIGHT"), bad);
+    assert.throws(() => parseSize(bad), (error: Error) => error instanceof CaptureRefusalError && error.message.includes("--size must be WIDTHxHEIGHT"), bad);
   }
 });
 
@@ -58,7 +58,7 @@ test("a route is a plain path of the board, and anything else is refused", () =>
   assert.equal(parseRoute("/settings"), "/settings");
   assert.equal(parseRoute("/"), "/");
   for (const bad of ["settings", "https://example.com/", "/settings?x=1", "/a b"]) {
-    assert.throws(() => parseRoute(bad), CaptureRefusal, bad);
+    assert.throws(() => parseRoute(bad), CaptureRefusalError, bad);
   }
 });
 
@@ -74,7 +74,7 @@ test("A11-202: the address opens the route's own path on the board, and a page h
   assert.equal(routeAddress(4748, "/settings"), "http://127.0.0.1:4748/settings");
   assert.equal(routeAddress(4748, "/runs/A11-151"), "http://127.0.0.1:4748/runs/A11-151");
   assert.equal(routeAddress(4748, "/"), "http://127.0.0.1:4748/");
-  assert.throws(() => routeAddress(4748, "/settings?x=1"), CaptureRefusal);
+  assert.throws(() => routeAddress(4748, "/settings?x=1"), CaptureRefusalError);
   assert.equal(READY_SELECTOR, "main .shell-page h1");
 });
 

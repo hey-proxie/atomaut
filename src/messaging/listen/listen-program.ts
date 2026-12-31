@@ -51,7 +51,7 @@ import { createOffsetStore } from "./offsets.ts";
 import { retryQueuedEveryMinute } from "./queued-retry.ts";
 import { tellingWhenUndelivered } from "./undelivered.ts";
 
-export { acquireLock, ListenerLockHeld, processStart } from "./listener-lock.ts";
+export { acquireLock, ListenerLockHeldError, processStart } from "./listener-lock.ts";
 export { NOTICE_MAX_AGE_MS, NOTICE_MAX_TRIES, NOTICE_RETRY_EVERY_MS, retryUndeliveredNotices, startNoticeRetries, undeliveredNotices } from "./notice-retries.ts";
 const LOCK_FILE = "listener.lock";
 const OFFSET_FILE = "offset.json";

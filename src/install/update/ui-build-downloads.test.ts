@@ -8,7 +8,7 @@ import { byText } from "../../lib/text/by-text.ts";
 import { bsdtarLikeExec } from "../fixtures/release-server.ts";
 import { uiBuildReleased } from "../tool-copy/tool-install.ts";
 import { currentVersionName, swapCurrent } from "../tool-copy/tool-install/current-version.ts";
-import { didUpdate, UpdateRefusal } from "../update.ts";
+import { didUpdate, UpdateRefusalError } from "../update.ts";
 import { publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
 import type { ShippingOptions, ToolFixture } from "./ui-build-downloads.types.ts";
 import { updateFixture } from "./update-fixture.ts";
@@ -55,7 +55,7 @@ function swapRecording(fixture: ToolFixture, atSwap: boolean[]) {
  * The refusal of an update whose build is missing from the current folder.
  * @param error the error thrown
  */
-const isMissingBuildRefusal = (error: Error) => error instanceof UpdateRefusal && error.message === "atomaut is at v0.1.0, but it has no UI build, so the board shows \"The UI build is missing\": UI build download failed: v0.1.0 has not attached its UI build yet (CI attaches it a few minutes after the release), so it is not installed; the next update tries again";
+const isMissingBuildRefusal = (error: Error) => error instanceof UpdateRefusalError && error.message === "atomaut is at v0.1.0, but it has no UI build, so the board shows \"The UI build is missing\": UI build download failed: v0.1.0 has not attached its UI build yet (CI attaches it a few minutes after the release), so it is not installed; the next update tries again";
 
 /** Every file under `directory` with its content's hash: what "byte-identical" compares. */
 function treeOf(directory: string): Record<string, string> {
@@ -209,7 +209,7 @@ test("A11-284: an installed version that is not one of the tags is not walked: t
   rig.runFromVersion("v0.9.9");
   rmSync(join(rig.tool, "current"), { force: true });
   rig.said.length = 0;
-  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, rig.deps()), (error: Error) => error instanceof UpdateRefusal && /not moved to v0\.3\.0, because building it failed/.test(error.message));
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, rig.deps()), (error: Error) => error instanceof UpdateRefusalError && /not moved to v0\.3\.0, because building it failed/.test(error.message));
   assert.equal(rig.said.some((line) => /not released/.test(line)), false);
 });
 
@@ -232,7 +232,7 @@ async function assertBuildFailureKeepsCurrent(breakServer: (made: Awaited<Return
   const made = await shippingInstalledAt();
   made.rig.release("0.2.0", SHIPS);
   breakServer(made);
-  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, made.rig.deps()), (error: Error) => error instanceof UpdateRefusal && /^atomaut stays at v0\.1\.0, not moved to v0\.2\.0, because building it failed: UI build download failed/.test(error.message));
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, made.rig.deps()), (error: Error) => error instanceof UpdateRefusalError && /^atomaut stays at v0\.1\.0, not moved to v0\.2\.0, because building it failed: UI build download failed/.test(error.message));
   assert.equal(currentVersionName(made.rig.tool), "v0.1.0");
 }
 
@@ -240,7 +240,7 @@ test("A11-284: a version named with --version is not walked: an unattached one i
   const { rig } = await shippingInstalledAt();
   rig.release("0.2.0", SHIPS);
   rig.installs.length = 0;
-  assert.throws(() => didUpdate({ version: "v0.2.0", channel: "release" }, rig.deps()), (error: Error) => error instanceof UpdateRefusal && /stays at v0\.1\.0, not moved to v0\.2\.0.*v0\.2\.0 has not attached its UI build yet \(CI attaches it a few minutes after the release\)/.test(error.message));
+  assert.throws(() => didUpdate({ version: "v0.2.0", channel: "release" }, rig.deps()), (error: Error) => error instanceof UpdateRefusalError && /stays at v0\.1\.0, not moved to v0\.2\.0.*v0\.2\.0 has not attached its UI build yet \(CI attaches it a few minutes after the release\)/.test(error.message));
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
   assert.deepEqual(versionNames(rig), ["v0.1.0"], "no v0.2.0 and no .partial is left");
   assert.deepEqual(rig.installs, [], "the missing build is found before pnpm runs");
@@ -302,7 +302,7 @@ for (const [label, breakServer, message] of DOWNLOADS) {
     made.rig.release("0.2.0", SHIPS);
     breakServer(made);
     made.rig.restarted.length = 0;
-    assert.throws(() => didUpdate({ version: undefined, channel: "release" }, made.rig.deps()), (error: Error) => error instanceof UpdateRefusal && message.test(error.message));
+    assert.throws(() => didUpdate({ version: undefined, channel: "release" }, made.rig.deps()), (error: Error) => error instanceof UpdateRefusalError && message.test(error.message));
     assert.equal(currentVersionName(made.rig.tool), "v0.1.0");
     assert.deepEqual(versionNames(made.rig), ["v0.1.0"], "no v0.2.0, no .partial, no ui-build");
     assert.deepEqual(made.rig.restarted, [], "nothing was restarted on a version that did not become current");
@@ -313,7 +313,7 @@ test("A11-266: a nothing-newer update whose build is missing and whose server ca
   const { rig } = await shippingInstalledAt({ ships: true });
   rmSync(join(versionDirectory(rig, "v0.1.0"), "ui-build"), { recursive: true });
   rig.fetchUiFrom("http://127.0.0.1:1/dl");
-  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, rig.deps()), (error: Error) => error instanceof UpdateRefusal && /^atomaut is at v0\.1\.0, but it has no UI build.*UI build download failed: http:\/\/127\.0\.0\.1:1\/dl\/v0\.1\.0\//.test(error.message));
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, rig.deps()), (error: Error) => error instanceof UpdateRefusalError && /^atomaut is at v0\.1\.0, but it has no UI build.*UI build download failed: http:\/\/127\.0\.0\.1:1\/dl\/v0\.1\.0\//.test(error.message));
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
 });
 
@@ -333,7 +333,7 @@ test("A11-266: a swap that is refused fails the update as a refusal that says cu
   rig.release("0.2.0");
   rig.restarted.length = 0;
   const refusing = rig.deps({ swap: () => { throw new Error("versions/v0.2.0 declares a UI build and has none, so current stays where it is"); } });
-  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, refusing), (error: Error) => error instanceof UpdateRefusal && /^atomaut stays at v0\.1\.0, not moved to v0\.2\.0, because current could not be moved to it: versions\/v0\.2\.0 declares a UI build and has none/.test(error.message));
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, refusing), (error: Error) => error instanceof UpdateRefusalError && /^atomaut stays at v0\.1\.0, not moved to v0\.2\.0, because current could not be moved to it: versions\/v0\.2\.0 declares a UI build and has none/.test(error.message));
   assert.deepEqual(rig.restarted, []);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
 });

@@ -7,7 +7,9 @@ import type { CaptureHostOptions, HostPorts, Size } from "./capture.types.ts";
 /** The size a capture is taken at when `--size` is not given: the size the worker brief asks for. */
 export const DEFAULT_SIZE = "1280x800";
 /** Why a capture was refused, named, so the person sees what to change and nothing started. */
-export class CaptureRefusal extends Error {}
+export class CaptureRefusalError extends Error {
+  override name = "CaptureRefusalError";
+}
 
 /** The largest side a capture may ask for, in pixels: the browser's own viewport limit, far above any screen. */
 const MAX_SIDE = 16_384;
@@ -27,7 +29,7 @@ export function parseSize(text: string): Size {
   const width = Number(match?.[1]);
   const height = Number(match?.[2]);
   if (match === null || !isSide(width) || !isSide(height)) {
-    throw new CaptureRefusal(`--size must be WIDTHxHEIGHT in pixels, such as 1280x800, not ${JSON.stringify(text)}`);
+    throw new CaptureRefusalError(`--size must be WIDTHxHEIGHT in pixels, such as 1280x800, not ${JSON.stringify(text)}`);
   }
   return { width, height };
 }
@@ -65,7 +67,7 @@ export function routeAddress(uiPort: number, route: string): string {
  */
 export function parseRoute(route: string): string {
   if (!/^\/[A-Za-z0-9_\-/]*$/.test(route)) {
-    throw new CaptureRefusal(`the route must be a path of the board such as /settings, not ${JSON.stringify(route)}`);
+    throw new CaptureRefusalError(`the route must be a path of the board such as /settings, not ${JSON.stringify(route)}`);
   }
   return route;
 }

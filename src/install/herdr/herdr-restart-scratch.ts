@@ -19,7 +19,9 @@ import type { HerdrAsync } from "../../ticket-mode/pool/pool-herdr.types.ts";
 import type { ReadyCheck, RestartCheckSeams, Scratch } from "./herdr-restart-scratch.types.ts";
 
 /** What ended the check before it could observe the pass. Its message is said as it is. */
-export class CheckFailed extends Error {}
+export class CheckFailedError extends Error {
+  override name = "CheckFailedError";
+}
 
 /** The most bytes of a Unix socket's path Linux takes. */
 const SOCKET_PATH_MAX = 107;
@@ -75,7 +77,7 @@ const runnersOf = (seams: RestartCheckSeams): Pick<Scratch, "exec" | "wait" | "r
 
 /** Fails the check when `stopped` has been aborted. */
 function haltWhen(stopped: AbortSignal | undefined): void {
-  if (stopped?.aborted === true) throw new CheckFailed("stopped by a signal");
+  if (stopped?.aborted === true) throw new CheckFailedError("stopped by a signal");
 }
 
 /** The environment of the scratch herdr and its panes: every folder under `temporary`, and the stand-ins first on `hostPath`. */
@@ -117,7 +119,7 @@ export const reasonOf = (answer: ExecResult): string => answer.stderr.trim().spl
 /** Restarts the scratch unit of `scratch`, and no other. */
 export async function restartUnit(scratch: Scratch): Promise<void> {
   const answer = await runProgram(scratch, "systemctl", ["--user", "restart", scratch.unit]);
-  if (answer.status !== 0) throw new CheckFailed(`the scratch herdr was not restarted: ${reasonOf(answer)}`);
+  if (answer.status !== 0) throw new CheckFailedError(`the scratch herdr was not restarted: ${reasonOf(answer)}`);
 }
 
 /** Stops the scratch unit of `scratch`. @returns why it would not stop, or nothing when it stopped or is gone */
@@ -146,14 +148,14 @@ async function herdrRun(scratch: Scratch, arguments_: readonly string[], timeout
 /** What the herdr of `scratch` answers the call `arguments_` of the check's own. A refusal ends the check. */
 export async function asked(scratch: Scratch, arguments_: readonly string[]): Promise<string> {
   const answer = await runHerdr(scratch, arguments_);
-  if (answer.status !== 0) throw new CheckFailed(`herdr refused ${arguments_.slice(0, 2).join(" ")}: ${reasonOf(answer)}`);
+  if (answer.status !== 0) throw new CheckFailedError(`herdr refused ${arguments_.slice(0, 2).join(" ")}: ${reasonOf(answer)}`);
   return answer.stdout;
 }
 
 /** Waits for the herdr of `scratch` to answer a listing, or fails saying `when` it did not. Asked without the refusal said, as a server that is starting refuses. */
 export async function awaitAnswer(scratch: Scratch, when: string): Promise<void> {
   const answered = await isReadyWithin(scratch, async () => await refusalFrom(scratch, ["agent", "list"]) === "");
-  if (!answered) throw new CheckFailed(`the scratch herdr did not answer ${when}`);
+  if (!answered) throw new CheckFailedError(`the scratch herdr did not answer ${when}`);
 }
 
 /** Why the herdr of `scratch` refused `arguments_`, or nothing when it took them. */

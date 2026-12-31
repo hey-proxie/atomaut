@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
-import { cloneProjectTree, ProjectTreeRefusal } from "../test-host/test-host-project-tree.ts";
+import { cloneProjectTree, ProjectTreeRefusalError } from "../test-host/test-host-project-tree.ts";
 import type { World, WorldMaker } from "./tree-git.e2e.types.ts";
 import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
 
@@ -55,6 +55,6 @@ function casesFor(name: string, world: WorldMaker): void {
 function assertRefused(world: World): void {
   const { git, plain, checkout, unborn } = world;
   for (const path of [plain, join(plain, "absent"), join(checkout, "folder"), join(checkout, ".git"), unborn]) {
-    assert.throws(() => cloneProjectTree(path, join(temporaryDirectory("tree-git-clone-"), "tree"), git), ProjectTreeRefusal, path);
+    assert.throws(() => cloneProjectTree(path, join(temporaryDirectory("tree-git-clone-"), "tree"), git), ProjectTreeRefusalError, path);
   }
 }

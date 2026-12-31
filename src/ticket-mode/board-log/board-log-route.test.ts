@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
-import { LogReadFailure } from "./board-log.ts";
+import { LogReadFailureError } from "./board-log.ts";
 import type { BoardLogAsk, BoardLogRead } from "./board-log.types.ts";
 import { boardLogRoute, MAX_BACK_MS } from "./board-log-route.ts";
 
@@ -40,7 +40,7 @@ test("a since and a kind are read and the reader's answer is the route's", async
 });
 
 test("a log that cannot be read is a 502 naming the command, never an empty log", async () => {
-  const { get } = routeOver(new LogReadFailure("journalctl --user -u atomaut-instance.service: No journal files were found."));
+  const { get } = routeOver(new LogReadFailureError("journalctl --user -u atomaut-instance.service: No journal files were found."));
   assert.deepEqual(await get(`since=${NOW}`), [502, { error: "the board's log could not be read: journalctl --user -u atomaut-instance.service: No journal files were found." }]);
 });
 

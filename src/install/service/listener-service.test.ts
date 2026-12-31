@@ -7,7 +7,7 @@ import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { stableNode } from "../listener/stable-node.ts";
 import { onboardServices } from "../onboard.ts";
-import { main, type RunResult, SERVICE_NAMES, type ServiceDependencies, serviceName, ServiceRefusal, startService, stopService, TOOL_SERVICES, unitFor } from "../service.ts";
+import { main, type RunResult, SERVICE_NAMES, type ServiceDependencies, serviceName, ServiceRefusalError, startService, stopService, TOOL_SERVICES, unitFor } from "../service.ts";
 
 const CELLAR_NODE = "/opt/homebrew/Cellar/node/25.1.0/bin/node";
 const STABLE_NODE = "/opt/homebrew/opt/node/bin/node";
@@ -100,10 +100,10 @@ test("the environment is the host file, the home, the gh account and PATH, and t
 });
 
 test("it is refused on Linux, where the chairman-listen host unit is the listener, and without messaging:listen in the command table", () => {
-  assert.throws(() => unitFor("listener", mac({ platform: "linux" }).services), (error: Error) => error instanceof ServiceRefusal
+  assert.throws(() => unitFor("listener", mac({ platform: "linux" }).services), (error: Error) => error instanceof ServiceRefusalError
     && error.message === "the listener service runs on macOS; on Linux the chairman-listen host unit runs `messaging:listen`");
   const without = Object.fromEntries(Object.entries(COMMANDS).filter(([command]) => command !== "messaging:listen"));
-  assert.throws(() => unitFor("listener", mac({ commands: without }).services), (error: Error) => error instanceof ServiceRefusal && /runs `atomaut messaging:listen`, which this version of atomaut does not have/.test(error.message));
+  assert.throws(() => unitFor("listener", mac({ commands: without }).services), (error: Error) => error instanceof ServiceRefusalError && /runs `atomaut messaging:listen`, which this version of atomaut does not have/.test(error.message));
 });
 
 for (const action of ["start", "stop", "status"]) {

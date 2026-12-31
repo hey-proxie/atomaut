@@ -2,7 +2,7 @@
 
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
 import { firstLine } from "../../decisions/decision-route.ts";
-import { HandReviewRefusal } from "../../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
+import { HandReviewRefusalError } from "../../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import type { Answer } from "../index.types.ts";
 import { approvalOf } from "../pull-arm-route/approval.ts";
 import type { HoldTarget, Released } from "../pull-hold-route.types.ts";
@@ -57,7 +57,7 @@ async function reviewSaid(target: HoldTarget): Promise<string> {
   try {
     return await startedReview(target);
   } catch (error) {
-    if (!(error instanceof HandReviewRefusal)) return `not started: ${firstLine(error)}`;
+    if (!(error instanceof HandReviewRefusalError)) return `not started: ${firstLine(error)}`;
     return `not started now: ${error.message}. Where only checks not yet green keep it, it starts by itself once they are`;
   }
 }

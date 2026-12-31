@@ -12,7 +12,7 @@ import { clones } from "../settings-view/settings-fixture.ts";
 import { readTicketSettings } from "./host-file-reading.ts";
 import { claimantOf, instanceIdOf } from "./instance-identity.ts";
 import { parseTicketSettings } from "./settings-parse.ts";
-import type { TicketSettingsRefusal } from "./settings-refusal.ts";
+import type { TicketSettingsRefusalError } from "./settings-refusal.ts";
 
 /**
  * The host file read from the default path, with the environment given: the path asked for is ~/.atomaut/host.json, and the three clones are read.
@@ -29,7 +29,7 @@ function assertDefaultHostFileRead(environment: Record<string, string | undefine
 test("with $ATOMAUT_HOST unset or empty, the host file is ~/.atomaut/host.json", () => {
   const home = "/home/me";
   for (const environment of [{}, { [HOST_FILE_ENV]: "" }]) assertDefaultHostFileRead(environment, home);
-  assert.throws(() => readTicketSettings({}, () => { throw new Error("ENOENT"); }, home), (error: TicketSettingsRefusal) => error.field === HOST_FILE_ENV && /\.atomaut\/host\.json, which cannot be read/.test(error.message));
+  assert.throws(() => readTicketSettings({}, () => { throw new Error("ENOENT"); }, home), (error: TicketSettingsRefusalError) => error.field === HOST_FILE_ENV && /\.atomaut\/host\.json, which cannot be read/.test(error.message));
 });
 
 test("a set $ATOMAUT_HOST is the file it names, and an unreadable one is refused by name and never falls back to ~/.atomaut", () => {

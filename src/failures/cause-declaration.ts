@@ -15,7 +15,7 @@ import { HOST_AND_ORG_CAUSES } from "./cause-declaration/host-and-org-causes.ts"
 import { PULL_REQUEST_CAUSES } from "./cause-declaration/pull-request-causes.ts";
 import { QUEUE_CAUSES } from "./cause-declaration/queue-causes.ts";
 import { causesOf, type declareCause, declaredCauses, profilesOf } from "./cause-shape.ts";
-export { CauseDeclarationRefusal, causesOf, declareCause, declaredCauses, GROUPS, profilesOf } from "./cause-shape.ts";
+export { CauseDeclarationRefusalError, causesOf, declareCause, declaredCauses, GROUPS, profilesOf } from "./cause-shape.ts";
 
 const SOURCE = ".agent-org/project.json";
 const require = createRequire(import.meta.url);

@@ -5,7 +5,7 @@
  * WHO WRITES WHAT: `spec.json` is the command's (`atomaut process`), `state.json` the supervisor's, and the command's as it starts and stops one, `output.log` the supervisor's, and `board.json` the board's alone. Each JSON file is written
  * whole and renamed into place, so no reader sees half of one. No variable's VALUE is ever in them, only the names.
  *
- * WHAT CANNOT BE READ IS NOT EMPTY. A folder or a file that is not there holds no process; one that is there and cannot be read, or is not what was written, throws {@link UnreadableRecord}. Taken for no record, it would have the board stop
+ * WHAT CANNOT BE READ IS NOT EMPTY. A folder or a file that is not there holds no process; one that is there and cannot be read, or is not what was written, throws {@link UnreadableRecordError}. Taken for no record, it would have the board stop
  * a live process as one nobody owns, or leave it without a word.
  */
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -18,10 +18,10 @@ import { runUnitName } from "../run-scope/scope.ts";
 import type { AllRecords, AsyncReading, BoardNote, LiveStatus, ProcessRecord, ProcessSpec, ProcessState, ProcessStatus, Reading } from "./record.types.ts";
 
 /** A ticket's processes are on the disk and cannot be read. The message names the path and says why. */
-export class UnreadableRecord extends Error {
-  constructor(path: string, why: string) {
-    super(`${path} cannot be read: ${why}`);
-    this.name = "UnreadableRecord";
+export class UnreadableRecordError extends Error {
+  constructor(path: string, why: string, options?: ErrorOptions) {
+    super(`${path} cannot be read: ${why}`, options);
+    this.name = "UnreadableRecordError";
   }
 }
 
@@ -72,14 +72,14 @@ export function writeKill(directory: string, begun: number, detail: string): voi
   if (held?.begun === begun) writeState(directory, { ...held, detail });
 }
 
-/** The processes of the ticket `key` whose files are in `ticketDirectory`, by name. THROWS {@link UnreadableRecord}. */
+/** The processes of the ticket `key` whose files are in `ticketDirectory`, by name. THROWS {@link UnreadableRecordError}. */
 export const recordsOf = (ticketDirectory: string, key: string): ProcessRecord[] =>
   foldersIn(join(ticketDirectory, "processes")).toSorted(compareCodeUnits).flatMap((name) => readRecord(ticketDirectory, key, name) ?? []);
 
-/** The tickets that have a folder under `stateDirectory`. THROWS {@link UnreadableRecord}. */
+/** The tickets that have a folder under `stateDirectory`. THROWS {@link UnreadableRecordError}. */
 export const ticketKeysIn = (stateDirectory: string): string[] => foldersIn(ticketsDirectory(stateDirectory));
 
-/** The processes of every ticket under `stateDirectory`. One ticket that cannot be read does not hide the others. THROWS {@link UnreadableRecord} when the tickets themselves cannot be listed. */
+/** The processes of every ticket under `stateDirectory`. One ticket that cannot be read does not hide the others. THROWS {@link UnreadableRecordError} when the tickets themselves cannot be listed. */
 export function allRecords(stateDirectory: string): AllRecords {
   const reads = ticketKeysIn(stateDirectory).map((key) => ({ key, read: attempt(() => recordsOf(ticketFilesDirectory(stateDirectory, key), key)) }));
   return {
@@ -131,7 +131,7 @@ async function unlessAbsentAsync<T>(path: string, read: AsyncReading<T>): Promis
   return absentOrThrow(path, done.error);
 }
 
-/** The process `name` of the ticket `key` whose files are in `ticketDirectory`, or null when there is none. THROWS {@link UnreadableRecord}. */
+/** The process `name` of the ticket `key` whose files are in `ticketDirectory`, or null when there is none. THROWS {@link UnreadableRecordError}. */
 export function readRecord(ticketDirectory: string, key: string, name: string): ProcessRecord | null {
   const directory = processDirectory(ticketDirectory, name);
   const spec = readSpec(directory);
@@ -139,25 +139,25 @@ export function readRecord(ticketDirectory: string, key: string, name: string): 
   return spec === null || state === null ? null : { key, dir: directory, spec, state, note: readJson<BoardNote>(directory, NOTE) };
 }
 
-/** The spec in the folder `directory`, or null when it holds none. THROWS {@link UnreadableRecord}. */
+/** The spec in the folder `directory`, or null when it holds none. THROWS {@link UnreadableRecordError}. */
 export const readSpec = (directory: string): ProcessSpec | null => checkedSpec(directory, readJson<ProcessSpec>(directory, SPEC));
 
 function checkedSpec(directory: string, spec: ProcessSpec | null): ProcessSpec | null {
   if (spec === null) return null;
   const isWhole = PROCESS_NAME.test(spec.name) && [spec.command, spec.ports, spec.env].every(Array.isArray) && Number.isFinite(spec.deadline);
-  if (!isWhole) throw new UnreadableRecord(join(directory, SPEC), "it is not the spec of a process");
+  if (!isWhole) throw new UnreadableRecordError(join(directory, SPEC), "it is not the spec of a process");
   return spec;
 }
 
-/** The state in the folder `directory`, or null when it holds none. THROWS {@link UnreadableRecord}. */
+/** The state in the folder `directory`, or null when it holds none. THROWS {@link UnreadableRecordError}. */
 export const readState = (directory: string): ProcessState | null => checkedState(directory, readJson<ProcessState>(directory, STATE));
 
 function checkedState(directory: string, state: ProcessState | null): ProcessState | null {
-  if (state !== null && !(typeof state.status === "string" && Number.isFinite(state.begun))) throw new UnreadableRecord(join(directory, STATE), "it is not the state of a process");
+  if (state !== null && !(typeof state.status === "string" && Number.isFinite(state.begun))) throw new UnreadableRecordError(join(directory, STATE), "it is not the state of a process");
   return state;
 }
 
-/** The JSON object in the file `name` of the folder `directory`, or null when it is not there. THROWS {@link UnreadableRecord}. */
+/** The JSON object in the file `name` of the folder `directory`, or null when it is not there. THROWS {@link UnreadableRecordError}. */
 function readJson<T>(directory: string, name: string): T | null {
   const path = join(directory, name);
   const text = readUnlessAbsent(path, () => readFileSync(path, "utf8"));
@@ -167,7 +167,7 @@ function readJson<T>(directory: string, name: string): T | null {
 function objectIn<T>(path: string, text: string): T {
   const parsed = attempt(() => JSON.parse(text) as T | null);
   if (parsed.ok && parsed.value !== null && typeof parsed.value === "object") return parsed.value;
-  throw new UnreadableRecord(path, "it does not hold a JSON object");
+  throw new UnreadableRecordError(path, "it does not hold a JSON object");
 }
 
 /** Write `value` as the JSON file `name` of the folder `directory`, whole or not at all. */
@@ -178,10 +178,10 @@ function writeJson(directory: string, name: string, value: unknown): void {
   renameSync(partial, join(directory, name));
 }
 
-/** The names of the folders in `path`; none when it is not there. THROWS {@link UnreadableRecord}. */
+/** The names of the folders in `path`; none when it is not there. THROWS {@link UnreadableRecordError}. */
 const foldersIn = (path: string): string[] => readUnlessAbsent(path, () => readdirSync(path, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)) ?? [];
 
-/** What `read` gives of `path`, or null when nothing is there. THROWS {@link UnreadableRecord} for every other failure. */
+/** What `read` gives of `path`, or null when nothing is there. THROWS {@link UnreadableRecordError} for every other failure. */
 function readUnlessAbsent<T>(path: string, read: Reading<T>): T | null {
   const done = attempt(read);
   if (done.ok) return done.value;
@@ -190,5 +190,5 @@ function readUnlessAbsent<T>(path: string, read: Reading<T>): T | null {
 
 function absentOrThrow(path: string, error: unknown): null {
   if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-  throw new UnreadableRecord(path, messageOf(error));
+  throw new UnreadableRecordError(path, messageOf(error));
 }

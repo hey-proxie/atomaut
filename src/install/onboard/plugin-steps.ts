@@ -22,7 +22,7 @@ import type { OnboardOutput } from "./onboard-output.types.ts";
 import type { PluginContext, PluginDependencyInput, PluginSayInput, PluginStepInput } from "./plugin-steps.types.ts";
 import { plannedProviders } from "./provider-blocks.ts";
 import type { PlannedBlocks } from "./provider-blocks.types.ts";
-import { OnboardRefusal } from "./run-inputs.ts";
+import { OnboardRefusalError } from "./run-inputs.ts";
 import type { OnboardOptions, Session } from "./run-inputs.types.ts";
 
 /**
@@ -139,7 +139,7 @@ async function runStep(step: OnboardStep, settings: PluginSettings, stepDependen
   try {
     return await step.run(settings, stepDependencies);
   } catch (error) {
-    throw new OnboardRefusal(Error.isError(error) ? error.message : String(error));
+    throw new OnboardRefusalError(Error.isError(error) ? error.message : String(error));
   }
 }
 
@@ -234,7 +234,7 @@ function inBlockOrder(plugin: CatalogPlugin): number {
 function refuseRefusedPlugins(result: LoadResult): void {
   const unbuilt = new Set(result.unbuilt.map(({ plugin }) => plugin.name));
   const refused = result.refusals.filter(({ plugin }) => !unbuilt.has(plugin));
-  if (refused.length > 0) throw new OnboardRefusal(refused.map(({ plugin, concern, why }) => `the ${concern} plugin ${plugin} was refused: ${why}`).join("; "));
+  if (refused.length > 0) throw new OnboardRefusalError(refused.map(({ plugin, concern, why }) => `the ${concern} plugin ${plugin} was refused: ${why}`).join("; "));
 }
 
 /**

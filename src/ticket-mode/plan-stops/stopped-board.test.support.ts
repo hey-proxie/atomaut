@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { actionTools } from "../../mcp/action-tools.ts";
-import { BoardRefusal } from "../../mcp/board/board-client.ts";
+import { BoardRefusalError } from "../../mcp/board/board-client.ts";
 import type { BoardClient } from "../../mcp/board/board-client.types.ts";
 import { paneInputTools } from "../../mcp/panes/pane-input-tool.ts";
 import { paneTools } from "../../mcp/panes/pane-tool.ts";
@@ -86,7 +86,7 @@ function toolsOver({ made }: BoardParts) {
   const call = async (method: string, path: string, body: Record<string, unknown> = {}) => {
     const { pathname, searchParams } = new URL(path, "http://board");
     const [status, value] = await made.api(method, pathname, { body, query: searchParams });
-    if (status >= 400) throw new BoardRefusal(status, String((value as ErrorBody).error));
+    if (status >= 400) throw new BoardRefusalError(status, String((value as ErrorBody).error));
     return value;
   };
   const board: BoardClient = { read: (path) => call("GET", path), send: (path, body) => call("POST", path, body) };

@@ -4,7 +4,7 @@
  */
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import type { Setting } from "../ticket-mode/providers/setting-reads.types.ts";
-import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
+import { TicketSettingsRefusalError } from "../ticket-mode/settings/settings-refusal.ts";
 import { sayUnknownSettings } from "../ticket-mode/settings/unknown-setting-notice.ts";
 import type { SayUnknown } from "../ticket-mode/settings/unknown-setting-notice.types.ts";
 import { knownHostFile } from "../ticket-mode/settings/unknown-settings.ts";
@@ -93,7 +93,7 @@ function settingOfKnown(host: unknown, { name, source, say }: SettingOfKnownOpti
   try {
     return codeHostSettingIn(saidKnown(host, say), name);
   } catch (error) {
-    if (error instanceof TicketSettingsRefusal) throw new HostConfigRefusal(error.field, error.reason, { source });
+    if (error instanceof TicketSettingsRefusalError) throw new HostConfigRefusal(error.field, error.reason, { source });
     throw error;
   }
 }
