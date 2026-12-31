@@ -59,13 +59,13 @@ function leaseOf({ jobserver }: Rig): Lease {
   return lease;
 }
 
-/** The value of `figure` for the one lease, as the board would send it now. */
+/** The value of `figure` for the one lease, as the board of the `jobserver` would send it now. */
 function figureOf({ jobserver }: Rig, figure: string): number | undefined {
   const samples = budgetSamples((name, value, labels = {}) => ({ labels: { __name__: name, ...labels }, value }), { host: jobserver.hostView(), waits: [], earlier: new Map(), teams: new Set() });
   return samples.find((sample) => sample.labels.__name__ === figure && sample.labels.name === NAME)?.value;
 }
 
-/** End the lease `id`, and see that none is left. */
+/** End the lease `id` through the `client`, and see that the `jobserver` has none left. */
 async function released({ client, jobserver }: Rig, id: string): Promise<void> {
   const answer = await client.release(id);
   assert.ok(answer.ok);
