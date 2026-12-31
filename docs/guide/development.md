@@ -113,7 +113,7 @@ The exit code is 1 when a journey run this time failed, 2 for options it refuses
 
 | State | Meaning |
 | --- | --- |
-| passed | every linked test passed, this time or at an earlier run since which no path of the journey changed. Only this counts as proven. |
+| passed | every linked test passed, this time or at an earlier run since which neither its paths, its test files nor its list of tests changed. Only this counts as proven. |
 | failed | a linked test failed, or gave no result. |
 | skipped | the test runner skipped a linked test. |
 | stale | not run this time, and since it last passed one of its paths or test files changed, or its list of tests did; or it passed with uncommitted changes. |
