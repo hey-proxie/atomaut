@@ -22,13 +22,13 @@ export async function isPlanReached(context: PoolContext, queued: Ticket): Promi
 }
 
 /**
- * Record the numbered steps of the plan each of `keys` starts with, read from the plan files the run was queued with, before its brief is written (A11-219). A planning run has no plan yet and records none. Throws when a plan file cannot be read, so the run does not start as if it had no plan.
+ * Record the numbered steps of the plan each of `keys` starts with, read from the plan files the run was queued with, before its brief is written (A11-219). A planning run has no plan yet and records none. Rejects when a plan file cannot be read, so the run does not start as if it had no plan.
  * @param context the pool
  * @param keys the ticket keys of the runs starting
  */
-export function recordPlan(context: PoolContext, keys: readonly string[]): void {
+export async function recordPlan(context: PoolContext, keys: readonly string[]): Promise<void> {
   for (const key of keys) {
-    const steps = plannedStepsOf(context, key);
+    const steps = await plannedStepsOf(context, key);
     update(context, (queue) => recordPlannedSteps(queue, key, steps));
   }
 }

@@ -1,7 +1,7 @@
 // @ts-check
 import type { ReplanMove } from "../board-view/file-holds/moved-paths.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { planFiles, plannedAgainstIn } from "../pool-ticket-text/plan-file-reading.ts";
+import { planFiles, plannedAgainstIn } from "../pool-ticket-text/plan-files.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PlannedAgainst } from "../queue/ticket-reads/queue-ticket-text.types.ts";
 
@@ -14,5 +14,5 @@ import type { PlannedAgainst } from "../queue/ticket-reads/queue-ticket-text.typ
 export async function stampForMoves(context: PoolContext, entry: Entry, moved: readonly ReplanMove[]): Promise<PlannedAgainst | undefined> {
   if (entry.planRead === undefined || moved.every(({ to }) => to !== null)) return undefined;
   const files = await planFiles(context, entry.ticket);
-  return plannedAgainstIn(files, context.settings.plan) ?? undefined;
+  return (await plannedAgainstIn(files, context.settings.plan)) ?? undefined;
 }

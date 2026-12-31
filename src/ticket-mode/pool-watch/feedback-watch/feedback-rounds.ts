@@ -163,9 +163,9 @@ function conflictOnlyOf(context: PoolContext, readable: readonly UrlRead[], feed
  * @param context the pool
  * @param key the ticket key of the run
  */
-export function doesRouteStandoff(context: PoolContext, key: string): boolean {
+export async function doesRouteStandoff(context: PoolContext, key: string): Promise<boolean> {
   const current = context.store.get().entries.find((each) => each.ticket.key === key);
-  return current !== undefined && current.phase === "finished" && didStartStandoffRound(context, current);
+  return current !== undefined && current.phase === "finished" && await didStartStandoffRound(context, current);
 }
 
 /** Whether this pass starts a round of the run's worker for something other than a conflict: new review feedback on a watched run, or any of `lines` (red checks, the merge queue's removals, a reviewer's request). PURE.

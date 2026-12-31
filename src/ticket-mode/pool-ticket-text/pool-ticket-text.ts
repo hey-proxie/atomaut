@@ -11,7 +11,8 @@
  * A plan with no stamp, such as one a person attached, is never read as stale: nothing records the text it was written against.
  */
 
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
+import { copyFile, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
@@ -39,14 +40,15 @@ import type { TextsRead } from "../start-order/follow-priority.types.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
-import { currentPlanOf, downloadPlanFolder, plannedAgainstIn } from "./plan-file-reading.ts";
+import { downloadPlanFolder, plannedAgainstIn, readCurrentPlan } from "./plan-files.ts";
 import type { PreviousPlan } from "./plan-folder.types.ts";
 import { followDecisionsOf, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
 import { changeFile, changeMessage } from "./pool-ticket-change-text.ts";
 import type { PromptChange, ReplanningContext } from "./pool-ticket-text.types.ts";
 import { canReplan, isDescriptionStale, STALE_WORDS, staleReason } from "./pool-ticket-text/plan-staleness.ts";
 import { hasBlockedPull, isWaitingOnDecision, watchedKeys } from "./pool-ticket-text/watched-runs.ts";
-export { currentPlanOf, currentPlanText, isPlanUnreadable, planDecisions, planFiles, plannedAgainstIn, planStepSection, planUnreadableWords, readPlanFile } from "./plan-file-reading.ts";
+export { currentPlanText } from "./plan-file-reading.ts";
+export { isPlanUnreadable, planDecisions, planFiles, plannedAgainstIn, plannedAgainstOf, planStepSection, planUnreadableWords, readCurrentPlan, readCurrentPlanText } from "./plan-files.ts";
 
 /**
  * The change from the text `from` to the text `to`, noticed now.
@@ -261,18 +263,34 @@ async function copyPreviousPlan(context: PoolContext, ticket: Ticket, titles: re
   const { plan } = context.settings;
   const { kept, superseded } = await downloadPlanFolder(context, ticket);
   const directory = join(ticketDirectory(context.settings, ticket.key), PREVIOUS_PLAN_DIR);
-  mkdirSync(directory, { recursive: true });
-  const stamped = superseded.filter((path) => plannedAgainstIn([path], plan) !== null).map((path) => copyInto(directory, path));
-  const listed = kept.filter((path) => titles.includes(titleOfDownload(path))).map((path) => copyInto(directory, path));
-  const current = plan === null ? null : currentPlanOf(kept, plan);
-  return { copies: [...new Set([...stamped, ...listed])], superseded: stamped.map(titleOfDownload), current: current === null ? null : titleOfDownload(current) };
+  await mkdir(directory, { recursive: true });
+  const stamped = await copiesIn(directory, await stampedAmong(superseded, plan));
+  const listed = await copiesIn(directory, kept.filter((each) => titles.includes(titleOfDownload(each))));
+  const current = plan === null ? null : await readCurrentPlan(kept, plan);
+  return { copies: [...new Set([...stamped, ...listed])], superseded: stamped.map(titleOfDownload), current: current === null ? null : titleOfDownload(current.path) };
+}
+
+/** The plan files among `paths` that carry the board's stamp, of those the pattern `plan` matches. */
+async function stampedAmong(paths: readonly string[], plan: string | null): Promise<string[]> {
+  const stamped: string[] = [];
+  for (const path of paths) {
+    if ((await plannedAgainstIn([path], plan)) !== null) stamped.push(path);
+  }
+  return stamped;
+}
+
+/** Each of `paths` copied into `directory` ({@link copyInto}), one after another; returns the copies. */
+async function copiesIn(directory: string, paths: readonly string[]): Promise<string[]> {
+  const copies: string[] = [];
+  for (const path of paths) copies.push(await copyInto(directory, path));
+  return copies;
 }
 
 /** `path` copied into `directory` under its title, in place of what is there, a link included; a file already there is left. */
-function copyInto(directory: string, path: string): string {
+async function copyInto(directory: string, path: string): Promise<string> {
   const copy = join(directory, titleOfDownload(path));
   if (copy === path) return copy;
-  rmSync(copy, { force: true });
-  copyFileSync(path, copy);
+  await rm(copy, { force: true });
+  await copyFile(path, copy);
   return copy;
 }

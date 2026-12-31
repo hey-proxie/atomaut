@@ -1,6 +1,7 @@
 // @ts-check
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { copyFile, mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { canAutoAnswer } from "../decisions/auto-answer.ts";
@@ -9,8 +10,8 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isPlanning, isSameRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
 import { recordCapDecision, settleCapRound } from "../pool/standoff/pool-cap.ts";
 import { recordPlannerDecision, recordWorkerRoundEnded, settlePlannerRound } from "../pool/standoff/pool-standoff.ts";
-import { settlePlanFolder } from "../pool-ticket-text/plan-file-reading.ts";
-import { claimPlanFolder } from "../pool-ticket-text/plan-folder.ts";
+import { settlePlanFolder } from "../pool-ticket-text/plan-files.ts";
+import { claimPlanFolder, inPlanFolder } from "../pool-ticket-text/plan-folder.ts";
 import { planFiles as downloadPlanFiles } from "../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry, Outcome, WorkingOutcome, WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
 import { noteWorking } from "../queue/queue-transitions/working-note.ts";
@@ -198,21 +199,29 @@ async function readPlanBack(context: PoolContext, entry: Entry, planDirectory: s
     await downloadPlanFiles(context, fresh ?? entry.ticket);
   } catch (error) {
     log(`${key}: the amended plan could not be downloaded again (${messageOf(error)}); the reviewer reads the files the planner wrote`);
-    keepPlannerFiles(context, key, planDirectory);
+    await keepPlannerFiles(context, key, planDirectory);
   }
 }
 
-function keepPlannerFiles(context: PoolContext, key: string, planDirectory: string): void {
-  const pathsDirectory = join(ticketDirectory(context.settings, key), "paths");
-  mkdirSync(pathsDirectory, { recursive: true });
+async function keepPlannerFiles(context: PoolContext, key: string, planDirectory: string): Promise<void> {
   const directory = ticketDirectory(context.settings, key);
-  claimPlanFolder(directory);
-  const returned = readdirSync(planDirectory).map((name) => {
-    copyFileSync(join(planDirectory, name), join(pathsDirectory, name));
-    return join(pathsDirectory, name);
-  });
+  const pathsDirectory = join(directory, "paths");
+  await mkdir(pathsDirectory, { recursive: true });
+  const moves = await claimPlanFolder(directory);
+  const returned = await inPlanFolder(directory, () => copiedFiles(planDirectory, pathsDirectory));
   const { plan } = context.settings;
-  if (plan !== null) settlePlanFolder({ directory, returned, plan, drops: "plans" });
+  if (plan !== null) await settlePlanFolder({ directory, returned, plan, drops: "plans", moves });
+}
+
+/** The files of `from`, copied into `to` one after another; returns where the copies are. */
+async function copiedFiles(from: string, to: string): Promise<string[]> {
+  const names = await readdir(from);
+  const copies: string[] = [];
+  for (const name of names) {
+    await copyFile(join(from, name), join(to, name));
+    copies.push(join(to, name));
+  }
+  return copies;
 }
 
 /**

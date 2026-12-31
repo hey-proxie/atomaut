@@ -19,6 +19,7 @@ import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { stopVerdict } from "../../hook.ts";
+import { until } from "../../pool-settle/pool-settled-fixture.ts";
 import { retry } from "../../queue/person-actions/queue-retry.ts";
 import { STALE_OUTCOME_FILE } from "../../worker-files/worker-files.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
@@ -32,7 +33,7 @@ import { endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts"
 import { planTracker } from "../fixtures/tracker-and-writer-fixture/planning-run.test.support.ts";
 import type { DenyRule, Release } from "../index.types.ts";
 import { herdrName, parseOutcome, ticketDirectory, ticketFolder } from "../pool.ts";
-import type { HeldAttachment } from "./parked-runs-and-planning.types.ts";
+import type { HasBegun, HeldAttachment } from "./parked-runs-and-planning.types.ts";
 
 test("a run that hands its ticket back is parked: its workspace and pane stay, and it holds no slot", async () => {
   await eachCaseAsync(([{ kind: "needs-human", reason: "which colour?" }, { kind: "wrong-repo", where: "netbox" }, null]), async (outcome) => {
@@ -143,7 +144,7 @@ test("a plan is attached once, though more ticks see its outcome while it is att
   const calls: string[] = [];
   const tracker: TicketSource = { ...source, attachPlan: (key) => { calls.push(key); return new Promise<string | null>((resolve) => { release = () => resolve(null); }); } };
   const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: tracker, planFirst: ["NBF-1"] });
-  await plannedRun(made);
+  await plannedRun(made, () => calls.length > 0);
   await made.pool.tick();
   release?.();
   await settled();
@@ -177,10 +178,20 @@ test("a stop while a plan is attached is the person's last word: the ticket is n
   let release: Release | undefined;
   const tracker: TicketSource = { ...source, attachPlan: () => new Promise<string | null>((resolve) => { release = () => resolve(null); }) };
   const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: tracker, planFirst: ["NBF-1"] });
-  await plannedRun(made);
+  await plannedRun(made, () => release !== undefined);
   made.pool.stop("NBF-1");
   release?.();
   await settled();
+  assert.equal(made.entry("NBF-1").outcome?.kind, "stopped");
+});
+
+test("HEY-631: a stop while the plan's stamp is written leaves the ticket without that run's plan", async () => {
+  const { tracker, calls } = heldTracker();
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: tracker, planFirst: ["NBF-1"] });
+  await plannedRun(made);
+  made.pool.stop("NBF-1");
+  await settled();
+  assert.deepEqual(calls, []);
   assert.equal(made.entry("NBF-1").outcome?.kind, "stopped");
 });
 
@@ -205,22 +216,24 @@ test("a planning run starts with an empty plan folder, so an earlier attempt's f
 
 /** A planning run of NBF-1 that has written its plan and `planned`, its attach held by `heldTracker` until the test lets it go. */
 async function heldPlanning() {
-  const { tracker, held } = heldTracker();
+  const { tracker, held, calls } = heldTracker();
   const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: tracker, planFirst: ["NBF-1"] });
-  await plannedRun(made);
+  await plannedRun(made, () => calls.length > 0);
   return { ...made, held };
 }
 
 /**
  * Start NBF-1's planning run and have it write a plan and `planned`, then tick so its attach begins.
  * @param made the setup the planning run is started in
+ * @param hasBegun whether the attach a test holds has begun: its plan is read first, so it may begin after the tick has ended
  */
-async function plannedRun(made: ReturnType<typeof setup>) {
+async function plannedRun(made: ReturnType<typeof setup>, hasBegun: HasBegun = () => true) {
   await made.pool.tick();
   writeFileSync(join(ticketDirectory(made.settings, "NBF-1"), "plan", "NBF-1-0001-plan-fit.md"), "# Fit\n");
   writeFileSync(join(ticketDirectory(made.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "planned" }));
   made.status.set(herdrName("NBF-1"), "idle");
   await made.pool.tick();
+  await until(hasBegun, "the attach of the plan");
 }
 /** A tracker whose attach waits until the test lets it go, then succeeds or fails. */
 function heldTracker() {

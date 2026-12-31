@@ -84,7 +84,7 @@ test("HEY-312: a queued feedback round follows its ticket's priority, and nothin
 });
 
 test("HEY-312: a run raised during its planning keeps its planner's slot", async () => {
-  const made = onOneSlot(["NBF-1", "NBF-2"], { options: { planFirst: ["NBF-1"], tickets: PLANNER } });
+  const made = onOneSlot(["NBF-1", "NBF-2"], { options: { planFirst: ["NBF-1"], tickets: PLANNER }, wrap: blockersAfterPlans });
   await made.tick();
   assert.deepEqual(made.running(), ["NBF-1"]);
   made.tracker.setPriority("NBF-1", URGENT);
@@ -102,6 +102,14 @@ test("HEY-312: a run raised during its planning keeps its planner's slot", async
   assert.equal(kept.length, 1);
   assert.deepEqual([made.running(), made.entry("NBF-1").planned], [["NBF-1"], true]);
 });
+
+/** `tracker`, whose blockers come after the queued runs' plans have been read from disk, as a tracker's over the network do: a pass between the two would say what holds the runs a second time. */
+function blockersAfterPlans(tracker: TicketSource): TicketSource {
+  return { ...tracker, blockers: async () => {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return new Map();
+  } };
+}
 
 /** The priority the run of `key` on the queue of `made` has for its ticket. */
 const priorityOf = (made: ReturnType<typeof onOneSlot>): number => made.entry("NBF-1").ticket.priority;

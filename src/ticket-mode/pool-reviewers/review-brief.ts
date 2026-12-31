@@ -41,7 +41,7 @@ export const bodyOf = (state: ReviewState): string => String(state.view.body ?? 
  */
 export async function briefOf(context: PoolContext, url: string, state: ReviewState): Promise<ReviewBrief> {
   const held = await refreshedHeldBy(context, url);
-  const ticket = ticketPartOf(context, { url, state, held });
+  const ticket = await ticketPartOf(context, { url, state, held });
   const closing = held === undefined ? null : await closingOf({ ctx: context, url, held, body: bodyOf(state) });
   return briefOfParts(ticket, { approvalOnlyRed: await isWaitingOnlyForReview(context, url, state), closing });
 }
@@ -91,10 +91,10 @@ async function refreshedHeldBy(context: PoolContext, url: string): Promise<Entry
 }
 
 
-function ticketPartOf(context: PoolContext, { url, state, held }: PullAndHold): TicketPart {
-  const step = reviewStepOf(context, held, { url, body: bodyOf(state) });
+async function ticketPartOf(context: PoolContext, { url, state, held }: PullAndHold): Promise<TicketPart> {
+  const step = await reviewStepOf(context, held, { url, body: bodyOf(state) });
   const decisions = decisionsOf(held?.ticket.description);
-  const planned = held === undefined ? null : planDecisions(context, held.ticket.key);
+  const planned = held === undefined ? null : await planDecisions(context, held.ticket.key);
   const closedWork = held === undefined ? null : closedWorkLines(closedWorkOf(ticketDirectory(context.settings, held.ticket.key)));
   return { doneWhen: contractOf(held?.ticket.description), decisions, planned, closedWork, step, authorModels: authorModelsOf(held) };
 }
@@ -107,9 +107,9 @@ function authorModelsOf(held: Entry | undefined): readonly string[] {
 }
 
 /** The step the pull request `pull` is judged against, from its address, its body and the run `held` that holds it, with the plan's section for it read through `context`, or null when there is none to judge. */
-function reviewStepOf(context: PoolContext, held: Entry | undefined, pull: PullBody): ReviewStep | null {
+async function reviewStepOf(context: PoolContext, held: Entry | undefined, pull: PullBody): Promise<ReviewStep | null> {
   const step = judgedStepOf(pull.body, held?.steps ?? [], pull.url);
-  return step === null ? null : { ...step, section: held === undefined ? null : planStepSection(context, held.ticket.key, step.step) };
+  return step === null ? null : { ...step, section: held === undefined ? null : await planStepSection(context, held.ticket.key, step.step) };
 }
 
 function briefOfParts({ doneWhen, decisions, planned, closedWork, step, authorModels }: TicketPart, { approvalOnlyRed, closing }: BriefClosing): ReviewBrief {

@@ -7,6 +7,15 @@ export type IsLatestClaim = () => boolean;
  */
 export type PlanFolder = Readonly<{ directory: string; returned: readonly string[]; plan: string; drops?: "all" | "plans"; moves?: IsLatestClaim }>;
 
+/** A ticket's folder `directory` whose plan files are being moved, and whether they still may. */
+export type FolderMoves = Readonly<{ directory: string; moves: IsLatestClaim }>;
+
+/** One `file` of such a folder being moved. */
+export type FolderMove = FolderMoves & Readonly<{ file: string }>;
+
+/** What is done in a plan folder during one turn there. */
+export type FolderWork<T> = () => Promise<T>;
+
 /** The files of a plan folder being sorted: those `there` that were just put in it, all the plain files `onDisk`, and the `current` plan. */
 export type FolderFiles = Readonly<{ there: readonly string[]; onDisk: readonly string[]; current: string; plan: string; drops?: "all" | "plans" }>;
 

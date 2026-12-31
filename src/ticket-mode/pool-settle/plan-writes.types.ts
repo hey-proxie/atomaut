@@ -28,8 +28,8 @@ export type TakenPlanOptions = Readonly<{ found: MovedFiles; taking: Taking }>;
 /** What {@link finishAttached} records once a plan is attached: the moving ticket, its read, its stamp, the blockers it names and the round ends. */
 export type AttachedRecord = Readonly<{ moving: Moving; stamped: TicketRead | undefined; stamp: PlannedAgainst | null; blockers: readonly string[]; ends: ReadonlyMap<string, RoundEnd> }>;
 
-/** The plan files to attach to a ticket, with the moving ticket and the read its plan was stamped with. */
-export type PlanFilesRequest = Readonly<{ moving: Moving; files: readonly string[]; stamped: TicketRead | undefined }>;
+/** The plan files to attach to a ticket, with the moving ticket and the read its plan was stamped with. `stillWanted`, when given, is asked once the stamp is written: a no attaches nothing. */
+export type PlanFilesRequest = Readonly<{ moving: Moving; files: readonly string[]; stamped: TicketRead | undefined; stillWanted?: () => boolean }>;
 
 /** A change made to the queue, which returns the queue as changed. */
 export type QueueChange = (queue: Queue) => Queue;

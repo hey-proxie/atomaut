@@ -203,7 +203,7 @@ async function foundOnTicket(answering: Answering): Promise<Found> {
   const { context, entry, ask: { url, head, verdict } } = answering;
   const ticket = await context.source.read(entry.ticket.key);
   if (ticket === null) return { parked: "the tracker has no such ticket" };
-  const decision = planDecisionQuoted(context, entry, verdict);
+  const decision = await planDecisionQuoted(context, entry, verdict);
   if (decision === null) return { parked: "it quotes no line of the plan's decisions" };
   const barred = barredByTicket(ticket, { url, head, decision });
   return barred === null ? { decision, ticket } : { parked: barred };
@@ -216,8 +216,8 @@ async function foundOnTicket(answering: Answering): Promise<Found> {
  * @param entry the run whose plan it is
  * @param verdict the verdict read
  */
-function planDecisionQuoted(context: PoolContext, entry: Entry, verdict: Verdict): string | null {
-  const plan = planDecisions(context, entry.ticket.key);
+async function planDecisionQuoted(context: PoolContext, entry: Entry, verdict: Verdict): Promise<string | null> {
+  const plan = await planDecisions(context, entry.ticket.key);
   return plan === null || isPlanUnreadable(plan) ? null : planDecisionIn(plan, verdict);
 }
 

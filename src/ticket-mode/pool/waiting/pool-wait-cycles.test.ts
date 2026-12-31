@@ -190,9 +190,9 @@ test("A11-272: on a machine with no planner, a cycle of blockers alone stays que
  */
 async function roundStarted(run: ReturnType<typeof blockersOnly>): Promise<void> {
   run.blockEachOther();
+  run.status.set(herdrName(WAITER), "working");
   await run.pool.tick();
   await flush();
-  run.status.set(herdrName(WAITER), "working");
 }
 
 /**

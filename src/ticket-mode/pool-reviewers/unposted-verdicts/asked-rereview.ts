@@ -24,7 +24,7 @@ export async function rereviewOnAsk(on: ReviewedHead): Promise<StartAnswer> {
   const block = standingBlock(state.reviews, head);
   const look = context.reviewerMemory.looks.get(`${url}@${head}`);
   const held = heldBy(context, url);
-  const answeredBy = { ...personAnsweredSince(on, held, { answered, look, block, sessionSince: answered.at }), ...editedSince(on, held, { answered, look }), changed: bodyChangeSince(look, state) };
+  const answeredBy = { ...personAnsweredSince(on, held, { answered, look, block, sessionSince: answered.at }), ...(await editedSince(on, held, { answered, look })), changed: bodyChangeSince(look, state) };
   const replies = await repliesToQuote(on, answered.at) ?? [];
   return startRereview({ ...on, replaces: true }, { ...answeredBy, replies, askedDecision: block === null });
 }

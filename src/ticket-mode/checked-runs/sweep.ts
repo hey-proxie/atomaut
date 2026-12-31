@@ -130,7 +130,7 @@ async function leftOf(context: PoolContext, run: CheckedRun): Promise<Standing> 
   const { source } = context;
   if (run.review !== undefined || isPlanning(context, run)) return { left: "it was a planning or review run, which closes no ticket" };
   if (!hasFeatures(source, "complete", "stateTypes")) return { left: "this tracker cannot complete a ticket for the board" };
-  const left = planLeft(context, run) ?? (await trackerLeft(source, run));
+  const left = (await planLeft(context, run)) ?? (await trackerLeft(source, run));
   return left === null ? { source } : { left };
 }
 
@@ -150,18 +150,18 @@ const textChanged = ({ briefedAgainst, boardRecords }: CheckedRun, ticket: Ticke
  * What is left of the plan of `run`'s ticket on `ctx`'s board: what its pull request declared partial, or the steps after the run's own. A plan that cannot be read is something left.
  * @param context the pool whose queue, settings and code host are used
  */
-function planLeft(context: PoolContext, run: CheckedRun): string | null {
+async function planLeft(context: PoolContext, run: CheckedRun): Promise<string | null> {
   if (run.partial !== undefined) return `its pull request declared it partial: ${brief(run.partial)}`;
-  const read = attempt(() => stepsAfter(context, run));
+  const read = await attemptAsync(() => stepsAfter(context, run));
   return read.ok ? read.value : `its plan could not be read (${messageOf(read.error)})`;
 }
 
 /**
- * The steps of the plan of `run`'s ticket after the run's own, as `ctx`'s board has them, or null when there is none. THROWS when a plan file cannot be read.
+ * The steps of the plan of `run`'s ticket after the run's own, as `ctx`'s board has them, or null when there is none. REJECTS when a plan file cannot be read.
  * @param context the pool whose queue, settings and code host are used
  */
-function stepsAfter(context: PoolContext, run: CheckedRun): string | null {
-  const onDisk = plannedStepsOf(context, run.ticket.key);
+async function stepsAfter(context: PoolContext, run: CheckedRun): Promise<string | null> {
+  const onDisk = await plannedStepsOf(context, run.ticket.key);
   const planned = (onDisk.length > 0 ? onDisk : run.plannedSteps ?? []).map(({ n }) => n);
   const total = Math.max(...planned, ...(run.steps ?? []).map(({ of }) => of), run.planSteps ?? 0);
   const current = currentStepOf(run) ?? 1;

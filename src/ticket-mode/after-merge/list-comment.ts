@@ -1,7 +1,7 @@
 // @ts-check
 /** The comment that lists a finished run's After-merge checks on its ticket (A11-173), posted once. */
 
-import { attempt } from "../../lib/attempt.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
@@ -52,7 +52,7 @@ function passOverOldRuns(context: PoolContext): void {
 async function postAfterMergeLists(context: PoolContext): Promise<void> {
   const { store } = context;
   if (!canComment(context) || afterMergeUnposted(store.get()).length === 0) return;
-  const read = attempt(() => seedListedChecks(context));
+  const read = await attemptAsync(() => seedListedChecks(context));
   if (!read.ok) return log(`the After-merge comments are not posted, since who runs each line cannot be read: ${messageOf(read.error)}`);
   for (const entry of afterMergeUnposted(store.get())) await postList(context, entry, read.value);
 }
