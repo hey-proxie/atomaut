@@ -1,4 +1,4 @@
-import type { fetchLabels as fetchIssueLabels } from "../../row-claim/row-claim-program.ts";
+import type { fetchLabels as fetchIssueLabels } from "../../row-claim/claim-writes/claim-release-and-decline/row-read.ts";
 import type { LintDependencies } from "../../spec-lint/machine-answers.types.ts";
 import type { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
 import type { absentRegionTopDirectoryReason } from "../issue-body-and-region-checks/region-repository-refusals.ts";

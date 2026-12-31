@@ -1,5 +1,5 @@
 import type { rows } from "../../plugins/rows.ts";
-import type { fetchLabels as fetchIssueLabels } from "../../row-claim/row-claim-program.ts";
+import type { fetchLabels as fetchIssueLabels } from "../../row-claim/claim-writes/claim-release-and-decline/row-read.ts";
 import type { Tracker } from "../issue-body-and-region-checks.types.ts";
 import type { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
 import type { fetchIssueBoardStatus } from "../title-kind-and-label-refusals/filing-read-back.ts";

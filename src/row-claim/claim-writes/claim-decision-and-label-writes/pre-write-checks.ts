@@ -4,9 +4,9 @@
 
 import { unmetWaitingFor } from "../../../claim-stall/stall-causes-and-claim-readings.ts";
 import { scopeHash } from "../../../claims/claim-scope.ts";
+import { testsFirstOf } from "../../../merge-guard/safety-verdict.ts";
 import type { RowsRun } from "../../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { REPO } from "../../../project/project-identity.ts";
-import { testsFirstOf } from "../../../pulls/merge-guard.ts";
 import { recordOverrunRefusal } from "../../../readings/sweep-window.ts";
 import { isRowsByLabelRead } from "../../../ticket-port/rows-by-label.ts";
 import { EMERGENCY_PRIORITY_LABEL } from "../../../work-gate/causes/rows-offer.ts";

@@ -8,10 +8,10 @@ import { FAILURE_LEDGER_FILE, recordFailure, SPEC_LINT_REFUSED_KIND } from "../.
 import { stateEntryPath } from "../../host/host-config.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { projectRootOrRefuse } from "../../lib/state-files/settings-root.ts";
+import { testsFirstOf } from "../../merge-guard/safety-verdict.ts";
 import { rows } from "../../plugins/rows.ts";
 import { HOME_SETTINGS, homeProjectDeclaration } from "../../project/project-config.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { testsFirstOf } from "../../pulls/merge-guard.ts";
 import { regionPathTokens, splitRegionEntry } from "../../region-paths/region-entries.ts";
 import { templateFieldsReason } from "../../row-claim/eligibility/template-fields-rule.ts";
 import { machineDependencies } from "../../spec-lint/machine-answers.ts";

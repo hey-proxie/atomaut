@@ -4,7 +4,7 @@ import { afterEach,test } from "node:test";
 
 import { ROW, TEST_PATH } from "../../../packaging/row-specification/tests-first.test.support.ts";
 import { forgetActivation } from "../../../plugins/active.ts";
-import { testsFirstClaimReason } from "../../row-claim-program.ts";
+import { testsFirstClaimReason } from "./pre-write-checks.ts";
 
 afterEach(() => forgetActivation());
 

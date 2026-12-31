@@ -5,7 +5,7 @@ import { afterEach,test } from "node:test";
 import { claimRecordOf } from "../../../claims/claim-record.ts";
 import { forgetActivation } from "../../../plugins/active.ts";
 import { ago, BRANCH, claim, iso,said, WORKTREE } from "../../../work-gate/claim-stalled/claim-stalled-fixture.ts";
-import { claimRecordComment } from "../../row-claim-program.ts";
+import { claimRecordComment } from "./release-record.ts";
 
 afterEach(() => forgetActivation());
 

@@ -3,7 +3,7 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -210,6 +210,15 @@ test("#3063 a bin script whose command the table does not name stays RUNNABLE, a
   assert.equal(classifyAgainstScript("atomaut no-such-command").verdict, "runnable");
   assert.equal(classifyAgainstScript("atomaut ready:audit", { "ready:audit": "lib/git-environment.ts" }).verdict,
     "runnable");
+});
+
+test("a program that starts no `gh` itself, and asks the code host through `plugins/rows.ts`, is refused for `token` too", () => {
+  const program = "trunk/trunk-sweep.ts";
+  const source = readFileSync(join(TOOL_SRC, program), "utf8");
+  assert.equal(spawnLineOf(source), null, "control: the program holds no spawn of its own");
+  const judged = classifyAgainstScript("atomaut trunk-sweep", { "trunk-sweep": program });
+  assert.ok(judged.verdict === "refused");
+  assert.match(judged.reason, /trunk-sweep\.ts requires token/);
 });
 
 test("board-document-chrome-resolver.test.ts RUNS in a job with no login, though its imports reach `gh`: it calls nothing that does", () => {

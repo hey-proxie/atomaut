@@ -6,9 +6,13 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { applyClosurePlan } from "../../close-rows-for-merged-pr/apply-closure-plan.ts";
-import { closesNoneOwnRow, closingComment, type ClosureBasis, fileVerifyRowsFor, main, planClosesNone } from "../../close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
+import { main } from "../../close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
+import { closingComment } from "../../close-rows-for-merged-pr/closing-comment.ts";
+import { closesNoneOwnRow, planClosesNone } from "../../close-rows-for-merged-pr/closure-plan.ts";
+import { type ClosureBasis } from "../../close-rows-for-merged-pr/closure-plan.types.ts";
 import { planLeftoverVerifyRow, verifyMarker } from "../../close-rows-for-merged-pr/verify-row.ts";
 import type { BuildRow, VerifyEffects, VerifyPlan } from "../../close-rows-for-merged-pr/verify-row.types.ts";
+import { fileVerifyRowsFor } from "../../close-rows-for-merged-pr/verify-row-filing.ts";
 import { closeOnePr } from "../../close-rows-sweep/close-rows-sweep.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";

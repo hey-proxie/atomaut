@@ -10,7 +10,7 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { REPO } from "./project/project-identity.ts";
-import { claimRecordComment } from "./row-claim/row-claim-program.ts";
+import { claimRecordComment } from "./row-claim/claim-writes/claim-release-and-decline/release-record.ts";
 
 export const BRANCH = "agent/a-pull-request-that-4770";
 export const AT = "2026-10-10T09:00:00Z";

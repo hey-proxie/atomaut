@@ -37,7 +37,8 @@ process.chdir(PROJECT);
 const STUB_LOG = join(SCRATCH, "gh-calls.log");
 after(standInForFile(({ file, args }) => (file === "gh" ? (appendFileSync(STUB_LOG, `${args.join(" ")}\n`), { status: 1 }) : undefined)));
 
-const { reportB4, sessionEligibility } = await import("../../row-claim/row-claim-program.ts");
+const { reportB4 } = await import("../../row-claim/command/claim-status-report/b4-report.ts");
+const { sessionEligibility } = await import("../../row-claim/overlap/claim-b4-eligibility.ts");
 const { forgetActivation } = await import("../../plugins/active.ts");
 const { holdYieldWorld } = await import("../../plugins/fakes/rows/yield-world.test.support.ts");
 const { lookupOpenPrFiles } = await import("../../row-claim/overlap/file-overlap-rule.ts");

@@ -28,9 +28,12 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { STATE_LABELS, FILING_GRACE_MS, stateLabelFindings } = await import("../../claims/claim-labels.ts");
-const { declineRow, claimRecordComment } = await import("../../row-claim/row-claim-program.ts");
+const { declineRow } = await import("../../row-claim/claim-writes/claim-release-and-decline.ts");
+const { claimRecordComment } = await import("../../row-claim/claim-writes/claim-release-and-decline/release-record.ts");
 const { BACKLOG_LABEL } = await import("../../project/project-vocabulary.ts");
-const { reportStateLabels, CHECKS, invisibleRows } = await import("../../queue/ready-label-audit.ts");
+const { reportStateLabels } = await import("../../ready-label-audit/label-contradictions.ts");
+const { CHECKS } = await import("../../queue/ready-label-audit.ts");
+const { invisibleRows } = await import("../../ready-label-audit/reachability-and-debris.ts");
 const { labelRefusal } = await import("../../row-file/title-kind-and-label-refusals.ts");
 const { boardingFor } = await import("../../row-file/title-kind-and-label-refusals/board-choice.ts");
 

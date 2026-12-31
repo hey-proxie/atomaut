@@ -2,7 +2,7 @@
 import type { Answer } from "./index.types.ts";
 import type { TrackerWriteDependencies, TrackerWriteRequest } from "./tracker-write-route.types.ts";
 import { commentOn } from "./tracker-write-route/comment.ts";
-import { fileTicket } from "./tracker-write-route/filing.ts";
+import { fileTicket } from "./tracker-write-route/file-ticket.ts";
 import { linkTickets, unlinkTickets } from "./tracker-write-route/relations.ts";
 import { moveState } from "./tracker-write-route/state-move.ts";
 

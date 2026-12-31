@@ -20,7 +20,7 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { REPO } from "./project/project-identity.ts";
-import { claimRecordComment } from "./row-claim/row-claim-program.ts";
+import { claimRecordComment } from "./row-claim/claim-writes/claim-release-and-decline/release-record.ts";
 
 const release = () => comment(claimRecordComment({ session: "worker-4770", released: true }), "2026-10-10T10:00:00Z");
 

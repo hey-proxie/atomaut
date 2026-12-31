@@ -90,11 +90,17 @@ const CHARGED_SPAWNS = ["execFileSync", "execSync", "execFile", "spawnSync", "sp
 export const SPAWNS_GH = new RegExp(`(?:${CHARGED_SPAWNS.join("|")})\\s*\\(\\s*(['"\`])gh\\1`);
 
 /**
+ * A module that asks the code host for its rows. No file outside `plugins/github` spawns `gh`, so this is how a program of the tool reaches GitHub, and the process that answers it needs the login all the same: a job's for an acceptance command, a unit's own for a unit (A11-160).
+ */
+export const ASKS_CODE_HOST = /\bfrom\s+["'][^"']*plugins\/rows\.ts["']/;
+
+/**
  * What a file must have to be run without a credential or a corpus, derived from what its code does and not from what it mentions. Patterns run against comment-stripped text, so prose describing an operation is never taken for performing it. A `gh` spawn or a direct token read needs a real GH_TOKEN. `runsRoot()` is the one function that reads `runs/`, so a read any other way would be an undocumented door; a sentence naming it reads nothing, while an env-var spelling is a real read written as a string. A shallow-checkout question needs a full-history checkout to answer honestly.
  */
 const CLOSURE_REQUIREMENT_PATTERNS =
   ([
     [SPAWNS_GH, "token"],
+    [ASKS_CODE_HOST, "token"],
     [new RegExp(String.raw`\b${fingerprint("GH_TO", "KEN")}\b`), "token"],
     [/\brunsRoot\s*\(/, "corpus", "code"],
     [new RegExp(String.raw`\b(?:${fingerprint("RUNS_R", "OOT")}|${fingerprint("A11Y_RUNS_R", "OOT")})\b`), "corpus"],

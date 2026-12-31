@@ -4,7 +4,7 @@ import { afterEach,test } from "node:test";
 
 import { PROJECT,refuseRead } from "../../../packaging/row-claim-reads/row-claim-tracker-hint.test.support.ts";
 import { forgetActivation } from "../../../plugins/active.ts";
-import { fetchLabels } from "../../row-claim-program.ts";
+import { fetchLabels } from "./row-read.ts";
 
 afterEach(() => forgetActivation());
 

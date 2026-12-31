@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { approvalHeadReasons, latestApprovals } from "../../merge-guard/approval-head-rule.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
-import { mergeSafetyVerdict } from "../../pulls/merge-guard.ts";
+import { mergeSafetyVerdict } from "../../merge-guard/safety-verdict.ts";
 import type { CommitSinceApproval } from "./merge-guard-approval-head.types.ts";
 
 const APPROVED_SHA = "aaaaaaaaaaaa";

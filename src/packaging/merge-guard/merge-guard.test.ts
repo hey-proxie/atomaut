@@ -7,7 +7,8 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
-import { mergeReadiness, mergeSafetyVerdict } from "../../pulls/merge-guard.ts";
+import { mergeSafetyVerdict } from "../../merge-guard/safety-verdict.ts";
+import { mergeReadiness } from "../../pulls/merge-guard.ts";
 import { LIVE_SHAPE } from "../check-changed/check-run-fixtures.ts";
 
 const REQUIRED = ["changed", "ts", "python", "ansible", "docs", "changeset"];

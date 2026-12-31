@@ -52,7 +52,8 @@ const { SWEEP_OVERRUN_KIND } = await import("./sweep-window.ts");
 const { readSweepWindows } = await import("./sweep-window/claimed-sweeps.ts");
 const { reportSweepWindows } = await import("./sweep-window/window-reports.ts");
 const { sweepFilingReason, sweepFreezeReason } = await import("./sweep-window/verdicts.ts");
-const { reportB4, sessionEligibilityReason } = await import("../row-claim/row-claim-program.ts");
+const { reportB4 } = await import("../row-claim/command/claim-status-report/b4-report.ts");
+const { sessionEligibilityReason } = await import("../row-claim/overlap/claim-b4-eligibility.ts");
 const { createIssueForRow } = await import("../row-file/roadmap-and-milestone-checks/filing-a-row.ts");
 const { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND } = await import("../failures/failure-ledger.ts");
 

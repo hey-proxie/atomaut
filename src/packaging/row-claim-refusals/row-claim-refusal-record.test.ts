@@ -35,7 +35,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
-const { recordClaimRefusal } = await import("../../row-claim/row-claim-program.ts");
+const { recordClaimRefusal } = await import("../../row-claim/claim-refusal-and-check-logs.ts");
 const { openClaimHome, runRowClaim } = await import("../../row-claim/command-in-process.test.support.ts");
 const { CLAIM_REFUSED_KIND, parseFailureLedger } = await import("../../failures/failure-ledger.ts");
 

@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * Each refusal rule lives in its own module under `merge-guard/`, and this file keeps only the entry point and the composition.
- * Every name a rule module owns is re-exported here, since existing importers depend on it.
+ * A name a rule module owns is imported from that module, never through this file.
  * Imports stay relative, not the package specifier, since a pre-install entry must load this file without a build.
  * It never reads `mergeStateStatus`, which cannot tell a passed check from one that never ran, and `merge-guard.test.ts` asserts that it does not.
  * The shared modules (`reason-kind.ts`, `lookups.ts`, `reconciliation.ts`) are not split per rule, since that would state each fact twice.
@@ -19,29 +19,13 @@ import { headTipMismatchReason } from "../merge-guard/head-tip-rule.ts";
 import { lookup, lookupApprovalFacts, lookupBranchTip, lookupCheckRuns, lookupClosingIssues, lookupRequiredContexts } from "../merge-guard/lookups.ts";
 import { prHoldReasons } from "../merge-guard/pr-hold-rule.ts";
 import { agreementLogPath, appendJsonl, latestVerdictFor, realOutcomeFor, reconcile, recordVerdict, verdictLogPath } from "../merge-guard/reconciliation.ts";
+import { EXIT, lookupTestsFirstFacts, mergeSafetyVerdict, testsFirstEditReasons } from "../merge-guard/safety-verdict.ts";
 import { stalenessReason } from "../merge-guard/staleness-rule.ts";
 import { delegates } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import type { ArmedPrNumber, MergeFacts, MergeOutcomeReport, MergeReadiness, ReadinessFacts } from "./merge-guard.types.ts";
 
 const reads = delegates("pullForCiGate", "pullForGuard", "mainTipDateOf", "behindByOf", "pullOutcomeOf");
-
-export { ancestryReason } from "../merge-guard/ancestry-rule.ts";
-export { approvalHeadReasons } from "../merge-guard/approval-head-rule.ts";
-export { lookupArmedPrStatus, racesAnArmedMerge } from "../merge-guard/armed-race-rule.ts";
-export { baseReason } from "../merge-guard/base-rule.ts";
-export { checkReasons, SATISFIED } from "../merge-guard/checks-rule.ts";
-export { claimedCloseCoveredBy, closingClaimReasons } from "../merge-guard/claimed-row-rule.ts";
-export { headTipMismatchReason } from "../merge-guard/head-tip-rule.ts";
-export { gh, lookup, lookupApprovalFacts, lookupBranchTip, lookupCheckRuns, lookupClosingIssues, lookupRequiredContexts } from "../merge-guard/lookups.ts";
-export { prHoldReasons } from "../merge-guard/pr-hold-rule.ts";
-export { reasonKind } from "../merge-guard/reason-kind.ts";
-export { agreementLogPath, appendJsonl, gitCommonDirectory, latestVerdictFor, realOutcomeFor, reconcile, recordVerdict, verdictLogPath } from "../merge-guard/reconciliation.ts";
-export { stalenessReason } from "../merge-guard/staleness-rule.ts";
-
-import { EXIT, lookupTestsFirstFacts, mergeSafetyVerdict, testsFirstEditReasons } from "../merge-guard/safety-verdict.ts";
-export { closedRowsOf, lookupTestsFirstFacts, mergeSafetyVerdict, readTestsFirstFlag, testsFirstEditReasons, testsFirstFlagOf, testsFirstOf } from "../merge-guard/safety-verdict.ts";
-export type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 
 const USAGE = "Usage: node packages/agent-org/src/commands/pulls/merge-guard-cli.ts <pr-number> [--session=<name>] [--allow-claimed-close=<name>]\n"
     + "       node packages/agent-org/src/commands/pulls/merge-guard-cli.ts --reconcile <pr-number>\n"

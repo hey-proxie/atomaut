@@ -16,7 +16,7 @@ import type { Environment } from "../../paths.types.ts";
 import { ensureBun, realBunDependencies } from "../../programs/bun.ts";
 import { defaultServiceDependencies } from "../../service.ts";
 import { fetchMissingUiBuild } from "../../tool-copy/tool-install.ts";
-import type * as updateModule from "../../update.ts";
+import { herdrPluginWiring } from "../../update/wiring/herdr-upkeep-wiring.ts";
 import { writeAtomic } from "../../write-atomic.ts";
 import type { HostFileEdits, HostFileLocation, RepairMachine, RepairSeams } from "../doctor-repair.types.ts";
 
@@ -95,15 +95,11 @@ function pluginSeams({ env, home, platform, arch }: RepairMachine): Pick<RepairS
     reinstallHerdrPlugin: async (repository, tag) => {
       if (isUnderTests(env)) throw new Error(UNDER_TESTS);
       const bun = await ensureBun(realBunDependencies({ home, env, platform, arch }));
-      const { herdrPluginWiring } = await importUpdate();
       const did = reinstallPlugin(herdrPluginWiring(defaultServiceDependencies()), repository, tag);
       return bun.installed ? `installed bun at ${bun.path}; ${did}` : did;
     },
   };
 }
-
-/** `update.ts`, imported when a repair needs it: the update it wires runs `repairAll` itself, so a static import would tie the two in a cycle. */
-const importUpdate = (): Promise<typeof updateModule> => import("../../update.ts");
 
 const stampOf = (now: Date): string => now.toISOString().replaceAll(/[:.]/g, "-");
 

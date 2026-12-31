@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { testEach } from "../../lib/test-each.ts";
 import { command } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
-import { liveDependencies } from "./budget-host.ts";
+import { liveDependencies } from "./live-dependencies.ts";
 
 testEach("HEY-577: budget run around a command that a signal ended answers that it did not pass", [
   { name: "SIGTERM", signal: "TERM", code: 143 },

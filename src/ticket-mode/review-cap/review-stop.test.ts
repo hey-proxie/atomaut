@@ -6,8 +6,8 @@ import { present } from "../../lib/present.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
 import { command, GB } from "../jobserver/budget-command.test.support.ts";
 import { main } from "../jobserver/budget-command.ts";
-import { liveDependencies } from "../jobserver/budget-host.ts";
 import type { CommandDependencies } from "../jobserver/index.types.ts";
+import { liveDependencies } from "../jobserver/live-dependencies.ts";
 import { capBytesOf, memoryKillsOf } from "./review-stop.ts";
 
 const REVIEW = "agent-org-run-reviewer_3173";
