@@ -1,5 +1,6 @@
 // @ts-check
 import type { ViewEntry } from "../view-types-and-filters.ts";
+import { blockingHits } from "./blocking-hits.ts";
 import { overlapHits } from "./overlap-hold.ts";
 import type { Claim } from "./overlap-hold.types.ts";
 import { claimOf } from "./overlap-hold/claims.ts";
@@ -7,7 +8,6 @@ import { repositoryPath } from "./overlap-hold/counted-paths.ts";
 import { isSequenced } from "./overlap-hold/holding-runs.ts";
 import { doesPathsOverlap, sharedPaths } from "./overlap-hold/path-overlap.ts";
 import type { FileWait, Holding, Reservation, Reserving, Shared, SharedFileWait, WaitedFiles } from "./overlap-reserve.types.ts";
-import { blockingHits } from "./overlap-stack.ts";
 
 /**
  * The reservation that holds the queued run `entry`, or null when none does (A11-556). A run R holds one while it is queued with `reservedSince`, on the files it has waited on ({@link reservedClaim}, HEY-297). It holds `entry` back when all of these hold: R is another run, the two are not sequenced on

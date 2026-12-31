@@ -4,15 +4,14 @@ import { goingOnWhileClaimsWait } from "../../outside-calls/claim-retry.ts";
 import { isBoardStopping, untilStop } from "../../pool/board-stop.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log } from "../../pool/pool-state.ts";
-import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
 import type { ReviewerPort } from "../../reviewer-port/reviewer-port.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port/clone-repositories.ts";
-import type { OpenPullsNote } from "../pool-reviewers.types.ts";
 import { forgetMendedClaimProblems, forgetUnlistedReads } from "../pool-reviewers-forget.ts";
 import { leaveIfTaken } from "../rereview-starts/look-guard.ts";
 import { adoptRememberedReviewers } from "../reviewer-start-attempts/memory-file.ts";
 import type { OpenUrlsReview, RepositoryReview } from "./new-head-sweep.types.ts";
 import { listWhileOff } from "./off-listing.ts";
+import { noteOpenPulls } from "./open-pulls-note.ts";
 import { noteReviewerLook, reviewPull } from "./pull-look.ts";
 
 /**
@@ -59,13 +58,6 @@ async function reviewOpenUrls({ ctx: context, listed, urls, take }: OpenUrlsRevi
     listed.add(url);
     await take(url, () => reviewOpenUrl(context, reviewer, url));
   }
-}
-
-/** Tells the rule of repeated reads of `context` whether the open pull requests of `repository` were listed (`isListed`); `notDone` is what follows when they were not. */
-export function noteOpenPulls(context: PoolContext, repository: string, { isListed, notDone }: OpenPullsNote): void {
-  const key = `open-pulls ${repository}`;
-  if (isListed) return readAnswered(context, key);
-  readMissed(context, { key, service: "github", words: `${repository}: its open pull requests could not be listed, so ${notDone}`, undone: "open pull requests are not listed for their reviewers" });
 }
 
 /**

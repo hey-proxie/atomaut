@@ -2,8 +2,9 @@
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { listedOpenPulls } from "../board-view/pull-requests/listed-pulls.ts";
 import { FAILED_RETRY, isFallbackLeft, replacedThisStart, withFallback } from "../outside-calls/fallback-once.ts";
+import { retry } from "./person-actions/queue-retry.ts";
 import type { Entry, Outcome, Queue } from "./queue-entries-and-outcomes.ts";
-import { find, replace, retry } from "./queue-entries-and-outcomes.ts";
+import { find, replace } from "./queue-entries-and-outcomes.ts";
 import { requeueStopped } from "./queue-pins.ts";
 import type { AdoptedPane, CrashedEntry, LostRequeue } from "./queue-readopt.types.ts";
 import { finish, markRunning } from "./queue-transitions.ts";

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { defaultPlace } from "../install-program.ts";
+import { defaultPlace } from "../place.ts";
 import type { Answers, BrokenStore, StoreOptions } from "./store-settings.test.types.ts";
 import { refreshStoreSettings } from "./store-settings.ts";
 

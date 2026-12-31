@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { PROJECT } from "../../monitoring/install-program.ts";
+import { PROJECT } from "../../monitoring/place.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
 import { LISTED_MS } from "./look.ts";

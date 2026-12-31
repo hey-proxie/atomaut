@@ -17,7 +17,8 @@ import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
-import { BACKGROUND_GONE_MS, retry } from "../../queue/queue-entries-and-outcomes.ts";
+import { retry } from "../../queue/person-actions/queue-retry.ts";
+import { BACKGROUND_GONE_MS } from "../../queue/queue-entries-and-outcomes.ts";
 import { finishRunning } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { batchTracker } from "../fixtures/plan-and-ci-fixture/batch-with-questions.test.support.ts";
 import { agentIs, captureStderr, endedOn, plannedBatch, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";

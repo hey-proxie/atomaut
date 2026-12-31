@@ -9,8 +9,8 @@ import { join } from "node:path";
 
 import { assertServiceManagerAllowed } from "../plugins/programs/service-manager-under-tests.ts";
 import type { Place, Spawner } from "./install.types.ts";
-import { defaultPlace } from "./install-program.ts";
 import { secretPatterns } from "./journal.ts";
+import { defaultPlace } from "./place.ts";
 import type { ConfigFile, HandSetLimit, ProcessFailure, RecoverInput, RefreshRulesOptions, RefreshSeams, ReleaseFiles, Restart, Validated, Validation, ValidationTarget } from "./refresh.types.ts";
 import { collectorUnit, receiveConfig, vectorConfig } from "./render.ts";
 import type { Collector } from "./render.types.ts";

@@ -21,7 +21,7 @@ import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { learnsLine } from "../../board-view/run-view/ticket-change.ts";
 import { stopVerdict } from "../../hook.ts";
 import { stampedPlan } from "../../plan-claims/plan-stamp.ts";
-import { retry } from "../../queue/queue-entries-and-outcomes.ts";
+import { retry } from "../../queue/person-actions/queue-retry.ts";
 import { pauseQueue, resumeQueue } from "../../queue/queue-transitions.ts";
 import { descriptionHash } from "../../ticket-source/ticket-read.ts";
 import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE } from "../../worker-files/worker-files.ts";

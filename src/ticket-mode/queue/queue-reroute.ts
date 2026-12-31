@@ -1,5 +1,6 @@
 // @ts-check
-import { type Queue, replace, retry } from "./queue-entries-and-outcomes.ts";
+import { retry } from "./person-actions/queue-retry.ts";
+import { type Queue, replace } from "./queue-entries-and-outcomes.ts";
 import type { RerouteOptions } from "./queue-reroute.types.ts";
 import { finish } from "./queue-transitions.ts";
 

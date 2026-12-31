@@ -7,11 +7,10 @@
 import type { TrackerWriting } from "../../plugins/contracts/tracker-records.types.ts";
 import { newNamesOf } from "../../plugins/renamed-tools.ts";
 import type { RenamedTools } from "../../plugins/renamed-tools.types.ts";
-import { MISSING_SKILL, WORKER_STALLING_COMMANDS } from "../brief-text/brief-common.ts";
+import { MISSING_SKILL, NOTHING_TO_FILE_RULE, WORKER_STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { instructionText } from "../brief-text/instruction-text.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.types.ts";
-import { NOTHING_TO_FILE_RULE } from "../run-filing/brief.ts";
 import type { Priority } from "../run-filing/writer.ts";
 import { MAX_CREATED, PRIORITIES } from "../run-filing/writer.ts";
 import type { Placement } from "../run-filing/writer-placement.types.ts";

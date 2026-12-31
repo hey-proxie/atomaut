@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { defaultPlace } from "../../monitoring/install-program.ts";
+import { defaultPlace } from "../../monitoring/place.ts";
 import { PROBLEMS_FILE } from "../../monitoring/project-dashboards/problem-record.ts";
 import { recordProblems } from "../../monitoring/project-dashboards/problems.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";

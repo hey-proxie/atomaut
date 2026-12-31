@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { interventionsView } from "../interventions.ts";
-import { type Entry, type Queue, retry } from "../queue-entries-and-outcomes.ts";
+import { retry } from "../person-actions/queue-retry.ts";
+import { type Entry, type Queue } from "../queue-entries-and-outcomes.ts";
 import { checkRound, finish } from "../queue-transitions.ts";
 import { logOf, REREVIEW_REASONS_MAX } from "../run-log.ts";
 import { plannerDecided, recordRereview, settleStandoff, standoffRound, workerRoundEnded } from "./queue-standoff.ts";

@@ -3,8 +3,8 @@
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log, messageOf } from "../../pool/pool-state.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port/clone-repositories.ts";
-import { noteOpenPulls } from "./new-head-sweep.ts";
 import type { OffPulls } from "./off-listing.types.ts";
+import { noteOpenPulls } from "./open-pulls-note.ts";
 
 /** The key under which a sweep remembers it said the open pull requests cannot be listed (it shares `refusedHeads`, whose keys are `url@head`, so it can name no head). */
 const UNLISTABLE = "unlistable";

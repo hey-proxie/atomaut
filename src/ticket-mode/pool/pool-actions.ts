@@ -14,9 +14,10 @@ import { cloneOnDemand, organisationRepositoryNamed } from "../pool-prepare/pool
 import { close, end, restoreWorkingState } from "../pool-settle/pool-settle.ts";
 import { filedOf } from "../pool-tracker/pool-board-runs/tickets-made.ts";
 import { openPullsFound } from "../pull-reading/opened-pulls.ts";
+import { retry as retryQueued } from "../queue/person-actions/queue-retry.ts";
 import { retryRefusal } from "../queue/person-actions/queue-retry-refusal.ts";
 import type { Entry, ProposedEdit, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { clearEdit, dismiss as dismissFinished, isLive, proposedEdit, remove as removeQueued, replace, retry as retryQueued } from "../queue/queue-entries-and-outcomes.ts";
+import { clearEdit, dismiss as dismissFinished, isLive, proposedEdit, remove as removeQueued, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { recordRepos, respond as respondQueued, unpark } from "../queue/queue-transitions.ts";
 import { stopWriter, writerOf } from "../queue-store/queue.ts";
 import { syncRepositoryMoves } from "../repo-holds/moved-signals.ts";

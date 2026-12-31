@@ -11,9 +11,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
+import { span } from "./span.ts";
 import { holdersIn, startTimeOf } from "./suite-slot-record.ts";
 import type { Holder } from "./suite-slot-record.types.ts";
-import { span } from "./suite-slot-wait-report.ts";
 import type { HolderProc, ProcessCheck, UnleasedHolder } from "./unleased-holders.types.ts";
 
 /**

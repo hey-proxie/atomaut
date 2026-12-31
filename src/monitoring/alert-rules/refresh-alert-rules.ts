@@ -8,9 +8,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import { defaultPlace } from "../install-program.ts";
 import { composeArguments, missedRulesText } from "../install-program/store-files.ts";
 import { MONITORING_DIR } from "../journal.ts";
+import { defaultPlace } from "../place.ts";
 import { isStore } from "../project-dashboards/refresh-dashboards.ts";
 import type { ProcessFailure } from "../refresh.types.ts";
 import { containersOf, refuseDown, refuseRestarted } from "../store-settings/store-settings.ts";

@@ -7,10 +7,8 @@ import { after, test } from "node:test";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 import { type CanaryState, emptyCanaryState } from "../org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "../org-health/org-health.ts";
-import {
-  ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, accountLimitFlag, accountLimitLogPath, nextLimit, pausedNow, pauseRefusal, readAccountLimits, tickAccountLimit, UNREADABLE_RECORD,
-  writeAccountLimits,
-} from "./account-limit.ts";
+import { accountLimitFlag, pausedNow, pauseRefusal } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, accountLimitLogPath, nextLimit, readAccountLimits, tickAccountLimit, UNREADABLE_RECORD, writeAccountLimits } from "./account-limit.ts";
 import type { StateDirectoryBody } from "./account-limit.types.ts";
 import type { AccountLimit } from "./account-limit-record.types.ts";
 

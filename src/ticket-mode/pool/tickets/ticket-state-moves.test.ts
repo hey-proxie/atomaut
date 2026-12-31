@@ -21,7 +21,8 @@ import { runStatus } from "../../board-view/pull-status-and-notes/status-and-hol
 import { isParked } from "../../board-view/waits/crashed-blockers.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "../../outcomes/outcome-record.ts";
 import { releasingAfter, untilOnly } from "../../pool-settle/pool-settled-fixture.ts";
-import { replace, retry } from "../../queue/queue-entries-and-outcomes.ts";
+import { retry } from "../../queue/person-actions/queue-retry.ts";
+import { replace } from "../../queue/queue-entries-and-outcomes.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { batchTracker } from "../fixtures/plan-and-ci-fixture/batch-with-questions.test.support.ts";
 import { endedOn, plannedBatch, settled, setup, withStderrCaptured } from "../fixtures/run-setup-fixture.test.support.ts";

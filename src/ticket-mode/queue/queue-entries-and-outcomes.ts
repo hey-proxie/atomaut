@@ -3,18 +3,15 @@ import type { StateMove, Ticket } from "../../plugins/contracts/tracker-records.
 import { isBeingPublished } from "../board-view/pull-status-and-notes/publish-state.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/waits/crashed-blockers.ts";
-import { retryRefusal } from "./person-actions/queue-retry-refusal.ts";
-import type { EnqueueOptions, EntryChange, PlanFirst, RetryOptions } from "./queue-entries-and-outcomes.types.ts";
-import { carriedFields } from "./queue-entries-and-outcomes/carried-fields.ts";
+import type { EnqueueOptions, EntryChange, PlanFirst } from "./queue-entries-and-outcomes.types.ts";
 import type { Entry } from "./queue-entries-and-outcomes/queue-entry.types.ts";
 import type { RunChoice } from "./queue-entries-and-outcomes/queue-entry/plan.types.ts";
 import type { Phase } from "./queue-entries-and-outcomes/queue-entry/run.types.ts";
 import type { Queue } from "./queue-entries-and-outcomes/queue-record.types.ts";
 import type { ProposedEdit } from "./queue-entries-and-outcomes/run-outcome.types.ts";
 import { heldDecisionsOf } from "./rounds/held-decisions.ts";
-import { withDecisionsRound } from "./rounds/queue-decisions-place.ts";
 import { logEvent, logOf } from "./run-log.ts";
-import type { EventBody, PlanKept, RequeueWhy } from "./run-log.types.ts";
+import type { EventBody, PlanKept } from "./run-log.types.ts";
 export { declaredRemains } from "../ticket-source/declared-remains.ts";
 export type { Entry } from "./queue-entries-and-outcomes/queue-entry.types.ts";
 export type { RunChoice } from "./queue-entries-and-outcomes/queue-entry/plan.types.ts";
@@ -211,61 +208,6 @@ export function dismiss(queue: Queue, key: string, now?: number): Queue {
   const left = heldDecisionsOf(logOf(queue, key)).open === null || SETTLED.has(entry.trackerState ?? "") ? undefined : openPulls(entry)[0]?.url;
   return logEvent({ ...queue, entries: queue.entries.filter((entry) => entry.ticket.key !== key) }, key, { at: now, body: { kind: "dismissed", ...(left !== undefined && { left }) } });
 }
-
-/**
- * Put a finished entry back at the end of the queue, or, when it is a Decisions round, ahead of the queued runs again ({@link withDecisionsRound}). A draft pull request is not retried: it is the result. Nor is a run that concluded with
- * nothing more to do (`checked`), nor a parked run, until its workspace is closed: a second workspace would take the same herdr name.
- * A planner's round for a wait cycle that ended undecided gives back the queued run it replaced: that run, not the round, is what goes on the queue again.
- * @param queue the queue holding the run
- * @param key the ticket whose run is retried
- * @param options the clock the retried run is queued at, and the reason for the requeue
- * @param options.now the clock the retried run is queued at
- * @param options.why the reason for the requeue
- */
-export function retry(queue: Queue, key: string, { now, why = "retry" }: RetryOptions): Queue {
-  const entry = find(queue, key);
-  if (entry === undefined || retryRefusal(entry) !== null) return queue;
-  if (entry.cycleRound !== undefined) return logEvent({ ...queue, entries: [...queue.entries.filter((entry) => entry.ticket.key !== key), { ...withoutKeys(entry.cycleRound.before, ...WAIT_FIELDS), queuedAt: now }] }, key, { at: now, body: { kind: "requeued", why } });
-  const round = resumedRound(entry);
-  const retried = retriedEntry({ entry, round, now, why });
-  const entries = retried.decisions === true ? withDecisionsRound(queue.entries, retried) : [...queue.entries.filter((entry) => entry.ticket.key !== key), retried];
-  return logEvent({ ...queue, entries }, key, { at: now, body: { kind: "requeued", why } });
-}
-
-/**
- * A review run that failed is retried as the same review round, resuming the same worker, so it does not start the ticket over, and a round
- * the board started still counts towards its cap, and its outcome record goes on (A11-430: the resumed transcript holds the earlier rounds, which must not be counted again). Any other
- * run starts a fresh worker, whose session replaces this one. A ticket of a batch is planned again on its own.
- * @param entry the finished entry being retried
- */
-function resumedRound(entry: Entry) {
-  const { session, published, feedback, asked, decisions, conflict, overlapOverride, rounds, continues, outcomeRun, paths, stepPaths, plannedRepo, projectRepo, hasNoProjectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, afterMergePassedOver, stackBase, checkHeads, queueHeads, briefedAgainst, boardRecords, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds, autoAnswer } = entry;
-  return { ...(session && { session }), ...(published && { published }), ...(feedback !== undefined && { feedback }), ...(asked && { asked }), ...(decisions && { decisions }),
-    ...(conflict !== undefined && { conflict }), ...(overlapOverride && { overlapOverride }), ...(rounds !== undefined && { rounds }), ...carriedFields({ continues, outcomeRun, paths, stepPaths, plannedRepo, projectRepo, hasNoProjectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, afterMergePassedOver, stackBase, checkHeads, queueHeads, briefedAgainst, boardRecords, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds, autoAnswer }) };
-}
-
-/**
- * The record of the board's move is carried over too: a retried run finds its ticket already started, and would move nothing to record again. So are the plan
- * steps already merged: a fresh worker for a step that crashed is still on that step (A11-168). And so is its `continues` (HEY-301): one for a pass of a
- * repeating step is still that pass, and one for what remains of a merged partial run (HEY-225) is still told to build only that.
- * @param options the entry being retried, its resumed round, the clock and the reason
- * @param options.entry the finished entry being retried
- * @param options.round the round the resumed worker keeps, as `resumedRound` built it
- * @param options.now the clock the retried run is queued at
- * @param options.why the reason for the requeue
- */
-function retriedEntry({ entry, round, now, why }: { entry: Entry; round: ReturnType<typeof resumedRound>; now: number; why: RequeueWhy; }): Entry {
-  const { ticket, repos, model, effort, plan, plannedWith, planned, movedFrom, steps, continues, stepBase, brokenBlockers, review, fallbacks, boardRecords } = entry;
-  return { ticket, repos, model, effort, ...(plan && { plan }), ...(plannedWith && { plannedWith }), ...(planned && { planned }), ...(movedFrom && { movedFrom }), ...(steps && { steps }), ...(continues && { continues }), ...(boardRecords && { boardRecords }), ...(stepBase && { stepBase: { ...stepBase, started: true } }),
-    ...(brokenBlockers && { brokenBlockers }), ...(review && { review, ...round }), ...(plan && keptPlanFields(entry)), ...boardsFallbacks(fallbacks, why), phase: "queued", queuedAt: now };
-}
-
-/** What a planning run queued again keeps of an earlier plan, its `previousPlan`, `planRefused` and `planHeld`, so that the plan is not lost until the ticket is planned (HEY-589). PURE. */
-const keptPlanFields = ({ previousPlan, planRefused, planHeld }: Entry): Pick<Entry, "previousPlan" | "planRefused" | "planHeld"> =>
-  ({ ...(previousPlan && { previousPlan }), ...(planRefused !== undefined && { planRefused }), ...(planHeld && { planHeld }) });
-
-/** The `fallbacks` a requeue for `why` keeps (A11-490): every requeue the board makes keeps them, and a person's Retry starts the ticket with none. PURE. */
-const boardsFallbacks = (fallbacks: Entry["fallbacks"], why: RequeueWhy): Pick<Entry, "fallbacks"> => (fallbacks === undefined || why === "retry" ? {} : { fallbacks });
 
 /**
  * A finished run a person can start a review round of: it holds no workspace, the tracker has not settled it, and a pull request is open.

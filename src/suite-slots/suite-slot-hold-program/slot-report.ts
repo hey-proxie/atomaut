@@ -4,10 +4,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { span } from "../span.ts";
 import type { SlotReportOptions } from "../suite-slot-hold.types.ts";
 import { runsOutsideSlot } from "../suite-slot-record.ts";
 import { IDLE_ENDS_LOG, NAMED_RUN, OVERRUNS_LOG, RUNS_LOG, WAITS_LOG } from "../suite-slot-record/slot-folder.ts";
-import { span } from "../suite-slot-wait-report.ts";
 import { oneLine } from "../suite-slots-program.ts";
 
 const MS_PER_HOUR = 3_600_000;

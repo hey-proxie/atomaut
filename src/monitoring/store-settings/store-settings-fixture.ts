@@ -4,7 +4,7 @@
  */
 import { execFileSync } from "node:child_process";
 
-import { PROJECT } from "../install-program.ts";
+import { PROJECT } from "../place.ts";
 import type { StoreSettingsSeams } from "./store-settings.types.ts";
 
 const project = `${PROJECT}-settings-test-${process.pid}`;

@@ -9,6 +9,7 @@ import { attemptAsync } from "../lib/attempt.ts";
 import { IDLE_MS } from "./idle-holder.ts";
 import { isSameRun } from "./run-of-process.ts";
 import type { RunIdentity } from "./run-of-process.types.ts";
+import { span } from "./span.ts";
 import { clearWaiting, holdersIn, recordWaiting, runUnitOfProcess } from "./suite-slot-record.ts";
 import { lockFileOf } from "./suite-slot-record/slot-folder.ts";
 import type { BoardConnect, HeldByInput, ReasonNow, ReportState, Said, SayingWhy, WaitingMessageInput, WaitReport, WaitReportOptions } from "./suite-slot-wait-report.types.ts";
@@ -101,12 +102,6 @@ function waitingMessage({ slotDir, reason, waited, now, waiter }: WaitingMessage
   const idle = `A suite that does nothing for ${IDLE_MS / MS_PER_SECOND / SECONDS_PER_MINUTE} minutes is ended.`;
   const suites = running.length === 0 ? "no other suite is seen running" : `${running.length} suite${running.length === 1 ? " runs" : "s run"} now:`;
   return `suite-slots: this test suite waits to start (waited ${span(waited)}): ${reason}\n${idle} ${suites}\n${running.join("")}`;
-}
-
-/** `ms` as `4m12s`. */
-export function span(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / MS_PER_SECOND));
-  return `${Math.floor(seconds / SECONDS_PER_MINUTE)}m${String(seconds % SECONDS_PER_MINUTE).padStart(2, "0")}s`;
 }
 
 /**

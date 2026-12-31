@@ -19,7 +19,7 @@ import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { stopVerdict } from "../../hook.ts";
-import { retry } from "../../queue/queue-entries-and-outcomes.ts";
+import { retry } from "../../queue/person-actions/queue-retry.ts";
 import { STALE_OUTCOME_FILE } from "../../worker-files/worker-files.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { spendSendBack } from "../fixtures/plan-and-ci-fixture.test.support.ts";

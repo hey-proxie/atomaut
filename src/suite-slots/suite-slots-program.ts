@@ -61,8 +61,9 @@ export const MAX_HOLD_MS = 3_600_000;
 /** How long a run that is being ended has after `SIGTERM` before it is sent `SIGKILL`. */
 export const END_GRACE_MS = 30_000;
 export { IDLE_MS } from "./idle-holder.ts";
+export { span } from "./span.ts";
 export { SLOT_DIR_ENV, SLOT_ENV, slotDirectory, WAITS_LOG } from "./suite-slot-record/slot-folder.ts";
-export { describeSlot, span, waitReport } from "./suite-slot-wait-report.ts";
+export { describeSlot, waitReport } from "./suite-slot-wait-report.ts";
 
 /** Owner only: the directory sits in a world-writable `/tmp`, and nobody else has a reason to take or read a slot. */
 export const SLOT_DIR_MODE = 0o700;
