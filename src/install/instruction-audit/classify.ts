@@ -5,6 +5,7 @@ import type { Audit, Enforcer, Entry, Finding, NoEnforcer, Register, RequiredChe
 import { gateFinding, readWorkflow } from "./ci-gate.ts";
 import type { Classing, Instructions, Repository } from "./classify.types.ts";
 import { blocksOf } from "./find-rules.ts";
+import type { Block } from "./find-rules.types.ts";
 import { lintFinding, loadEslint } from "./verify-lint.ts";
 import { refusalFinding } from "./verify-refusal.ts";
 import { testFinding } from "./verify-test.ts";
@@ -41,7 +42,7 @@ function repositoryAt(root: string, requiredCheck: RequiredCheck | null): Reposi
  * @param entries the register's entries
  */
 async function verdictsOf(repository: Repository, { rules, texts }: Instructions, entries: readonly Entry[]): Promise<Verdict[]> {
-  const isCurrent = (entry: Entry): boolean => flat(texts.get(entry.source) ?? "").includes(flat(entry.quote));
+  const isCurrent = (entry: Entry): boolean => proseBlock(texts, entry) !== undefined;
   const current = entries.filter(isCurrent);
   const unfound = current.filter((entry) => rules.every((rule) => !isQuoted(rule, entry))).map((entry) => quotedRule(texts, entry));
   const verdicts = await Promise.all([...rules, ...unfound].map((rule) => ruleVerdicts(repository, rule, current)));
@@ -58,10 +59,13 @@ const isQuoted = (rule: Rule, entry: Entry): boolean => rule.source === entry.so
  * @param entry.source the file it quotes
  * @param entry.quote the words quoted
  */
-function quotedRule(texts: ReadonlyMap<string, string>, { source, quote }: Entry): Rule {
-  const block = blocksOf(texts.get(source) ?? "").find(({ text }) => flat(text).includes(flat(quote)));
-  return { source, line: block?.line ?? 0, text: quote };
+function quotedRule(texts: ReadonlyMap<string, string>, entry: Entry): Rule {
+  return { source: entry.source, line: proseBlock(texts, entry)?.line ?? 0, text: entry.quote };
 }
+
+/** The paragraph or list item of `texts` that holds the `quote` of an entry, in its `source`. One that only fenced code, a heading or a table still holds is gone as a rule. */
+const proseBlock = (texts: ReadonlyMap<string, string>, { source, quote }: Entry): Block | undefined =>
+  blocksOf(texts.get(source) ?? "").find(({ text }) => flat(text).includes(flat(quote)));
 
 const staleVerdict = ({ id, source, quote }: Entry): Verdict => ({ rule: { source, line: 0, text: quote }, id, class: "uncertain", note: `stale: ${source} no longer holds this quote` });
 
@@ -71,20 +75,35 @@ async function ruleVerdicts(repository: Repository, rule: Rule, entries: readonl
   return Promise.all(matching.map((entry) => verdictOf(repository, rule, entry)));
 }
 
-async function verdictOf(repository: Repository, rule: Rule, { id, enforcer, part }: Entry): Promise<Verdict> {
-  return { rule, id, ...(isUnchecked(enforcer) ? unchecked(enforcer) : classOf(await findingFor(repository, enforcer), part)) };
+async function verdictOf(repository: Repository, rule: Rule, entry: Entry): Promise<Verdict> {
+  const { id, enforcer } = entry;
+  return { rule, id, ...(isUnchecked(enforcer) ? unchecked(enforcer) : classOf(await findingFor(repository, enforcer), partOf(rule, entry))) };
 }
 
-const isUnchecked = (enforcer: Enforcer): enforcer is NoEnforcer => ["judgment", "none", "break-check"].includes(enforcer.kind);
+/**
+ * What a check of the quoted words leaves of the rule: the entry's own `part`, else the sentence's other words when the quote is not the whole of it.
+ * @param rule the rule found
+ * @param entry the entry that quotes it
+ * @param entry.quote the words quoted
+ * @param entry.part what the entry says is held, when not all of the rule
+ */
+function partOf(rule: Rule, { quote, part }: Entry): string | undefined {
+  return part ?? (words(quote).includes(words(rule.text)) ? undefined : `holds the quoted words only: "${quote}"`);
+}
+
+const words = (text: string): string => flat(text).replace(/\.$/v, "");
+
+const isUnchecked = (enforcer: Enforcer): enforcer is NoEnforcer => ["judgment", "none", "break-check", "unverifiable"].includes(enforcer.kind);
 
 /**
  * The class and note of a rule the entry says no check holds.
- * @param enforcer a judgment, a known gap or `break-check`
- * @param enforcer.kind which of the three
+ * @param enforcer a judgment, a known gap, `break-check` or a check the audit cannot try
+ * @param enforcer.kind which of the four
  * @param enforcer.reason why no check holds the rule
  */
 function unchecked({ kind, reason }: NoEnforcer): Classing {
   if (kind === "break-check") return { class: "unenforced", note: "break-check is advice and blocks nothing" };
+  if (kind === "unverifiable") return { class: "uncertain", note: reason ?? "a check is known that the audit cannot try" };
   if (kind === "none") return { class: "unenforced", note: reason ?? "no check is known" };
   return reason === undefined ? { class: "uncertain", note: "a judgment entry must say why no check can decide it" } : { class: "judgment-based", note: reason };
 }

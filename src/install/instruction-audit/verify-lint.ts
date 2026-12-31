@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import type { ESLint, Linter } from "eslint";
 
 import type { Finding, LintEnforcer } from "./audit.types.ts";
+import { firstLine } from "./first-line.ts";
 import type { EslintModule } from "./verify-lint.types.ts";
 
 const ERROR = 2;
@@ -40,7 +41,7 @@ export async function lintFinding(root: string, eslint: ESLint | null, enforcer:
   try {
     return eslint === null ? { state: "unverified", why: "no ESLint is installed in this repository" } : await judged(root, eslint, enforcer);
   } catch (error) {
-    return { state: "unverified", why: `ESLint could not judge ${enforcer.file}: ${String((error as Error).message).split("\n", 1)[0]}` };
+    return { state: "unverified", why: `ESLint could not judge ${enforcer.file}: ${firstLine(error)}` };
   }
 }
 

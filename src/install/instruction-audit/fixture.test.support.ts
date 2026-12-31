@@ -10,7 +10,8 @@ const PACKAGES = fileURLToPath(new URL("../../../node_modules", import.meta.url)
 
 const CONFIG = `export default [{ rules: { "no-debugger": "error", "no-var": "warn", "no-eval": "off" } }];`;
 
-const WORKFLOW = `jobs:
+const WORKFLOW = `on: [push, pull_request]
+jobs:
   lint:
     steps:
       - run: pnpm run lint
@@ -48,6 +49,8 @@ const options = { skip: true };
 test("options elsewhere", options, () => {});
 test("options spread", { ...options }, () => {});
 test("only timed", { timeout: 5 }, () => {});
+test("skips itself", (context) => { context.skip(); });
+if (process.env.SOMETIMES) test("registered sometimes", () => {});
 describe.skip("a suite left out", () => { test("inside it", () => {}); });
 `;
 
@@ -55,9 +58,10 @@ const FILES: Record<string, string> = {
   "package.json": `{ "type": "module" }`,
   "eslint.config.js": CONFIG,
   ".github/workflows/ci.yml": WORKFLOW,
-  "rstest.config.ts": `export default { include: ["src/**/*.test.ts"] };`,
+  "rstest.config.ts": `export default { coverage: { include: ["other/**"] }, include: ["src/**/*.test.ts"], exclude: ["src/excluded/**"] };`,
   "src/a.test.ts": TESTS,
   "other/b.test.ts": TESTS,
+  "src/excluded/c.test.ts": TESTS,
 };
 
 /**

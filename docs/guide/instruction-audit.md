@@ -16,7 +16,7 @@ It exits 0 when the audit ran, whatever it found, and 2 when it could not run: n
 ```text
 Instruction audit of /home/me/atomaut
 Required check, as the register names it: gate in .github/workflows/ci.yml. The audit does not read branch protection.
-enforced 7, partially enforced 13, judgment-based 2, unenforced 2, uncertain 0
+enforced 1, partially enforced 18, judgment-based 2, unenforced 2, uncertain 1
 
 enforced
   AGENTS.md:6 [changeset-names-root]  A changeset names `atomaut`
@@ -52,18 +52,19 @@ A sentence of a list item or paragraph that holds "must", "never", "always", "on
 }
 ```
 
-To add an entry, copy the rule's own words into `quote`, name the file in `source`, and give one enforcer. Add `part` when it holds less than the whole rule.
+To add an entry, copy the rule's own words into `quote`, name the file in `source`, and give one enforcer. Quote the whole sentence when the check holds all of it: a quote of part of a sentence reads partially enforced. Add `part` to say what is not held.
 
 | `kind` | Fields | Verified by |
 |---|---|---|
 | `lint` | `rule`, `file`, `sample`, `job`, `command` | ESLint resolves `rule` at `error` for `file` and reports it on `sample`, and the job's command is a gate. Files that `eslint-suppressions.json` excuses make it partial. |
 | `test` | `file`, `title`, `job` | A test with that whole title is in `file`, is not skipped, is in the `include` list of the config the job gives `rstest run`, and that job is a gate. |
-| `ci-job` | `job`, `command` | A step of the job runs the command, the required job needs the job and reads its result, and no `continue-on-error` or `\|\| true` lets it pass. A job or step `if:` makes it partial. |
+| `ci-job` | `job`, `command` | The workflow runs on pull requests; a line of a step starts with the command, with nothing after it that lets a failure pass (`\|\|`, `;`, a pipe, `&`, `set +e`, `continue-on-error`); the required job needs the job, runs `always()` and reads its result. A job or step `if:` makes it partial, and one that is never true on a pull request makes it advice. |
 | `hook` | `command` | The ticket hook refuses the command. Always partial: it holds in a ticket run only. |
 | `pr-open` | `command` (the arguments) | `pr:open create` refuses them. Always partial. |
 | `judgment` | `reason` | Nothing to verify. Without a reason it is uncertain. |
 | `none` | `reason` (optional) | Nothing: unenforced. |
 | `break-check` | | Nothing: `break-check` is advice. |
+| `unverifiable` | `reason` | Nothing: a check is known that the audit cannot try, so the rule is uncertain. |
 
 A repository without a register is audited too: every rule reads uncertain.
 
@@ -71,7 +72,8 @@ A repository without a register is audited too: every rule reads uncertain.
 
 - The audit checks that a named check exists, runs and can stop a pull request. It cannot check that the check is about the rule: a reviewer of the register does that.
 - It does not run tests. That a listed test passes is proved by CI.
-- A test is found only by a title written as a plain string, and a suite only as `rstest run --config <file>` with a literal `include` list. Anything else reads uncertain.
+- A test is found only by a title written as a plain string, and a suite only as `rstest run --config <file>` with literal `include` and `exclude` lists and no file filter. A test under an `if`, or one that can skip itself, reads uncertain.
+- A sentence is matched by its words. A rule rewritten to say the opposite around an unchanged quote still reads as held: review the register when you reword a rule.
 - It does not read the code host's branch protection, so the required check is the one the register names.
 - A `lint` entry loads the repository's own ESLint configuration, which is code of that repository. Audit a repository you would lint.
 

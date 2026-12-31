@@ -14,8 +14,8 @@ export type CiJobEnforcer = Readonly<{ kind: "ci-job"; job: string; command: str
 export type HookEnforcer = Readonly<{ kind: "hook"; command: string }>;
 /** `pr:open create`, which refuses these arguments with an empty body. */
 export type PrOpenEnforcer = Readonly<{ kind: "pr-open"; command: string }>;
-/** A rule no check can decide, one known to have no check, or one only `break-check` looks at. */
-export type NoEnforcer = Readonly<{ kind: "judgment" | "none" | "break-check"; reason?: string }>;
+/** A rule no check can decide, one known to have no check, one only `break-check` looks at, or one whose check the audit cannot try. */
+export type NoEnforcer = Readonly<{ kind: "judgment" | "none" | "break-check" | "unverifiable"; reason?: string }>;
 
 export type Enforcer = LintEnforcer | TestEnforcer | CiJobEnforcer | HookEnforcer | PrOpenEnforcer | NoEnforcer;
 

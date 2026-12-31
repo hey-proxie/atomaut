@@ -6,12 +6,17 @@ import ts from "typescript";
 
 import type { Finding, TestEnforcer } from "./audit.types.ts";
 import type { Job } from "./ci-gate.types.ts";
+import { firstLine } from "./first-line.ts";
 import type { SkipState } from "./verify-test.types.ts";
 
 const RUNNERS = new Set(["describe", "it", "suite", "test"]);
 const SKIP_MODIFIERS = new Set(["skip", "todo"]);
 const CONDITIONAL_MODIFIERS = new Set(["runIf", "skipIf"]);
-const RSTEST_CONFIG = /\brstest\s+run\b[^\n]*?--config[\s=]+(?<config>[\w.\/\-]+)/v;
+const SHORT_CIRCUITS = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
+const RSTEST_RUN = /\brstest\s+run\b(?<options>[^\n]*)/v;
+const CONFIG_OPTION = /--config[\s=]+(?<config>[\w.\/\-]+)/v;
+/** An option of `rstest run` with its value, quoted or not. A word left over is a filter that names which files run. */
+const OPTION = /--[\w\-]+(?:(?:=|\s+)(?:"[^"]*"|'[^']*'|[^\s\-]\S*))?/gv;
 
 const parseSource = (root: string, file: string): ts.SourceFile => ts.createSourceFile(file, readFileSync(join(root, file), "utf8"), ts.ScriptTarget.Latest, true);
 
@@ -27,7 +32,7 @@ export function testFinding(root: string, job: Job | undefined, enforcer: TestEn
   try {
     return judged(root, job, enforcer);
   } catch (error) {
-    return { state: "unverified", why: `${enforcer.file} or its suite could not be read: ${String((error as Error).message).split("\n", 1)[0]}` };
+    return { state: "unverified", why: `${enforcer.file} or its suite could not be read: ${firstLine(error)}` };
   }
 }
 
@@ -48,18 +53,25 @@ function judged(root: string, job: Job | undefined, { file, title }: TestEnforce
  * @param file the test file
  */
 function outsideSuiteReason(root: string, job: Job, file: string): string | null {
-  const config = (job.steps ?? []).map((step) => RSTEST_CONFIG.exec(step.run ?? "")?.groups?.config).find((found) => found !== undefined);
-  if (config === undefined) return "the job runs no suite the audit can read (`rstest run --config <file>`)";
-  return includeGlobs(parseSource(root, config)).some((glob) => matchesGlob(file, glob)) ? null : `${config} does not include ${file}`;
+  const options = (job.steps ?? []).map((step) => RSTEST_RUN.exec(step.run ?? "")?.groups?.options).find((found) => found !== undefined && CONFIG_OPTION.test(found));
+  const config = CONFIG_OPTION.exec(options ?? "")?.groups?.config;
+  if (options === undefined || config === undefined) return "the job runs no suite the audit can read (`rstest run --config <file>`)";
+  if (options.replaceAll(OPTION, "").trim() !== "") return "the job's `rstest run` names which files run, which the audit does not read";
+  const source = parseSource(root, config);
+  const isMatched = (name: string): boolean => globsNamed(source, name).some((glob) => matchesGlob(file, glob));
+  return isMatched("include") && !isMatched("exclude") ? null : `${config} does not include ${file}`;
 }
 
 /**
- * The strings of the `include` list in a test runner's configuration, read from its text.
+ * The strings of each list called `name` in a test runner's configuration, read from its text. A list under `coverage` says nothing of which tests run.
  * @param node where to look
+ * @param name `include` or `exclude`
  */
-function includeGlobs(node: ts.Node): string[] {
-  if (ts.isPropertyAssignment(node) && node.name.getText() === "include" && ts.isArrayLiteralExpression(node.initializer)) return node.initializer.elements.filter(ts.isStringLiteralLike).map((element) => element.text);
-  return node.getChildren().flatMap(includeGlobs);
+function globsNamed(node: ts.Node, name: string): string[] {
+  if (!ts.isPropertyAssignment(node)) return node.getChildren().flatMap((child) => globsNamed(child, name));
+  if (node.name.getText() === "coverage") return [];
+  const isList = node.name.getText() === name && ts.isArrayLiteralExpression(node.initializer);
+  return isList ? (node.initializer as ts.ArrayLiteralExpression).elements.filter(ts.isStringLiteralLike).map((element) => element.text) : globsNamed(node.initializer, name);
 }
 
 /**
@@ -70,8 +82,28 @@ function skipStates(call: ts.Node): SkipState[] {
   const states: SkipState[] = [];
   for (let node: ts.Node | undefined = call; node !== undefined; node = node.parent) {
     if (ts.isCallExpression(node) && RUNNERS.has(namesOf(node.expression)[0])) states.push(skipStateOf(node));
+    if (isConditional(node) || skipsItself(node)) states.push("may be skipped");
   }
   return states;
+}
+
+/** Whether what is inside `node` runs only sometimes. */
+const isConditional = (node: ts.Node): boolean =>
+  ts.isIfStatement(node) || ts.isConditionalExpression(node) || (ts.isBinaryExpression(node) && SHORT_CIRCUITS.has(node.operatorToken.kind));
+
+/** Whether `node` is a test whose body calls `skip` or `todo` on its context, as `t.skip()` does. */
+function skipsItself(node: ts.Node): boolean {
+  if (!ts.isCallExpression(node) || !RUNNERS.has(namesOf(node.expression)[0])) return false;
+  const body = node.arguments.at(-1);
+  const isFunction = body !== undefined && (ts.isArrowFunction(body) || ts.isFunctionExpression(body));
+  const [context] = isFunction ? body.parameters : [];
+  return context !== undefined && callsSkipOn(body as ts.Node, context.name.getText());
+}
+
+function callsSkipOn(node: ts.Node, context: string): boolean {
+  const names = ts.isCallExpression(node) ? namesOf(node.expression) : [];
+  const isSkip = (names[0] === context && SKIP_MODIFIERS.has(names[1])) || (ts.isCallExpression(node) && context.startsWith("{") && SKIP_MODIFIERS.has(names[0]));
+  return isSkip || (ts.forEachChild(node, (child) => callsSkipOn(child, context) || undefined) ?? false);
 }
 
 /**

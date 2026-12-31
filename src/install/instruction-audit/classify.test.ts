@@ -46,10 +46,13 @@ test("HEY-639: a test is enforced only when it exists, is not skipped and is in 
     testTitled("timed", "only timed"),
     testTitled("no-such-title", "holds nothing"),
     testTitled("outside-suite", "holds", "other/b.test.ts"),
+    testTitled("excluded", "holds", "src/excluded/c.test.ts"),
+    testTitled("skips-itself", "skips itself"),
+    testTitled("sometimes", "registered sometimes"),
     testTitled("no-such-file", "holds", "src/gone.test.ts"),
   ]), {
     "runs": "enforced", "skip-modifier": "unenforced", "skip-option": "unenforced", "skipped-suite": "unenforced",
-    "conditional": "uncertain", "unread-options": "uncertain", "spread-options": "uncertain", "timed": "enforced", "no-such-title": "uncertain", "outside-suite": "uncertain", "no-such-file": "uncertain",
+    "conditional": "uncertain", "unread-options": "uncertain", "spread-options": "uncertain", "timed": "enforced", "no-such-title": "uncertain", "outside-suite": "uncertain", "excluded": "uncertain", "skips-itself": "uncertain", "sometimes": "uncertain", "no-such-file": "uncertain",
   });
 });
 
@@ -79,8 +82,9 @@ test("HEY-639: judgment needs a reason, and a known gap or break-check enforces 
     entryFor("unreasoned", { kind: "judgment" }),
     entryFor("gap", { kind: "none" }),
     entryFor("advice", { kind: "break-check" }),
+    entryFor("untried", { kind: "unverifiable", reason: "it reads the checkout" }),
     entryFor("unknown", { kind: "vibes" } as unknown as Enforcer),
-  ]), { "judgment": "judgment-based", "unreasoned": "uncertain", "gap": "unenforced", "advice": "unenforced", "unknown": "uncertain" });
+  ]), { "judgment": "judgment-based", "unreasoned": "uncertain", "gap": "unenforced", "advice": "unenforced", "untried": "uncertain", "unknown": "uncertain" });
 });
 
 test("HEY-639: an entry's part makes a verified check partial, and the report says which part", async () => {
@@ -97,6 +101,14 @@ test("HEY-639: a rule with no entry is listed as uncertain, and a quote its sour
   const { verdicts } = await auditInstructions(root);
   assert.deepEqual(verdicts.map(({ rule, class: ruleClass }) => [rule.text, ruleClass]), [["Never push to main.", "uncertain"], [stale.quote, "uncertain"]]);
   assert.match(noteOf(verdicts, "stale"), /^stale: /v);
+});
+
+test("HEY-639: a quote of part of a sentence holds that part, and one that only fenced code keeps is stale", async () => {
+  const entries = [{ ...ciJob("part", "lint"), quote: "keep it short" }, { ...ciJob("fenced", "lint"), quote: "Never push." }];
+  const root = fixtureRepository(entries, { "AGENTS.md": "- Always keep it short and tidy.\n\n```\nNever push.\n```" });
+  const { verdicts } = await auditInstructions(root);
+  assert.deepEqual(verdicts.map(({ id, class: ruleClass }) => [id, ruleClass]), [["part", "partially enforced"], ["fenced", "uncertain"]]);
+  assert.equal(noteOf(verdicts, "part"), 'holds the quoted words only: "keep it short"');
 });
 
 test("HEY-639: an entry may quote a sentence the finder takes for no order, and is placed at its line", async () => {

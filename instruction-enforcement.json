@@ -52,12 +52,9 @@
       "source": "AGENTS.md",
       "quote": "Run it after each edit and before you push",
       "enforcer": {
-        "kind": "test",
-        "file": "src/ticket-mode/hook/check-gate.test.ts",
-        "title": "a push in a repository with check:changed and no stamp is refused, however the command spells it",
-        "job": "suite"
-      },
-      "part": "only in a ticket run, and only before a push: the hook refuses a push with no passed check:changed"
+        "kind": "unverifiable",
+        "reason": "the ticket hook refuses a push with no passed check:changed, in a ticket run only, and judges it from the checkout, so no example command shows it; CI never runs check:changed"
+      }
     },
     {
       "id": "check-changed-no-typescript",
@@ -68,7 +65,8 @@
         "file": "src/packaging/check-changed/check-changed-selection.test.ts",
         "title": "the process that waits for the tests loads no TypeScript and not the planner, which does (HEY-389)",
         "job": "suite"
-      }
+      },
+      "part": "the test sees a static import of names, not a bare or dynamic one"
     },
     {
       "id": "worktree-install-never-fails",
@@ -123,7 +121,8 @@
         "file": "src/test-host/test-host.test.ts",
         "title": "layTestHost points the environment at a fixture under the temp directory and away from the live host, and removes it",
         "job": "suite"
-      }
+      },
+      "part": "the test checks the function that lays the fixture, not that the suite's config loads it"
     },
     {
       "id": "workers-fit-memory",
@@ -134,7 +133,8 @@
         "file": "src/packaging/check-changed/check-changed-workers.test.ts",
         "title": "a command under a memory limit starts as many workers as fit in it, and never more than the toolchain would",
         "job": "suite"
-      }
+      },
+      "part": "the test checks the number of workers, not that the stage passes it to rstest"
     },
     {
       "id": "run-never-sees-live-host",
@@ -145,7 +145,8 @@
         "file": "src/test-host/test-host.e2e.test.ts",
         "title": "a run that writes the live host fails and is marked for its own directory beside the report it was asked for, and a run that does not is not (HEY-461)",
         "job": "suite"
-      }
+      },
+      "part": "the test checks the guard under a setup of its own, not that the suite's config loads it"
     },
     {
       "id": "node-test-with-setup",
@@ -230,7 +231,7 @@
       "enforcer": {
         "kind": "ci-job",
         "job": "slow-core",
-        "command": "node scripts/slow-core/slow-core.ts"
+        "command": "node scripts/slow-core/slow-core.ts --files"
       }
     },
     {
