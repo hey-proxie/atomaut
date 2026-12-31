@@ -47,7 +47,18 @@ function sharesOver(looks: readonly (readonly [number, number, number] | null)[]
 
 test("HEY-501: a scope's throttled share is that of the periods over the last 30 seconds", () => {
   assert.deepEqual(sharesOver([[0, 100, 100], [5, 150, 110], [10, 200, 110], [40, 250, 160]]), [undefined, 0.2, 0.1, 1]);
-  assert.deepEqual(sharesOver([[0, 100, 10], [5, 100, 10]]), [undefined, undefined]);
+  assert.deepEqual(sharesOver([[0, 100, 10], [5, 100, 10]]), [undefined, 0]);
+});
+
+test("HEY-624: a period counter that restarted gives no share", () => {
+  assert.deepEqual(sharesOver([[0, 1000, 500], [5, 40, 40]]), [undefined, undefined]);
+});
+
+test("HEY-624: a first reading with no period counters counts as none", () => {
+  const watch = scopeWatch();
+  const bare = scopeSample({ unit: UNIT, scope: "s", bytes: GB, cpuUsec: 1 });
+  watch(hostSample({ at: 0, scopes: [bare] }));
+  assert.equal(watch(hostSample({ at: 5000, scopes: [{ ...bare, cpuUsec: 2, periods: 50, throttled: 40 }] })).scopes[0]?.throttledShare, 0.8);
 });
 
 test("HEY-501: a scope born since the last look counts its first reading from nothing, and one of the first look does not", () => {

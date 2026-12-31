@@ -11,6 +11,7 @@ A command was told how many jobs it may run and nothing held it to them, so a pr
 ## Consequences
 
 - The kernel counts a throttled task as waiting for a CPU, so one held command can bring `cpu some` over 90% while cores are idle. The rule for runs held to a share (HEY-451) leaves that out while under 80% of the processors are in use. At or above 80% it counts, and the host is called busy.
+- The pressure watch leaves out the waiting a quota explains (each scope's throttled share, taken off its own `cpu some` and off the host's), so it stops no command for it, while the host is still called busy (HEY-624).
 - Node's `os.availableParallelism()` gives the quota, not the host. Code that runs inside a run and wants the host's cores must read `os.cpus().length`.
 - A program that reads `os.cpus()`, `sched_getaffinity` or `nproc` still sees the whole machine. It is held to its share, but starts more processes than it needs.
 - An elastic command starts without a quota and gets one at the board's next look, so that a pool sized at its start can still grow.
