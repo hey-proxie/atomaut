@@ -8,7 +8,7 @@ export type RedInput = Readonly<PullSnapshot & { tries: PullTries | "unread" | u
 export type RedCase = RedInput & Readonly<{ addresses: readonly string[]; jobless: readonly string[] }>;
 
 /** A red pull request whose record of reruns was read: what was kept of it at its head, if anything. */
-export type ReadRedCase = RedCase & Readonly<{ tries: PullTries | undefined }>;
+export type ReadRedCase = Omit<RedCase, "tries"> & Readonly<{ tries: PullTries | undefined }>;
 
 /** Why the failed checks of a pull request are a person's, or null while there is nothing to list. */
 export type RedVerdict = Readonly<{ why: string | null }>;
