@@ -26,6 +26,10 @@ const REFUSED = [
   { name: "behind env -a", command: "env -a n systemctl --user stop pages" },
   { name: "through sudo by its path", command: "/usr/bin/sudo -n systemctl restart pages" },
   { name: "behind setsid by its path", command: "/usr/bin/setsid systemctl --user stop pages" },
+  { name: "a heredoc beside an ssh command", command: "ssh h true; bash <<EOF\nsystemctl stop x\nEOF" },
+  { name: "a heredoc whose shell pipes to ssh", command: "bash <<EOF | ssh h cat\nsystemctl stop x\nEOF" },
+  { name: "a timeout in exponent form", command: "timeout 1e3 systemctl stop x" },
+  { name: "a timeout with a sign", command: "timeout -s KILL +5 systemctl stop x" },
   { name: "behind nice", command: "nice systemctl --user stop pages" },
   { name: "behind sudo -u root", command: "sudo -u root systemctl --user stop pages" },
   { name: "behind xargs", command: "xargs systemctl --user stop pages" },
@@ -39,6 +43,7 @@ const REFUSED = [
 ];
 
 const LET_THROUGH = [
+  { name: "a heredoc another machine's shell reads", command: "ssh h bash <<EOF\nsystemctl stop x\nEOF" },
   { name: "a search pattern that holds one", command: "grep -E 'x|systemctl stop y' f" },
   { name: "a status through sudo", command: "sudo systemctl status x" },
   { name: "another machine's service", command: "ssh h systemctl stop x" },

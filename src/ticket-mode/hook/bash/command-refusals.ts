@@ -63,10 +63,13 @@ const startsRefused = (pattern: RegExp, isRefused: StartedJudge) =>
 /** The options of node that take the next word. */
 const NODE_VALUE_OPTIONS = /^(?:-r|-C|--require|--import|--loader|--experimental-loader|--conditions|--env-file)$/;
 
-/** Whether the words from a started program run the command `name`: by either launcher, by `bin.ts`, or from the file `file` matches, run directly or as the first operand of node or tsx. */
+const isLauncher = (word: string): boolean => /^(?:atomaut|agent-org)$/.test(baseName(word));
+
+/** Whether the words from a started program run the command `name`: by either launcher, by `bin.ts`, or from the file `file` matches, run directly or as the first operand of node or tsx. Over `ssh` a launcher counts wherever it stands: what `ssh` takes for the program there is not surely read. */
 const runsTool = (name: string, file: RegExp): StartedJudge => ([program = "", ...arguments_]) => {
-  if (/^(?:atomaut|agent-org)$/.test(baseName(program))) return arguments_[0] === name;
-  const isNode = /^(?:node|tsx)$/.test(baseName(program));
+  if (isLauncher(program)) return arguments_[0] === name;
+  if (baseName(program) === "ssh") return arguments_.some((word, at) => isLauncher(word) && arguments_[at + 1] === name);
+  const isNode = /\b(?:node|tsx)$/.test(baseName(program));
   const [script = "", next] = isNode ? arguments_.slice(operandAt(arguments_, NODE_VALUE_OPTIONS)) : [program, ...arguments_];
   return (baseName(script) === "bin.ts" && next === name) || file.test(script);
 };

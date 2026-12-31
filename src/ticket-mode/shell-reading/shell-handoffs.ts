@@ -165,16 +165,16 @@ export function programAt(words: readonly string[]): number {
 /** Whether `word` is one a command may hold before the program it runs. */
 const doesLeadOn = (word: string): boolean => WRAPPERS.has(baseName(word)) || OPENERS.has(word) || /^\w+\+?=/.test(word);
 
-/** A time as `timeout` takes it. */
-const DURATION = /^(?:[\d.]+[smhd]?|inf(?:inity)?)$/;
+/** The wrappers whose first operand is theirs, however it is written: `timeout` takes its duration there, and `flock` the file it locks. */
+const TAKES_AN_OPERAND = /^(?:flock|timeout)$/;
 
-/** Whether the word at `at` of `words` is the `wrapper`'s, the nearest before it: an option, its value, a duration or the file `flock` locks. */
+/** Whether the word at `at` of `words` is the `wrapper`'s, the nearest before it: an option, its value, a duration or its operand. */
 function isWrapperArgument(words: readonly string[], at: number, wrapper: number): boolean {
   if (wrapper === -1) return false;
   const name = baseName(words[wrapper]);
   const isValue = (previous: string): boolean => doesTakeValue(name, previous);
   const isOptions = (between: readonly string[]): boolean => between.every((word, index) => word.startsWith("-") || isValue(between[index - 1] ?? ""));
-  return words[at].startsWith("-") || isValue(words[at - 1]) || DURATION.test(words[at]) || (name === "flock" && isOptions(words.slice(wrapper + 1, at)));
+  return words[at].startsWith("-") || isValue(words[at - 1]) || /^[\d.]+[smhd]?$/.test(words[at]) || (TAKES_AN_OPERAND.test(name) && isOptions(words.slice(wrapper + 1, at)));
 }
 
 /** For each place in `words`, where the nearest wrapper before it stands, or -1. Read in one pass, so a long chain does not stall the hook. */
@@ -217,7 +217,7 @@ const asScripts = (texts: readonly string[], reader: ShellCommand): Given[] => t
 function heredocScripts(command: ShellCommand): Given[] {
   return command.heredocs.flatMap(({ body, line }) => {
     const shells = line.filter(({ words }) => doesReadInput(words));
-    return shells.length === 0 ? [] : { text: body, remote: shells.some(({ words }) => doesRunSsh(words)) };
+    return shells.length === 0 ? [] : { text: body, remote: shells.every(({ words }) => doesRunSsh(words)) };
   });
 }
 
