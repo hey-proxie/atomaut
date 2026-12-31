@@ -216,3 +216,16 @@ test("HEY-634: the same from a local estimate", async () => {
   assert.equal(await main(["run", "--name=reading", "--jobs=3", "--min-jobs=1", "--", "make"], { ...deps, run, pause: shortPause }), 0);
   assert.equal(held, 1);
 });
+
+test("HEY-634: an --elastic run's local estimate tells no --min-jobs, which would book its lease it", async () => {
+  const { deps, desk, world, path } = await command({ served: false });
+  let held: unknown = "nothing";
+  const run: CommandDependencies["run"] = async () => {
+    await serveOn(path, { desk, world });
+    await until(() => desk.leases().length === 1);
+    held = desk.leases()[0].minJobs;
+    return 0;
+  };
+  assert.equal(await main(["run", "--name=reading", "--elastic", "--jobs=3", "--min-jobs=1", "--", "make"], { ...deps, run, pause: shortPause }), 0);
+  assert.equal(held, undefined);
+});

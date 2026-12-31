@@ -410,10 +410,15 @@ test("HEY-634: a scope that is there and has no figure yet is still unknown", ()
   assert.deepEqual(bookedAndLent(made), [12, 0]);
 });
 
-test("HEY-634: a suite started under a --min-jobs=6 does not lower what the command said it needs", () => {
-  const made = justStarted({ ...NAMED_LEAST, jobs: 8, minJobs: 6, wide: true });
+/** What is booked to and lent by {@link NAMED_LEAST}, of 8 jobs and `minJobs`, once a suite has started under it. */
+function underSuite(minJobs: number): [number, number] {
+  const made = justStarted({ ...NAMED_LEAST, jobs: 8, minJobs, wide: true });
   made.desk.suite({ pid: 1, by: {} }, () => {});
-  assert.deepEqual(bookedAndLent(made), [6, 2]);
+  return bookedAndLent(made);
+}
+
+test("HEY-634: a suite started under a --min-jobs keeps the larger of that and the suite's least", () => {
+  assert.deepEqual([underSuite(6), underSuite(2)], [[6, 2], [3, 5]]);
 });
 
 test("HEY-634: a command that named --min-jobs is not also said to keep all its --jobs", () => {
@@ -421,6 +426,42 @@ test("HEY-634: a command that named --min-jobs is not also said to keep all its 
   uses(made.world, { cores: 0.9 });
   looks(made, 2 * IDLE_LOOKS);
   assert.deepEqual(idleLeases(made.desk.leases()), []);
+});
+
+test("HEY-634: a lease booked again or taken on by a restarted board keeps its loan while its use is not yet told", () => {
+  const parked = justStarted({ name: "check", wide: true });
+  parked.desk.suite({ pid: 1, by: {} }, () => {});
+  const hold = { pid: 1, name: BREAK_CHECK_LEASE, scope: SCOPE, jobs: 8, memoryBytes: 8 * GB, at: 0, ownJobs: true, elastic: { startedJobs: 8, perJobBytes: GB, most: 8, least: 1 } };
+  const [held, takenBack, corrected] = [madeUpDesk(), madeUpDesk(), madeUpDesk()];
+  assert.ok(held.desk.hold({ pid: 1, name: "reading", scope: SCOPE, jobs: 9, memoryBytes: 9 * GB, at: 0, asked: 9, minJobs: 3 }).ok);
+  assert.ok(corrected.desk.hold(hold).ok);
+  for (const { desk } of [takenBack, corrected]) desk.share({ ...hold, startedJobs: 8, most: 8, least: 1, perJobBytes: GB, running: 8 });
+  const lentAtFirstLook = [parked, held, takenBack, corrected].map((made) => {
+    looks(made, 1);
+    return leaseOf(made).lent !== undefined;
+  });
+  assert.deepEqual(lentAtFirstLook, [true, true, true, true]);
+});
+
+test("HEY-634: atomaut's own --min-jobs is not recorded as a caller's", () => assert.equal(leaseOf(started(SUITE, 2)).minJobs, undefined));
+
+test("HEY-634: a --min-jobs equal to --jobs changes nothing: the command is still said to keep all its jobs", () => {
+  const made = justStarted({ ...NAMED_LEAST, minJobs: 9 });
+  uses(made.world, { cores: 1 });
+  looks(made, 2 * IDLE_LOOKS);
+  assert.equal(idleLeases(made.desk.leases()).length, 1);
+});
+
+test("HEY-634: a lender that said no least begins its window anew after a look that could not tell its use", () => {
+  const made = justStarted({ name: "sample" });
+  const jobs = leaseOf(made).jobs;
+  uses(made.world, { cores: 1 });
+  looks(made, WINDOW_LOOKS / 2 - 0.5);
+  uses(made.world, { cores: undefined });
+  looks(made, 1);
+  uses(made.world, { cores: 1 });
+  looks(made, WINDOW_LOOKS - 1);
+  assert.deepEqual(bookedAndLent(made), [jobs, 0]);
 });
 
 /** The lease of a new desk that takes on what the holder of `lease` says it has. */
