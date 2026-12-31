@@ -32,24 +32,6 @@ const REMOVED = pull("2026-12-25T11:00:00.000Z", { removals: [{ at: "2026-12-25T
 /** The pull requests of the day that begins at `since`: `REMOVED` on the 25th. */
 const removedOn25th = ({ since }: MergedPullsWindow) => (since.startsWith("2026-12-25") ? [REMOVED] : []);
 
-/** A code host whose days hold `REMOVED` on the 25th, `more` laid over it, and the windows it was asked. */
-function hostOf(more: Partial<CodeHost> = {}) {
-  const asked: MergedPullsWindow[] = [];
-  const codeHost = {
-    async readMergedPulls(repositories: readonly string[], window: MergedPullsWindow) {
-      asked.push(window);
-      return repositories.map((repository) => ({ repository, pulls: window.since.startsWith("2026-12-25") ? [REMOVED] : [] }));
-    },
-    async readQueueFailure() { return { runId: 1, runUrl: "u", jobs: [{ name: "suite", step: null, detailsUrl: "d" }] }; },
-    async readCheckLog() { return "not ok 1 - adds two\n"; },
-    async readApprovedUnqueued() {
-      return [{ repository: APP, complete: true, pulls: [{ url: `https://github.com/${APP}/pull/2`, removal: { at: "2026-12-26T09:00:00Z", reason: "manual" } }] }];
-    },
-    ...more,
-  } as unknown as CodeHost;
-  return { codeHost, asked };
-}
-
 const dependenciesOf = (codeHost: CodeHost, more: Partial<RetroRouteDependencies> = {}): RetroRouteDependencies =>
   ({ codeHost, repositories: async () => [APP], now: () => NOW, stateDir: temporaryDirectory("retro-route-"), ...more });
 
@@ -262,4 +244,49 @@ test("HEY-497: the board's own sources are read with no code host, each of them,
   const sources = await readOwnSources({ stateDir: stateDirectory, repositories: [APP] });
   assert.deepEqual([sources.record, sources.outcomes, sources.sendBacks, sources.waitDays, sources.stalls], [{ begun: null, events: [] }, [], [], null, []]);
   assert.deepEqual([sources.pulls, sources.removals, sources.pullsBeforeRead, sources.repositories, sources.notRead], [null, [], false, [APP], []]);
+});
+
+const idleQueue = () => ({ entries: [], max: 1, paused: true });
+
+/** The figure `name` of the scorecard the route answers for dependencies with `more`. */
+async function scorecardFigure(more: Partial<RetroRouteDependencies>, name: string) {
+  const [, answer] = await ask(dependenciesOf(hostOf().codeHost, more), PERIOD);
+  return present(answer.scorecard?.figures.find((figure) => figure.name === name), name);
+}
+
+/** A code host whose days hold `REMOVED` on the 25th, `more` laid over it, and the windows it was asked. */
+function hostOf(more: Partial<CodeHost> = {}) {
+  const asked: MergedPullsWindow[] = [];
+  const codeHost = {
+    async readMergedPulls(repositories: readonly string[], window: MergedPullsWindow) {
+      asked.push(window);
+      return repositories.map((repository) => ({ repository, pulls: window.since.startsWith("2026-12-25") ? [REMOVED] : [] }));
+    },
+    async readQueueFailure() { return { runId: 1, runUrl: "u", jobs: [{ name: "suite", step: null, detailsUrl: "d" }] }; },
+    async readCheckLog() { return "not ok 1 - adds two\n"; },
+    async readApprovedUnqueued() {
+      return [{ repository: APP, complete: true, pulls: [{ url: `https://github.com/${APP}/pull/2`, removal: { at: "2026-12-26T09:00:00Z", reason: "manual" } }] }];
+    },
+    ...more,
+  } as unknown as CodeHost;
+  return { codeHost, asked };
+}
+
+test("HEY-636: the route's scorecard reads the board's queue, and reads unknown without one", async () => {
+  const unread = await scorecardFigure({}, "successful tickets per day");
+  assert.equal(unread.unknown, "the board's queue was not read");
+  const read = await scorecardFigure({ queue: idleQueue }, "successful tickets per day");
+  assert.equal(read.value, 0);
+});
+
+testEach("HEY-636: the route's scorecard takes its prices from the host file, the published ones with none", [
+  { name: "no host file", host: null, unknown: "no successful ticket in the period" },
+  { name: "a host file that names no prices", host: { tickets: {} }, unknown: "no successful ticket in the period" },
+  { name: "a price table that cannot be read", host: { tickets: { prices: "none" } }, unknown: "the price table was not read" },
+], async ({ host, unknown }) => {
+  const hostPath = `${temporaryDirectory("retro-prices-")}/host.json`;
+  if (host !== null) writeFileSync(hostPath, JSON.stringify(host));
+  const settings = host === null ? undefined : { hostPath };
+  const cost = await scorecardFigure({ queue: idleQueue, settings }, "cost per successful ticket");
+  assert.equal(cost.unknown, unknown);
 });

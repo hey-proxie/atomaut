@@ -1,8 +1,11 @@
 /**
  * `GET /api/retro?since=<epoch ms>&until=<epoch ms>` and `GET /api/retro/news` (HEY-440). Read only: the routes write nothing beyond their own files under `tickets/`, and file nothing. The ticket hook refuses a run that calls them itself.
  */
-import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { Answer } from "../board-routes/index.types.ts";
+import type { PriceRow } from "../outcomes/index.types.ts";
+import { pricesOf } from "../outcomes/prices-config.ts";
+import { pricesNow } from "../outcomes/route.ts";
 import { log } from "../pool/pool-state.ts";
 import { retroAnswer } from "./figures.ts";
 import type { RetroAnswer, Window } from "./figures.types.ts";
@@ -60,7 +63,15 @@ export async function retroOf(served: Served, period: Window): Promise<RetroAnsw
   const deadline = clock.now() + HOST_MS;
   const repositories = await byDeadline(served.repositories, { clock, deadline });
   const sources = await readSources({ codeHost: served.codeHost, repositories: repositories ?? [], stateDir: served.stateDir, clock, deadline }, period);
-  return retroAnswer(sources, period);
+  return retroAnswer({ ...sources, scorecardReads: { queue: served.queue?.() ?? null, prices: pricesOrNone(served.settings?.hostPath) } }, period);
+}
+
+/** The prices of the host file at `hostPath`, the published ones on a board that names no file, or null when they cannot be read. */
+function pricesOrNone(hostPath: string | undefined): readonly PriceRow[] | null {
+  const read = attempt(() => (hostPath === undefined ? pricesOf(undefined) : pricesNow(hostPath)));
+  if (read.ok) return read.value;
+  log(`the retro's cost figures are left unknown: ${messageOf(read.error).split("\n", 1)[0]}`);
+  return null;
 }
 
 /** Work the news of `served` out in the background when the last time is an hour or more ago. */

@@ -21,7 +21,8 @@ export const FIGURES = [
 
 export const UNKNOWN_REPOSITORY = "(repository not known)";
 
-const QUEUE_MARKS: ReadonlySet<RetroEvent["kind"]> = new Set<RetroEvent["kind"]>(["queued", "requeued", "started"]);
+/** The events of a ticket being queued or taken up. */
+export const QUEUE_MARKS: ReadonlySet<RetroEvent["kind"]> = new Set<RetroEvent["kind"]>(["queued", "requeued", "started"]);
 const ENDS_A_WAIT: ReadonlySet<RetroEvent["kind"]> = new Set<RetroEvent["kind"]>(["wake", "resumed", "round", "started"]);
 
 /** `owner/name#number` for the pull request at `url`, or the address itself. PURE. */
@@ -134,6 +135,10 @@ function buildingStretches(outcomes: readonly OutcomeRecord[]): Stretch[] {
     return [{ figure: "building", ticket, at: last.endedAt, ms: timed.length === 0 ? null : timed.reduce((sum, ms) => sum + ms, 0) }];
   });
 }
+
+/** The stretches each ticket of `sources` waited on another ticket or on its files (HEY-636). PURE. */
+export const blockedStretches = (sources: Sources): Stretch[] =>
+  [...recordStretches(sources).filter(({ figure }) => figure === "waiting on a ticket"), ...fileStretches(sources.waitDays)];
 
 const fileStretches = (waitDays: WaitDays | null): Stretch[] =>
   recordedWaits(waitDays).filter(({ kind }) => kind === "files").map(({ key, since, seen }) => ({ figure: "waiting on files", ticket: key, at: seen, ms: seen - since }));

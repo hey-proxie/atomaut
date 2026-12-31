@@ -44,7 +44,7 @@ function rollupAnswer({ stateDir: stateDirectory, hostPath, window }: RollupRead
 }
 
 /** The prices the host file at `hostPath` names now. THROWS naming the file or the field when it cannot be read. */
-function pricesNow(hostPath: string): ReturnType<typeof pricesOf> {
+export function pricesNow(hostPath: string): ReturnType<typeof pricesOf> {
   return pricesOf(ticketsBlock(readHostFile(hostPath)).prices);
 }
 

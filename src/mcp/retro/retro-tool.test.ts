@@ -50,3 +50,20 @@ testEach("HEY-440: atomaut retro refuses an argument it does not take", [
 ], async ({ argv }) => {
   await assert.rejects(retroCommandAnswer(argv, fakeBoard({}), NOW));
 });
+
+const FIGURE = { name: "rollbacks", unit: "count", value: null, numerator: null, denominator: null, leftOut: [], unknown: "not yet read", tickets: [], before: null } as const;
+const SCORED: RetroAnswer = { ...ANSWER, scorecard: { v: 1, figures: [FIGURE], repositories: [], coverage: {} } };
+
+test("HEY-636: the tool and the command end with the scorecard, after the words they gave before", async () => {
+  const card = `Scorecard (a floor reads "at least"; a figure that cannot be known reads "unknown"):\n  rollbacks: unknown: not yet read`;
+  assert.equal(await textFrom({}, { "GET /api/retro?": SCORED }), `${WORDS}\n${card}`);
+  const argv = ["--since=2026-12-25", "--until=2026-12-27"];
+  assert.equal(await retroCommandAnswer(argv, fakeBoard({ [PATH]: SCORED }), NOW), `${WORDS}\n${card}`);
+});
+
+test("HEY-636: a long retro leaves the scorecard its own room", async () => {
+  const many = Array.from({ length: 400 }, (_, index) => ({ section: "queue" as const, name: `reason number ${index}`, count: 1, before: null, runs: ["a/b#1"] }));
+  const text = await textFrom({}, { "GET /api/retro?": { ...SCORED, tallies: many } });
+  assert.match(text, /and \d+ more: call again with detail: true/);
+  assert.ok(text.endsWith("  rollbacks: unknown: not yet read"), text.slice(-200));
+});
