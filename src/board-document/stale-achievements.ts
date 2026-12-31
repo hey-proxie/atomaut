@@ -4,6 +4,7 @@
 
 import { achievementsWhoseWorldMoved, issues } from "../board/board-data.ts";
 import type { RecordedAchievement } from "../board-data/recorded-entries.types.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 
 /**
  * REFUSE, DO NOT WARN, and the reason is the render itself: this document is produced at 08:00
@@ -19,9 +20,7 @@ import type { RecordedAchievement } from "../board-data/recorded-entries.types.t
  */
 export function refuseStaleAchievements(achievements: RecordedAchievement[]) {
   const moved = movedAchievements(achievements);
-  if (moved.length === 0) return;
-  reportMoved(moved);
-  process.exit(1);
+  if (moved.length > 0) throw new CommandStopError(movedReason(moved), 1);
 }
 
 /**
@@ -37,17 +36,17 @@ function movedAchievements(achievements: RecordedAchievement[]) {
 }
 
 /**
- * Prints the achievements that moved, each with its claim and what moved, and says how to re-affirm them.
+ * The achievements that moved, each with its claim and what moved, and how to re-affirm them.
  * @param moved the achievements whose world moved
  */
-function reportMoved(moved: ReturnType<typeof movedAchievements>) {
-  console.error(`REFUSING to render: ${moved.length} achievement(s) in docs/board/reported/ have `
-    + "outlived what they were written against. Section 3 is the one part of this document no gate "
-    + "computes, so it is also the one nothing re-checks -- and an entry that is true when written stays "
-    + "in the file after it stops being true.\n");
-  for (const { index, claim, why } of moved) {
-    console.error(`  achievements[${index}]  ${claim}\n      ${why}\n`);
-  }
-  console.error("This does NOT say the claims are false -- it says nobody has looked since the world "
-    + "moved. Re-affirm an entry with an `affirmed` field saying why it still stands, or retire it.");
+function movedReason(moved: ReturnType<typeof movedAchievements>): string {
+  return [
+    `REFUSING to render: ${moved.length} achievement(s) in docs/board/reported/ have `
+      + "outlived what they were written against. Section 3 is the one part of this document no gate "
+      + "computes, so it is also the one nothing re-checks -- and an entry that is true when written stays "
+      + "in the file after it stops being true.\n",
+    ...moved.map(({ index, claim, why }) => `  achievements[${index}]  ${claim}\n      ${why}\n`),
+    "This does NOT say the claims are false -- it says nobody has looked since the world "
+      + "moved. Re-affirm an entry with an `affirmed` field saying why it still stands, or retire it.",
+  ].join("\n");
 }

@@ -3,6 +3,7 @@
  */
 import { readSetIsNotMain, REPO } from "../board/board-data.ts";
 import { editionDay, publishEdition } from "../board/board-discussion.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import { rows } from "../plugins/rows.ts";
 import type { DraftAttachment, PublishOptions } from "./edition-publishing.types.ts";
 
@@ -23,15 +24,14 @@ export function stampedForPublishing(md: string, { allowDirty }: PublishOptions)
 }
 
 /**
- * REFUSES a read set that is not main's, and exits 3.
+ * REFUSES a read set that is not main's, with exit code 3.
  * @param dirt the files that are not main's
  */
 function refuseDirtyReadSet(dirt: string): never {
-  console.error("REFUSING to render: the files this document reads out of the working tree are not "
+  throw new CommandStopError("REFUSING to render: the files this document reads out of the working tree are not "
     + "`main`'s, so the edition would carry something nobody has reviewed.\n\n" + dirt
     + "\n\nNothing was written. Commit and merge the read set, or pass --allow-dirty-read-set, which "
-    + "renders and stamps the document with the fact.");
-  process.exit(3);
+    + "renders and stamps the document with the fact.", 3);
 }
 
 /**
@@ -53,8 +53,7 @@ export function publishDiscussion(md: string) {
     const { url, action } = publishEdition({ day: editionDay(), body: md });
     process.stdout.write(`${url} (${action})\n`);
   } catch (error) {
-    console.error(String((error as Error)?.message ?? error));
-    process.exit(6);
+    throw new CommandStopError(String((error as Error)?.message ?? error), 6, { cause: error });
   }
 }
 

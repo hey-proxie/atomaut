@@ -9,6 +9,7 @@ import path from "node:path";
 
 import { ROOT } from "../../board/board-data.ts";
 import { editionDay } from "../../board/board-discussion.ts";
+import { CommandStopError } from "../../lib/processes/command-end.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { toHtml } from "../board-markdown.ts";
 import { publishToDraftRelease } from "../edition-publishing.ts";
@@ -67,12 +68,11 @@ function renderPdfWithChrome(html: string, pdf: string) {
     `--print-to-pdf=${pdf}`, `file://${html}`], { stdio: "pipe" });
 }
 
-/** The Chrome to render with; when there is none, says why and ends the process with exit 2. */
+/** The Chrome to render with; when there is none, stops the command with why, exit code 2. */
 function chromeOrRefuse(): string {
   try {
     return resolveChromeBinary();
   } catch (error) {
-    console.error(`REFUSING to render: ${(error as MessageCarrier).message}`);
-    process.exit(2);
+    throw new CommandStopError(`REFUSING to render: ${(error as MessageCarrier).message}`, 2, { cause: error });
   }
 }

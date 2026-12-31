@@ -7,6 +7,7 @@ import path from "node:path";
 import { ROOT } from "../board/board-data.ts";
 import { editionDay } from "../board/board-discussion.ts";
 import { statedWritingTime } from "../board/board-summary-check/stated-writing-time.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import type { EditionSummary } from "./index.types.ts";
 import type { SummaryWordCount } from "./summary-requirements.types.ts";
 
@@ -35,13 +36,12 @@ export function requirePublishedSummary() {
  * @param today the edition's day
  */
 function refuseMissingSummary(today: string): never {
-  console.error(`REFUSING to render: no executive summary for ${today}.\n\n`
+  throw new CommandStopError(`REFUSING to render: no executive summary for ${today}.\n\n`
     + `Write at most ${SUMMARY_WORDS} words in docs/board/summaries/${today}.md, answering three `
     + "things: are we on the date, what changed since yesterday, what must the board decide today.\n"
     + "It is written by hand, per edition, and is NOT assembled from the sections below it -- a "
     + "machine-written summary is the thing the chairman's rules forbid.\n"
-    + "Nothing was written. A missing summary is a missing edition.");
-  process.exit(5);
+    + "Nothing was written. A missing summary is a missing edition.", 5);
 }
 
 /**
@@ -54,9 +54,8 @@ function requireWithinWordCap(summary: SummaryWordCount | null, today: string) {
     return;
   }
 
-  console.error(`REFUSING to render: the summary for ${today} is ${summary.words} words, over the `
-    + `${SUMMARY_WORDS}-word cap. Cut it; that cap is what makes it a summary.`);
-  process.exit(5);
+  throw new CommandStopError(`REFUSING to render: the summary for ${today} is ${summary.words} words, over the `
+    + `${SUMMARY_WORDS}-word cap. Cut it; that cap is what makes it a summary.`, 5);
 }
 
 /**
@@ -95,10 +94,9 @@ export function requireSummaryIsFresh(summary: EditionSummary | null, today: str
  * @param today the edition's day
  */
 function refuseUnstatedSummary(today: string): never {
-  console.error(`REFUSING to render: the summary for ${today} does not say when it was written.\n`
+  throw new CommandStopError(`REFUSING to render: the summary for ${today} does not say when it was written.\n`
     + 'Open it with "Written at HH:MM on D Month" -- a document the board reads at 08:00 must say how '
-    + "old its one hand-written paragraph is, and a stated time nothing checks is decoration.");
-  process.exit(5);
+    + "old its one hand-written paragraph is, and a stated time nothing checks is decoration.", 5);
 }
 
 /**
@@ -108,12 +106,11 @@ function refuseUnstatedSummary(today: string): never {
  * @param londonNow London's wall clock at the render
  */
 function refuseStaleSummary(today: string, stated: NonNullable<ReturnType<typeof statedWritingTime>>, londonNow: string): never {
-  console.error(`REFUSING to render: the summary for ${today} says it was written at ${stated.stated} `
+  throw new CommandStopError(`REFUSING to render: the summary for ${today} says it was written at ${stated.stated} `
     + `and London now reads ${londonNow} -- ${stated.driftMinutes} minutes later, past the `
     + `${SUMMARY_FRESH_MINUTES}-minute window.\n`
     + "Rewrite it from the state at this moment. Do NOT adjust the time it claims: the claim is the "
-    + "thing being checked, and editing it to pass is how a freshness rule becomes a formality.");
-  process.exit(5);
+    + "thing being checked, and editing it to pass is how a freshness rule becomes a formality.", 5);
 }
 
 /**

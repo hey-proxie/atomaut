@@ -1,5 +1,6 @@
 import type { BoardData } from "../board/board-data.types.ts";
 import type { RecordedAchievement } from "../board-data/recorded-entries.types.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 
 /**
  * The body's word cap: the two-page limit on sections one to five, and the refusal that names what to retire when it is over.
@@ -37,9 +38,7 @@ const preview = (text: string) =>
  */
 export function requireBodyWithinCap(editionFacts: Pick<BoardData, "achievements">, md: string) {
   const refusal = bodyCapRefusal(editionFacts, md);
-  if (!refusal) return;
-  console.error(refusal);
-  process.exit(5);
+  if (refusal) throw new CommandStopError(refusal, 5);
 }
 
 /**

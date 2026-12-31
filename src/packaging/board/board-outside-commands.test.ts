@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { exitCodeOf } from "../../lib/processes/command-end.ts";
+import type { CommandEntry } from "../../lib/processes/command-end.types.ts";
 import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
@@ -30,8 +32,10 @@ const COMMANDS = {
   "board/board-document.ts": documentMain,
   "board/board-discussion.ts": discussionMain,
 };
+/** Ends as the command's entry file does, on the code the command `main` answers. */
+const ending = async (main: CommandEntry) => void (process.exitCode = await exitCodeOf(main));
 /** `board:report --post` for the one issue the cases name, run as `main` is handed its words. */
-const handedReportPost = () => crashingAsNode(() => reportMain(["--post", "--issue=20"]))();
+const handedReportPost = () => crashingAsNode(() => ending(() => reportMain(["--post", "--issue=20"])))();
 
 async function assertLooksForSummary(name: string, run: CommandSwitches) {
   const done = await runCommand("board/board-document.ts", ["--discussion"], run);
@@ -49,7 +53,7 @@ async function runCommand(program: keyof typeof COMMANDS, commandArguments: stri
   const { flag, event, posted, edition } = switches;
   writeFileSync(join(project, ".agent-org", "decisions.json"), JSON.stringify({ "outside.board": flag }));
   const calls: string[] = [];
-  const entry = asProgram(new URL(`../../${program}`, import.meta.url), commandArguments, () => crashingAsNode(COMMANDS[program])());
+  const entry = asProgram(new URL(`../../${program}`, import.meta.url), commandArguments, () => crashingAsNode(() => ending(COMMANDS[program]))());
   const done = await answeringPrograms(fakeGh(calls, { posted, edition }), () => inProcess(entry, { GH_TOKEN: "none", GITHUB_EVENT_NAME: event }, project));
   return { status: done.status, out: done.stdout, err: done.stderr, calls };
 }

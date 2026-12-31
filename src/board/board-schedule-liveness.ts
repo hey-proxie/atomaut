@@ -26,17 +26,17 @@ const summaryExists = (day: string) => existsSync(path.join(ROOT, "docs/board/su
  * It reports the second guarded workflow by asking whether it ran this morning, since the edition inference cannot see a workflow that publishes nothing; this is not an early exit, so one dead workflow does not hide the other.
  * A run must exist by 08:00 London, its last window being 07:45, and the silence line is printed in every state, because a reader who sees editions arriving cannot tell the sentence is a day old.
  */
-export function main() {
+export function main(): number {
   refuseUnknownFlags(["--post", "--issue"],
     { entry: new URL("../commands/board/board-schedule-liveness-cli.ts", import.meta.url).href, command: "pnpm run board:liveness" });
   const argv = process.argv.slice(2);
   const issue = argv.find((a) => a.startsWith("--issue="))?.split("=", 2)[1] ?? ISSUE;
   if (isNeverFiredNow()) {
     reportNeverFired(argv, issue);
-    process.exit(EXIT.STOPPED);
+    return EXIT.STOPPED;
   }
   reportMissedSummaryWindow(argv, issue);
-  reportEditionLiveness(argv, issue);
+  return reportEditionLiveness(argv, issue);
 }
 
 function isNeverFiredNow(): boolean {
@@ -61,17 +61,17 @@ function reportMissedSummaryWindow(argv: string[], issue: string) {
   }
 }
 
-function reportEditionLiveness(argv: string[], issue: string) {
+function reportEditionLiveness(argv: string[], issue: string): number {
   const bodies = commentBodies(issue);
   if (bodies === null) {
     console.error(`could not read issue ${issue} on ${REPO}. This is INCONCLUSIVE, not healthy: whether `
       + "editions are still arriving is unknown, and reporting unknown as fine is how a check comes to "
       + "mean nothing. Check `gh auth status`.");
-    process.exit(EXIT.CANNOT_TELL);
+    return EXIT.CANNOT_TELL;
   }
   const verdict = livenessVerdict({ lastDay: newestEditionDay(bodies), now: new Date(), hasSummary: summaryExists });
   printVerdict(verdict, argv, issue);
-  process.exit(verdict.code);
+  return verdict.code;
 }
 
 function printVerdict(verdict: LivenessVerdict, argv: string[], issue: string) {
