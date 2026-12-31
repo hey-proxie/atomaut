@@ -14,6 +14,7 @@ import { gitIn, pathsOf } from "../git.ts";
 import type { CopyOptions, Places } from "../index/copies.types.ts";
 import { clearScope } from "../one-run/limited-run.ts";
 import { sourceHashOf } from "../source-hash.ts";
+import { makeRepository } from "./copy-repository.ts";
 
 const PREFIX = "atomaut-break-check-";
 const RUN_DIRECTORY = new RegExp(String.raw`^${PREFIX}(\d+)-(\d+)-`);
@@ -25,7 +26,6 @@ const START_FIELD = 19;
 const PACKAGES = "node_modules";
 const ROOT_ONLY: CopyOptions = { linked: { packages: [PACKAGES], paths: [] }, leftOut: null, folder: "" };
 const OWN_CACHE = ".cache";
-const COPY_GIT_SETTINGS = ["user.name=break-check", "user.email=break-check@localhost.invalid", "commit.gpgsign=false", "core.hooksPath=/dev/null", "maintenance.auto=false", "gc.auto=0"];
 
 /** A new directory for this process's copies, under `under`. */
 export async function makeRunDirectory(under: string = tmpdir()): Promise<string> {
@@ -73,12 +73,12 @@ async function removeLeft(control: UnitControl, directory: string): Promise<void
   await rm(directory, { recursive: true, force: true });
 }
 
-/** The files git does not ignore in the checkout at `root`, copied to `into`, with its packages linked and a repository of its own, since tests ask git for the tree. `linked` says what is linked, `leftOut` what is not copied, and `folder` is made where the command runs. */
+/** The files git does not ignore in the checkout at `root`, copied to `into`, with its packages linked and a repository of its own, since tests ask git for the tree and its history. `linked` says what is linked, `leftOut` what is not copied, and `folder` is made where the command runs. */
 export async function makeCopy(root: string, into: string, { linked, leftOut, folder }: CopyOptions = ROOT_ONLY): Promise<void> {
   const listed = pathsOf(await gitIn(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]));
   await mkdir(into, { recursive: true });
   for (const path of listed) if (path !== leftOut) await copyFileOf(root, into, path);
-  await makeRepository(into);
+  await makeRepository(root, into);
   const realRoot = await realpath(root);
   for (const packages of linked.packages) await linkEntries({ root, realRoot, into }, packages);
   for (const path of linked.paths) if (!linked.packages.includes(path)) await linkPath(root, into, path);
@@ -119,13 +119,6 @@ async function copyFileOf(root: string, into: string, path: string): Promise<voi
   await mkdir(dirname(join(into, path)), { recursive: true });
   const copied = await attemptAsync(() => cp(join(root, path), join(into, path), { verbatimSymlinks: true, recursive: true }));
   if (!copied.ok && (copied.error as NodeJS.ErrnoException).code !== "ENOENT") throw copied.error;
-}
-
-async function makeRepository(directory: string): Promise<void> {
-  const settings = COPY_GIT_SETTINGS.flatMap((setting) => ["-c", setting]);
-  await gitIn(directory, ["init", "--quiet"]);
-  await gitIn(directory, ["add", "--all", "--force"]);
-  await gitIn(directory, [...settings, "commit", "--quiet", "--no-verify", "--allow-empty", "--message=the copy break-check breaks"]);
 }
 
 /** In the copy `places` names, a directory `packages` of links to the entries of the checkout's, but for the cache, which the copy keeps of its own. */
