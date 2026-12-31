@@ -47,7 +47,6 @@ import { changeFile, changeMessage } from "./pool-ticket-change-text.ts";
 import type { PromptChange, ReplanningContext } from "./pool-ticket-text.types.ts";
 import { canReplan, isDescriptionStale, STALE_WORDS, staleReason } from "./pool-ticket-text/plan-staleness.ts";
 import { hasBlockedPull, isWaitingOnDecision, watchedKeys } from "./pool-ticket-text/watched-runs.ts";
-export { currentPlanText } from "./plan-file-reading.ts";
 export { isPlanUnreadable, planDecisions, planFiles, plannedAgainstIn, plannedAgainstOf, planStepSection, planUnreadableWords, readCurrentPlan, readCurrentPlanText } from "./plan-files.ts";
 
 /**

@@ -195,7 +195,6 @@
     "src/ticket-mode/pool-start/ticket-run-starts.ts": 5,
     "src/ticket-mode/pool-start/writer-and-publish-starts.ts": 5,
     "src/ticket-mode/pool-ticket-text/findings-file.ts": 2,
-    "src/ticket-mode/pool-ticket-text/plan-file-reading.ts": 3,
     "src/ticket-mode/pool-ticket-text/pool-decisions-change.ts": 1,
     "src/ticket-mode/pool-ticket-text/pool-plan-blockers.ts": 1,
     "src/ticket-mode/pool-ticket-text/pool-plan-send-back.ts": 6,
