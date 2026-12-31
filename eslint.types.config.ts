@@ -19,6 +19,6 @@ const TYPED: Linter.Config[] = cleanCode.configs["recommended-type-checked"].fil
 /** The plugins of the other run with none of their rules on: the typed entries turn on rules of plugins that only the other run's entries define. */
 const PLUGINS: Linter.Config = { plugins: Object.assign({}, ...(untypedRun as Linter.Config[]).map(({ plugins }) => plugins ?? {})) };
 
-const NOT_SOURCE: Linter.Config = { ignores: ["node_modules/**", "ui/node_modules/**", "ui/dist/**", "ui/.astro/**", "vendor/**"] };
+const NOT_SOURCE: Linter.Config = { ignores: ["node_modules/**", "ui/node_modules/**", "ui/dist/**", "ui/.astro/**"] };
 
 export default [NOT_SOURCE, PLUGINS, ...TYPED];

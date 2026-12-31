@@ -502,7 +502,7 @@ jobs:
   # The paths are judged against the first parent of the checked-out commit (`HEAD^1`): the base of a pull request's merge ref, of a merge-queue entry, and the previous `main` on a push. The checkout is two commits deep for that.
   #
   # THE CLI RUNS FROM THE CHECKOUT, after a frozen lockfile install (HEY-536) of THE BASE'S lockfile: the one under judgement cannot supply the `yaml` that judges it, and the base's has
-  # passed this hold. `vendor/` comes with it, since the base's manifest names a tarball there. The CLI reads both revisions with `git show`, so the files put back change nothing it compares.
+  # passed this hold. A base from before the lint package was on npm names a tarball in `vendor/`, so that folder comes with it where the base has one. The CLI reads both revisions with `git show`, so the files put back change nothing it compares.
   # `--ignore-scripts` keeps every package's scripts from running.
   # EXIT 2 IS THE REGISTRY NOT ANSWERING and its lines carry the network code (`ETIMEDOUT`, `ECONNRESET`), so `dependabot-auto.yml`'s `red` job reads an outage as infrastructure and reruns the job once.
   release-age:
@@ -549,7 +549,8 @@ jobs:
         if: steps.touched.outputs.touched == 'true'
         run: |
           set -euo pipefail
-          git checkout HEAD^1 -- package.json pnpm-lock.yaml pnpm-workspace.yaml vendor
+          git checkout HEAD^1 -- package.json pnpm-lock.yaml pnpm-workspace.yaml
+          if git cat-file -e HEAD^1:vendor 2>/dev/null; then git checkout HEAD^1 -- vendor; fi
           pnpm install --frozen-lockfile --ignore-scripts
           node src/release-age/release-age-cli.ts --base HEAD^1 --head HEAD --lockfile pnpm-lock.yaml --lockfile ui/pnpm-lock.yaml --checkout "$GITHUB_WORKSPACE"
 

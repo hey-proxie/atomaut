@@ -2,7 +2,7 @@
  * Every check is also run on a copy with the thing it checks broken, since a check that passes on everything would pass the real files too.
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -25,21 +25,6 @@ const read = (path: string) => readFileSync(`${REPO}${path}`, "utf8");
  */
 const LINT_TOOLS = ["eslint", "typescript-eslint", "@hey-proxie/clean-code-lint", "eslint-plugin-jsdoc", "eslint-plugin-package-json"] as const;
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
-/**
- * The lint tools that have no published home yet, so they are pinned by a tarball committed under `vendor/`: the file name carries the version, and the lockfile
- * records its integrity. @hey-proxie/clean-code-lint is one until it is published to npm.
- */
-const VENDORED_LINT_TOOLS: ReadonlySet<string> = new Set(["@hey-proxie/clean-code-lint"]);
-/**
- * The name `npm pack` gives the tarball of the tool `name`, without its version: `@scope/tool` is `scope-tool`.
- * @param name the lint tool's package name
- */
-const tarballName = (name: string): string => name.replace("@", "").replace("/", "-");
-/**
- * The pattern of a vendored pin for the tool `name`: `file:vendor/<tarball name>-<version>.tgz`.
- * @param name the lint tool's package name
- */
-const vendoredPin = (name: string): RegExp => new RegExp(String.raw`^file:vendor/${tarballName(name)}-[0-9][\w.+-]*\.tgz$`);
 /** What a failure of the pin or lockfile check says the invariant is, and how a lint tool's version moves. */
 const LINT_PIN_INVARIANT = `each lint job installs a reviewed ESLint tree from the lockfile. So each of ${LINT_TOOLS.join(", ")} is in devDependencies with an exact version (no range), `
   + "and pnpm-lock.yaml's root importer has that same specifier and resolves exactly that version. The version itself is free to move: it moves in a Dependabot pull request, "
@@ -76,8 +61,7 @@ function pinProblems(pins: Pins): string[] {
   for (const name of LINT_TOOLS) {
     const range = pins.devDependencies?.[name];
     if (range === undefined) problems.push(`${name} is not in devDependencies`);
-    else if (VENDORED_LINT_TOOLS.has(name)) problems.push(...vendoredProblems(name, range));
-    else if (!EXACT_VERSION.test(range)) problems.push(`${name} is ${range} in devDependencies, a range and not an exact version`);
+    else if (!EXACT_VERSION.test(range)) problems.push(`${name} is ${range} in devDependencies, not an exact version`);
   }
   if (pins.scripts?.lint !== LINT_SCRIPT) problems.push(`the lint script is ${JSON.stringify(pins.scripts?.lint)}, not \`${LINT_SCRIPT}\``);
   if (pins.scripts?.["lint:types"] !== TYPED_LINT_SCRIPT) problems.push(`the lint:types script is ${JSON.stringify(pins.scripts?.["lint:types"])}, not \`${TYPED_LINT_SCRIPT}\``);
@@ -90,16 +74,6 @@ function pinProblems(pins: Pins): string[] {
 function typedScopeProblems(): string[] {
   const scope = [TYPED_LINT_CONFIG, ...TYPED_TARGETS];
   return JSON.stringify(scope) === JSON.stringify(TYPED_SCOPE) ? [] : [`lint:types lints with and over ${scope.join(" ")}, not ${TYPED_SCOPE.join(" ")}`];
-}
-
-/**
- * What is wrong with a vendored lint tool's pin `range`: not a `file:vendor/<name>-<version>.tgz` specifier for `name`, or a tarball that is not in the tree.
- * @param name the lint tool's package name
- * @param range the tool's pin in `devDependencies`
- */
-function vendoredProblems(name: string, range: string): string[] {
-  if (!vendoredPin(name).test(range)) return [`${name} is ${range} in devDependencies, not a file:vendor/${tarballName(name)}-<version>.tgz tarball`];
-  return existsSync(`${REPO}${range.slice("file:".length)}`) ? [] : [`${name}'s tarball ${range.slice("file:".length)} is not in the tree`];
 }
 
 /**
@@ -346,12 +320,11 @@ const nextPatch = (version: string): string => {
   return `${major}.${minor}.${patch + 1}`;
 };
 
-/** The manifest and lockfile as one Dependabot update leaves them: every published lint tool moved one patch, on both sides. A vendored one has no Dependabot to move it. */
+/** The manifest and lockfile as one Dependabot update leaves them: every lint tool moved one patch, on both sides. */
 const bumpedTogether = (): BumpedTools => {
   const bumpedPins = clone(pins);
   const bumpedLock = clone(lock);
-  const movedTools = LINT_TOOLS.filter((tool) => !VENDORED_LINT_TOOLS.has(tool));
-  for (const name of movedTools) bumpTool(name, bumpedPins, bumpedLock);
+  for (const name of LINT_TOOLS) bumpTool(name, bumpedPins, bumpedLock);
   return { pins: bumpedPins, lock: bumpedLock };
 };
 
@@ -369,10 +342,14 @@ test("a patch bump of every lint tool, in the manifest and the lockfile together
   assert.deepEqual(lockProblems(bumped.lock, bumped.pins), []);
 });
 
-test("the pin check sees a range, a missing tool, and a lint script over another scope, on a copy", () => {
+test("the pin check sees a range, a stored tarball, a missing tool, and a lint script over another scope, on a copy", () => {
   const floating = clone(pins);
   floating.devDependencies = { ...floating.devDependencies, eslint: `^${pins.devDependencies?.eslint}` };
-  assert.match(pinProblems(floating).join("\n"), /eslint is \^\d+\.\d+\.\d+ in devDependencies, a range/);
+  assert.match(pinProblems(floating).join("\n"), /eslint is \^\d+\.\d+\.\d+ in devDependencies, not an exact version/);
+
+  const stored = clone(pins);
+  stored.devDependencies = { ...stored.devDependencies, "@hey-proxie/clean-code-lint": "file:vendor/clean-code-lint-0.1.0.tgz" };
+  assert.match(pinProblems(stored).join("\n"), /clean-code-lint is file:\S+ in devDependencies, not an exact version/);
 
   const missing = clone(pins);
   delete missing.devDependencies?.["typescript-eslint"];
@@ -381,14 +358,6 @@ test("the pin check sees a range, a missing tool, and a lint script over another
   const otherScope = clone(pins);
   otherScope.scripts = { ...otherScope.scripts, lint: "eslint src" };
   assert.match(pinProblems(otherScope).join("\n"), /lint script/);
-});
-
-const withPin = (pin: string): Pins => ({ ...clone(pins), devDependencies: { ...pins.devDependencies, "@hey-proxie/clean-code-lint": pin } });
-
-test("a vendored lint tool is pinned by a tarball in vendor/, and a range, another path or a missing file is refused, on a copy", () => {
-  assert.match(pinProblems(withPin("^0.1.0")).join("\n"), /not a file:vendor\/hey-proxie-clean-code-lint-<version>\.tgz tarball/);
-  assert.match(pinProblems(withPin("file:elsewhere/hey-proxie-clean-code-lint-0.1.0.tgz")).join("\n"), /not a file:vendor/);
-  assert.match(pinProblems(withPin("file:vendor/hey-proxie-clean-code-lint-9.9.9.tgz")).join("\n"), /is not in the tree/);
 });
 
 test("the lockfile check sees a manifest that disagrees with it, a package that resolves to another version, and a missing entry, on a copy", () => {

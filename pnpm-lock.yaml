@@ -31,8 +31,8 @@ importers:
         specifier: 3.2.0
         version: 3.2.0
       '@hey-proxie/clean-code-lint':
-        specifier: file:vendor/hey-proxie-clean-code-lint-0.0.0-main.0fbeb22.tgz
-        version: file:vendor/hey-proxie-clean-code-lint-0.0.0-main.0fbeb22.tgz(@typescript-eslint/parser@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(@typescript-eslint/utils@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-plugin-jsdoc@65.9.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-plugin-package-json@1.15.1(eslint@10.17.0(jiti@2.7.0)))(eslint@10.17.0(jiti@2.7.0))(typescript-eslint@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(typescript@6.0.3)
+        specifier: 0.1.0
+        version: 0.1.0(@typescript-eslint/parser@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(@typescript-eslint/utils@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-plugin-jsdoc@65.9.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-plugin-package-json@1.15.1(eslint@10.17.0(jiti@2.7.0)))(eslint@10.17.0(jiti@2.7.0))(typescript-eslint@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(typescript@6.0.3)
       '@rstest/core':
         specifier: 0.12.6
         version: 0.12.6
@@ -298,9 +298,8 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@hey-proxie/clean-code-lint@file:vendor/hey-proxie-clean-code-lint-0.0.0-main.0fbeb22.tgz':
-    resolution: {integrity: sha512-YQgLAz2U6/FgGsGfVYm22+oKs01oz3S9IVcxFxgQWGkCu95UGXHVLJ2ZA/G9vcp1ZidPd73HLEXXjD5NH0CNJA==, tarball: file:vendor/hey-proxie-clean-code-lint-0.0.0-main.0fbeb22.tgz}
-    version: 0.0.0-main.0fbeb22
+  '@hey-proxie/clean-code-lint@0.1.0':
+    resolution: {integrity: sha512-1j3vSlq+4Nq3OXyUnJLJqH6mVVazLKHkORRquJ5goUOPLOASpooP8w5G0RKM8dkSaIcAvvpwt8ZesqjsMSsaSg==}
     engines: {node: '>=22.18.0'}
     peerDependencies:
       '@eslint/css': '>=2.0.1'
@@ -1929,7 +1928,7 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@hey-proxie/clean-code-lint@file:vendor/hey-proxie-clean-code-lint-0.0.0-main.0fbeb22.tgz(@typescript-eslint/parser@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(@typescript-eslint/utils@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-plugin-jsdoc@65.9.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-plugin-package-json@1.15.1(eslint@10.17.0(jiti@2.7.0)))(eslint@10.17.0(jiti@2.7.0))(typescript-eslint@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(typescript@6.0.3)':
+  '@hey-proxie/clean-code-lint@0.1.0(@typescript-eslint/parser@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(@typescript-eslint/utils@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-plugin-jsdoc@65.9.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-plugin-package-json@1.15.1(eslint@10.17.0(jiti@2.7.0)))(eslint@10.17.0(jiti@2.7.0))(typescript-eslint@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(typescript@6.0.3)':
     dependencies:
       '@eslint-community/eslint-plugin-eslint-comments': 4.8.1(eslint@10.17.0(jiti@2.7.0))
       eslint-plugin-import-x: 4.20.4(@typescript-eslint/parser@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(@typescript-eslint/utils@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))

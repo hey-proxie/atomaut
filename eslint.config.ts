@@ -1,6 +1,6 @@
 /**
- * This repository's lint: @hey-proxie/clean-code-lint's `recommended`, `ai`, `jsdoc` and `package-json` configs,
- * vendored as `vendor/hey-proxie-clean-code-lint-*.tgz` until the package is published. `recommended` reads `engines.node` in `package.json` to choose its rules for newer Node versions. No rule is weakened here. The rules the tree broke when the
+ * This repository's lint: @hey-proxie/clean-code-lint's `recommended`, `ai`, `jsdoc` and `package-json` configs.
+ * `recommended` reads `engines.node` in `package.json` to choose its rules for newer Node versions. No rule is weakened here. The rules the tree broke when the
  * package was adopted are named in `lint-rules-to-adopt.json` and are off until their reports are fixed, a group at a time. That list only shrinks, except when the package itself is upgraded, and so does
  * `eslint-suppressions.json`, ESLint's bulk suppressions for the rules that are on. This run reads no types. The rules that need them are in `eslint.types.config.ts`, which `npm run lint:types` runs.
  * This is a .ts file because a new .js file is script source to the mjs ratchet, and the repository's new code is TypeScript. ESLint loads it through `jiti`, pinned beside it.
@@ -88,8 +88,8 @@ const testSpawnBan = {
   },
 };
 
-/** Dependencies, vendored tarballs, and the UI package's build and generated types (A11-188). */
-const NOT_SOURCE: Linter.Config = { ignores: ["node_modules/**", "ui/dist/**", "ui/.astro/**", "vendor/**"] };
+/** Dependencies, and the UI package's build and generated types (A11-188). */
+const NOT_SOURCE: Linter.Config = { ignores: ["node_modules/**", "ui/dist/**", "ui/.astro/**"] };
 
 /**
  * A11-188: the UI package's `.astro` files, through eslint-plugin-astro's parser (its `recommended` config sets the parser and the Astro rules).
