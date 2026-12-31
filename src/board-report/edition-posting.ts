@@ -4,6 +4,7 @@
 
 import { gh, HOURS_MS, READ_SET_PATHS, readSetIsNotMain, REPO } from "../board/board-data.ts";
 import { editionDay, editionTitle, outsideBoardOn, scheduledRunFindsWorkDone } from "../board/board-discussion.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import { rows } from "../plugins/rows.ts";
 import type { EditionPostedOptions } from "./edition-posting.types.ts";
 import { flag } from "./report-flag.ts";
@@ -29,18 +30,16 @@ export function postEdition(argv: string[], body: string): void {
 }
 
 function refuseDirtyPost(dirt: string): never {
-  console.error("REFUSING to post: the files this report reads out of the working tree are not "
+  throw new CommandStopError("REFUSING to post: the files this report reads out of the working tree are not "
     + "`main`'s, so the edition would quote something nobody has reviewed.\n\n" + dirt
     + "\n\nThe report was NOT posted and no partial edition was published. Commit and merge the read "
     + "set, or pass --allow-dirty-read-set, which posts and says so in the edition itself.\n"
-    + "Read set: " + READ_SET_PATHS.join(", "));
-  process.exit(3);
+    + "Read set: " + READ_SET_PATHS.join(", "), 3);
 }
 
 function refuseWithoutIssue(): never {
-  console.error("--post needs --issue=<number>, the board-report issue to comment on. Refusing rather "
-    + "than opening a new issue per report: a report per issue is how a board stops being read.");
-  process.exit(2);
+  throw new CommandStopError("--post needs --issue=<number>, the board-report issue to comment on. Refusing rather "
+    + "than opening a new issue per report: a report per issue is how a board stops being read.", 2);
 }
 
 function postedText(argv: string[], body: string): string {

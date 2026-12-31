@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { decisionSwitchesPath, readSwitches } from "../decision-provider/project-files.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import { rows } from "../plugins/rows.ts";
 import { HOME_SETTINGS } from "../project/project-config.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
@@ -162,39 +163,39 @@ const EXIT_OFF = 1;
 /**
  * The status discriminates: the republish step refuses on 1 and 2 alike, but "absent" and "could not ask" send the reader to different places, so they are different codes as well as different words.
  */
-export function main() {
+export function main(): number {
   refuseUnknownFlags(["--exists", "--outside-on"], { entry: new URL("../commands/board/board-discussion-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/board/board-discussion-cli.ts" });
-  if (process.argv.includes("--outside-on")) reportOutsideBoard();
+  if (process.argv.includes("--outside-on")) return reportOutsideBoard();
   if (!process.argv.includes("--exists")) {
     console.error("usage: node packages/agent-org/src/commands/board/board-discussion-cli.ts --exists | --outside-on");
-    process.exit(EXIT_CANNOT_ASK);
+    return EXIT_CANNOT_ASK;
   }
-  reportEdition();
+  return reportEdition();
 }
 
 function reportOutsideBoard() {
   const isOn = outsideBoardOn();
   console.error(`${OUTSIDE_BOARD_FLAG} is ${isOn ? "on" : "off"} in ${decisionSwitchesPath(HOME_SETTINGS)}`);
-  process.exit(isOn ? 0 : EXIT_OFF);
+  return isOn ? 0 : EXIT_OFF;
 }
 
 function reportEdition() {
   const day = editionDay();
-  const found = lookUpEditionOrExit(day);
+  const found = lookUpEditionOrStop(day);
   if (!found.edition) {
     console.error(`No board edition titled "${editionTitle(day)}" in "${EDITION_CATEGORY_SLUG}".`);
-    process.exit(EXIT_ABSENT);
+    return EXIT_ABSENT;
   }
   process.stdout.write(`${found.edition.url}\n`);
+  return 0;
 }
 
-function lookUpEditionOrExit(day: string) {
+function lookUpEditionOrStop(day: string) {
   try {
     return lookUpEdition({ day });
   } catch (error) {
-    console.error(`CANNOT ASK whether the ${day} board edition exists: `
-      + String((error as Error)?.message ?? error));
-    process.exit(EXIT_CANNOT_ASK);
+    throw new CommandStopError(`CANNOT ASK whether the ${day} board edition exists: `
+      + String((error as Error)?.message ?? error), EXIT_CANNOT_ASK, { cause: error });
   }
 }
 

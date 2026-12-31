@@ -20,17 +20,17 @@ const ISSUE = "20";
  * The record is asked whatever the summary says, since they are independent facts about the same edition. The directory is read once into `files`, since `tsc` cannot narrow a repeated read past its null check. The worse exit code wins, and an inconclusive check outranks a finding, so an unchecked case never reads as clean.
  * `--reminder` (07:15) reports an absence and exits 0, since the summary is not late yet and a red mark every morning would be ignored. Without it (07:45) the absence is a refusal, because the 08:00 edition is fifteen minutes away and will refuse anyway.
  */
-export function main() {
+export function main(): number {
   refuseUnknownFlags(["--post", "--issue", "--day", "--reminder"],
     { entry: new URL("../commands/board/board-summary-check-cli.ts", import.meta.url).href, command: "pnpm run board:summary-check" });
   const argv = process.argv.slice(2);
   const day = flagValue(argv, "--day") ?? nextEditionDay();
   const verdict = summaryVerdictFor(day);
   const reported = reportedRecordVerdict();
-  if (verdict.message) exitWithVerdicts(verdict, reported);
+  if (verdict.message) return printBothVerdicts(verdict, reported);
   printVerdict(reported);
   printMissingSummary(day);
-  finishAbsence({ argv, day });
+  return finishAbsence({ argv, day });
 }
 
 function flagValue(argv: string[], name: string): string | undefined {
@@ -41,10 +41,10 @@ function printVerdict(result: Verdict) {
   (result.code === EXIT.WILL_RENDER ? console.log : console.error)(result.message);
 }
 
-function exitWithVerdicts(verdict: Verdict, reported: Verdict) {
+function printBothVerdicts(verdict: Verdict, reported: Verdict): number {
   printVerdict(verdict);
   printVerdict(reported);
-  process.exit(Math.max(verdict.code, reported.code));
+  return Math.max(verdict.code, reported.code);
 }
 
 function printMissingSummary(day: string) {
@@ -54,12 +54,11 @@ function printMissingSummary(day: string) {
     + "Do not restate a count the document computes -- it goes stale between writing this and rendering.");
 }
 
-function finishAbsence({ argv, day }: AbsenceFinish) {
+function finishAbsence({ argv, day }: AbsenceFinish): number {
   const reminder = argv.includes("--reminder");
   const exitCode = reminder ? 0 : 1;
-  if (!argv.includes("--post")) process.exit(exitCode);
-  postAbsence({ day, issue: flagValue(argv, "--issue") ?? ISSUE, reminder });
-  process.exit(exitCode);
+  if (argv.includes("--post")) postAbsence({ day, issue: flagValue(argv, "--issue") ?? ISSUE, reminder });
+  return exitCode;
 }
 
 /**

@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import type { Roots, Turn, TurnsOfText } from "./token-audit.types.ts";
 import { breakdownLines, cacheRateLine } from "./token-audit/spend-tables.ts";
 import { claudeTurns, codexTurns } from "./token-audit/transcript-turns.ts";
@@ -18,16 +19,16 @@ export const EXIT = { REPORTED: 0, CANNOT_ASK: 2 };
  * A cache read rate that is not overwhelming would mean the two-minute cadence is buying nothing, since the tick keeps prefixes warm.
  * Codex rollouts carry no org session name, since they are the reviewers and their prompt comes through herdr rather than `addressed()`, so they are named `codex-reviewers`.
  */
-export function main() {
+export function main(): number {
   refuseUnknownFlags(["--claude-root", "--codex-root", "--since"], { entry: new URL("../commands/accounts/token-audit-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/accounts/token-audit-cli.ts" });
   const roots = rootsOf(process.argv);
   const since = flagValue(process.argv, "since");
   const turns = turnsOfRoots(roots);
-  if (turns.length === 0) exitCannotRead(roots);
+  if (turns.length === 0) stopCannotRead(roots);
   const kept = since ? turns.filter((t) => t.day >= since) : turns;
-  if (kept.length === 0) exitNoneSince(turns.length, since);
+  if (kept.length === 0) stopNoneSince(turns.length, since);
   process.stdout.write(`${reportOf(kept, roots, since)}\n`);
-  process.exit(EXIT.REPORTED);
+  return EXIT.REPORTED;
 }
 
 function rootsOf(argv: string[]): Roots {
@@ -62,15 +63,13 @@ function turnsIn(file: string, turnsOfText: TurnsOfText): Turn[] {
   }
 }
 
-function exitCannotRead(roots: Roots) {
-  process.stderr.write(`CANNOT ASK: no usage found under ${roots.claudeRoot} or ${roots.codexRoot}. `
-    + "That is a failed read, NOT an org that spent nothing.\n");
-  process.exit(EXIT.CANNOT_ASK);
+function stopCannotRead(roots: Roots): never {
+  throw new CommandStopError(`CANNOT ASK: no usage found under ${roots.claudeRoot} or ${roots.codexRoot}. `
+    + "That is a failed read, NOT an org that spent nothing.", EXIT.CANNOT_ASK);
 }
 
-function exitNoneSince(count: number, since: string | undefined) {
-  process.stderr.write(`CANNOT ASK: ${count} turn(s) found but none on or after ${since}.\n`);
-  process.exit(EXIT.CANNOT_ASK);
+function stopNoneSince(count: number, since: string | undefined): never {
+  throw new CommandStopError(`CANNOT ASK: ${count} turn(s) found but none on or after ${since}.`, EXIT.CANNOT_ASK);
 }
 
 function reportOf(kept: Turn[], roots: Roots, since: string | undefined): string {

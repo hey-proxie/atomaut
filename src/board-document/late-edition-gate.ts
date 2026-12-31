@@ -3,6 +3,7 @@
  */
 import { editionDay, todaysEditionExists } from "../board/board-discussion.ts";
 import { statedWritingTime } from "../board/board-summary-check/stated-writing-time.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import type { EditionSummary } from "./index.types.ts";
 import type { LateEditionRefusalInput } from "./late-edition-gate.types.ts";
 
@@ -21,10 +22,7 @@ export function requireLateEditionPermitted(summary: EditionSummary | null): str
   const refusal = lateEditionRefusal({ summary,
     stated: summary ? (statedWritingTime(summary.text, lateAt)?.stated ?? null) : null,
     editionExists: todaysEditionExists({ day: editionDay() }), londonNow: lateAt });
-  if (refusal) {
-    console.error(`${refusal}\n\nNothing was written.`);
-    process.exit(5);
-  }
+  if (refusal) throw new CommandStopError(`${refusal}\n\nNothing was written.`, 5);
   return lateAt;
 }
 
