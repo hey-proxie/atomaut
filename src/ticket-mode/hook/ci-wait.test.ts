@@ -76,7 +76,7 @@ function assertRefusedAsCiWait(command: string): void {
 }
 
 test("HEY-614: a long sleep with no read of CI says how to wait on the worker's own process, and not that it waits on CI", () => {
-  for (const command of ["sleep 100; tail -20 check.log", "sleep 240", "sleep 300; gh run view 1 --log-failed", "sleep 90; echo 'gh run watch'"]) assertRefusedAsOwnWait(command);
+  for (const command of ["sleep 100; tail -20 check.log", "sleep 240", "sleep 300; gh run view 1 --log-failed", "sleep 90; echo 'gh run watch'", "sleep 90; npm run watch"]) assertRefusedAsOwnWait(command);
 });
 
 /** `command` is refused with how to wait on a process of the worker's own, and no word that it waits on CI. */
@@ -89,7 +89,7 @@ function assertRefusedAsOwnWait(command: string): void {
 }
 
 test("HEY-614: that refusal also says to push, write the outcome file and end the turn when CI or the review is the wait", () => {
-  assert.match(verdict("sleep 240").say[0], /if CI or the review is what you wait for, push, write the outcome file and end your turn, since the board watches both/);
+  assert.match(verdict("sleep 240").say[0], /if CI or the review is what you wait for, push, write the outcome file and end your turn, since the board watches both; another run you need is a `ciRun` wait declared in the outcome file\): sleep 240$/);
 });
 
 test("A11-306: the refusal says the board wakes the run, and tells the worker to push, write the outcome and end", () => {

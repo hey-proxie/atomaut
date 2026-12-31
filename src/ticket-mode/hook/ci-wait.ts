@@ -13,7 +13,7 @@ export const LONGEST_SLEEP_SECONDS = 60;
 export const PAUSE_BEFORE_READ_SECONDS = 10;
 
 /** What a long sleep with no read of CI is told: the wait is most often on the worker's own test run, and a turn ended to wait for that is read as a run that stopped. */
-const LONG_SLEEP_WHY = "is longer than a pause between two reads: wait on a process you started yourself in the foreground, with a blocking command, keeping each Bash call under 10 minutes, or arm a `Monitor` on one you started detached, and never end your turn to wait for it (if CI or the review is what you wait for, push, write the outcome file and end your turn, since the board watches both)";
+const LONG_SLEEP_WHY = "is longer than a pause between two reads: wait on a process you started yourself in the foreground, with a blocking command, keeping each Bash call under 10 minutes, or arm a `Monitor` on one you started detached, and never end your turn to wait for it (if CI or the review is what you wait for, push, write the outcome file and end your turn, since the board watches both; another run you need is a `ciRun` wait declared in the outcome file)";
 
 /** What a refused wait is told: the run ends at its push and the board wakes it. */
 export const CI_WAIT_WHY = "the board watches the checks and the review, and wakes this run with a new round on a red required check and on review feedback: push, write the outcome file and end your turn instead of waiting on CI (another run you need is a `ciRun` wait declared in the outcome file)";
