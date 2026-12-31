@@ -50,8 +50,46 @@ test("A11-306: a `sleep` over 60 seconds is refused by the Bash hook, however it
     "for i in 1 2 3; do sleep 90; done", "while true; do gh pr checks 1; sleep 120; done", "echo waiting; sleep 600",
     "sleep 300 2>&1", "sleep 300 > /dev/null", "sleep 300 2>/dev/null &", "sleep 300 # wait for the checks", "/bin/sleep 300", "timeout -s KILL 900 sleep 300"]) {
     assert.equal(verdict(command).code, 2, command);
-    assert.match(verdict(command).say[0], /a sleep over 60 s waits on CI: the board watches the checks and the review, and wakes this run with a new round on a red required check and on review feedback/, command);
+    assert.match(verdict(command).say[0], /a sleep over 60 s /, command);
   }
+});
+
+/** A line with a sleep over the limit that also reads or watches CI. */
+const LONG_SLEEPS_ON_CI = [
+  "sleep 300 && gh pr checks 1",
+  "while true; do gh pr checks 1; sleep 120; done",
+  "sleep 100; gh run watch 1",
+  "gh pr checks 1957 --watch; sleep 100",
+  "sleep 90; gh run view 1 --json status",
+  'sleep 90; echo "checks: $(gh pr checks 5)"',
+];
+
+test("HEY-614: a long sleep on a line that reads or watches CI is still refused as a CI wait", () => {
+  for (const command of LONG_SLEEPS_ON_CI) assertRefusedAsCiWait(command);
+});
+
+/** `command` is refused in the words of a CI wait. */
+function assertRefusedAsCiWait(command: string): void {
+  const { code, say } = verdict(command);
+  assert.equal(code, 2, command);
+  assert.ok(say[0].includes(` waits on CI: ${CI_WAIT_WHY}`), `${command}: ${say[0]}`);
+}
+
+test("HEY-614: a long sleep with no read of CI says how to wait on the worker's own process, and not that it waits on CI", () => {
+  for (const command of ["sleep 100; tail -20 check.log", "sleep 240", "sleep 300; gh run view 1 --log-failed", "sleep 90; echo 'gh run watch'"]) assertRefusedAsOwnWait(command);
+});
+
+/** `command` is refused with how to wait on a process of the worker's own, and no word that it waits on CI. */
+function assertRefusedAsOwnWait(command: string): void {
+  const { code, say } = verdict(command);
+  assert.equal(code, 2, command);
+  assert.match(say[0], /a sleep over 60 s is longer than a pause between two reads: wait on a process you started yourself in the foreground, with a blocking command/, command);
+  assert.match(say[0], /or arm a `Monitor` on one you started detached, and never end your turn to wait for it/, command);
+  assert.equal(say[0].includes("waits on CI"), false, command);
+}
+
+test("HEY-614: that refusal also says to push, write the outcome file and end the turn when CI or the review is the wait", () => {
+  assert.match(verdict("sleep 240").say[0], /if CI or the review is what you wait for, push, write the outcome file and end your turn, since the board watches both/);
 });
 
 test("A11-306: the refusal says the board wakes the run, and tells the worker to push, write the outcome and end", () => {

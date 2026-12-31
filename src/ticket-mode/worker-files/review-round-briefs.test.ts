@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { briefWith, clones, PR_REVIEW, review, reviewed, REVIEWED_PR, ticket } from "./brief-fixture.ts";
+import { OWN_PROCESS_WAIT } from "./review-brief-rules.ts";
 import type { PrReviewText } from "./review-round-briefs.types.ts";
 import { briefText, CONFLICT_LINE, conflictLine, conflictsIn, PLAN_DEVIATION, publishBriefText, reviewBriefText, reviewPrompt, UNMEETABLE_FINDING } from "./worker-files.ts";
 
@@ -20,6 +21,14 @@ function assertWaitsInForeground(brief: string): void {
   assert.match(brief, /Never end your turn to wait for it, and never wait with `run_in_background` or a background task/);
   assert.match(brief, /The one background wait the brief allows is a Monitor on a process you started detached \(with `nohup`, `&`, `setsid` or a unit\)/, "a detached process is waited on by a Monitor, the one background wait the brief allows");
 }
+
+test("HEY-614: the first-run brief holds the review round's rule on waiting for its own processes, word for word, and excepts the break check", () => {
+  assert.ok(review().includes(OWN_PROCESS_WAIT), "POSITIVE CONTROL: the review round carries it");
+  for (const [why, brief] of [["ready", briefWith({ drafts: false })], ["draft", briefWith()]] as const) {
+    assert.ok(brief.includes(OWN_PROCESS_WAIT), `${why}: the brief carries the rule word for word`);
+    assert.ok(brief.includes(`${OWN_PROCESS_WAIT} The one exception in this run is \`atomaut break-check\`: start it as background work, as its step says.`), `${why}: the break check outlasts a Bash call`);
+  }
+});
 
 test("a round the board started on new feedback names it, marks nothing ready, and writes reviewed once its findings are answered and pushed, without waiting for the checks", () => {
   const feedback = "New review feedback on https://github.com/x/nbl-ui-netbox/pull/806, the newest from alice.";

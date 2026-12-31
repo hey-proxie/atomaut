@@ -12,6 +12,9 @@ export const LONGEST_SLEEP_SECONDS = 60;
 /** A `sleep` this long or longer, in one command line with a read of CI or of the pull request's state, is a wait on CI: a retry takes a few seconds, and each wait seen under the limit above paused 20 or more. */
 export const PAUSE_BEFORE_READ_SECONDS = 10;
 
+/** What a long sleep with no read of CI is told: the wait is most often on the worker's own test run, and a turn ended to wait for that is read as a run that stopped. */
+const LONG_SLEEP_WHY = "is longer than a pause between two reads: wait on a process you started yourself in the foreground, with a blocking command, keeping each Bash call under 10 minutes, or arm a `Monitor` on one you started detached, and never end your turn to wait for it (if CI or the review is what you wait for, push, write the outcome file and end your turn, since the board watches both)";
+
 /** What a refused wait is told: the run ends at its push and the board wakes it. */
 export const CI_WAIT_WHY = "the board watches the checks and the review, and wakes this run with a new round on a red required check and on review feedback: push, write the outcome file and end your turn instead of waiting on CI (another run you need is a `ciRun` wait declared in the outcome file)";
 
@@ -56,15 +59,25 @@ const SHELL_SIGNIFICANT = /[\s;&|()<>`#'"\\]+/g;
 const programOf = (words: readonly string[]): string => (words[0] ?? "").split("/").pop() ?? "";
 
 /**
- * Why the Bash `command` is refused for waiting on CI, or null when it waits on none: `gh pr checks ... --watch`, `gh run watch`, a `sleep` over
+ * Why the Bash `command` is refused for how it waits, or null when it is not: `gh pr checks ... --watch`, `gh run watch`, a `sleep` over
  * {@link LONGEST_SLEEP_SECONDS} seconds, or a `sleep` of {@link PAUSE_BEFORE_READ_SECONDS} seconds or more with a read of CI in the same command line.
+ * Only a line that watches or reads CI is told it waits on CI.
  * Each simple command of the line is read without the text of heredocs and comments, and a quoted string is one word of it ({@link bare}). PURE.
  * @param command the Bash command line
  */
 export function ciWaitRefusal(command: string): string | null {
   const commands = simpleCommands(command).map(programWords);
   const waiting = blockingWait(commands) ?? pauseBeforeRead(commands);
-  return waiting === null ? null : `${waiting} waits on CI: ${CI_WAIT_WHY}`;
+  if (waiting === null) return null;
+  return commands.some(touchesCi) ? `${waiting} waits on CI: ${CI_WAIT_WHY}` : `${waiting} ${LONG_SLEEP_WHY}`;
+}
+
+/**
+ * Whether the `words` of a simple command watch or read CI or a pull request's state. PURE.
+ * @param words the words of a simple command
+ */
+function touchesCi(words: readonly string[]): boolean {
+  return ciRead(words) !== null || (programOf(words) === "gh" && ghWait(words) !== null);
 }
 
 /**

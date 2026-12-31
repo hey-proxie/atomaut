@@ -20,11 +20,20 @@ import { localReviewStep } from "../pull-opening/local-review-record.ts";
 import { lessonsText } from "../retro/lessons-brief.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { filesText, parentText, releasedWaitText, replacedText, ticketCommentsText } from "./brief-sections.ts";
+import { OWN_PROCESS_WAIT } from "./review-brief-rules.ts";
 import type { PlanState, WorkBriefInputs } from "./work-brief.types.ts";
 import { captureStep, commitStep, draftPullRequestStep, readyPullRequestStep } from "./work-pull-request-steps.ts";
 import { blockersText, continuesText, stackText, stepsText } from "./work-stack-sections.ts";
 import { DESIGN_CHECK_DECLINED, DESIGN_CHECK_DONE, DONE_CHECKED_OR_NEEDS_HUMAN, PLAN_DEVIATION, PROPOSE_EDIT, STEP_NOTES, WORKER_DECISIONS, WORKING_OR_NEEDS_HUMAN } from "./worker-brief-rules.ts";
 
+
+/** The one background run the first work round's brief asks for, which {@link OWN_PROCESS_WAIT} would otherwise forbid: a break check outlasts a Bash call. */
+const BREAK_CHECK_WAIT = "The one exception in this run is `atomaut break-check`: start it as background work, as its step says.";
+
+/** How the first work round waits: on CI and the review not at all, and on its own processes as a review round does. */
+const FIRST_ROUND_WAITS = `${END_AT_PUSH}
+
+${OWN_PROCESS_WAIT} ${BREAK_CHECK_WAIT}`;
 
 /**
  * What the list of clones adds to one the board cannot push to (HEY-392): a run whose repository nobody has named finds out before its work and not at its push. PURE.
@@ -153,7 +162,7 @@ ${commitStep(prReview ?? null)}
 ${capture ? `${captureStep(ticketDir)}\n` : ""}${localReviewCommand === undefined ? "" : `${localReviewStep(localReviewCommand)}\n`}${drafts ? draftPullRequestStep({ ticket, prOpenCommand, prReview: prReview ?? null, keywords, read }) : readyPullRequestStep({ ticket, prOpenCommand, prReview: prReview ?? null, keywords, read })}
 ${designTools ? DESIGN_CHECK_DONE : DESIGN_CHECK_DECLINED}
 
-${END_AT_PUSH}
+${FIRST_ROUND_WAITS}
 `;
 }
 
