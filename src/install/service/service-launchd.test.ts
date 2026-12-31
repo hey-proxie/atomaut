@@ -4,7 +4,8 @@ import { test } from "node:test";
 
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { main, reloadService, restartService, runAutoUpdateNow, type RunResult, SERVICE_NAMES, type ServiceDependencies, type ServiceName, ServiceRefusalError, startService, stopService, unitFor } from "../service.ts";
+import { reloadService, restartService, runAutoUpdateNow, type RunResult, SERVICE_NAMES, type ServiceDependencies, type ServiceName, ServiceRefusalError, startService, stopService, unitFor } from "../service.ts";
+import { main } from "./service-command.ts";
 import type { LaunchdStandIn } from "./service-launchd.types.ts";
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });

@@ -4,8 +4,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { COMMANDS } from "../commands.ts";
-import { activeForMs, areUpdatesOff, main, registerService, type ServiceDependencies, serviceState, serviceStateAsync, startService, stopService, unitFor, unitProblem } from "./service.ts";
+import { activeForMs, areUpdatesOff, registerService, type ServiceDependencies, serviceState, serviceStateAsync, startService, stopService, unitFor, unitProblem } from "./service.ts";
 import type { OnDiskOptions, ProbeCase } from "./service.types.ts";
+import { main } from "./service/service-command.ts";
 import { absent, dependencies, done, withTerminal } from "./service/service-rig-fixture.ts";
 import { updatesOffPath } from "./update/update-safety.ts";
 

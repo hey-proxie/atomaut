@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { main } from "../service.ts";
+import { main } from "../service/service-command.ts";
 import { startHerdr } from "./herdr-move.ts";
 import type { MoveDependencies } from "./herdr-move.types.ts";
 import { IN_UNIT, macStandIn } from "./herdr-move-mac.ts";
