@@ -32,7 +32,7 @@ export const planFileUnreadable = (path: string, error: unknown): Error => new E
  * The error for a plan folder that cannot be listed.
  * @param error what the listing threw
  */
-export const planFolderUnreadable = (error: unknown): Error => new Error(`its plan folder could not be read (${messageOf(error)})`, { cause: error });
+const planFolderUnreadable = (error: unknown): Error => new Error(`its plan folder could not be read (${messageOf(error)})`, { cause: error });
 
 /**
  * The plan's text for step `step` of ticket `key`, read from the plan files `planFiles` downloaded for it, or null when this machine names no plan, no plan file is there, or none has a section for

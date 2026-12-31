@@ -54,6 +54,14 @@ A loss of power may lose the commits the system had not yet written: by default 
 
 What an idle run still has unmerged is read in its worktrees beside the pass, never in it: asynchronous git calls under `readMs`, and the mark it writes goes through the state writer. It runs once when such a run first blocks a queued one, again when a pull request's state changes, and otherwise at most every 5 minutes while it still blocks one, one read at a time. A tick compares only fields already in memory, and reads no worktree.
 
+## Reads of plan files (HEY-631)
+
+| Named on `agents` | Longest, ms | What became of it |
+| --- | --- | --- |
+| `pool-ticket-text/plan-file-reading.ts` `readFileSync` | 7,200 | The board lists, reads, copies and moves plan files with `node:fs/promises` (`plan-files.ts`), one file at a time. The first pass after a start waits for the reads of the runs' recorded steps; the thread does not. |
+
+Left synchronous: `currentPlanOf` and `readPlanFile` (`plan-file-reading.ts`), which only the `pr:open` command calls, in a process of its own. `board-thread-sync-guard.test.ts` refuses a board module that imports them.
+
 ## Also left
 
 - `after-merge/store.ts` still writes synchronously (named once live, 2,436 ms). Its writes record runs the queue database has just committed; written later, a killed board would queue such a run again.

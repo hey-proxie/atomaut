@@ -1,12 +1,8 @@
-/**
- * HEY-631: the board's thread does not wait for a read of a plan file. The file is a FIFO, so the read really waits in the system until another thread opens it to write, whichever function reads.
- */
+/** HEY-631: the board's thread does not wait for a read of a plan file. */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { Worker } from "node:worker_threads";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section/format.ts";
@@ -18,23 +14,10 @@ import { recordPlan } from "../pool-start/ticket-run-starts/plan-record.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import type { Act, Board, BriefedPlan, SeededChecks, SlowRead, Try } from "./plan-files.e2e.types.ts";
+import type { Board, BriefedPlan, SeededChecks, SlowRead } from "./plan-files.e2e.types.ts";
 import { readCurrentPlanText } from "./plan-files.ts";
 import { inPlanFolder } from "./plan-folder.ts";
-
-const DELAY_MS = 3000;
-const LIMIT_MS = 100;
-const TRIES = 3;
-
-/** Writes the text into the FIFO after the delay, once for each time it is opened to read; it never blocks on an open, so it can be ended. */
-const WRITER = `const { workerData } = require("node:worker_threads");
-const fs = require("node:fs");
-setTimeout(() => setInterval(() => {
-  let handle;
-  try { handle = fs.openSync(workerData.path, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK); } catch { return; }
-  fs.writeSync(handle, workerData.text);
-  fs.closeSync(handle);
-}, 50), workerData.delay);`;
+import { assertThreadAnswers, DELAY_MS, longestGap, slowPlanFile } from "./plan-read-delay.test.support.ts";
 
 const URL = "https://github.com/o/r/pull/7";
 const LINE = "The release note is posted.";
@@ -59,8 +42,7 @@ ${AFTER_MERGE_CHECKS_HEADING}
 /** On a board holding `entry` whose plan takes {@link DELAY_MS} to read, call `act`, judge what it did with `check`, and answer the longest gap. */
 async function slowTry({ entry, act, check }: SlowRead): Promise<number> {
   const made = board(entry);
-  execFileSync("mkfifo", [made.plan]);
-  const writer = new Worker(WRITER, { eval: true, workerData: { path: made.plan, text: PLAN_TEXT, delay: DELAY_MS } });
+  const writer = slowPlanFile(made.plan, PLAN_TEXT);
   const began = performance.now();
   let result: unknown;
   const longest = await longestGap(async () => { result = await act(made); });
@@ -83,39 +65,17 @@ function board(entry: Readonly<Record<string, unknown>> = {}): Board {
   return { context, paths, held, change, plan: join(paths, "A-1-0001-plan-x.md") };
 }
 
-/** The longest gap a 20 ms timer of this thread had while `act` ran. */
-async function longestGap(act: Act): Promise<number> {
-  let last = performance.now();
-  let longest = 0;
-  const tick = (): void => {
-    longest = Math.max(longest, performance.now() - last);
-    last = performance.now();
-  };
-  const timer = setInterval(tick, 20);
-  await act();
-  clearInterval(timer);
-  tick();
-  return longest;
-}
-
-/**
- * The best of at most {@link TRIES} tries of `attemptOnce` is under the limit, so a loaded machine does not fail it; a synchronous read holds the thread for {@link DELAY_MS} every time. An ordinary plan is read first, so what is loaded
- * once is not counted.
- * @param attemptOnce one try
- */
-async function assertThreadAnswers(attemptOnce: Try): Promise<void> {
+/** A run's start on an ordinary plan, before the timed calls. */
+async function startOnOrdinaryPlan(): Promise<void> {
   const warm = board();
   writeFileSync(warm.plan, PLAN_TEXT);
   await recordPlan(warm.context, ["A-1"]);
-  let best = Infinity;
-  for (let tried = 0; tried < TRIES && best >= LIMIT_MS; tried += 1) best = Math.min(best, await attemptOnce());
-  assert.ok(best < LIMIT_MS, `the timer had a gap of ${Math.round(best)} ms`);
 }
 
 const reviewState = { view: { body: "" } } as unknown as ReviewState;
 
 test("HEY-631: a plan that takes 3 s to read does not hold the thread while a reviewer is briefed", { timeout: 60_000 }, async () => {
-  await assertThreadAnswers(() => slowTry({
+  await assertThreadAnswers(startOnOrdinaryPlan, () => slowTry({
     entry: { review: [{ repo: "r", url: URL }] },
     act: ({ context }) => briefOf(context, URL, reviewState),
     check: (brief) => assert.match((brief as BriefedPlan).planDecisions ?? "", /the pill says Held/),
@@ -123,7 +83,7 @@ test("HEY-631: a plan that takes 3 s to read does not hold the thread while a re
 });
 
 test("HEY-631: nor while a run starts and its plan's steps are recorded", { timeout: 60_000 }, async () => {
-  await assertThreadAnswers(() => slowTry({
+  await assertThreadAnswers(startOnOrdinaryPlan, () => slowTry({
     entry: {},
     act: async ({ context }) => { await recordPlan(context, ["A-1"]); },
     check: (_result, { held }) => assert.deepEqual(held().plannedSteps?.map(({ n }) => n), [1, 2]),
@@ -131,7 +91,7 @@ test("HEY-631: nor while a run starts and its plan's steps are recorded", { time
 });
 
 test("HEY-631: nor while the After-merge checks are seeded from the plan", { timeout: 60_000 }, async () => {
-  await assertThreadAnswers(() => slowTry({
+  await assertThreadAnswers(startOnOrdinaryPlan, () => slowTry({
     entry: { phase: "finished", finishedAt: 500, afterMerge: [{ line: LINE, owner: null }] },
     act: async ({ context }) => seedListedChecks(context),
     check: (file) => assert.equal((file as SeededChecks).checks["A-1#1"].runner, "person"),
