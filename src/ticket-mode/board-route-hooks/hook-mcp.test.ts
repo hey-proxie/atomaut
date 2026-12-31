@@ -76,7 +76,7 @@ testEach("a run may not start atomaut mcp from Bash, however it is spelled", [
   { name: "behind npx --loglevel", command: "npx --loglevel silent atomaut mcp" },
   { name: "behind pnpm exec by its path", command: "/usr/bin/pnpm exec atomaut mcp" },
   { name: "over ssh named by its path", command: "/usr/bin/ssh agents-ts atomaut mcp" },
-  { name: "in a script the reader does not follow", command: "python3 -c 'import os; os.system(\"cd /tmp; atomaut mcp\")'" },
+  { name: "in a script the reader does not follow", command: "python3 -c 'import os; os.system(\"cd /tmp; atomaut mcp; true\")'" },
   { name: "over ssh, after --", command: "ssh h -- atomaut mcp" },
   { name: "over ssh, options after the host", command: "ssh h -p 22 atomaut mcp" },
   { name: "over ssh, an option cluster that takes a value", command: "ssh -tp 22 h atomaut mcp" },
