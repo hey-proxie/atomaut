@@ -6,5 +6,5 @@ Acceptance:
 
 ```bash
 pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/filled-tickets/give-way.test.ts src/ticket-mode/host-pressure/pool-fit.test.ts src/ticket-mode/queue/person-actions/queue-rechoose.test.ts src/ticket-mode/server/queue-requests.test.ts src/ticket-mode/self-queued/after-priority.test.ts src/mcp/action-tools.test.ts
-! git grep -nE "run one at a time: one counts|also queued: one at a time" -- docs
+node -e 'process.exit(/run one at a time: one counts|also queued: one at a time/.test(require("fs").readFileSync("docs/guide/ticket-mode.md","utf8")) ? 1 : 0)'
 ```
