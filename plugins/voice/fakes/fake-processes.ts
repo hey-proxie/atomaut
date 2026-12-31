@@ -36,9 +36,11 @@ export class FakeProcesses implements Processes {
 
   #run(child: StartedChild): void {
     this.#alive.set(child.pid, child);
-    if (child.program === "afplay") this.#play(child);
-    else if (child.program === "ffplay") child.stdin.once("finish", () => this.#play(child));
-    else if (child.program === "open") setTimeout(() => child.end(0), 1);
+    switch (child.program) {
+      case "afplay": { this.#play(child); break; }
+      case "ffplay": { child.stdin.once("finish", () => this.#play(child)); break; }
+      case "open": { setTimeout(() => child.end(0), 1); break; }
+    }
   }
 
   #play(child: StartedChild): void {

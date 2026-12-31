@@ -146,10 +146,12 @@ export class FakeHelper {
 
   #handle(connection: Socket, request: Request, rest: Buffer): void {
     this.requests.push(request);
-    if (request.op === "status") connection.write(`${JSON.stringify({ version: this.#options.version ?? HELPER_PROTOCOL_VERSION, microphone: this.#options.microphone ?? "granted", playing: this.#playing.size > 0, input: this.requests.some((request) => request.op === "capture") ? this.#options.input ?? null : null })}\n`);
-    else if (request.op === "capture") this.#capture(connection);
-    else if (request.op === "stop") this.#stop(connection);
-    else this.#play(connection, request, rest);
+    switch (request.op) {
+      case "status": { connection.write(`${JSON.stringify({ version: this.#options.version ?? HELPER_PROTOCOL_VERSION, microphone: this.#options.microphone ?? "granted", playing: this.#playing.size > 0, input: this.requests.some((request) => request.op === "capture") ? this.#options.input ?? null : null })}\n`); break; }
+      case "capture": { this.#capture(connection); break; }
+      case "stop": { this.#stop(connection); break; }
+      default: { this.#play(connection, request, rest); }
+    }
   }
 
   #capture(connection: Socket): void {

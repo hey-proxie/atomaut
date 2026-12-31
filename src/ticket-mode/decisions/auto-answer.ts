@@ -123,8 +123,7 @@ function withinBudget(sources: readonly Source[]): readonly Source[] {
   let spent = 0;
   for (const source of sources) {
     spent += source.text.length;
-    if (spent > SOURCES_CHARS) break;
-    else kept.push(source);
+    if (spent <= SOURCES_CHARS) kept.push(source);
   }
   return kept;
 }

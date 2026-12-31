@@ -9,7 +9,7 @@ import { present } from "../../lib/present.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { cancelledStep, MAX_CANCELLED_RERUNS } from "./cancelled-run-transitions.ts";
 import type { CancelledTries } from "./cancelled-run-transitions.types.ts";
-import type { Random, Restore } from "./index.types.ts";
+import type { EventEffect, Random, Restore } from "./index.types.ts";
 import type { Check } from "./pr-state-machine.types.ts";
 import { checkStep, takenRerun } from "./red-check-transitions.ts";
 import type { CheckStep, ReadCheck } from "./red-check-transitions.types.ts";
@@ -69,6 +69,22 @@ class CheckWorld {
   readonly #tries = new Map<string, CancelledTries>();
   readonly #reruns = new Map<string, number>();
   readonly #cancelledReruns = new Map<string, number>();
+  /** What each event does to the pull request. */
+  readonly #effects: Readonly<Record<Event, EventEffect>> = {
+    red: () => { this.#red("code"); },
+    ejected: () => { this.#red("code"); },
+    "red-infra": () => { this.#red("infrastructure"); },
+    cancelled: () => { this.#check = "cancelled"; },
+    "rerun-done": (random) => { this.#rerunDone(random); },
+    push: () => { this.#push(); },
+    approval: () => { this.#approved = true; },
+    reply: () => { this.#reply = true; },
+    refuse: () => { this.#refuseNext = true; },
+    later: () => { this.#now += 20 * MINUTE; },
+    busy: () => { this.#busy = !this.#busy; },
+    merged: () => { this.#state = "merged"; },
+    closed: () => { this.#state = "closed"; },
+  };
   /** The ends the machine came to. */
   readonly ends = new Set<"merged" | "closed" | "needs-a-person">();
 
@@ -80,18 +96,7 @@ class CheckWorld {
 
   /** One `event`, as the code host and the people around the pull request make it happen; `random` picks how a rerun ends. */
   happen(event: Event, random: Random): void {
-    if (this.#state !== "open") return;
-    if (event === "red" || event === "ejected") this.#red("code");
-    else if (event === "red-infra") this.#red("infrastructure");
-    else if (event === "cancelled") this.#check = "cancelled";
-    else if (event === "rerun-done") this.#rerunDone(random);
-    else if (event === "push") this.#push();
-    else if (event === "approval") this.#approved = true;
-    else if (event === "reply") this.#reply = true;
-    else if (event === "refuse") this.#refuseNext = true;
-    else if (event === "later") this.#now += 20 * MINUTE;
-    else if (event === "busy") this.#busy = !this.#busy;
-    else this.#state = event;
+    if (this.#state === "open") this.#effects[event](random);
   }
 
   /** The check at the head turns red, for `kind`, now. */

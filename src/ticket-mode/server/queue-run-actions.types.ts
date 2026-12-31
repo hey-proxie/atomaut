@@ -22,6 +22,9 @@ export type QueueMutationGiven = Readonly<{ board: Board; verb: string; key: str
 /** What a person's override of the overlap wait is given: the board and the run's key. */
 export type OverrideGiven = Readonly<{ board: Board; key: string }>;
 
+/** What one verb does to the run it is given. */
+export type QueueMutation = (given: OverrideGiven) => Promise<void> | void;
+
 /** What a person's answer to a run is given: the board, the pool's answer, the run's key and the answer. */
 export type AnswerGiven = Readonly<{ board: Board; answer: AnswerFunction; key: string; reply: Reply }>;
 

@@ -81,12 +81,13 @@ function memoryOf(data: unknown): MemoryRead {
   }
   return { memory: { heads: new Map(Object.entries(fields.heads) as [string, string][]), started: new Set(fields.started), resumed: new Set(fields.resumed),
     reposts: new Map(Object.entries(reposts as Record<string, Repost>)), rereviewed: new Set(rereviewed as string[]),
-    seen: new Map(entriesOf(fields.seen, (at): at is number => typeof at === "number" && Number.isFinite(at))), unclaimed: new Map(entriesOf(fields.unclaimed, (reason): reason is string => typeof reason === "string")),
-    looks: new Map(entriesOf(fields.looks, isLook)), refusals: new Map(entriesOf(fields.refusals, isRefusal)), carried: new Map(entriesOf(fields.carried, isCarried)), starts: startsOf(fields.starts) }, unreadable: false };
+    seen: mapOf(fields.seen, (at): at is number => typeof at === "number" && Number.isFinite(at)), unclaimed: mapOf(fields.unclaimed, (reason): reason is string => typeof reason === "string"),
+    looks: mapOf(fields.looks, isLook), refusals: mapOf(fields.refusals, isRefusal), carried: mapOf(fields.carried, isCarried), starts: startsOf(fields.starts) }, unreadable: false };
 }
 
-function entriesOf<T>(value: unknown, isT: EntryGuard<T>): [string, T][] {
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? Object.entries(value).filter((entry): entry is [string, T] => isT(entry[1])) : [];
+function mapOf<T>(value: unknown, isT: EntryGuard<T>): Map<string, T> {
+  const entries = typeof value === "object" && value !== null && !Array.isArray(value) ? Object.entries(value) : [];
+  return new Map(entries.filter((entry): entry is [string, T] => isT(entry[1])));
 }
 
 function isLook(value: unknown): value is Look {

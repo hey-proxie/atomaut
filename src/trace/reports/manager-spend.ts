@@ -164,10 +164,12 @@ function causesOf({ inDay, total }: CausesInput) {
 
 function withWake(row: SpendRow, wake: Wake): SpendRow {
   const counted = { ...row, wakes: row.wakes + 1 };
-  if (wake.outcome === "wrote") counted.wrote += 1;
-  else if (wake.outcome === "no-op") counted.noOp += 1;
-  else if (wake.outcome === "escalated") counted.escalated += 1;
-  else counted.outcomeUnknown += 1;
+  switch (wake.outcome) {
+    case "wrote": { counted.wrote += 1; break; }
+    case "no-op": { counted.noOp += 1; break; }
+    case "escalated": { counted.escalated += 1; break; }
+    default: { counted.outcomeUnknown += 1; }
+  }
   if (wake.servedBy === "run") counted.servedByRun += 1;
   else if (wake.servedBy === undefined) counted.lackingServedBy += 1;
   return counted;

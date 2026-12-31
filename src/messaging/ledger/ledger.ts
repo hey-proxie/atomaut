@@ -192,14 +192,13 @@ function applyDigestLine(state: Map<string, KeyRecord>, line: KeyedLine): void {
 }
 
 function applyStatus(record: KeyRecord, line: KeyedLine, at: number): void {
-  if (line.status === STATUS.sent || line.status === STATUS.digested) {
-    applyNotification(record, line, at);
-  } else if (line.status === STATUS.failed || line.status === STATUS.deferred) {
-    noteUnsent(record, line, at);
-  } else if (line.status === STATUS.givenUp) {
-    Object.assign(record, { givenUp: true });
-  } else if (line.status === STATUS.withdrawn) {
-    Object.assign(record, { open: false, clearedAt: at, pending: null });
+  switch (line.status) {
+    case STATUS.sent:
+    case STATUS.digested: { applyNotification(record, line, at); break; }
+    case STATUS.failed:
+    case STATUS.deferred: { noteUnsent(record, line, at); break; }
+    case STATUS.givenUp: { Object.assign(record, { givenUp: true }); break; }
+    case STATUS.withdrawn: { Object.assign(record, { open: false, clearedAt: at, pending: null }); break; }
   }
 }
 
