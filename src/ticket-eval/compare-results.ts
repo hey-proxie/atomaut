@@ -1,5 +1,6 @@
 /**
- * The verdict of a plan on a run's results. Better and worse need the plan's number of paired cases, its smallest improvement and an exact sign test below 0.05.
+ * The verdict of a plan on a run's results. Better and worse need the plan's number of paired cases, its smallest improvement, more cases
+ * gone that way than the other and an exact sign test below 0.05, and all of it still with every inconclusive case gone the other way.
  */
 import { invalidities } from "./invalidities.ts";
 import { pairsOf } from "./pairs.ts";
@@ -36,7 +37,7 @@ function judge(found: Findings): Judgement {
   const measured = `the pass rate changed by ${points(delta)} over ${pairs.length} paired cases (${evidence.wins} better, ${evidence.losses} worse, sign test p = ${evidence.p.toFixed(4)})`;
   const direction = Math.sign(delta);
   if (!isShown(found, direction, 0)) return judgeUnshown(measured, found);
-  if (!isShown(found, direction, found.unpaired)) return { verdict: "insufficient evidence", reasons: [measured, `the ${found.unpaired} inconclusive cases could overturn it, had each gone the other way`] };
+  if (!isShown(found, direction, found.unpaired)) return { verdict: "insufficient evidence", reasons: [measured, `it could be overturned by the inconclusive cases (${found.unpaired}), had each gone the other way`] };
   return direction < 0 ? { verdict: "worse", reasons: [measured] } : judgeGain(measured, found);
 }
 

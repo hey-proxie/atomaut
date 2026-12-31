@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { CommandStopError } from "../lib/processes/command-end.ts";
-import type { Command, Destination, EvalOptions, Writer } from "./command.types.ts";
+import type { Command, Destination, EvalOptions, Planned, Writer } from "./command.types.ts";
 import { compareResults } from "./compare-results.ts";
 import { demoScenarios } from "./demo.ts";
 import type { Scenario } from "./demo.types.ts";
@@ -73,18 +73,19 @@ function writeReports(folder: string, comparison: Comparison): void {
 function demo({ out }: EvalOptions, write: Writer): number {
   const planText = readFileSync(DEFAULT_PLAN_FILE, "utf8");
   const plan = parsePlan(planText);
-  for (const scenario of demoScenarios(plan)) showScenario(scenario, planText, { out, write });
+  for (const scenario of demoScenarios(plan)) showScenario(scenario, { plan, planText }, { out, write });
   return 0;
 }
 
 /**
  * Prints one scenario, and keeps its files when a folder is given.
  * @param scenario the made-up run
- * @param planText the plan's file, as it is kept beside the results
+ * @param planned the plan, and its file's text, as it is kept beside the results
  * @param to where the scenario goes: printed by `write`, and kept under `out`
  */
-function showScenario(scenario: Scenario, planText: string, to: Destination): void {
-  const comparison = compareResults(scenario.results, parsePlan(planText));
+function showScenario(scenario: Scenario, planned: Planned, to: Destination): void {
+  const { plan, planText } = planned;
+  const comparison = compareResults(scenario.results, plan);
   to.write(simulatedText(scenario, comparison));
   if (to.out !== undefined) keep(join(to.out, scenario.name), { "plan.json": planText, "results.json": `${JSON.stringify(scenario.results, null, 2)}\n` }, comparison);
 }
