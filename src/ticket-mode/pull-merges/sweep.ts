@@ -4,7 +4,7 @@
  *
  * On 2026-12-17 two pull requests merged, and an hour later their runs still read `ready-pr`: the tracker did not link the pull requests, no run log line named the commit, and `outcome.json` said "Opened PR 121". One pass per tracker refresh,
  * run among the board's signals (`board-signals/sweep.ts`), does three things for each FINISHED run, in order:
- *   1. asks the code host about a pull request the tracker still reads as open, and records a merge or a close it finds, for every kind of outcome (`adoptNamingPulls` asks only for a `needs-human` run);
+ *   1. asks the code host about a pull request the tracker still reads as open, and records a merge or a close it finds, for every kind of outcome (`adoptNamingPulls` asks only for a `needs-human` or `no-outcome` run);
  *   2. adds the commit and the time to each `merged` event of the run's log, once;
  *   3. writes the pull requests that ended into the run's `outcome.json` (`outcome-file.ts`), once every one of them has.
  * THE FIRST TWO ASK THE CODE HOST, SO EACH IS BOUNDED: a pull request is asked at most every ten minutes and only once its run has been finished for ten, and one pass makes at most {@link MAX_READS} reads, so the first refresh after an upgrade,

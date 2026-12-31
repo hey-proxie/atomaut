@@ -17,11 +17,12 @@ const REQUEST_ID = /^w[a-z0-9]{3,}(?:-[a-z0-9]+)*$/;
 export function dismissTool(dependencies: ActionDependencies): Tool {
   return actionTool({ name: "dismiss", title: "Dismiss a finished run", annotations: DESTROYS, inputSchema: DISMISS_INPUT,
     description: "Take a finished run off the board, as the card's Dismiss does: its ticket is put back where the board found it and a parked workspace is closed; the ticket, branch and pull requests stay. "
-      + "key takes a ticket's key or a new-ticket request's id, and requests a list of request ids, to clear request-failed items. Needs confirm: true, and is refused while the ticket has an open pull request." }, (toolArguments) => dismiss(dependencies, toolArguments));
+      + "key takes a ticket's key or a new-ticket request's id, and requests a list of request ids, to clear request-failed items. Needs confirm: true, and is refused while the ticket has an open pull request, one only the code host knows of too, or when the code host cannot be asked." }, (toolArguments) => dismiss(dependencies, toolArguments));
 }
 
 /**
  * `dismiss(key, confirm)`: take a finished run off the board, as the card's Dismiss does; refused while its ticket has an open pull request, which the run is the board's way to answer, and for a run that is not finished.
+ * The record is read here; the board is asked to read the code host too, since a crash may have emptied the record (`refuseOpenPull`).
  *
  * @param dependencies the board
  * @param toolArguments the call's arguments
@@ -36,7 +37,7 @@ async function dismiss(dependencies: ActionDependencies, toolArguments: Argument
   const open = openPullRefusal(entry, "dismissing", "close or merge it first");
   if (open !== null) return open;
   if (entry.phase !== "finished") return refused(`refused: ${key} is ${entry.phase}, not finished: use remove for a queued run, or stop a running one first`);
-  return takenOff(dependencies, entry, { verb: "dismiss" });
+  return takenOff(dependencies, entry, { verb: "dismiss", body: { refuseOpenPull: true } });
 }
 
 /**

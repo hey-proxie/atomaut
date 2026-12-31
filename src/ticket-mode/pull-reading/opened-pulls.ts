@@ -9,7 +9,7 @@ import { lostLine } from "../outside-calls/outage-lines.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Entry, PullRequest } from "../queue/queue-entries-and-outcomes.ts";
-import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port/clone-repositories.ts";
+import { searchedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port/clone-repositories.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
 import { referencesIn } from "../ticket-source/ticket-references/reference-lines.ts";
 import type { Candidate } from "./opened-pulls.types.ts";
@@ -85,25 +85,26 @@ function candidatesOf(entry: Entry, listed: readonly NamingPull[]): Candidate[] 
  * @param key the ticket key whose pull requests are listed
  */
 export async function ticketPullsOf(context: PoolContext, key: string): Promise<readonly NamingPull[]> {
-  return namingPullsOf(context, key);
+  return await readNamingPulls(context, key) ?? [];
 }
 
-async function namingPullsOf(context: PoolContext, key: string): Promise<readonly NamingPull[]> {
+/** {@link ticketPullsOf} of the pool `context` and ticket `key`, telling a host that could not be asked (null, said in the log) from one that lists none. */
+async function readNamingPulls(context: PoolContext, key: string): Promise<readonly NamingPull[] | null> {
   try {
     return await listNamingPulls(context, key);
   } catch (error) {
     log(lostLine(`${key}: the pull requests that name it could not be listed: ${messageOf(error).split("\n", 1)[0]}`));
-    return [];
+    return null;
   }
 }
 
-async function listNamingPulls(context: PoolContext, key: string): Promise<readonly NamingPull[]> {
+async function listNamingPulls(context: PoolContext, key: string): Promise<readonly NamingPull[] | null> {
   const { codeHost, settings } = context;
   if (codeHost.pullsNaming === undefined) return [];
-  const found = await codeHost.pullsNaming(key, reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, context.deps.originRun)));
+  const found = await codeHost.pullsNaming(key, searchedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, context.deps.originRun)));
   if (found === null) {
     log(`${key}: the pull requests that name it could not be listed, so none is told to its worker or answered by Respond`);
-    return [];
+    return null;
   }
   return found.filter(({ body }) => doesReferenceTicket(body, key, keywordsOf(context)));
 }
@@ -115,7 +116,16 @@ async function listNamingPulls(context: PoolContext, key: string): Promise<reado
  * @param entry the queued run whose record is compared with the host's list
  */
 export async function openPullsFound(context: PoolContext, entry: Entry): Promise<PullRequest[]> {
+  return await openPullsRead(context, entry) ?? [];
+}
+
+/**
+ * {@link openPullsFound}, answering null when the host could not be asked, for a caller that must not read that as none.
+ * @param context the pool context, with the code host and the settings
+ * @param entry the queued run whose record is compared with the host's list
+ */
+export async function openPullsRead(context: PoolContext, entry: Entry): Promise<PullRequest[] | null> {
   const recorded = new Set(pullsOf(entry).map(({ url }) => url));
-  const listed = await ticketPullsOf(context, entry.ticket.key);
-  return listed.filter(({ url, state }) => state === "open" && !recorded.has(url)).map(({ repo, url }) => ({ repo, url }));
+  const listed = await readNamingPulls(context, entry.ticket.key);
+  return listed === null ? null : listed.filter(({ url, state }) => state === "open" && !recorded.has(url)).map(({ repo, url }) => ({ repo, url }));
 }

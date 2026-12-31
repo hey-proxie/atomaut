@@ -205,7 +205,7 @@ test("HEY-107: dismiss with confirm: true posts the card's Dismiss route and say
   const { text, isError, calls } = await act("dismiss", { key: "A11-700", confirm: true });
   assert.equal(isError, undefined);
   assert.equal(text, "dismissed A11-700; A11-700 is no longer on the board");
-  assert.deepEqual(posts(calls), [{ method: "POST", path: "/api/queue/A11-700/dismiss", body: {} }]);
+  assert.deepEqual(posts(calls), [{ method: "POST", path: "/api/queue/A11-700/dismiss", body: { refuseOpenPull: true } }]);
 });
 
 test("HEY-107: dismiss against a board that answers 200 over a run it left there is refused, never \"dismissed\"", async () => {

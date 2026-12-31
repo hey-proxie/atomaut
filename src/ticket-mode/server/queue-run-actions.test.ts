@@ -144,6 +144,12 @@ test("A11-355: Retry is the pool's: a run it retries answers 200 with the run qu
   assert.deepEqual([ok, view.entries[0].phase, served.ticks.filter((tick) => tick.startsWith("retry"))], [200, "queued", ["retry NBF-1", "retry NBF-9", "retry NBF-1"]]);
 });
 
+test("HEY-627: the dismiss route asks the pool to refuse an open pull request only when the body's refuseOpenPull is true", async () => {
+  const served = board();
+  for (const body of [{}, { refuseOpenPull: "true" }, { refuseOpenPull: 1 }, { refuseOpenPull: true }]) await served.api("POST", "/api/queue/NBF-1/dismiss", { body });
+  assert.deepEqual(served.ticks.filter((tick) => tick.startsWith("dismiss")), ["dismiss NBF-1", "dismiss NBF-1", "dismiss NBF-1", "dismiss NBF-1, refusing an open pull request"]);
+});
+
 test("remove, stop, close, dismiss and max go through the board", async () => {
   const served = board();
   await served.api("GET", "/api/tickets", { body: {} });

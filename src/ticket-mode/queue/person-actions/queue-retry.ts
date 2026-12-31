@@ -53,10 +53,14 @@ function resumedRound(entry: Entry) {
  * @param options.why the reason for the requeue
  */
 function retriedEntry({ entry, round, now, why }: { entry: Entry; round: ReturnType<typeof resumedRound>; now: number; why: RequeueWhy; }): Entry {
-  const { ticket, repos, model, effort, plan, plannedWith, planned, movedFrom, steps, continues, stepBase, brokenBlockers, review, fallbacks, boardRecords } = entry;
+  const { ticket, repos, model, effort, plan, plannedWith, planned, movedFrom, steps, continues, stepBase, brokenBlockers, fallbacks, boardRecords } = entry;
+  const review = isStoppedPlanner(entry) ? undefined : entry.review;
   return { ticket, repos, model, effort, ...(plan && { plan }), ...(plannedWith && { plannedWith }), ...(planned && { planned }), ...(movedFrom && { movedFrom }), ...(steps && { steps }), ...(continues && { continues }), ...(boardRecords && { boardRecords }), ...(stepBase && { stepBase: { ...stepBase, started: true } }),
     ...(brokenBlockers && { brokenBlockers }), ...(review && { review, ...round }), ...(plan && keptPlanFields(entry)), ...boardsFallbacks(fallbacks, why), phase: "queued", queuedAt: now };
 }
+
+/** Whether an entry with this `plan`, `asked` and `outcome` is a planning run that stopped without being asked for a review round. A planner opens no pull request, so one its record holds was found for its ticket (HEY-627), and its Retry plans. PURE. */
+const isStoppedPlanner = ({ plan, asked, outcome }: Entry): boolean => plan !== undefined && asked !== true && (outcome?.kind === "needs-human" || outcome?.kind === "no-outcome");
 
 /** What a planning run queued again keeps of an earlier plan, its `previousPlan`, `planRefused` and `planHeld`, so that the plan is not lost until the ticket is planned (HEY-589). PURE. */
 const keptPlanFields = ({ previousPlan, planRefused, planHeld }: Entry): Pick<Entry, "previousPlan" | "planRefused" | "planHeld"> =>

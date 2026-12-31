@@ -13,7 +13,8 @@ import { isStoppedAtPlan } from "../plan-stops/stopped-at-plan.ts";
 import { cloneOnDemand, organisationRepositoryNamed } from "../pool-prepare/pool-org-repos.ts";
 import { close, end, restoreWorkingState } from "../pool-settle/run-end.ts";
 import { filedOf } from "../pool-tracker/pool-board-runs/tickets-made.ts";
-import { openPullsFound } from "../pull-reading/opened-pulls.ts";
+import { openPullsFound, openPullsRead } from "../pull-reading/opened-pulls.ts";
+import { openPullSentence } from "../queue/person-actions/open-pull-refusal.ts";
 import { retry as retryQueued } from "../queue/person-actions/queue-retry.ts";
 import { retryRefusal } from "../queue/person-actions/queue-retry-refusal.ts";
 import type { Entry, ProposedEdit, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -21,7 +22,7 @@ import { clearEdit, dismiss as dismissFinished, isLive, proposedEdit, remove as 
 import { recordRepos, respond as respondQueued, unpark } from "../queue/queue-transitions.ts";
 import { stopWriter, writerOf } from "../queue-store/queue.ts";
 import { syncRepositoryMoves } from "../repo-holds/moved-signals.ts";
-import type { Release } from "./index.types.ts";
+import type { DismissHow, Release } from "./index.types.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import { worktreesIn } from "./pool-paths.ts";
@@ -198,20 +199,51 @@ export function discardEdit(context: PoolContext, key: string): void {
  * A batch's parked tickets share one workspace: closing it unparks them all, and only this one leaves the board.
  * The ticket goes back first: a refused restore then leaves the run exactly as it was, parked and answerable. A refused close after it leaves the
  * ticket where it was put, and the run on the board, for Dismiss to try again.
+ * With `refuseOpenPull`, as the MCP tool asks, a run whose ticket has an open pull request is refused too, and nothing is changed; the card's Dismiss does not ask.
  * @param context the pool's context: its store, clock and tracker
  * @param key the ticket key of the run
+ * @param how what else refuses the dismissal
  */
-export async function dismiss(context: PoolContext, key: string): Promise<void> {
-  const { store } = context;
-  const queue = store.get();
-  const entry = queue.entries.find((item) => item.ticket.key === key);
+export async function dismiss(context: PoolContext, key: string, how: DismissHow = {}): Promise<void> {
+  let entry = dismissibleRun(context, key);
+  if (entry !== undefined && how.refuseOpenPull === true) entry = await runWithNoOpenPull(context, entry);
   if (entry === undefined) return;
-  if (entry.phase === "queued") throw new Error(`${key} is queued, not finished: Remove takes it off the queue`);
-  if (entry.phase !== "finished") throw new Error(`${key} is still running: Stop it first, then dismiss it`);
-  if (isBeingPublished(entry, queue.publish)) throw new Error(`${key}'s pull requests are being published: dismiss it once the publish run has ended`);
   await restoreWorkingState(context, key);
   if (isParked(entry)) await close(context, key);
   update(context, (next) => dismissFinished(next, key, context.now()));
+}
+
+/**
+ * The finished run of `key` that Dismiss may take off, or undefined when the board holds none. THROWS, naming why, for one that is queued, live or being published.
+ * @param context the pool's context: its store
+ * @param key the ticket key of the run
+ */
+function dismissibleRun(context: PoolContext, key: string): Entry | undefined {
+  const queue = context.store.get();
+  const entry = queue.entries.find((item) => item.ticket.key === key);
+  if (entry === undefined) return undefined;
+  if (entry.phase === "queued") throw new Error(`${key} is queued, not finished: Remove takes it off the queue`);
+  if (entry.phase !== "finished") throw new Error(`${key} is still running: Stop it first, then dismiss it`);
+  if (isBeingPublished(entry, queue.publish)) throw new Error(`${key}'s pull requests are being published: dismiss it once the publish run has ended`);
+  return entry;
+}
+
+/**
+ * The run of `looked`'s ticket as it is once the code host has answered, when no pull request of its ticket is open: neither on its record nor, when the record held none open, on the host. The run is read again, since one
+ * queued, started, given a pull request or taken off meanwhile is judged as it is then. THROWS for an open pull request, and for a host that could not be asked.
+ * @param context the pool's context: its store and code host
+ * @param looked the finished run as it was before the host was asked
+ */
+async function runWithNoOpenPull(context: PoolContext, looked: Entry): Promise<Entry | undefined> {
+  const { key } = looked.ticket;
+  const found = openPulls(looked).length === 0 ? await openPullsRead(context, looked) : [];
+  const entry = dismissibleRun(context, key);
+  if (entry === undefined) return undefined;
+  const recorded = openPulls(entry);
+  const open = recorded.length > 0 ? recorded : found;
+  if (open === null) throw new Error(`${key}'s pull requests could not be read from the code host, so it was not dismissed: try again, or use the card's Dismiss`);
+  if (open.length > 0) throw new Error(openPullSentence({ key, urls: open.map(({ url }) => url), doing: "dismissing", instead: "close or merge it first" }));
+  return entry;
 }
 
 /** Why Remove takes no run of `key` that is in `phase`: a finished run is Dismiss's, and a starting or running one is Stop's. PURE. */

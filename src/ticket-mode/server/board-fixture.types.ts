@@ -24,3 +24,6 @@ export type AsyncStep = () => Promise<void>;
 
 /** A step that runs at once. */
 export type SyncStep = () => void;
+
+/** How a fixture's pool was asked to dismiss a run. */
+export type DismissAsked = Readonly<{ refuseOpenPull?: boolean }>;
