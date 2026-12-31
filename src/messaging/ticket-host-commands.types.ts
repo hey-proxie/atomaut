@@ -18,12 +18,3 @@ export type Work<T> = () => Promise<T>;
 
 /** Puts the directory a test entered back as it was. */
 export type Restore = () => void;
-
-/** What a run of a delivery did: its exit code, undefined when it did not exit, and what it wrote to stderr. */
-export type ExitOutcome = { code: number | undefined; stderr: string };
-
-/** The error that stands in for `process.exit`: it carries the code it was given. */
-export type ExitCodeError = { code?: number };
-
-/** The capture of stderr, and the restore of `process.exit` and `process.stderr.write`. */
-export type TrapExit = { stderr: () => string; restore: () => void };

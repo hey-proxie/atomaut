@@ -11,6 +11,8 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { deliveryFromHost as confidenceDelivery } from "../decision-confidence-post/decision-confidence-post-program.ts";
+import { exitCodeOf } from "../lib/processes/command-end.ts";
+import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { deliveryFromHost as routeGuardDelivery } from "../routes/route-guard-program/post-delivery.ts";
 import { messagingOffPlace, messagingSiteOf, TICKET_HOST_NO_TRACKER_TO_POST, TICKET_ONLY_CHECKOUT } from "./config.ts";
 import { main as record } from "./ledger/record-program.ts";
@@ -18,7 +20,7 @@ import { main as pair } from "./providers/pair-program.ts";
 import { main as reply } from "./replies/reply-cli-program.ts";
 import { runMessagingCheck } from "./selftest/check-program.ts";
 import { main as queue } from "./session-queue-program.ts";
-import type { CommandOutcome, ExitCodeError, ExitOutcome, Host, Restore, StreamedCommand, TicketHostOptions, TrapExit, Work } from "./ticket-host-commands.types.ts";
+import type { CommandOutcome, Host, Restore, StreamedCommand, TicketHostOptions, Work } from "./ticket-host-commands.types.ts";
 import { main as watch } from "./watch/watch-list-program.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "ticket-host-commands-"));
@@ -197,34 +199,11 @@ test("chairman:reply finds a ticket-only host without ATOMAUT_HOST", async () =>
   assert.doesNotMatch(refused.err, /telegram|ENOENT/);
 });
 
-/** Runs `delivery` and says the code it exited with (undefined when it did not) and what it wrote to stderr. */
-async function exitOf(delivery: Work<unknown>): Promise<ExitOutcome> {
-  const trap = trapExit();
-  try {
-    await delivery();
-    return { code: undefined, stderr: trap.stderr() };
-  } catch (error) {
-    return { code: (error as ExitCodeError).code, stderr: trap.stderr() };
-  } finally {
-    trap.restore();
-  }
-}
-
-/** Replaces `process.exit` with a throw of the code it was given and `process.stderr.write` with a capture; says what was captured and puts both back. */
-function trapExit(): TrapExit {
-  const exit = process.exit;
-  const write = process.stderr.write;
-  let captured = "";
-  process.stderr.write = ((chunk: string) => { captured += chunk; return true; }) as typeof process.stderr.write;
-  process.exit = ((code?: number) => { throw Object.assign(new Error("exit"), { code }); }) as typeof process.exit;
-  return { stderr: () => captured, restore: () => { process.exit = exit; process.stderr.write = write; } };
-}
-
 test("the two daily posters stop on a ticket-only host before reading any project", async () => {
-  const route = await exitOf(() => routeGuardDelivery(Date.now(), TICKET_ONLY_CHECKOUT));
-  assert.equal(route.code, 2);
+  const route = await inProcess(() => exitCodeOf(() => routeGuardDelivery(Date.now(), TICKET_ONLY_CHECKOUT)));
+  assert.equal(route.status, 2);
   assert.ok(route.stderr.includes(TICKET_HOST_NO_TRACKER_TO_POST), route.stderr);
-  const confidence = await exitOf(() => confidenceDelivery(Date.now(), TICKET_ONLY_CHECKOUT));
-  assert.equal(confidence.code, 2);
+  const confidence = await inProcess(() => exitCodeOf(() => confidenceDelivery(Date.now(), TICKET_ONLY_CHECKOUT)));
+  assert.equal(confidence.status, 2);
   assert.ok(confidence.stderr.includes(TICKET_HOST_NO_TRACKER_TO_POST), confidence.stderr);
 });
