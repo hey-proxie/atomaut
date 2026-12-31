@@ -34,8 +34,8 @@ importers:
         specifier: 1.11.3
         version: 1.11.3
       '@hey-proxie/toolchain':
-        specifier: 0.21.0
-        version: 0.21.0(@rstest/core@0.12.6(happy-dom@20.14.6))(typescript@6.0.3)
+        specifier: 0.21.1
+        version: 0.21.1(@rstest/core@0.12.6(happy-dom@20.14.6))(typescript@6.0.3)
       '@rstest/core':
         specifier: 0.12.6
         version: 0.12.6(happy-dom@20.14.6)
@@ -367,8 +367,8 @@ packages:
   '@fontsource-variable/jetbrains-mono@5.3.1':
     resolution: {integrity: sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg==}
 
-  '@hey-proxie/toolchain@0.21.0':
-    resolution: {integrity: sha512-4WEP0adZZA+wKYfA4+AazdRMr53D7xDlTwE2WsjHS8vwFTDkEW9r071n1p4WssKJLe9JDandgRh1n54+dTN2nw==}
+  '@hey-proxie/toolchain@0.21.1':
+    resolution: {integrity: sha512-DyPnH6EO15rxEfcfSqleqNf6FuEv0GmQ8weNuGZACpKhRliUEHBIwLVKn0p6tPB3nFYRaahOxyxjFEJP8QC2Ag==}
     engines: {node: '>=22.15.0'}
     hasBin: true
     peerDependencies:
@@ -2473,7 +2473,7 @@ snapshots:
 
   '@fontsource-variable/jetbrains-mono@5.3.1': {}
 
-  '@hey-proxie/toolchain@0.21.0(@rstest/core@0.12.6(happy-dom@20.14.6))(typescript@6.0.3)':
+  '@hey-proxie/toolchain@0.21.1(@rstest/core@0.12.6(happy-dom@20.14.6))(typescript@6.0.3)':
     dependencies:
       '@rstest/core': 0.12.6(happy-dom@20.14.6)
     optionalDependencies:
