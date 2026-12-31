@@ -67,8 +67,10 @@ function written(root: string, path: string, text: string): string {
 /** `rstest run` in `root`, whose config takes the slot itself. */
 const rstestRan = (root: string): Promise<Ended> => ran([join(MODULES, "@rstest/core/bin/rstest.js"), "run", "--config", "scripts/rstest/rstest.config.ts"], root);
 
-/** The budget variables give `check:changed` at least four workers whatever memory the host has, so the hung file never keeps another from running. */
-/** Start `node` on `arguments_` in `root`, as a run of no slot and no rstest worker would be, and answer how it ended and everything it printed. */
+/**
+ * Start `node` on `arguments_` in `root`, as a run of no slot and no rstest worker would be, and answer how it ended and everything it printed.
+ * The budget variables give `check:changed` at least four workers whatever memory the host has, so the hung file never keeps another from running.
+ */
 async function ran(arguments_: readonly string[], root: string): Promise<Ended> {
   const environment_: NodeJS.ProcessEnv = { ...environment(fresh("slots")), CI: undefined, RSTEST_WORKER_ID: undefined, ATOMAUT_BUDGET_RUN: undefined, ATOMAUT_BUDGET_JOBS: "8", ATOMAUT_BUDGET_CORES: "8", AI_AGENT: undefined, CLAUDECODE: "1" };
   const child = spawn(process.execPath, [...arguments_], { cwd: root, env: environment_, stdio: ["ignore", "pipe", "pipe"], detached: true });
