@@ -33,6 +33,7 @@ export const HOST_ONLY: Readonly<Record<string, string>> = {
   "src/ticket-mode/cpu-limits/limits.host.e2e.test.ts": "it needs at least 8 CPUs, to set 16 busy processes against 3 booked cores, and a GitHub runner has 4",
   "src/ticket-mode/jobserver/booking/learnt-cores.host.e2e.test.ts": "it needs at least 8 CPUs, to leave a busy command cores to grow into beside another lease, and a GitHub runner has 4",
   "src/ticket-mode/jobserver/resizing/loans.host.e2e.test.ts": "it needs at least 8 CPUs, to leave a second ask cores beside an idle lease, and a GitHub runner has 4",
+  "src/ticket-mode/jobserver/resizing/stated-least.host.e2e.test.ts": "it needs at least 8 CPUs, to lease 6 cores and see one busy process lend the rest, and a GitHub runner has 4",
   "src/ticket-mode/jobserver/wide-lease.host.e2e.test.ts": "it needs at least 8 CPUs, to grow a lease of 6 workers beside another lease, and a GitHub runner has 4",
 };
 

@@ -89,6 +89,7 @@ export const HOLD_PARTS: Readonly<Record<string, ValueTest>> = {
   baselineBytes: optional(isBytes),
   givesBack: optional((value) => typeof value === "boolean"),
   suite: optional(isCount),
+  minJobs: optional(isCount),
   learnt: optional(isLearntPart),
   wasFixed: optional((value) => typeof value === "boolean"),
   ownJobs: optional((value) => typeof value === "boolean"),

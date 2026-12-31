@@ -12,6 +12,18 @@ import type { HeldCoresSetup } from "./host-share/held-cores.types.ts";
 
 const heldCoresOf = (setup: HeldCoresSetup) => heldBy(setup).take;
 
+test("HEY-634: a break check given all of its 8 cores has 1 booked and 7 lent as it starts", async () => {
+  const made = await command();
+  let seen: unknown[] = [];
+  const check: CommandDependencies["run"] = async (_argv, environment) => {
+    const { jobs, lent } = present(made.desk.leases()[0], "the check's lease");
+    seen = [jobs, lent, environment.ATOMAUT_BUDGET_JOBS];
+    return 0;
+  };
+  assert.equal(await main(["run", "--elastic", "--own-jobs", "--jobs=8", "--min-jobs=1", "--name=break-check", "--", "check"], { ...made.deps, run: check }), 0);
+  assert.deepEqual(seen, [1, 7, "8"]);
+});
+
 /** A break check's lease of 8 cores, whose copies use 1 for the whole window the board watches: what is booked and lent then, and the cores its next copy has. */
 async function idleCheckOfEight(): Promise<[number, number | undefined, string | undefined]> {
   const made = await command();

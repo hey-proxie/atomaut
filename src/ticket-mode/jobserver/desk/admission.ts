@@ -10,6 +10,7 @@ import { asLearntLease } from "../booking/learnt-cores.ts";
 import { neverFits } from "../budget.ts";
 import type { Waiter } from "../desk.types.ts";
 import type { Lease, Wanted } from "../index.types.ts";
+import { startingLent } from "../resizing/loans.ts";
 import { givingBack } from "../resizing/memory-return.ts";
 import { inServingOrder } from "../waiting/gives-way.ts";
 import { endingOf } from "../waiting/memory-wait-log.ts";
@@ -48,7 +49,7 @@ export class Admission {
     reply({ ok: false, waiting: true, reason: waitingReason(reason, queueWordsFor(queue.judging, waiter)) });
   }
 
-  /** Put the lease of `waiter`, for what is `wanted`, on the ledger with its `mark`, and tell it. */
+  /** Put the lease of `waiter`, for what is `wanted`, on the ledger with its `mark`, and tell it. The ledger may book it less than it is told it holds, with the rest lent (HEY-634). */
   #grant(waiter: Waiter, wanted: Wanted, mark: Pick<Lease, "passed">): void {
     const { seams, queue, book } = this.#parts;
     if (waiter.below === true) return waiter.reply(answerOf(book.heldBy(waiter.ask.pid)));
@@ -58,19 +59,19 @@ export class Admission {
     const sized = isElasticAsk(waiter.ask) ? { ...made, elastic: elasticOf(seams.peaks(), waiter.ask, wanted) } : made;
     const learnt = asLearntLease(sized);
     const lease = waiter.ask.suite === true ? asStarted(learnt, waiter.ask, book.look().sample) : learnt;
-    book.add(lease);
+    book.add(startingLent(lease, seams.now()));
     waiter.reply({ ok: true, lease });
   }
 
   /** Book the parked lease that `waiter` asks for again with what is `wanted`: as a suite's when it asks as one. */
   #bookAgain(waiter: Waiter, wanted: Wanted): void {
-    const { book, parking } = this.#parts;
+    const { book, parking, seams } = this.#parts;
     if (waiter.ask.suite !== true) return book.put(bookResumed(waiter, book.leases(), wanted));
     const parked = present(book.leases().find((each) => each.id === waiter.resumes?.id), "the parked lease that is booked again");
     const { sample } = book.look();
     const lease = bookedAsSuite(parked, wanted, leaseLeast(parked, sample));
     parking.forget(lease.id);
-    book.put(lease);
+    book.put(startingLent(lease, seams.now()));
     waiter.reply({ ok: true, lease });
   }
 

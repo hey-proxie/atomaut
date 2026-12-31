@@ -15,3 +15,5 @@ A lease booked cores it did not use whenever no rule watched it: the suite lease
 - "Booked" now means held from others, not the most a lease may use.
 - A lender may use its free loan without asking: its quota holds the booked cores and the lent ones nobody else is booked. Nothing is collected from it, so it has them again as soon as the other lease ends.
 - A lease of a run with no scope of its own lends nothing, since part of its work is in the run's scopes and its use cannot be told.
+
+[ADR 0050](0050-a-stated-least-is-booked-until-more-is-used.md) changes when this loan applies and to whom: a lease that states its least is booked that from its start, and a caller's `--min-jobs` under `--jobs` lets its lease lend.

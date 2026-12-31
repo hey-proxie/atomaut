@@ -5,8 +5,11 @@
  * A LEASE'S `jobs` ARE WHAT IS BOOKED TO IT, and `lent` what it may use beside them for as long as nobody else is booked those cores. So every ask is given a lent core without one word to the lender, whose
  * quota falls only then (`cpu-limits/`), and rises again once that ask ends. Memory and the workers a command was told never change.
  *
- * WHO LENDS: a lease whose caller named no `--jobs`, or whose `--jobs` atomaut set itself (`ownJobs`: the suite lease and break-check's). A caller's own `--jobs` is kept (ADR 0041). One whose use cannot be told
- * lends nothing, and so does a run's lease with no scope of its own: part of its work is counted in the run's scopes.
+ * WHO LENDS: a lease whose caller named no `--jobs`, or whose `--jobs` atomaut set itself (`ownJobs`: the suite lease and break-check's), or who named a `--min-jobs` under it (`minJobs`). A caller's `--jobs` alone is kept
+ * (ADR 0041). One whose use cannot be told lends nothing, but for its first 60 seconds (below), and so does a run's lease with no scope of its own: part of its work is counted in the run's scopes.
+ *
+ * ONE THAT SAID WHAT IT NEEDS IS BOOKED THAT FROM ITS START (HEY-634, `docs/adr/0050-a-stated-least-is-booked-until-more-is-used.md`): a suite's least, or the `--min-jobs` of break-check or of a caller. One still unmeasured
+ * after 60 seconds is booked its cores again, as far as they are free.
  *
  * A BUSY ONE IS BOOKED ITS CORES AGAIN AT ONCE, as far as they are free, on a busy host too.
  */
@@ -32,9 +35,22 @@ const MS_PER_SECOND = 1000;
 /** The cores of the host of `sample` that nothing of `ledger` is booked, no run uses (`runCores`) and no reserve keeps: what a loan can be used of. PURE. */
 const spare = (ledger: Ledger, sample: HostSample, runCores: number): number => Math.max(0, tokensLeft(ledger, sample, runCores) - reserveOf(sample).tokens);
 
-/** Whether a lease may lend: not a `single` or `detached` one, one that `asked` for no jobs or whose jobs are atomaut's (`ownJobs`), and one with a `scope`, or of no run (`unit`). PURE. */
-const isLender = ({ single, detached, asked, ownJobs, scope, unit }: Lease): boolean =>
-  single !== true && detached !== true && (asked === undefined || ownJobs === true) && (scope !== undefined || unit === null);
+/** Whether a lease may lend: not a `single` or `detached` one, one that `asked` for no jobs, whose jobs are atomaut's (`ownJobs`) or that named its `minJobs`, and one with a `scope`, or of no run (`unit`). PURE. */
+const isLender = ({ single, detached, asked, ownJobs, minJobs, scope, unit }: Lease): boolean =>
+  single !== true && detached !== true && (asked === undefined || ownJobs === true || minJobs !== undefined) && (scope !== undefined || unit === null);
+
+/** The fewest cores a lease said it needs: its `suite` least or the least of its `elastic` record, and never under the `minJobs` it named, which a suite started under it does not lower; undefined when it said none. PURE. */
+const statedLeast = ({ suite, elastic, minJobs }: Lease): number | undefined => {
+  const own = suite ?? elastic?.least;
+  return minJobs === undefined ? own : Math.max(minJobs, own ?? minJobs);
+};
+
+/** The `lease` as it starts at `now`: one that may lend and said what it needs is booked that, with the rest lent. PURE. */
+export function startingLent(lease: Lease, now: number): Lease {
+  const least = statedLeast(lease);
+  if (least === undefined || !isLender(lease)) return lease;
+  return { ...booked(lease, least), loanSeen: { since: now, most: 0 } };
+}
 
 /** `next`, what the other rules made of `before` with all its cores returned to it, lent again: `before` keeps what it had booked, of no more than `next` can now use. PURE. */
 export function lentAgain(next: Lease, before: Lease): Lease {
@@ -81,9 +97,19 @@ const unwatched = (lease: Lease): Lease => (lease.loanSeen === undefined && leas
 /** `lease` after this look, at what is `seen`. A parked one books nothing and is left as it is. PURE. */
 function looked(lease: Lease, seen: LoanLook): Lease {
   if (lease.parked !== undefined) return lease;
-  const used = isLender(lease) ? usedCoresOf(lease, seen.sample).usedCores : undefined;
-  if (used === undefined) return unwatched(lease);
+  if (!isLender(lease)) return unwatched(lease);
+  const used = usedCoresOf(lease, seen.sample).usedCores;
+  if (used === undefined) return unmeasured(lease, seen);
   return isBusy(lease, used, seen.sample) ? takenBack(lease, used, seen) : watched(lease, used, seen);
+}
+
+/** The lender `lease`, whose use cannot be told at `now`. One that has had no figure since it started keeps its loan for {@link LOAN_WINDOW_MS}, and then takes what is `free` of it. Any other is booked whole. PURE. */
+function unmeasured(lease: Lease, { now, free }: LoanLook): Lease {
+  const seen = lease.loanSeen;
+  if (seen === undefined || seen.used !== undefined || statedLeast(lease) === undefined) return unwatched(lease);
+  if (now - seen.since < LOAN_WINDOW_MS || lease.lent === undefined) return lease;
+  const next = booked(loanReturned(lease), lease.jobs + Math.min(lease.lent, free));
+  return next.lent === undefined ? { ...next, loanSeen: undefined } : next;
 }
 
 /** Whether a lease, which uses `used` cores, would use more than the `jobs` booked to it, or the quota of its `scope` stops it, by the `scopes` sampled. PURE. */
@@ -108,7 +134,7 @@ function watched(lease: Lease, used: number, { now, free }: LoanLook): Lease {
 
 /** What stays booked to `lease` when it used at most `most`: that and a core, and enough that it is not busy on it, never under its least nor over what it holds. PURE. */
 function bookedFor(lease: Lease, most: number): number {
-  const least = lease.suite ?? lease.elastic?.least ?? 1;
+  const least = statedLeast(lease) ?? 1;
   const wanted = Math.max(Math.ceil(most + SPARE_CORES), Math.ceil(most / BUSY_SHARE));
   return Math.min(fullJobs(lease), Math.max(least, wanted));
 }
@@ -119,12 +145,13 @@ export const lentLines = (ledger: Ledger): LentLine[] => ledger.flatMap(lentLine
 /** A lease as a lender, as a list of one, or none: by its `name`, `unit` and `service`, the `jobs` booked to it, those `lent`, and what was seen of its use (`loanSeen`). PURE. */
 function lentLine({ name, unit, service, jobs, lent, loanSeen }: Lease): LentLine[] {
   if (lent === undefined) return [];
-  return [{ name, unit, ...(service !== undefined && { service }), lent, of: jobs + lent, used: loanSeen?.used ?? 0 }];
+  const used = loanSeen?.used;
+  return [{ name, unit, ...(service !== undefined && { service }), lent, of: jobs + lent, ...(used !== undefined && { used }) }];
 }
 
-/** The line `atomaut budget` prints for one of {@link lentLines}: the lease's name and holder (`who`), the cores `lent` `of` those it has, and the most it `used`. PURE. */
+/** The line `atomaut budget` prints for one of {@link lentLines}: the lease's name and holder (`who`), the cores `lent` `of` those it has, and the most it `used`, or that it starts on what it said it needs. PURE. */
 export const lentLineWords = ({ lent, of, used, ...who }: LentLine): string =>
-  `${who.name} (${holderLabel(who)}) has ${lent} of its ${of} cores lent: it used at most ${Math.round(used * 10) / 10} in ${LOAN_WINDOW_MS / MS_PER_SECOND} s`;
+  `${who.name} (${holderLabel(who)}) has ${lent} of its ${of} cores lent: ${used === undefined ? "it starts on what it said it needs" : `it used at most ${Math.round(used * 10) / 10} in ${LOAN_WINDOW_MS / MS_PER_SECOND} s`}`;
 
 /** What the log is told of a loan of `lease` that changed. PURE. */
 function loanChangeWords(lease: Lease): string {

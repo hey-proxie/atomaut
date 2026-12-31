@@ -12,7 +12,7 @@
  *
  * WHAT IS NOT USED IS LENT SOONER (HEY-616, `loans.ts`): this rule reads a lender with all its cores.
  *
- * A LEASE THAT NAMED ITS JOBS KEEPS THEM, and is only said to be mostly idle. Elastic, one-process and break-check leases, those with no scope of their own, and those whose command made scopes of its own are left alone: their use cannot be told, or
+ * A LEASE THAT NAMED ITS JOBS KEEPS THEM, and is only said to be mostly idle (one that named a `--min-jobs` under them lends above it instead, `loans.ts`). Elastic, one-process and break-check leases, those with no scope of their own, and those whose command made scopes of its own are left alone: their use cannot be told, or
  * their holder sizes them itself.
  */
 import { SCOPE_WINDOW_MS } from "../../host-pressure/resource-use/scope-use.ts";
@@ -183,13 +183,13 @@ function narrowed(lease: ClosedLease, released: number, seen: LeaseSeen): Lease 
 /** The leases of `ledger` that gave cores back, and those that named their jobs and are mostly idle. PURE. */
 export const idleLeases = (ledger: Ledger): IdleCores[] => ledger.map(loanReturned).flatMap(idleLease);
 
-/** The lease `name` of `unit` or `service` as one that holds or uses far fewer cores, as a list of one, or none: by its `jobs`, what it `asked` (not said of atomaut's `ownJobs`, which it lends, `loans.ts`), whether it is `parked`, and its record `coresUsed`. PURE. */
-function idleLease({ name, unit, service, jobs, asked, ownJobs, parked, coresUsed }: Lease): IdleCores[] {
+/** The lease `name` of `unit` or `service` as one that holds or uses far fewer cores, as a list of one, or none: by its `jobs`, what it `asked` (not said of atomaut's `ownJobs`, nor of one that named its `minJobs`, which it lends, `loans.ts`), whether it is `parked`, and its record `coresUsed`. PURE. */
+function idleLease({ name, unit, service, jobs, asked, ownJobs, minJobs, parked, coresUsed }: Lease): IdleCores[] {
   if (parked !== undefined || coresUsed === undefined) return [];
   const { gaveBack, last } = coresUsed;
   const who = { name, unit, ...(service !== undefined && { service }) };
   if (gaveBack !== undefined && jobs < gaveBack.of) return [{ ...who, used: gaveBack.used, cores: gaveBack.of - jobs, of: gaveBack.of }];
-  const isNamedByCaller = asked !== undefined && ownJobs !== true;
+  const isNamedByCaller = asked !== undefined && ownJobs !== true && minJobs === undefined;
   if (!isNamedByCaller || last === undefined || keptCores(last) > jobs * MOSTLY_IDLE_SHARE) return [];
   return [{ ...who, used: last, named: asked }];
 }

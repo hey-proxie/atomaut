@@ -15,7 +15,7 @@ import { givingBackOf } from "../resizing/called-back.ts";
 import type { GivingBack } from "../resizing/called-back.types.ts";
 import { CALM_BEFORE_GROWTH_MS, isElastic, resizedTo, shareNow, smallLeases, withMost } from "../resizing/elastic.ts";
 import type { ElasticLease, ShareNow } from "../resizing/elastic.types.ts";
-import { lentAgain } from "../resizing/loans.ts";
+import { lentAgain, startingLent } from "../resizing/loans.ts";
 import { capFigure, restartedWhenGrown, returnKept } from "../resizing/memory-return.ts";
 import { isAnyShort, resizable, wideResized } from "../resizing/wide.ts";
 import { byWhoTheyGiveTo, isKeptFromGrowing, withoutGrowth } from "../waiting/gives-way.ts";
@@ -131,7 +131,7 @@ export class Shares {
   #takenBackOn(ask: ShareAsk): Lease | null {
     const { seams, book } = this.#parts;
     if (!isFoundAlive(seams, ask.pid)) return null;
-    const lease = madeAgain(book.maker(), ask);
+    const lease = startingLent(madeAgain(book.maker(), ask), seams.now());
     book.add(lease);
     return lease;
   }
@@ -140,6 +140,7 @@ export class Shares {
   #corrected(held: Lease, ask: ShareAsk): Lease {
     if (held.recalled !== true) return held;
     const { id, baselineBytes } = held;
-    return { ...madeAgain(this.#parts.book.maker(), ask), id, baselineBytes, ...returnKept(held) };
+    const { book, seams } = this.#parts;
+    return startingLent({ ...madeAgain(book.maker(), ask), id, baselineBytes, ...returnKept(held) }, seams.now());
   }
 }
