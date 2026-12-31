@@ -112,16 +112,17 @@ export const WORKER_SETTINGS_PATH = fileURLToPath(new URL("worker-settings.json"
  * What a spawn hands an agent's arguments beside the profile: the headless caps (#4075), and `claimedWorktree` -- the claimed tree a codex worker starts in, which marks it as an
  * ENGINEER that commits and pushes rather than a reviewer that reads (`agent-kinds.ts`'s `codexArguments` says why that changes its sandbox). A claude worker ignores it.
  */
-export function main() {
+export function main(): number {
   checkMainFlags();
   const cause = flagValue(process.argv, "cause");
   if (!cause) return listProfiles();
   const got = profileFromFlags(cause);
   if ("refusal" in got) {
     process.stderr.write(`worker-profile: ${got.refusal}\n`);
-    process.exit(1);
+    return 1;
   }
   process.stdout.write(`${agentArguments(got).join(" ")}\n`);
+  return 0;
 }
 
 function checkMainFlags() {
@@ -130,9 +131,10 @@ function checkMainFlags() {
   });
 }
 
-function listProfiles() {
+function listProfiles(): number {
   process.stdout.write(`${Object.entries(PROFILES)
     .map(([name, p]) => `${name}\t${p.model}\t${p.effort}\t${p.why}`).join("\n")}\n`);
+  return 0;
 }
 
 function profileFromFlags(cause: string) {

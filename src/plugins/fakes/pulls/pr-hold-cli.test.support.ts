@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { present } from "../../../lib/present.ts";
+import { exitCodeOf } from "../../../lib/processes/command-end.ts";
 import { asProgram, crashingAsNode, inProcess } from "../../../lib/stand-ins/in-process-command.test.support.ts";
 import { HOME_CHECKOUT, parseProjectDeclaration, PROJECT_DECLARATION_PATH, substituteProjectDeclaration } from "../../../project/project-config.ts";
 import { main } from "../../../pulls/pr-hold.ts";
@@ -41,7 +42,7 @@ function entered(project: HoldProject, spec: HoldSpec): EnteredWorld {
 
 /** The command over `world`, run with `argv` in the home `directory`, with a PATH that holds no `gh`, so one that reached for it fails where it stands instead of reaching GitHub. */
 async function ranOver(directory: string, world: EnteredWorld, argv: string[]): Promise<HoldRun> {
-  const { status, stdout, stderr } = await inProcess(crashingAsNode(asProgram(CLI, argv, () => main())), { PATH: directory, HOME: directory });
+  const { status, stdout, stderr } = await inProcess(crashingAsNode(asProgram(CLI, argv, async () => { process.exitCode = await exitCodeOf(main); })), { PATH: directory, HOME: directory });
   return { status, stdout, stderr, asked: world.asked, repos: world.after() };
 }
 

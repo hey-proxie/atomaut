@@ -75,22 +75,22 @@ const KNOWN_FLAGS = ["--session=", "--release", "--steal", "--until=", "--repo-k
 /**
  * Reads the holders with `holdersOf`, never `claimStatus(...).sessions`: the two read different label prefixes, so the row reading would report every PR its author labelled as held.
  */
-export function main() {
+export function main(): number {
   refuseUnknownFlags(KNOWN_FLAGS, { entry: new URL("../commands/pulls/pr-hold-cli.ts", import.meta.url).href, command: "pnpm run pr:hold" });
   const pr = pullRequestOf(process.argv);
   const until = untilOf(process.argv);
   refuseBeforeWriting(pr, until);
-  process.exit(holdCommandCode(pr, until));
+  return holdCommandCode(pr, until);
 }
 
 function refuseBeforeWriting(pr: HeldPr, until: UntilFlag): void {
   if (until.error) {
-    refuseAndExit(`${until.error}\n`, EXIT.CANNOT_ASK);
+    refuseAndExit(until.error, EXIT.CANNOT_ASK);
   }
   const releasing = process.argv.includes("--release");
   const refusal = !releasing && flagValue(process.argv, "session") ? idleTargetRefusal(pr, until.value) : null;
   if (refusal) {
-    refuseAndExit(`${refusal}\n`, EXIT.REFUSED);
+    refuseAndExit(refusal, EXIT.REFUSED);
   }
 }
 
@@ -111,7 +111,7 @@ function holdersNow(pr: HeldPr): string[] {
   if (labels === null) {
     refuseAndExit(`CANNOT SAY who holds ${mention(pr)}: could not read its labels. This is `
       + "INCONCLUSIVE, not 'nobody holds it' -- refusing rather than handing out a hold on a failed "
-      + "lookup.\n", EXIT.CANNOT_ASK);
+      + "lookup.", EXIT.CANNOT_ASK);
   }
   return holdersOf(labels).map((label) => label.slice(HOLD_PREFIX.length));
 }

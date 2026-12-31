@@ -42,9 +42,9 @@ export const SWEEP_WAIT_ENV = "ATOMAUT_SWEEP_WAIT_MS";
 /**
  * Takes no arguments on purpose: a mistyped one would be discarded in silence and the default reported as success, so `refuseUnknownFlags` refuses it. A skip is never silent, and an arming failure does not end the loop, so one unarmable pull request cannot strand the rest. In outside mode it also refuses a fork's head, since the project's own jobs refuse it in their `if:` and this sweep has no such line.
  */
-export function main() {
+export function main(): number {
   refuseUnknownFlags(["--outside-switches="], { entry: new URL("auto-arm-sweep.ts", import.meta.url).href, command: "node packages/agent-org/src/pulls/auto-arm-sweep.ts" });
-  process.exit(runSweep());
+  return runSweep();
 }
 
 /**

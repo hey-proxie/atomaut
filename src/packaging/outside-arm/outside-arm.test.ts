@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { parse as parseYaml } from "yaml";
 
+import { exitCodeOf } from "../../lib/processes/command-end.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
@@ -72,7 +73,7 @@ function assertOffSaysSo(ran: RanCommand, script: string): void {
  * @param switches the declaration it is handed
  */
 const ranIn = (script: string, main: CommandEntry, switches: string) =>
-  answeringPrograms(noGh, () => inProcess(asProgram(new URL(`../../${script}`, import.meta.url), [`--outside-switches=${switches}`], main), { GITHUB_REPOSITORY: REPO }, HOME_CHECKOUT));
+  answeringPrograms(noGh, () => inProcess(asProgram(new URL(`../../${script}`, import.meta.url), [`--outside-switches=${switches}`], () => exitCodeOf(main)), { GITHUB_REPOSITORY: REPO }, HOME_CHECKOUT));
 
 test("the sweep and the stalled report, given an OFF declaration, say so and run nothing (no `gh` is on the PATH, so any read would fail the run)", async () => {
   for (const [script, main] of [["pulls/auto-arm-sweep.ts", sweep], ["queue/queue-stalled.ts", stalled]] as const) {

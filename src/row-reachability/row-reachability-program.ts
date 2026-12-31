@@ -11,27 +11,27 @@ import { contendedVerdict, examinedNothing, EXIT, finishedRowVerdict, lookupFail
 /**
  * Refuses unknown flags here: the cli-flags census test cannot see top-level scripts/, so this file guards its own flags.
  */
-export function main() {
+export function main(): number {
   refuseUnknownFlags(["--row"], { entry: new URL("../row-reachability.ts", import.meta.url).href, command: "node packages/agent-org/src/row-reachability.ts" });
   const row = rowFromArgv(process.argv.slice(2));
-  if (!row) exitWithUsage();
-  printVerdict(verdictOf(row));
+  if (!row) return sayUsage();
+  return printVerdict(verdictOf(row));
 }
 
 function rowFromArgv(argv: string[]): number {
   return Number(argv.map((a) => a.replace(/^--row=/, "")).find((a) => /^\d+$/.test(a)));
 }
 
-function exitWithUsage(): void {
+function sayUsage(): number {
   console.error("Usage: node packages/agent-org/src/row-reachability.ts <issue-number>\n"
     + "Answers whether a row can be STARTED today, computed from the tree rather than from its labels.");
-  process.exit(EXIT.CANNOT_ASK);
+  return EXIT.CANNOT_ASK;
 }
 
-function printVerdict(verdict: Verdict): void {
+function printVerdict(verdict: Verdict): number {
   const write = verdict.code === EXIT.STARTABLE ? console.log : console.error;
   for (const line of verdict.lines) write(line);
-  process.exit(verdict.code);
+  return verdict.code;
 }
 
 function verdictOf(row: number): Verdict {

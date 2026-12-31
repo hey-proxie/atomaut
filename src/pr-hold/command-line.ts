@@ -4,6 +4,7 @@
  */
 import { parseWaits } from "../holds/wait-condition.ts";
 import { flagValue } from "../lib/cli-flags.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import type { DeclaredRepository, HoldRepositoryResult, RepositoryAsk, UntilCondition } from "./command-line.types.ts";
 import type { HeldPr } from "./host-reads.types.ts";
@@ -12,7 +13,7 @@ export const EXIT = { DONE: 0, REFUSED: 1, CANNOT_ASK: 2, DISPLACED_NOT_HELD: 3 
 
 /**
  * THE PULL REQUEST THE COMMAND LINE NAMES (#3479): `<n>` or `owner/repo#<n>`, and `--repo-key=<key>`. A line that names none, or a repository the
- * project does not declare, is a refusal and the process ends here with nothing written.
+ * project does not declare, is a refusal and the command ends here with nothing written.
  * @param argv @returns {HeldPr}
  */
 export function pullRequestOf(argv: readonly string[]): HeldPr {
@@ -23,14 +24,13 @@ export function pullRequestOf(argv: readonly string[]): HeldPr {
   }
   const where = holdRepository({ key: flagValue(argv, "repo-key"), ref: named[1] ?? null }, homeProjectDeclaration().code);
   if ("error" in where) {
-    refuseAndExit(`${where.error}\n`, EXIT.CANNOT_ASK);
+    refuseAndExit(where.error, EXIT.CANNOT_ASK);
   }
   return { number, ...where };
 }
 
 export function refuseAndExit(message: string, code: number): never {
-  process.stderr.write(message);
-  process.exit(code);
+  throw new CommandStopError(message, code);
 }
 
 /**
@@ -68,7 +68,7 @@ function declaredList(code: readonly DeclaredRepository[]): string {
 function usage() {
   return "usage: pr-hold.ts <pr-number | owner/repo#n> [--repo-key=<key>] [--session=<name>] [--release] [--steal] [--until=<state> <ref> | manual]\n"
     + "  with --session: takes the hold (or releases it with --release)\n"
-    + "  without       : reports who holds it and writes nothing\n";
+    + "  without       : reports who holds it and writes nothing";
 }
 
 /**

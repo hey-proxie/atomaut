@@ -7,6 +7,7 @@
  * The shared modules (`reason-kind.ts`, `lookups.ts`, `reconciliation.ts`) are not split per rule, since that would state each fact twice.
  */
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import { factOf, isUnreadable } from "../lib/unreadable.ts";
 import { ancestryReason } from "../merge-guard/ancestry-rule.ts";
 import { approvalHeadReasons } from "../merge-guard/approval-head-rule.ts";
@@ -56,7 +57,7 @@ const USAGE = "Usage: node packages/agent-org/src/commands/pulls/merge-guard-cli
 /**
  * Exit 0 is READY, 1 REFUSED and 2 CANNOT ASK. CANNOT ASK is inconclusive, never fine: reporting an unaskable question as clean is how "verified" comes to mean "unexamined".
  */
-export function main() {
+export function main(): number {
   refuseUnknownFlags(["--reconcile", "--session", "--allow-claimed-close", "--ci-gate", "--armed-check"],
     { entry: new URL("../commands/pulls/merge-guard-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/pulls/merge-guard-cli.ts" });
   const armedBranch = flagValue(process.argv, "armed-check");
@@ -65,15 +66,14 @@ export function main() {
   if (!number) refuseMissingNumber();
   if (process.argv.includes("--reconcile")) return reconcileCommand(Number(number));
   if (process.argv.includes("--ci-gate")) return ciGateCommand(Number(number));
-  mergeCommand(Number(number));
+  return mergeCommand(Number(number));
 }
 
 function refuseMissingNumber(): never {
-  console.error(USAGE);
-  process.exit(EXIT.CANNOT_ASK);
+  throw new CommandStopError(USAGE, EXIT.CANNOT_ASK);
 }
 
-function mergeCommand(number: number) {
+function mergeCommand(number: number): number {
   const session = flagValue(process.argv, "session") ?? null;
   const allowClaimedClose = readAllowClaimedClose();
   const factsResult = facts(number);
@@ -81,10 +81,10 @@ function mergeCommand(number: number) {
   recordVerdict(verdictLogPath(), number, verdict);
   for (const note of verdict.notes) console.error(note);
   const { overridden, remaining } = applyAllowClaimedClose(verdict, factsResult.closes ?? [], allowClaimedClose);
-  reportMergeOutcome({ number, verdictCode: verdict.code, overridden, remaining, allowClaimedClose });
+  return reportMergeOutcome({ number, verdictCode: verdict.code, overridden, remaining, allowClaimedClose });
 }
 
-function reportMergeOutcome({ number, verdictCode, overridden, remaining, allowClaimedClose }: MergeOutcomeReport) {
+function reportMergeOutcome({ number, verdictCode, overridden, remaining, allowClaimedClose }: MergeOutcomeReport): number {
   reportOverrides(overridden, allowClaimedClose);
   const code = verdictCode === EXIT.CANNOT_ASK ? EXIT.CANNOT_ASK
     : (remaining.length > 0 ? EXIT.REFUSED : EXIT.READY);
@@ -94,7 +94,7 @@ function reportMergeOutcome({ number, verdictCode, overridden, remaining, allowC
   } else if (code === EXIT.REFUSED) {
     console.error(`REFUSING #${number}:\n${remaining.map((r) => `- ${r}`).join("\n")}`);
   }
-  process.exit(code);
+  return code;
 }
 
 function reportOverrides(overridden: string[], allowClaimedClose: string | null): void {
@@ -116,10 +116,9 @@ function reportOverrides(overridden: string[], allowClaimedClose: string | null)
  */
 function readAllowClaimedClose(): string | null {
   if (process.argv.includes("--allow-claimed-close") && flagValue(process.argv, "allow-claimed-close") === undefined) {
-    console.error("--allow-claimed-close requires a value naming who you confirmed with:\n"
+    throw new CommandStopError("--allow-claimed-close requires a value naming who you confirmed with:\n"
       + "  --allow-claimed-close=<session>\n"
-      + "A bare boolean was refused on purpose: it must be a CHECKABLE claim, not an honor system.");
-    process.exit(EXIT.CANNOT_ASK);
+      + "A bare boolean was refused on purpose: it must be a CHECKABLE claim, not an honor system.", EXIT.CANNOT_ASK);
   }
   return flagValue(process.argv, "allow-claimed-close") ?? null;
 }
@@ -131,39 +130,38 @@ function readAllowClaimedClose(): string | null {
  * `status` is non-null where it is cast, since `racesAnArmedMerge(null)` is false.
  * @param branch the branch being pushed
  */
-function armedCheckCommand(branch: string) {
+function armedCheckCommand(branch: string): number {
   const status = lookupArmedPrStatus(branch);
   if (racesAnArmedMerge(status)) refuseArmedRace(status);
   if (status === null) {
     console.log("could not ask GitHub about this branch's PR -- allowing (a race guard fails open).");
   }
-  process.exit(EXIT.READY);
+  return EXIT.READY;
 }
 
 function refuseArmedRace(status: ReturnType<typeof lookupArmedPrStatus>): never {
-  console.error(`REFUSING: #${(status as ArmedPrNumber).number} is armed and its gate `
+  throw new CommandStopError(`REFUSING: #${(status as ArmedPrNumber).number} is armed and its gate `
     + "is already green -- pushing now risks racing a merge that can complete before this push "
     + "finishes (#386), stranding the commit on a branch nothing can find afterward. Wait a moment "
     + "and push again once the merge has landed, or if this is deliberate:\n"
-    + '  A11Y_ALLOW_ARMED_PUSH="<why>" git push ...');
-  process.exit(EXIT.REFUSED);
+    + '  A11Y_ALLOW_ARMED_PUSH="<why>" git push ...', EXIT.REFUSED);
 }
 
 /**
  * Narrow on `record`, never on `code`: `code` is a plain number in both branches of `reconcile`'s return, so comparing it to `EXIT.READY` cannot tell them apart. The `@ts-check` at the top of this file is what catches a wrong narrowing, so it stays.
  * @param number the PR's number
  */
-function reconcileCommand(number: number) {
+function reconcileCommand(number: number): number {
   const recordedVerdict = latestVerdictFor(verdictLogPath(), number);
   const pr = reads.pullOutcomeOf({ repo: REPO, number });
   const result = reconcile({ prNumber: number, recordedVerdict, realOutcome: realOutcomeFor(pr.state), resolvedAt: pr.mergedAt ?? pr.closedAt ?? null });
   if (result.record === null) {
     console.error(`CANNOT RECONCILE #${number}: ${result.reason}`);
-    process.exit(result.code);
+    return result.code;
   }
   appendJsonl(agreementLogPath(), result.record);
   reportAgreement(number, result.record);
-  process.exit(EXIT.READY);
+  return EXIT.READY;
 }
 
 function reportAgreement(number: number, record: NonNullable<ReturnType<typeof reconcile>["record"]>) {
@@ -185,14 +183,14 @@ function facts(number: number) {
   return { pr, required, runs, mainTipIso, behindBy, branchTip, closes, prLabels, approvals, testsFirst };
 }
 
-function ciGateCommand(number: number) {
+function ciGateCommand(number: number): number {
   const verdict = mergeSafetyVerdict(ciGateFacts(number));
   if (verdict.code === EXIT.READY) {
     console.log(`#${number} is safe to auto-arm: this head matches what GitHub recorded (#294).`);
   } else {
     console.error(`REFUSING to auto-arm #${number}:\n${verdict.reasons.map((r) => `- ${r}`).join("\n")}`);
   }
-  process.exit(verdict.code);
+  return verdict.code;
 }
 
 /**

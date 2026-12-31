@@ -5,8 +5,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
+import { exitCodeOf } from "../../lib/processes/command-end.ts";
+import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { branchTouchedPaths, deletedPaths, EXIT, type GuardGit, main, mergeParents, unexplainedDeletions } from "../../trunk/trunk-revert-guard.ts";
-import type { ConsoleRestore, ExitAndConsoleStub, JudgedRun, Merge } from "./trunk-revert-guard.types.ts";
+import type { JudgedRun, Merge } from "./trunk-revert-guard.types.ts";
 
 test("unexplainedDeletions: a path no branch commit touched is unexplained", () => {
   const result = unexplainedDeletions({ deletedPaths: ["a.ts"], branchTouchedPaths: new Set() });
@@ -59,43 +61,68 @@ test("branchTouchedPaths: a path with an empty log is NOT touched", () => {
   assert.deepEqual([...result], []);
 });
 
-test("a deletion no branch commit touched is refused, naming it and the restore command", () => {
-  const { status, said } = judge({ deleted: ["a.ts"] });
+test("a deletion no branch commit touched is refused, naming it and the restore command", async () => {
+  const { status, said } = await judge({ deleted: ["a.ts"] });
   assert.equal(status, EXIT.REFUSE);
   assert.match(said, /REFUSING sha -- 1 deleted path/);
   assert.match(said, /a\.ts/);
   assert.match(said, /git checkout sha\^1 -- <path>/);
 });
 
-test("a merge passes when the branch touched every deletion, when it deletes nothing, and when it is no merge", () => {
-  assertPasses({ deleted: ["a.ts"], touched: ["a.ts"] }, /explained by a real commit/);
-  assertPasses({}, /deletes nothing/);
-  assertPasses({ parents: "p1" }, /not a two-parent merge/);
+test("a merge passes when the branch touched every deletion, when it deletes nothing, and when it is no merge", async () => {
+  await assertPasses({ deleted: ["a.ts"], touched: ["a.ts"] }, /explained by a real commit/);
+  await assertPasses({}, /deletes nothing/);
+  await assertPasses({ parents: "p1" }, /not a two-parent merge/);
 });
 
-function assertPasses(merge: Merge, why: RegExp): void {
-  const { status, said } = judge(merge);
+async function assertPasses(merge: Merge, why: RegExp): Promise<void> {
+  const { status, said } = await judge(merge);
   assert.equal(status, EXIT.PASS, said);
   assert.match(said, why);
 }
 
-test("a question git cannot answer, and no `--merge`, are CANNOT ASK and never a pass", () => {
-  for (const failing of ["fetch", "log", "diff"] as const) assertCannotAsk({ deleted: ["a.ts"], failing });
-  assert.equal(judge({}, ["node", "guard"]).status, EXIT.CANNOT_ASK);
+test("a question git cannot answer, and no `--merge`, are CANNOT ASK and never a pass", async () => {
+  for (const failing of ["fetch", "log", "diff"] as const) await assertCannotAsk({ deleted: ["a.ts"], failing });
+  const { status } = await judge({}, ["node", "guard"]);
+  assert.equal(status, EXIT.CANNOT_ASK);
 });
 
-function assertCannotAsk(merge: Merge): void {
-  const { status, said } = judge(merge);
+async function assertCannotAsk(merge: Merge): Promise<void> {
+  const { status, said } = await judge(merge);
   assert.equal(status, EXIT.CANNOT_ASK, `${merge.failing}: ${said}`);
   assert.match(said, /^CANNOT ASK: /);
 }
 
-/** What the command did with `merge` and the command line `argv`: the status it exited with and what it printed. */
-function judge(merge: Merge, argv = ["node", "guard", "--merge=sha"]): JudgedRun {
-  const said: string[] = [];
-  const stub = stubExitAndConsole(said);
-  runUntilExit(guardGit(merge), argv, stub.restore);
-  return { status: stub.status(), said: said.join("\n") };
+async function asksFor(merge: Merge, argv = ["node", "guard", "--merge=sha"]): Promise<string[]> {
+  const asked: string[] = [];
+  await judged(recording(guardGit(merge), asked), argv);
+  return asked;
+}
+
+test("nothing is asked of git after the question that ends the command", async () => {
+  assert.deepEqual(await asksFor({}, ["node", "guard"]), []);
+  assert.deepEqual(await asksFor({ failing: "fetch" }), ["fetch"]);
+  assert.deepEqual(await asksFor({ failing: "log" }), ["fetch", "log"]);
+  assert.deepEqual(await asksFor({ parents: "p1" }), ["fetch", "log"]);
+  assert.deepEqual(await asksFor({ failing: "diff" }), ["fetch", "log", "diff"]);
+  assert.deepEqual(await asksFor({}), ["fetch", "log", "diff"]);
+});
+
+function recording(repository: GuardGit, asked: string[]): GuardGit {
+  return {
+    fetchOrigin: () => { asked.push("fetch"); repository.fetchOrigin(); },
+    git: (arguments_) => { asked.push(arguments_[0]); return repository.git(arguments_); },
+  };
+}
+
+/** What the command did with `merge` and the command line `argv`: the status it ended with and what it printed. */
+async function judge(merge: Merge, argv = ["node", "guard", "--merge=sha"]): Promise<JudgedRun> {
+  return judged(guardGit(merge), argv);
+}
+
+async function judged(repository: GuardGit, argv: string[]): Promise<JudgedRun> {
+  const { status, stdout, stderr } = await inProcess(() => exitCodeOf(() => main(repository, argv)));
+  return { status, said: `${stderr}${stdout}` };
 }
 
 function guardGit({ parents = "p1 p2", deleted = [], touched = [], failing }: Merge): GuardGit {
@@ -107,29 +134,4 @@ function guardGit({ parents = "p1 p2", deleted = [], touched = [], failing }: Me
     return touched.includes(present(arguments_.at(-1), "the path the git log was asked about")) ? "abc1234 a commit" : "";
   };
   return { fetchOrigin: () => { if (failing === "fetch") throw new Error("fetch failed"); }, git: answer };
-}
-
-function runUntilExit(repository: GuardGit, argv: string[], restore: ConsoleRestore): void {
-  try {
-    main(repository, argv);
-  } catch (error) {
-    if ((error as Error).message !== "exit") throw error;
-  } finally {
-    restore();
-  }
-}
-
-function stubExitAndConsole(said: string[]): ExitAndConsoleStub {
-  const real = { exit: process.exit, log: console.log, error: console.error };
-  let status: number | undefined;
-  process.exit = ((code?: number) => { status ??= code; throw new Error("exit"); }) as typeof process.exit;
-  console.log = console.error = (line: string) => void said.push(line);
-  return {
-    status: () => status,
-    restore: () => {
-      process.exit = real.exit;
-      console.log = real.log;
-      console.error = real.error;
-    },
-  };
 }

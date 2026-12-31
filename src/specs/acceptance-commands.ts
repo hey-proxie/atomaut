@@ -276,7 +276,7 @@ export function main() {
   refuseUnknownFlags([], { entry: new URL("../commands/specs/acceptance-commands-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/specs/acceptance-commands-cli.ts" });
   const result = runCiBodyReports(ciInputOf(process.env));
   for (const line of result.lines) console.log(line);
-  process.exit(result.ok ? 0 : 1);
+  return result.ok ? 0 : 1;
 }
 
 export { acceptanceSourceOfThisPullRequest, closesReferences, extractClosesDeclaration, pullRequestAuthorFromEnvironment as prAuthorFromEnv, pullRequestAuthorFromEnvironment } from "../acceptance-commands/acceptance-report-and-closure.ts";

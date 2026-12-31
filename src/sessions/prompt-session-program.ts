@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { herdrRun, readAgents } from "../agents/herdr-agents.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import { factOf } from "../lib/unreadable.ts";
 import { promptOrQueue } from "../prompt-session/deliver-or-queue.ts";
 import { EXIT } from "../prompt-session/exit-codes.ts";
@@ -21,7 +22,7 @@ export const defaultRun = (arguments_: string[]) => herdrRun(arguments_);
 /**
  * The `--ledger` flag names the directory of the handoff queue, which must be the one the chat listener delivers from. The text may come on stdin, because a shell argument holding backticks runs as command substitution.
  */
-export function main() {
+export function main(): number {
   refuseUnknownFlags(["--ledger", DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG], {
     entry: new URL("prompt-session.ts", import.meta.url).href, command: "node packages/agent-org/src/sessions/prompt-session.ts" });
   const { stance, label, text } = commandOrder(process.argv.slice(2));
@@ -29,15 +30,15 @@ export function main() {
   const session = homeSeatSessionOrExit();
   const agents = factOf(readAgents({ run: defaultRun, session }), "herdr did not say which seats exist");
   const sender = resolveSender(defaultRun, process.env.HERDR_WORKSPACE_ID, session);
-  process.exit(promptOrQueue({ run: defaultRun, label, text, agents, path: queue, stance, sender, session }));
+  return promptOrQueue({ run: defaultRun, label, text, agents, path: queue, stance, sender, session });
 }
 
-const USAGE_MESSAGE = "usage: pnpm run prompt:session <label> \"<text>\"   (or text on stdin)\n";
+const USAGE_MESSAGE = "usage: pnpm run prompt:session <label> \"<text>\"   (or text on stdin)";
 
 /** @param arguments_ the command-line arguments after the program name */
 function commandOrder(arguments_: string[]): CommandOrder {
   const parsed = parseStance(arguments_);
-  if ("refusal" in parsed && parsed.refusal) refuseAndExit(parsed.refusal);
+  if ("refusal" in parsed && parsed.refusal) refuseAndExit(parsed.refusal.trimEnd());
   const { stance, rest: operands } = parsed as ParsedArguments;
   const [label, ...rest] = operands;
   const text = rest.join(" ") || readFileSync(0, "utf8").trim();
@@ -46,8 +47,7 @@ function commandOrder(arguments_: string[]): CommandOrder {
 }
 
 function refuseAndExit(message: string): never {
-  process.stderr.write(message);
-  return process.exit(EXIT.REFUSED);
+  throw new CommandStopError(message, EXIT.REFUSED);
 }
 
 /** {@link homeSeatSession}, or the command's refusal (nothing is typed into a session that is only guessed). */
@@ -60,11 +60,10 @@ function homeSeatSessionOrExit(): string {
 }
 
 /**
- * Says a {@link SeatSessionRefusalError} and ends the command with `EXIT.REFUSED`; anything else was not expected, and is thrown on.
+ * Ends the command with `EXIT.REFUSED` and what a {@link SeatSessionRefusalError} says; anything else was not expected, and is thrown on.
  * @param error the thrown value
  */
 function exitRefusing(error: unknown): never {
   if (!(error instanceof SeatSessionRefusalError)) throw error;
-  process.stderr.write(`${error.message}\n`);
-  return process.exit(EXIT.REFUSED);
+  throw new CommandStopError(error.message, EXIT.REFUSED, { cause: error });
 }

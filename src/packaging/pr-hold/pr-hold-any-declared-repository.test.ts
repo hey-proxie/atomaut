@@ -93,6 +93,24 @@ test("(2) the empty key IS the first repository: `--repo-key=` makes exactly the
   assert.deepEqual(spelled.asked, plain.asked);
 });
 
+test("a line naming no pull request, and an unreadable `--until`, are refused before the code host is asked anything", async () => {
+  await assertRefusedBeforeAsking(["--session=ceo"]);
+  await assertRefusedBeforeAsking([PR, "--session=ceo", "--until=soon"]);
+});
+
+async function assertRefusedBeforeAsking(argv: string[]) {
+  const refused = await hold(BOTH_FREE(), ...argv);
+  assert.equal(refused.status, 2, refused.stderr);
+  assert.deepEqual({ stdout: refused.stdout, asked: refused.asked, repos: refused.repos }, { stdout: "", asked: [], repos: BOTH_FREE() });
+}
+
+test("labels that cannot be read are CANNOT SAY: the one read is asked and no hold is taken", async () => {
+  const refused = await hold(BOTH_FREE(), "999", "--session=ceo");
+  assert.equal(refused.status, 2, refused.stderr);
+  assert.match(refused.stderr, /^CANNOT SAY who holds #999/);
+  assert.deepEqual({ asked: refused.asked.length, repos: refused.repos }, { asked: 1, repos: BOTH_FREE() });
+});
+
 test("(3) REFUSAL: a key or a repository the project does not declare is refused naming the declared ones, with nothing written and nothing asked of the code host", async () => {
   const refusals: [string, string[]][] = [
     ["a key", [PR, "--repo-key=nowhere", "--session=ceo"]],
