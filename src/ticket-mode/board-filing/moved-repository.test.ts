@@ -90,6 +90,12 @@ test("HEY-160: a finding held while no board owns its repository is a held filin
   assert.deepEqual(board.heldFilings(), [{ id: ID, title: FINDING.title, runKey: "X-1", why: "moved", escalation: null, since: WRITTEN }]);
 });
 
+test("HEY-628: a finding held for another board keeps the place it names", async () => {
+  const board = boardOf([{ ...FINDING, description: 'In `src/x/notes.ts` the step "a note is lost" reads `src/x/index.ts`.' }]);
+  await board.pass();
+  assert.deepEqual(board.heldFilings()[0].place, { files: ["src/x/notes.ts", "src/x/index.ts"], names: ["a note is lost"], paths: [] });
+});
+
 test("HEY-138: with a connection that owns it, the finding is filed there once, counted against no cap here, and a second pass sends nothing", async () => {
   const board = boardOf([FINDING], { connections: [OWNER] });
   await board.pass();

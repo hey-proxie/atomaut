@@ -15,7 +15,7 @@ export type Say = (line: string) => void;
 export type Hold = Readonly<{ signal: BoardSignal; entry: HeldEntry }>;
 
 /** A filing as it is held: its id, title, run, severity and since when, and the words that say why. */
-export type Holding = Pick<HeldEntry, "id" | "title" | "runKey" | "severity" | "since"> & Readonly<{ reason: string }>;
+export type Holding = Pick<HeldEntry, "id" | "title" | "runKey" | "severity" | "since" | "place"> & Readonly<{ reason: string }>;
 
 /** A change to the ledger: the new ledger, made from the one it is given. */
 export type LedgerChange = (ledger: FilingLedger) => FilingLedger;

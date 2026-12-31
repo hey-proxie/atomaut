@@ -15,7 +15,7 @@ import { commentFoundOnce } from "./same-defect.ts";
 import { runKeysOf } from "./tracker-search.ts";
 
 /**
- * Join `group` to the ticket that covers it: a detector's item is left alone for a while, and each finding is related to the ticket and recorded under it, its text kept as a comment when only the titles are alike.
+ * Join `group` to the ticket that covers it: a detector's item is left alone for a while, and each finding is related to the ticket and recorded under it, its text kept as a comment when the ticket only says it in other words.
  * @param state the pass
  * @param group filings of one defect, the one that stands for them first
  * @param covering the ticket
@@ -27,7 +27,7 @@ export async function merge(state: PassState, group: TicketGroup, covering: Cove
 }
 
 /**
- * Join `group` to the open ticket `key`, whose title is like its own: each run is related, then the finding is written as one comment, and only then is it recorded. A failure of either leaves the group held; relating again is harmless.
+ * Join `group` to the open ticket `key`, whose title is like its own or which names the same place: each run is related, then the finding is written as one comment, and only then is it recorded. A failure of either leaves the group held; relating again is harmless.
  * @param state the pass
  * @param group filings of one defect, the one that stands for them first
  * @param key the ticket
@@ -39,7 +39,7 @@ async function mergeAlike(state: PassState, group: TicketGroup, key: string): Pr
     return holdToRetry(state, members, `it could not be joined to ${key}`);
   }
   for (const { id } of members) state.record((ledger) => withFiled(ledger, id, { key, now: state.at, counted: false }));
-  state.say(`board filing: ${group.first.id} is joined to ${key}, whose title is like it, so nothing was filed`);
+  state.say(`board filing: ${group.first.id} is joined to ${key}, whose title is like it or which names the same place, so nothing was filed`);
 }
 
 /**

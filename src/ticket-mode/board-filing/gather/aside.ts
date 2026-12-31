@@ -8,7 +8,7 @@ import type { Read } from "../gather.types.ts";
 import type { HeldMeta } from "../held/held.types.ts";
 import { whyWords } from "../held/held-words.ts";
 import type { PassState } from "../pass-state.ts";
-import { severityField } from "../pending.ts";
+import { placeField, severityField } from "../pending.ts";
 import type { PendingFinding, PendingRequest } from "../pending.types.ts";
 import { relateOrRetry } from "../settle-group/relating.ts";
 import { didDropIfHappened } from "./gather-reads.ts";
@@ -50,9 +50,9 @@ async function didSettleOwn(state: PassState, read: Read): Promise<boolean> {
  * @param escalation the item's id
  */
 function didHoldEscalated(state: PassState, finding: PendingFinding, escalation: string): true {
-  const { id, title, runKey, since, severity } = finding;
+  const { id, title, runKey, since, severity, filing } = finding;
   const act = "a person decides whether it is filed: filing_release(id, confirm: true) files it, filing_dismiss(id, reason, confirm: true) drops it; or remove the finding from found-on-path.json in the run's folder";
-  const meta: HeldMeta = { title, runKey, why: "escalation", escalation, ...severityField(severity) };
+  const meta: HeldMeta = { title, runKey, why: "escalation", escalation, ...severityField(severity), ...placeField(filing) };
   state.holdAside(id, { key: null, since, reason: `${runKey}'s worker found "${title}" in the escalation list's ${escalation} area: a person decides`, act }, meta);
   return true;
 }
@@ -65,10 +65,10 @@ function didHoldEscalated(state: PassState, finding: PendingFinding, escalation:
  */
 async function didSettleSingle(state: PassState, read: Read, single: Single): Promise<true> {
   if (await didDropIfHappened(state, read)) return true;
-  const { id, title, runKey, since, severity } = read.finding;
+  const { id, title, runKey, since, severity, filing } = read.finding;
   const why = `one-${single}` as const;
   const act = "a person decides whether it is filed: filing_release(id, confirm: true) files it, filing_dismiss(id, reason, confirm: true) drops it";
-  const meta: HeldMeta = { title, runKey, why, escalation: null, ...severityField(severity) };
+  const meta: HeldMeta = { title, runKey, why, escalation: null, ...severityField(severity), ...placeField(filing) };
   state.holdAside(id, { key: null, since, reason: `${runKey}'s worker found "${title}": ${whyWords(why, null)}`, act }, meta);
   return true;
 }
@@ -80,6 +80,6 @@ async function didSettleSingle(state: PassState, read: Read, single: Single): Pr
  */
 function didHoldResting(state: PassState, filing: PendingFinding | PendingRequest): true {
   const { id, title, runKey, since, severity } = filing;
-  state.holdForRetry({ id, title, runKey, since, reason: `not filed at the last try, and tried again within 30 min: ${title} (from ${runKey})`, ...severityField(severity) });
+  state.holdForRetry({ id, title, runKey, since, reason: `not filed at the last try, and tried again within 30 min: ${title} (from ${runKey})`, ...severityField(severity), ...(filing.kind === "finding" && placeField(filing.filing)) });
   return true;
 }

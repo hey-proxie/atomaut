@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
@@ -335,6 +336,50 @@ test("HEY-265: a finding that a person released while the board dropped it is fi
   assert.deepEqual(board.list("dismissed"), []);
   await board.pass();
   assert.deepEqual(board.created, [title]);
+});
+
+test("HEY-628: a finding at the place of one an earlier pass filed is not filed, however its title is worded", async () => {
+  const description = 'In `src/sweep/page.ts` the step "skips the first element" reads `src/sweep/index.ts`.';
+  const board = boardOf(5);
+  board.found("A11-1", [finding("the sidebar leaks a listener on every navigation", { description })]);
+  await board.pass();
+  const [filed] = board.created.map((_, index) => `FAKE-${index + 1}`);
+  const written = present(board.tracker.ticketOf(filed), "the ticket the first pass filed");
+  board.seed(filed, written.title);
+  board.tracker.seed(written);
+  board.found("A11-2", [finding("uploads answer success on a failure", { description })]);
+  await board.pass();
+  await board.pass();
+  assert.deepEqual(board.created, ["the sidebar leaks a listener on every navigation"]);
+  assert.deepEqual(board.tracker.comments.map(({ key }) => key), [filed]);
+  assert.equal(board.ledger().filed[idOf("A11-2", "uploads answer success on a failure")].key, filed);
+  assert.deepEqual(board.tracker.relations.filter(({ key, other }) => [key, other].includes("A11-2")), [{ key: "A11-2", other: filed, kind: "related" }]);
+});
+
+const PLACE_TEXT = 'In `src/sweep/page.ts` the step "skips the first element" reads `src/sweep/index.ts`.';
+const PLACE = { files: ["src/sweep/page.ts", "src/sweep/index.ts"], names: ["skips the first element"], paths: [] };
+
+test("HEY-628: two workers' findings at one place are one ticket in the pass that reads both, however their titles are worded", async () => {
+  const board = boardOf(5);
+  board.found("A11-1", [finding("the sidebar leaks a listener on every navigation", { description: PLACE_TEXT })]);
+  board.found("A11-2", [finding("uploads answer success on a failure", { description: PLACE_TEXT })]);
+  await board.pass();
+  assert.equal(board.created.length, 1);
+  assert.equal(new Set(["A11-1", "A11-2"].flatMap((run) => Object.entries(board.ledger().filed).filter(([id]) => id.startsWith(`found:${run}:`)).map(([, { key }]) => key))).size, 1);
+});
+
+testEach("HEY-628: a held finding keeps the place it names, whatever holds it", [
+  { name: "the day's cap", cap: 0, marks: {}, over: {} },
+  { name: "an escalation item", cap: 5, marks: { escalation: "access" }, over: {} },
+  { name: "one page only", cap: 5, marks: { single: "page" }, over: {} },
+  { name: "a tracker that refused it, and the rest after that", cap: 5, marks: {}, over: { createTicket: async () => { throw new Error("503"); } } },
+], async ({ cap, marks, over }) => {
+  const board = boardOf(cap, over as Partial<TicketSource>);
+  board.found("A11-1", [finding(LEAK, { description: PLACE_TEXT, ...marks })]);
+  await board.pass();
+  assert.deepEqual(board.held().map(({ place }) => place), [PLACE]);
+  await board.pass();
+  assert.deepEqual(board.held().map(({ place }) => place), [PLACE]);
 });
 
 test("HEY-265: a comment that was posted though the tracker reported a failure is not posted again", async () => {

@@ -8,8 +8,8 @@ import { present } from "../../../lib/present.ts";
 import { withoutAutomaticAnswers } from "../../auto-answers/entry.ts";
 import { linesOf, sectionEnd } from "../../decisions/ticket-decisions.ts";
 import { tokensOf } from "../held/held.ts";
+import { pathsIn } from "../paths-in.ts";
 import type { ReasonedDrop } from "./declined.types.ts";
-import { pathsIn } from "./subject.ts";
 import type { Text } from "./subject.types.ts";
 
 const NONE_OF = String.raw`\bno\s+(?:further|more|new|other|follow-?up)\s+(?:tickets?|findings?)\b`;

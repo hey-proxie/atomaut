@@ -437,6 +437,15 @@ test("HEY-420: a filing that says who found it is covered by a ticket whose titl
   assert.ok(tracker.comments[0].text.startsWith(`**${ALIKE.title}**\n\nWhat X-2 saw.`));
 });
 
+test("HEY-628: a filing that says who found it is covered by a ticket at the same place, and is kept there as one comment", async () => {
+  const place = 'In `src/sweep/page.ts` the step "skips the first element" reads `src/sweep/index.ts`.';
+  const { post, tracker } = overTracker();
+  await post("/api/tracker/tickets", { title: "nothing in common at all", description: place, confirm: true });
+  const filing = { ...ALIKE, description: `${place}\n\nFound by X-2's worker outside its ticket's Region.\n` };
+  assert.deepEqual(await post("/api/tracker/tickets", filing), [200, { key: "FAKE-1", covered: true }]);
+  assert.deepEqual(tracker.comments.map(({ key }) => key), ["FAKE-1"]);
+});
+
 testEach("HEY-420: an alike ticket that cannot be commented on answers 502 and files nothing", [
   { name: "the comment cannot be posted", over: { comment: async () => { throw new Error("tracker down"); } } },
   { name: "the comments cannot be read", over: { readComments: async () => { throw new Error("tracker down"); } } },
@@ -444,7 +453,7 @@ testEach("HEY-420: an alike ticket that cannot be commented on answers 502 and f
   const { post, tracker } = await overAlikeTicket(() => over);
   const [status, refusal] = await post("/api/tracker/tickets", ALIKE);
   assert.equal(status, 502);
-  assert.equal((refusal as ErrorBody).error, "FAKE-1 has a title like this one and could not be commented on, so nothing was filed: tracker down");
+  assert.equal((refusal as ErrorBody).error, "FAKE-1 has a title like this one or names the same place, and could not be commented on, so nothing was filed: tracker down");
   assert.equal(tracker.ticketOf("FAKE-2"), undefined);
 });
 

@@ -2,6 +2,7 @@
 /** module: a filing asked with `unlessCovered`: not filed when the tracker already has a ticket that covers it */
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { hasFeatures } from "../../../plugins/has-features.ts";
+import { placeField } from "../../board-filing/pending.ts";
 import { coveredBy } from "../../board-filing/settle-group/covering.ts";
 import type { Covering } from "../../board-filing/settle-group/covering.types.ts";
 import { commentFoundOnce, coveringOf } from "../../board-filing/settle-group/same-defect.ts";
@@ -13,7 +14,7 @@ import { fileHere } from "./filing-here.ts";
 import { refuse, whoOf } from "./request-checks.ts";
 
 /**
- * Filed through this board's tracker unless it already has a ticket that covers it: `[200, { key, covered: true }]` for the covering ticket, a 503 when the search failed, a 502 when a ticket that is only alike could not be commented on, and a 400
+ * Filed through this board's tracker unless it already has a ticket that covers it: `[200, { key, covered: true }]` for the covering ticket, a 503 when the search failed, a 502 when a ticket that only says the same in other words could not be commented on, and a 400
  * when the tracker cannot search, all filing nothing.
  *
  * @param dependencies what the routes write through
@@ -29,7 +30,7 @@ export async function fileUnlessCovered(dependencies: TrackerWriteDependencies, 
 }
 
 /**
- * What the tracker says of the filing `body` asks: a ticket covers it by naming its title, and, for one that says who found it, by a title like it where the tracker takes comments and reads them back, which is what keeps the finding there once.
+ * What the tracker says of the filing `body` asks: a ticket covers it by naming its title, and, for one that says who found it, by a title like it or the same place where the tracker takes comments and reads them back, which is what keeps the finding there once.
  *
  * @param dependencies what the routes write through
  * @param body the request's checked body
@@ -40,11 +41,11 @@ function coveringOfFiling(dependencies: SearchingDependencies, body: Body): Prom
   const title = (body.title as string).trim();
   const foundBy = body.foundBy as readonly string[] | undefined;
   if (foundBy === undefined || source.comment === undefined || source.readComments === undefined) return coveredBy(tracker, say, title);
-  return coveringOf(tracker, say, { title, runKeys: foundBy, heldTitles: [] });
+  return coveringOf(tracker, say, { title, ...placeField({ title, description: body.description as string }), runKeys: foundBy, heldTitles: [] });
 }
 
 /**
- * Keep the text of a finding on the ticket `key`, whose title is like its own, and only then answer that `key` covers it.
+ * Keep the text of a finding on the ticket `key`, which says the same in other words, and only then answer that `key` covers it.
  *
  * @param dependencies what the routes write through
  * @param body the request's checked body
@@ -67,6 +68,6 @@ async function commentRefusal(source: TicketSource, key: string, found: Found): 
     await commentFoundOnce(source, key, found);
     return null;
   } catch (error) {
-    return refuse(502, `${key} has a title like this one and could not be commented on, so nothing was filed: ${firstLine(error)}`);
+    return refuse(502, `${key} has a title like this one or names the same place, and could not be commented on, so nothing was filed: ${firstLine(error)}`);
   }
 }
