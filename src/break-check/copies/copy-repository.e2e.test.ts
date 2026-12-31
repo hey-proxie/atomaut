@@ -1,7 +1,7 @@
 /** HEY-621: a copy has the checkout's history, borrowed, so a test that judges a change against its base runs in it */
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
@@ -9,9 +9,9 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import { judgePin } from "../../lib/test-runs/pin-ratchet.ts";
 import { written } from "../break-check.e2e.test.support.ts";
+import { isolationOf } from "../one-run/isolation.ts";
 import { bareRepository, restoreAfterEach } from "../own-forms.e2e.test.support.ts";
 import { makeCopy } from "./copies.ts";
-import { borrowedObjectsOf } from "./copy-repository.ts";
 
 const mergeBaseIn = (directory: string): string => fixtureGit(directory, "merge-base", "HEAD", "origin/main").trim();
 const headOf = (directory: string): string => fixtureGit(directory, "rev-parse", "HEAD").trim();
@@ -22,8 +22,14 @@ const popOf = (tree: string): string[] => readdirSync(join(tree, "pop"));
 const STRICT_SETTINGS = "[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n[user]\n\tuseConfigOnly = true\n";
 restoreAfterEach("HOME");
 
+/** The directory of git objects that the sandbox of the first job of the checkout at `root`, whose copy is `copy`, is given to read. */
+async function sandboxObjectsOf(root: string, copy: string): Promise<string | undefined> {
+  const sandbox = await isolationOf({ directory: dirname(copy), root, job: 0, isSandboxed: true, folder: "", linked: { packages: [], paths: [] } });
+  return sandbox.find((word, at) => sandbox[at - 1] === "--ro-bind-try" && word.endsWith("objects"));
+}
+
 async function copyOf(root: string): Promise<string> {
-  const copy = join(temporaryDirectory("copy-repository-"), "copy");
+  const copy = join(temporaryDirectory("copy-repository-"), "copy-0");
   await makeCopy(root, copy);
   return copy;
 }
@@ -50,7 +56,7 @@ test("HEY-621: a copy is judged against the checkout's base: the same merge base
   written(home, { ".gitconfig": STRICT_SETTINGS });
   process.env.HOME = home;
   const copy = await copyOf(root);
-  assert.equal(await borrowedObjectsOf(copy), join(root, ".git/objects"));
+  assert.equal(await sandboxObjectsOf(root, copy), join(root, ".git/objects"));
   assert.equal(mergeBaseIn(copy), base);
   assert.equal(fixtureGit(copy, "rev-parse", "HEAD^").trim(), head);
   assert.equal(fixtureGit(copy, "status", "--porcelain", "--ignored"), "");
@@ -60,12 +66,13 @@ test("HEY-621: a copy is judged against the checkout's base: the same merge base
   assert.deepEqual(undeclared, ["added"]);
 });
 
-test("HEY-621: a linked worktree's copy has the same merge base", async () => {
+test("HEY-621: a linked worktree's copy has the same merge base, and its sandbox reads the objects of the main checkout", async () => {
   const { root, base } = changedCheckout();
   const linked = join(temporaryDirectory("copy-repository-"), "linked");
   fixtureGit(root, "worktree", "add", "--quiet", "--detach", linked);
   const copy = await copyOf(linked);
   assert.equal(mergeBaseIn(copy), base);
+  assert.equal(await sandboxObjectsOf(linked, copy), join(root, ".git/objects"));
 });
 
 test("HEY-621: a shallow checkout's copy is made, and git reads its history and merge base", async () => {
