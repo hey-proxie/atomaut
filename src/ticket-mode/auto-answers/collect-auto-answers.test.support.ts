@@ -22,7 +22,7 @@ const DESCRIPTION = "Do it.\n\n## Decisions (Ann, 2099-01-02)\n\n* **Decision:**
 const GH = `#!/usr/bin/env node
 const given = process.argv.slice(2);
 const say = (value) => process.stdout.write(typeof value === "string" ? value : JSON.stringify(value));
-if (given[0] === "repo") say("r\\n");
+if (given[0] === "repo") say("r");
 else if (given.includes("url=${PULL}")) say({ data: { resource: { body: "Rewritten since.", userContentEdits: { nodes: [{ editedAt: "2099-01-03T00:00:00Z", diff: "Rewritten since." }, { editedAt: "2099-01-01T00:00:00Z", diff: "As it read then." }] } } } });
 else if (given.includes("owner=o")) say({ data: { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ url: "${PULL}", headRefName: "hey-1-parser", title: "feat: parser", reviews: { nodes: [{ body: ${JSON.stringify(VERDICT)}, submittedAt: "${ASKED_AT}", author: { login: "a11ign-reviewer" } }] } }] } } } });
 else process.exit(1);
@@ -45,8 +45,9 @@ syncBuiltinESMExports();
 /** Run the collector on a host of its own; what it wrote as the replay's set. */
 export function collectedSet(): readonly ReplayCase[] {
   const root = temporaryDirectory("collect-auto-answers-");
-  const env = { ...process.env, [HOST_FILE_ENV]: laidHost(root), PATH: `${laidPrograms(root)}${delimiter}${process.env.PATH}`, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(join(root, "linear.mjs")).href}` };
-  execFileSync(process.execPath, [COLLECTOR], { env, encoding: "utf8", stdio: "pipe" });
+  const stubbed = `--import=${pathToFileURL(join(root, "linear.mjs")).href}`;
+  const environment = { ...process.env, [HOST_FILE_ENV]: laidHost(root), PATH: [laidPrograms(root), process.env.PATH].join(delimiter), NODE_OPTIONS: [process.env.NODE_OPTIONS, stubbed].join(" ") };
+  execFileSync(process.execPath, [COLLECTOR], { env: environment, encoding: "utf8", stdio: "pipe" });
   return JSON.parse(readFileSync(join(root, "state", "evals", "auto-answer", "answered.json"), "utf8")) as ReplayCase[];
 }
 
@@ -70,13 +71,13 @@ function laidHost(root: string): string {
   return host;
 }
 
-/** A clone of `o/r` whose default branch holds an AGENTS.md. */
+/** A `clone` of `o/r` whose default branch holds an AGENTS.md. */
 function laidClone(clone: string): void {
   mkdirSync(clone);
   writeFileSync(join(clone, "AGENTS.md"), "Read every line.\n");
-  fixtureGit(clone, "init", "--quiet");
+  fixtureGit(clone, "init");
   fixtureGit(clone, "add", "AGENTS.md");
-  fixtureGit(clone, "commit", "--quiet", "-m", "docs");
+  fixtureGit(clone, "commit", "-m", "docs");
   fixtureGit(clone, "remote", "add", "origin", "https://github.com/o/r.git");
   fixtureGit(clone, "update-ref", "refs/remotes/origin/HEAD", "HEAD");
 }

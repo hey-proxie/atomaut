@@ -2,12 +2,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { ReviewCase } from "../decisions/auto-answer-replay.types.ts";
 import { collectedSet, DECISION, PULL, VERDICT } from "./collect-auto-answers.test.support.ts";
 
 test("HEY-622: the collector writes a reviewer's ask with its plan's decisions, the session's answer, and the ticket, description and docs as they stood that day", () => {
-  const review = collectedSet().find((each) => each.kind === "review");
+  const review = collectedSet().find((each) => each.kind === "review") as ReviewCase | undefined;
   assert.ok(review !== undefined, "the ask is in the set");
-  const { ticket, url, verdict, personAnswer, planDecisions, description, sources } = review as typeof review & { verdict: string; description: string; url: string; planDecisions: string };
+  const { ticket, url, verdict, personAnswer, planDecisions, description, sources } = review;
   assert.deepEqual({ ticket, url, verdict, personAnswer, planDecisions, description }, { ticket: "HEY-1", url: PULL, verdict: VERDICT, personAnswer: "Accept it.", planDecisions: `## Key decisions\n\n- ${DECISION}`, description: "Do it." });
   assert.deepEqual(sources.map(({ label, text }) => [label, text.trim()]), [
     ["the reviewer's verdict", VERDICT],
