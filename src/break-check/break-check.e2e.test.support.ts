@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { isProcessRunning } from "../lib/processes/process-running.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
+import { liveDependencies } from "../ticket-mode/jobserver/live-dependencies.ts";
 import type { Files } from "./break-check.e2e.test.types.ts";
 import { breakCheck } from "./command.ts";
 import type { CanScope } from "./index/command.types.ts";

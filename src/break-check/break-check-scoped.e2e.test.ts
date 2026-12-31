@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
+import { liveDependencies } from "../ticket-mode/jobserver/live-dependencies.ts";
 import { assertBothStopped, EMPTY, ENDLESS, failedScopesOf, repository } from "./break-check.e2e.test.support.ts";
 import { scopeProperties } from "./one-run/limited-run.ts";
 

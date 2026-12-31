@@ -10,7 +10,7 @@ import { hasFeatures } from "../../plugins/has-features.ts";
 import { holdersIn } from "../../suite-slots/suite-slot-record.ts";
 import { lockFileOf } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { unleasedHoldersIn } from "../../suite-slots/unleased-holders.ts";
-import { liveDependencies } from "../../ticket-mode/jobserver/budget-host.ts";
+import { liveDependencies } from "../../ticket-mode/jobserver/live-dependencies.ts";
 import { environment, freshIn, killAll, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
 
 const SUITE_SLOTS = fileURLToPath(new URL("../../suite-slots/suite-slots.ts", import.meta.url));

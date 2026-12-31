@@ -16,8 +16,8 @@ import { temporaryDirectoryForFile } from "../../../lib/temporary-fixture.ts";
 import { RUN_UNIT_ENV } from "../../run-scope/scope.ts";
 import { JOBS_ENV, RUN_ENV } from "../budget-arguments.ts";
 import { main } from "../budget-command.ts";
-import { liveDependencies } from "../budget-host.ts";
 import type { CommandDependencies } from "../index.types.ts";
+import { liveDependencies } from "../live-dependencies.ts";
 import { capArguments, capOf, raiseCap } from "./command-cap.ts";
 import type { ReadChooser, RecordedStop } from "./command-cap.types.ts";
 

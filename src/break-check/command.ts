@@ -10,7 +10,7 @@ import { attemptAsync, messageOf } from "../lib/attempt.ts";
 import { isInsideBudget } from "../suite-slots/leased-start.ts";
 import type { SlotRelease } from "../suite-slots/suite-slot-hold.types.ts";
 import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
-import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
+import { liveDependencies } from "../ticket-mode/jobserver/live-dependencies.ts";
 import { removeStale } from "./copies/copies.ts";
 import { foundOf } from "./faults/found.ts";
 import { mergeBaseOf } from "./faults/listing.ts";

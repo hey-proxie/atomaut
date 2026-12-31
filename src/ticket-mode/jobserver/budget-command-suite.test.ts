@@ -14,9 +14,9 @@ import { WAITS_LOG } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { command } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
-import { liveDependencies } from "./budget-host.ts";
 import { until } from "./desk.test.support.ts";
 import type { Ask, EndWait } from "./index.types.ts";
+import { liveDependencies } from "./live-dependencies.ts";
 
 /** What the desk is asked by `budget run` with `flags` of a script, in the `environment`. */
 async function askedBy(flags: readonly string[], environment: Record<string, string> = {}): Promise<Ask> {
