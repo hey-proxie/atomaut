@@ -28,10 +28,11 @@ export function slowPlanFile(path: string, text: string): Worker {
 /** The longest gap a 20 ms timer of this thread had while `act` ran. */
 export async function longestGap(act: Act): Promise<number> {
   const seen = [performance.now()];
-  const timer = setInterval(() => seen.push(performance.now()), 20);
+  const note = (): void => { seen.push(performance.now()); };
+  const timer = setInterval(note, 20);
   await act();
   clearInterval(timer);
-  seen.push(performance.now());
+  note();
   return Math.max(...seen.slice(1).map((at, index) => at - seen[index]));
 }
 
