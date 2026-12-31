@@ -2,7 +2,7 @@
 /**
  * Which pairs of findings the place rule joins and the title rule does not (HEY-628), so that each can be read before the rule is trusted: `node scripts/trials/held-place-pairs.ts [--all] [<state directory>]`. It reads
  * `held-filings.json` and each run's `found-on-path.json`, and writes nothing. `--all` compares every finding on the host, held or not. It imports only this repository's own files, so it runs from a clone with no
- * `node_modules`.
+ * `node_modules`. It needs `ATOMAUT_HOST`, set as the board's units set it: without it the settings the imports load refuse to start.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

@@ -8,7 +8,7 @@ import type { Text } from "../descent/subject.types.ts";
 import { groupHeld } from "./held.ts";
 import type { HeldEntry } from "./held.types.ts";
 import { isSamePlace, placeOf, sharedMarks } from "./place.ts";
-import { SLACK_COMMAND, SWITCH_BACK, TELEGRAM_COMMAND } from "./place-findings.test.support.ts";
+import { SLACK_COMMAND, SWITCH_BACK, TELEGRAM_COMMAND, WAKE_PROOF_PATH, WAKE_PROOF_UNPROVEN } from "./place-findings.test.support.ts";
 
 const FILE = "ansible/roles/worker/tasks/bespoke.yml";
 const NAME = "Read the ledger that the wake writes";
@@ -78,6 +78,12 @@ const held = (id: string, { title, description }: Text): HeldEntry => {
   const place = placeOf({ title, description });
   return { id, title, runKey: id, why: "cap", escalation: null, since: null, ...(place !== undefined && { place }) };
 };
+
+test("HEY-628: the two findings the a11ign board filed twice are one group, by their place and not by their titles", () => {
+  const pair = [held("A11-1094", WAKE_PROOF_PATH), held("A11-1108", WAKE_PROOF_UNPROVEN)];
+  assert.equal(groupHeld(pair).length, 1);
+  assert.equal(groupHeld(pair.map(({ place: _, ...entry }) => entry)).length, 2);
+});
 
 testEach("HEY-628: two different faults in one file stay two", [
   { name: "HEY-255 and HEY-70, which share two files and no name", pair: [held("HEY-255", SLACK_COMMAND), held("HEY-70", SWITCH_BACK)] },

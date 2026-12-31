@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Findings as workers wrote them, word for word, which the place rule is pinned on (HEY-628): different faults in one file, from a host's `found-on-path.json` files.
+ * Findings as workers wrote them, word for word, which the place rule is pinned on (HEY-628): the two the a11ign board filed twice for one fault (A11-1174 and A11-1176), and different faults in one file, from a host's `found-on-path.json` files.
  */
 import type { Text } from "../descent/subject.types.ts";
 
@@ -20,4 +20,16 @@ export const SWITCH_BACK: Text = {
 export const TELEGRAM_COMMAND: Text = {
   "title": "doctor and plugin list print an install command for telegram that the CLI refuses",
   "description": "`atomaut plugin install telegram` (printed by `atomaut doctor` and `plugin list`, and as `installCommand` on the Plugins page) lacks `--set tokenFile=... --set chairmanFile=...` and, over voice, `--replace`, so the config reader refuses it (`messaging.tokenFile: it must be a non-empty string`). Where: `installCommand` in `src/plugins/health.ts`, doctor's messaging rows. Found while fixing HEY-239, whose plan lists this wording work as out of scope."
+};
+
+/** A11-1094's worker's: the wake-proof read. */
+export const WAKE_PROOF_PATH: Text = {
+  "title": "provision-role's wake-proof read names packages/control/src, a path the control machine's checkout does not have",
+  "description": "`ansible/roles/worker/tasks/bespoke.yml`, task \"Read the wake-proof ledger that fleet:wake writes (#3227)\": it runs `import ... from './packages/control/src/fleet-wake.ts'` with `chdir: {{ playbook_dir }}/../../..`. On the control machine the playbook runs from control's own checkout (`/root/control/ansible`), so that path resolves to nothing. The task has `failed_when: false`, so the ledger reads as empty and every worker is reported `wake-armed, UNPROVEN`, with no failure. Seen by reading the code while listing which checkout files a play reads (A11-1094); not run against a box."
+};
+
+/** A11-1108's worker's: the fault of {@link WAKE_PROOF_PATH}, under another title. */
+export const WAKE_PROOF_UNPROVEN: Text = {
+  "title": "fix(control): provisioning reads the wake-proof ledger through a path that no longer exists, so every box is reported UNPROVEN",
+  "description": "`ansible/roles/worker/tasks/bespoke.yml`, task \"Read the wake-proof ledger that fleet:wake writes (#3227)\", imports `./packages/control/src/fleet-wake.ts` with `chdir: \"{{ playbook_dir }}/../../..\"`. Since control became its own repository (`/root/control`, sources in `src/`) neither the directory nor the path exists. The task has `failed_when: false`, so the failure is silent and the ledger reads as empty.\n\nFound by reading the file while working on A11-1108; not run on a box."
 };
