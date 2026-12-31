@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import type { DeletionEvidence, GuardGit, MergeParents } from "./trunk-revert-guard.types.ts";
 
 export type { GuardGit } from "./trunk-revert-guard.types.ts";
@@ -20,24 +21,24 @@ const liveGit: GuardGit = { fetchOrigin: () => void execFileSync("git", ["fetch"
 
 /**
  * The fetch runs right before the diff, not only at checkout: a stale local `origin/main` once made a legitimate file read as an unexplained deletion.
- * Every way out is `process.exit`.
+ * Every way out is its exit code: answered, or carried by the {@link CommandStopError} that says why.
  * @param repository what answers for the checkout
  * @param argv the command line, as `process.argv`
  */
-export function main(repository: GuardGit = liveGit, argv: string[] = process.argv): void {
+export function main(repository: GuardGit = liveGit, argv: string[] = process.argv): number {
   refuseUnknownFlags(["--merge"], { entry: new URL("../commands/trunk/trunk-revert-guard-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/trunk/trunk-revert-guard-cli.ts" });
 
   const merge = mergeFlagOrExit(argv);
   fetchOriginOrExit(repository);
   const parents = mergeParentsOrExit(merge, repository);
-  if (!parents) passNotAMerge(merge);
+  if (!parents) return passNotAMerge(merge);
 
   const deleted = deletedPathsOrExit(parents.p1, merge, repository);
-  if (deleted.length === 0) passNoDeletions(merge);
+  if (deleted.length === 0) return passNoDeletions(merge);
 
   const unexplained = unexplainedOnBranch(parents, deleted, repository);
-  if (unexplained.length === 0) passExplained(merge, deleted.length);
-  refuseUnexplained(merge, unexplained);
+  if (unexplained.length === 0) return passExplained(merge, deleted.length);
+  return refuseUnexplained(merge, unexplained);
 }
 
 function unexplainedOnBranch(parents: MergeParents, deleted: string[], repository: GuardGit): string[] {
@@ -48,8 +49,7 @@ function unexplainedOnBranch(parents: MergeParents, deleted: string[], repositor
 function mergeFlagOrExit(argv: string[]): string {
   const merge = flagValue(argv, "merge");
   if (!merge) {
-    console.error("CANNOT ASK: need --merge=<sha>.\n  node packages/agent-org/src/commands/trunk/trunk-revert-guard-cli.ts --merge=<sha>");
-    process.exit(EXIT.CANNOT_ASK);
+    throw new CommandStopError("CANNOT ASK: need --merge=<sha>.\n  node packages/agent-org/src/commands/trunk/trunk-revert-guard-cli.ts --merge=<sha>", EXIT.CANNOT_ASK);
   }
   return merge;
 }
@@ -58,8 +58,7 @@ function fetchOriginOrExit(repository: GuardGit) {
   try {
     repository.fetchOrigin();
   } catch (error) {
-    console.error(`CANNOT ASK: git fetch origin failed -- ${Error.isError(error) ? error.message : error}`);
-    process.exit(EXIT.CANNOT_ASK);
+    throw new CommandStopError(`CANNOT ASK: git fetch origin failed -- ${Error.isError(error) ? error.message : error}`, EXIT.CANNOT_ASK, { cause: error });
   }
 }
 
@@ -67,9 +66,8 @@ function mergeParentsOrExit(merge: string, repository: GuardGit): MergeParents |
   try {
     return mergeParents(merge, repository.git);
   } catch (error) {
-    console.error(`CANNOT ASK: resolving ${merge}'s parents failed -- `
-      + `${Error.isError(error) ? error.message : error}`);
-    process.exit(EXIT.CANNOT_ASK);
+    throw new CommandStopError(`CANNOT ASK: resolving ${merge}'s parents failed -- `
+      + `${Error.isError(error) ? error.message : error}`, EXIT.CANNOT_ASK, { cause: error });
   }
 }
 
@@ -77,37 +75,36 @@ function deletedPathsOrExit(p1: string, merge: string, repository: GuardGit): st
   try {
     return deletedPaths(p1, merge, repository.git);
   } catch (error) {
-    console.error(`CANNOT ASK: diffing ${p1}..${merge} failed -- `
-      + `${Error.isError(error) ? error.message : error}`);
-    process.exit(EXIT.CANNOT_ASK);
+    throw new CommandStopError(`CANNOT ASK: diffing ${p1}..${merge} failed -- `
+      + `${Error.isError(error) ? error.message : error}`, EXIT.CANNOT_ASK, { cause: error });
   }
 }
 
-function passNotAMerge(merge: string): never {
+function passNotAMerge(merge: string): number {
   console.log(`TRUNK-REVERT-GUARD: ${merge} is not a two-parent merge commit -- nothing to check `
     + "(this guard is about CONFLICT RESOLUTION, which only a merge can have).");
-  process.exit(EXIT.PASS);
+  return EXIT.PASS;
 }
 
-function passNoDeletions(merge: string): never {
+function passNoDeletions(merge: string): number {
   console.log(`TRUNK-REVERT-GUARD: ${merge} deletes nothing relative to its first parent -- PASS. `
     + "(Content reverts without deletion are out of scope for this check -- see the script's own header.)");
-  process.exit(EXIT.PASS);
+  return EXIT.PASS;
 }
 
-function passExplained(merge: string, deletedCount: number): never {
+function passExplained(merge: string, deletedCount: number): number {
   console.log(`TRUNK-REVERT-GUARD: ${merge} deletes ${deletedCount} path(s), and every one is `
     + "explained by a real commit on the branch that touched it -- PASS.");
-  process.exit(EXIT.PASS);
+  return EXIT.PASS;
 }
 
-function refuseUnexplained(merge: string, unexplained: string[]): never {
+function refuseUnexplained(merge: string, unexplained: string[]): number {
   console.error(`TRUNK-REVERT-GUARD: REFUSING ${merge} -- ${unexplained.length} deleted path(s) that no `
     + "non-merge commit on the branch ever touched, which can only be an artefact of how a merge conflict "
     + "was resolved:");
   for (const p of unexplained) console.error(`  ${p}`);
   printRemedy(merge);
-  process.exit(EXIT.REFUSE);
+  return EXIT.REFUSE;
 }
 
 function printRemedy(merge: string) {

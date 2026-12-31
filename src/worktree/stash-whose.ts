@@ -35,13 +35,13 @@ import type { StashEntry, StashOwner } from "./stash-whose.types.ts";
 
 const EXIT = { DONE: 0, CANNOT_ASK: 2 };
 
-export function main() {
+export function main(): number {
   refuseUnknownFlags([], { entry: new URL("../commands/worktree/stash-whose-cli.ts", import.meta.url).href, command: "pnpm run stash:whose" });
   const raw = readStashList();
-  if (raw === null) process.exit(EXIT.CANNOT_ASK);
+  if (raw === null) return EXIT.CANNOT_ASK;
   const entries = parseStashEntries(raw);
   process.stdout.write(`${stashLines(entries).join("\n")}\n`);
-  process.exit(EXIT.DONE);
+  return EXIT.DONE;
 }
 
 /**

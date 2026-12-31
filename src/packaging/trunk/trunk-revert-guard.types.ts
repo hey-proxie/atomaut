@@ -3,9 +3,3 @@ export type Merge = Readonly<{ parents?: string; deleted?: string[]; touched?: s
 
 /** What the guard command did with one merge: the status it exited with and what it printed. */
 export type JudgedRun = { status: number | undefined; said: string };
-
-/** Puts `console` and `process.exit` back the way they were. */
-export type ConsoleRestore = () => void;
-
-/** The stub that stands in for `process.exit` and `console` while the guard runs. */
-export type ExitAndConsoleStub = { status: () => number | undefined; restore: ConsoleRestore };

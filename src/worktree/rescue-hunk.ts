@@ -21,16 +21,16 @@ const GAINED_LINE_WIDTH = 110;
  * A rescue reads the published branch and `origin/main`, never a local copy, which may be stale.
  * The gained lines print before the verdict, even on a clean merge, because a clean merge still means main moved.
  */
-export function main() {
+export function main(): number {
   refuseUnknownFlags(["--from=", "--file=", "--apply"],
     { entry: new URL("../commands/worktree/rescue-hunk-cli.ts", import.meta.url).href, command: "pnpm run rescue:hunk" });
   const from = flagValue(process.argv, "from");
   const file = flagValue(process.argv, "file");
   if (!from || !file) {
     process.stderr.write("rescue:hunk needs --from=<branch> and --file=<path>.\n");
-    process.exit(2);
+    return 2;
   }
-  rescueFile({ from, file, apply: process.argv.includes("--apply") });
+  return rescueFile({ from, file, apply: process.argv.includes("--apply") });
 }
 
 /**
@@ -40,16 +40,17 @@ export function main() {
  * @param request.file the file to rescue
  * @param request.apply whether the merged copy is written
  */
-function rescueFile({ from, file, apply }: RescueRequest): void {
+function rescueFile({ from, file, apply }: RescueRequest): number {
   const { branchRef, baseSha, texts } = readRescueSources(from, file);
   process.stdout.write(`\n  rescue:hunk  ${file}\n  from ${branchRef}   base ${baseSha.slice(0, 12)}\n\n`);
   reportGained(texts);
   const { merged, conflicts } = mergeAndShow(texts);
   const verdict = decide({ conflicts, reason: process.env.A11Y_RESCUE_REASON });
   process.stdout.write(`  ${verdict.apply ? "OK" : "REFUSING"} — ${verdict.why}\n`);
-  if (!verdict.apply) process.exit(1);
+  if (!verdict.apply) return 1;
   if (apply) writeMerged(file, merged);
   else process.stdout.write("  (report only; pass --apply to write the file)\n");
+  return 0;
 }
 
 /**

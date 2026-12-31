@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { outsideArmOn } from "../pulls/arm-pr-program.ts";
@@ -28,9 +29,9 @@ const gh: RowsRun = (commandArguments) => rows().runnerWith({})(commandArguments
 /**
  * The report reads and reports: the flag only decides whether the copy run from outside the project exists, which is made only when the project's `decisions.json` switches `outside.arm` on.
  */
-export function main() {
+export function main(): number {
   refuseUnknownFlags(["--outside-switches="], { entry: new URL("queue-stalled.ts", import.meta.url).href, command: "node packages/agent-org/src/queue/queue-stalled.ts" });
-  exitUnlessOutsideArmed(flagValue(process.argv, "outside-switches"));
+  if (saysOutsideArmOff(flagValue(process.argv, "outside-switches"))) return EXIT.EXAMINED;
   const repository = repositoryFromEnvironmentOrExit();
   const prs = listOpenPullsOrExit(repository);
   fetchBranchTipsOrExit();
@@ -38,23 +39,22 @@ export function main() {
   const sinks: FindingSinks = { stalled: [], superseded: [], neverScheduled: [] };
   for (const pr of prs) reportExaminedPr(examinePr(pr, now), sinks);
   printSummary(sinks);
-  process.exit(EXIT.EXAMINED);
+  return EXIT.EXAMINED;
 }
 
-function exitUnlessOutsideArmed(switchesPath: string | undefined) {
+function saysOutsideArmOff(switchesPath: string | undefined): boolean {
   if (switchesPath === undefined || outsideArmOn(switchesPath)) {
-    return;
+    return false;
   }
 
   console.log(`QUEUE: outside.arm is off (${switchesPath}), so the outside home examines nothing. The project's own report is unaffected.`);
-  process.exit(EXIT.EXAMINED);
+  return true;
 }
 
 function repositoryFromEnvironmentOrExit(): string {
   const repository = process.env.GITHUB_REPOSITORY;
   if (!repository) {
-    console.error("CANNOT ASK: GITHUB_REPOSITORY is unset, so there is no repo to examine.");
-    process.exit(EXIT.CANNOT_ASK);
+    throw new CommandStopError("CANNOT ASK: GITHUB_REPOSITORY is unset, so there is no repo to examine.", EXIT.CANNOT_ASK);
   }
   return repository;
 }
@@ -63,8 +63,7 @@ function listOpenPullsOrExit(repository: string) {
   try {
     return rows().openMainPullRollupsOf({ repo: repository, run: gh });
   } catch (error) {
-    console.error(`CANNOT ASK: listing open PRs failed -- ${Error.isError(error) ? error.message : error}`);
-    process.exit(EXIT.CANNOT_ASK);
+    throw new CommandStopError(`CANNOT ASK: listing open PRs failed -- ${Error.isError(error) ? error.message : error}`, EXIT.CANNOT_ASK, { cause: error });
   }
 }
 
@@ -73,7 +72,6 @@ function fetchBranchTipsOrExit() {
     execFileSync("git", ["fetch", "origin", "--quiet", "+refs/heads/*:refs/remotes/origin/*"],
       { stdio: "pipe", env: sandboxGitEnvironment() });
   } catch (error) {
-    console.error(`CANNOT ASK: fetching branch tips failed -- ${Error.isError(error) ? error.message : error}`);
-    process.exit(EXIT.CANNOT_ASK);
+    throw new CommandStopError(`CANNOT ASK: fetching branch tips failed -- ${Error.isError(error) ? error.message : error}`, EXIT.CANNOT_ASK, { cause: error });
   }
 }

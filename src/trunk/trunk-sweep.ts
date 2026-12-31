@@ -1,5 +1,6 @@
 // @ts-check
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { CommandStopError } from "../lib/processes/command-end.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rows } from "../plugins/rows.ts";
 import type { MainTip, SweepSay } from "./trunk-sweep.types.ts";
@@ -14,16 +15,15 @@ export const EXIT = { DONE: 0, COULD_NOT_TRIGGER: 1, CANNOT_ASK: 2 };
  */
 const run: RowsRun = (commandArguments) => rows().runnerWith({})(commandArguments);
 
-export function main() {
+export function main(): number {
   refuseUnknownFlags([], { entry: new URL("../commands/trunk/trunk-sweep-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/trunk/trunk-sweep-cli.ts" });
 
   const repository = process.env.GITHUB_REPOSITORY;
   if (!repository) {
-    console.error("CANNOT ASK: GITHUB_REPOSITORY is unset, so there is no repo to sweep.");
-    process.exit(EXIT.CANNOT_ASK);
+    throw new CommandStopError("CANNOT ASK: GITHUB_REPOSITORY is unset, so there is no repo to sweep.", EXIT.CANNOT_ASK);
   }
 
-  process.exit(sweepTrunk(repository, { out: (line) => console.log(line), err: (line) => console.error(line) }));
+  return sweepTrunk(repository, { out: (line) => console.log(line), err: (line) => console.error(line) });
 }
 
 /**

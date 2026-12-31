@@ -20,11 +20,11 @@ import { runTool } from "./tool-run.ts";
 
 export { primaryToUpdate } from "../checkout/primary-to-update.ts";
 
-/** `--drift`: print where the host's primary stands against `origin/main`, and exit. */
-export async function printDrift(): Promise<never> {
+/** `--drift`: print where the host's primary stands against `origin/main`, and answer the exit code. */
+export async function printDrift(): Promise<number> {
   const drift = readPrimaryDrift(await hostPrimaryCheckout());
   process.stdout.write(`${JSON.stringify({ asked: drift !== null, drift })}\n`);
-  return process.exit(0);
+  return 0;
 }
 
 /**
