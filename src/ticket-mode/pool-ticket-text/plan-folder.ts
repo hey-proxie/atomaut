@@ -16,7 +16,7 @@ const turns = new Map<string, Promise<unknown>>();
 
 /**
  * Run `work` once every earlier turn in the plan folder of the ticket's folder `directory` has ended: a listing of the folder and the reads of what it names, or a settle's moves. Neither waits on the disk on the board's thread, so
- * without turns a settle could move a file a reader has listed and not yet read, and that reader would say a sound plan cannot be read (HEY-631). `work` must ask for no turn of its own folder.
+ * without turns a settle could move a file a reader has listed and not yet read, and that reader would say a sound plan cannot be read (HEY-631). `work` must neither ask for a turn of its own folder nor claim it: both wait for this one.
  * @param directory the ticket's folder
  * @param work what is done in the folder
  */
