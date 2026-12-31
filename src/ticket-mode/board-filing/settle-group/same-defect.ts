@@ -70,8 +70,13 @@ async function ticketAtPlace(source: Partial<Commenting>, compared: Compared, op
  */
 async function isJoinedByFinder(source: Partial<Commenting>, key: string, compared: Compared): Promise<boolean> {
   const read = await source.readComments?.(key);
-  return read?.comments.some(({ body }) => !body.includes(compared.title) && isFoundBy(body, compared)) ?? false;
+  return read?.comments.some(({ body }) => !isCommentOf(body, compared.title) && isFoundBy(body, compared)) ?? false;
 }
+
+/** Whether `body` is the comment that keeps the finding titled `title`: its heading is that title whole, however the tracker escaped or re-bolded it. PURE. */
+const isCommentOf = (body: string, title: string): boolean => headingOf(body.trimStart().split("\n", 1)[0]) === headingOf(title);
+
+const headingOf = (line: string): string => line.replaceAll(/\*\*|\\/g, "").trim();
 
 /**
  * The comment that keeps the text of a finding the board joined to a ticket that says it in other words. PURE.
@@ -89,7 +94,7 @@ export const foundTooComment = (filing: Text): string =>
  */
 export async function commentFoundOnce(source: Commenting, key: string, found: Found): Promise<void> {
   const read = await source.readComments?.(key);
-  const isSaid = read?.comments.some(({ body }) => body.includes(found.title) && body.includes(found.who)) ?? false;
+  const isSaid = read?.comments.some(({ body }) => isCommentOf(body, found.title) && body.includes(found.who)) ?? false;
   if (isSaid) return;
   if (!hasFeatures(source, "comment")) throw new Error("this tracker takes no comments");
   await source.comment(key, foundTooComment(found));

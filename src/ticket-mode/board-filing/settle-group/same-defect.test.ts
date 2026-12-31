@@ -11,8 +11,8 @@ import { fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { REAL_HELD } from "../held/held-titles.test.support.ts";
 import { placeOf } from "../held/place.ts";
 import type { Searching } from "./covering.types.ts";
-import { alikeTicket, coveringOf } from "./same-defect.ts";
-import type { Answers, Compared } from "./same-defect.types.ts";
+import { alikeTicket, commentFoundOnce, coveringOf } from "./same-defect.ts";
+import type { Answers, Commenting, Compared } from "./same-defect.types.ts";
 
 const PNPM_RUNS = new Set(["HEY-28", "HEY-110", "HEY-128", "HEY-130"]);
 const ticketsOf = (skipped: number) => REAL_HELD.map(({ title }, index) => ({ key: `T-${index}`, title })).filter(({ key }) => key !== `T-${skipped}`);
@@ -84,6 +84,30 @@ test("HEY-628: the comment of this very finding, posted though the tracker answe
   const { tracker } = searching(() => [ticket], [`**${REWORDED}**\n\nFound by A-1's worker outside its ticket's Region.`]);
   const covering = await coveringOf(tracker, say, atPlace);
   assert.equal(covering.state, "covered");
+});
+
+testEach("HEY-628: another finding of the same worker whose title only holds this one's keeps the ticket from covering", [
+  { name: "a longer title", heading: `**${REWORDED} on Linux**` },
+  { name: "a title that ends with it", heading: `**Again: ${REWORDED}**` },
+], async ({ heading }) => {
+  const { tracker } = searching(() => [ticket], [`${heading}\n\nFound by A-1's worker outside its ticket's Region.`]);
+  assert.deepEqual(await coveringOf(tracker, say, atPlace), { state: "clear" });
+});
+
+test("HEY-628: the comment of this very finding is known though the tracker escaped its heading", async () => {
+  const { tracker } = searching(() => [ticket], [`**${REWORDED.replace("'", String.raw`\'`)}**\r\n\r\nFound by A-1's worker outside its ticket's Region.`]);
+  const covering = await coveringOf(tracker, say, atPlace);
+  assert.equal(covering.state, "covered");
+});
+
+testEach("HEY-628: a finding is written on a ticket once, and a longer title's comment does not stand for it", [
+  { name: "its own comment is there", heading: `**${REWORDED}**`, posted: 0 },
+  { name: "only a longer title's comment is there", heading: `**${REWORDED} on Linux**`, posted: 1 },
+], async ({ heading, posted }) => {
+  const sent: string[] = [];
+  const source = { readComments: async () => ({ comments: [{ body: `${heading}\n\nFound by A-1's worker.` }] }), comment: async (_: string, body: string) => { sent.push(body); } } as unknown as Commenting;
+  await commentFoundOnce(source, "A-9", { title: REWORDED, description: "Found by A-1's worker.", who: "A-1's worker" });
+  assert.equal(sent.length, posted);
 });
 
 test("HEY-628: a ticket the title's search does not answer is found by a search for a name, the first that answers it", async () => {
