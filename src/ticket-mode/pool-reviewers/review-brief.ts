@@ -4,6 +4,7 @@
 import type { ReviewBrief, ReviewClosing, ReviewStep } from "../../plugins/contracts/reviewer.types.ts";
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import { partialLineOf, partialStepOf } from "../board-view/steps/plan-steps/declaration.ts";
+import { repositoryOfPull } from "../board-view/pull-status-and-notes/repository-labels.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { closedWorkLines, closedWorkOf } from "../brief-text/closed-work-account.ts";
 import { closingWordOf, isLeavingTicketOpen } from "../brief-text/closing-word.ts";
@@ -14,13 +15,14 @@ import { escalationList } from "../decisions/escalation.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
+import { briefGuidance } from "../pool-prepare/pool-prepare/brief-guidance.ts";
 import { planDecisions, planStepSection } from "../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { isWaitingOnlyForReview } from "./pool-approval-coverage/waiting-for-review.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
-import type { BriefClosing, ClosingRequest, PullAndHold, PullBody, TicketPart } from "./review-brief.types.ts";
+import type { BriefClosing, ClosingRequest, PullAndHold, GuidedTicketPart, PullBody, TicketPart } from "./review-brief.types.ts";
 
 
 /**
@@ -43,7 +45,8 @@ export async function briefOf(context: PoolContext, url: string, state: ReviewSt
   const held = await refreshedHeldBy(context, url);
   const ticket = await ticketPartOf(context, { url, state, held });
   const closing = held === undefined ? null : await closingOf({ ctx: context, url, held, body: bodyOf(state) });
-  return briefOfParts(ticket, { approvalOnlyRed: await isWaitingOnlyForReview(context, url, state), closing });
+  const guidance = await briefGuidance(context, [repositoryOfPull(url) ?? ""], [held?.ticket]);
+  return briefOfParts({ ...ticket, guidance }, { approvalOnlyRed: await isWaitingOnlyForReview(context, url, state), closing });
 }
 
 /**
@@ -112,14 +115,14 @@ async function reviewStepOf(context: PoolContext, held: Entry | undefined, pull:
   return step === null ? null : { ...step, section: held === undefined ? null : await planStepSection(context, held.ticket.key, step.step) };
 }
 
-function briefOfParts({ doneWhen, decisions, planned, closedWork, step, authorModels }: TicketPart, { approvalOnlyRed, closing }: BriefClosing): ReviewBrief {
+function briefOfParts({ doneWhen, decisions, planned, closedWork, step, authorModels, guidance }: GuidedTicketPart, { approvalOnlyRed, closing }: BriefClosing): ReviewBrief {
 
   return {
     doneWhen,
     ...(approvalOnlyRed && { approvalOnlyRed }),
     ...(decisions !== null && { decisions }),
     ...(planned !== null && { planDecisions: planned, escalation: escalationList() }),
-    ...(closedWork !== null && { closedWork }),
+    ...(guidance !== "" && { guidance }), ...(closedWork !== null && { closedWork }),
     ...(step !== null && { step }),
     ...(closing !== null && { closing }),
     ...(authorModels.length > 0 && { authorModels }),

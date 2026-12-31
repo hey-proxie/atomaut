@@ -32,6 +32,7 @@ import { claimsSection, cloneNames, plannerInstruction, projectRepositoryLine,un
  * @param brief.connectors the connector tools the run may call
  * @param brief.claims the paths other tickets hold
  * @param brief.lessons the lessons of the repositories the batch's tickets are planned for, read as the run starts while tickets.lessons is on; none otherwise
+ * @param brief.guidance the project guidance of those repositories, or empty
  */
 export function batchPlanBriefText(brief: BatchBriefInputs): string {
   return `${batchHeadText(brief)}${batchRepositoriesText(brief)}${batchInstructionText(brief)}${batchRulesText()}${batchPlansText(brief)}${batchOutcomeText(brief)}`;
@@ -46,14 +47,14 @@ ${tickets.map((member) => batchTicketText(member, clones, uncloned)).join("")}
 `;
 }
 
-function batchRepositoriesText({ clones, uncloned = [], claims = [], lessons = [] }: BatchBriefInputs): string {
+function batchRepositoriesText({ clones, uncloned = [], claims = [], lessons = [], guidance = "" }: BatchBriefInputs): string {
   return `## The repositories on this machine
 
 Read them to plan, but never change them, commit in them or change their branches:
 
 ${reposText(clones)}${unclonedText(uncloned)}
 
-${claimsSection(claims, BATCH_CLAIMS_BULLET)}${lessonsText(lessons, "planner")}
+${claimsSection(claims, BATCH_CLAIMS_BULLET)}${guidance}${lessonsText(lessons, "planner")}
 `;
 }
 

@@ -64,7 +64,7 @@ async function assertReadsTheNewPlan(made: ReturnType<typeof setup>) {
 /** What the reviewer of a pull request of NBF-1 in `made` that finishes step 1 is briefed with. */
 async function reviewBriefOf(made: ReturnType<typeof setup>) {
   const entry = { ...made.entry("NBF-1"), review: [{ repo: "r", url: PULL }] };
-  const context = { settings: made.settings, store: { get: () => ({ entries: [entry] }) } } as unknown as PoolContext;
+  const context = { now: () => 0, settings: made.settings, store: { get: () => ({ entries: [entry] }) } } as unknown as PoolContext;
   return briefOf(context, PULL, { view: { body: "Refs NBF-1\n\nPartial: step 1 of 2" } } as unknown as ReviewState);
 }
 

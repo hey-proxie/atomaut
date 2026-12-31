@@ -1,0 +1,76 @@
+# Project guidance
+
+A repository can say what its owners have decided and prefer, so that each planner, worker and reviewer does not guess it again. It is optional. A repository with no `.atomaut/` folder gets the same briefs as before, and deleting the folder opts out. There is no setting.
+
+## The files
+
+| Path | What it holds |
+| --- | --- |
+| `.atomaut/design-principles.md` | Tradeoffs, defaults and prohibited outcomes. |
+| `.atomaut/project-goals.md` | What matters most, in measurable terms. |
+| `.atomaut/empirical-research.md` | What has been measured, and what evidence a claim needs. |
+| `.atomaut/decisions/*.md` | One settled question each. `README.md` there is not read as one. |
+
+A decision is markdown with front matter:
+
+```markdown
+---
+id: D-lists
+title: Long lists are paged
+status: accepted            # or superseded
+question: Should a long list page or scroll?
+scope:                      # leave out for the whole repository
+  paths: [src/ui]
+  labels: [frontend]
+date: 2026-12-31
+review-by: 2027-06-30       # optional
+supersedes: D-old-lists     # optional, one id or a list
+---
+## Decision
+
+Page it.
+
+## Rationale
+
+A page keeps the first load fast.
+```
+
+A decision is put in a brief only when all of these hold:
+
+- its status is `accepted`, and no accepted decision names it in `supersedes`;
+- the ticket has one of its labels, when it names labels;
+- `review-by` is today or later, when it has one;
+- every path of its scope exists;
+- no other such decision answers the same question differently for some of the same work.
+
+A decision that is stale, conflicting or unreadable is named in the brief with the reason, and in the board's log.
+
+## Where it is read from
+
+`origin`'s default branch in the host file's clone, as last fetched. A file only in a working tree or a pull request is not read, so a change cannot rewrite the guidance it is reviewed against. The board reads the repositories a run is planned for or works in. When none is known yet and the host has one clone, it reads that one.
+
+## Limits
+
+At most 6 KB of each document (the decisions together count as one) and 12 KB in all, taken in this order: decisions, principles, goals, research. A section, which is a heading and the text under it, is taken whole or not at all. The brief names what was left out and the command that shows it. A file over 1 MB is not read.
+
+## Precedence
+
+Highest first: the escalation list, security and approval rules; the ticket's Decisions; the plan's decisions; accepted project decisions; design principles; project goals; empirical research; lessons from earlier runs. Guidance never grants a permission.
+
+## What a brief carries
+
+```
+## Project guidance
+
+The owners of this project wrote what follows, in `.atomaut/`. ...
+
+### app
+
+#### Design principles (`.atomaut/design-principles.md`)
+
+> Keep it plain.
+```
+
+## Risks and rollback
+
+Guidance is text a model reads, so a vague or outdated line can steer a run wrongly. Give a decision a `review-by` date and keep documents short. To roll back, delete the files on the default branch: the next brief is as before.
