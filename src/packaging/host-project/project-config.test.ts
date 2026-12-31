@@ -23,7 +23,7 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { thrownFields } from "../../lib/thrown.ts";
 import {
-  HOME_CHECKOUT, parseProjectDeclaration, PROJECT_DECLARATION_PATH, ProjectDeclarationRefusal, readProjectDeclaration, SUPPORTED_SCHEMA,
+  HOME_CHECKOUT, parseProjectDeclaration, PROJECT_DECLARATION_PATH, ProjectDeclarationRefusalError, readProjectDeclaration, SUPPORTED_SCHEMA,
 } from "../../project/project-config.ts";
 import { withEntriesAt, withFieldAt, withoutFieldAt } from "../fixtures/document-edits.ts";
 import { A11IGN_LITERAL, filesCarryingTheLiteral, SECOND_PROJECT, withFixtureProject } from "./project-config.test.support.ts";
@@ -50,11 +50,11 @@ function assertRefusedFor(text: string, field: string): void {
 }
 
 /** Run `text` through the reader and return the refusal it must produce. */
-function refusalOf(text: string): ProjectDeclarationRefusal {
+function refusalOf(text: string): ProjectDeclarationRefusalError {
   const outcome = thrownByReader(text);
   if (outcome === null) return assert.fail("the declaration was ACCEPTED where a refusal was required");
   const { error } = outcome;
-  assert.ok(error instanceof ProjectDeclarationRefusal, `expected a ProjectDeclarationRefusal, got ${String(error)}`);
+  assert.ok(error instanceof ProjectDeclarationRefusalError, `expected a ProjectDeclarationRefusalError, got ${String(error)}`);
   return error;
 }
 
@@ -126,7 +126,7 @@ test("a missing declaration is REFUSED naming the file, never answered with a11i
     assert.throws(
       () => readProjectDeclaration(directory),
       (error: unknown) => {
-        assert.ok(error instanceof ProjectDeclarationRefusal);
+        assert.ok(error instanceof ProjectDeclarationRefusalError);
         assert.equal(thrownFields(error).field, "(file)");
         assert.ok(error.message.includes(join(directory, PROJECT_DECLARATION_PATH)), error.message);
         assert.ok(!error.message.includes(A11IGN_LITERAL), error.message);

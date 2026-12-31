@@ -4,7 +4,7 @@
  * the file, and the choice of which project's file, are `../project/project-config.ts`'s.
  */
 import type { CodeRepository, ProjectDeclaration, Tracker } from "../project/project-config.types.ts";
-import { checkRepository, describe, isObject, ProjectDeclarationRefusal, requiredField, requiredString } from "./declaration-field-reads.ts";
+import { checkRepository, describe, isObject, ProjectDeclarationRefusalError, requiredField, requiredString } from "./declaration-field-reads.ts";
 import type { DeclarationParts, KeyedEntry, ListEntrySource, ListSource } from "./declaration-parsing.types.ts";
 import { readDora } from "./dora-reading.ts";
 import { readLeakPatterns } from "./leak-pattern-reading.ts";
@@ -33,10 +33,10 @@ const ENDS_IN_DIGITS = /-\d+$/;
  */
 export function parseProjectDeclaration(text: string, source: string = PROJECT_DECLARATION_PATH): Readonly<ProjectDeclaration> {
   const parsed = parseDeclarationJson(text, source);
-  if (!isObject(parsed)) throw new ProjectDeclarationRefusal({ field: "(file)", reason: `it must be a JSON object, not ${describe(parsed)}`, source: source });
+  if (!isObject(parsed)) throw new ProjectDeclarationRefusalError({ field: "(file)", reason: `it must be a JSON object, not ${describe(parsed)}`, source: source });
   const schema = requiredField({ holder: parsed, name: "schema", path: "", source });
   if (schema !== SUPPORTED_SCHEMA) {
-    throw new ProjectDeclarationRefusal({ field: "schema", reason: `${JSON.stringify(schema)} is not a schema this reader knows (${SUPPORTED_SCHEMA})`, source: source });
+    throw new ProjectDeclarationRefusalError({ field: "schema", reason: `${JSON.stringify(schema)} is not a schema this reader knows (${SUPPORTED_SCHEMA})`, source: source });
   }
   const tracker = readList({ declaration: parsed, listName: "tracker", source, readEntry: (entry, at) => readTracker(entry, at, source) });
   const code = readList({ declaration: parsed, listName: "code", source, readEntry: (entry, at) => readCode(entry, at, source) });
@@ -64,7 +64,7 @@ function parseDeclarationJson(text: string, source: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it is not valid JSON", source: source, options: { cause: error } });
+    throw new ProjectDeclarationRefusalError({ field: "(file)", reason: "it is not valid JSON", source: source }, { cause: error });
   }
 }
 
@@ -81,20 +81,20 @@ function parseDeclarationJson(text: string, source: string): unknown {
  */
 function readList<T>({ declaration, listName, source, readEntry }: ListSource<T>): Array<T & KeyedEntry> {
   const list = requiredField({ holder: declaration, name: listName, path: "", source });
-  if (!Array.isArray(list)) throw new ProjectDeclarationRefusal({ field: listName, reason: `it must be a list, not ${describe(list)}`, source: source });
-  if (list.length === 0) throw new ProjectDeclarationRefusal({ field: listName, reason: "it is empty; a project has at least one", source: source });
+  if (!Array.isArray(list)) throw new ProjectDeclarationRefusalError({ field: listName, reason: `it must be a list, not ${describe(list)}`, source: source });
+  if (list.length === 0) throw new ProjectDeclarationRefusalError({ field: listName, reason: "it is empty; a project has at least one", source: source });
   const seen: Set<string> = new Set();
   return list.map((entry, index) => readListEntry({ entry, index, listName, source, readEntry, seen }));
 }
 
 function readListEntry<T>({ entry, index, listName, source, readEntry, seen }: ListEntrySource<T>): T & KeyedEntry {
   const at = `${listName}[${index}]`;
-  if (!isObject(entry)) throw new ProjectDeclarationRefusal({ field: at, reason: `it must be an object, not ${describe(entry)}`, source: source });
+  if (!isObject(entry)) throw new ProjectDeclarationRefusalError({ field: at, reason: `it must be an object, not ${describe(entry)}`, source: source });
   const read = readEntry(entry, at);
   checkKey(`${at}.key`, read.key, source);
   if (seen.has(read.key)) {
     const which = read.key === "" ? "the EMPTY key is declared twice" : `key \`${read.key}\` is declared twice`;
-    throw new ProjectDeclarationRefusal({ field: `${at}.key`, reason: `${which} in \`${listName}\``, source: source });
+    throw new ProjectDeclarationRefusalError({ field: `${at}.key`, reason: `${which} in \`${listName}\``, source: source });
   }
   seen.add(read.key);
   return read;
@@ -109,10 +109,10 @@ function readListEntry<T>({ entry, index, listName, source, readEntry, seen }: L
  */
 function checkKey(field: string, key: string, source: string) {
   if (!KEY_PATTERN.test(key)) {
-    throw new ProjectDeclarationRefusal({ field: field, reason: `key \`${key}\` must be [a-z0-9-] or empty`, source: source });
+    throw new ProjectDeclarationRefusalError({ field: field, reason: `key \`${key}\` must be [a-z0-9-] or empty`, source: source });
   }
   if (ENDS_IN_DIGITS.test(key)) {
-    throw new ProjectDeclarationRefusal({ field: field, reason: `key \`${key}\` ends in -<digits>, so a name built from it would parse two ways`, source: source });
+    throw new ProjectDeclarationRefusalError({ field: field, reason: `key \`${key}\` ends in -<digits>, so a name built from it would parse two ways`, source: source });
   }
 }
 
@@ -136,12 +136,12 @@ function readCode(entry: Record<string, unknown>, at: string, source: string) {
 function readTracker(entry: Record<string, unknown>, at: string, source: string) {
   const { key, repo } = readCode(entry, at, source);
   const board = requiredField({ holder: entry, name: "board", path: `${at}.`, source });
-  if (!isObject(board)) throw new ProjectDeclarationRefusal({ field: `${at}.board`, reason: `it must be an object, not ${describe(board)}`, source: source });
+  if (!isObject(board)) throw new ProjectDeclarationRefusalError({ field: `${at}.board`, reason: `it must be an object, not ${describe(board)}`, source: source });
   const owner = requiredString({ holder: board, name: "owner", path: `${at}.board.`, source });
-  if (owner === "") throw new ProjectDeclarationRefusal({ field: `${at}.board.owner`, reason: "it is empty", source: source });
+  if (owner === "") throw new ProjectDeclarationRefusalError({ field: `${at}.board.owner`, reason: "it is empty", source: source });
   const number = requiredField({ holder: board, name: "number", path: `${at}.board.`, source });
   if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1) {
-    throw new ProjectDeclarationRefusal({ field: `${at}.board.number`, reason: `it must be a positive integer, not ${JSON.stringify(number)}`, source: source });
+    throw new ProjectDeclarationRefusalError({ field: `${at}.board.number`, reason: `it must be a positive integer, not ${JSON.stringify(number)}`, source: source });
   }
   return { key, repo, board: { owner, number } };
 }
@@ -157,11 +157,11 @@ function readTracker(entry: Record<string, unknown>, at: string, source: string)
 function readOfferMilestones(declaration: Record<string, unknown>, source: string): string[] {
   if (!Object.hasOwn(declaration, "offerMilestones")) return [];
   const list = declaration.offerMilestones;
-  if (!Array.isArray(list)) throw new ProjectDeclarationRefusal({ field: "offerMilestones", reason: `it must be a list, not ${describe(list)}`, source: source });
+  if (!Array.isArray(list)) throw new ProjectDeclarationRefusalError({ field: "offerMilestones", reason: `it must be a list, not ${describe(list)}`, source: source });
   for (const [index, entry] of list.entries()) {
-    if (typeof entry !== "string" || entry === "") throw new ProjectDeclarationRefusal({ field: `offerMilestones[${index}]`, reason: "it must be a non-empty string naming a milestone", source: source });
+    if (typeof entry !== "string" || entry === "") throw new ProjectDeclarationRefusalError({ field: `offerMilestones[${index}]`, reason: "it must be a non-empty string naming a milestone", source: source });
   }
   const repeated = list.find((entry, index) => list.indexOf(entry) !== index);
-  if (repeated !== undefined) throw new ProjectDeclarationRefusal({ field: "offerMilestones", reason: `\`${repeated}\` is ranked twice`, source: source });
+  if (repeated !== undefined) throw new ProjectDeclarationRefusalError({ field: "offerMilestones", reason: `\`${repeated}\` is ranked twice`, source: source });
   return list;
 }

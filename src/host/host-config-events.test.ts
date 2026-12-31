@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { SUPPORTED_SCHEMA } from "../project/project-config.ts";
-import { DEFAULT_RECONCILE_MINUTES, HostConfigRefusal, parseHostConfig } from "./host-config.ts";
+import { DEFAULT_RECONCILE_MINUTES, HostConfigRefusalError, parseHostConfig } from "./host-config.ts";
 import type { WebhookOptions } from "./host-config-events.types.ts";
 
 const HOST = {
@@ -26,7 +26,7 @@ const refusalField = (events: unknown) => {
   try {
     parse(events);
     return "not refused";
-  } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
+  } catch (error) { return error instanceof HostConfigRefusalError ? error.field : `not a refusal: ${error}`; }
 };
 
 test("#977: an absent block, and a block that names no `source`, read as `poll`, and nothing else is set", () => {
@@ -58,7 +58,7 @@ test("#977: an `events` that is not an object is refused by `events`", () => {
 });
 
 test("#977: `webhook` without a `receiver` is refused by `events.receiver`, and a `poll` with one is refused too, since it would be ignored", () => {
-  assert.throws(() => parse({ source: "webhook", reconcileMinutes: 20 }), (error) => error instanceof HostConfigRefusal && error.field === "events.receiver" && error.message.includes("it is missing"), "a missing receiver says it is missing, not that it is the wrong type");
+  assert.throws(() => parse({ source: "webhook", reconcileMinutes: 20 }), (error) => error instanceof HostConfigRefusalError && error.field === "events.receiver" && error.message.includes("it is missing"), "a missing receiver says it is missing, not that it is the wrong type");
   assert.equal(refusalField({ source: "poll", receiver: RECEIVER }), "events.receiver", "a receiver under `poll` would be read and never used");
   assert.equal(refusalField({ source: "webhook", receiver: null }), "events.receiver");
   assert.equal(refusalField({ source: "webhook", receiver: "8787" }), "events.receiver");

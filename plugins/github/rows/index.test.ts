@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 import type { CodeHostRows } from "../../../src/plugins/contracts/code-host-rows.types.ts";
-import { GhFailure, ghRunner } from "../gh.ts";
+import { GhFailureError, ghRunner } from "../gh.ts";
 import { createRows } from "./index.ts";
 import type { CommandRunner, RefusedRunOutput } from "./index.types.ts";
 
@@ -124,6 +124,6 @@ test("the pool a refused read names is read off the headers a refused `gh api -i
   };
   const rows = createRows(() => ({ pool }) as never, { own: ghRunner({ exec }), queue: () => "" });
   assert.deepEqual(rows.graphqlPoolOf(), { remaining: 0, limit: 5000, used: 5000, resetInMinutes: null }, "the headers survive the failure, as they did on execFileSync's error");
-  assert.ok(new GhFailure(["x"], { status: 1, stdout: headers, stderr: "" }).stdout.includes("X-Ratelimit"));
+  assert.ok(new GhFailureError(["x"], { status: 1, stdout: headers, stderr: "" }).stdout.includes("X-Ratelimit"));
   assert.equal(rows.graphqlPoolOf(() => ""), null, "a caller's own run that answers nothing reads no pool");
 });

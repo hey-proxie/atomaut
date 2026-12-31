@@ -2,7 +2,7 @@
  * How the projects a host serves are read, and where the clone of each keyed code repository lives (`clones`, #2969). A project's checkout and its settings root are paths the host declares, refused unless absolute.
  * A leaf: it imports the field readers of `declaration-fields.ts`.
  */
-import { HostConfigRefusal, optionalPath, requiredList, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
+import { HostConfigRefusalError, optionalPath, requiredList, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
 import type { HostProject, ProjectEntryLookup } from "./projects-and-clones-reading.types.ts";
 
 /**
@@ -12,7 +12,7 @@ import type { HostProject, ProjectEntryLookup } from "./projects-and-clones-read
  */
 export function readProjects(host: Record<string, unknown>, source: string): HostProject[] {
   const list = requiredList({ from: host, name: "projects", at: "", source });
-  if (list.length === 0) throw new HostConfigRefusal("projects", "it is empty; a host serves at least one project", { source });
+  if (list.length === 0) throw new HostConfigRefusalError("projects", "it is empty; a host serves at least one project", { source });
   const seen = new Set();
   return list.map((entry, index) => readProject({ entry, index, seen, source }));
 }
@@ -29,7 +29,7 @@ function readProject({ entry, index, seen, source }: ProjectEntryLookup): HostPr
   const at = `projects[${index}].`;
   const project = requiredObject(entry, `projects[${index}]`, source);
   const id = requiredString({ from: project, name: "id", at, source });
-  if (id === "" || seen.has(id)) throw new HostConfigRefusal(`${at}id`, id === "" ? "it is empty" : `\`${id}\` is declared twice`, { source });
+  if (id === "" || seen.has(id)) throw new HostConfigRefusalError(`${at}id`, id === "" ? "it is empty" : `\`${id}\` is declared twice`, { source });
   seen.add(id);
   const checkout = requiredPath({ from: project, name: "checkout", at, source });
   const settings = optionalPath({ from: project, name: "settings", at, source });

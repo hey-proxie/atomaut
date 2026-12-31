@@ -14,7 +14,7 @@ import type { ProcessSpec, ProcessState } from "../record.types.ts";
 import { PASSED_ENV } from "../request.ts";
 import type { StartRequest } from "../request.types.ts";
 import { isLive,liveUnits } from "./live-units.ts";
-import { Refusal } from "./refusal.ts";
+import { RefusalError } from "./refusal.ts";
 import type { UnitArgumentsOptions } from "./starting.types.ts";
 
 /** The most processes of one ticket that live at once. */
@@ -46,43 +46,43 @@ export function specOf({ limitMs, dir, ...asked }: StartRequest, { cwd, machine 
 }
 
 /**
- * THROWS {@link Refusal} when `spec` may not be started over `deps` for the ticket `key` now.
+ * THROWS {@link RefusalError} when `spec` may not be started over `deps` for the ticket `key` now.
  * @param dependencies the machine and the streams the command uses
  */
 async function refuseUnstartable(dependencies: ProcessDependencies, { key }: Owned, spec: ProcessSpec): Promise<void> {
   const live = await liveUnits(dependencies);
-  if (live.includes(processUnit(key, spec.name))) throw new Refusal(`${key} already has a live process ${spec.name}: use \`atomaut process restart ${spec.name}\`, or stop it first`);
+  if (live.includes(processUnit(key, spec.name))) throw new RefusalError(`${key} already has a live process ${spec.name}: use \`atomaut process restart ${spec.name}\`, or stop it first`);
   refuseTooMany(live, key);
-  if (!isFolder(spec.dir)) throw new Refusal(`${spec.dir} is not a folder`);
+  if (!isFolder(spec.dir)) throw new RefusalError(`${spec.dir} is not a folder`);
   refuseMissingEnvironment(dependencies, spec);
   for (const port of spec.ports) await refuseTakenPort(dependencies, port, live);
 }
 
-/** THROWS {@link Refusal} when as many of the `live` units are the ticket `key`'s as a ticket may have. */
+/** THROWS {@link RefusalError} when as many of the `live` units are the ticket `key`'s as a ticket may have. */
 export function refuseTooMany(live: readonly string[], key: string): void {
   const count = live.filter((unit) => unit.startsWith(processUnit(key, "").replace(/\.service$/, ""))).length;
-  if (count >= MAX_LIVE) throw new Refusal(`${key} already has ${count} live processes, the most a ticket may have: stop one first`);
+  if (count >= MAX_LIVE) throw new RefusalError(`${key} already has ${count} live processes, the most a ticket may have: stop one first`);
 }
 
 const isFolder = (path: string): boolean => existsSync(path) && statSync(path).isDirectory();
 
-/** THROWS {@link Refusal} when a variable `spec` names is not set in `env`, the caller's shell. */
+/** THROWS {@link RefusalError} when a variable `spec` names is not set in `env`, the caller's shell. */
 export function refuseMissingEnvironment({ env }: ProcessDependencies, spec: ProcessSpec): void {
   const missing = spec.env.filter((name) => env[name] === undefined);
-  if (missing.length > 0) throw new Refusal(`${missing.join(", ")} is not set in this shell, and the process ${spec.name} is given it by name`);
+  if (missing.length > 0) throw new RefusalError(`${missing.join(", ")} is not set in this shell, and the process ${spec.name} is given it by name`);
 }
 
-/** THROWS {@link Refusal} when `port` cannot be bound on `machine`, naming the ticket process recorded under `stateDir` that declares it when one of the `live` units does. */
+/** THROWS {@link RefusalError} when `port` cannot be bound on `machine`, naming the ticket process recorded under `stateDir` that declares it when one of the `live` units does. */
 async function refuseTakenPort({ machine, stateDir }: ProcessDependencies, port: number, live: readonly string[]): Promise<void> {
   const problem = await machine.portProblem(port);
   if (problem === null) return;
   const holder = allRecords(stateDir).records.find(({ key, spec }) => live.includes(processUnit(key, spec.name)) && spec.ports.includes(port));
-  throw new Refusal(`${problem}${holder === undefined ? "" : ` by ${holder.key}'s process ${holder.spec.name}`}: nothing was started`);
+  throw new RefusalError(`${problem}${holder === undefined ? "" : ` by ${holder.key}'s process ${holder.spec.name}`}: nothing was started`);
 }
 
 /**
  * Start the unit of `spec`, whose folder is `dir`, for the ticket `key` over `deps`. The state is written first, so that the board never finds a unit with no record. A `systemd-run` that was given up on may still have started it, so the
- * unit itself is asked. THROWS {@link Refusal} when systemd does not start it.
+ * unit itself is asked. THROWS {@link RefusalError} when systemd does not start it.
  * @param dependencies the machine and the streams the command uses
  * @param key the ticket's key
  * @param startable the process to launch, its folder and its spec
@@ -97,7 +97,7 @@ export async function launch(dependencies: ProcessDependencies, key: string, sta
   if (launched.ok || (await isLive(dependencies, processUnit(key, spec.name)))) return;
   const why = `systemd did not start it (${messageOf(launched.error)})`;
   writeState(directory, { ...state, status: "stopped", at: machine.now(), detail: why });
-  throw new Refusal(why);
+  throw new RefusalError(why);
 }
 
 /**

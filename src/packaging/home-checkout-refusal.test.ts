@@ -76,7 +76,7 @@ test.after(standInForFile(standIn));
 
 const HOST_ENV = "ATOMAUT_HOST";
 if (process.env[HOST_ENV] === undefined) process.env[HOST_ENV] = writeSeededHostFile();
-const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../project/project-config.ts");
+const { ProjectDeclarationRefusalError, resolveHomeCheckout } = await import("../project/project-config.ts");
 const { hostUnitDrift } = await import("../host-units/unit-drift/installed-unit-drift.ts");
 const { hostUnitsInstall } = await import("../host-units/unit-install/unit-install-passes.ts");
 const { hostVariableAsRun, unitsWithoutHostEnvironment: unitsWithoutHostEnvironment } = await import("../host-units/unit-drift/unit-host-variable.ts");
@@ -94,7 +94,7 @@ for (const [what, environment] of [["unset", {}], ["empty", { [HOST_ENV]: "" }]]
   test(`${what} ${HOST_ENV} with no declaration beside the tool REFUSES by name, the path it would have guessed, and the remedy`, () => {
     const beside = scratch();
     assert.throws(() => resolveHomeCheckout({ env: environment, beside, cwd: scratch() }), (error: unknown) => {
-      assert.ok(error instanceof ProjectDeclarationRefusal);
+      assert.ok(error instanceof ProjectDeclarationRefusalError);
       assert.equal(thrownFields(error).field, HOST_ENV);
       assert.match(error.message, new RegExp(HOST_ENV));
       assert.ok(error.message.includes(beside), `the guessed path is not named:\n${error.message}`);

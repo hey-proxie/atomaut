@@ -8,7 +8,7 @@ import { PluginActivationRefusalError } from "../plugins/activation/code-host-sl
 import { TicketSettingsRefusalError } from "../ticket-mode/settings/settings-refusal.ts";
 
 /** The errors known by name that say a setting is wrong: this file's own, and the host declaration reader's, whose module is imported only once a command runs. */
-const SETTING_REFUSALS: ReadonlySet<string> = new Set(["EventTunnelRefusal", "HostConfigRefusal"]);
+const SETTING_REFUSALS: ReadonlySet<string> = new Set(["EventTunnelRefusal", "HostConfigRefusalError"]);
 
 /** Whether `error` says a setting is wrong, so that no retry can succeed: a refusal of a host file's reader, or one the plugin loader calls final. */
 const isSettingRefusal = (error: unknown): boolean =>

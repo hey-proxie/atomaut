@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { Gh } from "../index.types.ts";
 import { pullsNaming, TICKET_PULLS_FIELDS, TICKET_PULLS_LIMIT } from "./ticket-pulls.ts";
 
@@ -45,7 +45,7 @@ test("A11-240: no repository is nothing to ask, and asks GitHub nothing", () => 
 
 const namingInRepository = (gh: Gh) => pullsNaming("A11-240", ["a11ign/control"], gh);
 
-const refusing: Gh = (arguments_) => { throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Could not resolve to a Repository (HTTP 404)\n" }); };
+const refusing: Gh = (arguments_) => { throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "gh: Could not resolve to a Repository (HTTP 404)\n" }); };
 
 test("A11-240: a search GitHub refuses, answers in a shape this cannot read, or fills to its limit is null and never none", () => {
   assert.equal(namingInRepository(refusing), null);

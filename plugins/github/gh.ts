@@ -12,7 +12,8 @@ export const GH_TIMEOUT_MS = 30_000;
  * A `gh` call that did not succeed: its arguments, the status it exited with (null when it could not start) and what it printed on stderr and on stdout. `stdout` is kept because a refused call can still
  * answer: `gh api graphql -i` exits non-zero on a rate-limit refusal and prints the headers that say when the pool returns, which `rawResponse` (api-pool.ts) reads off a thrown error's `stdout`, as it did off `execFileSync`'s.
  */
-export class GhFailure extends Error {
+export class GhFailureError extends Error {
+  override name = "GhFailureError";
   readonly status: number | null;
   readonly stderr: string;
   readonly stdout: string;
@@ -22,9 +23,10 @@ export class GhFailure extends Error {
    * A `gh` that could not start has no command to have failed, so its message is the spawn error itself.
    * @param arguments_ the arguments the call was made with
    * @param result what the call answered: its status, stdout and stderr
+   * @param options the error behind this one, when there is one
    */
-  constructor(arguments_: readonly string[], result: ExecResult) {
-    super(result.status === null ? result.stderr : `Command failed: gh ${arguments_.join(" ")}\n${result.stderr}`);
+  constructor(arguments_: readonly string[], result: ExecResult, options?: ErrorOptions) {
+    super(result.status === null ? result.stderr : `Command failed: gh ${arguments_.join(" ")}\n${result.stderr}`, options);
     this.status = result.status;
     this.stderr = result.stderr;
     this.stdout = result.stdout;
@@ -33,7 +35,7 @@ export class GhFailure extends Error {
 }
 
 /**
- * Runs `gh` with `args` as the process's own account, or as the one `env` names (with the variables `withoutEnv` names taken off), and answers its text. THROWS a {@link GhFailure} when it exits non-zero or cannot start.
+ * Runs `gh` with `args` as the process's own account, or as the one `env` names (with the variables `withoutEnv` names taken off), and answers its text. THROWS a {@link GhFailureError} when it exits non-zero or cannot start.
  * It goes through `deps.exec` so a test can inject the answer. Readers of this plugin expect it to throw, and the message keeps stderr so a check for `HTTP 404` still finds it.
  * The synchronous runners make each call once, since a retry's wait would hold the process, and nothing on the loop calls them.
  * @param dependencies the plugin's dependencies, of which only `exec` is used
@@ -45,13 +47,13 @@ export function ghRunner(dependencies: Pick<PluginDependencies, "exec">, options
     const withoutEnvironment = options.withoutEnv?.() ?? [];
     const result = dependencies.exec("gh", arguments_, { timeoutMs: options.timeoutMs ?? GH_TIMEOUT_MS, env: environment, ...(withoutEnvironment.length > 0 && { withoutEnv: withoutEnvironment }) });
     if (options.echo !== undefined && result.stderr !== "") options.echo(result.stderr.replace(/\n$/, ""));
-    if (result.status !== 0) throw new GhFailure(arguments_, result);
+    if (result.status !== 0) throw new GhFailureError(arguments_, result);
     return result.stdout;
   };
 }
 
 /**
- * How much later than `gh`'s own cut the client cuts an attempt, in ms: a `gh` that runs past its time is stopped by `exec` and answers no status, a {@link GhFailure} as it always was, and the client's cut
+ * How much later than `gh`'s own cut the client cuts an attempt, in ms: a `gh` that runs past its time is stopped by `exec` and answers no status, a {@link GhFailureError} as it always was, and the client's cut
  * only ends an attempt whose `exec` never answers.
  */
 const CLIENT_CUT_GRACE_MS = 1000;
@@ -64,7 +66,7 @@ const FIELD_FLAGS = new Set(["-f", "-F", "--field", "--raw-field", "--input"]);
 const MUTATION = /^query=\s*mutation\b/;
 
 /**
- * {@link ghRunner} over `deps.execAsync`: the same `gh`, the same cut, the same {@link GhFailure} (as a rejection), and the process is not held still while GitHub answers. The instance's loop reads GitHub only through this runner,
+ * {@link ghRunner} over `deps.execAsync`: the same `gh`, the same cut, the same {@link GhFailureError} (as a rejection), and the process is not held still while GitHub answers. The instance's loop reads GitHub only through this runner,
  * and each call goes through the board's outside client ({@link runGh}): a call its breaker refuses rejects with the client's own error, which says GitHub is unavailable.
  * @param dependencies the plugin's dependencies: `execAsync` runs the program, and `outside`, when given, is the board's client
  * @param options the variables the call sets on top of the process's own (none for the process's own account), the timeout, the variables to take off, and where stderr is echoed
@@ -75,13 +77,13 @@ export function asyncGhRunner(dependencies: Pick<PluginDependencies, "execAsync"
     const withoutEnvironment = options.withoutEnv?.() ?? [];
     const result = await runGh(dependencies, arguments_, { timeoutMs: options.timeoutMs ?? GH_TIMEOUT_MS, env: environment, ...(withoutEnvironment.length > 0 && { withoutEnv: withoutEnvironment }) });
     if (options.echo !== undefined && result.stderr !== "") options.echo(result.stderr.replace(/\n$/, ""));
-    if (result.status !== 0) throw new GhFailure(arguments_, result);
+    if (result.status !== 0) throw new GhFailureError(arguments_, result);
     return result.stdout;
   };
 }
 
 /**
- * One `gh` through the board's outside client when core handed one (`deps.outside`): tried again by core's one rule, refused at once while GitHub's breaker is open (the client's `ServiceUnavailable`, which says
+ * One `gh` through the board's outside client when core handed one (`deps.outside`): tried again by core's one rule, refused at once while GitHub's breaker is open (the client's `ServiceUnavailableError`, which says
  * GitHub is unavailable), and counted once by the client, so `exec` is told not to count it again. Without a client, `gh` runs once and `exec` counts it. It answers the last attempt's result.
  * Which failures are tried again is core's one rule, read off the program's exit: this only hands it the exit, and a write is made once.
  * @param dependencies the plugin's dependencies: `execAsync` runs the program, and `outside`, when given, is the board's client

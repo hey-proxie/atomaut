@@ -1,6 +1,6 @@
 import type { FindingsSection, MergedDescription, MergedFindings } from "../../../src/plugins/contracts/code-host/pull-reads.types.ts";
 import { parseReply } from "../calls/conditional-reads.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { pullOf } from "../reviews/reviews.ts";
 import type { Address, MergedPull, MergedPullRead, MergedReads, OpenSection, PullFields, PullFile, PullFileListing, RefusalBody, Sections } from "./merged-findings.types.ts";
@@ -103,7 +103,7 @@ function rememberTooLarge(error: unknown, pull: string, tooLarge: Set<string>): 
 
 /** Whether `error` is GitHub's refusal of a diff past its limits of files or lines: a 406 whose errors hold the code `too_large`. Its words are not read, as they differ between the two limits. */
 function isTooLarge(error: unknown): boolean {
-  const reply = error instanceof GhFailure ? parseReply(error.stdout) : null;
+  const reply = error instanceof GhFailureError ? parseReply(error.stdout) : null;
   return reply?.status === NOT_ACCEPTABLE && errorCodesOf(reply.body).includes("too_large");
 }
 

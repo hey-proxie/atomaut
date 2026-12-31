@@ -9,19 +9,19 @@ import type { DeclarationRefusalParts, FieldLocation } from "./declaration-field
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /** A refusal that carries the field it is about, so a caller (and a test) can tell WHICH rule fired and not merely that one did. */
-export class ProjectDeclarationRefusal extends Error {
+export class ProjectDeclarationRefusalError extends Error {
   field: string;
   /**
    * @param refusal the refusal's parts
    * @param refusal.field the declaration field the refusal is about, as a dotted path such as `code[0].repo`
    * @param refusal.reason why the field is refused, in a few words
    * @param refusal.source what to call the declaration in the refusal
-   * @param refusal.options the error that caused the refusal, when there is one
-   * @param refusal.options.cause the underlying error, kept as the refusal's cause
+   * @param options the error that caused the refusal, when there is one
+   * @param options.cause the underlying error, kept as the refusal's cause
    */
-  constructor(refusal: DeclarationRefusalParts) {
-    super(`${refusal.source}: field \`${refusal.field}\` REFUSED: ${refusal.reason}. Nothing is defaulted to another project's value.`, refusal.options);
-    this.name = "ProjectDeclarationRefusal";
+  constructor(refusal: DeclarationRefusalParts, options?: ErrorOptions) {
+    super(`${refusal.source}: field \`${refusal.field}\` REFUSED: ${refusal.reason}. Nothing is defaulted to another project's value.`, options);
+    this.name = "ProjectDeclarationRefusalError";
     this.field = refusal.field;
   }
 }
@@ -41,7 +41,7 @@ export const describe = (value: unknown) => (value === null ? "null" : (Array.is
 export function requiredString({ holder, name, path, source }: FieldLocation) {
   const value = requiredField({ holder, name, path, source });
   if (typeof value !== "string") {
-    throw new ProjectDeclarationRefusal({ field: `${path}${name}`, reason: `it must be a string, not ${describe(value)}`, source: source });
+    throw new ProjectDeclarationRefusalError({ field: `${path}${name}`, reason: `it must be a string, not ${describe(value)}`, source: source });
   }
   return value;
 }
@@ -54,7 +54,7 @@ export function requiredString({ holder, name, path, source }: FieldLocation) {
  * @param options.source what to call the declaration in a refusal
  */
 export function requiredField({ holder, name, path, source }: FieldLocation): unknown {
-  if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal({ field: `${path}${name}`, reason: "it is missing", source: source });
+  if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusalError({ field: `${path}${name}`, reason: "it is missing", source: source });
   return holder[name];
 }
 
@@ -64,5 +64,5 @@ export function requiredField({ holder, name, path, source }: FieldLocation): un
  * @param source what to call the declaration in a refusal
  */
 export function checkRepository(field: string, repository: string, source: string) {
-  if (!REPO_PATTERN.test(repository)) throw new ProjectDeclarationRefusal({ field: field, reason: `\`${repository}\` is not \`owner/name\``, source: source });
+  if (!REPO_PATTERN.test(repository)) throw new ProjectDeclarationRefusalError({ field: field, reason: `\`${repository}\` is not \`owner/name\``, source: source });
 }

@@ -1,6 +1,6 @@
 /** The shipped unit templates: which of them run with no clock, what a template's rendered name is, and how its placeholders are filled. */
 import type { HostConfig } from "../host/host-config.types.ts";
-import { HostConfigRefusal } from "./declaration-fields.ts";
+import { HostConfigRefusalError } from "./declaration-fields.ts";
 
 /**
  * SERVICES NO CLOCK STARTS (#3025): templates whose unit is a LONG-RUNNING `Type=simple` process, so `enable --now` on the SERVICE is the only thing
@@ -24,7 +24,7 @@ const PLACEHOLDER = /@@([A-Za-z0-9]+)@@/g;
  */
 export function renderTemplate(text: string, values: Record<string, string>, source: string = "template") {
   return text.replaceAll(PLACEHOLDER, (_whole, name) => {
-    if (!Object.hasOwn(values, name)) throw new HostConfigRefusal(`@@${name}@@`, "is a placeholder no value fills", { source });
+    if (!Object.hasOwn(values, name)) throw new HostConfigRefusalError(`@@${name}@@`, "is a placeholder no value fills", { source });
     return values[name];
   });
 }

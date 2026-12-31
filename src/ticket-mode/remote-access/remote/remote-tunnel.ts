@@ -2,7 +2,7 @@
 /** One remote's tunnel over time: opened when first reached, retried when it drops, restarted when a request finds it dead. */
 import type { SshConnection } from "../connections.types.ts";
 import type { Action,Link, OpenedTunnel, Shared, Tunnel } from "../remote.types.ts";
-import { Unreachable } from "../remote-info-parsing.ts";
+import { UnreachableError } from "../remote-info-parsing.ts";
 import type { RemoteInfo } from "../remote-info-parsing.types.ts";
 import { redact } from "./reason-redaction.ts";
 import type { DownState,State } from "./remote-tunnel.types.ts";
@@ -107,7 +107,7 @@ class RemoteTunnel {
   }
 
   private reachDown(waiting: DownState): Promise<Link> {
-    if (waiting.due - this.shared.now() > REACH_WAIT_MS) return Promise.reject(new Unreachable(waiting.reason));
+    if (waiting.due - this.shared.now() > REACH_WAIT_MS) return Promise.reject(new UnreachableError(waiting.reason));
     waiting.cancel();
     return within(this.shared.schedule, this.connectTunnel(), waiting.reason);
   }
@@ -133,10 +133,10 @@ class RemoteTunnel {
   }
 
   private failedOpening(error: unknown): never {
-    const reason = error instanceof Unreachable ? error.message : redact(String((error as Error)?.message ?? error));
+    const reason = error instanceof UnreachableError ? error.message : redact(String((error as Error)?.message ?? error));
     this.kept = undefined;
     if (!this.shared.closing()) this.down(reason);
-    throw new Unreachable(reason);
+    throw new UnreachableError(reason);
   }
 
   private countRestart(): void {
@@ -152,9 +152,9 @@ function halt(state: State): void {
 }
 
 /** Stop `tunnel`, opened as the service closed, and the reason to give for it. */
-function stopAsClosing(tunnel: Tunnel): Unreachable {
+function stopAsClosing(tunnel: Tunnel): UnreachableError {
   tunnel.stop();
-  return new Unreachable("the service is closing");
+  return new UnreachableError("the service is closing");
 }
 
 /** Cancels nothing: the retry it stands for is already run or not scheduled. */
@@ -169,7 +169,7 @@ const cancelNothing: Action = () => {};
 async function within(schedule: Shared["schedule"], pending: Promise<Link>, reason: string): Promise<Link> {
   let cancel = cancelNothing;
   const timeout = new Promise<never>((_, fail) => {
-    cancel = schedule(() => fail(new Unreachable(reason)), REACH_WAIT_MS);
+    cancel = schedule(() => fail(new UnreachableError(reason)), REACH_WAIT_MS);
   });
   try {
     return await Promise.race([pending, timeout]);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import { addedSections, mergedPullReads, SECTION_CHARS } from "./merged-findings.ts";
 import type { PullFile, RefusalError } from "./merged-findings.types.ts";
 import { snapshotsHolding, snapshotsOf } from "./pull-snapshot-fixture.ts";
@@ -96,9 +96,9 @@ test("a merged pull request with no body is read with an empty one", async () =>
 const TOO_LARGE = () => refusedWith(406, [{ code: "too_large" }]);
 
 /** What the runner rejects with when GitHub answers `status` with `errors`, as `gh api -i` prints it. */
-function refusedWith(status: number, errors: RefusalError[]): GhFailure {
+function refusedWith(status: number, errors: RefusalError[]): GhFailureError {
   const body = JSON.stringify({ message: "Sorry, the diff exceeded the maximum number of files (300).", errors, status: String(status) });
-  return new GhFailure(["api"], { status: 1, stdout: `HTTP/2.0 ${status} Refused\r\nContent-Type: application/json\r\n\r\n${body}`, stderr: `gh: HTTP ${status}` });
+  return new GhFailureError(["api"], { status: 1, stdout: `HTTP/2.0 ${status} Refused\r\nContent-Type: application/json\r\n\r\n${body}`, stderr: `gh: HTTP ${status}` });
 }
 
 const writeUp = (filename: string, heading: string): PullFile => ({ filename, status: "added", patch: `@@ -0,0 +1,2 @@\n+## ${heading}\n+found ${heading}` });

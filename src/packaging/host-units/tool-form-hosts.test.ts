@@ -9,7 +9,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { HostConfigRefusal, readUnitsDeclaration, templateValues } from "../../host/host-config.ts";
+import { HostConfigRefusalError, readUnitsDeclaration, templateValues } from "../../host/host-config.ts";
 import { renderedName, renderTemplate } from "../../host-config/unit-templates.ts";
 import { execCommands, SHIPPED_DIR, shippedUnitText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { hasLine, hostWith, plainHost3443 } from "./host-units-fixture.ts";
@@ -27,7 +27,7 @@ const thrownBy = (extra: Record<string, unknown>): ThrownError | null => {
 const refusedField = (extra: Record<string, unknown>): string | undefined => {
   const thrown = thrownBy(extra);
   if (thrown === null) return undefined;
-  assert.ok(thrown.error instanceof HostConfigRefusal, `a refusal, not a crash: ${String(thrown.error)}`);
+  assert.ok(thrown.error instanceof HostConfigRefusalError, `a refusal, not a crash: ${String(thrown.error)}`);
   return thrown.error.field;
 };
 

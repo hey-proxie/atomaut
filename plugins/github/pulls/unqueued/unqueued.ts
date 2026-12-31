@@ -2,7 +2,7 @@
  * The open pull requests that are approved, not in the merge queue, and either not armed or with no check run on their head, of several repositories in ONE GraphQL call, each with what the queue last did to it (contract 5.6, HEY-396).
  */
 import type { UnqueuedPull, UnqueuedRemoval, UnqueuedRepository } from "../../../../src/plugins/contracts/code-host-unqueued.types.ts";
-import { GhFailure } from "../../gh.ts";
+import { GhFailureError } from "../../gh.ts";
 import type { AsyncGh } from "../../index.types.ts";
 import { presentFields } from "../../present-fields.ts";
 import type { CheckContextNode, RollupNode, TimelineNode } from "../pull-node.types.ts";
@@ -78,7 +78,7 @@ async function answerOf(arguments_: string[], gh: AsyncGh): Promise<UnqueuedData
   try {
     return dataOf(await gh(arguments_));
   } catch (error) {
-    return error instanceof GhFailure ? dataOf(error.stdout) : null;
+    return error instanceof GhFailureError ? dataOf(error.stdout) : null;
   }
 }
 

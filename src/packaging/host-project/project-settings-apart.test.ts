@@ -5,11 +5,11 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { projectCauseDeclarations } from "../../failures/cause-declaration.ts";
-import { HostConfigRefusal, parseHostConfig, primarySettingsOf, settingsOf } from "../../host/host-config.ts";
+import { HostConfigRefusalError, parseHostConfig, primarySettingsOf, settingsOf } from "../../host/host-config.ts";
 import { isSettingsPath, settingsRootOf } from "../../lib/state-files/settings-root.ts";
 import { readMessagingConfig } from "../../messaging/config.ts";
 import { trackerRepository } from "../../messaging/ledger/state.ts";
-import { oneFolder, ProjectDeclarationRefusal, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "../../project/project-config.ts";
+import { oneFolder, ProjectDeclarationRefusalError, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "../../project/project-config.ts";
 import { homeRolesDirectory, roleBriefPath } from "../../project/project-roles.ts";
 import type { HostRead } from "./project-settings-apart.types.ts";
 
@@ -65,7 +65,7 @@ test("HEY-2: a `settings` that is not an absolute path is REFUSED naming the fie
   for (const [what, settings] of [["relative", "projects/widgets"], ["a number", 3]] as const) {
     const host = hostNaming(settings);
     assert.throws(() => resolveHomeProject({ env: { ATOMAUT_HOST: host } }), (error: unknown) => {
-      assert.ok(error instanceof ProjectDeclarationRefusal, what);
+      assert.ok(error instanceof ProjectDeclarationRefusalError, what);
       assert.match(error.field, /settings$/, `${what}: the refusal names \`settings\``);
       return true;
     });
@@ -82,12 +82,12 @@ test("HEY-2: the host file's reader keeps a declared `settings`, refuses a relat
   assert.deepEqual(none.projects, [{ id: "widgets", checkout: "/srv/acme/repos/widgets" }], "no `settings` key is added to a host that declares none");
   assert.equal(settingsOf(none.projects[0]), "/srv/acme/repos/widgets", "and its settings are its checkout");
   assert.throws(() => parseHostConfig(JSON.stringify({ ...base, projects: [{ id: "widgets", checkout: "/srv/acme/repos/widgets", settings: "widgets" }] }), "host.json"),
-    (error: unknown) => error instanceof HostConfigRefusal && error.field === "projects[0].settings");  assert.equal(primarySettingsOf(declared), "/srv/acme/.agent-org/projects/widgets", "the primary project's settings root");
+    (error: unknown) => error instanceof HostConfigRefusalError && error.field === "projects[0].settings");  assert.equal(primarySettingsOf(declared), "/srv/acme/.agent-org/projects/widgets", "the primary project's settings root");
   assert.equal(primarySettingsOf(none), "/srv/acme/repos/widgets", "CONTROL: its checkout when it names none");
   const withTool = (settings: string) => JSON.stringify({ ...base, tool: "/srv/acme/tools/agent-org", projects: [{ id: "widgets", checkout: "/srv/acme/repos/widgets", settings }] });
   assert.equal(parseHostConfig(withTool("/srv/acme/settings/widgets"), "host.json").projects[0].settings, "/srv/acme/settings/widgets", "POSITIVE CONTROL: a unit-safe settings with a tool");
   assert.throws(() => parseHostConfig(withTool("/srv/acme/my settings/widgets"), "host.json"),
-    (error: unknown) => error instanceof HostConfigRefusal && error.field === "projects[0].settings",
+    (error: unknown) => error instanceof HostConfigRefusalError && error.field === "projects[0].settings",
     "a settings root is written into unit lines once `tool` is set, so a space in it is refused as one in `checkout` is");
 });
 
@@ -113,7 +113,7 @@ test("HEY-2: the role briefs are found under the settings folder, which the chec
   write(join(fixture.settings, ".agent-org/roles/engineer.md"), "the engineer's brief\n");
   assert.equal(homeRolesDirectory(fixture.settings), ".agent-org/roles");
   assert.equal(roleBriefPath("engineer.md", fixture.settings).absolute, join(fixture.settings, ".agent-org/roles/engineer.md"));
-  assert.throws(() => roleBriefPath("engineer.md", fixture.checkout), ProjectDeclarationRefusal, "CONTROL: the checkout holds no declaration and no roles");
+  assert.throws(() => roleBriefPath("engineer.md", fixture.checkout), ProjectDeclarationRefusalError, "CONTROL: the checkout holds no declaration and no roles");
 });
 
 test("HEY-2: a messaging reader handed the CHECKOUT (the working directory, `--root=`, `HOME_CHECKOUT`) reads the declaration in the settings folder the host file names for it", () => {

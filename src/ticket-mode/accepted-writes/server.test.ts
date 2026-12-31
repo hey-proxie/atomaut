@@ -9,7 +9,7 @@ import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createOutsideClient } from "../outside-calls/outside-client.ts";
-import { ServiceUnavailable } from "../outside-calls/outside-client/service-unavailable.ts";
+import { ServiceUnavailableError } from "../outside-calls/outside-client/service-unavailable.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { deferred } from "./deferred.ts";
@@ -84,7 +84,7 @@ function flakyTracker() {
   const failures: Readonly<Record<string, FailureMaker>> = {
     network: () => Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }),
     503: () => Object.assign(new Error("Linear answered 503"), { status: 503 }),
-    breaker: () => new ServiceUnavailable("linear", 10, Date.now()),
+    breaker: () => new ServiceUnavailableError({ service: "linear", failures: 10, until: Date.now() }),
   };
   const through = <A extends unknown[], T>(name: string, method: RemoteMethod<A, T>): RemoteMethod<A, T> => (...arguments_: A): Promise<T> =>
     client.call("linear", async () => {

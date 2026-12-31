@@ -13,14 +13,14 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { folderOf, projectRootOrRefuse } from "../lib/state-files/settings-root.ts";
 import { undeclaredInstalledRefusal, unresolvedCheckoutRefusal } from "../project-config/checkout-refusals.ts";
-import { isObject, ProjectDeclarationRefusal } from "../project-config/declaration-field-reads.ts";
+import { isObject, ProjectDeclarationRefusalError } from "../project-config/declaration-field-reads.ts";
 import { HOST_ENV, parseProjectDeclaration, PROJECT_DECLARATION_PATH } from "../project-config/declaration-parsing.ts";
 import { oneFolder, primaryEntryFolders } from "../project-config/host-primary-reading.ts";
 import { TICKET_ONLY_DECLARATION } from "../project-config/ticket-only-declaration.ts";
 import { hasBareShape, hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 import type { CodeRepository, DeclarationSubstitution, ExitStatusError, HomeDeclarationCache, HomeProject, HomeWhere, HostShape, ProjectDeclaration } from "./project-config.types.ts";
 export { SETTINGS_FOLDER } from "../lib/state-files/settings-root.ts";
-export { ProjectDeclarationRefusal } from "../project-config/declaration-field-reads.ts";
+export { ProjectDeclarationRefusalError } from "../project-config/declaration-field-reads.ts";
 export { HOST_ENV, parseProjectDeclaration, PROJECT_DECLARATION_PATH, SUPPORTED_SCHEMA } from "../project-config/declaration-parsing.ts";
 export type { DoraRelease, DoraRepository } from "../project-config/dora-reading.types.ts";
 export { oneFolder } from "../project-config/host-primary-reading.ts";
@@ -151,7 +151,7 @@ function gitToplevel(cwd: string): string | null {
     return execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] }).trim();
   } catch (error) {
     if (isNotARepository(error)) return null;
-    throw new ProjectDeclarationRefusal({ field: "(cwd)", reason: `\`git rev-parse --show-toplevel\` could not run in \`${cwd}\``, source: "the tool's checkout resolution", options: { cause: error } });
+    throw new ProjectDeclarationRefusalError({ field: "(cwd)", reason: `\`git rev-parse --show-toplevel\` could not run in \`${cwd}\``, source: "the tool's checkout resolution" }, { cause: error });
   }
 }
 
@@ -208,7 +208,7 @@ function readHostFile(hostPath: string): unknown {
     return JSON.parse(readFileSync(hostPath, "utf8"));
   } catch (error) {
     const isUnreadable = Error.isError(error) && "code" in error;
-    throw new ProjectDeclarationRefusal({ field: HOST_ENV, reason: isUnreadable ? "the host file cannot be read" : "the host file is not valid JSON", source: hostPath, options: { cause: error } });
+    throw new ProjectDeclarationRefusalError({ field: HOST_ENV, reason: isUnreadable ? "the host file cannot be read" : "the host file is not valid JSON", source: hostPath }, { cause: error });
   }
 }
 
@@ -280,6 +280,6 @@ function readDeclarationText(path: string): string {
   try {
     return readFileSync(path, "utf8");
   } catch (error) {
-    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "the declaration cannot be read", source: path, options: { cause: error } });
+    throw new ProjectDeclarationRefusalError({ field: "(file)", reason: "the declaration cannot be read", source: path }, { cause: error });
   }
 }

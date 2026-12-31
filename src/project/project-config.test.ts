@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { HOST_DECLARATION_PATH } from "../host/host-config.ts";
-import { ABSENT_ROUTING, FALLBACK_ROUTES, HOST_DECLARATION, parseProjectDeclaration, ProjectDeclarationRefusal, ROUTES } from "./project-config.ts";
+import { ABSENT_ROUTING, FALLBACK_ROUTES, HOST_DECLARATION, parseProjectDeclaration, ProjectDeclarationRefusalError, ROUTES } from "./project-config.ts";
 import type { NamedField, ThrownRefusal } from "./project-config.types.ts";
 
 const BASE = {
@@ -41,7 +41,7 @@ function refusalThrownBy(text: string): ThrownRefusal | null {
 }
 
 function fieldNamedBy(error: unknown): string {
-  assert.ok(error instanceof ProjectDeclarationRefusal, String(error));
+  assert.ok(error instanceof ProjectDeclarationRefusalError, String(error));
   assert.ok(error.message.includes(`\`${(error as unknown as NamedField).field}\``), `the message names its field: ${error.message}`);
   return (error as unknown as NamedField).field;
 }

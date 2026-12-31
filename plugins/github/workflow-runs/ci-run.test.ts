@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { Gh } from "../index.types.ts";
 import { CI_RUN_FIELDS, readCiRun, readCiRunAsync, readRunArtifactsAsync } from "./ci-run.ts";
 import type { TextOf } from "./ci-run.types.ts";
@@ -42,7 +42,7 @@ test("A11-245: a run held for approval or a runner is queued, not unreadable", (
  * A `gh` that GitHub refuses: the run is not found.
  * @param arguments_ the `gh` argv
  */
-const refusing: Gh = (arguments_) => { throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Could not resolve to a Run with the databaseId of 42 (HTTP 404)\n" }); };
+const refusing: Gh = (arguments_) => { throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "gh: Could not resolve to a Run with the databaseId of 42 (HTTP 404)\n" }); };
 
 test("A11-245: a run GitHub refuses, or answers in a shape this cannot read, is null and never a verdict", () => {
   assert.equal(readCiRun(REPOSITORY, 42, refusing), null);

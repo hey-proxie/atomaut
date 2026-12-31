@@ -12,7 +12,7 @@ import { test } from "node:test";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
-import { ProjectDeclarationRefusal, resolveHomeCheckout } from "./project-config.ts";
+import { ProjectDeclarationRefusalError, resolveHomeCheckout } from "./project-config.ts";
 import type { ClonesDeclaration } from "./project-config.types.ts";
 
 const git = (cwd: string, arguments_: string[]) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.invalid", ...arguments_], { cwd, env: sandboxGitEnvironment(), stdio: "ignore" });
@@ -53,8 +53,8 @@ for (const where of ["worktree", "clone"] as const) {
     const fixture = cloneWithWorktree((clone) => ({ "agent-org": clone }));
     const cwd = where === "worktree" ? fixture.worktree : fixture.clone;
     assert.throws(() => standaloneFrom(cwd), (error: unknown) => {
-      assert.ok(error instanceof ProjectDeclarationRefusal);
-      assert.equal((error as ProjectDeclarationRefusal).field, "ATOMAUT_HOST");
+      assert.ok(error instanceof ProjectDeclarationRefusalError);
+      assert.equal((error as ProjectDeclarationRefusalError).field, "ATOMAUT_HOST");
       assert.ok(error.message.includes(fixture.host), `the declaration's path is not named:\n${error.message}`);
       assert.ok(error.message.includes(`ATOMAUT_HOST=${fixture.host}`), `the value to set is not named:\n${error.message}`);
       return true;
@@ -66,7 +66,7 @@ test("#1433 CONTROL: a declaration whose clones name another checkout is not nam
   const fixture = cloneWithWorktree((clone) => ({ "agent-org": join(dirname(clone), "elsewhere") }));
   const beside = scratch();
   assert.throws(() => standaloneFrom(fixture.worktree, beside), (error: unknown) => {
-    assert.ok(error instanceof ProjectDeclarationRefusal);
+    assert.ok(error instanceof ProjectDeclarationRefusalError);
     assert.ok(!error.message.includes(fixture.host), `a declaration that names no clone of this one is named:\n${error.message}`);
     assert.ok(error.message.includes(beside), `the guessed path is not named:\n${error.message}`);
     return true;
@@ -78,7 +78,7 @@ test("#1433 CONTROL: a sibling host file that cannot be parsed is skipped, and t
   mkdirSync(join(fixture.root, "a-broken", ".agent-org"), { recursive: true });
   writeFileSync(join(fixture.root, "a-broken", ".agent-org", "host.json"), "{");
   assert.throws(() => standaloneFrom(fixture.worktree), (error: unknown) => {
-    assert.ok(error instanceof ProjectDeclarationRefusal);
+    assert.ok(error instanceof ProjectDeclarationRefusalError);
     assert.ok(error.message.includes(fixture.host), `the declaration is not named past the broken file:\n${error.message}`);
     return true;
   });
@@ -87,7 +87,7 @@ test("#1433 CONTROL: a sibling host file that cannot be parsed is skipped, and t
 test("#1433 CONTROL: a directory in no repository refuses without naming a declaration, and the refusal does not throw from the hint", () => {
   const directory = scratch();
   assert.throws(() => standaloneFrom(directory), (error: unknown) => {
-    assert.ok(error instanceof ProjectDeclarationRefusal);
+    assert.ok(error instanceof ProjectDeclarationRefusalError);
     assert.ok(!error.message.includes("clones"), `a hint with no clone is named:\n${error.message}`);
     return true;
   });

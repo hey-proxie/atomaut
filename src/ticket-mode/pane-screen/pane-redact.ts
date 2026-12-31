@@ -9,7 +9,7 @@ import type { PanePrompt } from "./safety-prompt.types.ts";
  * The refusal `project-config.ts` throws when this process serves no project: its field is `ATOMAUT_HOST`. Any other refusal is a project declaration that is wrong, and is thrown on. PURE.
  * @param error what the project's config load threw
  */
-export const doesServeNoProject = (error: unknown): boolean => Error.isError(error) && error.name === "ProjectDeclarationRefusal" && (error as Error & ErrorField).field === "ATOMAUT_HOST";
+export const doesServeNoProject = (error: unknown): boolean => Error.isError(error) && error.name === "ProjectDeclarationRefusalError" && (error as Error & ErrorField).field === "ATOMAUT_HOST";
 
 /**
  * The instance's leak patterns: the tool's generic two and the project's own (`leakPatterns()`), imported on the first call; the generic two alone on a host that serves no project. THROWS a project declaration that

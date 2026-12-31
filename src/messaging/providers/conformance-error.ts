@@ -1,4 +1,4 @@
-import type { ConformanceFailure, ConformanceSkip } from "./provider-contract.types.ts";
+import type { ConformanceFailure, ConformanceSkip, SuiteTally } from "./provider-contract.types.ts";
 
 /** What every conformance suite throws: each failed check with its message, and what passed and was skipped. */
 export abstract class ConformanceError extends Error {
@@ -6,12 +6,14 @@ export abstract class ConformanceError extends Error {
   passed: string[];
   skipped: ConformanceSkip[];
   /**
-   * @param failures each failed check and its message
-   * @param passed the names of the checks that passed
-   * @param skipped the checks that did not apply, each with its reason
+   * @param what what failed, as the message begins
+   * @param tally how the checks went
+   * @param tally.failures each failed check and its message
+   * @param tally.passed the names of the checks that passed
+   * @param tally.skipped the checks that did not apply, each with its reason
    */
-  constructor(failures: ConformanceFailure[], passed: string[], skipped: ConformanceSkip[]) {
-    super(`provider failed conformance: ${failures.map((failure) => `${failure.check} (${failure.message})`).join("; ")}`);
+  constructor(what: string, { failures, passed, skipped }: SuiteTally) {
+    super(`${what}: ${failures.map((failure) => `${failure.check} (${failure.message})`).join("; ")}`);
     this.name = "ConformanceError";
     this.failures = failures;
     this.passed = passed;

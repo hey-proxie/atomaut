@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 
-export const { HostConfigRefusal, parseHostConfig, roleIdentity } = await import("../host/host-config.ts");
+export const { HostConfigRefusalError, parseHostConfig, roleIdentity } = await import("../host/host-config.ts");
 
 export const { wrapperInputsOf } = await import("../plugins/handed-to-plugins/host-place.ts");
 

@@ -27,7 +27,7 @@ const COMMAND = "gh";
 const RUNNER = "execFileSync";
 
 /** The independent reader: every non-test source file with a call whose FIRST argument is the quoted command, comments stripped. */
-const CALL_NAMING_COMMAND = new RegExp(`\\b(?!HostConfigRefusal\\b)\\w+\\(\\s*(['"\`])${COMMAND}\\1\\s*,`);
+const CALL_NAMING_COMMAND = new RegExp(`\\b(?!HostConfigRefusalError\\b)\\w+\\(\\s*(['"\`])${COMMAND}\\1\\s*,`);
 
 const spawn =(callee: string, arguments_: string[]): string =>
   `${callee}("${COMMAND}", [${arguments_.map((argument) => JSON.stringify(argument)).join(", ")}]);\n`;

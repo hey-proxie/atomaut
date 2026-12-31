@@ -1,4 +1,4 @@
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import type { CallCounter } from "./call-counter.types.ts";
 import type { Fetched, Kept, ParsedReply, PlainRead, ReadThrough } from "./conditional-reads.types.ts";
@@ -87,7 +87,7 @@ async function fetchWithEtag(gh: AsyncGh, read: PlainRead, before: Kept | undefi
  * @param before the kept answer for the read, when there is one
  */
 function keptOnNotModified(error: unknown, before: Kept | undefined): Fetched {
-  const reply = error instanceof GhFailure ? parseReply(error.stdout) : null;
+  const reply = error instanceof GhFailureError ? parseReply(error.stdout) : null;
   if (before !== undefined && reply?.status === NOT_MODIFIED) return { notModified: before.body };
   throw error;
 }

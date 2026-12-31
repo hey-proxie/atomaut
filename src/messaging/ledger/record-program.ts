@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { hostFilePath } from "../../install/paths.ts";
 import type { GithubWriter, RowRef } from "../answers.types.ts";
 import { hostMessagingConfig, messagingOffPlace, messagingSiteOf } from "../config.ts";
-import { MessagingConfigRefusal } from "../config/refusal.ts";
+import { MessagingConfigRefusalError } from "../config/refusal.ts";
 import { createGithubWriter } from "../replies/github-writer.ts";
 import { requestKey } from "../sources/requests/request-key.ts";
 import { asWritten, createLedger, describeError } from "./ledger.ts";
@@ -37,7 +37,9 @@ async function readStdin(): Promise<string> {
 }
 
 /** Thrown for a command that cannot start (usage, config, no account): none of those mends itself by retrying. */
-class Refusal extends Error {}
+class RefusalError extends Error {
+  override name = "RefusalError";
+}
 
 /**
  * Returns the exit code.
@@ -101,28 +103,28 @@ function readCommandLine(command: Command, dependencies: CommandDependencies) {
   const { root, env, home } = dependencies;
   const site = messagingSiteOf({ cwd: root, hostPath: hostFilePath(env, home) });
   const { values } = parseArgs({ args: argv, options: { row: { type: "string" }, message: { type: "string" }, ...options } });
-  if (typeof values.message !== "string" || values.message === "") throw new Refusal("--message=<the chairman's message ref> is required");
-  if (!hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
-  if (site.ticketOnly) throw new Refusal("a ticket-only host has no tracker rows to record on; nothing was written");
-  if (!isAccountDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)");
+  if (typeof values.message !== "string" || values.message === "") throw new RefusalError("--message=<the chairman's message ref> is required");
+  if (!hostMessagingConfig({ ...site, home }).enabled) throw new RefusalError(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
+  if (site.ticketOnly) throw new RefusalError("a ticket-only host has no tracker rows to record on; nothing was written");
+  if (!isAccountDeclared(env)) throw new RefusalError("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)");
   return { values, ref: values.message, row: rowFrom(values.row, trackerRepository(site.root)) };
 }
 
 /** The line for `error`, on the stream and under the command name `to` gives, and its exit code; what is not an `Error` is thrown on. */
 function reportFailure(error: unknown, to: FailureSink): number {
   if (!(Error.isError(error))) throw error;
-  to.err(`${to.name}: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
+  to.err(`${to.name}: ${error instanceof MessagingConfigRefusalError ? "MALFORMED -- " : ""}${describeError(error)}`);
   return exitCodeFor(error);
 }
 
 function rowFrom(value: string | undefined, repository: string): RowRef {
-  if (!/^[1-9]\d*$/.test(value ?? "")) throw new Refusal("--row=<number of a row in the tracker> is required");
+  if (!/^[1-9]\d*$/.test(value ?? "")) throw new RefusalError("--row=<number of a row in the tracker> is required");
   return { repo: repository, number: Number(value) };
 }
 
 function exitCodeFor(error: Error): number {
   const isUsage = (error as NodeJS.ErrnoException).code?.startsWith?.("ERR_PARSE_ARGS") === true;
-  return isUsage || error instanceof Refusal || error instanceof MessagingConfigRefusal ? EXIT.refused : EXIT.failed;
+  return isUsage || error instanceof RefusalError || error instanceof MessagingConfigRefusalError ? EXIT.refused : EXIT.failed;
 }
 
 /**

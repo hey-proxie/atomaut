@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { answerQuestion } from "../auto-answers/answer-question.ts";
-import { askClaude, sourcesFor, UnreadableSource } from "../decisions/auto-answer.ts";
+import { askClaude, sourcesFor, UnreadableSourceError } from "../decisions/auto-answer.ts";
 import type { Decided } from "../decisions/auto-answer.types.ts";
 import { messageOf } from "../decisions/auto-answer/message.ts";
 import { percent } from "../decisions/auto-answer/reply.ts";
@@ -165,13 +165,13 @@ export async function sourcesOf(context: PoolContext, entry: Entry): Promise<Sou
     const { run, parent } = await ticketsOf(context, entry);
     return { ticket: run.ticket.description, sources: sourcesFor({ entry: run, parent, ticketDir: directory, folder, others: context.store.get().entries }) };
   } catch (error) {
-    if (error instanceof UnreadableSource) return { parked: `a source could not be read, so the answer would rest on part of them: ${error.message}` };
+    if (error instanceof UnreadableSourceError) return { parked: `a source could not be read, so the answer would rest on part of them: ${error.message}` };
     throw error;
   }
 }
 
 /**
- * The run with its ticket read fresh (the text the question is asked against, and its parent's key), and that parent when it names one. Throws {@link UnreadableSource} when either cannot be read.
+ * The run with its ticket read fresh (the text the question is asked against, and its parent's key), and that parent when it names one. Throws {@link UnreadableSourceError} when either cannot be read.
  * @param context the pool's context
  * @param entry the run's entry in the queue
  */
@@ -184,14 +184,14 @@ async function ticketsOf(context: PoolContext, entry: Entry): Promise<TicketsRea
 }
 
 /**
- * A ticket read fresh from the tracker. Throws {@link UnreadableSource} when the tracker has no such ticket or cannot give it: the answerer never answers from the run's older copy.
+ * A ticket read fresh from the tracker. Throws {@link UnreadableSourceError} when the tracker has no such ticket or cannot give it: the answerer never answers from the run's older copy.
  * @param context the pool's context
  * @param key the tracker's key of the ticket
  * @param what which ticket it is, for the words that say why it cannot be read
  */
 async function readFresh(context: PoolContext, key: string, what: string): Promise<Ticket> {
   const read = await fetchTicket(context, key, what);
-  if (read === null) throw new UnreadableSource(`the tracker has no ${what} ${key}`);
+  if (read === null) throw new UnreadableSourceError(`the tracker has no ${what} ${key}`);
   return read;
 }
 
@@ -200,6 +200,6 @@ async function fetchTicket(context: PoolContext, key: string, what: string): Pro
     const read = await context.source.read(key);
     return read;
   } catch (error) {
-    throw new UnreadableSource(`${what} ${key} could not be read fresh (${errorOf(error).split("\n", 1)[0]})`);
+    throw new UnreadableSourceError(`${what} ${key} could not be read fresh (${errorOf(error).split("\n", 1)[0]})`);
   }
 }

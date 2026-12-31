@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { homeHostConfig, HostConfigRefusal, parseBeforeTick, parseHostConfig, stateEntryPath, stateFilePath, templateValues }
+import { homeHostConfig, HostConfigRefusalError, parseBeforeTick, parseHostConfig, stateEntryPath, stateFilePath, templateValues }
   from "../../host/host-config.ts";
 import { renderTemplate } from "../../host-config/unit-templates.ts";
 import { unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes/gh-spawn-reach.ts";
@@ -34,18 +34,18 @@ const acmeHost = (extra: Record<string, unknown> = {}) => ({
 const parse = (host: Record<string, unknown>) => parseHostConfig(JSON.stringify(host), "acme host.json");
 const ACME_UNITS = { prefix: "acme-", boardReportWorkflow: "board.yml", own: [] as string[] };
 
-function refusal(function_: RefusableCall): HostConfigRefusal {
+function refusal(function_: RefusableCall): HostConfigRefusalError {
   const found = refusalOrNull(function_);
   if (found === null) throw new assert.AssertionError({ message: "expected a refusal, and nothing was refused" });
   return found;
 }
 
-function refusalOrNull(function_: RefusableCall): HostConfigRefusal | null {
+function refusalOrNull(function_: RefusableCall): HostConfigRefusalError | null {
   try {
     function_();
     return null;
   } catch (error) {
-    assert.ok(error instanceof HostConfigRefusal, `expected a HostConfigRefusal, got ${String(error)}`);
+    assert.ok(error instanceof HostConfigRefusalError, `expected a HostConfigRefusalError, got ${String(error)}`);
     return error;
   }
 }
@@ -168,9 +168,9 @@ test("#2793: a template edited out from under the tool form REFUSES, and never i
   const rendered = renderTemplate(template, values, "worktree-prune");
   assert.match(inToolForm(rendered), /^WorkingDirectory=\/srv\/acme\/tools\/agent-org$/m, "POSITIVE CONTROL: the intact text is transformed");
   const noStart = rendered.replace(/^ExecStart=.*pnpm.*$/m, "");
-  assert.equal(refusal(() => inToolForm(noStart)).name, "HostConfigRefusal", "an anchor that matches nothing");
+  assert.equal(refusal(() => inToolForm(noStart)).name, "HostConfigRefusalError", "an anchor that matches nothing");
   const twoStarts = rendered.replace(/^ExecStart=.*pnpm.*$/m, (line) => `${line}\n${line}`);
-  assert.equal(refusal(() => inToolForm(twoStarts)).name, "HostConfigRefusal", "an anchor that matches twice");
+  assert.equal(refusal(() => inToolForm(twoStarts)).name, "HostConfigRefusalError", "an anchor that matches twice");
 });
 
 test("#2793: a primary project whose declaration is missing or is not JSON refuses the render, naming the file", () => {

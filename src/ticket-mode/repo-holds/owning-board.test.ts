@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { Connection, ConnectionsRead } from "../remote-access/connections.types.ts";
-import { Unreachable } from "../remote-access/remote.ts";
+import { UnreachableError } from "../remote-access/remote.ts";
 import type { Forward } from "../remote-access/remote-proxy.types.ts";
 import { fileOnOwningBoard, movedRepositoryNamed, movedRepositoryOfRepository, movedRunOf, owningConnection } from "./owning-board.ts";
 import type { OwningBoardBehaviour, OwningBoardDependencies } from "./owning-board.types.ts";
@@ -64,7 +64,7 @@ test("HEY-218: a 503 from a search that failed is a refusal that was answered, n
 });
 
 testEach("a filing that does not come back as a ticket is refused with why", [
-  { name: "the owning board cannot be reached", reach: async () => { throw new Unreachable("ssh: no route"); }, forward: async () => assert.fail("nothing is sent"), said: "cannot reach atomaut at https://atomaut.example: ssh: no route" },
+  { name: "the owning board cannot be reached", reach: async () => { throw new UnreachableError("ssh: no route"); }, forward: async () => assert.fail("nothing is sent"), said: "cannot reach atomaut at https://atomaut.example: ssh: no route" },
   { name: "no answer came, so it may have been filed", reach: async () => {}, forward: async () => { throw new Error("no answer within 30 seconds"); }, said: "no answer from atomaut at https://atomaut.example (no answer within 30 seconds): check that board before filing it again" },
   { name: "the board refused", reach: async () => {}, forward: async () => ({ status: 400, body: JSON.stringify({ error: "title must be one line" }) }), said: "atomaut did not file it: title must be one line" },
   { name: "the answer is not JSON", reach: async () => {}, forward: async () => ({ status: 502, body: "<html>" }), said: "atomaut did not file it: it answered 502 with no ticket" },

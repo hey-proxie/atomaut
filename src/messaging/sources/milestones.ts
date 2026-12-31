@@ -28,13 +28,13 @@ const WHEN_SUBJECTS = Object.freeze({
 });
 
 /** A declaration that is present and wrong. `entry` is `milestones[i]` (with the key once it has one), `field` the dotted part within it. */
-export class MilestonesRefusal extends Error {
+export class MilestonesRefusalError extends Error {
   entry: string;
   field: string;
 
-  constructor(entry: string, field: string, { reason, source, options = {} }: RefusalDetails) {
-    super(`${source}: ${entry}${field === "" ? "" : `: ${field}`}: ${reason}`, options);
-    this.name = "MilestonesRefusal";
+  constructor(entry: string, field: string, options: RefusalDetails) {
+    super(`${options.source}: ${entry}${field === "" ? "" : `: ${field}`}: ${options.reason}`, options);
+    this.name = "MilestonesRefusalError";
     this.entry = entry;
     this.field = field;
   }
@@ -62,7 +62,7 @@ function readDeclarationText(path: string, read: typeof readFileSync): string {
   try {
     return String(read(path, "utf8"));
   } catch (error) {
-    throw new MilestonesRefusal("(file)", "", { reason: "the declaration cannot be read", source: path, options: { cause: error } });
+    throw new MilestonesRefusalError("(file)", "", { reason: "the declaration cannot be read", source: path, cause: error });
   }
 }
 
@@ -70,7 +70,7 @@ function parseDeclarationJson(text: string, path: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new MilestonesRefusal("(file)", "", { reason: "it is not valid JSON", source: path, options: { cause: error } });
+    throw new MilestonesRefusalError("(file)", "", { reason: "it is not valid JSON", source: path, cause: error });
   }
 }
 
@@ -80,12 +80,12 @@ function parseDeclarationJson(text: string, path: string): unknown {
  * `parsed` is the whole parsed file; `source` the file's path, for the refusal's first words.
  */
 export function parseMilestones(parsed: unknown, source: string = "chairman-milestones.json"): Milestone[] {
-  if (!isObject(parsed)) throw new MilestonesRefusal("(file)", "", { reason: "it must be a JSON object holding a `milestones` array", source });
+  if (!isObject(parsed)) throw new MilestonesRefusalError("(file)", "", { reason: "it must be a JSON object holding a `milestones` array", source });
   const { milestones } = parsed as Record<string, unknown>;
-  if (!Array.isArray(milestones)) throw new MilestonesRefusal("(file)", "milestones", { reason: `it must be an array, not ${describe(milestones)}`, source });
+  if (!Array.isArray(milestones)) throw new MilestonesRefusalError("(file)", "milestones", { reason: `it must be an array, not ${describe(milestones)}`, source });
   const entries = milestones.map((raw, index) => readEntry(raw, index, source));
   const duplicate = entries.find((entry, index) => entries.findIndex((other) => other.key === entry.key) !== index);
-  if (duplicate !== undefined) throw new MilestonesRefusal(`milestones (${duplicate.key})`, "key", { reason: "it is declared twice", source });
+  if (duplicate !== undefined) throw new MilestonesRefusalError(`milestones (${duplicate.key})`, "key", { reason: "it is declared twice", source });
   return entries;
 }
 
@@ -106,36 +106,36 @@ function describe(value: unknown): string {
  */
 function readEntry(raw: unknown, index: number, source: string): Milestone {
   const where = `milestones[${index}]`;
-  if (!isObject(raw)) throw new MilestonesRefusal(where, "", { reason: `it must be an object, not ${describe(raw)}`, source });
+  if (!isObject(raw)) throw new MilestonesRefusalError(where, "", { reason: `it must be an object, not ${describe(raw)}`, source });
   const holder = raw as Record<string, unknown>;
   const key = readKey(holder.key, where, source);
   const named = `${where} (${key})`;
   const unknown = Object.keys(holder).find((name) => !name.startsWith("_") && !ENTRY_KEYS.has(name));
-  if (unknown !== undefined) throw new MilestonesRefusal(named, unknown, { reason: `unknown key (known: ${[...ENTRY_KEYS].join(", ")})`, source });
+  if (unknown !== undefined) throw new MilestonesRefusalError(named, unknown, { reason: `unknown key (known: ${[...ENTRY_KEYS].join(", ")})`, source });
   return { key, what: readWhat(holder.what, named, source), when: readWhen(holder.when, named, source) };
 }
 
 function readWhat(what: unknown, entry: string, source: string): string {
-  if (what === undefined) throw new MilestonesRefusal(entry, "what", { reason: "it is missing: the sentence the chairman is told", source });
-  if (typeof what !== "string" || what.trim() === "") throw new MilestonesRefusal(entry, "what", { reason: `it must be a non-empty sentence, not ${describe(what)}`, source });
+  if (what === undefined) throw new MilestonesRefusalError(entry, "what", { reason: "it is missing: the sentence the chairman is told", source });
+  if (typeof what !== "string" || what.trim() === "") throw new MilestonesRefusalError(entry, "what", { reason: `it must be a non-empty sentence, not ${describe(what)}`, source });
   return what;
 }
 
 function readKey(key: unknown, entry: string, source: string): string {
-  if (key === undefined) throw new MilestonesRefusal(entry, "key", { reason: "it is missing", source });
+  if (key === undefined) throw new MilestonesRefusalError(entry, "key", { reason: "it is missing", source });
   if (typeof key !== "string" || !MILESTONE_KEY.test(key) || key.length > MAX_MILESTONE_KEY_LENGTH) {
-    throw new MilestonesRefusal(entry, "key", { reason: `${JSON.stringify(key)} is not a key (letters, digits, \`.\`, \`_\` and \`-\`, at most ${MAX_MILESTONE_KEY_LENGTH} characters, no whitespace)`, source });
+    throw new MilestonesRefusalError(entry, "key", { reason: `${JSON.stringify(key)} is not a key (letters, digits, \`.\`, \`_\` and \`-\`, at most ${MAX_MILESTONE_KEY_LENGTH} characters, no whitespace)`, source });
   }
   return key;
 }
 
 function readWhen(when: unknown, entry: string, source: string): When {
-  if (when === undefined) throw new MilestonesRefusal(entry, "when", { reason: "it is missing: a moment with no condition can never be told", source });
-  if (!isObject(when)) throw new MilestonesRefusal(entry, "when", { reason: `it must be an object, not ${describe(when)}`, source });
+  if (when === undefined) throw new MilestonesRefusalError(entry, "when", { reason: "it is missing: a moment with no condition can never be told", source });
+  if (!isObject(when)) throw new MilestonesRefusalError(entry, "when", { reason: `it must be an object, not ${describe(when)}`, source });
   const condition = when as Record<string, unknown>;
   const subjects = ["row", "pr", "release"].filter((name) => Object.hasOwn(condition, name));
   if (subjects.length !== 1) {
-    throw new MilestonesRefusal(entry, "when", { reason: `it must name exactly one of row, pr or release (found ${subjects.length === 0 ? "none" : subjects.join(", ")})`, source });
+    throw new MilestonesRefusalError(entry, "when", { reason: `it must name exactly one of row, pr or release (found ${subjects.length === 0 ? "none" : subjects.join(", ")})`, source });
   }
   if (subjects[0] === "release") return readRelease(condition, entry, source);
   return readNumbered({ when: condition, subject: subjects[0] === "row" ? "row" : "pull", entry, source });
@@ -154,10 +154,10 @@ function readNumbered({ when, subject, entry, source }: NumberedCondition): When
   const { number: field, confirm } = WHEN_SUBJECTS[subject];
   const allowed = new Set([field, confirm, "repo"]);
   const stray = Object.keys(when).find((name) => !name.startsWith("_") && !allowed.has(name));
-  if (stray !== undefined) throw new MilestonesRefusal(entry, `when.${stray}`, { reason: `unknown key for a \`${field}\` condition (known: ${[...allowed].join(", ")})`, source });
+  if (stray !== undefined) throw new MilestonesRefusalError(entry, `when.${stray}`, { reason: `unknown key for a \`${field}\` condition (known: ${[...allowed].join(", ")})`, source });
   const number = when[field];
-  if (!isPositiveInteger(number)) throw new MilestonesRefusal(entry, `when.${field}`, { reason: `it must be a positive integer, not ${JSON.stringify(number)}`, source });
-  if (when[confirm] !== true) throw new MilestonesRefusal(entry, `when.${confirm}`, { reason: `it must be \`true\` (the condition is that it ${confirm === "closed" ? "is closed" : "is merged"})`, source });
+  if (!isPositiveInteger(number)) throw new MilestonesRefusalError(entry, `when.${field}`, { reason: `it must be a positive integer, not ${JSON.stringify(number)}`, source });
+  if (when[confirm] !== true) throw new MilestonesRefusalError(entry, `when.${confirm}`, { reason: `it must be \`true\` (the condition is that it ${confirm === "closed" ? "is closed" : "is merged"})`, source });
   return { subject, repo: readRepository(when, entry, source), number };
 }
 
@@ -170,16 +170,16 @@ function readNumbered({ when, subject, entry, source }: NumberedCondition): When
 function readRepository(when: Record<string, unknown>, entry: string, source: string): string | null {
   if (when.repo === undefined) return null;
   if (typeof when.repo !== "string" || !REPO.test(when.repo)) {
-    throw new MilestonesRefusal(entry, "when.repo", { reason: `${JSON.stringify(when.repo)} is not an owner/name`, source });
+    throw new MilestonesRefusalError(entry, "when.repo", { reason: `${JSON.stringify(when.repo)} is not an owner/name`, source });
   }
   return when.repo;
 }
 
 function readRelease(when: Record<string, unknown>, entry: string, source: string): When {
   const stray = Object.keys(when).find((name) => !name.startsWith("_") && !["release", "repo"].includes(name));
-  if (stray !== undefined) throw new MilestonesRefusal(entry, `when.${stray}`, { reason: "unknown key for a `release` condition (known: release, repo)", source });
+  if (stray !== undefined) throw new MilestonesRefusalError(entry, `when.${stray}`, { reason: "unknown key for a `release` condition (known: release, repo)", source });
   if (typeof when.release !== "string" || when.release.trim() === "") {
-    throw new MilestonesRefusal(entry, "when.release", { reason: `it must be a non-empty tag, not ${describe(when.release)}`, source });
+    throw new MilestonesRefusalError(entry, "when.release", { reason: `it must be a non-empty tag, not ${describe(when.release)}`, source });
   }
   return { subject: "release", repo: readRepository(when, entry, source), tag: when.release };
 }

@@ -19,7 +19,7 @@ export function assertFixLeavesNoAlias(name: string, file: object): void {
   const fix = spawnSync(process.execPath, [DOCTOR, "--fix"], { env: environment, encoding: "utf8", timeout: 120_000 });
   assert.match(fix.stdout, /moved, and the old file is kept at/, `${name}: ${fix.stdout}${fix.stderr}`);
   const plain = spawnSync(process.execPath, [DOCTOR], { env: environment, encoding: "utf8", timeout: 120_000 });
-  assert.doesNotMatch(plain.stderr, /REFUSED|ProjectDeclarationRefusal/, name);
+  assert.doesNotMatch(plain.stderr, /REFUSED|ProjectDeclarationRefusalError/, name);
   assert.doesNotMatch(plain.stdout, /^FAIL {2}alias /m, `${name}: an alias row remains`);
   assert.match(plain.stdout, /tracker \(linear\)/, `${name}: the tracker's provider row is there`);
 }

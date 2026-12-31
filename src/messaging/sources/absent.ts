@@ -1,11 +1,11 @@
 /**
- * A source the project does not have (HEY-340): each of these runs a read and says {@link NotApplicable} where the failure is that there is nothing to read.
+ * A source the project does not have (HEY-340): each of these runs a read and says {@link NotApplicableError} where the failure is that there is nothing to read.
  * @module
  */
 import { refusalStatus } from "../../lib/text/gh-status.ts";
 import type { ProjectFileRead, WorkflowLocation, WorkflowRunsRead } from "./absent.types.ts";
 import type { Repository } from "./readers/repository.types.ts";
-import { NotApplicable } from "./stall.ts";
+import { NotApplicableError } from "./stall.ts";
 
 /**
  * What `read` makes of the fleet file at `path`. A MISSING file is a project with no fleet; one that is there but stale, malformed or unreadable stays a
@@ -23,7 +23,7 @@ export function ifTheProjectHasIt<T>(path: string, read: ProjectFileRead<T>): T 
 
 function absentFile(error: unknown, path: string): unknown {
   const { code, path: missing } = error as NodeJS.ErrnoException;
-  return code === "ENOENT" && missing === path ? new NotApplicable(`${path} does not exist, so there is nothing to read`) : error;
+  return code === "ENOENT" && missing === path ? new NotApplicableError(`${path} does not exist, so there is nothing to read`) : error;
 }
 
 /**
@@ -40,7 +40,7 @@ export async function ifTheRepositoryHasIt<T>({ github, repo, workflow }: Workfl
     return await read();
   } catch (error) {
     const isAbsent = refusalStatus(error) === 404 && await canReadRuns({ github, repo });
-    throw isAbsent ? new NotApplicable(`${repo} has no workflow ${workflow}`) : error;
+    throw isAbsent ? new NotApplicableError(`${repo} has no workflow ${workflow}`) : error;
   }
 }
 

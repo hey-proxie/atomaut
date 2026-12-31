@@ -27,7 +27,7 @@ import { CAUSES, parseProjectCauseModule, PROFILES, TOOL_CAUSE_DECLARATIONS } fr
 import { CauseDeclarationRefusalError, causesOf, declareCause, declaredCauses, GROUPS, profilesOf } from "../../failures/cause-shape.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../../project/project-config.ts";
+import { HOME_CHECKOUT, ProjectDeclarationRefusalError } from "../../project/project-config.ts";
 import { homeRolesDirectory, parseRolesDirectory, roleBriefPath } from "../../project/project-roles.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 
@@ -71,7 +71,7 @@ testEach("a refusal is REFUSED naming what it refuses", [
   {
     name: "a MISSING declared directory is REFUSED, naming it -- never silently answered with a11ign's",
     attempts: [roleBriefInMissingDirectory],
-    refusal: ProjectDeclarationRefusal,
+    refusal: ProjectDeclarationRefusalError,
     key: "field",
     value: "roles.dir",
     pattern: /\.agent-org\/roles/,
@@ -168,7 +168,7 @@ test("parseProjectCauseModule reads `causes.module`, ABSENT reads as none, and r
   assert.equal(parseProjectCauseModule({ causes: { module: "plugins/causes.ts" } }), "plugins/causes.ts");
   for (const bad of [{ causes: {} }, { causes: { module: "" } }, { causes: { module: 7 } }, { causes: [] }]) {
     assert.throws(() => parseProjectCauseModule(bad), (error: unknown) => {
-      assert.ok(error instanceof ProjectDeclarationRefusal, `expected a ProjectDeclarationRefusal, got ${String(error)}`);
+      assert.ok(error instanceof ProjectDeclarationRefusalError, `expected a ProjectDeclarationRefusalError, got ${String(error)}`);
       return true;
     });
   }
@@ -182,7 +182,7 @@ test("parseRolesDir is PURE and refuses a missing or mistyped `roles`/`roles.dir
   assert.equal(parseRolesDirectory({ roles: { dir: ".agent-org/roles" } }), ".agent-org/roles");
   for (const bad of [{}, { roles: null }, { roles: [] }, { roles: {} }, { roles: { dir: "" } }, { roles: { dir: 7 } }]) {
     assert.throws(() => parseRolesDirectory(bad), (error: unknown) => {
-      assert.ok(error instanceof ProjectDeclarationRefusal, `expected a ProjectDeclarationRefusal, got ${String(error)}`);
+      assert.ok(error instanceof ProjectDeclarationRefusalError, `expected a ProjectDeclarationRefusalError, got ${String(error)}`);
       return true;
     });
   }

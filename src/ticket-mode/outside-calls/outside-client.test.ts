@@ -9,7 +9,7 @@ import type { ClassifiedCase } from "./outside-client.types.ts";
 import { BREAKER_FAILURES, BREAKER_OPEN_MS } from "./outside-client/breaker.ts";
 import { failureKindOf, isTransient, programKindOf } from "./outside-client/failure-kind.ts";
 import { OUTAGE_COUNTED_ONCE_MS } from "./outside-client/outage.ts";
-import { ServiceUnavailable } from "./outside-client/service-unavailable.ts";
+import { ServiceUnavailableError } from "./outside-client/service-unavailable.ts";
 import { isRetryableWrite } from "./result-write-retry.ts";
 
 /**
@@ -98,10 +98,10 @@ test("Given a service fails 10 times in a row on a connection reset, its breaker
   const failing = async (): Promise<string> => { made += 1; throw reset(); };
   await assert.rejects(client.call("github", failing), /fetch failed/);
   await assert.rejects(client.call("github", failing), /fetch failed/);
-  await assert.rejects(client.call("github", failing), ServiceUnavailable);
+  await assert.rejects(client.call("github", failing), ServiceUnavailableError);
   assert.equal(made, BREAKER_FAILURES, "no attempt is made once ten in a row have failed");
   const refused = await failureOf(client.call("github", failing));
-  assert.ok(refused instanceof ServiceUnavailable);
+  assert.ok(refused instanceof ServiceUnavailableError);
   assert.match(refused.message, /^GitHub is unavailable: 10 calls in a row failed/);
   assert.equal(made, BREAKER_FAILURES, "refused at once: the service is not asked");
   assert.equal(isTransient(refused), true, "a refusal of the breaker is transient: a run that meets it is not a crash");
@@ -118,7 +118,7 @@ test("A breaker that lets a call through after its time opens again at once when
   for (let call = 0; call < 3; call += 1) await failureOf(client.call("github", failing));
   advance(BREAKER_OPEN_MS);
   let made = 0;
-  await assert.rejects(client.call("github", async () => { made += 1; throw reset(); }), ServiceUnavailable, "the trial fails, and its retry is refused");
+  await assert.rejects(client.call("github", async () => { made += 1; throw reset(); }), ServiceUnavailableError, "the trial fails, and its retry is refused");
   assert.equal(made, 1);
 });
 
@@ -147,7 +147,7 @@ test("The one rule: the network, a 5xx and an open breaker are transient; a 429 
     [new DOMException("late", "TimeoutError"), "network", true],
     [Object.assign(new Error("Linear answered 503"), { status: 503 }), "server", true],
     [new Error("wrapped", { cause: Object.assign(new Error("Linear answered 502"), { status: 502 }) }), "server", true],
-    [new ServiceUnavailable("linear", 10, 0), "unavailable", true],
+    [new ServiceUnavailableError({ service: "linear", failures: 10, until: 0 }), "unavailable", true],
     [Object.assign(new Error("Linear answered 429"), { status: 429 }), "rate-limit", false],
     [Object.assign(new Error("Linear answered 404"), { status: 404 }), "refused", false],
     [new Error("Linear answered 200: Entity not found"), "refused", false],
@@ -181,7 +181,7 @@ test("A 5xx that goes on is returned after the fourth attempt, for the caller to
 test("A call the breaker refuses part-way, after its own attempts failed, is one failed call", async () => {
   const ledger = createCallLedger(() => 1000);
   const client = createOutsideClient({ ledger, now: () => 1000, sleep: async () => undefined, breakerFailures: 2 });
-  await assert.rejects(client.call("linear", async () => { throw reset(); }), ServiceUnavailable);
+  await assert.rejects(client.call("linear", async () => { throw reset(); }), ServiceUnavailableError);
   assert.deepEqual(ledger.figures().linear, { calls: 1, failures: 1, failuresPer100: 100 });
 });
 
@@ -189,7 +189,7 @@ test("A11-399: a call the breaker refuses part-way moves no last-call time, so a
   let clock = 1000;
   const ledger = createCallLedger(() => clock);
   const client = createOutsideClient({ ledger, now: () => clock, sleep: async () => { clock += 100; ledger.record("linear", false); clock += 100; }, breakerFailures: 2 });
-  await assert.rejects(client.call("linear", async () => { clock += 10; throw reset(); }), ServiceUnavailable);
+  await assert.rejects(client.call("linear", async () => { clock += 10; throw reset(); }), ServiceUnavailableError);
   assert.deepEqual(ledger.figures().linear, { calls: 3, failures: 1, failuresPer100: 33.3 }, "the refused call is counted once, as failed");
   assert.equal(isNetworkUpSince(ledger, 500), true, "its last failed attempt came before the good call");
 });
@@ -362,7 +362,7 @@ test("Given gh fails 10 times in a row on a connection reset, the board's next g
   const byExit = { exitOf: (answer: ReturnType<typeof ghExit>) => answer } as const;
   const answers = [await client.call("github", reset, byExit), await client.call("github", reset, byExit)];
   assert.deepEqual(answers.map(({ status }) => status), [1, 1], "a gh that failed every try answers its last exit, for the runner to read as it always did");
-  await assert.rejects(client.call("github", reset, byExit), ServiceUnavailable, "the tenth failed attempt in a row opens the breaker part-way through the third call");
+  await assert.rejects(client.call("github", reset, byExit), ServiceUnavailableError, "the tenth failed attempt in a row opens the breaker part-way through the third call");
   assert.equal(made, BREAKER_FAILURES);
   await assert.rejects(client.call("github", reset, byExit), /GitHub is unavailable: 10 calls in a row failed/);
   assert.equal(made, BREAKER_FAILURES, "refused at once: gh is not run");

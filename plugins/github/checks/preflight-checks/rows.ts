@@ -1,5 +1,5 @@
 import type { PluginCheck } from "../../../../src/plugins/manifest/doctor.types.ts";
-import { GhFailure } from "../../gh.ts";
+import { GhFailureError } from "../../gh.ts";
 import type { Access } from "../preflight-checks.types.ts";
 import type { Attempt } from "./rows.types.ts";
 
@@ -37,7 +37,7 @@ export async function refusalIsAPersons<T>(access: Access, work: Attempt<T>): Pr
 
 /** The first line that says why `error` happened: what `gh` printed, or the error's own message. */
 export function reasonOf(error: unknown): string {
-  const text = error instanceof GhFailure ? error.stderr : (Error.isError(error) ? error.message : String(error));
+  const text = error instanceof GhFailureError ? error.stderr : (Error.isError(error) ? error.message : String(error));
   return text.split("\n").find((line) => line.trim() !== "")?.trim() ?? "no reason given";
 }
 

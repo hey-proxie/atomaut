@@ -7,21 +7,21 @@ import { isAbsolute } from "node:path";
 import type { FieldLookup, ParseDeclaration, ReadDeclarationFile, RefusalDetail } from "./declaration-fields.types.ts";
 
 /** A refusal that names the field, so a test can tell WHICH rule fired. */
-export class HostConfigRefusal extends Error {
+export class HostConfigRefusalError extends Error {
   field: string;
   source: string;
   /**
    * @param field the field the refusal names
    * @param why what is wrong with it
-   * @param detail where the refusal comes from, and the error it wraps
-   * @param detail.source the file the value came from
-   * @param detail.cause the error this refusal wraps, if any
+   * @param options where the refusal comes from, and the error it wraps
+   * @param options.source the file the value came from
+   * @param options.cause the error this refusal wraps, if any
    */
-  constructor(field: string, why: string, detail: RefusalDetail) {
-    super(`${detail.source}: \`${field}\` ${why}`, detail);
-    this.name = "HostConfigRefusal";
+  constructor(field: string, why: string, options: RefusalDetail) {
+    super(`${options.source}: \`${field}\` ${why}`, options);
+    this.name = "HostConfigRefusalError";
     this.field = field;
-    this.source = detail.source;
+    this.source = options.source;
   }
 }
 
@@ -48,7 +48,7 @@ export function readDeclarationText(path: string, read: ReadDeclarationFile): st
   try {
     return read(path, "utf8");
   } catch (error) {
-    throw new HostConfigRefusal("(file)", "the declaration cannot be read", { source: path, cause: error });
+    throw new HostConfigRefusalError("(file)", "the declaration cannot be read", { source: path, cause: error });
   }
 }
 
@@ -61,7 +61,7 @@ export function parseDeclarationJson(text: string, source: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new HostConfigRefusal("(file)", "it is not valid JSON", { source, cause: error });
+    throw new HostConfigRefusalError("(file)", "it is not valid JSON", { source, cause: error });
   }
 }
 
@@ -77,7 +77,7 @@ export function requiredList({ from, name, at, source }: FieldLookup): unknown[]
   const value = from[name];
   if (!Array.isArray(value)) {
     const why = Object.hasOwn(from, name) ? `it must be a list, not ${describe(value)}` : "it is missing";
-    throw new HostConfigRefusal(`${at}${name}`, why, { source });
+    throw new HostConfigRefusalError(`${at}${name}`, why, { source });
   }
   return value;
 }
@@ -107,7 +107,7 @@ export function requiredPath({ from, name, at, source }: FieldLookup) {
   const value = requiredString({ from, name, at, source });
   const badPath = !isAbsolute(value) || (value.length > 1 && value.endsWith("/"));
   if (badPath) {
-    throw new HostConfigRefusal(`${at}${name}`, `it must be an absolute path with no trailing slash, not ${JSON.stringify(value)}`, { source });
+    throw new HostConfigRefusalError(`${at}${name}`, `it must be an absolute path with no trailing slash, not ${JSON.stringify(value)}`, { source });
   }
   return value;
 }
@@ -123,7 +123,7 @@ export function requiredString({ from, name, at, source }: FieldLookup) {
   const value = from[name];
   if (typeof value !== "string") {
     const why = Object.hasOwn(from, name) ? `it must be a string, not ${describe(value)}` : "it is missing";
-    throw new HostConfigRefusal(`${at}${name}`, why, { source });
+    throw new HostConfigRefusalError(`${at}${name}`, why, { source });
   }
   return value;
 }
@@ -135,6 +135,6 @@ export function requiredString({ from, name, at, source }: FieldLookup) {
  * @returns the object
  */
 export function requiredObject(entry: unknown, at: string, source: string): Record<string, unknown> {
-  if (!isObject(entry)) throw new HostConfigRefusal(at, `it must be an object, not ${describe(entry)}`, { source });
+  if (!isObject(entry)) throw new HostConfigRefusalError(at, `it must be an object, not ${describe(entry)}`, { source });
   return entry;
 }

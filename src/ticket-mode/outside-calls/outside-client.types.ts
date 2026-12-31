@@ -1,7 +1,7 @@
 import type { WatchedCall } from "../accepted-writes/scope.types.ts";
 import type { CallLedger, CallService } from "./call-outcomes.types.ts";
 import type { BreakerState, OutageLines } from "./outage-lines.types.ts";
-import { type ServiceUnavailable } from "./outside-client/service-unavailable.ts";
+import { type ServiceUnavailableError } from "./outside-client/service-unavailable.ts";
 import type { PersonWrites } from "./person-writes.types.ts";
 
 /** What kind of failure an outside call had, which decides whether it is retried. */
@@ -12,6 +12,9 @@ export type ProgramExit = Readonly<{ status: number | null; stderr: string }>;
 
 /** The outside services the ticket mode calls. */
 export type OutsideService = CallService;
+
+/** A service whose breaker is open: the failures in a row that opened it, and when it lets a call through again, in ms since the epoch. */
+export type OpenBreaker = Readonly<{ service: OutsideService; failures: number; until: number }>;
 
 /** What one attempt at an outside call came to. */
 export type AttemptOutcome = Readonly<{ failed: boolean; failure: unknown; kind: FailureKind | null; threw: boolean; retryInMs: number | null }>;
@@ -59,7 +62,7 @@ export type OutsideClientDependencies = Readonly<{
 /** A breaker that stops calls to a service after too many failures in a row. */
 export type Breaker = Readonly<{
   /** The refusal for a call at this moment, or null when the call may be made. */
-  refusal: (isWrite: boolean) => ServiceUnavailable | null;
+  refusal: (isWrite: boolean) => ServiceUnavailableError | null;
   /** Notes an attempt: a failure a retry could get past adds to the failures in a row, and anything else (an answer, or a refusal, which is the service answering) clears them. */
   note: (kind: FailureKind | null) => BreakerState;
 }>;
@@ -132,7 +135,7 @@ export type OutageOf = (service: OutsideService) => Outage;
 export type AdmissionCheck = { writes: PersonWrites; service: OutsideService; breaker: Breaker; isWrite: boolean };
 
 /** Whether an attempt may be made, and whether it is a probe through an open breaker. */
-export type Admission = { refusal: ServiceUnavailable | null; probe: boolean };
+export type Admission = { refusal: ServiceUnavailableError | null; probe: boolean };
 
 /** What decides whether a failed attempt is tried again within its call. */
 export type RetryDecision = { kind: FailureKind | null; once: boolean | undefined; tries: number; waits: readonly number[]; };

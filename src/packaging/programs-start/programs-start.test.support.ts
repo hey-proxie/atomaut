@@ -20,7 +20,7 @@ const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const NO_NETWORK = new URL("../../test-host/stand-ins/no-network-preload.ts", import.meta.url).href;
 const START_MS = 30_000;
 /** What is written when a file could not even be loaded: that says nothing about its start. */
-const NOT_LOADED = /ProjectDeclarationRefusal|ERR_MODULE_NOT_FOUND|SyntaxError|ReferenceError/;
+const NOT_LOADED = /ProjectDeclarationRefusalError|ERR_MODULE_NOT_FOUND|SyntaxError|ReferenceError/;
 /** The folders of `src/commands/` whose commands handle a piece of work, from its ticket to the trunk. */
 const WORK_FOLDERS = /^commands\/(?:ticket-mode|worktree|pulls|queue|trunk|board|outside)\//;
 

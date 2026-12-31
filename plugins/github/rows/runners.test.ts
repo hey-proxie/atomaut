@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "./runners.ts";
 import type { CalledExec, NodeErrorCode } from "./runners.types.ts";
 
@@ -37,9 +37,9 @@ test("a guard that throws stops the call before a process is started, whichever 
 
 test("what gh printed on stderr goes through unless the caller keeps it, on a success and on a failure alike; a failure throws what execFileSync threw", () => {
   const { dependencies, told } = injected({ status: 1, stdout: "partial", stderr: "gh: Not Found (HTTP 404)\n" });
-  assert.throws(() => runnerWith(dependencies)(["api", "x"]), (error: unknown) => error instanceof GhFailure && error.status === 1 && error.stdout === "partial" && /^Command failed: gh api x\ngh: Not Found/.test(error.message));
+  assert.throws(() => runnerWith(dependencies)(["api", "x"]), (error: unknown) => error instanceof GhFailureError && error.status === 1 && error.stdout === "partial" && /^Command failed: gh api x\ngh: Not Found/.test(error.message));
   assert.deepEqual(told, ["gh: Not Found (HTTP 404)"], "the line is told once, without its newline");
-  assert.throws(() => runnerWith(dependencies, { echo: false })(["api", "x"]), GhFailure);
+  assert.throws(() => runnerWith(dependencies, { echo: false })(["api", "x"]), GhFailureError);
   assert.deepEqual(told, ["gh: Not Found (HTTP 404)"], "echo: false tells nothing");
 });
 
@@ -55,7 +55,7 @@ test("the async runner resolves with the text and rejects with the same error th
   assert.equal(await asyncRunnerWith(ok.dependencies, { timeoutMs: 60_000, maxBuffer: 64_000_000 })(["issue", "view", "1"]), "text");
   assert.deepEqual(ok.called[0].options, { timeoutMs: 60_000, maxBuffer: 64_000_000 });
   const failed = injected({ status: 1, stdout: "", stderr: "gh: Label does not exist (HTTP 404)\n" });
-  await assert.rejects(() => asyncRunnerWith(failed.dependencies, { echo: false })(["api", "x"]), (error: unknown) => error instanceof GhFailure && /Label does not exist/.test((error as GhFailure).stderr));
+  await assert.rejects(() => asyncRunnerWith(failed.dependencies, { echo: false })(["api", "x"]), (error: unknown) => error instanceof GhFailureError && /Label does not exist/.test((error as GhFailureError).stderr));
 });
 
 test("the answering runner never throws: it answers the status and what was printed, the spawn error where there was one, and hands its input on", () => {

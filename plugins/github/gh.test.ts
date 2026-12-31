@@ -8,8 +8,8 @@ import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outco
 import { createOutsideClient, RETRY_WAITS_MS } from "../../src/ticket-mode/outside-calls/outside-client.ts";
 import { BREAKER_FAILURES } from "../../src/ticket-mode/outside-calls/outside-client/breaker.ts";
 import { isTransient } from "../../src/ticket-mode/outside-calls/outside-client/failure-kind.ts";
-import { ServiceUnavailable } from "../../src/ticket-mode/outside-calls/outside-client/service-unavailable.ts";
-import { accountRunner, asyncAccountRunner, asyncGhRunner, GH_TIMEOUT_MS, GhFailure, ghRunner, isRead } from "./gh.ts";
+import { ServiceUnavailableError } from "../../src/ticket-mode/outside-calls/outside-client/service-unavailable.ts";
+import { accountRunner, asyncAccountRunner, asyncGhRunner, GH_TIMEOUT_MS, GhFailureError, ghRunner, isRead } from "./gh.ts";
 import type { AttemptOptions, AttemptRun, EnvironmentOption, RecordedExec, RecordingAnswer, WithoutEnvironmentOption } from "./gh.types.ts";
 
 /** An `exec` that records what it was asked to run and answers `answer`. */
@@ -37,14 +37,14 @@ test("a runner made with a longer cut (the wake's reports read for two minutes) 
 
 test("a call that exits non-zero throws the command and what gh printed, so a reader that looks for HTTP 404 in it finds it", () => {
   const { exec } = recording({ status: 1, stderr: "gh: Not Found (HTTP 404)\n" });
-  assert.throws(() => ghRunner({ exec })(["api", "repos/a/b/branches/x"]), (error: unknown) => error instanceof GhFailure
+  assert.throws(() => ghRunner({ exec })(["api", "repos/a/b/branches/x"]), (error: unknown) => error instanceof GhFailureError
     && error.message === "Command failed: gh api repos/a/b/branches/x\ngh: Not Found (HTTP 404)\n" && error.status === 1 && /HTTP 404/.test(error.message));
 });
 
 test("a refused call keeps what gh printed on stdout, because a rate-limit refusal still answers the headers that say when the pool returns", () => {
   const headers = "HTTP/2.0 403 Forbidden\nX-Ratelimit-Remaining: 0\nX-Ratelimit-Limit: 5000\nX-Ratelimit-Reset: 1790000000\n";
   const { exec } = recording({ status: 1, stdout: headers, stderr: "gh: API rate limit exceeded\n" });
-  assert.throws(() => ghRunner({ exec })(["api", "graphql", "-i"]), (error: unknown) => error instanceof GhFailure && (error as GhFailure).stdout === headers,
+  assert.throws(() => ghRunner({ exec })(["api", "graphql", "-i"]), (error: unknown) => error instanceof GhFailureError && (error as GhFailureError).stdout === headers,
     "api-pool.ts's rawResponse reads the headers off a thrown error's stdout, as it did off execFileSync's");
 });
 
@@ -61,14 +61,14 @@ test("a runner given an echo tells it what gh printed on stderr, on success and 
   const ok = recording({ status: 0, stdout: "x", stderr: "! Pull request #7 is already queued to merge\n" });
   ghRunner(ok, { echo: (text) => { said.push(text); } })(["pr", "merge"]);
   const failed = recording({ status: 1, stderr: "HTTP 403\n" });
-  assert.throws(() => ghRunner(failed, { echo: (text) => { said.push(text); } })(["pr", "view"]), GhFailure);
+  assert.throws(() => ghRunner(failed, { echo: (text) => { said.push(text); } })(["pr", "view"]), GhFailureError);
   ghRunner(recording({ status: 0 }), { echo: (text) => { said.push(text); } })(["pr", "list"]);
   assert.deepEqual(said, ["! Pull request #7 is already queued to merge", "HTTP 403"], "an empty stderr says nothing");
 });
 
 test("a gh that cannot start is a failure with the reason, not a pass with no text", () => {
   const { exec } = recording({ status: null, stderr: "spawn gh ENOENT" });
-  assert.throws(() => ghRunner({ exec })(["pr", "list"]), (error: unknown) => error instanceof GhFailure && error.status === null && error.message === "spawn gh ENOENT", "the message is the spawn error itself, as execFileSync threw it");
+  assert.throws(() => ghRunner({ exec })(["pr", "list"]), (error: unknown) => error instanceof GhFailureError && error.status === null && error.message === "spawn gh ENOENT", "the message is the spawn error itself, as execFileSync threw it");
 });
 
 test("a runner made with an environment runs every call with it", () => {
@@ -120,7 +120,7 @@ test("A11-436: the board's gh call that met a connection reset is tried again th
 
 test("A11-436: a gh answer GitHub gave (a 404) is not tried again, and still rejects with the GhFailure a reader looks for HTTP 404 in", async () => {
   const { dependencies, ledger, runs } = boardGh({ status: 1, stderr: "gh: Not Found (HTTP 404)\n" });
-  await assert.rejects(asyncGhRunner(dependencies)(["api", "repos/a/b/branches/x"]), (error: unknown) => error instanceof GhFailure && /HTTP 404/.test(error.message) && !isTransient(error));
+  await assert.rejects(asyncGhRunner(dependencies)(["api", "repos/a/b/branches/x"]), (error: unknown) => error instanceof GhFailureError && /HTTP 404/.test(error.message) && !isTransient(error));
   assert.equal(runs.length, 1);
   assert.deepEqual(ledger.figures().github, { calls: 1, failures: 0, failuresPer100: 0 });
 });
@@ -128,9 +128,9 @@ test("A11-436: a gh answer GitHub gave (a 404) is not tried again, and still rej
 test("A11-436: given gh fails 10 times in a row on a connection reset, the board's next gh call is refused at once and says GitHub is unavailable", async () => {
   const { dependencies, runs } = boardGh({ status: 1, stderr: "read tcp: connection reset by peer\n" });
   const gh = asyncGhRunner(dependencies);
-  await assert.rejects(gh(["pr", "list"]), (error: unknown) => error instanceof GhFailure && isTransient(error), "every try failed: the last try's failure, transient");
-  await assert.rejects(gh(["pr", "list"]), GhFailure);
-  await assert.rejects(gh(["pr", "list"]), ServiceUnavailable);
+  await assert.rejects(gh(["pr", "list"]), (error: unknown) => error instanceof GhFailureError && isTransient(error), "every try failed: the last try's failure, transient");
+  await assert.rejects(gh(["pr", "list"]), GhFailureError);
+  await assert.rejects(gh(["pr", "list"]), ServiceUnavailableError);
   assert.equal(runs.length, BREAKER_FAILURES);
   await assert.rejects(gh(["pr", "view", "1"]), /GitHub is unavailable/);
   assert.equal(runs.length, BREAKER_FAILURES, "refused at once: gh did not run");
@@ -141,20 +141,20 @@ test("A11-436: given gh fails 10 times in a row on a connection reset, the board
 test("A11-436: a runner with no outside client (a process that is not the board) runs gh once, and exec counts it", async () => {
   const runs: ExecOptions[] = [];
   const execAsync = async (_file: string, _arguments: readonly string[], options: ExecOptions = {}): Promise<ExecResult> => { runs.push(options); return { status: 1, stdout: "", stderr: "HTTP 502\n" }; };
-  await assert.rejects(asyncGhRunner({ execAsync })(["pr", "list"]), GhFailure);
+  await assert.rejects(asyncGhRunner({ execAsync })(["pr", "list"]), GhFailureError);
   assert.deepEqual(runs, [{ timeoutMs: GH_TIMEOUT_MS, env: {} }]);
 });
 
 test("A11-436: the client cuts a gh attempt only after gh's own cut, so a gh that runs past its time answers as it always did, a GhFailure with no status", async () => {
   let asked: AttemptOptions = {};
   const outside = async <T>(attempt: AttemptRun<T>, options: AttemptOptions = {}): Promise<T> => { asked = options; return attempt(new AbortController().signal); };
-  await assert.rejects(asyncGhRunner({ execAsync, outside }, { timeoutMs: 120_000 })(["api", "x"]), (error: unknown) => error instanceof GhFailure && error.status === null);
+  await assert.rejects(asyncGhRunner({ execAsync, outside }, { timeoutMs: 120_000 })(["api", "x"]), (error: unknown) => error instanceof GhFailureError && error.status === null);
   assert.equal(asked.attemptMs !== undefined && asked.attemptMs > 120_000, true);
 });
 
 test("A11-436: a gh write that failed on the network is made once, because a second try could repeat it (a comment posted twice); the breaker and the figure still see it", async () => {
   const { dependencies, ledger, runs, waits } = boardGh({ status: 1, stderr: "HTTP 502: Bad Gateway\n" });
-  await assert.rejects(asyncGhRunner(dependencies)(["api", "-X", "POST", "repos/a/b/issues/1/comments", "-f", "body=hi"]), GhFailure);
+  await assert.rejects(asyncGhRunner(dependencies)(["api", "-X", "POST", "repos/a/b/issues/1/comments", "-f", "body=hi"]), GhFailureError);
   assert.deepEqual([runs.length, waits], [1, []]);
   assert.deepEqual(ledger.figures().github, { calls: 1, failures: 1, failuresPer100: 100 });
 });

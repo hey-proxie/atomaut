@@ -2,7 +2,7 @@
 /** The ssh calls a tunnel is made of: their options and argv, and the read of the remote instance's port, key and terminal. */
 import type { SshConnection } from "../connections.types.ts";
 import type { Runner } from "../remote.types.ts";
-import { parseRemoteInfo,Unreachable } from "../remote-info-parsing.ts";
+import { parseRemoteInfo,UnreachableError } from "../remote-info-parsing.ts";
 import type { RemoteInfo } from "../remote-info-parsing.types.ts";
 import type { Exit } from "../remote-process-runs.types.ts";
 import { redact } from "./reason-redaction.ts";
@@ -25,7 +25,7 @@ const INFO_MS = 30_000;
  */
 export async function readInfo(connection: SshConnection, runner: Runner): Promise<RemoteInfo> {
   const read = await runner.run(infoArgv(connection), INFO_MS);
-  if (read.code !== 0) throw new Unreachable(infoFailure(read));
+  if (read.code !== 0) throw new UnreachableError(infoFailure(read));
   return parseRemoteInfo(read.stdout);
 }
 

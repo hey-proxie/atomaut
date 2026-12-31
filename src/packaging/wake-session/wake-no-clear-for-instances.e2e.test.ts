@@ -26,7 +26,7 @@ const STUB_MODE = 0o755;
 /**
  * `prompt:session <label>` against a stub herdr that lists `label` idle and records every call.
  * A git stub that fails keeps the test off the host's `~/reviews` and the primary's refs, since a reviewer's tree is re-pointed with real git before an order goes.
- * The host declaration comes from `ATOMAUT_HOST`, since without it the child dies on a ProjectDeclarationRefusal before it reaches herdr.
+ * The host declaration comes from `ATOMAUT_HOST`, since without it the child dies on a ProjectDeclarationRefusalError before it reaches herdr.
  */
 function cli(label: string) {
   const directory = mkdtempSync(join(tmpdir(), "no-clear-"));

@@ -5,7 +5,7 @@ import { afterEach, test } from "node:test";
 import { closedWorld,HOUR, T0 } from "../../../packaging/haiku-tier/haiku-tier.test.support.ts";
 import { forgetActivation } from "../../../plugins/active.ts";
 import { REPO as REPO_OF_TRACKER } from "../../../project/project-identity.ts";
-import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
+import { WindowCutShortError } from "../../../ticket-port/window-cut-short.ts";
 import { ghIssue } from "../haiku-tier-report.test.support.ts";
 import { closedRowOf, closedRowOrUnresolved,readClosedRows } from "./closed-rows.ts";
 
@@ -34,7 +34,7 @@ test("the read selects by closing time, not by update time: a row UPDATED in the
 
 test("a window the code host refuses as longer than its pages THROWS, never a count short by the rows it left behind; one that fits is read whole", () => {
   const { world } = closedWorld([{ number: 1, haiku: false, closedAt: T0 + HOUR }]);
-  world.failures.set("readRowsSince", new WindowCutShort("the issues of a11ign/agent-org since the window: more than 1000 rows, so the window may be cut short"));
+  world.failures.set("readRowsSince", new WindowCutShortError("the issues of a11ign/agent-org since the window: more than 1000 rows, so the window may be cut short"));
   assert.throws(() => readClosedRows(T0, T0 + 10 * HOUR), /may be cut short/);
   world.failures.clear();
   assert.deepEqual(readClosedRows(T0, T0 + 10 * HOUR).map((row) => row.number), [1], "control: the same world, unrefused, is read whole");

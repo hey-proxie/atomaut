@@ -5,7 +5,7 @@ import type { Admission, AdmissionCheck, AttemptedTo, AttemptFunction, AttemptSt
 import { trackerCall } from "../tracker-wait.ts";
 import { failureOf, tellAttempt, tryOnce } from "./attempt.ts";
 import { isServiceFailing, RETRIED } from "./failure-kind.ts";
-import type { ServiceUnavailable } from "./service-unavailable.ts";
+import type { ServiceUnavailableError } from "./service-unavailable.ts";
 
 export async function callService<T>(environment: CallEnvironment, request: CallRequest<T>): Promise<T> {
   const watch = watchCall(request.service);
@@ -43,7 +43,7 @@ async function attemptRound<T>(round: AttemptState<T>): Promise<Round<T>> {
 /** Whether a call of `service` with these `options` writes to GitHub: the GitHub plugin makes once every call that does not only read. PURE. */
 const isGitHubWrite = <T>({ service, options }: AttemptState<T>): boolean => service === "github" && options.once === true;
 
-function refusedPartWay<T>(round: AttemptState<T>, refusal: ServiceUnavailable): void {
+function refusedPartWay<T>(round: AttemptState<T>, refusal: ServiceUnavailableError): void {
   round.env.outages?.refused(round.service, { isWrite: isGitHubWrite(round) });
   round.watch.tried(refusal);
   if (round.tries === 0 || round.brief) return;

@@ -8,7 +8,7 @@
 import { type Socket } from "node:net";
 
 import { attemptAsync } from "../../lib/attempt.ts";
-import { Refused, request } from "./request.ts";
+import { RefusedError, request } from "./request.ts";
 import type { Connection, Line } from "./request.types.ts";
 import type { Clock, Hear, HerdrEvents, SubscriptionSettings, Timing } from "./subscription.types.ts";
 
@@ -161,7 +161,7 @@ class Subscription {
 
 /** `error` from a subscription, thrown on unless a pane went away before it was subscribed to and the `attempt` is not the last: then null, and the panes are listed again. */
 function paneGone(error: unknown, attempt: number): null {
-  if (attempt >= PANE_TRIES || !(error instanceof Refused) || error.code !== "pane_not_found") throw error;
+  if (attempt >= PANE_TRIES || !(error instanceof RefusedError) || error.code !== "pane_not_found") throw error;
   return null;
 }
 

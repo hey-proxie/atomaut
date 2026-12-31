@@ -2,7 +2,7 @@
 
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
-import { hostConfigPath, HostConfigRefusal } from "../../host/host-config.ts";
+import { hostConfigPath, HostConfigRefusalError } from "../../host/host-config.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { wrapperInputsOf } from "../../plugins/handed-to-plugins/host-place.ts";
 import type { GhWrapperWriteOptions } from "../gh-wrapper-and-notes.types.ts";
@@ -17,7 +17,7 @@ import { wrapperToolRefusal } from "../wrapper-tool-rule.ts";
  * Then the wrapper of the activated code host says whether the write may happen (`refusal`: the text names no App
  * while `host` declares `github-apps` roles, would drop the Apps the installed copy names unless `allowNoApps`, runs its minter from a temporary directory, or, in a test run, is inside the real home's bin
  * directory). A test run may not write the real home's bin directory at all (`ATOMAUT_UNDER_TEST`, set by the rstest config).
- * A refusal is a `HostConfigRefusal` and never a partial write. The tick turns it into a note, and the instance's start-up and `doctor` say it.
+ * A refusal is a `HostConfigRefusalError` and never a partial write. The tick turns it into a note, and the instance's start-up and `doctor` say it.
  * @param options what to write and where, and the file system calls that write it
  * @param options.target the path of the `gh` wrapper
  * @param options.mode the file mode
@@ -40,6 +40,6 @@ export function writeGhWrapper({ target, mode, text, host, allowNoApps = false, 
   const otherTool = wrapperToolRefusal({ host, hostFile, target, runsFrom });
   if (otherTool !== null) throw otherTool;
   const refusal = wrapper.refusal({ inputs: wrapperInputsOf(host), target, text, installed: textOf(target, read), allowNoApps, ...(under !== undefined && { under }), ...(realBin !== undefined && { realBin }) });
-  if (refusal !== null) throw new HostConfigRefusal("gh", `${refusal}, so ${target} is not written`, { source: target });
+  if (refusal !== null) throw new HostConfigRefusalError("gh", `${refusal}, so ${target} is not written`, { source: target });
   writeOwnedFile({ target, mode, text, mkdir, write, chmod, rename });
 }

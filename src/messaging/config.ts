@@ -1,5 +1,5 @@
 /**
- * This module is a leaf: it imports nothing from the tool, so it states its own refusal and its own read rather than using `ProjectDeclarationRefusal`.
+ * This module is a leaf: it imports nothing from the tool, so it states its own refusal and its own read rather than using `ProjectDeclarationRefusalError`.
  * The key's paths are references, read by `secret.ts` and never here, and `milestones` is a path inside the project; `announcementsFile` is optional.
  */
 
@@ -11,7 +11,7 @@ import { settingsRootOf } from "../lib/state-files/settings-root.ts";
 import { hasTicketOnlyShape,TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 import type { ConfigReadOptions, HostMessagingOptions, MessagingOff, MessagingOn, MessagingRootOptions, MessagingSite, MessagingSiteOptions, ParseOptions, ReadMessagingOptions, TicketSetsOptions } from "./config.types.ts";
 import { readKey } from "./config/key.ts";
-import { isObject,MessagingConfigRefusal, PROJECT_FILE } from "./config/refusal.ts";
+import { isObject,MessagingConfigRefusalError, PROJECT_FILE } from "./config/refusal.ts";
 
 export { TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 export type { MessagingOff, MessagingOn, MessagingSite } from "./config.types.ts";
@@ -104,8 +104,8 @@ export function doesTicketHostSetMessaging(hostPath: string, { read = readFileSy
  * A host with a project has no such source: it reads its project's key, so a `host` that declares one is refused.
  */
 export function parseTicketHostMessaging(host: unknown, hostPath: string, home?: string): MessagingOff | MessagingOn {
-  if (!isObject(host)) throw new MessagingConfigRefusal("(file)", "it must be a JSON object", { source: hostPath });
-  if (!hasTicketOnlyShape(host)) throw new MessagingConfigRefusal(TICKET_HOST_KEY, "this host declares a project: messaging is set in its project.json's messaging key", { source: hostPath });
+  if (!isObject(host)) throw new MessagingConfigRefusalError("(file)", "it must be a JSON object", { source: hostPath });
+  if (!hasTicketOnlyShape(host)) throw new MessagingConfigRefusalError(TICKET_HOST_KEY, "this host declares a project: messaging is set in its project.json's messaging key", { source: hostPath });
   return parseMessagingConfig(host.tickets, { home, source: hostPath, key: TICKET_HOST_KEY, projectless: true });
 }
 
@@ -123,7 +123,7 @@ function declarationText(path: string, read: typeof readFileSync): string {
   try {
     return String(read(path, "utf8"));
   } catch (error) {
-    throw new MessagingConfigRefusal("(file)", "the declaration cannot be read", { source: path, options: { cause: error } });
+    throw new MessagingConfigRefusalError("(file)", "the declaration cannot be read", { source: path, cause: error });
   }
 }
 
@@ -131,7 +131,7 @@ function parsedDeclaration(text: string, path: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new MessagingConfigRefusal("(file)", "it is not valid JSON", { source: path, options: { cause: error } });
+    throw new MessagingConfigRefusalError("(file)", "it is not valid JSON", { source: path, cause: error });
   }
 }
 
@@ -143,7 +143,7 @@ function parsedDeclaration(text: string, path: string): unknown {
  */
 export function parseMessagingConfig(parsed: unknown, options: ParseOptions = {}): MessagingOff | MessagingOn {
   const { home = homedir(), source = PROJECT_FILE, key = KEY_NAME, root = process.cwd(), settings = root, projectless = false } = options;
-  if (!isObject(parsed)) throw new MessagingConfigRefusal("(file)", "it must be a JSON object", { source });
+  if (!isObject(parsed)) throw new MessagingConfigRefusalError("(file)", "it must be a JSON object", { source });
   if (!Object.hasOwn(parsed, KEY_NAME)) return { enabled: false };
   return readKey(parsed[KEY_NAME], { place: { source, key }, home, folders: projectless ? null : { checkout: root, settings } });
 }

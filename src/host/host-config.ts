@@ -8,7 +8,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
-import { HostConfigRefusal, parseDeclarationJson, readDeclaration, requiredObject, requiredString } from "../host-config/declaration-fields.ts";
+import { HostConfigRefusalError, parseDeclarationJson, readDeclaration, requiredObject, requiredString } from "../host-config/declaration-fields.ts";
 import { type GithubRole, USER_ACCOUNTS } from "../host-config/github-identity.ts";
 import type { RoleIdentity } from "../host-config/github-identity.types.ts";
 import { assembleHostConfig, readCheckouts, readPrimary, refuseUnknownSchema } from "../host-config/host-assembly.ts";
@@ -22,7 +22,7 @@ import { defaultStateDirectory } from "./default-state-directory.ts";
 import type { HomeHostCache, HostConfig, HostConfigPathOptions, ReadHostFile, StateEntryOptions } from "./host-config.types.ts";
 
 export type { GhDirectories, LeadsWorkspace } from "../host-config/code-host-reading.types.ts";
-export { HostConfigRefusal } from "../host-config/declaration-fields.ts";
+export { HostConfigRefusalError } from "../host-config/declaration-fields.ts";
 export { DEFAULT_RECONCILE_MINUTES, EVENTS_TUNNELS, readEvents } from "../host-config/events-declaration.ts";
 export type { EventsDeclaration, EventsReceiver, EventsTunnel } from "../host-config/events-declaration.types.ts";
 export type { GithubRole } from "../host-config/github-identity.ts";
@@ -89,7 +89,7 @@ export function templateValues(host: HostConfig, units: UnitsDeclaration): Recor
  */
 function primaryProjectOf(host: HostConfig): HostProject {
   const primary = host.projects.find((project) => project.id === host.primary);
-  if (primary === undefined) throw new HostConfigRefusal("primary", `\`${host.primary}\` is not one of \`projects\``, { source: HOST_DECLARATION_PATH });
+  if (primary === undefined) throw new HostConfigRefusalError("primary", `\`${host.primary}\` is not one of \`projects\``, { source: HOST_DECLARATION_PATH });
   return primary;
 }
 
@@ -109,7 +109,7 @@ function eventReceiverValues(host: HostConfig): Record<string, string> {
   const queue = stateEntryPath(EVENT_QUEUE_ENTRY, { host, home: host.home, env: {} });
   for (const [field, path] of [["events.receiver.secretPath", secretPath], ["events.queue", queue]] as const) {
     if (!UNIT_SAFE_PATH.test(path)) {
-      throw new HostConfigRefusal(field, `it is written into the receiver's unit line, so it may not hold a space or a systemd specifier, not ${JSON.stringify(path)}`, { source: HOST_DECLARATION_PATH });
+      throw new HostConfigRefusalError(field, `it is written into the receiver's unit line, so it may not hold a space or a systemd specifier, not ${JSON.stringify(path)}`, { source: HOST_DECLARATION_PATH });
     }
   }
   return { eventsPort: String(port), eventsSecretFile: secretPath, eventsQueue: queue };
@@ -168,7 +168,7 @@ function parseStateDeclaration(text: string, source: string): Pick<HostConfig, "
   const host = requiredObject(parseDeclarationJson(text, source), "(file)", source);
   if (!Object.hasOwn(host, "stateDir")) return {};
   const stateDirectory = requiredString({ from: host, name: "stateDir", at: "", source });
-  if (!isAbsolute(stateDirectory)) throw new HostConfigRefusal("stateDir", `it must be an absolute path, not ${JSON.stringify(stateDirectory)}`, { source });
+  if (!isAbsolute(stateDirectory)) throw new HostConfigRefusalError("stateDir", `it must be an absolute path, not ${JSON.stringify(stateDirectory)}`, { source });
   return { stateDir: stateDirectory };
 }
 
@@ -221,7 +221,7 @@ export function hostConfigPath({ env: environment = process.env, root = HOME_CHE
  * @param name a file name in the state directory, as its writer spells it
  */
 export function stateFilePath(host: Pick<HostConfig, "stateDir">, name: string) {
-  if (host.stateDir === undefined) throw new HostConfigRefusal("stateDir", "it is missing; the host declares no state directory", { source: HOST_DECLARATION_PATH });
+  if (host.stateDir === undefined) throw new HostConfigRefusalError("stateDir", "it is missing; the host declares no state directory", { source: HOST_DECLARATION_PATH });
   return join(host.stateDir, name);
 }
 
@@ -235,9 +235,9 @@ export function stateFilePath(host: Pick<HostConfig, "stateDir">, name: string) 
 function shadowStateDirectory(environment: Record<string, string | undefined>) {
   const directory = environment[SHADOW_STATE_DIR_ENV];
   if (directory === undefined) return undefined;
-  if (!isAbsolute(directory)) throw new HostConfigRefusal(SHADOW_STATE_DIR_ENV, `it must be an absolute path, not ${JSON.stringify(directory)}`, { source: "the environment" });
+  if (!isAbsolute(directory)) throw new HostConfigRefusalError(SHADOW_STATE_DIR_ENV, `it must be an absolute path, not ${JSON.stringify(directory)}`, { source: "the environment" });
   if (!existsSync(join(directory, SHADOW_COPY_MARKER))) {
-    throw new HostConfigRefusal(SHADOW_STATE_DIR_ENV, `${directory} has no ${SHADOW_COPY_MARKER}, so it was not made as a copy; only a marked copy may stand in for the state directory`, { source: "the environment" });
+    throw new HostConfigRefusalError(SHADOW_STATE_DIR_ENV, `${directory} has no ${SHADOW_COPY_MARKER}, so it was not made as a copy; only a marked copy may stand in for the state directory`, { source: "the environment" });
   }
   return directory;
 }

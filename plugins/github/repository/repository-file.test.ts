@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { REPO_FILE_MAX_BYTES as CONTRACT_MAX_BYTES } from "../../../src/plugins/contracts/code-host-repository-path.ts";
-import { GhFailure, isRead } from "../gh.ts";
+import { GhFailureError, isRead } from "../gh.ts";
 import { contentsAddress, readRepositoryPathAsync, REPO_FILE_MAX_BYTES, textOf } from "./repository-file.ts";
 import type { FailedGhAnswer } from "./repository-file.types.ts";
 
@@ -21,7 +21,7 @@ function ghOf(...answers: (string | FailedGhAnswer)[]) {
     calls.push(arguments_);
     const answer = answers[calls.length - 1];
     if (answer === undefined) throw new Error(`no answer for gh ${arguments_.join(" ")}`);
-    if (typeof answer !== "string") throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: answer.stderr });
+    if (typeof answer !== "string") throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: answer.stderr });
     return answer;
   };
   return { gh, calls };

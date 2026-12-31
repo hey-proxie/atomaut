@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { ProcessDependencies } from "../command.types.ts";
 import type { Lock } from "../machine.types.ts";
 import type { Owned } from "../owner.types.ts";
-import { Refusal } from "./refusal.ts";
+import { RefusalError } from "./refusal.ts";
 import type { Task } from "./ticket-lock.types.ts";
 
 /** How long a call waits for another that starts or stops a process of the same ticket: longer than a unit takes to end. */
@@ -25,7 +25,7 @@ export async function withTicketLock<T>(dependencies: ProcessDependencies, owned
   }
 }
 
-/** The lock at `path` of `machine`, once its holder lets it go. THROWS {@link Refusal} when it does not in {@link LOCK_MS}. */
+/** The lock at `path` of `machine`, once its holder lets it go. THROWS {@link RefusalError} when it does not in {@link LOCK_MS}. */
 async function lockOf({ machine }: ProcessDependencies, path: string): Promise<Lock> {
   const until = machine.now() + LOCK_MS;
   let lock = machine.lock(path);
@@ -33,6 +33,6 @@ async function lockOf({ machine }: ProcessDependencies, path: string): Promise<L
     await machine.wait(LOCK_LOOK_MS);
     lock = machine.lock(path);
   }
-  if ("holder" in lock) throw new Refusal(`another \`atomaut process\` of this ticket is starting or stopping one (pid ${lock.holder}): try again when it is done`);
+  if ("holder" in lock) throw new RefusalError(`another \`atomaut process\` of this ticket is starting or stopping one (pid ${lock.holder}): try again when it is done`);
   return lock;
 }

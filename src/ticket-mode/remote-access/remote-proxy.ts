@@ -9,7 +9,7 @@ import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import type { Connections } from "./connections.ts";
 import { via } from "./connections.ts";
 import type { Connection, Target } from "./connections.types.ts";
-import { Unreachable } from "./remote.ts";
+import { UnreachableError } from "./remote.ts";
 import { redact } from "./remote/reason-redaction.ts";
 import type { AnsweredBy, AnswerHandler, Call, FailHandler, Forward, ForwardRequest, ProxyOptions, ResponseHandler, TerminalShape } from "./remote-proxy.types.ts";
 export type { ForwardAnswer, ForwardRequest } from "./remote-proxy.types.ts";
@@ -147,11 +147,11 @@ async function answeredBy(call: Call, { answer, target }: AnsweredBy): Promise<[
 }
 
 function unreachable(call: Call, error: unknown): [number, unknown] {
-  return cannotReach(call, `cannot reach ${call.name} ${via(call.connection)}: ${error instanceof Unreachable ? error.message : redact(String(error))}`);
+  return cannotReach(call, `cannot reach ${call.name} ${via(call.connection)}: ${error instanceof UnreachableError ? error.message : redact(String(error))}`);
 }
 
 function sendFailure(call: Call, error: unknown): [number, unknown] {
-  if (error instanceof Unreachable) return unreachable(call, error);
+  if (error instanceof UnreachableError) return unreachable(call, error);
   return cannotReach(call, `cannot reach ${call.name}'s instance ${via(call.connection)}: ${redact(String((error as Error)?.message ?? error))}. Is atomaut ticket:serve running there?`);
 }
 

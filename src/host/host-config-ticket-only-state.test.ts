@@ -49,12 +49,12 @@ test("HEY-384: with no host file named, or none there, the default stands", () =
 test("HEY-384: a stateDir that is not an absolute path is refused, naming the file and the field", () => {
   for (const stateDirectory of ["relative/state", "", null, 3]) {
     const path = hostFile(JSON.stringify({ tickets: {}, stateDir: stateDirectory }));
-    assert.throws(() => entryUnder(path), { name: "HostConfigRefusal", field: "stateDir", source: path }, JSON.stringify(stateDirectory));
+    assert.throws(() => entryUnder(path), { name: "HostConfigRefusalError", field: "stateDir", source: path }, JSON.stringify(stateDirectory));
   }
 });
 
 test("HEY-384: a host file that is not JSON, or cannot be read, is refused and never answered with the default", () => {
-  for (const path of [hostFile("{"), temporaryDirectory("ticket-only-unreadable-")]) assert.throws(() => entryUnder(path), { name: "HostConfigRefusal", source: path });
+  for (const path of [hostFile("{"), temporaryDirectory("ticket-only-unreadable-")]) assert.throws(() => entryUnder(path), { name: "HostConfigRefusalError", source: path });
 });
 
 test("HEY-384: the host file is read once, so a running process does not change directories", () => {

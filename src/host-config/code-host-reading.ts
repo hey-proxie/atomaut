@@ -9,7 +9,7 @@ import { sayUnknownSettings } from "../ticket-mode/settings/unknown-setting-noti
 import type { SayUnknown } from "../ticket-mode/settings/unknown-setting-notice.types.ts";
 import { knownHostFile } from "../ticket-mode/settings/unknown-settings.ts";
 import type { GhDirectories, LeadsWorkspace, LeadsWorkspaceEntry, SettingOfKnownOptions } from "./code-host-reading.types.ts";
-import { describe, HostConfigRefusal, isObject, requiredList, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
+import { describe, HostConfigRefusalError, isObject, requiredList, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
 
 /**
  * @param host the declaration's parsed object
@@ -37,7 +37,7 @@ export function readGh(host: Record<string, unknown>, source: string): GhDirecto
  */
 function readLeadsHeader(gh: Record<string, unknown>, at: string, source: string): string[] {
   return requiredList({ from: gh, name: "leadsHeader", at: `${at}.`, source }).map((line, index) => {
-    if (typeof line !== "string") throw new HostConfigRefusal(`${at}.leadsHeader[${index}]`, `it must be a string, not ${describe(line)}`, { source });
+    if (typeof line !== "string") throw new HostConfigRefusalError(`${at}.leadsHeader[${index}]`, `it must be a string, not ${describe(line)}`, { source });
     return line;
   });
 }
@@ -64,7 +64,7 @@ function readLeadsWorkspace({ entry, index, at, source }: LeadsWorkspaceEntry): 
   const entryAt = `${at}.leadsWorkspaces[${index}].`;
   const workspace = requiredObject(entry, `${at}.leadsWorkspaces[${index}]`, source);
   const id = requiredString({ from: workspace, name: "id", at: entryAt, source });
-  if (!/^\S+$/.test(id)) throw new HostConfigRefusal(`${entryAt}id`, `it must be one word, not ${JSON.stringify(id)}`, { source });
+  if (!/^\S+$/.test(id)) throw new HostConfigRefusalError(`${entryAt}id`, `it must be one word, not ${JSON.stringify(id)}`, { source });
   return { id, role: requiredString({ from: workspace, name: "role", at: entryAt, source }) };
 }
 
@@ -93,7 +93,7 @@ function settingOfKnown(host: unknown, { name, source, say }: SettingOfKnownOpti
   try {
     return codeHostSettingIn(saidKnown(host, say), name);
   } catch (error) {
-    if (error instanceof TicketSettingsRefusalError) throw new HostConfigRefusal(error.field, error.reason, { source });
+    if (error instanceof TicketSettingsRefusalError) throw new HostConfigRefusalError(error.field, error.reason, { source });
     throw error;
   }
 }

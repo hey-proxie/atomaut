@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { COMMANDS } from "../../commands.ts";
 import type { Readers, Repository } from "../../dora/index.types.ts";
 import { present } from "../../lib/present.ts";
-import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../../project/project-config.ts";
+import { parseProjectDeclaration, ProjectDeclarationRefusalError } from "../../project/project-config.ts";
 import { dora, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, NEVER_PUBLISHED } from "../../readings/dora.ts";
 import type { RepositoryReading } from "../../readings/dora.types.ts";
 import { DORA_METRICS, metricState } from "../../readings/dora/metric-table.ts";
@@ -280,7 +280,7 @@ test("the declaration: `dora` is read, an absent field is an empty list, and eac
   assert.deepEqual(parseProjectDeclaration(JSON.stringify({ ...base, dora: [entry, { ...entry, repo: "acme/tool", release: { kind: "tag" } }] }), "fixture").dora,
     [entry, { repo: "acme/tool", release: { kind: "tag" }, releasablePaths: ["src/"] }]);
   const refusedFor = (dora: unknown, field: string) => {
-    assert.throws(() => parseProjectDeclaration(JSON.stringify({ ...base, dora }), "fixture"), (error: unknown) => error instanceof ProjectDeclarationRefusal && error.field === field, field);
+    assert.throws(() => parseProjectDeclaration(JSON.stringify({ ...base, dora }), "fixture"), (error: unknown) => error instanceof ProjectDeclarationRefusalError && error.field === field, field);
   };
   refusedFor("acme/widgets", "dora");
   refusedFor([{ ...entry, repo: "widgets" }], "dora[0].repo");

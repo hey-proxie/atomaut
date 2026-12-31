@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { rerunFailedJobsOf } from "../../../src/ticket-port/ci-reads.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import { create } from "../index.ts";
 import { rerunRuns, runsInProgressAsync } from "../workflow-runs/rerun-runs.ts";
 import { jobOfDetails, readCheckLog, rerunFailedChecks } from "./check-runs.ts";
@@ -12,7 +12,7 @@ import type { ListedRun, RecordedCommand } from "./check-runs.types.ts";
 const JOB = "https://github.com/a11ign/agent-org/actions/runs/38391781529/job/112233";
 const OTHER_JOB_SAME_RUN = "https://github.com/a11ign/agent-org/actions/runs/38391781529/job/112244";
 const OTHER_RUN = "https://github.com/a11ign/other/actions/runs/7/job/8";
-const failure = (arguments_: string[]) => new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: HTTP 403\n" });
+const failure = (arguments_: string[]) => new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "gh: HTTP 403\n" });
 
 test("A11-154: an Actions job's page names its repository, run and job, and any other address names none", () => {
   assert.deepEqual(jobOfDetails(JOB), { repo: "a11ign/agent-org", runId: 38_391_781_529, jobId: 112_233 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import { readMergeFlow, readMergeFlows } from "./merge-flow.ts";
 import type { AnsweringOptions, ListedOptions } from "./merge-flow.types.ts";
 import { readRepositoryFlows } from "./merge-flow/listed-repositories.ts";
@@ -24,9 +24,9 @@ const repository = ({ autoMerge = true, isPrivate = false, arm = true, bot = fal
 
 const flowOf = (answer: Record<string, unknown>) => readMergeFlow("a11ign/plugin", answering({ r0: answer }).run);
 
-const failed = (arguments_: string[]): never => { throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Bad credentials (HTTP 401)" }); };
+const failed = (arguments_: string[]): never => { throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "gh: Bad credentials (HTTP 401)" }); };
 const crashed = (): never => { throw new Error("spawn gh ENOENT"); };
-const person = (arguments_: string[]): never => { throw new GhFailure(arguments_, { status: 1, stdout: JSON.stringify({ data: { organization: null }, errors: [{ type: "NOT_FOUND" }] }), stderr: "gh: Could not resolve to an Organization" }); };
+const person = (arguments_: string[]): never => { throw new GhFailureError(arguments_, { status: 1, stdout: JSON.stringify({ data: { organization: null }, errors: [{ type: "NOT_FOUND" }] }), stderr: "gh: Could not resolve to an Organization" }); };
 
 /**
  * A `run` that answers the one query with `data` (its aliases `r0`, `r1`, ...), and records each call. `failing` makes `gh` exit non-zero WITH the answer, as it does when GitHub could not read one repository.
@@ -39,7 +39,7 @@ function answering(data: Record<string, unknown>, { failing = false }: Answering
   const run = (arguments_: string[]): string => {
     calls.push(arguments_);
     const text = JSON.stringify({ data, ...(failing && { errors: [{ type: "NOT_FOUND" }] }) });
-    if (failing) throw new GhFailure(arguments_, { status: 1, stdout: text, stderr: "gh: Could not resolve to a Repository" });
+    if (failing) throw new GhFailureError(arguments_, { status: 1, stdout: text, stderr: "gh: Could not resolve to a Repository" });
     return text;
   };
   return { calls, run };
@@ -157,11 +157,11 @@ test("A11-274: a ruleset that is not active gives no merge queue and requires no
 
 test("A11-274: a login GitHub finds no organisation by is 'not an organisation', and a listing that fails on any page is null, never a shorter list", () => {
   assert.equal(readOrganisationFlows("someone", person), "not an organisation");
-  assert.equal(readOrganisationFlows("a11ign", () => { throw new GhFailure([], { status: 1, stdout: "", stderr: "HTTP 502" }); }), null);
+  assert.equal(readOrganisationFlows("a11ign", () => { throw new GhFailureError([], { status: 1, stdout: "", stderr: "HTTP 502" }); }), null);
   let calls = 0;
   const secondFails = (arguments_: string[]): string => {
     calls += 1;
-    if (calls === 2) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "HTTP 502" });
+    if (calls === 2) throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "HTTP 502" });
     return JSON.stringify({ data: { organization: { repositories: { pageInfo: { hasNextPage: true, endCursor: "c0" }, nodes: [listed("lab")] } } } });
   };
   assert.equal(readOrganisationFlows("a11ign", secondFails), null);

@@ -27,7 +27,7 @@ const TICKET_HOST_ROSTER = fileURLToPath(new URL("../../liaison/sessions.json", 
  * The roster file the seat questions of this process read: the project's `sessions.json`, or on a ticket-only host (its checkout is the blank {@link TICKET_ONLY_CHECKOUT}) the roster the tool ships.
  *
  * A FUNCTION AND NOT A CONSTANT (HEY-104): the project's path is read from its declaration, and a ticket-only host has none, so a constant made `prompt-session.ts` and the listener's real queue
- * throw `ProjectDeclarationRefusal` when they were imported. Every default parameter that names it calls it per call, so a project host reads exactly the file it read before.
+ * throw `ProjectDeclarationRefusalError` when they were imported. Every default parameter that names it calls it per call, so a project host reads exactly the file it read before.
  */
 export function sessionsFile(): string {
   return HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? TICKET_HOST_ROSTER : roleBriefPath("sessions.json").absolute;

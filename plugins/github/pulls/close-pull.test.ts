@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import { closePull, closePullAsync, commentOnPull } from "./close-pull.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1851";
@@ -11,7 +11,7 @@ const COMMENT = "Closed by atomaut: everything #1851 held merged with #1850, so 
  * A `gh` that fails as `gh pr close` does when GitHub refuses: its message on stderr.
  * @param stderr the text the failed call prints on stderr
  */
-const refusing = (stderr: string) => (arguments_: string[]) => { throw new GhFailure(arguments_, { status: 1, stdout: "", stderr }); };
+const refusing = (stderr: string) => (arguments_: string[]) => { throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr }); };
 
 test("A11-248: the pull request is closed first, with one PATCH of its state, and the comment is posted on it after", () => {
   const calls: string[][] = [];
@@ -33,7 +33,7 @@ test("A11-248: a close GitHub refuses throws in GitHub's first line and posts no
 
 test("A11-248: a comment that cannot be posted after the close does not undo it, and is not an error", () => {
   const calls: string[][] = [];
-  closePull(URL, COMMENT, (arguments_) => { calls.push(arguments_); if (arguments_.includes("POST")) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Forbidden (HTTP 403)\n" }); return ""; });
+  closePull(URL, COMMENT, (arguments_) => { calls.push(arguments_); if (arguments_.includes("POST")) throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "gh: Forbidden (HTTP 403)\n" }); return ""; });
   assert.equal(calls.length, 2);
 });
 

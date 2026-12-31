@@ -4,7 +4,7 @@ import { beforeEach, test } from "node:test";
 import { connectionOf, readsRowsByLabel, readsRowsSince, sinceAnswer } from "../../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import type { RowsHelpers, SinceRead } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/handed-to-plugins/rows-light-helpers.ts";
-import { WindowCutShort } from "../../../../src/ticket-port/window-cut-short.ts";
+import { WindowCutShortError } from "../../../../src/ticket-port/window-cut-short.ts";
 import { createRows } from "../index.ts";
 import { SINCE_PAGE_SIZE } from "./rows-since.ts";
 import type { PullTimes } from "./rows-since-windows.types.ts";
@@ -87,12 +87,12 @@ test("NEGATIVE CONTROL: a window longer than its pages is REFUSED, never returne
   const all = Array.from({ length: 3 * SINCE_PAGE_SIZE }, (_, i) => pull(5000 - i, { merged: ago(500 - i), updated: ago(500 - i) }));
   const { run } = searchSpentGitHub(all);
   const ask: SinceRead = { ...MERGED_PULLS, select: "number" };
-  assert.throws(() => rows().readRowsSince({ ask: { ...ask, maxPages: 2 }, run }), (error: Error) => error instanceof WindowCutShort && /may be cut short/.test(error.message));
+  assert.throws(() => rows().readRowsSince({ ask: { ...ask, maxPages: 2 }, run }), (error: Error) => error instanceof WindowCutShortError && /may be cut short/.test(error.message));
   assert.equal(rows().readRowsSince({ ask: { ...ask, maxPages: 3 }, run }).length, 300, "control: three pages hold it, and then it is read whole");
   assert.equal(rows().readRowsSince({ ask: { kind: "pullRequests", states: ["MERGED"], orderBy: "CREATED_AT", repo: TRACKER, select: "number", newest: 150 }, run }).length, 150, "`newest` stops at its count");
   assert.throws(() => rows().readRowsSince({ ask: { ...ask, since: undefined as never }, run }), /needs `since` or `newest`/, "and a read bounded by neither is refused");
   assert.throws(() => rows().readRowsSince({ ask: { ...ask, since: "yesterday-ish" }, run }), /is not a time/);
-  assert.throws(() => rows().foldPage({ ask: { ...ask, maxPages: 1 }, rows: [], page: { nodes: [{ number: 1, updatedAt: SINCE_ISO }], hasNextPage: true, endCursor: "c" }, pagesRead: 1 }), WindowCutShort);
+  assert.throws(() => rows().foldPage({ ask: { ...ask, maxPages: 1 }, rows: [], page: { nodes: [{ number: 1, updatedAt: SINCE_ISO }], hasNextPage: true, endCursor: "c" }, pagesRead: 1 }), WindowCutShortError);
 });
 
 test("a payload that is not a connection THROWS: `could not read` is never an empty window", () => {

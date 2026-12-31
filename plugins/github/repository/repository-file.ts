@@ -12,7 +12,7 @@
  * GitHub's 404 ("Not Found", "No commit found for the ref") is `missing`. Any other failure, and an answer of a shape this does not read, is null: "could not ask", never "there is no such path".
  */
 import type { RepositoryPathAt, RepositoryPathEntry, RepositoryPathRead } from "../../../src/plugins/contracts/code-host-repository-path.types.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import type { ContentsItem, ListedItem, RawTextReader, RepositoryPathAsk } from "./repository-file.types.ts";
 
@@ -44,7 +44,7 @@ export async function readRepositoryPathAsync(asked: RepositoryPathAsk, gh: Asyn
   try {
     return await readAt(asked, gh);
   } catch (error) {
-    return error instanceof GhFailure && NOT_FOUND.test(error.stderr) ? { ...atOf(asked), kind: "missing" } : null;
+    return error instanceof GhFailureError && NOT_FOUND.test(error.stderr) ? { ...atOf(asked), kind: "missing" } : null;
   }
 }
 

@@ -113,3 +113,6 @@ export type BrokenMembers = { id?: string; send?: (message: { text: string; sile
 
 /** Replaces some of the working fake's members, given that fake, for a test's broken provider. */
 export type BrokenOverride = (real: MessagingProvider) => BrokenMembers;
+
+/** How the checks of a conformance suite went: which failed and why, which passed, and which did not apply. */
+export type SuiteTally = { failures: ConformanceFailure[]; passed: string[]; skipped: ConformanceSkip[] };

@@ -1,6 +1,6 @@
 import type { StackMergeFacts, StackMergeRequest } from "../../../src/plugins/contracts/code-host/merge-queue.types.ts";
 import type { ArmedNode } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import { presentFields } from "../present-fields.ts";
 import { pullOf } from "../pulls/pull-feedback/pull-address.ts";
@@ -165,7 +165,7 @@ export function requestStackMerge(request: StackMergeRequest, gh: Gh): void {
  * @param error the error a failed `gh` threw, or any other error
  */
 function reasonOf(error: unknown): string {
-  const printed = error instanceof GhFailure ? error.stderr : String((error as Error)?.message ?? error);
+  const printed = error instanceof GhFailureError ? error.stderr : String((error as Error)?.message ?? error);
   return printed.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "GitHub gave no reason";
 }
 

@@ -11,7 +11,7 @@ import { ticketStateDirectoryOf } from "../jobserver/ticket-state-directory.ts";
 import type { Call, ProcessDependencies, Startable, Verb } from "./command.types.ts";
 import { liveUnits } from "./command/live-units.ts";
 import { untilReady } from "./command/readiness.ts";
-import { Refusal, REFUSED_EXIT, USAGE, USAGE_EXIT } from "./command/refusal.ts";
+import { RefusalError, REFUSED_EXIT, USAGE, USAGE_EXIT } from "./command/refusal.ts";
 import { launch,refuseMissingEnvironment, refuseTooMany, specOf, startNew } from "./command/starting.ts";
 import { limitLeft,stopUnit } from "./command/stopping.ts";
 import { withTicketLock } from "./command/ticket-lock.ts";
@@ -42,9 +42,9 @@ export async function main(argv: readonly string[], dependencies: ProcessDepende
   const done = await attemptAsync(() => actOn(verb, rest, dependencies));
   if (done.ok) return done.value;
   const { error } = done;
-  if (!(error instanceof Refusal || error instanceof UnreadableRecordError)) throw error;
+  if (!(error instanceof RefusalError || error instanceof UnreadableRecordError)) throw error;
   dependencies.err(`process: ${error.message}`);
-  return error instanceof Refusal ? error.code : REFUSED_EXIT;
+  return error instanceof RefusalError ? error.code : REFUSED_EXIT;
 }
 
 /** The machine this is typed on. */
@@ -54,25 +54,25 @@ function liveDependencies(): ProcessDependencies {
 }
 
 /**
- * Do what `verb` says with `argv` over `deps`, for the ticket the caller acts for. THROWS {@link Refusal}.
+ * Do what `verb` says with `argv` over `deps`, for the ticket the caller acts for. THROWS {@link RefusalError}.
  * @param verb the verb the command was given
  * @param argv the arguments after the verb
  * @param dependencies the machine and the streams the command uses
  */
 async function actOn(verb: string, argv: readonly string[], dependencies: ProcessDependencies): Promise<number> {
   const act = Object.hasOwn(VERBS, verb) ? VERBS[verb] : undefined;
-  if (act === undefined) throw new Refusal(`${verb === "" ? "a verb is needed" : `${verb} is not a verb of process`}\n${USAGE}`, USAGE_EXIT);
+  if (act === undefined) throw new RefusalError(`${verb === "" ? "a verb is needed" : `${verb} is not a verb of process`}\n${USAGE}`, USAGE_EXIT);
   const named = valueOf(ownArguments(argv), "ticket");
-  if (named !== null && !OWNERS_VERBS.has(verb)) throw new Refusal(`--ticket is for ${[...OWNERS_VERBS].join(", ")} only: a process is started and restarted by its ticket's run`);
+  if (named !== null && !OWNERS_VERBS.has(verb)) throw new RefusalError(`--ticket is for ${[...OWNERS_VERBS].join(", ")} only: a process is started and restarted by its ticket's run`);
   const owned = ownedBy({ ticket: dependencies.env.ATOMAUT_TICKET || null, unit: dependencies.machine.callerUnit(), named }, dependencies.stateDir);
-  if (typeof owned === "string") throw new Refusal(owned);
+  if (typeof owned === "string") throw new RefusalError(owned);
   return act({ deps: dependencies, argv, owned });
 }
 
 /** `process start`, over `deps`: check what `argv` asks, start it for the ticket `owned`, and wait until it is ready. */
 async function start({ deps, argv, owned }: Call): Promise<number> {
   const request = startRequestOf(argv);
-  if (typeof request === "string") throw new Refusal(`${request}\n${USAGE}`, USAGE_EXIT);
+  if (typeof request === "string") throw new RefusalError(`${request}\n${USAGE}`, USAGE_EXIT);
   const spec = specOf(request, deps);
   const startable = { dir: processDirectory(owned.ticketDir, spec.name), spec };
   await withTicketLock(deps, owned, () => startNew(deps, owned, startable));
@@ -96,17 +96,17 @@ const isLost = ({ key, spec, state }: ProcessRecord, live: readonly string[]): b
 async function log(call: Call): Promise<number> {
   const { dir: directory } = namedRecord(call);
   const lines = linesOf(call.argv);
-  if (lines === null) throw new Refusal(`--lines must be a whole number of at least 1\n${USAGE}`, USAGE_EXIT);
+  if (lines === null) throw new RefusalError(`--lines must be a whole number of at least 1\n${USAGE}`, USAGE_EXIT);
   call.deps.out(lastLines(directory, lines).join("\n"));
   return 0;
 }
 
-/** The process the arguments `argv` name, of the ticket `owned`. THROWS {@link Refusal} when it has none of that name. */
+/** The process the arguments `argv` name, of the ticket `owned`. THROWS {@link RefusalError} when it has none of that name. */
 function namedRecord({ argv, owned }: Call): ProcessRecord {
   const [name, ...more] = argv.filter((each) => !each.startsWith("--"));
-  if (name === undefined || more.length > 0) throw new Refusal(`one process's name is needed\n${USAGE}`, USAGE_EXIT);
+  if (name === undefined || more.length > 0) throw new RefusalError(`one process's name is needed\n${USAGE}`, USAGE_EXIT);
   const record = recordsOf(owned.ticketDir, owned.key).find(({ spec }) => spec.name === name);
-  if (record === undefined) throw new Refusal(`${owned.key} has no process ${name}: \`atomaut process list\` names the ones it has`);
+  if (record === undefined) throw new RefusalError(`${owned.key} has no process ${name}: \`atomaut process list\` names the ones it has`);
   return record;
 }
 
@@ -114,7 +114,7 @@ function namedRecord({ argv, owned }: Call): ProcessRecord {
 async function restart(call: Call): Promise<number> {
   const { deps, owned } = call;
   const { dir: directory, spec } = namedRecord(call);
-  if (deps.machine.now() >= spec.deadline) throw new Refusal(`${spec.name}'s time limit (${spec.limit}) has passed: start it again with a new --limit`);
+  if (deps.machine.now() >= spec.deadline) throw new RefusalError(`${spec.name}'s time limit (${spec.limit}) has passed: start it again with a new --limit`);
   refuseMissingEnvironment(deps, spec);
   await withTicketLock(deps, owned, () => stopAndLaunch(deps, owned, { dir: directory, spec }));
   return untilReady(deps, owned.key, { dir: directory, spec });

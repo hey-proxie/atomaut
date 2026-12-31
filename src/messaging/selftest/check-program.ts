@@ -5,9 +5,9 @@ import { hostFilePath } from "../../install/paths.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { hostMessagingConfig, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import type { MessagingOn, MessagingSite } from "../config.types.ts";
-import { MessagingConfigRefusal } from "../config/refusal.ts";
+import { MessagingConfigRefusalError } from "../config/refusal.ts";
 import { secretFileProblem } from "../providers/secret.ts";
-import { MilestonesRefusal, readMilestonesFile } from "../sources/milestones.ts";
+import { MilestonesRefusalError, readMilestonesFile } from "../sources/milestones.ts";
 import type { CheckPlace, CheckPorts, CheckUid, Judged, MessagingCheckInput, Verdict } from "./check.types.ts";
 
 /**
@@ -25,7 +25,7 @@ export function printCheck(argv: string[]): number {
 export function runMessagingCheck({ root, hostPath, home, uid, exists }: MessagingCheckInput): Verdict {
   const site = hostPath === undefined ? { root, hostPath: "", ticketOnly: false } : messagingSiteOf({ cwd: root, hostPath });
   const config = readConfigOrRefusal(site, home);
-  if (config instanceof MessagingConfigRefusal) return { exitCode: 1, lines: [`messaging: MALFORMED -- ${config.message}`] };
+  if (config instanceof MessagingConfigRefusalError) return { exitCode: 1, lines: [`messaging: MALFORMED -- ${config.message}`] };
   if (!config.enabled) {
     return { exitCode: 0, lines: [`messaging: OFF (${messagingOffPlace(site)}); nothing is constructed and no unit is installed`] };
   }
@@ -42,11 +42,11 @@ function judgeEnabled(config: MessagingOn, ports: CheckPorts): Verdict {
   return { exitCode: failed ? 1 : 0, lines: [...header, ...lines, "no network call was made"] };
 }
 
-function readConfigOrRefusal(site: MessagingSite, home: string | undefined): ReturnType<typeof hostMessagingConfig> | MessagingConfigRefusal {
+function readConfigOrRefusal(site: MessagingSite, home: string | undefined): ReturnType<typeof hostMessagingConfig> | MessagingConfigRefusalError {
   try {
     return hostMessagingConfig({ ...site, home });
   } catch (error) {
-    if (error instanceof MessagingConfigRefusal) return error;
+    if (error instanceof MessagingConfigRefusalError) return error;
     throw error;
   }
 }
@@ -65,7 +65,7 @@ function judgeMilestonesFile(path: string): Judged {
     const declared = readMilestonesFile(path);
     return { failed: false, lines: [`milestones: ok (${declared.length} declared in ${path})`] };
   } catch (error) {
-    if (error instanceof MilestonesRefusal) return { failed: true, lines: [`milestones: REFUSED -- ${error.message}`] };
+    if (error instanceof MilestonesRefusalError) return { failed: true, lines: [`milestones: REFUSED -- ${error.message}`] };
     throw error;
   }
 }

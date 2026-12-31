@@ -4,7 +4,7 @@ import type { PluginSettings } from "../../../src/plugins/manifest/module.types.
 import { rateLimitedUntilIn } from "../app-token/rate-limit.ts";
 import { githubRepositoriesOfAsync } from "../checks/checks.ts";
 import { couldNotCheck } from "../checks/doctor-gh.ts";
-import { asyncGhRunner, GhFailure } from "../gh.ts";
+import { asyncGhRunner, GhFailureError } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
 import { readRepositoryFlowsAsync } from "./merge-flow/listed-repositories.ts";
@@ -79,7 +79,7 @@ function notingRateLimits(run: AsyncGh): RateLimitNoting {
 
 /** The time the failed call of `error` said to ask again, null for another reason, and nothing for an answer that is no failure. */
 function timeSaidBy(error: unknown): (string | null)[] {
-  const said = error instanceof GhFailure ? error.stderr : "";
+  const said = error instanceof GhFailureError ? error.stderr : "";
   return NOT_AN_ORGANISATION.test(said) ? [] : [rateLimitedUntilIn(said)];
 }
 

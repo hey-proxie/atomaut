@@ -8,7 +8,7 @@ test("ticket:serve starts on a host file with only clones and tickets, and no ti
   const outcome = await serveFreshHost("serve-ticket-only-");
   assert.equal(outcome.started, true, outcome.stderr);
   assert.doesNotMatch(outcome.stderr, STACK);
-  assert.doesNotMatch(outcome.stderr, /ProjectDeclarationRefusal/);
+  assert.doesNotMatch(outcome.stderr, /ProjectDeclarationRefusalError/);
 });
 
 test("A11-159: the board runs on the tracker plugin: a tracker block that names a fake, a key the plugin cannot read and a key of a shape the plugin does not know each refuse the start, naming the plugin", async () => {
@@ -30,5 +30,5 @@ test("A11-94: ticket:serve starts on a ticket-only host that names tickets.write
   const outcome = await serveFreshHost("serve-ticket-writer-start-", WRITER_HOST);
   assert.equal(outcome.started, true, outcome.stderr);
   assert.doesNotMatch(outcome.stderr, STACK);
-  assert.doesNotMatch(outcome.stderr, /ProjectDeclarationRefusal/);
+  assert.doesNotMatch(outcome.stderr, /ProjectDeclarationRefusalError/);
 });

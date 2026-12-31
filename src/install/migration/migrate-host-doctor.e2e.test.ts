@@ -19,8 +19,8 @@ test("A11-144: doctor and doctor --fix run on a ticket-only host with no primary
   const fix = spawnSync(process.execPath, [DOCTOR, "--fix", "--dry-run"], { env: environment, encoding: "utf8" });
   assert.equal(fix.status, 0, fix.stderr);
   assert.match(fix.stdout, /would move, and nothing is written/);
-  assert.doesNotMatch(fix.stderr, /REFUSED|ProjectDeclarationRefusal/);
+  assert.doesNotMatch(fix.stderr, /REFUSED|ProjectDeclarationRefusalError/);
   const plain = spawnSync(process.execPath, [DOCTOR], { env: environment, encoding: "utf8", timeout: 120_000 });
-  assert.doesNotMatch(plain.stderr, /REFUSED|ProjectDeclarationRefusal/);
+  assert.doesNotMatch(plain.stderr, /REFUSED|ProjectDeclarationRefusalError/);
   assert.match(plain.stdout, /host file: .*: 1 repositories/);
 });

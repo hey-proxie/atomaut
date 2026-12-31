@@ -3,7 +3,7 @@
 import type { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HostConfigRefusal, primarySettingsOf, settingsOf } from "../../host/host-config.ts";
+import { HostConfigRefusalError, primarySettingsOf, settingsOf } from "../../host/host-config.ts";
 import { parseDeclarationJson, readDeclaration } from "../../host-config/declaration-fields.ts";
 import { agentOrgHome } from "../../install/paths.ts";
 import { installedToolLink, toolDirectory } from "../../install/tool-copy/tool-versions.ts";
@@ -66,7 +66,7 @@ export function readProjectRepository(settings: string, read: typeof readFileSyn
   const repository = Array.isArray(parsed?.code) ? parsed.code[0]?.repo : undefined;
   if (repository === undefined) return null;
   if (typeof repository !== "string" || !REPO_SLUG.test(repository)) {
-    throw new HostConfigRefusal("code[0].repo", `it is written into a unit line, so it must be owner/name, not ${JSON.stringify(repository)}`, { source: path });
+    throw new HostConfigRefusalError("code[0].repo", `it is written into a unit line, so it must be owner/name, not ${JSON.stringify(repository)}`, { source: path });
   }
   return repository;
 }

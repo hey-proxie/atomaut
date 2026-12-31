@@ -37,7 +37,7 @@ export type ParseOptions = Readonly<{
 export type KeyContext = Readonly<{ place: Place; home: string; folders: Readonly<DeclaredFolders> | null }>;
 
 /** The details a refusal carries: the file it names, and the error that caused it. */
-export type RefusalOptions = { source?: string; options?: { cause?: unknown } };
+export type RefusalOptions = { source?: string; cause?: unknown };
 
 /** The options of `hostMessagingConfig`: the root, the host file, and where the home directory is. */
 export type HostMessagingOptions = { root: string; hostPath: string; home?: string; };

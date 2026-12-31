@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { ExecOptions } from "../../../src/plugins/manifest.ts";
 import { realExec, realExecAsync } from "../../../src/plugins/programs/real-seams.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "./runners.ts";
 import type { NodeErrorCode, StubGhOptions } from "./runners.types.ts";
 
@@ -56,7 +56,7 @@ test("REAL SEAMS: a failed async call rejects with what gh printed on stderr and
   const gh = stubGh("gh: Label does not exist (HTTP 404)", { exitCode: 1 });
   try {
     await assert.rejects(() => asyncRunnerWith(realDependencies(gh.env), { echo: false })(["api", "--method", "DELETE", "x"]),
-      (error: unknown) => error instanceof GhFailure && error.status === 1 && /Label does not exist/.test(error.stderr));
+      (error: unknown) => error instanceof GhFailureError && error.status === 1 && /Label does not exist/.test(error.stderr));
   } finally {
     gh.done();
   }

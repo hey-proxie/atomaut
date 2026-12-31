@@ -6,4 +6,6 @@
 /**
  * A window longer than the pages a read was allowed. The rows past the last page are UNSEEN, which a caller may report as a limit hit rather than as unreadable.
  */
-export class WindowCutShort extends Error {}
+export class WindowCutShortError extends Error {
+  override name = "WindowCutShortError";
+}

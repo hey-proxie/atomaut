@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
-import { HOME_PROJECT, oneFolder, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
+import { HOME_PROJECT, oneFolder, ProjectDeclarationRefusalError, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import type { HomeProject } from "../project/project-config.types.ts";
 import { CLAIMED_ROW_CAUSES } from "./cause-declaration/claimed-row-causes.ts";
 import { HOST_AND_ORG_CAUSES } from "./cause-declaration/host-and-org-causes.ts";
@@ -45,7 +45,7 @@ function readSettingsText(path: string): string {
   try {
     return readFileSync(path, "utf8");
   } catch (error) {
-    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "the declaration cannot be read", source: path, options: { cause: error } });
+    throw new ProjectDeclarationRefusalError({ field: "(file)", reason: "the declaration cannot be read", source: path }, { cause: error });
   }
 }
 
@@ -53,14 +53,14 @@ function parseSettingsText(path: string, text: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it is not valid JSON", source: path, options: { cause: error } });
+    throw new ProjectDeclarationRefusalError({ field: "(file)", reason: "it is not valid JSON", source: path }, { cause: error });
   }
 }
 
 function loadCauseDeclarations(resolved: string, path: string): ReturnType<typeof declareCause>[] {
   const imported = require(resolved);
   if (!Array.isArray(imported.causeDeclarations)) {
-    throw new ProjectDeclarationRefusal({ field: "causes.module", reason: `${resolved} must export a \`causeDeclarations\` array`, source: path });
+    throw new ProjectDeclarationRefusalError({ field: "causes.module", reason: `${resolved} must export a \`causeDeclarations\` array`, source: path });
   }
   return imported.causeDeclarations;
 }
@@ -72,13 +72,13 @@ function loadCauseDeclarations(resolved: string, path: string): ReturnType<typeo
  */
 export function parseProjectCauseModule(parsed: unknown): string | undefined {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it must be a JSON object", source: SOURCE });
+    throw new ProjectDeclarationRefusalError({ field: "(file)", reason: "it must be a JSON object", source: SOURCE });
   }
   const holder = (parsed as Record<string, unknown>);
   if (!Object.hasOwn(holder, "causes")) return undefined;
   const module = causesObjectOf(holder).module;
   if (typeof module !== "string" || module === "") {
-    throw new ProjectDeclarationRefusal({ field: "causes.module", reason: "it must be a non-empty string", source: SOURCE });
+    throw new ProjectDeclarationRefusalError({ field: "causes.module", reason: "it must be a non-empty string", source: SOURCE });
   }
   return module;
 }
@@ -86,7 +86,7 @@ export function parseProjectCauseModule(parsed: unknown): string | undefined {
 function causesObjectOf(holder: Record<string, unknown>): Record<string, unknown> {
   const causes = holder.causes;
   if (typeof causes !== "object" || causes === null || Array.isArray(causes)) {
-    throw new ProjectDeclarationRefusal({ field: "causes", reason: `it must be an object, not ${Array.isArray(causes) ? "an array" : typeof causes}`, source: SOURCE });
+    throw new ProjectDeclarationRefusalError({ field: "causes", reason: `it must be an object, not ${Array.isArray(causes) ? "an array" : typeof causes}`, source: SOURCE });
   }
   return causes as Record<string, unknown>;
 }

@@ -56,12 +56,14 @@ const cut = (text: string, max: number): string => (text.length <= max ? text : 
  * A source the answerer was to read and could not (A11-438): the question is parked for a person rather than answered from what is left, since an answer from an incomplete set of sources can look as sure as one
  * from all of them.
  */
-export class UnreadableSource extends Error {}
+export class UnreadableSourceError extends Error {
+  override name = "UnreadableSourceError";
+}
 
 /**
  * The sources the model is given, in the order it should trust them: the ticket, its parent, the files attached to each (the plan among them), the docs of each repository the run made a worktree in, and the Decisions
  * entries of the other tickets on the board, which are past answers a person gave. Automatic answers are taken out of every ticket's text, so the answerer never answers from its own earlier answers. Each is cut to {@link SOURCE_CHARS}, and the list ends before {@link SOURCES_CHARS} in all. Reads files only. A folder or file that is
- * not there is no source; one that is there and cannot be read throws {@link UnreadableSource}, never a silent skip.
+ * not there is no source; one that is there and cannot be read throws {@link UnreadableSourceError}, never a silent skip.
  * @param reads what the sources are read from
  * @param reads.entry the run whose sources these are
  * @param reads.parent the parent ticket, or null when it has none
@@ -86,7 +88,7 @@ function sourceFilesIn(directory: string, owner: string): Source[] {
 }
 
 /**
- * The docs of each repository the run made a worktree in, the ones that exist, in the order of the repositories and of {@link REPO_DOCS}. Throws {@link UnreadableSource} when one exists and cannot be read.
+ * The docs of each repository the run made a worktree in, the ones that exist, in the order of the repositories and of {@link REPO_DOCS}. Throws {@link UnreadableSourceError} when one exists and cannot be read.
  * @param repos the repositories the run made a worktree in
  * @param folder the run's folder of worktrees
  */
@@ -97,7 +99,7 @@ function repositoryDocumentationOf(repos: Entry["repos"], folder: string): Sourc
 }
 
 /**
- * The docs of one repository in the run's folder that exist. Throws {@link UnreadableSource} when one exists and cannot be read.
+ * The docs of one repository in the run's folder that exist. Throws {@link UnreadableSourceError} when one exists and cannot be read.
  * @param folder the run's folder of worktrees
  * @param repository the repository the worktree is of
  */
@@ -129,19 +131,19 @@ function withinBudget(sources: readonly Source[]): readonly Source[] {
 }
 
 /**
- * The text of a file. Throws {@link UnreadableSource} when it cannot be read.
+ * The text of a file. Throws {@link UnreadableSourceError} when it cannot be read.
  * @param path the file to read
  */
 function textOf(path: string): string {
   try {
     return readFileSync(path, "utf8");
   } catch (error) {
-    throw new UnreadableSource(`${path} could not be read (${firstLine(error)})`);
+    throw new UnreadableSourceError(`${path} could not be read (${firstLine(error)})`);
   }
 }
 
 /**
- * The markdown files of a folder, by name; none when the folder is not there. Throws {@link UnreadableSource} when it is there and cannot be listed.
+ * The markdown files of a folder, by name; none when the folder is not there. Throws {@link UnreadableSourceError} when it is there and cannot be listed.
  * @param directory the folder to list
  */
 function markdownIn(directory: string): readonly string[] {
@@ -153,7 +155,7 @@ function listMarkdown(directory: string): readonly string[] {
   try {
     return readdirSync(directory).filter((name) => name.endsWith(".md")).toSorted(compareCodeUnits).map((name) => join(directory, name));
   } catch (error) {
-    throw new UnreadableSource(`${directory} could not be listed (${firstLine(error)})`);
+    throw new UnreadableSourceError(`${directory} could not be listed (${firstLine(error)})`);
   }
 }
 

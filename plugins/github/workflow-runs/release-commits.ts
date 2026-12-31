@@ -3,7 +3,7 @@
  * shape. An answer for one commit and one release never changes, so it is kept for the life of the reader: a board that keeps asking costs one list call, and a compare only when a new release appears.
  */
 import type { ReleasesHolding } from "../../../src/plugins/contracts/code-host-releases.types.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import type { CommitInReleases, CommitSought, CommitsReader, CommitsSought, Compared, ComparedReleases, Release, ReleaseRunners } from "./release-commits.types.ts";
 
@@ -63,7 +63,7 @@ async function latestTag(repository: string, gh: AsyncGh): Promise<string[] | nu
     const latest: unknown = JSON.parse(await gh(["api", `repos/${repository}/releases/latest`]));
     return isRelease(latest) ? [latest.tag_name] : null;
   } catch (error) {
-    if (error instanceof GhFailure && NOT_FOUND.test(error.stderr)) return [];
+    if (error instanceof GhFailureError && NOT_FOUND.test(error.stderr)) return [];
     throw error;
   }
 }

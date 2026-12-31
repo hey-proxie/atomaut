@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { Gh } from "../index.types.ts";
 import { refusalOf, requestStackMerge, STACK_API_VERSION, stackMergeFactsOf } from "./stack-merge.ts";
 import type { StackMergeWorld } from "./stack-merge.types.ts";
@@ -18,14 +18,14 @@ function fakeGh(world: StackMergeWorld = {}) {
   const gh: Gh = (arguments_) => {
     calls.push(arguments_);
     const text = arguments_.join(" ");
-    if (world.failing?.test(text)) throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Resource not accessible by integration (HTTP 403)\n" });
+    if (world.failing?.test(text)) throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "gh: Resource not accessible by integration (HTTP 403)\n" });
     if (arguments_[0] === "api" && arguments_[1] === "graphql") return JSON.stringify(world.node === "none" ? null : (world.node ?? { merged: false, autoMergeRequest: null, mergeQueueEntry: null }));
     if (arguments_[0] === "api" && arguments_.includes("--paginate")) {
       const marked = (world.comments ?? []).filter((body) => body.startsWith("<!-- agent-org:stack-merge "));
       return marked.map((body) => JSON.stringify(body)).join("\n") + (marked.length > 0 ? "\n" : "");
     }
     if (arguments_[0] === "api") {
-      if (world.pull === "not found") throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" });
+      if (world.pull === "not found") throw new GhFailureError(arguments_, { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" });
       return JSON.stringify({ stack: { number: 1874 }, merged: false, base: { ref: "main", repo: { default_branch: "main" } }, head: { sha: HEAD }, ...world.pull });
     }
     if (arguments_[0] === "workflow") return "";

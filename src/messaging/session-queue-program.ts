@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 
 import { hostFilePath } from "../install/paths.ts";
 import { hostMessagingConfig, messagingOffPlace, messagingSiteOf } from "./config.ts";
-import { MessagingConfigRefusal } from "./config/refusal.ts";
+import { MessagingConfigRefusalError } from "./config/refusal.ts";
 import { createLedger, describeError } from "./ledger/ledger.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
 import type { Ask, Closing, Desk, FoundAsk, LineWriter, NewAsk, PerformInput, PerformResult, Reply, SessionQueueDependencies } from "./session-queue.types.ts";
@@ -34,7 +34,9 @@ async function readStdin(): Promise<string> {
 }
 
 /** Thrown for a command that cannot start (usage, config): none of those mends itself by retrying. */
-class Refusal extends Error {}
+class RefusalError extends Error {
+  override name = "RefusalError";
+}
 
 const USAGE = "usage: chairman:queue add --message=<ref> --what=... --why=... --result-wanted=... | list | take <id> | done <id> --result=<one line> [--hand-fix] | status";
 
@@ -61,7 +63,7 @@ async function runVerb(argv: string[], { root, env, home, now, stdin, out, err }
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: OPTIONS });
   const [verb = "", ...rest] = positionals;
   const site = messagingSiteOf({ cwd: root, hostPath: hostFilePath(env, home) });
-  if (verb === "add" && !hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
+  if (verb === "add" && !hostMessagingConfig({ ...site, home }).enabled) throw new RefusalError(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
   const queue = createSessionQueue({ path: defaultQueuePath(home, env), ledger: createLedger({ path: defaultLedgerPath(home, env), now }), now });
   const { lines, code } = await perform(queue, { verb, positionals: rest, values, stdin });
   for (const line of lines) (code === EXIT.ok ? out : err)(code === EXIT.ok ? line : `chairman:queue: ${line}`);
@@ -70,7 +72,7 @@ async function runVerb(argv: string[], { root, env, home, now, stdin, out, err }
 
 function reportError(error: unknown, writeError: LineWriter): number {
   if (!(Error.isError(error))) throw error;
-  writeError(`chairman:queue: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
+  writeError(`chairman:queue: ${error instanceof MessagingConfigRefusalError ? "MALFORMED -- " : ""}${describeError(error)}`);
   return exitCodeFor(error);
 }
 
@@ -192,20 +194,20 @@ async function perform(queue: ReturnType<typeof createSessionQueue>, { verb, pos
   const one = (outcome: Reply) => ({ lines: [outcome.say], code: outcome.outcome === "refused" ? EXIT.refused : EXIT.ok });
   if (verb === "take") return one(queue.take(expectArguments(positionals, 1)[0]));
   if (verb === "done") return one(queue.done({ id: expectArguments(positionals, 1)[0], result: String(values.result ?? ""), handFix: values["hand-fix"] === true }));
-  if (verb !== "add") throw new Refusal(USAGE);
+  if (verb !== "add") throw new RefusalError(USAGE);
   expectArguments(positionals, 0);
-  if (typeof values.message !== "string" || values.message === "") throw new Refusal("--message=<the chairman's OK: a message ref> is required");
+  if (typeof values.message !== "string" || values.message === "") throw new RefusalError("--message=<the chairman's OK: a message ref> is required");
   return one(queue.add({ ref: values.message, words: await stdin(), what: String(values.what ?? ""), why: String(values.why ?? ""), resultWanted: String(values["result-wanted"] ?? "") }));
 }
 
 function expectArguments(positionals: string[], count: number): string[] {
-  if (positionals.length !== count) throw new Refusal(USAGE);
+  if (positionals.length !== count) throw new RefusalError(USAGE);
   return positionals;
 }
 
 function exitCodeFor(error: Error): number {
   const isUsage = (error as NodeJS.ErrnoException).code?.startsWith?.("ERR_PARSE_ARGS") === true;
-  return isUsage || error instanceof Refusal || error instanceof MessagingConfigRefusal ? EXIT.refused : EXIT.failed;
+  return isUsage || error instanceof RefusalError || error instanceof MessagingConfigRefusalError ? EXIT.refused : EXIT.failed;
 }
 
 /**

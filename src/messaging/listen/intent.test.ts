@@ -91,7 +91,7 @@ test("an interrupt that never settles is written down as not interrupted, and th
   const returned = (async () => { await handle({ kind: "stop" }); return "returned"; })();
   assert.equal(await Promise.race([returned, hung]), "returned");
   clearTimeout(patience);
-  assert.deepEqual(lines, [{ direction: "in", kind: "intent", intent: "stop", interrupted: false, error: "Error: `interrupt()` did not finish within 1s" }]);
+  assert.deepEqual(lines, [{ direction: "in", kind: "intent", intent: "stop", interrupted: false, error: "TimeLimitError: `interrupt()` did not finish within 1s" }]);
 });
 
 test("HEY-69: a stop interrupts the speech and then the seat, and writes what became of each with no content", async () => {

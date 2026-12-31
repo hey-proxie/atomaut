@@ -3,7 +3,7 @@
  * A leaf: it imports the release reader of `lib/versions/release-tag.ts`, the field readers of `declaration-fields.ts` and the type of a project.
  */
 import { isToolVersion, LATEST } from "../lib/versions/release-tag.ts";
-import { HostConfigRefusal } from "./declaration-fields.ts";
+import { HostConfigRefusalError } from "./declaration-fields.ts";
 import type { HostProject } from "./projects-and-clones-reading.types.ts";
 import type { HostMode, ModeReading, ToolAndSource } from "./tool-and-mode-reading.types.ts";
 
@@ -16,7 +16,7 @@ export const UNIT_SAFE_PATH = /^[A-Za-z0-9_./@+:=,-]+$/;
 export function readMode(host: Record<string, unknown>, source: string): ModeReading {
   if (host.mode === undefined) return {};
   if (!HOST_MODES.includes(host.mode as HostMode)) {
-    throw new HostConfigRefusal("mode", `${JSON.stringify(host.mode)} is not one of ${HOST_MODES.map((mode) => `"${mode}"`).join(", ")}`, { source });
+    throw new HostConfigRefusalError("mode", `${JSON.stringify(host.mode)} is not one of ${HOST_MODES.map((mode) => `"${mode}"`).join(", ")}`, { source });
   }
   return { mode: host.mode as HostMode };
 }
@@ -32,9 +32,9 @@ export function readMode(host: Record<string, unknown>, source: string): ModeRea
  */
 export function readToolVersion(host: Record<string, unknown>, tool: string | undefined, source: string): string {
   if (!Object.hasOwn(host, "toolVersion")) return LATEST;
-  if (tool === undefined) throw new HostConfigRefusal("toolVersion", "it pins the tool's checkout, and this host names no `tool`", { source });
+  if (tool === undefined) throw new HostConfigRefusalError("toolVersion", "it pins the tool's checkout, and this host names no `tool`", { source });
   if (!isToolVersion(host.toolVersion)) {
-    throw new HostConfigRefusal("toolVersion", `it must be "${LATEST}" or a release tag like "v0.7.8", not ${JSON.stringify(host.toolVersion)}`, { source });
+    throw new HostConfigRefusalError("toolVersion", `it must be "${LATEST}" or a release tag like "v0.7.8", not ${JSON.stringify(host.toolVersion)}`, { source });
   }
   return (host.toolVersion as string);
 }
@@ -49,7 +49,7 @@ export function readToolVersion(host: Record<string, unknown>, tool: string | un
  * @param source the file the value came from
  */
 export function checkToolForm(tool: string, projects: HostProject[], source: string) {
-  if (!UNIT_SAFE_PATH.test(tool)) throw new HostConfigRefusal("tool", `it is written into unit lines, so it may not hold a space or a systemd specifier, not ${JSON.stringify(tool)}`, { source });
+  if (!UNIT_SAFE_PATH.test(tool)) throw new HostConfigRefusalError("tool", `it is written into unit lines, so it may not hold a space or a systemd specifier, not ${JSON.stringify(tool)}`, { source });
   for (const [index, project] of projects.entries()) checkProjectForm(project, index, { tool, source });
 }
 
@@ -64,9 +64,9 @@ export function checkToolForm(tool: string, projects: HostProject[], source: str
 function checkProjectForm(project: HostProject, index: number, form: ToolAndSource): void {
   const { id, checkout, settings } = project;
   const { tool, source } = form;
-  if (!UNIT_SAFE_PATH.test(checkout)) throw new HostConfigRefusal(`projects[${index}].checkout`, `it is written into a unit line once \`tool\` is set, so it may not hold a space or a systemd specifier, not ${JSON.stringify(checkout)}`, { source });
-  if (settings !== undefined && !UNIT_SAFE_PATH.test(settings)) throw new HostConfigRefusal(`projects[${index}].settings`, `it is written into a unit line once \`tool\` is set, so it may not hold a space or a systemd specifier, not ${JSON.stringify(settings)}`, { source });
+  if (!UNIT_SAFE_PATH.test(checkout)) throw new HostConfigRefusalError(`projects[${index}].checkout`, `it is written into a unit line once \`tool\` is set, so it may not hold a space or a systemd specifier, not ${JSON.stringify(checkout)}`, { source });
+  if (settings !== undefined && !UNIT_SAFE_PATH.test(settings)) throw new HostConfigRefusalError(`projects[${index}].settings`, `it is written into a unit line once \`tool\` is set, so it may not hold a space or a systemd specifier, not ${JSON.stringify(settings)}`, { source });
   if (tool === checkout || tool.startsWith(`${checkout}/`)) {
-    throw new HostConfigRefusal("tool", `it is inside the checkout of project \`${id}\` (${checkout}); the tool is installed beside the projects it serves, never in one`, { source });
+    throw new HostConfigRefusalError("tool", `it is inside the checkout of project \`${id}\` (${checkout}); the tool is installed beside the projects it serves, never in one`, { source });
   }
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import { updateBranch } from "./update-branch.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1851";
@@ -12,7 +12,7 @@ const HEAD = "1a2b3c4d".padEnd(40, "0");
  * @param stderr the message gh printed on stderr
  * @param stdout the body GitHub answered, empty when it answered none
  */
-const refusing = (stderr: string, stdout = "") => (arguments_: string[]) => { throw new GhFailure(arguments_, { status: 1, stdout, stderr }); };
+const refusing = (stderr: string, stdout = "") => (arguments_: string[]) => { throw new GhFailureError(arguments_, { status: 1, stdout, stderr }); };
 
 test("A11-215: the update is one PUT to the pull request's update-branch, carrying the head it was read at, and 202 is updated", () => {
   const calls: string[][] = [];

@@ -55,10 +55,11 @@ const numberOrNull = (value: unknown) => (typeof value === "number" && Number.is
 const textOrNull = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
 
 /** Why a request was refused: the HTTP status and what to tell the exporter's operator. */
-class Refusal extends Error {
+class RefusalError extends Error {
+  override name = "RefusalError";
   status: number;
-  constructor(status: number, message: string) {
-    super(message);
+  constructor(status: number, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.status = status;
   }
 }
@@ -123,7 +124,7 @@ async function acceptExport(request: IncomingMessage, { append, log, maxBodyByte
 }
 
 function replyFailure(error: unknown, { reply, log }: FailureContext) {
-  const status = error instanceof Refusal ? error.status : HTTP.failed;
+  const status = error instanceof RefusalError ? error.status : HTTP.failed;
   log(`otel-receiver: ${status} ${messageOf(error)}`);
   reply(status, { error: messageOf(error) });
 }
@@ -133,7 +134,7 @@ function parseExport(text: string): ReturnType<typeof eventsOfOtlpLogs> {
   try {
     return eventsOfOtlpLogs(payload);
   } catch (error) {
-    throw new Refusal(HTTP.badRequest, messageOf(error));
+    throw new RefusalError(HTTP.badRequest, messageOf(error));
   }
 }
 
@@ -141,7 +142,7 @@ function jsonOfBody(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new Refusal(HTTP.badRequest, `body is not JSON: ${messageOf(error)}`);
+    throw new RefusalError(HTTP.badRequest, `body is not JSON: ${messageOf(error)}`);
   }
 }
 
@@ -235,7 +236,7 @@ async function bodyOf(request: IncomingMessage, limit: number): Promise<string> 
 }
 
 function sizeWithin(size: number, limit: number): number {
-  if (size > limit) throw new Refusal(HTTP.tooLarge, `body over ${limit} bytes`);
+  if (size > limit) throw new RefusalError(HTTP.tooLarge, `body over ${limit} bytes`);
   return size;
 }
 
@@ -244,10 +245,10 @@ function sizeWithin(size: number, limit: number): number {
  * @param request the incoming HTTP request to check
  */
 function checkRequest(request: IncomingMessage) {
-  if (request.url !== "/v1/logs") throw new Refusal(HTTP.notFound, "only POST /v1/logs is received (set OTEL_METRICS_EXPORTER=none)");
-  if (request.method !== "POST") throw new Refusal(HTTP.methodNotAllowed, "POST only");
+  if (request.url !== "/v1/logs") throw new RefusalError(HTTP.notFound, "only POST /v1/logs is received (set OTEL_METRICS_EXPORTER=none)");
+  if (request.method !== "POST") throw new RefusalError(HTTP.methodNotAllowed, "POST only");
   const type = String(request.headers["content-type"] ?? "");
-  if (!/^application\/json\b/i.test(type)) throw new Refusal(HTTP.unsupported, `content-type "${type}" is not application/json: set OTEL_EXPORTER_OTLP_PROTOCOL=http/json`);
+  if (!/^application\/json\b/i.test(type)) throw new RefusalError(HTTP.unsupported, `content-type "${type}" is not application/json: set OTEL_EXPORTER_OTLP_PROTOCOL=http/json`);
   const encoding = String(request.headers["content-encoding"] ?? "identity");
-  if (encoding !== "identity") throw new Refusal(HTTP.unsupported, `content-encoding "${encoding}" is not read: send the body uncompressed`);
+  if (encoding !== "identity") throw new RefusalError(HTTP.unsupported, `content-encoding "${encoding}" is not read: send the body uncompressed`);
 }

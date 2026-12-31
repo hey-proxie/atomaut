@@ -7,7 +7,7 @@
  */
 import type { CurrentName } from "../../../src/plugins/contracts/code-host/repository-access.types.ts";
 import { rateLimitedUntilIn } from "../app-token/rate-limit.ts";
-import { GhFailure } from "../gh.ts";
+import { GhFailureError } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 
 /** An `owner/name` as GitHub spells it: both halves are non-empty and hold only the characters GitHub allows. */
@@ -63,6 +63,6 @@ async function readName(repository: string, gh: AsyncGh): Promise<CurrentName | 
 
 /** When the rate limit that the `error` of a name read names is over, or null where it names none. */
 function limitedOnly(error: unknown): CurrentName | null {
-  const until = error instanceof GhFailure ? rateLimitedUntilIn(error.stderr) : null;
+  const until = error instanceof GhFailureError ? rateLimitedUntilIn(error.stderr) : null;
   return until === null ? null : { rateLimitedUntil: until };
 }

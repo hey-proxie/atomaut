@@ -3,14 +3,7 @@ import { test } from "node:test";
 
 import { ATTACH_TRIES, ATTACH_WAITS_MS, isTransient } from "./attach-retry.ts";
 
-/** An error whose name is `name`, with `message`. */
-class NamedError extends Error {
-  constructor(name: string, message: string) {
-    super(message);
-    this.name = name;
-  }
-}
-const named = (name: string, message = "the operation failed") => new NamedError(name, message);
+const named = (name: string, message = "the operation failed") => new DOMException(message, name);
 const coded = (code: string) => Object.assign(new Error("socket error"), { code });
 const answered = (status: number) => Object.assign(new Error(`Linear answered ${status}: x`), { status });
 const fetchFailed = (cause?: unknown) => new TypeError("fetch failed", cause === undefined ? undefined : { cause });

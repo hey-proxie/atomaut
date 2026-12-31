@@ -7,7 +7,7 @@ import { readBoardKey } from "./board-key.ts";
 import type { KeyRemedies } from "./board-key.types.ts";
 import type { Connection, ConnectionFileSource, ConnectionsOptions, ConnectionsRead, FileReader, HttpsConnection,KeyIn, ParsedConnectionsFile, Reaching, SshConnection, Target } from "./connections.types.ts";
 import { parseConnections } from "./connections/entry-rules.ts";
-import { createRemotes, localTerminal, Unreachable } from "./remote.ts";
+import { createRemotes, localTerminal, UnreachableError } from "./remote.ts";
 import type { Link } from "./remote.types.ts";
 import { redact } from "./remote/reason-redaction.ts";
 export type { Connection } from "./connections.types.ts";
@@ -104,14 +104,14 @@ function keyReader(readKey: typeof readBoardKey): KeyIn {
     try {
       return readKey(path, { owner: process.getuid?.(), remedies });
     } catch (error) {
-      throw new Unreachable(redact(String((error as Error)?.message ?? error)));
+      throw new UnreachableError(redact(String((error as Error)?.message ?? error)));
     }
   };
 }
 
 async function reachConnection(context: Reaching, name: string): Promise<Target> {
   const connection = context.byName.get(name);
-  if (connection === undefined) throw new Unreachable(`no connection ${name}`);
+  if (connection === undefined) throw new UnreachableError(`no connection ${name}`);
   if (connection.kind === "local") return reachLocal(context.local, context.keyIn);
   if (connection.kind === "https") return reachHttps(connection, context.keyIn);
   return throughTunnel(await context.remotes.reach(name));

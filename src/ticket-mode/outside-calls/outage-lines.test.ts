@@ -8,7 +8,7 @@ import { GitHubOutageLines, quietRefusedRead, readRefusalWords, writeRefusalWord
 import { createOutsideClient } from "./outside-client.ts";
 import type { CallOptions } from "./outside-client.types.ts";
 import { BREAKER_FAILURES, BREAKER_OPEN_MS } from "./outside-client/breaker.ts";
-import { ServiceUnavailable } from "./outside-client/service-unavailable.ts";
+import { ServiceUnavailableError } from "./outside-client/service-unavailable.ts";
 
 const JOB_URL = "https://github.com/owner/repo/actions/runs/1/job/2";
 const SECOND = 1000;
@@ -123,7 +123,7 @@ test("HEY-503: another service's breaker writes nothing, and lines not started a
 });
 
 test("HEY-503: a Linear write through an open breaker keeps the words it had", () => {
-  assert.match(new ServiceUnavailable("linear", 10, 0).message, /^Linear is unavailable: 10 calls in a row failed, so it is not asked again until /);
+  assert.match(new ServiceUnavailableError({ service: "linear", failures: 10, until: 0 }).message, /^Linear is unavailable: 10 calls in a row failed, so it is not asked again until /);
 });
 
 test("HEY-503: a line quoting a refused read states info; a refused write and a stated level are left", () => {

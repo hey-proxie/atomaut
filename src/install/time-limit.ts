@@ -3,7 +3,9 @@
 export const MS_PER_SECOND = 1000;
 
 /** What `withinTime` rejects with, so a caller can turn it into its own kind of refusal. */
-export class TimeLimitError extends Error {}
+export class TimeLimitError extends Error {
+  override name = "TimeLimitError";
+}
 
 /**
  * `promise`, or a rejection `` `<what>` did not finish within <n>s `` when `ms` passes first. The timer is cleared as soon as `promise` settles, so a settled wait leaves nothing behind.

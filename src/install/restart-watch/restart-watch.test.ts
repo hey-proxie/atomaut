@@ -14,7 +14,7 @@ test("11 restarts in an hour are said with the last error line, and 10 are not",
   const made = machine({ listener: 0, ui: 0 });
   made.update(0, { listener: 1, ui: 1 });
   const upkeep = made.update(10, { listener: 12, ui: 11 });
-  assert.deepEqual(upkeep.failed, ["the listener service restarted 11 times in the last hour: ProjectDeclarationRefusal: host.json: field primary REFUSED: it is missing"]);
+  assert.deepEqual(upkeep.failed, ["the listener service restarted 11 times in the last hour: ProjectDeclarationRefusalError: host.json: field primary REFUSED: it is missing"]);
 });
 
 test("an interval job is never named, and starts older than an hour are not counted", () => {
@@ -65,7 +65,7 @@ test("with no sample, a service that keeps failing is a warning that claims no h
   const made = machine({ listener: 3738 });
   const [row] = restartChecks({ restartingServices: () => restartingServices(made.seams) });
   assert.equal(row.warning, true);
-  assert.match(row.detail, /^the listener service has run 3738 times since it was loaded and last exited 1: ProjectDeclarationRefusal/);
+  assert.match(row.detail, /^the listener service has run 3738 times since it was loaded and last exited 1: ProjectDeclarationRefusalError/);
   assert.deepEqual(restartingServices(machine({ listener: 3738 }, { state: "running" }).seams), []);
   assert.equal(made.written(), undefined, "doctor's reading writes nothing");
 });
@@ -74,7 +74,7 @@ test("on Linux the count is systemd's NRestarts and the line comes from the jour
   const made = machine({ instance: 0 }, { platform: "linux" });
   made.update(0, {});
   made.update(10, { instance: 20 });
-  assert.match(sayRestarting(restartingServices(made.seams)[0]), /^the instance service restarted 20 times in the last hour: ProjectDeclarationRefusal/);
+  assert.match(sayRestarting(restartingServices(made.seams)[0]), /^the instance service restarted 20 times in the last hour: ProjectDeclarationRefusalError/);
 });
 
 test("the error line is redacted, cut short, and the last line when none names an error", () => {
