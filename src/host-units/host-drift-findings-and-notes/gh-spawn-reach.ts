@@ -3,17 +3,11 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 
-import { SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { ASKS_CODE_HOST, SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { localImports } from "../../lib/local-import-closure.ts";
 import { entriesFromCommand, identityDeclarations, opaqueCommands, packageScripts, REPO_ROOT, RUNS_PACKAGE_SCRIPT, shellSpawnsGh, shippedUnitNames, shippedUnitText, unitEntryPoints } from "../shipped-unit-texts-and-declarations.ts";
 import type { GhSpawnReachOptions, SpawnWalk, SpendingOfInput, UnitSpending, UnitsSpendingGhDependencies, Visit } from "./gh-spawn-reach.types.ts";
-
-/**
- * A FILE THAT ASKS THE CODE HOST FOR ITS ROWS SPAWNS `gh` IN EFFECT (A11-160, step 9). No file outside `plugins/github` holds a `gh` spawn any more (`gh-call-ratchet.test.ts`), so the spawn a unit reaches is the code
- * host's: the process the plugin starts for a caller that imports `rows()` runs under the unit's own `GH_CONFIG_DIR`, and a unit that does not declare one gets the person's account all the same.
- */
-const ASKS_CODE_HOST = /\bfrom\s+["'][^"']*plugins\/rows\.ts["']/;
 
 /**
  * EVERY SHIPPED `.service` THAT SPENDS SOMEBODY'S RATE LIMIT, and whether it says whose.

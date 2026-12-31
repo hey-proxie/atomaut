@@ -2,11 +2,10 @@
  * The label edit of a decline: what comes off, what goes on, and the re-read that shows it landed.
  */
 
-import { CLAIM_LABEL, STARTED_LABEL, STATE_LABELS, stateLabelFindings } from "../../../claims/claim-labels.ts";
+import { CLAIM_LABEL, DECLINED_FROM_READY_LABEL, READY_LABEL, STARTED_LABEL, STATE_LABELS, stateLabelFindings } from "../../../claims/claim-labels.ts";
 import { rows } from "../../../plugins/rows.ts";
 import { REPO } from "../../../project/project-identity.ts";
 import { BACKLOG_LABEL, BLOCKED_LABEL, SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
-import { DECLINED_FROM_READY_LABEL, READY_LABEL } from "../../../queue/ready-label-audit.ts";
 import type { ClaimedObjects } from "../../claim-record-reading.types.ts";
 import { ANSWER_LABEL_PREFIX, BRANCH_LABEL_PREFIX, claimGh,WORKTREE_LABEL_PREFIX } from "../../claim-runners-and-vocabulary.ts";
 import type { AddLabels, AddLabelsInput, LabelEdit, LabelWrite, OnRow, ReleaseInputs, UnlandedEdit, WasReady } from "./decline-labels.types.ts";

@@ -11,7 +11,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
-import { claimRecordComment } from "../../row-claim/row-claim-program.ts";
+import { claimRecordComment } from "../../row-claim/claim-writes/claim-release-and-decline/release-record.ts";
 import type { Drive, DriveOptions } from "./pr-open-closes-none.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));

@@ -12,7 +12,7 @@ import { afterEach, test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { filedByLine } from "../../row-claim/row-claim-program.ts";
+import { filedByLine } from "../../row-claim/command/claim-status-report/claimed-row-line.ts";
 import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { appendFiledBy, bodyFromArgv, sessionFromArgv, withFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
 import { bareKeyedRegionReason } from "../../row-file/issue-body-and-region-checks/region-repository-refusals.ts";

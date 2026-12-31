@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { fetchClaimComments } from "../../row-claim/row-claim-program.ts";
+import { fetchClaimComments } from "../../row-claim/claim-record-reading.ts";
 import { held, refusal,REPO, ROW } from "./row-claim-rest-read.test.support.ts";
 
 afterEach(() => forgetActivation());

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { closurePlan } from "../../close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
+import { closurePlan } from "../../close-rows-for-merged-pr/closure-plan.ts";
 import { refusalCause } from "../../close-rows-for-merged-pr/settle-closed-status.ts";
 import { closeOnePr, DEFAULT_WINDOW_MINUTES, EXIT,main, sweepExit } from "../../close-rows-sweep/close-rows-sweep.ts";
 import { mergedPrsInWindow } from "../../close-rows-sweep/merged-pull-window.ts";

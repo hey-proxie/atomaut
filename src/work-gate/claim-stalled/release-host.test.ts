@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { declineRow } from "../../row-claim/row-claim-program.ts";
+import { declineRow } from "../../row-claim/claim-writes/claim-release-and-decline.ts";
 import { spawnedPrompt } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { drainInForce, isReleaseLine } from "../../wake/release-line-and-seats/drain-and-cycle-count.ts";
 import { BRANCH, NO_STATUS, NOOP_RECORD_GONE, RECORD, releaseBoard, WT } from "./claim-stalled-fixture.ts";

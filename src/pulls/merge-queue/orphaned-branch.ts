@@ -4,7 +4,7 @@
 
 import { appendFileSync } from "node:fs";
 
-import { gitCommonDirectory } from "../merge-guard.ts";
+import { gitCommonDirectory } from "../../merge-guard/reconciliation.ts";
 import type { CompareResult, LogAppend, OrphanedCommits, PullToMerge } from "./orphaned-branch.types.ts";
 
 export function orphanedBranchLogPath() {

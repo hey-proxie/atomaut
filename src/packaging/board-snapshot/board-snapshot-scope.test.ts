@@ -11,7 +11,7 @@
  * on the real operation, which returns GitHub's text untouched.
  *
  * THE ASSERTIONS ARE ON THE REQUESTS, as #852's are: a snapshot's contents cannot show what reading it cost.
- * This file's closure must carry no token: it imports the code host slot, not `plugins/active.ts`, and names the code host's program only through a join.
+ * This file must run in a job with no token: it imports the code host slot, not `plugins/active.ts`, and names the code host's program only through a join.
  */
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { closureRequirementMessage, deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { deriveClosureRequirements, unmetClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { forgetScopedSnapshots, scopedStatusOf, snapshotRoute, touchedIssues, withScopedSnapshot, writeScopedSnapshot } from "../../board/board-snapshot-scope.ts";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../../board-snapshot/board-project.ts";
 import { SNAPSHOT_DIR } from "../../board-snapshot/on-disk/snapshot-directory.ts";
@@ -93,6 +93,9 @@ const NO_REQUEST = (): string => { throw new Error("the fake code host answers f
  */
 const failedProcess = (message: string, stdout?: string) => Object.assign(new Error(message), { status: 1, ...(stdout !== undefined && { stdout }) });
 
+/** What the acceptance job has beside a full history: nothing. */
+const NO_CAPABILITIES = { history: true, token: false, fleet: false, corpus: false };
+
 const BOUND_MS = 5 * 60 * 1000;
 const AT = new Date("2026-09-13T19:00:00.000Z");
 
@@ -104,16 +107,16 @@ test("#1275: this file imports NOTHING from board-snapshot.ts -- the import that
   assert.deepEqual(specifiers.filter((specifier) => /(^|\/)board-snapshot\.ts$/.test(specifier)), []);
 });
 
-test("#1275: this file's closure needs no token -- POSITIVE CONTROL: the same walk still charges a script that spawns the code host's program", () => {
-  assert.deepEqual(deriveClosureRequirements(THIS_FILE).map((hit) => closureRequirementMessage(hit)), [],
+test("#1275: this file runs in a job with no token -- POSITIVE CONTROL: the same walk still charges a script that spawns the code host's program, and one that asks the code host", () => {
+  assert.deepEqual(unmetClosureRequirements(THIS_FILE, NO_CAPABILITIES).map((unmet) => unmet.message), [],
     "the acceptance job has no token, no fleet and no corpus");
   const spawner = join(temporaryDirectory("scope-closure-"), "spawner.ts");
   writeFileSync(spawner, `import { execFileSync } from "node:child_process";\nexecFileSync("${["g", "h"].join("")}", ["api", "user"]);\n`);
   const charged = deriveClosureRequirements(spawner);
   assert.ok(charged.some((hit) => hit.requirement === "token" && hit.file === spawner),
     `the walk that passes this file must still see a spawn of the code host's program, or passing proves nothing -- got ${JSON.stringify(charged)}`);
-  assert.deepEqual(deriveClosureRequirements(SNAPSHOT_SCRIPT).filter((hit) => hit.requirement === "token"), [],
-    "and board-snapshot.ts itself holds no such call any more: the item reads are the code host's (A11-160, step 8)");
+  assert.ok(deriveClosureRequirements(SNAPSHOT_SCRIPT).some((hit) => hit.requirement === "token"),
+    "and board-snapshot.ts needs one: it spawns nothing itself (A11-160, step 8), and asks the code host for the items");
 });
 
 test("#1275: the item of one touched issue is asked of the code host for the declared project and repository -- and the request never names gh", () => {

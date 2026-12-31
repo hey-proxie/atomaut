@@ -8,7 +8,9 @@ import { createCodeHost } from "../../../plugins/github/code-host/code-host.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakePluginDependencies } from "../../plugins/fakes/dependencies.ts";
-import { CLAIM_CALL_MS, claimGh, fetchClaimComments, fetchLabels } from "../../row-claim/row-claim-program.ts";
+import { fetchClaimComments } from "../../row-claim/claim-record-reading.ts";
+import { CLAIM_CALL_MS, claimGh } from "../../row-claim/claim-runners-and-vocabulary.ts";
+import { fetchLabels } from "../../row-claim/claim-writes/claim-release-and-decline/row-read.ts";
 import type { ClaimGhCall } from "./row-claim-runner.types.ts";
 
 afterEach(() => forgetActivation());

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { decideClaim } from "../row-claim-program.ts";
+import { decideClaim } from "../claim-writes/claim-decision-and-label-writes.ts";
 import { readStandIns, STAND_IN_MAX_AGE_MS } from "./lane-stand-in.ts";
 import { laneReason } from "./runner-rule.ts";
 

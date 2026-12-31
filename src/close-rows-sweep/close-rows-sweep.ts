@@ -4,8 +4,11 @@
  * Running it twice against the same window closes nothing twice: the common outcome is ALREADY CLOSED, closurePlan's own already bucket.
  */
 
-import { closeRowsExit, fileVerifyRowsFor, LIVE_SETTLE_DEPS, liveVerifyEffects, logRateLimit, stripClaimLabels } from "../close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
+import { closeRowsExit } from "../close-rows-for-merged-pr/close-rows-exit.ts";
+import { LIVE_SETTLE_DEPS, liveVerifyEffects, stripClaimLabels } from "../close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
+import { logRateLimit } from "../close-rows-for-merged-pr/rate-limit-reading.ts";
 import { settleClosedStatus } from "../close-rows-for-merged-pr/settle-closed-status.ts";
+import { fileVerifyRowsFor } from "../close-rows-for-merged-pr/verify-row-filing.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { CommandStopError } from "../lib/processes/command-end.ts";
 import { rows } from "../plugins/rows.ts";
