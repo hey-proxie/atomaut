@@ -9,6 +9,7 @@ import { testEach } from "../../../lib/test-each.ts";
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
 import { KEY, stoppedBoard } from "../../plan-stops/stopped-board.test.support.ts";
 import { closed, logged, parkedNeedsHuman, run, seedPullAt, world } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
+import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port/clone-repositories.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
@@ -64,7 +65,8 @@ testEach("HEY-627: the dismissal that asks is refused when the host could not be
 ], async ({ pullsNaming }: Host) => {
   const made = await emptiedRecord();
   made.codeHost.pullsNaming = pullsNaming;
-  await logged(() => assert.rejects(made.pool.dismiss("NBF-1", REFUSE), { message: UNREAD }));
+  const lines = await logged(() => assert.rejects(made.pool.dismiss("NBF-1", REFUSE), { message: UNREAD }));
+  assert.match(lines.join(""), /NBF-1: the pull requests that name it could not be listed/);
   assertKept(made);
 });
 
@@ -84,6 +86,33 @@ test("HEY-627: a pull request open on the run's record is refused without asking
   merged.store.set({ ...merged.store.get(), entries: [{ ...run(merged), review: [{ repo: "atomaut", url: merged.person }], pullStates: { [merged.person]: "merged" } }] });
   await merged.pool.dismiss("NBF-1", REFUSE);
   assert.deepEqual(merged.store.get().entries, []);
+});
+
+test("HEY-627: a host that answers null says so in the log, and Respond on the same record is refused for having no pull request", async () => {
+  const made = await emptiedRecord();
+  made.codeHost.pullsNaming = async () => null;
+  const lines = await logged(() => assert.rejects(made.pool.respond("NBF-1"), /no pull request/));
+  assert.match(lines.join(""), /so none is told to its worker or answered by Respond/);
+});
+
+test("HEY-627: a run taken off the board while the host is being asked is left at that", async () => {
+  const made = await emptiedRecord({ state: "merged" });
+  made.codeHost.pullsNaming = async () => {
+    made.store.set({ ...made.store.get(), entries: [] });
+    return [];
+  };
+  await made.pool.dismiss("NBF-1", REFUSE);
+  assert.deepEqual([made.store.get().entries, closed(made)], [[], []]);
+});
+
+test("HEY-627: a run a publish run takes up while the host is being asked is not dismissed", async () => {
+  const made = await emptiedRecord({ state: "merged" });
+  made.codeHost.pullsNaming = async () => {
+    made.store.set({ ...made.store.get(), publish: { phase: "running", keys: ["NBF-1"] } as unknown as Queue["publish"] });
+    return [];
+  };
+  await assert.rejects(made.pool.dismiss("NBF-1", REFUSE), /are being published/);
+  assertKept(made);
 });
 
 testEach("HEY-627: the run is read again once the host has answered, and judged as it is then", [

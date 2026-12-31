@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { parkedNeedsHuman, seedPullAt } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
+import { logged, parkedNeedsHuman, seedPullAt } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { poolFixture } from "../pool-fixture.ts";
 
 test("HEY-627: a board with no reviewer gate refuses the dismissal that asks when a clone's repository cannot be told, since it could not be searched", async () => {
@@ -12,7 +12,8 @@ test("HEY-627: a board with no reviewer gate refuses the dismissal that asks whe
   const codeHost = createFakeCodeHost();
   const pool = made.restart({ codeHost, originRun: async () => ({ status: 128, stdout: "" }) });
   parkedNeedsHuman({ ...made, codeHost } as unknown as Parameters<typeof parkedNeedsHuman>[0], { held: false, linked: false, body: "none" });
-  await assert.rejects(pool.dismiss("NBF-1", { refuseOpenPull: true }), /pull requests could not be read from the code host/);
+  const lines = await logged(() => assert.rejects(pool.dismiss("NBF-1", { refuseOpenPull: true }), /pull requests could not be read from the code host/));
+  assert.match(lines.join(""), /the clone agent-org has no remote that names its repository/);
 });
 
 test("HEY-627: on a board that has loaded no reviewer gate, the dismissal that asks still finds the open pull request of a clone's repository", async () => {

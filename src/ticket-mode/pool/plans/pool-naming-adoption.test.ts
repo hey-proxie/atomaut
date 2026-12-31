@@ -191,6 +191,24 @@ test("HEY-627: a planning run that adopted a pull request is retried as a planne
   assert.equal(asked.review?.length, 1, "a review round a person asked for stays one");
 });
 
+test("HEY-627: a planning run that asked, holding a pull request, is retried as a planner too", async () => {
+  const made = await reviewing();
+  accessHandBack(made, "Closes NBF-1", "open");
+  made.store.set({ ...made.store.get(), entries: [{ ...run(made), workspace: undefined, plan: { model: "opus", effort: "max" } }] });
+  await made.pool.refreshTracker();
+  assert.equal(run(made).review?.length, 1, "POSITIVE CONTROL: adopted");
+  const [queued] = retry(made.store.get(), "NBF-1", { now: 200 }).entries;
+  assert.deepEqual([queued.phase, queued.review], ["queued", undefined]);
+});
+
+test("HEY-627: a refresh with a host that cannot say who names the ticket adopts nothing and does not fail", async () => {
+  const made = await reviewing();
+  emptiedRun(made, "no-outcome");
+  made.codeHost.pullsNaming = async () => null;
+  await assert.doesNotReject(made.pool.refreshTracker());
+  assert.equal(run(made).review, undefined);
+});
+
 test("HEY-627: a run queued again while the host is being asked is not given the pull request", async () => {
   const made = await reviewing();
   emptiedRun(made, "no-outcome");
