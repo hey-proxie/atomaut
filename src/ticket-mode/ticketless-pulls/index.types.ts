@@ -25,8 +25,11 @@ export type HandOffCase = Readonly<{ kind: HandOffKind; head: string; by: string
 /** What a hand-off reads of one pull request. */
 export type HandOffRead = Readonly<{ url: string; state: ReviewState; feedback: PullFeedback | null }>;
 
-/** The reruns taken and refused for one pull request at one head, whether the board stopped, and when it did (ms). */
-export type PullTries = CancelledTries & Readonly<{ head: string; stoppedAt?: number }>;
+/** The reruns taken and refused of one pull request's cancelled runs at one head, whether the board stopped, and when it did (ms); and the rerun of its failed checks. */
+export type PullTries = CancelledTries & Readonly<{ head: string; stoppedAt?: number; red?: RedRerun }>;
+
+/** The one rerun of a head's failed checks (HEY-635): when it was asked for (ms), when the failure it answers finished, and why the host refused it, when it did. */
+export type RedRerun = Readonly<{ at: number; failedAt: number; refused?: string }>;
 
 /** Every pull request's tries, by the pull request's address. */
 export type RerunTries = Readonly<Record<string, PullTries>>;

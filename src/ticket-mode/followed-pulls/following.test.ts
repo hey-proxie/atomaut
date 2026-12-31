@@ -10,6 +10,7 @@ import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { syncTicketlessPulls } from "../ticketless-pulls/sweep.ts";
 import { changesAt, followBoard } from "./fixture.ts";
+import type { Act } from "./following.types.ts";
 import { RETRY_MS } from "./look.ts";
 import { FOLLOWED_FILE } from "./store.ts";
 
@@ -63,6 +64,24 @@ testEach("it is followed no more, and its item goes, once it has ended", [
   const lines = await boardLogOf(() => run.sweep());
   assert.deepEqual([run.followed(), run.items()], [[], []]);
   assert.ok(lines.some((line) => line.includes(`#12 is followed no more: it is ${state}`)), lines.join(""));
+});
+
+/** The lines the board log takes about followed listings while `act` runs. */
+async function listingLines(act: Act): Promise<string[]> {
+  const lines = await boardLogOf(async () => { await act(); });
+  return lines.filter((line) => line.includes("followed: listed"));
+}
+
+test("HEY-635: a red followed pull request is said in the log when it is first listed and when its item ends, by pull request and head", async () => {
+  const run = await followBoard({ feedback: FAILED });
+  const first = await listingLines(() => run.follow());
+  assert.equal(first.length, 1);
+  assert.match(first[0], /followed: listed: .+#12 at h1 is red: gate, lint/);
+  assert.deepEqual(await listingLines(() => run.sweep()), [], "a listing is said once");
+  Object.assign(run.pull, { feedback: {} });
+  const ended = await listingLines(() => run.sweep());
+  assert.equal(ended.length, 1);
+  assert.match(ended[0], /followed: listed no more: .+#12 at h1 is red/);
 });
 
 test("stop ends it, takes its item away, and starts nothing after", async () => {

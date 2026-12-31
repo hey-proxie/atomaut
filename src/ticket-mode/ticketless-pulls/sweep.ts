@@ -9,12 +9,15 @@
  * IT ALSO ANSWERS ONE BLOCK ITSELF (A11-618): an approved, armed pull request that sits BLOCKED behind a cancelled run of its required check has the cancelled run rerun (`cancelled-gate.ts`), as a ticket's pull request does, and a pull request the board
  * stopped rerunning is listed. The reruns it took are kept per pull request and head (`rerun-tries.ts`), dropped with a pull request that is gone or a head that moved, and kept for one whose reading failed.
  *
+ * AND A FAILED CHECK (HEY-635): the failed jobs are rerun once for the head, and a head still red, or one that cannot be rerun, is listed under needs you (`red-gate.ts`). Each listing and its end is logged.
+ *
  * AND ONE REMOVAL (HEY-545): an approved pull request that was armed when it entered the merge queue, and was taken out because GitHub could not start a job, is put back once for its head (`unstarted-removal.ts`).
  *
  * A READ THAT FAILED IS A STATED UNKNOWN, NOT A CLEAR: a repository whose list, or a pull request whose state or feedback, could not be read keeps the signal the last sweep wrote for it.
  */
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import { logListings } from "../board-signals/listing-log.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { parsePull } from "../board-view/pull-url.ts";
@@ -28,7 +31,9 @@ import { answerCancelledGate } from "./cancelled-gate.ts";
 import { repositoryLead, ticketlessLead, ticketlessSignal } from "./detect.ts";
 import { HandOffs } from "./hand-off-sweep.ts";
 import type { GateAnswer, GateStop, PullTries, RerunTries } from "./index.types.ts";
-import { loadRerunTries, saveRerunTries } from "./rerun-tries.ts";
+import { answerRedGate } from "./red-gate.ts";
+import type { RedVerdict } from "./red-gate.types.ts";
+import { entryAt, loadRerunTries, saveRerunTries } from "./rerun-tries.ts";
 import type { OutsidersPull, PullReading, PullSnapshot, Sweep, UrlPredicate, WatchedRepositories } from "./sweep.types.ts";
 import { answerUnstartedRemoval } from "./unstarted-removal.ts";
 /** The boards whose sweep is running now: a refresh that starts while the last one's sweep is still filing leaves it to finish, rather than hand a pull request off a second time beside it. */
@@ -67,9 +72,13 @@ async function sweepAll(context: PoolContext, last: readonly BoardSignal[], repo
   for (const repository of untilStop(repositories)) signals.push(...(await repositorySignals(sweep, repository)));
   if (isBoardStopping()) return;
   setSignals(stateDirectory, "ticketless-pulls", signals);
+  logListings("ticketless", listedRed(last), listedRed(signals));
   if (sweep.kept !== null) saveRerunTries(stateDirectory, Object.fromEntries(sweep.next));
   sweep.handOffs?.close();
 }
+
+/** The items of `signals` that are a red pull request's in scope: the ones that say their own lane. PURE. */
+const listedRed = (signals: readonly BoardSignal[]): BoardSignal[] => signals.filter(({ lane }) => lane !== undefined);
 
 /** The reruns kept in `stateDirectory`, or null, said in the board's log, when the file cannot be read: the signals do not wait on it, and the board reruns nothing while it cannot tell what it already reran. */
 function readKeptTries(stateDirectory: string): RerunTries | null {
@@ -137,7 +146,15 @@ async function handedReading(sweep: Sweep, read: Readonly<PullSnapshot>, stop: G
   const handed = (await sweep.handOffs?.answer(read)) ?? "none";
   if (handed === "unknown") return unseenReading(sweep);
   if (handed === "handed") return { signal: null };
-  return { signal: ticketlessSignal({ ...read, stop, ...(handed !== "none" && { failedHandOff: handed.failed }) }, sweep.ctx.now()) };
+  const red = await answerRed(sweep, read);
+  return { signal: ticketlessSignal({ ...read, stop, red, ...(handed !== "none" && { failedHandOff: handed.failed }) }, sweep.ctx.now()) };
+}
+
+/** What the board does about the failed checks of the pull request `read`, which no ticket holds and nobody follows (HEY-635), with what `sweep` kept of it. */
+function answerRed(sweep: Sweep, read: Readonly<PullSnapshot>): Promise<RedVerdict | undefined> {
+  const { url, state } = read;
+  const tries = sweep.kept === null ? "unread" : sweep.next.get(url) ?? entryAt(sweep.kept, url, state.head);
+  return answerRedGate(sweep.ctx, { ...read, tries, keep: (next) => keepTries(sweep, url, next) });
 }
 
 /** An outside author's pull request (`url`, `state`, `feedback`) waits on its author, so no signal of `sweep` comes of it; the merge queue's removal of it is answered all the same (HEY-545). */

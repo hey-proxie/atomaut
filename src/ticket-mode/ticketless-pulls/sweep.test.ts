@@ -164,7 +164,7 @@ const approvedDependabot = (head = DEPENDABOT_HEAD): ReviewState => ({
 
 /** What the host reads of #5771: approved at its head, armed, BLOCKED, with `runs` its cancelled runs of `gate`. `over` changes it. */
 const stuck = (runs: readonly string[], over: Partial<PullFeedback> = {}): PullFeedback => ({
-  state: "open", head: DEPENDABOT_HEAD, failing: [], failedAt: null, verdictAtHead: "approved", reviewDecision: "approved", armed: true, blocked: true,
+  state: "open", head: DEPENDABOT_HEAD, failing: [], failures: [], failedAt: null, verdictAtHead: "approved", reviewDecision: "approved", armed: true, blocked: true,
   cancelledRequired: runs.map((detailsUrl) => ({ name: "gate", detailsUrl })), ...over,
 }) as unknown as PullFeedback;
 
