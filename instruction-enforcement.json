@@ -1,0 +1,269 @@
+{
+  "requiredCheck": {
+    "workflow": ".github/workflows/ci.yml",
+    "job": "gate"
+  },
+  "entries": [
+    {
+      "id": "changeset-names-root",
+      "source": "AGENTS.md",
+      "quote": "A changeset names `atomaut`",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/packaging/documentation/changeset-packages.test.ts",
+        "title": "every changeset of this repository can be versioned",
+        "job": "suite"
+      }
+    },
+    {
+      "id": "removed-title-line",
+      "source": "AGENTS.md",
+      "quote": "A removed or reworded test title needs a line in the pull request body",
+      "enforcer": {
+        "kind": "ci-job",
+        "job": "test-titles",
+        "command": "node src/test-titles/test-titles-cli.ts"
+      }
+    },
+    {
+      "id": "moved-title-free",
+      "source": "AGENTS.md",
+      "quote": "A title that only moved needs none.",
+      "enforcer": {
+        "kind": "ci-job",
+        "job": "test-titles",
+        "command": "node src/test-titles/test-titles-cli.ts"
+      },
+      "part": "the CI check decides what counts as moved"
+    },
+    {
+      "id": "test-titles-before-push",
+      "source": "AGENTS.md",
+      "quote": "Run `node src/test-titles/test-titles-cli.ts --base origin/main --head HEAD` before you push",
+      "enforcer": {
+        "kind": "ci-job",
+        "job": "test-titles",
+        "command": "node src/test-titles/test-titles-cli.ts"
+      },
+      "part": "CI makes the same check on the pull request; nothing makes you run it before the push"
+    },
+    {
+      "id": "check-changed-before-push",
+      "source": "AGENTS.md",
+      "quote": "Run it after each edit and before you push",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/hook/check-gate.test.ts",
+        "title": "a push in a repository with check:changed and no stamp is refused, however the command spells it",
+        "job": "suite"
+      },
+      "part": "only in a ticket run, and only before a push: the hook refuses a push with no passed check:changed"
+    },
+    {
+      "id": "check-changed-no-typescript",
+      "source": "AGENTS.md",
+      "quote": "`check-changed.ts` must not import TypeScript",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/packaging/check-changed/check-changed-selection.test.ts",
+        "title": "the process that waits for the tests loads no TypeScript and not the planner, which does (HEY-389)",
+        "job": "suite"
+      }
+    },
+    {
+      "id": "worktree-install-never-fails",
+      "source": "AGENTS.md",
+      "quote": "a failure is a line of output, never an exit code",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/worktree-ready/install.e2e.test.ts",
+        "title": "a failed install leaves a worktree, exits 0 and says why",
+        "job": "suite"
+      }
+    },
+    {
+      "id": "typed-lint-scope",
+      "source": "AGENTS.md",
+      "quote": "so a changed type that causes a report in an untouched file is seen by CI alone",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says what the local run cannot see and asks nothing of a change"
+      }
+    },
+    {
+      "id": "tests-by-reach",
+      "source": "AGENTS.md",
+      "quote": "never tests picked by name",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/packaging/check-changed/check-changed-selection.test.ts",
+        "title": "a test that reaches the leaf three hops away says through which files",
+        "job": "suite"
+      },
+      "part": "the test checks selection through imports, not the other ways a test reaches a file"
+    },
+    {
+      "id": "tests-by-declaration",
+      "source": "AGENTS.md",
+      "quote": "A changed declaration reaches what refers to it",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/packaging/check-changed/check-changed-declarations.test.ts",
+        "title": "an export that is added reaches nobody, and one that is gone reaches who took it",
+        "job": "suite"
+      },
+      "part": "the test checks changed exports only"
+    },
+    {
+      "id": "suite-runs-on-fixture",
+      "source": "AGENTS.md",
+      "quote": "never against the project your `ATOMAUT_HOST` names",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/test-host/test-host.test.ts",
+        "title": "layTestHost points the environment at a fixture under the temp directory and away from the live host, and removes it",
+        "job": "suite"
+      }
+    },
+    {
+      "id": "workers-fit-memory",
+      "source": "AGENTS.md",
+      "quote": "never more than the toolchain's",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/packaging/check-changed/check-changed-workers.test.ts",
+        "title": "a command under a memory limit starts as many workers as fit in it, and never more than the toolchain would",
+        "job": "suite"
+      }
+    },
+    {
+      "id": "run-never-sees-live-host",
+      "source": "AGENTS.md",
+      "quote": "A test run never sees the machine's live host",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/test-host/test-host.e2e.test.ts",
+        "title": "a run that writes the live host fails and is marked for its own directory beside the report it was asked for, and a run that does not is not (HEY-461)",
+        "job": "suite"
+      }
+    },
+    {
+      "id": "node-test-with-setup",
+      "source": "AGENTS.md",
+      "quote": "under `node --test` only as",
+      "enforcer": {
+        "kind": "none",
+        "reason": "nothing refuses a bare `node --test`"
+      }
+    },
+    {
+      "id": "new-code-passes-lint",
+      "source": "AGENTS.md",
+      "quote": "new code passes every rule",
+      "enforcer": {
+        "kind": "ci-job",
+        "job": "lint",
+        "command": "npm run lint"
+      },
+      "part": "rules listed in lint-rules-to-adopt.json are off, and eslint-suppressions.json excuses what it lists"
+    },
+    {
+      "id": "prune-suppressions",
+      "source": "AGENTS.md",
+      "quote": "to drop the entries they leave",
+      "enforcer": {
+        "kind": "ci-job",
+        "job": "lint",
+        "command": "npx eslint --no-warn-ignored"
+      },
+      "part": "only for the files a pull request changes"
+    },
+    {
+      "id": "named-files-lint",
+      "source": "AGENTS.md",
+      "quote": "a named file beside a folder or a pattern is refused",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/packaging/whole-lint/whole-lint.test.ts",
+        "title": "a named file beside a folder or a pattern is refused: nothing is asked and nothing is linted",
+        "job": "suite"
+      }
+    },
+    {
+      "id": "guarded-rm",
+      "source": "AGENTS.md",
+      "quote": "an `rm` target built from a variable is written",
+      "enforcer": {
+        "kind": "none",
+        "reason": "src/packaging/documentation/agents-md-rm-guard.test.ts checks that this sentence is written, not that any `rm` is guarded"
+      }
+    },
+    {
+      "id": "spawn-through-helper",
+      "source": "AGENTS.md",
+      "quote": "a test file starts a program, or makes a git repository, only through a shared helper",
+      "enforcer": {
+        "kind": "lint",
+        "rule": "no-restricted-syntax",
+        "file": "src/install/instruction-audit/find-rules.test.ts",
+        "sample": "import { spawn } from \"node:child_process\";\nspawn(\"node\");\n",
+        "job": "lint",
+        "command": "npm run lint"
+      },
+      "part": "*.e2e.test.ts files and those in test-spawns.baseline.json are left out"
+    },
+    {
+      "id": "spawn-count",
+      "source": "AGENTS.md",
+      "quote": "a unit test file that starts any program, or an end-to-end one that starts more than 50, fails the run",
+      "enforcer": {
+        "kind": "ci-job",
+        "job": "suite",
+        "command": "rstest run"
+      },
+      "part": "spawn-limits.baseline.json excuses the files it lists"
+    },
+    {
+      "id": "slow-core",
+      "source": "AGENTS.md",
+      "quote": "or a test fails only when slow",
+      "enforcer": {
+        "kind": "ci-job",
+        "job": "slow-core",
+        "command": "node scripts/slow-core/slow-core.ts"
+      }
+    },
+    {
+      "id": "ends-on-time-listed",
+      "source": "AGENTS.md",
+      "quote": "is listed with its reason in `scripts/slow-core/ends-on-time.ts`",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/packaging/slow-core/judge.test.ts",
+        "title": "every file whose programs end on time exists, and says why",
+        "job": "suite"
+      },
+      "part": "a listed file exists and has a reason; nothing finds a file that should be listed"
+    },
+    {
+      "id": "slow-core-by-hand",
+      "source": "AGENTS.md",
+      "quote": "Run it by hand with",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it tells how to run the check by hand and asks nothing of a change"
+      }
+    },
+    {
+      "id": "fix-lint",
+      "source": "AGENTS.md",
+      "quote": "Fix every lint error before you push.",
+      "enforcer": {
+        "kind": "ci-job",
+        "job": "lint",
+        "command": "npm run lint"
+      },
+      "part": "CI stops the pull request; nothing makes you fix it before the push"
+    }
+  ]
+}
