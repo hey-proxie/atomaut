@@ -70,9 +70,9 @@ export function markTicketChanged(queue: Queue, key: string, change: TicketChang
 /** A change to a live run's ticket was sent to its worker: it is recorded, and the run is now briefed against the new text, which its copy of the ticket moves to.
  * @param queue the queue the run is in
  * @param key the ticket key of the run
- * @param options the change that was sent to the worker, and the ticket's text the run is now briefed with
- * @param options.change the change that was sent to the worker
- * @param options.read the ticket's text the run is now briefed with
+ * @param given the change that was sent to the worker, and the ticket's text the run is now briefed with
+ * @param given.change the change that was sent to the worker
+ * @param given.read the ticket's text the run is now briefed with
  */
 export function recordTicketChange(queue: Queue, key: string, given: TicketChangeRead): Queue {
   return ticketTextRead(recordChangeGiven(queue, key, given), key, given.read);
@@ -83,6 +83,8 @@ export function recordTicketChange(queue: Queue, key: string, given: TicketChang
  * @param queue the queue the run is in
  * @param key the ticket key of the run
  * @param given the change that was sent to the worker, and the ticket's text the run is now briefed with
+ * @param given.change the change that was sent to the worker
+ * @param given.read the ticket's text the run is now briefed with
  */
 export function recordChangeGiven(queue: Queue, key: string, { change, read }: TicketChangeRead): Queue {
   return replace(queue, key, (entry) => ({ ...entry, ticketChanges: [...(entry.ticketChanges ?? []), change], briefedAgainst: read }));
