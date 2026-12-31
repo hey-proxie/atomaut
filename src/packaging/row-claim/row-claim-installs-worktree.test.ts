@@ -20,7 +20,7 @@ import { dirname,resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { claimLineFor } from "../../row-claim/row-claim-program.ts";
+import { claimLineFor } from "../../row-claim/command/claim-cli-arguments.ts";
 import { BRANCH,claimIn, git, recorder, ROW, SESSION, withRepository } from "./row-claim-installs-worktree.test.support.ts";
 import type { Exec,InstallOutcome } from "./row-claim-installs-worktree.types.ts";
 

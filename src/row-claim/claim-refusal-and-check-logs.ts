@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, recordFailure } from "../failures/failure-ledger.ts";
 import { stateEntryPath } from "../host/host-config.ts";
-import { appendJsonl, gitCommonDirectory } from "../pulls/merge-guard.ts";
+import { appendJsonl, gitCommonDirectory } from "../merge-guard/reconciliation.ts";
 import type { CheckEntry, ConflictEntry, FailureReport, LandedError, LoggedCheck,RefusalLedgerWhere, RefusalText } from "./claim-refusal-and-check-logs.types.ts";
 
 /**

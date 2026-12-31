@@ -3,9 +3,10 @@
  * Imports stay relative, not the package specifier: that export map points at `dist/`, which needs node_modules and a completed build. This file is reachable from a pre-install entry, where the package specifier dies with ERR_MODULE_NOT_FOUND.
  */
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { checkReasons } from "../merge-guard/checks-rule.ts";
+import { gh, lookup, lookupCheckRuns, lookupRequiredContexts } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
-import { checkReasons, gh, lookup, lookupCheckRuns, lookupRequiredContexts } from "../pulls/merge-guard.ts";
 import type { CommitLivenessInput, CommitVerdict, PullRequestHead, UnreadableChecks } from "./workflow-run-liveness.types.ts";
 
 export const EXIT = { TESTED: 0, NOT_TESTED: 1, CANNOT_TELL: 2 };

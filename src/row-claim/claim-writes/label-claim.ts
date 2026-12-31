@@ -6,11 +6,11 @@
 
 import { STARTED_LABEL } from "../../claims/claim-labels.ts";
 import { assertNoLeakInArgv } from "../../lib/leak-patterns.ts";
+import { readTestsFirstFlag } from "../../merge-guard/safety-verdict.ts";
 import type { RowsRun } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
-import { readTestsFirstFlag } from "../../pulls/merge-guard.ts";
 import type { ClaimGate, ClaimGateRequest, ClaimLabelsRequest, ClaimRowDependencies, ClaimWrites, CompletingClaimWrites, DispatchDependencies, RecordingClaimWrites, WriteRowDependencies } from "../../row-claim.types.ts";
 import { readWithFirstWaveTogether, runBatch } from "../../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 import { claimStatus } from "../claim-record-reading.ts";

@@ -3,8 +3,6 @@
  * Imports stay relative, not package specifiers: this file is reachable from a pre-install entry, where a package's `dist/` is not built and the import dies with ERR_MODULE_NOT_FOUND.
  * Every GitHub read goes through the code host's operations, never a direct `gh` call.
  * Labels and vocabulary come from the module that owns them and are never restated here, because two copies of one fact drifted.
- * `labelsToStrip` is imported for its pure decision only, and `close-rows-for-merged-pr.ts` must never import this file back, or the two form a cycle.
- * `READY_LABEL` and `DECLINED_FROM_READY_LABEL` are re-exported from their owner, because this file never uses them locally.
  * This file reports label debris and never strips it: the tracker's labels are `product-manager`'s to change, by hand.
  */
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
@@ -25,19 +23,6 @@ import { reportPartialAudit, reportSkippedChecks } from "../ready-label-audit/un
 import { reportUnattributableClosedRows } from "../ready-label-audit/unattributable-closed-rows.ts";
 import { reportNewUmbrellaEdges, reportProseBlockers } from "../ready-label-audit/waits-and-umbrella-edges.ts";
 import type { AuditCheck, AuditCheckInput, AuditOptions, AuditResult, AuditTrackerInput, SkippedCheckInput, TrackerDeclaration } from "./ready-label-audit.types.ts";
-export {DECLINED_FROM_READY_LABEL} from "../claims/claim-labels.ts";
-export {READY_LABEL} from "../claims/claim-labels.ts";
-export {openRowsAbsentFromBoard} from "../ready-label-audit/board-and-template-checks.ts";
-export {readRowFilingDocument} from "../ready-label-audit/coverage-and-filing-checks/guidance-drift.ts";
-export {reportStateLabels} from "../ready-label-audit/label-contradictions.ts";
-export {MUTEX_LABELS} from "../ready-label-audit/label-contradictions.ts";
-export {labellessRows} from "../ready-label-audit/reachability-and-debris.ts";
-export {invisibleRows} from "../ready-label-audit/reachability-and-debris.ts";
-export {fetchOpenIssuesChecked} from "../ready-label-audit/tracker-walk.ts";
-export {fetchReportedOpenIssueNumbers} from "../ready-label-audit/tracker-walk.ts";
-export {fetchReadyRowsWithBodies} from "../ready-label-audit/tracker-walk/labelled-row-reads.ts";
-export {newUmbrellaEdges} from "../ready-label-audit/waits-and-umbrella-edges.ts";
-export {UMBRELLA_EDGE_REFUSED_FROM} from "../ready-label-audit/waits-and-umbrella-edges.ts";
 
 /**
  * The checks, in the order they run. A list rather than hand-written try blocks, so that a check which cannot ask its question does not silence the checks after it.

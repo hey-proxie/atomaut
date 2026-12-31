@@ -4,16 +4,14 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { labelsToStrip as labelsToStripOfLeaf, stripClaimLabelsVia } from "../../claims/claim-label-strip.ts";
-import { labelsToStrip as labelsToStripOfCloser } from "../../close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
+import { stripClaimLabelsVia } from "../../claims/claim-label-strip.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
 
-test("#3883 (8) ONE COPY: the close path re-exports the leaf's strip, which reports what it did", () => {
-  assert.equal(labelsToStripOfCloser, labelsToStripOfLeaf);
+test("#3883 (8): the strip of a closed row's claim labels reports what it did", () => {
   const said: string[] = [];
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;

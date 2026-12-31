@@ -9,7 +9,8 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { type FakeRow, fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { parseProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
-import { claimRecordComment, type Tracker } from "./row-claim-program.ts";
+import { type Tracker } from "./claim-runners-and-vocabulary.types.ts";
+import { claimRecordComment } from "./claim-writes/claim-release-and-decline/release-record.ts";
 import type { CommentStamp, FakeSeed, FakeWorld, NextCommentId, RepositoryRequest, RowCallSeen, StatusMove, WatchedMember, WatchedRows } from "./two-tracker-fake.types.ts";
 
 export const FIRST_REPO = REPO;

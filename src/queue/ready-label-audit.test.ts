@@ -5,6 +5,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
 import { holdRepository } from "../plugins/fakes/reports/code-host-health.ts";
+import { fetchReadyRowsWithBodies } from "../ready-label-audit/tracker-walk/labelled-row-reads.ts";
 import * as audit from "./ready-label-audit.ts";
 import type { CapturedBody, FixtureRepository, FixtureRow } from "./ready-label-audit.types.ts";
 
@@ -148,7 +149,7 @@ test("#5076 POSITIVE CONTROL: the ready rows with bodies come back in the `gh is
     { number: 8, title: "empty body", body: "", labels: ["ready"] },
     { number: 9, title: "not ready", body: "x", labels: ["backlog"] },
   ]);
-  const rows = audit.fetchReadyRowsWithBodies().toSorted((a, b) => a.number - b.number);
+  const rows = fetchReadyRowsWithBodies().toSorted((a, b) => a.number - b.number);
   assert.deepEqual(rows, [
     { number: 7, title: "a row", labels: ["ready", "lane:any"], body: "## Region\n\nsrc/a.ts\n" },
     { number: 8, title: "empty body", labels: ["ready"], body: "" },
@@ -158,10 +159,10 @@ test("#5076 POSITIVE CONTROL: the ready rows with bodies come back in the `gh is
 test("#5076 NEGATIVE CONTROL: a failed read throws the audit's own refusal, an entry with no body STRING is refused, and neither is an empty list", () => {
   const world = holdingReadyRows([]);
   world.failures.set("readRowsByLabel", new Error("HTTP 502"));
-  assert.throws(() => audit.fetchReadyRowsWithBodies(), /ready-label-audit: could not list open ready rows with bodies from .* -- refusing to guess\. HTTP 502/);
+  assert.throws(() => fetchReadyRowsWithBodies(), /ready-label-audit: could not list open ready rows with bodies from .* -- refusing to guess\. HTTP 502/);
   world.failures.clear();
   world.rows.set(9, fakeRow(world, 9, { title: "no body key", body: undefined as never, labels: ["ready"] }));
-  assert.throws(() => audit.fetchReadyRowsWithBodies(), /missing number\/title\/labels\/body/);
+  assert.throws(() => fetchReadyRowsWithBodies(), /missing number\/title\/labels\/body/);
   world.rows.clear();
-  assert.deepEqual(audit.fetchReadyRowsWithBodies(), [], "control: a tracker with no ready row IS the empty list");
+  assert.deepEqual(fetchReadyRowsWithBodies(), [], "control: a tracker with no ready row IS the empty list");
 });

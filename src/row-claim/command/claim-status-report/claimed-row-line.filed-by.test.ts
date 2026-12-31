@@ -4,7 +4,7 @@ import { afterEach,test } from "node:test";
 
 import { forgetActivation } from "../../../plugins/active.ts";
 import { appendFiledBy } from "../../../row-file/issue-body-and-region-checks/filing-arguments.ts";
-import { filedByLine } from "../../row-claim-program.ts";
+import { filedByLine } from "./claimed-row-line.ts";
 
 afterEach(() => forgetActivation());
 

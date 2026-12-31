@@ -1,8 +1,8 @@
 /**
  * The checks for rows no cause can reach, and for closed rows that still carry a pickable or claimed label.
  */
+import { labelsToStrip } from "../claims/claim-label-strip.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
-import { labelsToStrip } from "../close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
 import { BACKLOG_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import type { LabelledIssue } from "./index.types.ts";
 import type { ClosedDebrisRow } from "./reachability-and-debris.types.ts";

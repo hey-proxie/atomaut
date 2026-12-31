@@ -8,9 +8,9 @@ import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { forgetActivation } from "../../plugins/active.ts";
+import { moveProjectStatus } from "../../row-claim/claim-writes/claim-project-status.ts";
 import { claimRow } from "../../row-claim/claim-writes/label-claim.ts";
 import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
-import { moveProjectStatus } from "../../row-claim/row-claim-program.ts";
 import { KEYED,KEYED_FOUR, KEYED_REPO, KEYED_SESSION, keyedClaim, noGh, PRIMARY_REPO, twoRepos } from "./row-claim-writes.test.support.ts";
 import type { FailingPostClaim } from "./row-claim-writes.test.types.ts";
 import type { StatusReasonOutcome,ThrownOrReturned, UnknownAct } from "./row-claim-writes.types.ts";

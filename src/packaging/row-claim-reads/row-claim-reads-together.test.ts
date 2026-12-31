@@ -19,10 +19,10 @@ import { dirname,resolve } from "node:path";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import type { GhCall } from "../../row-claim.types.ts";
-import { CLAIM_LABEL } from "../../row-claim/row-claim-program.ts";
 import { readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import { beforeFirstWrite, claim, fakeBatch, fieldsOf, isWrite, keyOf,REST, sequentialRun } from "./row-claim-reads-together.test.support.ts";
 

@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { fileVerifyRowsFor, verifyOutcomeLine } from "./close-rows-for-merged-pr.ts";
 import { fileVerifyRow, liveReadingItems, notBeforeFor, verifyMarker } from "./verify-row.ts";
 import type { BuildRow, VerifyEffects } from "./verify-row.types.ts";
+import { fileVerifyRowsFor, verifyOutcomeLine } from "./verify-row-filing.ts";
 
 const MERGED = "2026-10-09T21:00:00Z";
 const CTX = { pr: "#900", mergedAt: MERGED };

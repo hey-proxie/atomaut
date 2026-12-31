@@ -16,8 +16,8 @@ import assert from "node:assert/strict";
 import { afterEach,test } from "node:test";
 
 import { forgetActivation } from "../../../plugins/active.ts";
-import { filedByLine } from "../../row-claim-program.ts";
 import { REPO } from "./claimed-row-line.test.support.ts";
+import { filedByLine } from "./claimed-row-line.ts";
 
 afterEach(() => forgetActivation());
 

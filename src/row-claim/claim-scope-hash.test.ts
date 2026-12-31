@@ -6,9 +6,11 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
+import { scopeHash } from "../claims/claim-scope.ts";
 import { forgetActivation } from "../plugins/active.ts";
+import { claimRecordFrom } from "./claim-record-reading.ts";
+import { claimRecordComment } from "./claim-writes/claim-release-and-decline/release-record.ts";
 import { claimRow } from "./claim-writes/label-claim.ts";
-import { claimRecordComment, claimRecordFrom, scopeHash } from "./row-claim-program.ts";
 import { BODY, CLAIM_DEPS, fakeGithub, ROW, SESSION, TRACKER } from "./two-tracker-fake.ts";
 
 afterEach(() => forgetActivation());
