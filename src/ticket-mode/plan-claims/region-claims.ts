@@ -9,10 +9,10 @@ const REGION_HEADING = /^#{1,6}\s*Region\s*$/i;
 const ANY_HEADING = /^#{1,6}\s/;
 
 /** A Region path token, keyed or bare (`REGION_PATH_TOKEN` in `region-entries.ts`): a `/` somewhere in it, with a whitespace, backtick, quote or paren before it. */
-const PATH_TOKEN = /(?:^|[\s`"'(])((?:[a-z0-9][a-z0-9-]*:)?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)/g;
+const PATH_TOKEN = /(?:^|[\s`"'(])((?:[a-z0-9][a-z0-9.-]*:)?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)/g;
 
 /** A `<key>:` prefix on a token, when what follows it holds a `/` or a `.`. */
-const KEY_PREFIX = /^([a-z0-9][a-z0-9-]*):(?=[^:]*[/.])/;
+const KEY_PREFIX = /^([a-z0-9][a-z0-9.-]*):(?=[^:]*[/.])/;
 
 /**
  * The paths of `description`'s Region as `<repo>:<path>`, each once, in order. A token keeps the repository key it is prefixed with when that is a `clones` key; any other token (a bare path, or a key this machine does not clone) takes the run's own

@@ -37,6 +37,16 @@ test("region: a changed path outside it needs an Outside-Region line, and a well
   assert.deepEqual(kindsOf({ changed, body: `${COMPLETE}\nOutside-Region: lib/b.ts — it moved` }), []);
 });
 
+/** The misses of a change to `src/a.ts` in a repository whose name has dots, with `entry` as the pull request's own Region. */
+const kindsInSite = (entry: string) => kindsOf({ tree: "a11ign.github.io", ticket: null, body: `Closes: none -- a check\n\n## Region\n\n- \`${entry}\`\n`, changed: ["src/a.ts"] });
+
+test("region: a repository whose name has dots has its own Region read, and another repository's entry covers nothing", () => {
+  assert.deepEqual(kindsInSite("src/"), []);
+  assert.deepEqual(kindsInSite("src/a.ts"), []);
+  assert.deepEqual(kindsInSite("a11ign.github.io:src/"), []);
+  assert.deepEqual(kindsInSite("other.github.io:src/"), ["region"]);
+});
+
 test("region: with no Region anywhere nothing is outside it, and the answer says it was not checked", () => {
   const answer = paperworkOf(facts({ ticket: null }));
   assert.deepEqual(answer.misses, []);
