@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { FLOOR, GB } from "../host-pressure/samples.test.support.ts";
+import { isTakingLearntTotal } from "./booking/booking.ts";
 import { ADDED_WORKER_BYTES } from "./booking/worker-memory.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { AskedDesk, MadeDesk } from "./desk.test.support.types.ts";
@@ -120,7 +121,7 @@ test("HEY-618: a run with no history of many cores is allowed what its cores wer
 test("HEY-618: a run that the free memory does not hold waits, and is not cut under the least its ask names", () => {
   const made = learnt(RESERVE_GB + 3 * GB);
   Object.assign(made.world, { peaks: {} });
-  const { answers } = asked(made.desk, { pid: 1, name: "check", suite: true, wide: true, wait: true, capsApart: true, scope: "check.scope", jobs: 3, ...NAMING_LEAST });
+  const { answers } = asked(made.desk, { pid: 1, name: "check", wide: true, wait: true, capsApart: true, scope: "check.scope", jobs: 1, ...NAMING_LEAST });
   assert.deepEqual([made.desk.leases(), answers.filter(({ ok }) => ok)], [[], []]);
 });
 
@@ -129,4 +130,10 @@ test("HEY-618: a history of totals that say no jobs is not booked under the leas
   Object.assign(made.world, { peaks: { "cmd:check": [{ at: 0, memoryBytes: GB, cores: 1 }] } });
   asked(made.desk, { pid: 2, name: "check", suite: true, wide: true, wait: true, ...NAMING_LEAST });
   assert.equal(leaseOf(made, 2).memoryBytes >= 5 * GB, true);
+});
+
+test("HEY-618: a test run whose ask names no least still takes the total learnt of it, and one that names a least does not", () => {
+  const peaks = { "cmd:check": [{ at: 0, memoryBytes: GB, cores: 1 }] };
+  const ask: Ask = { pid: 1, name: "check", wide: true };
+  assert.deepEqual([isTakingLearntTotal(peaks, ask), isTakingLearntTotal(peaks, { ...ask, ...NAMING_LEAST })], [true, false]);
 });
