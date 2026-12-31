@@ -6,7 +6,7 @@ import { commandBaseRefusal } from "../../pull-opening/pr-base-rule.ts";
 import { canRun, readCommand } from "../../shell-reading/unread-commands.ts";
 import { zshSyntaxRefusal } from "../../shell-reading/zsh-syntax.ts";
 import { BASH_REFUSALS, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_KEY_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, boardFileWriteRefusal, HOST_INSTALL_REFUSAL, protectedWriteRefusal } from "../bash-refusals.ts";
-import { ciWaitRefusal } from "../ci-wait.ts";
+import { waitRefusal } from "../ci-wait.ts";
 import { GH_OPEN } from "../pre-pr-review.ts";
 import { heldReadyRefusal, ownReadyRefusal, readyRefusal } from "../ready-refusals.ts";
 import { ALLOW, refuse, refuses } from "../refusal.ts";
@@ -36,6 +36,6 @@ function bashEarlyRefusal(command: string, options: ToolVerdictOptions): HookRes
   if (!ready && !/--draft\b/.test(command) && canRun(command, readCommand(command), GH_OPEN)) return refuse("open the pull request as a draft: run the brief's `pr:open create` command with `--draft`");
   const stacked = /(?:--base|-B)/.test(command) ? commandBaseRefusal(command, options.defaultBranch ?? (() => "main")) : null;
   if (stacked !== null) return refuse(stacked);
-  const unattendable = ciWaitRefusal(command) ?? zshSyntaxRefusal(command);
+  const unattendable = waitRefusal(command) ?? zshSyntaxRefusal(command);
   return unattendable === null ? null : refuse(`refused, because ${unattendable}: ${command.split("\n", 1)[0].slice(0, 120)}`);
 }

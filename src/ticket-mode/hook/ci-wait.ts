@@ -65,7 +65,7 @@ const programOf = (words: readonly string[]): string => (words[0] ?? "").split("
  * Each simple command of the line is read without the text of heredocs and comments, and a quoted string is one word of it ({@link bare}). PURE.
  * @param command the Bash command line
  */
-export function ciWaitRefusal(command: string): string | null {
+export function waitRefusal(command: string): string | null {
   const commands = simpleCommands(command).map(programWords);
   const waiting = blockingWait(commands) ?? pauseBeforeRead(commands);
   if (waiting === null) return null;

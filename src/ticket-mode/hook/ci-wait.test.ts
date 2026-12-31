@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { threadCpuMs } from "../../lib/thread-cpu-fixture.ts";
 import { toolVerdict } from "../hook.ts";
-import { CI_WAIT_WHY, ciWaitRefusal, END_AT_PUSH, LONGEST_SLEEP_SECONDS, PAUSE_BEFORE_READ_SECONDS } from "./ci-wait.ts";
+import { CI_WAIT_WHY, END_AT_PUSH, LONGEST_SLEEP_SECONDS, PAUSE_BEFORE_READ_SECONDS,waitRefusal } from "./ci-wait.ts";
 
 /**
  * The hook's verdict on a Bash command. Text that only mentions a wait, such as a pull request body, a reply or a heredoc, is not a wait: the hook judges the command.
@@ -132,10 +132,10 @@ test("A11-306: POSITIVE CONTROL: reading CI once, a short pause, and a Monitor's
 
 test("A11-306: only a sleep over the limit is a wait, so the limit is a minute", () => {
   assert.equal(LONGEST_SLEEP_SECONDS, 60);
-  assert.equal(ciWaitRefusal("sleep 60"), null);
-  assert.notEqual(ciWaitRefusal("sleep 61"), null);
-  assert.equal(ciWaitRefusal("sleep 1m"), null);
-  assert.notEqual(ciWaitRefusal("sleep 61s"), null);
+  assert.equal(waitRefusal("sleep 60"), null);
+  assert.notEqual(waitRefusal("sleep 61"), null);
+  assert.equal(waitRefusal("sleep 1m"), null);
+  assert.notEqual(waitRefusal("sleep 61s"), null);
 });
 
 /** Each of `commands` is refused as its `pause` with its `read`, with the board waking the run in the message. */
@@ -239,7 +239,7 @@ test("HEY-46: text, a finished run's log and a file path that only looks like a 
 });
 
 test("HEY-46: a long quoted run of digits is judged at once", () => {
-  const cpuMs = threadCpuMs(() => assert.equal(ciWaitRefusal(`echo "${"7".repeat(80_000)}"`), null));
+  const cpuMs = threadCpuMs(() => assert.equal(waitRefusal(`echo "${"7".repeat(80_000)}"`), null));
   assert.ok(cpuMs < 2000, "the redirection pattern is not tried again from every digit");
 });
 
@@ -252,8 +252,8 @@ test("HEY-46: a commit status is a read of CI", () => {
 
 test("HEY-46: a pause of ten seconds or more before a read is the wait", () => {
   assert.equal(PAUSE_BEFORE_READ_SECONDS, 10);
-  assert.equal(ciWaitRefusal("sleep 9.9; gh run list"), null);
-  assert.notEqual(ciWaitRefusal("sleep 10s; gh run list"), null);
+  assert.equal(waitRefusal("sleep 9.9; gh run list"), null);
+  assert.notEqual(waitRefusal("sleep 10s; gh run list"), null);
 });
 
 test("HEY-46: the rule the brief carries names the pause before a read, with its threshold", () => {

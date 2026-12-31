@@ -26,7 +26,7 @@ test("HEY-614: the first-run brief holds the review round's rule on waiting for 
   assert.ok(review().includes(OWN_PROCESS_WAIT), "POSITIVE CONTROL: the review round carries it");
   for (const [why, brief] of [["ready", briefWith({ drafts: false })], ["draft", briefWith()]] as const) {
     assert.ok(brief.includes(OWN_PROCESS_WAIT), `${why}: the brief carries the rule word for word`);
-    assert.ok(brief.includes(`${OWN_PROCESS_WAIT} The exceptions in this run are \`atomaut break-check\`, a local review of your diff and an agent you start: each may run as background work, which wakes you when it ends, and your turn may end on a \`working\` outcome while it runs.`), `${why}: the break check outlasts a Bash call`);
+    assert.ok(brief.includes(`${OWN_PROCESS_WAIT} The exceptions in this run are \`atomaut break-check\`, a local review of your diff and an agent you start: each may run as background work, which wakes you when it ends, and your turn may end on a \`working\` outcome while it runs.`), `${why}: the background work the brief asks for stays allowed`);
   }
 });
 
