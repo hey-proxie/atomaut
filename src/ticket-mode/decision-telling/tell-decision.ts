@@ -6,7 +6,7 @@
  * restart of the board too, and the tracker refresh, which compares with the same text, says nothing more of it.
  */
 
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { attemptAsync } from "../../lib/attempt.ts";
@@ -14,6 +14,7 @@ import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import { boardRecordsOf, changeApartFromRecords } from "../decisions/board-records.ts";
 import { isAskingForWork } from "../decisions/decisions-change.ts";
 import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
+import { PaneInputRefusalError } from "../pane-screen/pool-pane-input/refusal.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isSameRun, log, messageOf, runMembers, runPlace, update } from "../pool/pool-state.ts";
 import { holdSessionDecisionsOf } from "../pool-ticket-text/pool-decisions-change.ts";
@@ -22,7 +23,7 @@ import { isPromptBehindWorking } from "../pool-watch/run-stops/working-screens.t
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isPlannersRound, planReadOf } from "../queue/rounds/queue-decisions.ts";
 import { movePlannerRead } from "../queue/ticket-reads/queue-answer.ts";
-import { recordTicketChange } from "../queue/ticket-reads/queue-ticket-text.ts";
+import { recordChangeGiven } from "../queue/ticket-reads/queue-ticket-text.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { DecisionSession, GivenRun, PassRun, TypedRead } from "./tell-decision.types.ts";
@@ -64,7 +65,7 @@ export async function tellDecision(context: PoolContext, key: string): Promise<D
   const before = planReadOf(entry);
   if (before === undefined) return notTold("the board does not know which text its run was given");
   if (!isOwedDecision(context, entry)) return notTold("its session was given this Decision already");
-  if (context.telling.has(key)) return notTold("the board is sending its run a change of the ticket now");
+  if (context.telling.has(key)) return notTold("the board is sending its run a change of the ticket now, and tries again");
   return tellGivenRun(context, { entry, before });
 }
 
@@ -94,6 +95,7 @@ function unreachedRun(context: PoolContext, entry: Entry): DecisionSession | nul
   const { name } = runPlace(context, entry);
   if (entry.phase === "starting" || context.startedHere.has(name)) return notTold("its run is starting, and is told once it can take words unless its brief already holds the Decision");
   if (entry.waiting === true || isPromptBehindWorking(context, name)) return notTold("its pane shows a prompt, and the board tries again");
+  if (context.attachRetries.has(name) || context.writeRetries.has(name)) return notTold("its run has written its result, which the board is still recording");
   return null;
 }
 
@@ -142,7 +144,10 @@ async function typeLine(context: PoolContext, run: GivenRun, read: TicketRead): 
   const path = join(runPlace(context, entry).dir, `decision-added-${context.now()}.md`);
   const records = boardRecordsOf(context.store.get(), key);
   await writeFile(path, changeFile(before, read, records));
-  await tellFromBoard(context, key, `From the board: a new Decision stands on ${key}. Read ${path} before your next step: it holds the ticket as it reads now, and a Decision there overrides the plan.`);
+  const typed = await attemptAsync(() => tellFromBoard(context, key, `From the board: a new Decision stands on ${key}. Read ${path} before your next step: it holds the ticket as it reads now, and a Decision there overrides the plan.`));
+  if (typed.ok) return;
+  if (typed.error instanceof PaneInputRefusalError) await rm(path, { force: true });
+  throw typed.error;
 }
 
 /**
@@ -154,7 +159,7 @@ function givenText(queue: Queue, told: TypedRead): Queue {
   const { entry, before, read } = told;
   const { key } = entry.ticket;
   if (isPlannersRound(entry)) return movePlannerRead(queue, key, read);
-  return recordTicketChange(queue, key, { change: { at: read.readAt, from: before.description, to: read.description }, read });
+  return recordChangeGiven(queue, key, { change: { at: read.readAt, from: before.description, to: read.description }, read });
 }
 
 function refusedTelling(context: PoolContext, key: string, message: string): DecisionSession {

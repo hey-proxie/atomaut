@@ -74,9 +74,18 @@ export function markTicketChanged(queue: Queue, key: string, change: TicketChang
  * @param options.change the change that was sent to the worker
  * @param options.read the ticket's text the run is now briefed with
  */
-export function recordTicketChange(queue: Queue, key: string, { change, read }: TicketChangeRead): Queue {
-  const told = replace(queue, key, (entry) => ({ ...entry, ticketChanges: [...(entry.ticketChanges ?? []), change], briefedAgainst: read }));
-  return ticketTextRead(told, key, read);
+export function recordTicketChange(queue: Queue, key: string, given: TicketChangeRead): Queue {
+  return ticketTextRead(recordChangeGiven(queue, key, given), key, given.read);
+}
+
+/**
+ * {@link recordTicketChange} for a text taken from the run's own copy of the ticket, which is left as it is: it may have moved on while the worker was told (HEY-629). PURE.
+ * @param queue the queue the run is in
+ * @param key the ticket key of the run
+ * @param given the change that was sent to the worker, and the ticket's text the run is now briefed with
+ */
+export function recordChangeGiven(queue: Queue, key: string, { change, read }: TicketChangeRead): Queue {
+  return replace(queue, key, (entry) => ({ ...entry, ticketChanges: [...(entry.ticketChanges ?? []), change], briefedAgainst: read }));
 }
 
 /** Record what a queued run's planner is given from a merged pull request of one of its blockers, by the pull request's address.

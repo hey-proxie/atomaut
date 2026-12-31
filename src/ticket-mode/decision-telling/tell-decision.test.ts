@@ -2,13 +2,15 @@
  * HEY-629: a decision recorded on a ticket is told to its live run's session, once. The pool is `poolFixture`'s over its fake herdr, and a decision is posted through the board's own `decision` route.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { herdrName } from "../pool/pool-herdr.ts";
 import { batchDirectory } from "../pool/pool-paths.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -17,6 +19,7 @@ import type { Board } from "../server/board-types.types.ts";
 import { queueActionOf } from "../server/queue-run-actions.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Answered, BoardParts, Fixture, FixtureGiven, HeldText, Made, NotReached, Posted, Posting } from "./tell-decision.test.types.ts";
+import { tellDecision } from "./tell-decision.ts";
 
 const KEY = "NBF-1";
 const BEFORE = "Fix the toast.\n\n## Decisions (the chairman, 2026-10-24)\n\n* **Decision:** Keep the ruleset.\n";
@@ -231,6 +234,7 @@ test("a prompt herdr refuses is not recorded as told, and is tried again at a pa
   made.refuse.on = true;
   const { session } = await made.post();
   assert.match(session.why ?? "", /did not take the text.*the board tries again/);
+  assert.deepEqual(addedFiles(made), [], "a line that was not typed leaves no file");
   assert.equal(made.entry().briefedAgainst?.description, BEFORE);
   made.refuse.on = false;
   await made.tick();
@@ -284,9 +288,45 @@ test("two tellings at once type one line", async () => {
   const made = await workingRun();
   made.owe();
   const answers = await Promise.all([made.pool.tellDecision(KEY), made.pool.tellDecision(KEY)]);
-  assert.deepEqual(answers, [{ kind: "told" }, { kind: "not-told", why: "the board is sending its run a change of the ticket now" }]);
+  assert.deepEqual(answers, [{ kind: "told" }, { kind: "not-told", why: "the board is sending its run a change of the ticket now, and tries again" }]);
   assert.equal(made.lines().length, 1);
 });
+
+test("a decision that lands while a line is being typed is told at the next pass", async () => {
+  const made = await workingRun();
+  const second = `${OWED}* **Decision:** Ship it.\n`;
+  const land = async (): Promise<void> => {
+    Object.assign(made.held, { description: second });
+    made.change({ ticket: { ...made.entry().ticket, description: second, updatedAt: new Date(clock.ms + 1000).toISOString() } });
+  };
+  const pool = made.fixture.restart({ wait: land });
+  made.owe();
+  await pool.tellDecision(KEY);
+  assert.equal(made.entry().ticket.description, second, "the copy of the ticket does not go back");
+  assert.equal(made.entry().briefedAgainst?.description, OWED);
+  await made.tick();
+  assert.equal(made.lines().length, 2);
+});
+
+test("a run whose result the board is still recording is typed nothing", async () => {
+  const made = await workingRun();
+  made.owe();
+  for (const retries of ["attachRetries", "writeRetries"] as const) await assertNotToldWhile(made, retries);
+  assert.equal(made.lines().length, 0);
+});
+
+/** A pool that holds the run's name among its `retries` of `made`'s result types nothing. */
+async function assertNotToldWhile(made: Made, retries: "attachRetries" | "writeRetries"): Promise<void> {
+  const context = newPoolContext(made.fixture.store, made.fixture.deps({}));
+  context[retries].set(herdrName(KEY), { failures: 1, since: 0, at: 0 } as never);
+  const { kind } = await tellDecision(context, KEY);
+  assert.equal(kind, "not-told");
+}
+
+/** The files a telling wrote into `made`'s run folder. */
+function addedFiles(made: Made): string[] {
+  return readdirSync(ticketDirectory(made.fixture.settings, KEY)).filter((name) => name.startsWith("decision-added-"));
+}
 
 test("a pass tells every ticket of a batched run that is owed a decision", async () => {
   const made = await workingRun();
