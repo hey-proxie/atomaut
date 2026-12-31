@@ -169,9 +169,9 @@ const CHANGED_CHECKS: readonly (readonly string[])[] = [
 ];
 
 for (const argv of CHANGED_CHECKS) {
-  test(`HEY-618: \`${argv.join(" ")}\` asks to be booked no less than 5 GiB`, async () => {
+  test(`HEY-618: \`${argv.join(" ")}\` asks to be booked no less than 4.5 GiB`, async () => {
     const { leastBytes, suite, wide } = await askedOf(argv);
-    assert.deepEqual([leastBytes, suite, wide], [5 * 1024 ** 3, true, true]);
+    assert.deepEqual([leastBytes, suite, wide], [4.5 * 1024 ** 3, true, true]);
   });
 }
 

@@ -27,12 +27,21 @@ export async function capture<T>(run: PendingRun<T>): Promise<Captured<T>> {
 function divertStdout(written: string[]): RestoreStdout {
   const [log, write] = [console.log, process.stdout.write.bind(process.stdout)];
   console.log = (...arguments_: unknown[]) => void written.push(`${arguments_.join(" ")}\n`);
-  process.stdout.write = ((chunk: string | Uint8Array) => {
-    written.push(Buffer.from(chunk).toString());
-    return true;
-  }) as typeof process.stdout.write;
+  process.stdout.write = keptIn(written, write);
   return () => {
     Object.assign(process.stdout, { write });
     Object.assign(console, { log });
   };
 }
+
+/** A stdout `write` that keeps each chunk in `written`, and sends a report of the test runner on to the real `write`. */
+function keptIn(written: string[], write: typeof process.stdout.write): typeof process.stdout.write {
+  return ((chunk: string | Uint8Array) => {
+    if (isRunnerReport(chunk)) return write(chunk);
+    written.push(Buffer.from(chunk).toString());
+    return true;
+  }) as typeof process.stdout.write;
+}
+
+/** Whether `chunk` is a report of `node --test` to the process that started this file, which must reach it: it starts with a byte no UTF-8 text holds. */
+const isRunnerReport = (chunk: string | Uint8Array): boolean => typeof chunk !== "string" && chunk[0] === 0xff;

@@ -15,7 +15,7 @@ import type { LintScope } from "../rstest/index.types.ts";
 import type { CheckPlan } from "./check-plan.types.ts";
 import { runStages } from "./check-stages.ts";
 import type { Stage,StagedRun } from "./check-stages.types.ts";
-import type { RstestSpawn } from "./stages.types.ts";
+import type { RstestSpawn, Waits } from "./stages.types.ts";
 import { runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
 import { workerArguments } from "./test-workers.ts";
 
@@ -35,22 +35,29 @@ export function executePlan(root: string, plan: CheckPlan): Promise<StagedRun> {
 }
 
 /**
- * The stages of `plan`, in the order their output is printed. They run side by side, except that a typed lint with a file starts once typecheck and a lint that is a program have ended, and the tests once typecheck
- * has, after the typed lint: `tsc`, ESLint and rstest's own process, bundling the test files, each take gigabytes, and a worker's command is stopped for two of them together (HEY-416). The typecheck covers the whole program, because a type error is in the file that uses the changed one.
+ * The stages of `plan`, in the order their output is printed. The typecheck starts once a lint that is a program has ended (HEY-633), a typed lint with a file once both have, and the tests once both have, after the
+ * typed lint: `tsc`, ESLint and rstest's own process, bundling the test files, each take gigabytes, and a worker's command is stopped for two of them together (HEY-416). The changeset check and the leak scan are small, and run beside the lint. The typecheck covers the whole program, because a type error is in the file that uses the changed one.
  * @param root the checkout to check
  * @param plan what to run
  * @returns the stages
  */
 export function stagesOf(root: string, plan: CheckPlan): Stage[] {
   const lint = lintStage(root, plan.lint);
+  const { typecheck, later } = waitsAfter(lint);
   return [
     lint,
-    { kind: "child", name: "typecheck", command: "npm", args: ["run", "--silent", "typecheck"], cwd: root },
+    { kind: "child", name: "typecheck", command: "npm", args: ["run", "--silent", "typecheck"], cwd: root, after: typecheck },
     { kind: "inline", name: "changesets", run: (out) => checkChangesets(root, out) },
     { kind: "inline", name: "leaks", run: (out) => checkLeaks(root, plan.changed, out) },
-    typedLintStage({ root, changed: plan.changed, after: lint.kind === "child" ? ["typecheck", "lint"] : ["typecheck"] }),
-    { kind: "inline", name: "tests", after: "typecheck", run: (out) => runTests(root, plan, out) },
+    typedLintStage({ root, changed: plan.changed, after: later }),
+    { kind: "inline", name: "tests", after: later, run: (out) => runTests(root, plan, out) },
   ];
+}
+
+/** What the stages that follow `lint` wait for: `typecheck` for the lint when it is a program, and `later`, the typed lint and the tests, for the typecheck too. */
+function waitsAfter(lint: Stage): Waits {
+  const linted = lint.kind === "child" ? ["lint"] : [];
+  return { typecheck: linted, later: ["typecheck", ...linted] };
 }
 
 /** The `changesets` stage of the checkout at `root`: each problem goes to the file `out`, and any makes it fail. A change of only a changeset selects no test, so the suite's own test would not run here (HEY-303). */
