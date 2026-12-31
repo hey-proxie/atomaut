@@ -62,11 +62,6 @@ const listed = (directory: string): readonly string[] => (existsSync(directory) 
 /** The files attached to the ticket `key`, which the answerer reads. */
 const attachedFiles = (key: string): readonly string[] => listed(join(tickets, key)).filter((name) => name.startsWith("attachment-") && name.endsWith(".md")).map((name) => join(tickets, key, name));
 
-const planDecisionsFor = (key: string): string | null => {
-  const plan = plans.get(key) ?? null;
-  return plan === null ? null : planDecisionsOf(plan);
-};
-
 const remoteOf = (clone: string): readonly string[] => /github\.com[/:]([^/]+)\/(.+?)(?:\.git)?\s*$/.exec(run("git", ["remote", "get-url", "origin"], clone))?.slice(1) ?? [];
 
 /**
@@ -91,6 +86,10 @@ for (const key of keys) {
 
 const asks = readCodeHost<PastPull[]>("pulls", ...organisations).flatMap((pull) => asksOn(pull));
 const plans = await currentPlansOf({ settings } as PoolContext, asks.map(({ ticket }) => ticket));
+const planDecisionsFor = (key: string): string | null => {
+  const plan = plans.get(key) ?? null;
+  return plan === null ? null : planDecisionsOf(plan);
+};
 const cases: ReplayCase[] = [];
 for (const ask of firstAsks(asks, planDecisionsFor)) cases.push(...(await reviewCaseOf(ask)));
 for (const asked of pastQuestions()) cases.push(...(await runCaseOf(asked)));
