@@ -83,8 +83,11 @@ const CASES: readonly Case[] = [
 ];
 
 test("HEY-624: what is left of the CPU waiting once what quotas explain is taken off", () => {
-  const left = CASES.map(([name, some, scopes, services]) => [name, stallBeyondQuota(hostSample({ psi: { memory: stall(), cpu: stall(some), io: stall() }, inUse: 0.95, scopes, services }))]);
-  assert.deepEqual(left, CASES.map((each) => [each[0], each[4]]));
+  const results = CASES.map(([name, some, scopes, services, left]) => {
+    const sample = hostSample({ psi: { memory: stall(), cpu: stall(some), io: stall() }, inUse: 0.95, scopes, services });
+    return { got: [name, stallBeyondQuota(sample)], expected: [name, left] };
+  });
+  assert.deepEqual(results.map(({ got }) => got), results.map(({ expected }) => expected));
 });
 
 test("HEY-624: an idle scope with a quota, which the kernel counts no periods for, takes nothing off once it is seen twice", () => {
