@@ -109,15 +109,15 @@ FAILED J-RECOVER-05: src/journeys/tracker-outage.test.ts: "after a tracker outag
   repeat: node scripts/journeys/run.ts --only J-RECOVER-05 --fault J-RECOVER-05
 ```
 
-The exit code is 1 when a journey run this time failed, 2 for options it refuses, and 0 otherwise. `--fault <id>` works on a journey whose entry has a `fault` line (today `J-RECOVER-05`).
+The exit code is 1 when a journey run this time failed, 2 for options it refuses, and 0 otherwise. A run of more than a few test files is a suite run to the suite slots, so on a busy host with a board it waits its turn, and prints nothing until it ends. `--fault <id>` works on a journey whose entry has a `fault` line (today `J-RECOVER-05`). Its failure is reported, and what was proven before it stays.
 
 | State | Meaning |
 | --- | --- |
 | passed | every linked test passed, this time or at an earlier run since which no path of the journey changed. Only this counts as proven. |
 | failed | a linked test failed, or gave no result. |
 | skipped | the test runner skipped a linked test. |
-| stale | not run this time, and it last passed at a revision since which one of its paths changed, or with uncommitted changes. |
-| unverified | no test is linked, or no result: not run this time and never passed, or it failed when it was last run. |
+| stale | not run this time, and since it last passed one of its paths or test files changed, or its list of tests did; or it passed with uncommitted changes. |
+| unverified | no test is linked, or no result: not run this time and never passed, or a test failed or was skipped when it was last run. |
 
 **Results** are `report.md` and `results.json` in `node_modules/.cache/journeys/`, or the folder `--out` names. They are never committed. Each run replaces both and carries each journey's last verified revision and time over from the `results.json` it finds there; delete the folder to forget them.
 

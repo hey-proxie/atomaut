@@ -39,6 +39,9 @@ export type Outcome = "passed" | "failed" | "skipped";
 
 export type Verdict = Readonly<{ state: JourneyState; reason: string }>;
 
+/** The verdict of tests that were just run, which can be neither stale nor unverified. */
+export type RunVerdict = Readonly<{ state: Outcome; reason: string }>;
+
 /** What a run knows of one journey. `lastRun` leaves out a run with a deliberate fault; `isRunNow` says its tests were run this time. */
 export type JourneyResult = Verdict & Readonly<{
   id: string;

@@ -1,5 +1,5 @@
 /** What state each journey is in, from the run's real results and the earlier ones. PURE. */
-import type { CatalogueTest, Evidence, Journey, JourneyResult, TestReport, Verdict, Verification } from "./journeys.types.ts";
+import type { CatalogueTest, Evidence, Journey, JourneyResult, RunVerdict, TestReport, Verdict, Verification } from "./journeys.types.ts";
 
 const SHORT = 9;
 
@@ -18,7 +18,7 @@ export function journeyResultOf(journey: Journey, evidence: Evidence): JourneyRe
   const verdict = verdictOfRun(journey, evidence.run.report, evidence.run.output);
   if (isFaulted) return { ...kept, ...verdict, isRunNow: true };
   const isPassed = verdict.state === "passed";
-  return { ...kept, ...verdict, lastVerified: isPassed ? { ...now, tests: namesOf(journey) } : kept.lastVerified, lastRun: verdict.state as JourneyResult["lastRun"], isRunNow: true };
+  return { ...kept, ...verdict, lastVerified: isPassed ? { ...now, tests: namesOf(journey) } : kept.lastVerified, lastRun: verdict.state, isRunNow: true };
 }
 
 /** The verdict of a `journey` whose tests were not run this time, from the `evidence` of earlier runs. */
@@ -54,7 +54,7 @@ function staleReason(journey: Journey, passed: Verification, { now, changedSince
  * @param report the runner's report, if it wrote one
  * @param output the end of the runner's output
  */
-function verdictOfRun(journey: Journey, report: TestReport | null, output: string): Verdict {
+function verdictOfRun(journey: Journey, report: TestReport | null, output: string): RunVerdict {
   if (report === null) return { state: "failed", reason: `the test run wrote no report: ${output}` };
   const [unhandled] = report.unhandledErrors;
   if (unhandled) return { state: "failed", reason: `the test run had an unhandled error: ${firstLine(unhandled.message)}` };
@@ -65,7 +65,7 @@ function verdictOfRun(journey: Journey, report: TestReport | null, output: strin
 const firstLine = (message: string): string => message.split("\n", 1).join("");
 
 /** Why the test of `file` and `title` does not count as passed in `report`, as a failure or a skip; null when it passed. */
-function verdictOfTest(report: TestReport, { file, title }: CatalogueTest): Verdict | null {
+function verdictOfTest(report: TestReport, { file, title }: CatalogueTest): RunVerdict | null {
   const results = report.tests.filter(({ testPath, fullName }) => testPath === file && fullName === title);
   const failed = results.find(({ status }) => status === "fail");
   if (failed) return { state: "failed", reason: `${file}: "${title}" failed: ${firstLine(failed.errors?.[0]?.message ?? "no message")}` };
