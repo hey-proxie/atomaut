@@ -205,8 +205,9 @@ test("HEY-627: a refresh with a host that cannot say who names the ticket adopts
   const made = await reviewing();
   emptiedRun(made, "no-outcome");
   made.codeHost.pullsNaming = async () => null;
-  await assert.doesNotReject(made.pool.refreshTracker());
+  const lines = await logged(() => made.pool.refreshTracker());
   assert.equal(run(made).review, undefined);
+  assert.doesNotMatch(lines.join(""), /TypeError|Cannot read properties/);
 });
 
 test("HEY-627: a run queued again while the host is being asked is not given the pull request", async () => {
