@@ -334,9 +334,10 @@ test("a done agent told on a pass is not ended as no-outcome on that pass", asyn
   await made.post();
   made.refuse.on = false;
   made.see("done");
+  const { workspace } = made.entry();
   await made.tick();
   assert.equal(made.lines().length > 0, true);
-  assert.equal(made.entry().phase, "running");
+  assert.deepEqual([made.entry().phase, made.entry().workspace], ["running", workspace], "no fresh agent is started in its place");
 });
 
 test("a pass types nothing to a run whose given text the board does not know", async () => {
@@ -362,11 +363,13 @@ test("a refusal met again and again is logged once, and a telling that throws is
   const made = await workingRun();
   const written: string[] = [];
   testContext.mock.method(process.stderr, "write", (line: string) => { written.push(line); return true; });
+  const said = () => written.filter((line) => line.includes("could not be told of its new Decision: herdr")).length;
   made.refuse.on = true;
   await made.post();
+  assert.equal(said(), 1);
   await made.post();
   await made.post({ over: { tellDecision: failingTelling } });
-  assert.equal(written.filter((line) => line.includes("could not be told of its new Decision: herdr")).length, 1);
+  assert.equal(said(), 1);
   assert.equal(written.filter((line) => line.includes("its run could not be told of its new Decision: no herdr")).length, 1);
 });
 
