@@ -123,6 +123,11 @@ test("HEY-638: a misspelled front-matter key is refused, and a byte-order mark, 
   assert.deepEqual(await usableIds({ "decisions/b.md": marked }, { tree: ["src", "lib"] }), ["B"]);
 });
 
+test("HEY-638: a decision with every field the plan lists is used", async () => {
+  const extra = "scope:\n  paths: [src]\n  labels: [ui]\nescalation: reserved\nsource: https://linear.app/x/NBF-1\ndate: 2026-12-01\ndecided-by: owner\nreview-by: 2027-06-30\nsupersedes: OLD\n";
+  assert.deepEqual(await usableIds({ "decisions/a.md": decision({ id: "A", extra }) }, { tree: ["src"], labels: ["ui"] }), ["A"]);
+});
+
 test("HEY-638: a decision that names itself as superseded is still used", async () => {
   assert.deepEqual(await usableIds({ "decisions/a.md": decision({ id: "A", extra: "supersedes: A\n" }) }), ["A"]);
 });

@@ -22,6 +22,9 @@ question: Should a long list page or scroll?
 scope:                      # leave out for the whole repository
   paths: [src/ui]
   labels: [frontend]
+escalation: reserved        # optional, the escalation list id the question had
+source: https://linear.app/acme/issue/ACME-12   # optional, where it was settled
+decided-by: owner           # optional, the role that decided
 date: 2026-12-31
 review-by: 2027-06-30       # optional
 supersedes: D-old-lists     # optional, one id or a list
@@ -43,7 +46,7 @@ A decision is put in a brief only when all of these hold:
 - every path of its scope exists;
 - no other such decision answers the same question differently for some of the same work.
 
-A decision that is stale, conflicting or unreadable is named in the brief with the reason, and in the board's log. A superseded decision stays superseded even when the one replacing it does not apply to a ticket, so give the newer one the scope of the older, or wider. A key the list above does not have (and `escalation`, `source`, `decided-by`) makes the file unreadable, so a misspelled one cannot widen a scope.
+A decision that is stale, conflicting or unreadable is named in the brief with the reason, and in the board's log. A superseded decision stays superseded even when the one replacing it does not apply to a ticket, so give the newer one the scope of the older, or wider. The keys in the example are the ones a decision may have. Any other key makes the file unreadable, so a misspelled one cannot widen a scope.
 
 ## Where it is read from
 
