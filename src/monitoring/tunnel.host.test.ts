@@ -18,6 +18,7 @@ import { serveReadDoor } from "./read-door/serve.ts";
 import { serviceText, tunnelScript, tunnelSshConfig } from "./render.ts";
 import type { Cleanup, Holds, LineEdit, LineFor, LoginArguments, Ports, RecordedAs, Sender, Sshd, Supervision, World } from "./tunnel.host.types.ts";
 import { authorizedKeysLine, installReleaseScript, socketBlock } from "./tunnel.ts";
+import { freePortBeside } from "./tunnel-ports/free-port-beside.test.support.ts";
 
 const skip = process.env.ATOMAUT_HOST_TESTS === "1" && existsSync("/usr/sbin/sshd") ? false : "set ATOMAUT_HOST_TESTS=1 on a host with /usr/sbin/sshd";
 
@@ -38,13 +39,19 @@ after(() => { for (const cleanup of cleanups.toReversed()) cleanup(); });
 async function world(authorizedKeys: LineFor = lineFor): Promise<World> {
   const store = temporaryDirectoryForFile("tunnel-store-");
   const directory = temporaryDirectoryForFile("tunnel-shipper-");
-  const ports = { logs: await freePort(), metrics: await freePort() };
-  const receive = { logs: await freePort(), metrics: await freePort() };
+  const taken: number[] = [];
+  const nextPort = async (): Promise<number> => {
+    const port = await freePortBeside(taken);
+    taken.push(port);
+    return port;
+  };
+  const ports = { logs: await nextPort(), metrics: await nextPort() };
+  const receive = { logs: await nextPort(), metrics: await nextPort() };
   const key = keyAt(join(store, "key"));
   const hostPublicKey = keyAt(join(directory, "host_key"));
   installReleaseScript(directory);
   writeFileSync(join(directory, "authorized_keys"), `${authorizedKeys(directory, key, ports)}\n`);
-  const sshd = { address: "127.0.0.2", port: await freePort(), hostKey: join(directory, "host_key"), authorizedKeys: join(directory, "authorized_keys") };
+  const sshd = { address: "127.0.0.2", port: await nextPort(), hostKey: join(directory, "host_key"), authorizedKeys: join(directory, "authorized_keys") };
   writeFileSync(join(store, "tunnel.ssh_config"), tunnelSshConfig({ hostName: sshd.address, user: userInfo().username, port: String(sshd.port), alias: "agents", key: join(store, "key") }));
   writeFileSync(join(store, "tunnel.known_hosts"), `agents ${hostPublicKey}\n`);
   writeFileSync(join(store, "tunnel.sh"), tunnelScript({ network: "127.0.0", ports, receive }));
@@ -54,15 +61,6 @@ async function world(authorizedKeys: LineFor = lineFor): Promise<World> {
 /** The installer's line for `key`, the script in `directory` and `ports`, from the loopback network the tests log in from. */
 function lineFor(directory: string, key: string, ports: Ports): string {
   return authorizedKeysLine({ dir: directory, key, from: "127.0.0.0/24" }, ports);
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolve) => {
-    const server = createListener().listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as AddressInfo;
-      server.close(() => resolve(port));
-    });
-  });
 }
 
 function keyAt(path: string): string {
@@ -196,7 +194,7 @@ async function refusesSocket(directory: string, login: LoginArguments): Promise<
   let reached = 0;
   const service = createListener((socket) => { reached += 1; socket.end("reached"); }).listen(path);
   cleanups.push(() => service.close());
-  const local = await freePort();
+  const local = await freePortBeside([]);
   const forward = spawn("ssh", login("-N", "-L", `127.0.0.1:${local}:${path}`, "tunnel"), { stdio: ["ignore", "ignore", "pipe"] });
   cleanups.push(() => forward.kill("SIGKILL"));
   let refusal = "";
@@ -314,12 +312,14 @@ describe("the monitoring tunnel", () => {
     assert.deepEqual([afterHold.status, afterHold.stdout], [1, ""], "only the exact word holds: anything else is refused");
     assert.ok(!existsSync(marker), "and none of its text is run");
 
-    const other = spawnSync("ssh", login("-N", "-o", "ExitOnForwardFailure=yes", "-R", `127.0.0.1:${await freePort()}:127.0.0.1:1`, "tunnel"), { encoding: "utf8", timeout: 30 * SECOND_MS });
-    assert.match(other.stderr, /remote port forwarding failed/);
+    const permitted = Object.values(made.ports);
+    const unpermitted = await freePortBeside([...permitted, ...Object.values(made.receive), made.shipper.sshd.port]);
+    const other = spawnSync("ssh", login("-N", "-o", "ExitOnForwardFailure=yes", "-R", `127.0.0.1:${unpermitted}:127.0.0.1:1`, "tunnel"), { encoding: "utf8", timeout: 30 * SECOND_MS });
+    assert.match(other.stderr, /remote port forwarding failed/, `asked for port ${unpermitted}, permitted ${permitted.join(" and ")}; ssh ended with status ${other.status}, signal ${other.signal}; it said: ${other.stderr}`);
 
     const service = createListener((socket) => socket.end("reached")).listen(0, "127.0.0.1");
     cleanups.push(() => service.close());
-    const local = await freePort();
+    const local = await freePortBeside([]);
     const forward = spawn("ssh", login("-N", "-L", `127.0.0.1:${local}:127.0.0.1:${(service.address() as AddressInfo).port}`, "tunnel"), { stdio: ["ignore", "ignore", "pipe"] });
     cleanups.push(() => forward.kill("SIGKILL"));
     let refusal = "";
@@ -362,7 +362,7 @@ describe("the monitoring tunnel", () => {
     const path = join(made.shipper.dir, "service.sock");
     const service = createListener((socket) => socket.end("reached")).listen(path);
     cleanups.push(() => service.close());
-    const local = await freePort();
+    const local = await freePortBeside([]);
     const forward = spawn("ssh", own("-N", "-L", `127.0.0.1:${local}:${path}`, "tunnel"), { stdio: "ignore" });
     cleanups.push(() => forward.kill("SIGKILL"));
     await answers("127.0.0.1", local);

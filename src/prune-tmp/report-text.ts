@@ -4,18 +4,21 @@
 import { levelLine } from "../lib/text/level-line.ts";
 import type { FailedRemoval, PruneReport, Verdict } from "./index.types.ts";
 import type { RefusalOutcome, RefusalPrint, RefusalSplit } from "./report-text.types.ts";
-import { MAX_EXAMINED_PER_RUN, MAX_REMOVALS_PER_RUN, MAX_RUN_MS } from "./run-options.ts";
+import { ACTIVITY_WINDOW_MS, MAX_EXAMINED_PER_RUN, MAX_REMOVALS_PER_RUN, MAX_RUN_MS, MS_PER_HOUR } from "./run-options.ts";
 
 
 /** How many refusals of the fixture family are printed one by one; the rest are tallied by reason (a run can refuse thousands). */
 const FIXTURE_REFUSALS_PRINTED = 10;
+
+/** How many of the compile cache's failed removals are printed with their reason; the count line says how many there were. */
+const COMPILE_CACHE_FAILURES_PRINTED = 10;
 
 /**
  * The report an applied run prints: what it removed, and what it did not.
  * @param report the run's report
  */
 export function formatAppliedReport(report: PruneReport): string {
-  return `tmp-entries: ${report.tmpEntries}\n${appliedBody(report)}`;
+  return [`tmp-entries: ${report.tmpEntries}`, appliedBody(report), ...compileCacheLines(report)].join("\n");
 }
 
 /**
@@ -40,6 +43,14 @@ function reportLines(report: PruneReport, header: string): string[] {
   for (const entry of report.removable) lines.push(levelLine(`  ${entry.path}  [${entry.family}] -- ${entry.reason}`, "info"));
   lines.push(...partialLines(report.partial), ...failedLines(report.failed), `refused ${report.refused.length} path(s), each with its reason -- nothing here was removed:`, ...refusalLines(report.refused), ...deferredLines(report));
   return lines;
+}
+
+/** What was done to the `compileCache`, whatever else the run classified; nothing when the run did not walk it. */
+function compileCacheLines({ compileCache }: PruneReport): string[] {
+  if (compileCache === undefined) return [];
+  const { dryRun, read, removed, failed } = compileCache;
+  const line = `compile-cache: ${read} entries read, ${removed} ${dryRun ? "would be removed" : "removed"} (last written over ${(ACTIVITY_WINDOW_MS / MS_PER_HOUR).toFixed(1)}h ago), ${failed.length} failed`;
+  return [levelLine(line, "info"), ...failed.slice(0, COMPILE_CACHE_FAILURES_PRINTED).map((entry) => levelLine(`  ${entry.path} -- ${entry.reason}`, "error"))];
 }
 
 function partialLines(partial: string[]): string[] {
@@ -124,7 +135,7 @@ function isOverPrintLimit(entry: Verdict, printed: Map<string, number>): boolean
  * the run, so the next run reads what this one's removals left.
  */
 export function formatDryRunReport(report: PruneReport): string {
-  return `tmp-entries: ${report.tmpEntries}\n${dryRunBody(report)}`;
+  return [`tmp-entries: ${report.tmpEntries}`, dryRunBody(report), ...compileCacheLines(report)].join("\n");
 }
 
 /**

@@ -99,6 +99,15 @@ export const procText = (pid: number | string, file: string): string => {
 };
 
 export const isGone = (pid: number): boolean => /^$|\) Z /.test(procText(pid, "stat"));
+/** Wait until the process `pid` is gone, as {@link until} does with `what` and `limitMs`. The failure also says what `/proc` still shows of it: its stat line (state, parent, group) and its command line. */
+export const untilGone = async (what: string, pid: number, limitMs: number = LIMIT_MS): Promise<void> => {
+  try {
+    await until(what, () => isGone(pid), limitMs);
+  } catch (error) {
+    const commandLine = procText(pid, "cmdline").replaceAll("\0", " ").trim();
+    throw new Error(`${(error as Error).message}; stat: ${procText(pid, "stat").trim()}; command line: ${commandLine}`, { cause: error });
+  }
+};
 export const slotLock = (directory: string): string => join(directory, "slot-0.lock");
 /** Wait until slot 0 of `directory` is free, and fail when it is not after {@link LIMIT_MS}. */
 export const freed = async (directory: string): Promise<void> => assert.ok(await lockFreedWithin(slotLock(directory), LIMIT_MS / 1000), "timed out waiting for the slot to be free");

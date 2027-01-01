@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { queueFor, topEntries } from "./candidate-paths.ts";
+import { sweepCompileCache } from "./compile-cache-entries.ts";
 import type { Family, PruneDependencies, PruneReport } from "./index.types.ts";
 import { formatAppliedReport, formatDryRunReport } from "./report-text.ts";
 import { startRun, sweepAll } from "./sweep-run.ts";
@@ -36,12 +37,12 @@ export async function main() {
 
 /**
  * The families a run walks. `--timer` is the minute timer's set (A11-348): the fixtures, the trees a killed run left, and the aged entries -- every one a thing
- * nobody's current work can be in once it is a day cold and no process holds it. `--fixtures-only` is the narrower set the timer ran before. Neither flag: every family.
+ * nobody's current work can be in once it is a day cold and no process holds it -- and the old entries of the compile cache (HEY-664). `--fixtures-only` is the narrower set the timer ran before. Neither flag: every family.
  * @param argv the process's command-line arguments
  * @returns Family["family"][] | undefined
  */
 export function cliFamilies(argv: string[]): Family["family"][] | undefined {
-  if (argv.includes("--timer")) return ["fixture", "doomed", "aged"];
+  if (argv.includes("--timer")) return ["fixture", "doomed", "aged", "compile-cache"];
   return argv.includes("--fixtures-only") ? ["fixture", "doomed"] : undefined;
 }
 
@@ -59,6 +60,7 @@ export function cliFamilies(argv: string[]): Family["family"][] | undefined {
  * THE ORDER IS THE STATE MACHINE: trees an earlier run began removing first (a killed run leaves exactly that), then the two
  * original families, then the fixtures. A dry run spends one unit of budget per path it would remove, so its listing is the size of one run.
  *
+ * The compile cache's old entries go last, from what is left of the budget and the time, and only when `families` names it.
  * The aged family runs only when `families` names it: `--tmp` can point this tool anywhere, and an aged sweep of that is a sweep of whatever it is.
  * The pull request list is read only when a review leftover is reached, since a timer that sweeps fixtures must not spend the GraphQL pool every minute.
  * An entry's own mtime is a lower bound on its newest write, so a young one is refused by a single lstat and costs nothing against the read cap, which an old entry behind young ones would never reach.
@@ -89,5 +91,6 @@ export function pruneTemporary(temporaryRoot: string, dependencies: PruneDepende
   const queue = queueFor(temporaryRoot, topRead, dependencies);
   const run = startRun({ tmpRoot: temporaryRoot, now, topRead, queue, deps: dependencies });
   sweepAll(queue, run);
+  if (dependencies.families?.includes("compile-cache")) run.report.compileCache = sweepCompileCache(run);
   return run.report;
 }
