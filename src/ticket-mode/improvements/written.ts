@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { removeTree } from "../../ticket-eval/run/leftovers.ts";
 import { answeredBy, hostAuthor, QUESTION_MAX_USD, questionFor } from "./author.ts";
@@ -46,7 +46,7 @@ export function ceilingNow(attempting: Attempting): number | string {
 async function askedPatch(writing: Writing, budget: number): Promise<Written> {
   const { draft, costUsd: spentUsd, isUnspent } = await asked(writing, budget);
   if (draft === null) return isUnspent ? unasked("the model could not be asked") : stopped("the model gave no answer that could be read", { spentUsd });
-  const made = await attemptAsync(() => Promise.resolve(writing.candidates.insert(writing.opened, draft)));
+  const made = attempt(() => writing.candidates.insert(writing.opened, draft));
   if (!made.ok) return stopped(messageOf(made.error), { spentUsd, draft });
   const tried = patched(writing, wordsHash(made.value.passage));
   if (tried !== null) return stopped(tried, { spentUsd, draft });

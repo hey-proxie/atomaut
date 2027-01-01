@@ -11,7 +11,7 @@ import type { ArmRequest } from "../../ticket-eval/run/arm-brief.types.ts";
 import { ARM_ENTRY } from "../../ticket-eval/run/arms.ts";
 import { git } from "../../ticket-eval/run/task-tree.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
-import type { BriefAsk, CandidateAsk, CloneAsk, GitFailure, MadeCandidate, OpenClone, Place } from "./candidate.types.ts";
+import type { Addition, BriefAsk, CandidateAsk, CloneAsk, GitFailure, MadeCandidate, OpenClone } from "./candidate.types.ts";
 import { CHANGEABLE, checkedPassage } from "./patch-check.ts";
 
 const BRIEF_MS = 120_000;
@@ -35,7 +35,7 @@ export function openClone({ source, work }: CloneAsk): OpenClone {
 }
 
 /** Makes the commit on `base` that adds `add` to the `brief` in `clone`, right after the one place `after` is at. THROWS when it is there twice or never, or the passage may not be proposed. */
-export function insertedCandidate({ clone, base, brief }: OpenClone, { after, add }: Place): MadeCandidate {
+export function insertedCandidate({ clone, base, brief }: OpenClone, { after, add }: Addition): MadeCandidate {
   const found = brief.split(after).length - 1;
   if (found !== 1) throw new Error(`the sentence to insert after is in the brief ${found === 0 ? "never" : `${found} times`}, and must be there once`);
   const end = brief.indexOf(after) + after.length;

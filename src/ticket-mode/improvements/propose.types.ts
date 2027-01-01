@@ -2,7 +2,7 @@ import type { RunPlan } from "../../ticket-eval/plan.types.ts";
 import type { Results } from "../../ticket-eval/results.types.ts";
 import type { ImprovementSettings } from "../settings/index.types.ts";
 import type { Author, Draft } from "./author.types.ts";
-import type { BriefAsk, CandidateAsk, CloneAsk, MadeCandidate, OpenClone, Place as Passage } from "./candidate.types.ts";
+import type { Addition, BriefAsk, CandidateAsk, CloneAsk, MadeCandidate, OpenClone } from "./candidate.types.ts";
 import type { Evaluator } from "./evaluator.types.ts";
 import type { Candidate, Mode, Verdict } from "./ledger.types.ts";
 import type { RankedProblem, RankInput } from "./rank.types.ts";
@@ -24,7 +24,7 @@ export type ProposeDependencies = Readonly<{
 export type Candidates = Readonly<{
   make: (ask: CandidateAsk) => MadeCandidate;
   open: (ask: CloneAsk) => OpenClone;
-  insert: (opened: OpenClone, place: Passage) => MadeCandidate;
+  insert: (opened: OpenClone, addition: Addition) => MadeCandidate;
   writesAnotherBrief: (ask: BriefAsk) => Promise<boolean>;
 }>;
 

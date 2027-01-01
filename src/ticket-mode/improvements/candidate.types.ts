@@ -6,8 +6,8 @@ export type CloneAsk = Readonly<{ source: string; work: string }>;
 /** A clone at its base, with the brief's source there. */
 export type OpenClone = Readonly<{ clone: string; base: string; brief: string }>;
 
-/** Where a passage goes: after the sentence `after`, and what it says. */
-export type Place = Readonly<{ after: string; add: string }>;
+/** A passage to add: the sentence it goes `after`, and what it says. */
+export type Addition = Readonly<{ after: string; add: string }>;
 
 /** A candidate: the clone that holds both commits, the one file changed, the passage added to it and the diff. */
 export type MadeCandidate = Readonly<{ clone: string; base: string; candidate: string; path: string; passage: string; diff: string }>;
