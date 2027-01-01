@@ -54,7 +54,7 @@ async function startedBrief(clone: string, { plan = false }: StartedBrief = {}):
 /** The brief the board writes, over `context`, for a batch of one ticket planned for `app`, as its run folder holds it. */
 async function writtenBatchBrief(context: PoolContext): Promise<string> {
   const directory = temporaryDirectory("guidance-batch-");
-  await writeBatchBrief({ context, members: [{ plannedRepo: "app", ticket: TICKET } as unknown as Entry], tickets: [{ ticket: TICKET, attachments: [], parent: null }], dir: directory, planner: { run: "plan", state: "Planned" } } as unknown as BatchBriefGiven);
+  await writeBatchBrief({ context, members: [{ plannedRepo: "app", ticket: TICKET } as unknown as Entry], tickets: [{ ticket: TICKET, attachments: [], parent: null, read: { updatedAt: null, hash: "", description: "", readAt: 0 } }], dir: directory, planner: { run: "plan", state: "Planned" } } as unknown as BatchBriefGiven);
   return readFileSync(join(directory, BRIEF_FILE), "utf8");
 }
 
