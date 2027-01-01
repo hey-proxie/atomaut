@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { buildImporterMap, loadSources } from "../../../scripts/rstest/import-graph.ts";
+import type { SelectedTest } from "../../../scripts/rstest/index.types.ts";
 import { selectTests, suiteTestFiles } from "../../../scripts/rstest/select-tests.ts";
 import { writeTree } from "./check-changed-checkout.test.support.ts";
-import type { SelectedTest } from "../../../scripts/rstest/index.types.ts";
 import type { Tree } from "./check-changed-checkout.test.support.types.ts";
 
 const lists = (folder: string): string => `import { readdirSync } from "node:fs";\nreaddirSync(new URL("${folder}", import.meta.url));\n`;
@@ -43,6 +43,7 @@ test("HEY-639: a changed page under docs/ selects the tests that list its folder
   assert.deepEqual(filesFor("docs/adr/0001-a.md"), ["src/x/lists-adrs.test.ts"]);
   assert.deepEqual(filesFor("docs/adr/0002-deleted.md"), ["src/x/lists-adrs.test.ts"]);
   assert.deepEqual(filesFor("notes/adr/a.md"), []);
+  assert.deepEqual(filesFor("src/deeper/source.ts", AT_ANY_DEPTH), [], "a listing of the root alone sees no file below it");
 });
 
 test("HEY-639: a test that lists docs/ at any depth is selected and says what it reads, and one that lists only the root is not", () => {
