@@ -3,7 +3,7 @@
  */
 import { singleQuoted } from "../../lib/text/single-quoted.ts";
 import type { Box, CheckAsk, Judged, Ran, ReadyCase, RunContext } from "./run.types.ts";
-import { walled } from "./wall.ts";
+import { inWall } from "./wall.ts";
 
 /**
  * Scores what the builder left. The held-out tests are given to the sandbox only now, after the builder and everything it started has ended.
@@ -26,8 +26,7 @@ function acceptanceScript({ input, heldOut, removed }: ReadyCase): string {
   return `${removals}cp -R --remove-destination ${singleQuoted(`${heldOut}/.`)} . && ${input.check}`;
 }
 
-/** Runs `script` in the builder's `tree`, in the sandbox `wall` of the folder `box`, reading `readable` besides, for at most the time of `input`, started by `context`. */
-function checkIn({ box, tree, wall }: Box, { input }: ReadyCase, { script, readable, context }: CheckAsk): Promise<Ran> {
-  const arguments_ = walled({ ...wall, readable: [...wall.readable, ...readable], cwd: tree }, ["/bin/sh", "-c", script]);
-  return context.launch({ program: "bwrap", args: arguments_, cwd: box, env: {}, timeoutMs: input.trialMinutes * 60_000 });
+/** Runs `script` in the builder's `tree`, in its sandbox `wall`, reading `readable` besides, for at most the time of `input`, started by `context`. */
+function checkIn({ tree, wall }: Box, { input }: ReadyCase, { script, readable, context }: CheckAsk): Promise<Ran> {
+  return context.launch(inWall({ ...wall, readable: [...wall.readable, ...readable], cwd: tree }, ["/bin/sh", "-c", script], input.trialMinutes * 60_000));
 }

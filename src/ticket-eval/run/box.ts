@@ -10,11 +10,11 @@ import type { ArmRequest } from "./arm-brief.types.ts";
 import { ARM_ENTRY } from "./arms.ts";
 import { copyAttachments } from "./cases.ts";
 import type { Box, RunContext, TrialAsk } from "./run.types.ts";
-import { walled } from "./wall.ts";
+import { TASK_AUTHOR } from "./task-tree.ts";
+import { inWall } from "./wall.ts";
 
 const BRIEF_MS = 120_000;
 const BOX_FOLDERS = ["folder", "ticket", "record", "home", "tmp"];
-const IDENTITY = { GIT_AUTHOR_NAME: "eval", GIT_AUTHOR_EMAIL: "eval@example.invalid", GIT_COMMITTER_NAME: "eval", GIT_COMMITTER_EMAIL: "eval@example.invalid" };
 
 /** The name, without its owner, of the repository of the `ready` case, as the brief names its clone. */
 const repositoryOf = ({ ready }: TrialAsk): string => nameOf(ready.input.repository as string);
@@ -31,7 +31,7 @@ export function layOut(box: string, ask: TrialAsk, { toolchain }: RunContext): B
   const tree = layTree(box, ask);
   const ticket = join(box, "ticket");
   const environment = {
-    ...toolchain.environment, ...IDENTITY, HOME: join(box, "home"), TMPDIR: join(box, "tmp"), PATH: [join(box, "bin"), ...toolchain.path].join(":"),
+    ...toolchain.environment, ...TASK_AUTHOR, HOME: join(box, "home"), TMPDIR: join(box, "tmp"), PATH: [join(box, "bin"), ...toolchain.path].join(":"),
     ATOMAUT_HOST: join(box, "no-host.json"), GIT_ALLOW_PROTOCOL: "file", COREPACK_ENABLE_NETWORK: "0", EVAL_TREE: tree, EVAL_TICKET_DIR: ticket,
   };
   return { box, tree, ticket, wall: { writable: box, readable: toolchain.readable, environment, cwd: join(box, "folder") } };
@@ -54,14 +54,13 @@ function layTree(box: string, ask: TrialAsk): string {
  * @param context what starts the program and what time it is
  */
 export async function writeBrief(place: Box, ask: TrialAsk, context: RunContext): Promise<string | null> {
-  const { box, ticket, wall } = place;
+  const { ticket, wall } = place;
   const { checkout } = ask.arm;
   const requestFile = join(ticket, "request.json");
   const request = requestOf(place, ask, context.host.now());
   writeFileSync(requestFile, JSON.stringify(request));
   const readable = [...wall.readable, checkout, ...dependenciesAt(join(checkout, "node_modules"))];
-  const arguments_ = walled({ ...wall, readable }, ["node", join(checkout, ARM_ENTRY), requestFile]);
-  const { status, stderr } = await context.launch({ program: "bwrap", args: arguments_, cwd: box, env: {}, timeoutMs: BRIEF_MS });
+  const { status, stderr } = await context.launch(inWall({ ...wall, readable }, ["node", join(checkout, ARM_ENTRY), requestFile], BRIEF_MS));
   if (status === 0) return null;
   return `writing the brief failed: ${stderr.trim().split("\n").find((line) => line.includes("Error")) ?? `exit ${status}`}`;
 }

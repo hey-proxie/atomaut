@@ -29,7 +29,7 @@ const FAKE_MODEL = "fake";
 export async function trialsOf(planned: Planned, running: Running): Promise<Results> {
   const turn = firstTurn(planned, running);
   logUse(planned, running.host);
-  const slots = Array.from({ length: planned.options.jobs }, (_, at) => takeJobs(turn, planned.options.jobs - at));
+  const slots = Array.from({ length: planned.options.jobs }, () => takeJobs(turn));
   await allEnded(slots);
   turn.save();
   return resultsOf(planned, running.host, turn.trials);
@@ -49,7 +49,7 @@ function firstTurn(planned: Planned, running: Running): Turn {
   const trials: Trial[] = [];
   return {
     jobs: jobsOf(cases, plan.trialsPerCase), trials, arms: armsOf(planned, context), ready: preparedCases(cases, context),
-    spend: spendOf({ maxUsd: options.isLive ? options.maxUsd : null, tokenCap: running.host.tokenCap }),
+    spend: spendOf({ maxUsd: options.isLive ? options.maxUsd : null, tokenCap: running.host.tokenCap, jobs: options.jobs }),
     context, running, isLive: options.isLive,
     save: () => saveResults(running.runFolder, resultsOf(planned, running.host, trials), planned.planText),
   };
@@ -107,10 +107,10 @@ function logUse({ options, cases, baseline, candidate }: Planned, host: RunHost)
   });
 }
 
-/** One slot of the run: takes the jobs of `turn` until none is left. `freeSlots` is how many slots share what is not yet held of the dollar cap when this one starts. */
-async function takeJobs(turn: Turn, freeSlots: number): Promise<void> {
+/** One slot of the run: takes the jobs of `turn` until none is left. */
+async function takeJobs(turn: Turn): Promise<void> {
   for (let job = turn.jobs.shift(); job !== undefined; job = turn.jobs.shift()) {
-    turn.trials.push(await trialOf(job, turn, freeSlots));
+    turn.trials.push(await trialOf(job, turn));
     turn.save();
   }
 }
@@ -118,20 +118,20 @@ async function takeJobs(turn: Turn, freeSlots: number): Promise<void> {
 const unjudged = (job: Job, outcome: Trial["outcome"], reason: string): Trial =>
   ({ ...job, outcome, reason, taskCommit: null, checks: {}, interventions: null, wallMs: null, tokens: null, costUsd: null });
 
-/** The row of one `job`: run when its arm can be driven and its case made ready, as `turn` has them, with its share of `freeSlots`. */
-async function trialOf(job: Job, turn: Turn, freeSlots: number): Promise<Trial> {
+/** The row of one `job`: run when its arm can be driven and its case made ready, as `turn` has them. */
+async function trialOf(job: Job, turn: Turn): Promise<Trial> {
   const arm = turn.arms[job.arm];
   if (arm.checkout === null) return unjudged(job, arm.unusable.outcome, arm.unusable.reason);
   const ready = await turn.ready(job.case);
   if ("reason" in ready) return unjudged(job, ready.outcome, ready.reason);
-  return limitedTrial(job, turn, { ready, arm, freeSlots });
+  return limitedTrial(job, turn, { ready, arm });
 }
 
-/** Runs the `job`, whose case is `ready` and whose `arm` can be driven, unless a limit or the kill switch of `turn` says no; `freeSlots` share the dollar cap. A trial cut off by a cancel says nothing of its arm. */
-async function limitedTrial(job: Job, turn: Turn, { ready, arm, freeSlots }: Runnable): Promise<Trial> {
+/** Runs the `job`, whose case is `ready` and whose `arm` can be driven, unless a limit or the kill switch of `turn` says no. A trial cut off by a cancel says nothing of its arm. */
+async function limitedTrial(job: Job, turn: Turn, { ready, arm }: Runnable): Promise<Trial> {
   const halt = stopped(turn);
   if (halt !== null) return unjudged(job, "not-started", halt);
-  const allotted = turn.spend.allot(freeSlots);
+  const allotted = turn.spend.allot();
   if ("stop" in allotted) return unjudged(job, "not-started", allotted.stop);
   const trial = await attempted(job, { ready, arm, armName: job.arm, trial: job.trial, maxUsd: allotted.maxUsd }, turn.context);
   turn.spend.settle(allotted.maxUsd, trial);

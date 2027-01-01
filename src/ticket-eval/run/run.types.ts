@@ -129,12 +129,12 @@ export type Job = Readonly<{ case: string; arm: ArmName; trial: number }>;
 /** What a run has spent, and what it may still start. */
 export type Spend = {
   /** The dollars a trial that starts now may spend, null when there is no dollar limit, or why none may start. */
-  allot: (freeSlots: number) => { maxUsd: number | null } | { stop: string };
+  allot: () => { maxUsd: number | null } | { stop: string };
   /** Counts a trial that ended, against the dollars it was allotted. */
   settle: (maxUsd: number | null, trial: Pick<Trial, "tokens" | "costUsd">) => void;
 };
 
-export type SpendLimits = Readonly<{ maxUsd: number | null; tokenCap: number }>;
+export type SpendLimits = Readonly<{ maxUsd: number | null; tokenCap: number; jobs: number }>;
 
 export type Planned = Readonly<{ options: RunOptions; plan: RunPlan; planText: string; cases: readonly CaseInput[]; baseline: Revision; candidate: Revision; repo: string }>;
 
@@ -186,8 +186,8 @@ export type CancelHandler = () => void;
 /** One check of a trial: its shell script, what the sandbox reads for it, and what starts it. */
 export type CheckAsk = Readonly<{ script: string; readable: readonly string[]; context: RunContext }>;
 
-/** A job that can be run: its case made ready, its arm, and the slots that share the dollar cap. */
-export type Runnable = Readonly<{ ready: ReadyCase; arm: TrialAsk["arm"]; freeSlots: number }>;
+/** A job that can be run: its case made ready, and its arm. */
+export type Runnable = Readonly<{ ready: ReadyCase; arm: TrialAsk["arm"] }>;
 
 export type TreeSource = Readonly<{ repository: string; sha: string; branch: string }>;
 

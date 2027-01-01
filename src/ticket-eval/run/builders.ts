@@ -10,7 +10,7 @@ import { resultOf, tokensOfResult } from "../../run-eval/worker.ts";
 import { failureOf } from "../../run-eval/worker-run.ts";
 import { firstPrompt } from "../../ticket-mode/worker-files/worker-files.ts";
 import type { BuildAsk, Builder, Built, Launcher, LiveAsk, LivePlaces, Pinned, Ran, RunHost } from "./run.types.ts";
-import { BWRAP, walled, wallScript } from "./wall.ts";
+import { inWall, wallScript } from "./wall.ts";
 
 const LIVE_SETTINGS = JSON.stringify({ autoMemoryEnabled: false, skipDangerousModePermissionPrompt: true });
 const EXECUTABLE = 0o700;
@@ -29,7 +29,7 @@ const ended = (ran: Ran, reason: string | null): Pick<Built, "end" | "reason"> =
  * @param launch starts the sandbox
  */
 export const fakeBuilder = (script: string, launch: Launcher): Builder => async ({ wall, timeoutMs }) => {
-  const ran = await launch({ program: BWRAP, args: walled(wall, ["/bin/sh", "-c", script]), cwd: wall.cwd, env: {}, timeoutMs });
+  const ran = await launch(inWall(wall, ["/bin/sh", "-c", script], timeoutMs));
   return { ...ended(ran, null), tokens: 0, costUsd: 0, output: outputOf(ran) };
 };
 
@@ -73,12 +73,15 @@ function liveEnvironment(host: RunHost, { box, wall }: BuildAsk): Record<string,
   return { ...offline, CLAUDE_CODE_SHELL_PREFIX: shell, CLAUDE_CODE_TMPDIR: temporary, TMPDIR: temporary };
 }
 
+/** The folder beside a trial's `box`, which its sandbox cannot write. */
+export const outsideFolder = (box: string): string => `${box}.outside`;
+
 /**
  * The folders of the program of a live builder, beside the trial's `box` and never in it: what the sandbox can write, the program must not run, read or start in.
  * @param box the trial's folder
  */
 function outsideOf(box: string): LivePlaces {
-  const outside = `${box}.outside`;
+  const outside = outsideFolder(box);
   const folders = { outside, temporary: join(outside, "tmp"), cwd: join(outside, "cwd") };
   mkdirSync(folders.temporary, { recursive: true });
   mkdirSync(folders.cwd, { recursive: true });

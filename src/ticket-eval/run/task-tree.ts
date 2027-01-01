@@ -10,14 +10,15 @@ import type { TreeRequest } from "./task-tree.types.ts";
 
 const BIG_BUFFER = 256 * 1024 * 1024;
 /** One author and one date, so the same pre-work tree is the same commit in every run and both arms. */
-const WHO = { GIT_AUTHOR_NAME: "eval", GIT_AUTHOR_EMAIL: "eval@example.invalid", GIT_COMMITTER_NAME: "eval", GIT_COMMITTER_EMAIL: "eval@example.invalid" };
+/** Who commits in an eval: the task tree's one commit, and what a builder commits on it. */
+export const TASK_AUTHOR = { GIT_AUTHOR_NAME: "eval", GIT_AUTHOR_EMAIL: "eval@example.invalid", GIT_COMMITTER_NAME: "eval", GIT_COMMITTER_EMAIL: "eval@example.invalid" };
 const WHEN = { GIT_AUTHOR_DATE: "2000-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2000-01-01T00:00:00Z" };
 const OWN_SETTINGS = ["core.hooksPath=/dev/null", "core.autocrlf=false", "commit.gpgsign=false", "maintenance.auto=false", "gc.auto=0"];
 
 /** Runs git with `commandArguments` in `cwd`, with no `GIT_*` redirect of the caller's. The host's configuration stays for a fetch, which may need its credential. */
 export const git: Git = (commandArguments, cwd) =>
   execFileSync("git", [...OWN_SETTINGS.flatMap((setting) => ["-c", setting]), ...commandArguments], {
-    cwd, env: sandboxGitEnvironment({ ...WHO, ...WHEN }), encoding: "utf8", maxBuffer: BIG_BUFFER, stdio: ["ignore", "pipe", "pipe"],
+    cwd, env: sandboxGitEnvironment({ ...TASK_AUTHOR, ...WHEN }), encoding: "utf8", maxBuffer: BIG_BUFFER, stdio: ["ignore", "pipe", "pipe"],
   });
 
 /**

@@ -8,7 +8,20 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { processStart } from "../../messaging/listen/listener-lock.ts";
 import { runsDirectory, sweepCrashedRuns } from "./leftovers.ts";
+
+test("a run whose command is still going keeps its folders and its record", () => {
+  const root = temporaryDirectory("atomaut-test-sweep-");
+  const command = spawn("sleep", ["60"], { stdio: "ignore" });
+  after(() => command.kill("SIGKILL"));
+  const work = join(root, "atomaut-eval-work");
+  mkdirSync(work);
+  const record = join(runsDirectory(root), "run-1-1");
+  mkdirSync(record, { recursive: true });
+  writeFileSync(join(record, "live.json"), JSON.stringify({ pid: command.pid, start: processStart(command.pid as number), folders: [work], groups: [] }));
+  assert.deepEqual([sweepCrashedRuns(root), existsSync(work)], [[], true]);
+});
 
 test("a recorded group whose number another process has now is not ended, and a folder that is no run's work folder is kept", () => {
   const root = temporaryDirectory("atomaut-test-sweep-");

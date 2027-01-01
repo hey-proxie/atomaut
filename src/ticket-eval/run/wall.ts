@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, sep } from "node:path";
 
 import { singleQuoted } from "../../lib/text/single-quoted.ts";
-import type { Programs, Toolchain, Wall } from "./run.types.ts";
+import type { Launch, Programs, Toolchain, Wall } from "./run.types.ts";
 
 const SYSTEM = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc/alternatives", "/etc/ld.so.cache", "/etc/passwd", "/etc/group", "/etc/nsswitch.conf", "/etc/localtime"];
 /** What a program needs to reach a registry, given to the dependency install alone. */
@@ -36,12 +36,20 @@ function wallArguments(wall: Wall): string[] {
 }
 
 /**
+ * What starts `command` in `wall`, for at most `timeoutMs`.
+ * @param wall the sandbox
+ * @param command the program and its arguments, as the sandbox finds them
+ * @param timeoutMs the most it may run
+ */
+export const inWall = (wall: Wall, command: readonly string[], timeoutMs: number): Launch => ({ program: BWRAP, args: walled(wall, command), cwd: wall.writable, env: {}, timeoutMs });
+
+/**
  * A script that runs its one argument in `wall`: what `CLAUDE_CODE_SHELL_PREFIX` names for a live builder. PURE.
  * @param wall the sandbox
  * @param scratch a folder of the host's, which the sandbox sees as an empty one of its own, so nothing written there reaches the host
  */
 export function wallScript(wall: Wall, scratch: string): string {
-  const words = [...walled(wall, []).slice(0, -1), "--tmpfs", scratch].map(singleQuoted).join(" ");
+  const words = [...wallArguments(wall), "--chdir", wall.cwd, "--tmpfs", scratch].map(singleQuoted).join(" ");
   return `#!/bin/bash\nexec ${BWRAP} ${words} -- /bin/bash -c "$1" < /dev/null\n`;
 }
 

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { OUTCOME_FILE } from "../../ticket-mode/ticket-source/outcome.ts";
 import type { Trial } from "../results.types.ts";
 import { layOut, writeBrief } from "./box.ts";
+import { outsideFolder } from "./builders.ts";
 import { removeTree } from "./leftovers.ts";
 import type { Box, Built, OutcomeKind, RunContext, TrialAsk, Worked } from "./run.types.ts";
 import { score } from "./score.ts";
@@ -25,7 +26,7 @@ export async function runTrial(ask: TrialAsk, context: RunContext): Promise<Tria
     return rowOf(ask, worked, context.host.now() - started);
   } finally {
     removeTree(box);
-    removeTree(`${box}.outside`);
+    removeTree(outsideFolder(box));
   }
 }
 

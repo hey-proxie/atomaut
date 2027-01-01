@@ -1,5 +1,5 @@
 /**
- * What the sweep leaves alone. No program is started here.
+ * What closing a run removes. No program is started here.
  */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -9,13 +9,12 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { openLiveRun, runsDirectory, sweepCrashedRuns } from "./leftovers.ts";
 
-test("a run whose command is still going keeps its folders, and closing it removes them and its record", () => {
+test("closing a run removes its folders and its record", () => {
   const root = temporaryDirectory("atomaut-test-leftovers-");
   const work = join(root, "atomaut-eval-work");
   mkdirSync(work);
   const record = join(runsDirectory(root), "run-1-1");
   const live = openLiveRun(record, [work]);
-  assert.deepEqual([sweepCrashedRuns(root), existsSync(work)], [[], true]);
   live.close();
   assert.deepEqual([existsSync(work), existsSync(record)], [false, false]);
 });

@@ -50,19 +50,19 @@ test("words a run cannot be made from are refused by name", () => {
 });
 
 test("trials that run together share what is left of the dollar cap, and one whose cost is unknown is counted at its share", () => {
-  const spend = spendOf({ maxUsd: 10, tokenCap: 1000 });
-  assert.deepEqual([spend.allot(2), spend.allot(1)], [{ maxUsd: 5 }, { maxUsd: 5 }]);
-  assert.deepEqual(spend.allot(1), { stop: "the dollar cap of 10 was reached (--max-usd)" });
+  const spend = spendOf({ maxUsd: 10, tokenCap: 1000, jobs: 2 });
+  assert.deepEqual([spend.allot(), spend.allot()], [{ maxUsd: 5 }, { maxUsd: 5 }]);
+  assert.deepEqual(spend.allot(), { stop: "the dollar cap of 10 was reached (--max-usd)" });
   spend.settle(5, { tokens: null, costUsd: null });
   spend.settle(5, { tokens: 10, costUsd: 1 });
-  assert.deepEqual(spend.allot(1), { maxUsd: 4 });
+  assert.deepEqual(spend.allot(), { maxUsd: 4 });
 });
 
 test("the token cap stops new starts, with and without a dollar cap", () => {
-  const spend = spendOf({ maxUsd: null, tokenCap: 100 });
-  assert.deepEqual(spend.allot(1), { maxUsd: null });
+  const spend = spendOf({ maxUsd: null, tokenCap: 100, jobs: 1 });
+  assert.deepEqual(spend.allot(), { maxUsd: null });
   spend.settle(null, { tokens: 100, costUsd: null });
-  assert.deepEqual(spend.allot(1), { stop: "the token cap of 100 was reached (tickets.evalTokenCap)" });
+  assert.deepEqual(spend.allot(), { stop: "the token cap of 100 was reached (tickets.evalTokenCap)" });
 });
 
 test("a live builder loads no settings of the task tree's, has Bash alone and is held to its share of the dollars", () => {
@@ -71,4 +71,12 @@ test("a live builder loads no settings of the task tree's, has Bash alone and is
   assert.deepEqual(["--setting-sources", "--tools", "--model", "--effort", "--max-budget-usd"].map(after), ["", "Bash", "opus", "high", "2.50"]);
   assert.ok(arguments_.includes("--strict-mcp-config"));
   assert.equal(liveArguments({ ticketDir: "/box/ticket", model: "opus", effort: "high", maxUsd: null }).includes("--max-budget-usd"), false);
+});
+
+test("a slot that starts again while another trial runs takes what that one does not hold, and leaves it its own", () => {
+  const spend = spendOf({ maxUsd: 12, tokenCap: 1000, jobs: 3 });
+  const shares = [spend.allot(), spend.allot(), spend.allot()];
+  spend.settle(4, { tokens: 0, costUsd: 1 });
+  spend.settle(4, { tokens: 0, costUsd: 1 });
+  assert.deepEqual([...shares, spend.allot(), spend.allot()], [{ maxUsd: 4 }, { maxUsd: 4 }, { maxUsd: 4 }, { maxUsd: 3 }, { maxUsd: 3 }]);
 });

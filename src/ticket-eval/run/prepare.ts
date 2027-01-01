@@ -8,7 +8,7 @@ import type { Git } from "../../run-eval/sandbox.types.ts";
 import { nameOf } from "../../run-eval/ticket-place.ts";
 import type { CaseInput, CasePlaces, CaseProblem, HeldOutTests, Prepared, RunContext, TaskBranch, TreeSource, Wall } from "./run.types.ts";
 import { makeTaskTree } from "./task-tree.ts";
-import { walled } from "./wall.ts";
+import { inWall } from "./wall.ts";
 
 const INSTALLS: readonly (readonly [string, readonly string[]])[] = [
   ["pnpm-lock.yaml", ["pnpm", "install", "--frozen-lockfile", "--ignore-scripts", "--ignore-pnpmfile"]],
@@ -104,7 +104,7 @@ async function install({ folder, tree, context }: CasePlaces): Promise<CaseProbl
   const found = INSTALLS.find(([lockfile]) => existsSync(join(tree, lockfile)));
   if (found === undefined) return null;
   const [, command] = found;
-  const ran = await context.launch({ program: "bwrap", args: walled(installWall(folder, tree, context), command), cwd: folder, env: {}, timeoutMs: INSTALL_MS });
+  const ran = await context.launch(inWall(installWall(folder, tree, context), command, INSTALL_MS));
   return ran.status === 0 ? null : problem("not-started", `installing the dependencies of ${nameOf(tree)} failed: ${command.join(" ")}`);
 }
 
