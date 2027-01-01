@@ -54,8 +54,11 @@ export type CallMessage = Readonly<{ kind: "call"; id: number; method: string; p
  */
 export type ToBoard = CallMessage | Readonly<{ kind: "listening"; port: number }> | Readonly<{ kind: "terminal" }>;
 
-/** A snapshot as it is posted (HEY-274): without its queue when that is the one the thread was last sent, since a copy of the whole queue holds the board thread as it is made. */
-export type SnapshotPost = Omit<BoardSnapshot, "queue"> & Readonly<{ queue?: Queue }>;
+/** The fields of a changed queue (HEY-660): those that changed, and the names of those the request thread already has. */
+export type QueueParts = Readonly<{ changed: Partial<Queue>; kept: readonly (keyof Queue)[] }>;
+
+/** A snapshot as it is posted (HEY-274): without its queue when that is the one the thread was last sent, and with only its changed fields when it is another, since a copy of the whole queue holds the board thread as it is made. */
+export type SnapshotPost = Omit<BoardSnapshot, "queue"> & Readonly<{ queue?: Queue; queueParts?: QueueParts }>;
 
 /**
  * What the board thread tells the request thread: a new snapshot, the answer to a forwarded request, or to stop. On `stop` the request thread ends, and its exit handler kills the checks it

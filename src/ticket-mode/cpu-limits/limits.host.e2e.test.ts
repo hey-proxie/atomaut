@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 
 import { present } from "../../lib/present.ts";
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
+import { SERVICE_UNITS_ENV } from "../../plugins/programs/service-manager-under-tests.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams, takeSample } from "../host-pressure/sample.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
@@ -23,6 +24,10 @@ import type { Lease } from "../jobserver/index.types.ts";
 import { isUnitLoaded, liveScopeSeams } from "../run-scope/live.ts";
 import { CpuLimits } from "./apply.ts";
 import type { BusyScope, Hog, Used } from "./limits.host.types.ts";
+
+/** What the test's own units begin with: the live scope seams read them, which the guard on the service manager refuses a test otherwise (HEY-373). */
+const OWN_UNITS = "agent-org-run-HOSTTEST";
+process.env[SERVICE_UNITS_ENV] = OWN_UNITS;
 
 const SECONDS = 8;
 const HOG = 16;

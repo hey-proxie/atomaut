@@ -1,9 +1,10 @@
 // @ts-check
 /** Everything here crosses a `postMessage`, which structured-clones it, so it stays plain data with no functions. */
 import type { Json } from "./board-routes/local-http.types.ts";
+import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { ReadPaths } from "./read-routes.types.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
-import type { BoardSnapshot, Known, KnownCopies } from "./thread-messages.types.ts";
+import type { BoardSnapshot, Known, KnownCopies, QueueParts, SnapshotPost } from "./thread-messages.types.ts";
 
 /** The code a request thread exits with when it cannot listen (the port is taken): the instance then refuses to start, and stops at once. */
 export const LISTEN_FAILED = 3;
@@ -56,4 +57,19 @@ export function applyCopies(known: Known, copies: KnownCopies): void {
     if (claimant === null) known.claims.delete(key);
     else known.claims.set(key, claimant);
   }
+}
+
+/** The fields of `queue` as a thread that holds `sent` needs them: a field that is still the very one sent is only named. PURE. */
+export function queuePartsOf(queue: Queue, sent: Queue): QueueParts {
+  const names = Object.keys(queue) as (keyof Queue)[];
+  const kept = names.filter((name) => queue[name] === sent[name]);
+  return { changed: Object.fromEntries(names.filter((name) => queue[name] !== sent[name]).map((name) => [name, queue[name]])), kept };
+}
+
+/** The queue the request thread has after a post of `queue` or of `queueParts`, having `held` before it. PURE. */
+export function queueAfter(held: Queue, { queue = held, queueParts }: Pick<SnapshotPost, "queue" | "queueParts">): Queue {
+  if (queueParts === undefined) {
+    return queue;
+  }
+  return { ...Object.fromEntries(queueParts.kept.map((name) => [name, held[name]])), ...queueParts.changed } as Queue;
 }
