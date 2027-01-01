@@ -9,8 +9,9 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { defaultHerdrCall, HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { ScopePane } from "../reviewer-gate/reviewer-start-async.types.ts";
+import { shellPidIn } from "../run-environment/pane-process.ts";
 import type { CapHost, KeyedPane, Problem, RunPane, ScoperParts, StderrCarrier } from "./cap-pane.types.ts";
-import { paneIdsOf, shellPidOf } from "./herdr-answers.ts";
+import { paneIdsOf } from "./herdr-answers.ts";
 import { liveScopeSeams } from "./live.ts";
 import { PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell } from "./scope.ts";
 import type { ScopeSeams } from "./scope.types.ts";
@@ -93,7 +94,7 @@ export async function raisePanes(context: PoolContext): Promise<void> {
  */
 async function capProblem(context: CapHost, seams: ScopeSeams, run: RunPane): Promise<Problem | null> {
   try {
-    const words = await scopeShell(seams, { unit: run.unit, at: context.now(), shellPid: await shellOf(context, run.pane), session: context.settings.herdrSession });
+    const words = await scopeShell(seams, { unit: run.unit, at: context.now(), shellPid: await shellOf(context, run.pane, seams.read), session: context.settings.herdrSession });
     return words === null ? null : { words, level: words === PROCESS_ENDED_FIRST ? "info" : "error" };
   } catch (error) {
     return notMade(error);
@@ -117,12 +118,13 @@ function notMade(error: unknown): Problem {
 export const isPaneGone = (error: unknown): boolean => `${(error as StderrCarrier | null)?.stderr ?? ""}${messageOf(error)}`.includes("pane_not_found");
 
 /**
- * The pid of the shell of `pane`, as the herdr `context` names it. THROWS when it names none.
+ * The pid of the shell of `pane`, as the herdr `context` names it, asked once while that shell lives (`pane-process.ts`). THROWS when it names none.
  * @param context what names the herdr that names the shell
+ * @param pane the pane whose shell is named
+ * @param read reads the `stat` that says a kept shell still lives
  */
-export async function shellOf(context: CapHost, pane: string): Promise<number> {
-  const info = await context.herdrCall(["--session", context.settings.herdrSession, "pane", "process-info", "--pane", pane], HERDR_CALL_MS);
-  const shellPid = shellPidOf(info);
+export async function shellOf(context: CapHost, pane: string, read: ScopeSeams["read"]): Promise<number> {
+  const shellPid = await shellPidIn({ herdrCall: context.herdrCall, herdrSession: context.settings.herdrSession, pane, read });
   if (shellPid === null) throw new Error("herdr names no shell for the pane");
   return shellPid;
 }
@@ -134,7 +136,7 @@ export async function shellOf(context: CapHost, pane: string): Promise<number> {
  * @param pane the pane whose shell tree is raised
  */
 async function raisePane(context: PoolContext, seams: ScopeSeams, pane: string): Promise<void> {
-  const shellPid = await shellOrNull(context, pane);
+  const shellPid = await shellOrNull(context, pane, seams);
   if (shellPid !== null) await raiseTree(seams, shellPid);
 }
 
@@ -142,10 +144,11 @@ async function raisePane(context: PoolContext, seams: ScopeSeams, pane: string):
  * The pid of the shell of a pane, or null when herdr names none.
  * @param context the pool whose herdr names the shell
  * @param pane the pane whose shell is named
+ * @param seams what the machine is read through
  */
-async function shellOrNull(context: PoolContext, pane: string): Promise<number | null> {
+async function shellOrNull(context: PoolContext, pane: string, seams: ScopeSeams): Promise<number | null> {
   try {
-    return await shellOf(context, pane);
+    return await shellOf(context, pane, seams.read);
   } catch {
     return null;
   }

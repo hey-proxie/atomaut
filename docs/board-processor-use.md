@@ -41,7 +41,7 @@ So the three largest causes are:
 2. **The `gh` wrapper's helpers.** At 50 programs a read (cause 2 above), 645 calls are about 32,000 programs, more than everything counted here. This is an estimate: the count cannot see them.
 3. **Asking `herdr` about panes.** 16% of the counted starts.
 
-`busctl`, 8% of the counted starts, was not among the causes known before. Step 3 looks at it.
+`busctl`, 8% of the counted starts, was not among the causes known before. See "What still stands in the way".
 
 ## The read of moved paths now
 
@@ -70,6 +70,56 @@ The 50 minutes to 19:33Z on 1 January 2027 on `agents`, which is all the figures
 | `git log` | 3,052 |
 | `busctl` | 1,928 |
 | `git rev-parse` | 652 |
+
+## The `gh` wrapper now
+
+A plain `gh api` read answered 304 starts 15 programs, `gh` itself included, and 16 on the one call in sixteen that also trims the cache. The wrapper of `main` started 52 for the same read (both counted by `src/packaging/gh-wrapper/gh-wrapper-programs.e2e.test.ts`, which holds it to 16; the wrapper's own shell is the command the caller started and is not counted). A read made as a role's GitHub App starts one `date` more, for the token's age.
+
+The aim was 11. These are left, and why the shell cannot do their work:
+
+| Programs | Why each is needed |
+|---|---|
+| `gh-real` | The call. |
+| `sha1sum` twice | The cache entry's name, and the digest of the arguments the ledger line carries. |
+| `date` twice | The age of the entry before the call, and the time of the ledger line and the stored entry after it. |
+| `mktemp`, `rm` | One private folder for the response, made and removed. |
+| `wc` twice | Whether the kept `ETag` has a body under it (HEY-669), and whether the ledger is over its limit. |
+| `flock` twice | The installation's slot and its start (pacing). |
+| `sed` | The calling command line in the ledger, which holds NUL bytes that `sh` cannot read. |
+| `tail`, `tee`, `mv` | Replaying the kept body, printing and storing it, and putting the entry in place in one step. |
+
+One difference in how it writes: `starts`, the pacing record, is written in place and no longer through `starts.new` and `mv`. Every reader and writer of it holds `starts.lock`.
+
+## Panes are asked once
+
+`herdr pane process-info` is asked once for a pane's shell and once for its Claude process (`src/ticket-mode/run-environment/pane-process.ts`). The pid is kept with the process's start, and used while `/proc/<pid>/stat` shows that start; a Claude process must also still be named `claude` and be in the foreground of its terminal. "No Claude process" is never kept. The environment and the start time are read from `/proc` each time. herdr never gives a closed pane's id to another pane.
+
+The shell's pid is asked for by the sweep that runs each minute, which asked it up to three times a minute for each pane.
+
+## With steps 1 and 2 live
+
+Read on `agents` for the 10 minutes to 20:42Z on 1 January 2027, on a release with step 2 (installed 20:20Z), with 4 to 8 runs working and up to 3 reviews.
+
+| | Before | With steps 1 and 2 | The ticket's bound |
+|---|---|---|---|
+| Processor use of the service | 1.12 cores | 1.16 cores | under 0.5 |
+| Main thread, libuv, worker, V8's helpers | 0.36 and 0.07 (main, helpers) | 0.38, 0.20, 0.08, 0.08 | |
+| Programs the board's process started, a minute | 512 | 257 | 102 (a fifth) |
+| `git ls-tree` and `git log`, a minute | 284 | 12 | |
+| `herdr`, a minute | 74 | 93 | |
+| `busctl`, a minute | 39 | 54 | |
+| `gh`, a minute | 71 | 46 | |
+
+The two readings were taken under different loads, so only a change as large as the one in `git` says anything.
+
+## What still stands in the way
+
+- **0.5 of a core cannot be reached by starting fewer programs.** The board's own threads used 0.74 of a core in the reading above. The main thread alone used 0.38: its largest calls are starting `git` (HEY-660 moves that off the thread), the walk of the memory folders (`src/ticket-mode/memory-folder/limits.ts`) and the board's view. What libuv's 0.20 does is not known.
+- **A fifth as many counted programs is not reached by what has been measured.** `herdr`, `busctl` and `gh` alone were 193 a minute against a bound of 102. How much of `herdr` was `pane process-info` is not known, because the count names the program only.
+- **With the helpers of the `gh` wrapper counted it is close, by estimate and not by reading:** about 4,100 programs a minute before (512, and 71 `gh` calls of 50 each) against about 950 with all three steps (257, and 46 `gh` calls of 15 each), which is 23%.
+- `busctl` writes CPU limits that have changed, and repeats no question.
+
+The reading with all three steps live is taken after the release.
 
 ## The figures
 

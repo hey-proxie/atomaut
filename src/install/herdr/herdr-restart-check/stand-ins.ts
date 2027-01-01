@@ -49,7 +49,7 @@ function scratchDependencies(scratch: Scratch, settings: PoolDependencies["setti
   const herdr = poolHerdr(scratch);
   return {
     settings, source: unused("the tracker"), codeHost: unused("the code host"), hook: unused("the hook"), herdr: () => { throw new Error(`a synchronous herdr call is not used by ${COMMAND}`); },
-    herdrAsync: herdr, git: defaultGit, originRun: unused("the origin reads"), fleetStatus: unused("the fleet client"), fleetTrial: unused("the fleet client"), paneEnv: livePaneEnvironment(herdr, scratch.session, scratch.readEnviron), hostFile: join(scratch.tmp, "host.json"),
+    herdrAsync: herdr, git: defaultGit, originRun: unused("the origin reads"), fleetStatus: unused("the fleet client"), fleetTrial: unused("the fleet client"), paneEnv: livePaneEnvironment(herdr, scratch.session, { environ: scratch.readEnviron }), hostFile: join(scratch.tmp, "host.json"),
     restartReads: { bootId: LIVE_RESTART_READS.bootId, herdrStart: () => unitStart(scratch) },
   };
 }
