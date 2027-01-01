@@ -87,7 +87,6 @@ export async function preloadTestHost(environment: NodeJS.ProcessEnv = process.e
     dropAgentRunVariables(environment);
     return;
   }
-  dropMemoryFolderVariables(environment);
   const changed = await watchRun(environment);
   const remove = layOrExit(environment, git);
   process.once("exit", () => {
@@ -112,6 +111,7 @@ function isLaidAlready(environment: NodeJS.ProcessEnv): boolean {
  */
 function layOrExit(environment: NodeJS.ProcessEnv, git: Git | undefined): RemoveLaid {
   try {
+    dropMemoryFolderVariables(environment);
     return layTestHost(environment, git);
   } catch (error) {
     return exitOnRefusal(error);

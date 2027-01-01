@@ -1,6 +1,6 @@
 /** The names of the variables of a run that no test may see, and the drop of them from a test run's environment. */
-import { MEMORY_FOLDER_ENV, SESSION_TMPDIR_ENV } from "../../ticket-mode/memory-folder/environment.ts";
 import { CORES_ENV, JOBS_ENV, MEMORY_ENV, RUN_ENV, RUN_NAMESPACE_ENV, SHARE_ENV } from "../../ticket-mode/jobserver/budget-arguments.ts";
+import { MEMORY_FOLDER_ENV, SESSION_TMPDIR_ENV } from "../../ticket-mode/memory-folder/environment.ts";
 
 /** The host file the run laid. A process whose `ATOMAUT_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
 export const TEST_HOST_LAID_ENV = "ATOMAUT_TEST_HOST_LAID";

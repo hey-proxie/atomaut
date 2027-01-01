@@ -72,7 +72,7 @@ async function writeInto(path: string, text: string): Promise<void> {
   await writeFile(path, text);
 }
 
-/** The settings of an empty repository of the object format and the `origin` of `history`. */
+/** The settings of an empty repository of the object `format` and the `origin` of a checkout. */
 function configOf({ format, origin }: History): string {
   return `${coreOf(format)}${origin === "" ? "" : remoteOf(origin)}`;
 }

@@ -27,7 +27,7 @@ const { liveReads, roomRefusal } = createRequire(import.meta.url)(join(preloadDi
 const refusal = existsSync("/dev/shm") ? roomRefusal("/dev/shm", liveReads) : "no /dev/shm here";
 
 /** A test runner's process in a session with a memory folder, on a host no test run has laid, started with `imports`. */
-function runInSession(imports: readonly string[]): unknown {
+function runInSession(imports: readonly string[]) {
   const temporary = temporaryDirectory("session-memory-");
   const base = temporaryDirectory("atomaut-test-", "/dev/shm");
   after(() => rmSync(base, { recursive: true, force: true }));
@@ -36,15 +36,16 @@ function runInSession(imports: readonly string[]): unknown {
   const preload = installPreload(temporaryDirectory("session-memory-state-"));
   const script = join(temporaryDirectory("session-memory-script-"), "script.mjs");
   writeFileSync(script, SCRIPT);
-  const env = { PATH: process.env.PATH ?? "", HOME: temporaryDirectory("session-memory-home-"), TMPDIR: temporary, NODE_TEST_CONTEXT: "child-v8",
+  const environment = { PATH: process.env.PATH ?? "", HOME: temporaryDirectory("session-memory-home-"), TMPDIR: temporary, NODE_TEST_CONTEXT: "child-v8",
     ...memoryEnvironment({ place: { base, preload }, name: "run-t-HEY-1", temporaryDirectory: temporary, nodeOptions: undefined }) };
-  const ran = spawnSync(process.execPath, [...imports, script], { env, encoding: "utf8", timeout: 60_000 });
+  const ran = spawnSync(process.execPath, [...imports, script], { env: environment, encoding: "utf8", timeout: 60_000 });
   assert.equal(ran.status, 0, ran.stderr);
-  const { madeIn, left } = JSON.parse(ran.stdout) as Readonly<{ madeIn: string; left: number }>;
-  return { madeInMemory: madeIn === folder, madeInTemporary: madeIn === temporary, left };
+  return { said: JSON.parse(ran.stdout) as unknown, folder, temporary };
 }
 
 test("HEY-661: a test run in a session with a memory folder makes its folders in TMPDIR, and a removed one leaves nothing there", { skip: refusal ?? false }, () => {
-  assert.deepEqual(runInSession([]), { madeInMemory: true, madeInTemporary: false, left: 1 }, "CONTROL: with no test host, the folder goes to memory and its link stays");
-  assert.deepEqual(runInSession(["--import", SETUP]), { madeInMemory: false, madeInTemporary: true, left: 0 });
+  const without = runInSession([]);
+  assert.deepEqual(without.said, { madeIn: without.folder, left: 1 }, "CONTROL: with no test host, the folder goes to memory and its link stays");
+  const within = runInSession(["--import", SETUP]);
+  assert.deepEqual(within.said, { madeIn: within.temporary, left: 0 });
 });

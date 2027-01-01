@@ -2,7 +2,7 @@
  * HEY-74: the fixture host a test run is given, and the sentinel that watches the live one. What needs real git or a process of its own is in `test-host.e2e.test.ts`.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
@@ -140,6 +140,11 @@ test("HEY-546: what `budget run` told its command is taken out as a host is laid
   assert.deepEqual(Object.keys(told).filter((name) => laid[name] === undefined), []);
 });
 
+/** rstest's worker does not fire the `exit` on which the preload removes what it laid. */
+function removeWhatThePreloadLaid(environment: NodeJS.ProcessEnv): void {
+  rmSync(dirname(environment.ATOMAUT_HOME ?? ""), { recursive: true, force: true });
+}
+
 test("HEY-661: a preload that lays a host takes the session's memory folder out of the run, and rstest's laying keeps it", async () => {
   const session = { ATOMAUT_MEMORY_FOLDER: "/dev/shm/atomaut-1000/run-t-HEY-1", ATOMAUT_SESSION_TMPDIR: "/tmp/run-t-HEY-1" };
   const laidByGlobalSetup: NodeJS.ProcessEnv = { ...session };
@@ -147,6 +152,7 @@ test("HEY-661: a preload that lays a host takes the session's memory folder out 
   assert.deepEqual(Object.keys(session).filter((name) => laidByGlobalSetup[name] === undefined), []);
   const preloaded: NodeJS.ProcessEnv = { ...session };
   await preloadTestHost(preloaded, git);
+  removeWhatThePreloadLaid(preloaded);
   assert.ok(preloaded[TEST_HOST_LAID_ENV], "the control: a host was laid");
   assert.deepEqual(Object.keys(session).filter((name) => Object.hasOwn(preloaded, name)), []);
 });
