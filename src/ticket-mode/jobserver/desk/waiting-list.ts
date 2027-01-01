@@ -2,7 +2,7 @@
 /** The list of the asks that wait, as it is shown: what each asks for, why it waits, and whether cores are kept for it. It changes nothing. */
 import type { Waiter } from "../desk.types.ts";
 import type { Holder, WaitingAsk } from "../index.types.ts";
-import { holderLabel } from "../resizing/called-back.ts";
+import { holderLabel, isKeeping } from "../resizing/called-back.ts";
 import { unusedWhenShort } from "../resizing/memory-return.ts";
 import { isWaitingForCores, namedAsk } from "../waiting/waiting.ts";
 import { leastNow, wantedNow } from "./desk-sizing.ts";
@@ -44,5 +44,5 @@ function largestHolder(book: Listing["book"]): Holder | null {
   const [largest] = book.leases().filter((lease) => lease.parked === undefined).toSorted((a, b) => b.jobs - a.jobs || a.at - b.at);
   if (largest === undefined || "unavailable" in sample) return null;
   const { name, jobs } = largest;
-  return { name, label: holderLabel(largest), jobs, cores: sample.cores };
+  return { name, label: holderLabel(largest), jobs, cores: sample.cores, ...(isKeeping(largest) && { isKeeping: true as const }) };
 }

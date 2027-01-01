@@ -39,6 +39,20 @@ function wideWords(share: Share, workers: number, { ask, capping }: Told): strin
   return `${granted} (starts ${workers} jobs${asked}; the board gives it more cores as they come free)`;
 }
 
+/** Whether `ask` named how many cores, or is one process's or a suite's, whose own rules say what is given back. PURE. */
+const isSizedByRule = (ask: Ask): boolean => isCounted(ask) || ask.single === true || ask.suite === true;
+
+/** Whether `ask` said how many cores, by its `jobs` or `minJobs`. PURE. */
+const isCounted = ({ jobs, minJobs }: Ask): boolean => jobs !== undefined || minJobs !== undefined;
+
+/** Which kind of lease the grant of `ask` is, for one that named no cores: it gives them back to an ask that waits, or keeps them (HEY-655). Nothing for any other. PURE. */
+export function givesBackWords(ask: Ask): string | null {
+  if (isSizedByRule(ask)) return null;
+  if (ask.detached === true) return "budget: these cores are kept until release: a lease of budget acquire gives none back to an ask that waits";
+  if (ask.runsBreakCheck === true) return "budget: these cores are kept: a command that runs break-check gives none back to an ask that waits";
+  return "budget: no --jobs named, so cores may go back to an ask that waits; --jobs keeps them, and so do budget acquire and a command that runs break-check";
+}
+
 /** Why the command read as `oneProcess` was given one core, and what asks for more; nothing for a command not read as one. PURE. */
 export const oneCoreWords = (oneProcess: string | undefined): string =>
   oneProcess === undefined ? "" : ` (${oneProcess} runs one process at a time, so it has one core: pass --jobs=<n> for more)`;

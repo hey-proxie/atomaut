@@ -14,13 +14,15 @@ const SERVICE = "atomaut-ticket-HEY_654-eval-calibrate.service";
 const LONG_PID = 3;
 const LOOK_MS = 5000;
 
-/** Assert that the long run asked with `over` keeps its 13 cores beside a check that waits. */
+/** Assert that the long run asked with `over` keeps its cores beside a check that waits. */
 function assertKeepsAll(over: Partial<Ask>): void {
   const made = incidentHost();
-  longRun(made.desk, over);
+  made.world.runs = 0;
+  assert.equal(longRun(made.desk, over).jobs, 14);
+  made.world.runs = 1;
   const waiting = check(made.desk);
   looks(made, 300_000);
-  assert.deepEqual([waiting.answers.at(-1)?.ok, made.desk.leases()[0].jobs], [false, 13]);
+  assert.deepEqual([waiting.answers.at(-1)?.ok, made.desk.leases()[0].jobs], [false, 14]);
 }
 
 /** A calm host of 16 cores with one core for its live runs, so 13 can be leased, where process 3 is in a service outside every run. */

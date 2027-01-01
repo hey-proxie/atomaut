@@ -41,8 +41,11 @@ export function waitingLine(ask: WaitingAsk): string {
   const { name, waitedMs, freeJobs, least, reason, reserved, unused = [] } = ask;
   const why = freeJobs === undefined ? reason : `${freeJobs} free${least === undefined ? "" : `, ${least} would do`}`;
   const held = holderClause(ask);
-  return `waiting: ${name} (${holderWords(ask)}) asked for ${askedWords(ask)} ${minutesWords(waitedMs)} ago: ${why}${reserved === true ? "; cores are kept for it" : ""}${held === null ? "" : `; ${held} cores`}${unused.map(unusedWords).join("")}`;
+  return `waiting: ${name} (${holderWords(ask)}) asked for ${askedWords(ask)} ${minutesWords(waitedMs)} ago: ${why}${reserved === true ? "; cores are kept for it" : ""}${held === null ? "" : `; ${held} cores${keepingWords(ask)}`}${unused.map(unusedWords).join("")}`;
 }
+
+/** What is said after {@link holderClause} of a `holder` that `isKeeping` what it holds (HEY-655); nothing of any other. PURE. */
+export const keepingWords = ({ holder }: Pick<WaitingAsk, "holder">): string => (holder?.isKeeping === true ? " and cannot give places back" : "");
 
 /** Who holds the most cores and how many, by the `holder` of an ask, as `eval-calibrate (HEY-654) holds 13 of 16`, once its `waitedMs` is {@link HOLDER_NAMED_AFTER_MS}; null before, and with no holder, as for one that is short of no cores. PURE. */
 export function holderClause({ holder, waitedMs }: Pick<WaitingAsk, "holder" | "waitedMs">): string | null {

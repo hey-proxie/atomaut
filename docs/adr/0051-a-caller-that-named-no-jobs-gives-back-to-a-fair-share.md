@@ -15,5 +15,6 @@ A command under `budget run` with no `--jobs` is given every free core. On 2027-
 - A command with no scope, as one of `atomaut process start`, has no quota, so the CPU can be oversubscribed while another uses what it gave back (as in [ADR 0049](0049-a-core-nobody-named-and-nothing-uses-is-lent.md)).
 - A ticket the board queued itself gets cores from such a lease too, after every other ask.
 - An ask that is short of memory gets nothing by this.
-- A lease of `budget acquire`, of break check or of a command with scopes of its own keeps its cores: its holder was told what it may start, and nothing holds it to fewer.
+- A lease of `budget acquire`, of break check or of a command with scopes of its own keeps its cores: its holder was told what it may start, and nothing holds it to fewer. So does a lease whose command runs break check inside it. Break check tells the board when it starts there, and takes no more cores than the lease then holds, so none is booked twice.
+- A `budget acquire` lease, and one whose command names break check, takes no more than half of the host's cores while another ticket is at work.
 - A round on an open pull request that waits for CPU takes nothing from such a lease: it does not wait the 60 seconds the rule asks of a caller.

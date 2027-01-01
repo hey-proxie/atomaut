@@ -16,6 +16,7 @@ import { foundOf } from "./faults/found.ts";
 import { mergeBaseOf } from "./faults/listing.ts";
 import { gitIn } from "./git.ts";
 import { slotOf } from "./host-share/give-way-board.ts";
+import { keptEnvironment } from "./host-share/kept-cores.ts";
 import { jobsFor, MARKER_ENV, underBudget } from "./host-share/share.ts";
 import { settledReport, trialsOf } from "./in-copies.ts";
 import { settledBefore } from "./in-copies/settled.ts";
@@ -91,12 +92,18 @@ async function takeShare(dependencies: BreakCheckDependencies, asked: Asked, arg
   const { found, before } = asked;
   const { memoryBytes } = found.options;
   const most = mostJobs(dependencies, found.options, found.faults.length - before.length);
-  if (isInsideBudget(dependencies.environment)) return withShare(dependencies, asked, jobsFor(dependencies.environment, memoryBytes, most));
+  if (isInsideBudget(dependencies.environment)) return insideShare(dependencies, asked, most);
   const granted = await underBudget(argv, { memoryBytes, most }, WAIT_MS);
   if (granted.kind === "ran") return granted.code;
   if (granted.kind === "busy") return sayBusy(dependencies, asked);
   dependencies.complain("break-check: atomaut budget gave no share, so one fault at a time");
   return withShare(dependencies, asked, 1);
+}
+
+/** Try the faults `asked` over `dependencies` on the share of the `budget run` this is in, at most `most` at once, once the board has been told that run keeps its cores (HEY-655). */
+async function insideShare(dependencies: BreakCheckDependencies, asked: Asked, most: number): Promise<number> {
+  const environment = await keptEnvironment(dependencies.environment, dependencies.askKept);
+  return withShare({ ...dependencies, environment }, asked, jobsFor(environment, asked.found.options.memoryBytes, most));
 }
 
 /** With a share of the host of `jobs` runs, or with none to be had: take a suite slot, try the faults `asked` over `dependencies`, and give the slot up. */

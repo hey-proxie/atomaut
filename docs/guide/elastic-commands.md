@@ -36,7 +36,7 @@ A test runner settles its worker count once, as it starts, so it cannot ask betw
 
 ## Giving cores back
 
-A lease whose caller named neither `--jobs` nor `--min-jobs`, elastic or not, also gives cores back to an ask that has waited 60 seconds: what it needs to start, never under an equal part among the leases that give and the asks that wait, and nothing to a round or to an ask short of memory (HEY-655, [services](services.md)). Name `--jobs` to keep what you ask for.
+A lease whose caller named neither `--jobs` nor `--min-jobs`, elastic or not, also gives cores back to an ask that has waited 60 seconds: what it needs to start, never under an equal part among the leases that give and the asks that wait, and nothing to a round or to an ask short of memory (HEY-655, [services](services.md)). Name `--jobs` to keep what you ask for. A lease of `budget acquire`, and one whose command runs `break-check` inside it, gives none back.
 
 An elastic lease that named `--min-jobs` gives cores back to what waits for them (HEY-526):
 

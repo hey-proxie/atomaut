@@ -4,7 +4,7 @@ import { isElasticAsk } from "../booking/booking.ts";
 import { learntWanted } from "../booking/learnt-cores.ts";
 import { tokensFor } from "../budget.ts";
 import type { Sizer, Waiter } from "../desk.types.ts";
-import type { Look, Wanted } from "../index.types.ts";
+import type { Ask, Look, Wanted } from "../index.types.ts";
 import { cutAsk, wideSized } from "../resizing/wide.ts";
 import { leastOf } from "../waiting/reservation.ts";
 import { suiteLeast, suiteSized, underSuiteLeast } from "../waiting/suite-asks.ts";
@@ -51,9 +51,24 @@ function sizedAnew(sizer: Sizer, waiter: Waiter, look: Look): Wanted {
   const { ask } = waiter;
   const peaks = sizer.peaks();
   const size = ask.wide === true ? wideSized : sizedByAsk;
-  const sized = size(waiter, look, peaks);
+  const sized = halvedIfKeeping(sizer, waiter, size(waiter, look, peaks));
   return ask.suite === true ? suiteSized(sized, { ask, least: suiteLeast(ask, look.sample), peaks }) : sized;
 }
+
+/** `sized`, cut to half the cores of the host that `sizer` reads for a `waiter` that would keep what it is given while another ticket is at work (HEY-655). A run of its own is no other ticket's. */
+function halvedIfKeeping(sizer: Sizer, waiter: Waiter, sized: Wanted): Wanted {
+  const { sample } = sizer.look();
+  const others = sizer.runs() - (waiter.asker.unit === null ? 0 : 1);
+  if (!isKeptOnceGiven(waiter.ask) || others <= 0 || "unavailable" in sample) return sized;
+  const half = Math.max(1, Math.floor(sample.cores / 2));
+  return sized.jobs <= half ? sized : cutAsk(sizer.peaks(), waiter.ask, { sized, jobs: half });
+}
+
+/** Whether what is given for `ask` is kept: it names no cores, and is of `budget acquire` or runs a break check. PURE. */
+const isKeptOnceGiven = (ask: Ask): boolean => isNamingNone(ask) && (ask.detached === true || ask.runsBreakCheck === true);
+
+/** Whether `ask` names no cores by `jobs` and is neither `single`, one process's, nor a `suite`'s. PURE. */
+const isNamingNone = ({ jobs, single, suite }: Ask): boolean => jobs === undefined && single !== true && suite !== true;
 
 /** Why `waiter` is short of memory on `look` for the fewest jobs it may start with, by `sizer`, or null. */
 export function underLeastOn(sizer: Sizer, waiter: Waiter, look: Look): string | null {

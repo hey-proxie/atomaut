@@ -9,7 +9,7 @@
  */
 import { groupBy } from "../../lib/values/group-by.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
-import { askedWords, holderClause, minutesWords } from "../jobserver/waiting/waiting.ts";
+import { askedWords, holderClause, keepingWords, minutesWords } from "../jobserver/waiting/waiting.ts";
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { AskWaits, LaidCard, Line, QueueUpdate, RunAsk } from "./card.types.ts";
@@ -36,7 +36,7 @@ function linesOf(waits: readonly WaitingAsk[]): ReadonlyMap<string, Line> {
 function addedBy(asks: readonly WaitingAsk[]): Pick<Line, "added"> {
   const [added] = asks.flatMap((ask) => {
     const held = holderClause(ask);
-    return held === null ? [] : `${ask.name} has waited ${minutesWords(ask.waitedMs)} for cores: ${held}`;
+    return held === null ? [] : `${ask.name} has waited ${minutesWords(ask.waitedMs)} for cores: ${held}${keepingWords(ask)}`;
   });
   return added === undefined ? {} : { added };
 }
@@ -48,7 +48,7 @@ const isInRun = (ask: WaitingAsk): ask is RunAsk => ask.unit !== null;
 function textOf(first: WaitingAsk, more: number): string {
   const rest = more === 0 ? "" : `; ${more} more wait${more === 1 ? "s" : ""}`;
   const held = holderClause(first);
-  return `${whatOf(first)}, for ${minutesWords(first.waitedMs)}: ${first.name} has not started${held === null ? "" : `; ${held} cores`}${rest}`;
+  return `${whatOf(first)}, for ${minutesWords(first.waitedMs)}: ${first.name} has not started${held === null ? "" : `; ${held} cores${keepingWords(first)}`}${rest}`;
 }
 
 /** What an ask waits for: its `jobs` with the `freeJobs` there are and the `least` that would do, or else its `reason`. PURE. */

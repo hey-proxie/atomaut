@@ -25,6 +25,7 @@ import { Queue } from "./desk/queue.ts";
 import { Shares } from "./desk/shares.ts";
 import { waitingList } from "./desk/waiting-list.ts";
 import type { Ask, Budget, Held, HoldAnswer, HoldAsk, Ledger, ShareAnswer, ShareAsk, SmallLease, StoppedAnswer, StoppedAsk, WaitingAsk } from "./index.types.ts";
+import { keptFor } from "./resizing/called-back.ts";
 import type { GivingBack } from "./resizing/called-back.types.ts";
 import { heldBackLeases } from "./resizing/held-back.ts";
 import type { HeldBack } from "./resizing/held-back.types.ts";
@@ -118,6 +119,15 @@ export class Desk {
   /** Say the holder of the lease `id` is still there. False when there is no such lease. */
   heartbeat(id: string): boolean {
     return this.#book.heartbeat(id);
+  }
+
+  /** Leave the lease of the process `pid`, inside which a break check runs, the cores it holds from now on: see {@link keptFor}. How many those are, or null when it is none that gives. */
+  keepCores(pid: number): number | null {
+    const found = this.#book.heldBy(pid);
+    const kept = found === undefined ? null : keptFor(found);
+    if (kept === null) return null;
+    this.#book.put(kept);
+    return kept.jobs;
   }
 
   /** Resize the elastic lease of the process `ask` names to its share now, and give those who wait their turn. */
