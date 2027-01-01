@@ -18,7 +18,7 @@ export type Built =
 export type Reviewed = Readonly<{ picked: CandidateName | "tie" | null; blocks: readonly CandidateName[] }>;
 
 /** What a program answered and what it used, each figure null when it did not say. */
-export type Used<Answer> = Readonly<{ answer: Answer; usd: number | null; tokens: number | null }>;
+export type Used<Answer> = Readonly<{ answer: Answer; usd: number | null; tokens: number | null; note?: string }>;
 
 export type Ending = Used<Built | Reviewed> & Readonly<{ ms: number }>;
 

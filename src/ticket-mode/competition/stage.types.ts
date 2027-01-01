@@ -1,0 +1,84 @@
+/**
+ * Types of the competition's stage: what it is asked, what it reads and runs with, and the folders it works in.
+ */
+import type { Box, Builder, Built as Ran, Launch, Launcher, ReadyCase, RunHost, Toolchain } from "../../ticket-eval/run/run.types.ts";
+import type { CompetitiveSettings } from "../settings/index.types.ts";
+
+/** What one stage is started with, as its request file holds it. */
+export type StageRequest = Readonly<{
+  version: 1;
+  ticket: Readonly<{ key: string; title: string; description: string; branch: string }>;
+  /** The step of a stepped plan the builds are of, or null. */
+  step: number | null;
+  /** The repository's name, without its owner. */
+  repository: string;
+  /** The checkout the default branch is fetched into and read from. */
+  clone: string;
+  /** The default branch. */
+  base: string;
+  /** Where the record, the patches and the builders' logs are kept. */
+  folder: string;
+  attachments: readonly string[];
+  /** The ticket's model and effort. */
+  model: string;
+  effort: string;
+}>;
+
+/** What the stage reads and runs with, on a real host or a test's. */
+export type StageHost = Readonly<{
+  host: RunHost;
+  /** `tickets.competitive` as the host file has it now, nothing when it is absent or cannot be read. */
+  settings: SettingsOf;
+  /** The builder that runs `model`, starting its program with `launch`. */
+  builderOf: (model: string, launch: Launcher) => Builder;
+  /** What each program is started as, such as under the host's budget. */
+  wrap: (launch: Launch) => Launch;
+  /** Aborted when the ticket is removed. */
+  cancelled: AbortSignal;
+  /** How often the switch is read while a program runs. */
+  pollMs: number;
+  /** Says why no competition runs, or what a builder's model was replaced for. */
+  log: (line: string) => void;
+}>;
+
+/** What `budget run` is found with. */
+export type BudgetHost = Readonly<{ toolRoot: string; env: Readonly<Record<string, string | undefined>> }>;
+
+/** One stage under way: its request, its host, the folder its work is done in, and what starts a program that ends with the stage. */
+export type StageRun = Readonly<{ request: StageRequest; stage: StageHost; work: string; toolchain: Toolchain; launch: Launcher; deadline: () => number }>;
+
+/** The starting tree, ready for the builders and the checks: its one commit and how the repository checks itself. */
+export type Start = Readonly<{ ready: Pick<ReadyCase, "tree" | "branch">; check: string }>;
+
+/** What one builder is asked to do, beside its request. */
+export type Attempt = Readonly<{ candidate: "a" | "b"; model: string; maxUsd: number }>;
+
+/** What one build came to before its change is read, with the folder it was made in. */
+export type Tried = Readonly<{ place: Box; ran: Ran }>;
+
+/** A build whose named model was refused, and the dollars that took. */
+export type Refused = Readonly<{ attempt: Attempt; spent: number }>;
+
+/** Whether the strategy is still on, as it is read each time. */
+export type SettingsOf = () => CompetitiveSettings | undefined;
+
+/** One check: the tree it runs on, and the patch applied to it first, or null for the tree as it is. */
+export type CheckAsk = Readonly<{ name: string; start: Start; patch: string | null }>;
+
+/** Where the setting is read from, and where a refusal is said. */
+export type SettingsRead = Readonly<{ path: string; text: (path: string) => string; log: (line: string) => void }>;
+
+/** The switch as it is watched while programs run: `signal` is aborted once it is off. */
+export type Watch = Readonly<{ signal: AbortSignal; stop: () => void }>;
+
+/** What a stage under way is made from. */
+export type Taken = Readonly<{ request: StageRequest; stage: StageHost; work: string; settings: CompetitiveSettings }>;
+
+/** What one stage holds while it runs: the run, whether the strategy is still on, and what gives it all back. */
+export type Claim = Readonly<{ run: StageRun; isOn: () => boolean; release: () => void }>;
+
+/** Makes the starting tree, once. */
+export type Starter = () => Promise<Start>;
+
+/** The starting commit, as it is kept. */
+export type Base = Readonly<{ sha: string; branch: string }>;

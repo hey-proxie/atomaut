@@ -88,7 +88,12 @@ export function sweepCrashedRuns(stateDirectory: string): string[] {
   return readdirSync(runs).flatMap((id) => sweptRun(join(runs, id), id));
 }
 
-function sweptRun(runFolder: string, id: string): string[] {
+/**
+ * Ends the processes and removes the folders of the run recorded in `runFolder` when its command is gone, and answers what it removed.
+ * @param runFolder where the run's record is
+ * @param id what the answer calls the run
+ */
+export function sweptRun(runFolder: string, id: string): string[] {
   const path = join(runFolder, LIVE_FILE);
   if (!existsSync(path)) return [];
   const { pid, start, folders, groups } = JSON.parse(readFileSync(path, "utf8")) as LiveRecord;

@@ -28,7 +28,11 @@ const PROGRAM: Readonly<Record<string, Field>> = {
   shareUsd: AMOUNT,
   end: READ_NEXT,
 };
-const ENDING: Readonly<Record<string, Field>> = { answer: READ_NEXT, usd: NUMBER_OR_NULL, tokens: NUMBER_OR_NULL, ms: { isValid: Number.isFinite, wants: "a number" } };
+const ENDING: Readonly<Record<string, Field>> = {
+  answer: READ_NEXT, usd: NUMBER_OR_NULL, tokens: NUMBER_OR_NULL,
+  ms: { isValid: Number.isFinite, wants: "a number" },
+  note: { isValid: (value) => value === undefined || isText(value), wants: "a text" },
+};
 const REVIEWED: Readonly<Record<string, Field>> = {
   picked: { isValid: (value) => value === null || value === "tie" || isName(value), wants: "a, b, tie or null" },
   blocks: { isValid: (value) => Array.isArray(value) && value.every((name) => isName(name)), wants: "a list of a and b" },

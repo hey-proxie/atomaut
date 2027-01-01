@@ -53,7 +53,7 @@ function builderFacts({ ticket, repository, preWorkCommit, environment, check, b
 }
 
 /** Copies the files of the case's `builder/files`, under `caseFolder`, into `folder`, and answers their new paths. */
-export function copyAttachments({ folder: caseFolder }: CaseInput, folder: string): string[] {
+export function copyAttachments({ folder: caseFolder }: Pick<CaseInput, "folder">, folder: string): string[] {
   const files = join(caseFolder, BUILDER_DIR, "files");
   if (!existsSync(files)) return [];
   return readdirSync(files).map((name) => {
