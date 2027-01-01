@@ -74,3 +74,16 @@ test("the pool's probe is told from the core pool's, and the runner that never t
   assert.notDeepEqual([...rows.graphqlPoolProbeArgs()], [...rows.corePoolProbe]);
   assert.throws(() => rows.answeringRunnerWith({ cwd: "/x" })(["issue", "view", "1"]), /fake code host has no gh/);
 });
+
+test("a seeded past pull request and commit search are what the ticket eval's capture reads, each counted, and an unseeded one is refused", () => {
+  const { world, plumbing, rows } = seeded();
+  const pull = { createdAt: "c", mergedAt: null, startSha: "base", diff: "d", comments: [] };
+  const commits = [{ sha: "s", at: "t", message: "ABC-1 fix" }];
+  plumbing.pastPulls.set("o/r#7", pull);
+  plumbing.namingCommits.set("o/r ABC-1", commits);
+  assert.deepEqual(rows.pastPullOf({ repo: "o/r", number: 7, run: refused }), pull);
+  assert.deepEqual(rows.commitsNamingOf({ repo: "o/r", text: "ABC-1", run: refused }), commits);
+  assert.throws(() => rows.pastPullOf({ repo: "o/r", number: 8, run: refused }), /holds no pull request/);
+  assert.throws(() => rows.commitsNamingOf({ repo: "o/r", text: "ABC-2", run: refused }), /holds no commit search/);
+  assert.deepEqual(world.calls, ["pastPullOf o/r#7", "commitsNamingOf o/r ABC-1", "pastPullOf o/r#8", "commitsNamingOf o/r ABC-2"]);
+});

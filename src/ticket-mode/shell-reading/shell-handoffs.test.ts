@@ -73,7 +73,17 @@ const handed = (command: string): string[] => [...new Set([...handedScripts(comm
 testEach("HEY-539: the scripts handed on by the program, its wrappers and their arguments", [
   { name: "env -S", command: "env -S true", expected: ["true"] },
   { name: "env before env -S", command: "env A=1 env -S true", expected: ["true"] },
-  { name: "env --split-string=", command: "env --split-string=true x", expected: ["true"] },
+  { name: "env --split-string=", command: "env --split-string=true x", expected: ["true 'x'"] },
+  { name: "env -vS with its value joined", command: "env -vStrue x", expected: ["true 'x'"] },
+  { name: "the S of env -u", command: "env -uS true", expected: [] },
+  { name: "the S of env -C", command: "env -CS true", expected: [] },
+  { name: "the S of env -P", command: "env -PS true", expected: [] },
+  { name: "the S of env -a", command: "env -aS true", expected: [] },
+  { name: "the S of env -f", command: "env -fS true", expected: [] },
+  { name: "the -S of sudo", command: "sudo -S true", expected: [] },
+  { name: "an -S with no wrapper before it", command: "-S true", expected: [] },
+  { name: "an empty joined value before a word", command: "env --split-string= true", expected: [" 'true'"] },
+  { name: "a joined value that ends in a runner's name", command: "env --split-string=/bin/eval x", expected: ["/bin/eval 'x'"] },
   { name: "flock -c", command: "flock f -c true", expected: ["true"] },
   { name: "su -c as a user named env", command: "su env -c true", expected: ["true"] },
   { name: "a user named env before env -S", command: "sudo -u env env -S true", expected: ["true"] },
@@ -82,6 +92,23 @@ testEach("HEY-539: the scripts handed on by the program, its wrappers and their 
   { name: "ssh", command: "ssh host rm x", expected: ["remote: rm x"] },
   { name: "eval", command: "sudo -n eval rm x", expected: ["rm x"] },
 ], ({ command, expected }) => assert.deepEqual(handed(command), expected));
+
+test("HEY-645: a word with a single quote after env -S's value is read back as it was", () => {
+  const [given] = [...handedScripts(["env", "-S", "echo", "it's; git push"])];
+  assert.equal(given?.text, String.raw`echo 'it'\''s; git push'`);
+  assert.deepEqual(readCommand(given.text).commands, [{ words: ["echo", "it's; git push"], remote: false }]);
+});
+
+test("HEY-645: a value's comment is cut from its # on, and the words after it are kept", () => {
+  assert.deepEqual([...handedScripts(["env", "-S", "rm #old", "x"])].map(({ text }) => text), ["rm  'x'"]);
+});
+
+testEach("HEY-645: a value of several words is read with the words after it, so the command is still followed", ['env -S "sort -u" x', "env -S'sort -u' x"].map((command) => ({ name: command, command })), ({ command }) =>
+  assert.equal(readCommand(command).sure, true));
+
+test("HEY-645: a command with more than twenty split options hands on the first value alone", () => {
+  assert.deepEqual(handed(`${"env -S ".repeat(21)}true`), ["env"]);
+});
 
 test("HEY-539: a script that several wrappers lead to is handed on once", () => {
   assert.deepEqual([...handedScripts("env A=1 env env -S true".split(" "))], [{ text: "true", remote: false }]);
@@ -99,6 +126,8 @@ const SHAPES: readonly CommandShape[] = [
   { name: "env and an assignment over and over", of: (times) => `${"env A=1 ".repeat(times)}true` },
   { name: "assignments that end in a wrapper's path", of: (times) => `${"A=/bin/env ".repeat(times)}true` },
   { name: "options that look like a wrapper's path", of: (times) => `env${" -/env".repeat(times)} true` },
+  { name: "env -S over and over", of: (times) => `${"env -S ".repeat(times)}true` },
+  { name: "env -S with a long tail", of: (times) => `env -S true${" x".repeat(times)}` },
   { name: "env and its option's value over and over", of: (times) => `${"env -a x ".repeat(times)}true` },
 ];
 

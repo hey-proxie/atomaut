@@ -213,3 +213,23 @@ test("HEY-564: twice the runners before a board file take about twice the time t
   const [once, twice] = [leastCpuMs(600), leastCpuMs(1200)];
   assert.ok(twice < once * 3.5, `${once} ms of CPU for 600 runners, ${twice} for 1200`);
 });
+
+const doesWriteOutcome = (command: string): boolean => canWriteBoardFile(command, { files: ["outcome.json"], sure: true, place: PLACE });
+
+testEach("HEY-645: a board file env -S's command only reads is let be", named(["env -S cat outcome.json"]), ({ command }) => assert.equal(doesWriteOutcome(command), false));
+
+testEach("HEY-645: a value of several words that only reads a board file is let be, with words after it", named([
+  'env -S "grep x ready-run" y',
+  "env -S 'cat ready-run' out",
+  'env -S "grep -e ready-run" /t/log',
+  "env -S'grep x ready-run' y",
+  'env --split-string="grep x ready-run" y',
+]), ({ command }) => assert.equal(doesWrite(command), false));
+
+testEach("HEY-645: a comment in env -S's value hides none of the words after it", named([
+  'env -S "rm #" ready-run',
+  'env -S "rm -f #old" ready-run',
+  'env --split-string="cp x #" ready-run',
+]), ({ command }) => assert.equal(doesWrite(command), true));
+
+testEach("HEY-645: a board file env -S's command writes is refused", named(["env -S cp a outcome.json"]), ({ command }) => assert.equal(doesWriteOutcome(command), true));

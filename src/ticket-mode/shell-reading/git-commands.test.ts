@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { testEach } from "../../lib/test-each.ts";
 import { threadCpuMs } from "../../lib/thread-cpu-fixture.ts";
 import { commandsRun, COMMIT_SUBCOMMANDS, followCommands, gitSubcommands, pushesOf } from "./git-commands.ts";
 
@@ -126,4 +127,40 @@ test("HEY-564: past the scripts it may read, the reader asks for no more of thos
   followCommands(`${"env -a eval ".repeat(600)}true`, { command: () => {}, script: () => { read += 1; }, gaveUp: () => { gaveUp += 1; } });
   assert.equal(read, 500);
   assert.ok(gaveUp > 0 && gaveUp <= 501, `${gaveUp} times given up`);
+});
+
+const ONE_PUSH = { directory: "/x", afterCommit: false };
+
+testEach("HEY-645: a push env -S runs with the words after its value is a push", [
+  { name: "-S", command: "env -S git push", expected: [ONE_PUSH] },
+  { name: "-iS", command: "env -iS git push", expected: [ONE_PUSH] },
+  { name: "--split-string", command: "env --split-string git push", expected: [ONE_PUSH] },
+  { name: "--split-string=", command: "env --split-string=git push", expected: [ONE_PUSH] },
+  { name: "a joined value that is the command", command: "env -S'git push'", expected: [ONE_PUSH] },
+  { name: "a joined value that opens the command", command: "env -S'git' push", expected: [ONE_PUSH] },
+  { name: "an assignment in the value", command: "env -S 'A=1' git push", expected: [ONE_PUSH] },
+  { name: "env -S twice", command: "env -S env -S git push", expected: [ONE_PUSH] },
+  { name: "env -S twenty times", command: `${"env -S ".repeat(20)}git push`, expected: [ONE_PUSH] },
+  { name: "git -C", command: "env -S git -C /w push", expected: [{ directory: "/w", afterCommit: false }] },
+  { name: "git's own -S behind env", command: "env A=1 git commit -S -m x && git push", expected: [{ directory: "/x", afterCommit: true }] },
+  { name: "sudo's own -S behind env", command: "env sudo -S git push", expected: [ONE_PUSH] },
+  { name: "an option before -S whose value is a path that ends in a wrapper's name", command: "env --chdir=/srv/time -S 'git push'", expected: [ONE_PUSH] },
+  { name: "an assignment before -S whose value ends in a wrapper's name", command: "env A=/bin/time -S 'git push'", expected: [ONE_PUSH] },
+  { name: "a # that is quoted or inside a word is no comment", command: String.raw`env -S 'git -c "a= #" -c b=# -c c=\# push'`, expected: [ONE_PUSH] },
+  { name: "a file option whose value is named like a wrapper", command: "env -f /tmp/nice -S 'git push'", expected: [ONE_PUSH] },
+  { name: "the long file option with such a value", command: "env --file /tmp/nice -S 'git push'", expected: [ONE_PUSH] },
+  { name: "a variable before -S", command: "env $OPTS -S 'git push'", expected: [ONE_PUSH] },
+  { name: "a braced variable before -S", command: "env ${OPTS} -S git push", expected: [ONE_PUSH] },
+  { name: "a substitution before -S", command: "env `true` -S git push", expected: [ONE_PUSH] },
+], ({ command, expected }) => assert.deepEqual(pushesOf(command, "/x"), expected));
+
+testEach("HEY-645: a push env -S only mentions is no push", ["env -S echo 'git push'", "env -S echo 'a; git push'", "env -S grep -rn 'git push' docs"].map((command) => ({ name: command, command })), ({ command }) =>
+  assert.deepEqual(pushesOf(command, "/x"), []));
+
+test("HEY-645: the calls env -S runs are listed", () => {
+  assert.ok(commandsRun("env -S gh pr create").includes("gh pr create"));
+});
+
+test("HEY-645: git's own -S behind env hides no commit", () => {
+  assert.deepEqual(commits("env git commit -S -m x"), ["commit"]);
 });
