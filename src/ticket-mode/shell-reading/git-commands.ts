@@ -178,9 +178,10 @@ function callsGiven(given: Iterable<Given>, scope: Scope): Call[] {
   return found.flat();
 }
 
-/** The calls of the script `text`, given to be run under `scope`; `remote` says it runs on another machine. */
-function callsOfGiven({ text, remote }: Given, scope: Scope): Call[] {
-  scope.follower.script(text);
+/** The calls of the script `text`, given to be run under `scope`; `remote` says it runs on another machine, and `holds` is a word `text` holds, read with it. */
+function callsOfGiven({ text, remote, holds }: Given, scope: Scope): Call[] {
+  const read = holds === undefined ? [text] : [text, holds];
+  for (const each of read) scope.follower.script(each);
   return callsIn(parseShell(text), { ...scope, remote: scope.remote || remote });
 }
 
