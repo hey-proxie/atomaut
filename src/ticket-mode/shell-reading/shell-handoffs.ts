@@ -3,7 +3,7 @@
  *
  * @module
  */
-import { environmentSplit, singleQuoted } from "./environment-split.ts";
+import { asOption, environmentSplit, singleQuoted } from "./environment-split.ts";
 import type { Given, OptionFinder, RunnerScript, ScriptReader } from "./shell-handoffs.types.ts";
 import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
 
@@ -92,7 +92,7 @@ function* runnerScripts(words: readonly string[]): Generator<Given, void, undefi
   const scriptAt = scriptReader(words);
   const positions = runPositions(words);
   const wrappers = wrappersBefore(words);
-  const split = environmentSplit(words, positions, (at) => baseName(words[wrappers[at]] ?? ""));
+  const split = environmentSplit(words, runPositions(words.map(asOption)), (at) => baseName(words[wrappers[at]] ?? ""));
   for (const at of positions) if (at < split.at) yield* givenBy(scriptAt(at));
   yield* givenBy(split.given);
 }
@@ -190,7 +190,7 @@ export function wrappersBefore(words: readonly string[]): number[] {
 
 /** Where the nearest wrapper stands once the word of `words` at `at` is read, `previous` being the one before it: a word `previous`'s option takes as its value, as in `sudo -u time`, is none. */
 function nearestWrapper(words: readonly string[], at: number, previous: number): number {
-  if (!WRAPPERS.has(baseName(words[at]))) return previous;
+  if (!WRAPPERS.has(baseName(words[at])) || /^-|^\w+\+?=/.test(words[at])) return previous;
   const isValue = previous !== -1 && doesTakeValue(baseName(words[previous]), words[at - 1]);
   return isValue ? previous : at;
 }

@@ -144,12 +144,20 @@ testEach("HEY-645: a push env -S runs with the words after its value is a push",
   { name: "git -C", command: "env -S git -C /w push", expected: [{ directory: "/w", afterCommit: false }] },
   { name: "git's own -S behind env", command: "env A=1 git commit -S -m x && git push", expected: [{ directory: "/x", afterCommit: true }] },
   { name: "sudo's own -S behind env", command: "env sudo -S git push", expected: [ONE_PUSH] },
+  { name: "an option before -S whose value is a path that ends in a wrapper's name", command: "env --chdir=/srv/time -S 'git push'", expected: [ONE_PUSH] },
+  { name: "an assignment before -S whose value ends in a wrapper's name", command: "env A=/bin/time -S 'git push'", expected: [ONE_PUSH] },
+  { name: "a variable before -S", command: "env $OPTS -S 'git push'", expected: [ONE_PUSH] },
+  { name: "a braced variable before -S", command: "env ${OPTS} -S git push", expected: [ONE_PUSH] },
+  { name: "a substitution before -S", command: "env `true` -S git push", expected: [ONE_PUSH] },
 ], ({ command, expected }) => assert.deepEqual(pushesOf(command, "/x"), expected));
 
 testEach("HEY-645: a push env -S only mentions is no push", ["env -S echo 'git push'", "env -S echo 'a; git push'", "env -S grep -rn 'git push' docs"].map((command) => ({ name: command, command })), ({ command }) =>
   assert.deepEqual(pushesOf(command, "/x"), []));
 
-test("HEY-645: the calls env -S runs are listed, and an -S that is git's hides no commit", () => {
+test("HEY-645: the calls env -S runs are listed", () => {
   assert.ok(commandsRun("env -S gh pr create").includes("gh pr create"));
+});
+
+test("HEY-645: git's own -S behind env hides no commit", () => {
   assert.deepEqual(commits("env git commit -S -m x"), ["commit"]);
 });
