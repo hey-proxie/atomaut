@@ -35,6 +35,7 @@ It needs Node 24 or newer; the [Install](docs/guide/install.md) page lists every
 | [Troubleshooting](docs/guide/troubleshooting.md) | `atomaut doctor`, the watchdog and the board's health |
 | [Monitoring](docs/guide/monitoring.md) | the optional self-hosted stack that counts failed units and repeated errors on each host, and how to install and remove it |
 | [Working on atomaut](docs/guide/development.md) | the TypeScript source and the board UI package (`ui/`) |
+
 ## Driving the board from an AI agent (MCP)
 
 `atomaut mcp` is a stdio MCP server over this machine's board. It gives an agent short tools in place of `curl` against `/api/*`, and the board's own actions in place of the page's buttons. It opens no port and keeps no state: it runs on the host, reads the instance's port from the host file and its key from the key file (mode 600), and calls the running instance's own API. Each answer is a few lines of at most about 2 KB; `detail: true` answers the full record as JSON of at most 200 KB, dropping whole items over that (the oldest, or the least urgent) and saying under `omitted` how many it dropped and how to read them. `board_status`'s detail leaves finished runs out unless `finished: true` asks for a page of 50 of them.
