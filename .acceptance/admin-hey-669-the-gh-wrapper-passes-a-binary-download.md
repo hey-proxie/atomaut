@@ -3,4 +3,5 @@ A bare `gh api <path>` of a binary file arrives whole through the host's `gh` wr
 Acceptance:
 
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/packaging/gh-read-cache src/packaging/gh-wrapper```
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/packaging/gh-read-cache src/packaging/gh-wrapper
+```
