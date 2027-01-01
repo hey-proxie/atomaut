@@ -9,7 +9,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { HEADLESS_ENV, headlessArguments } from "../readiness/headless-claude.ts";
 import type { HeadlessExec } from "../readiness/headless-claude.types.ts";
 import { probe } from "./probe.ts";
-import type { Sessions } from "./sessions.types.ts";
+import type { Denial, Sessions } from "./sessions.types.ts";
 import type { SessionReply } from "./triage.types.ts";
 
 export const TRIAGE_MODEL = "sonnet";
@@ -31,7 +31,7 @@ export function claudeSessions(exec: HeadlessExec): Sessions {
   return {
     judge: (prompt, folder, maxUsd) => ask(folder, judgeArguments(maxUsd), prompt),
     group: (prompt, maxUsd) => ask(tmpdir(), headlessArguments({ model: TRIAGE_MODEL, maxBudgetUsd: maxUsd, timeoutMs: SESSION_MS }), prompt),
-    isConfined: (folder) => probe((prompt) => ask(folder, judgeArguments(PROBE_USD), prompt), folder),
+    probe: (folder, maxUsd) => probe((prompt) => ask(folder, judgeArguments(Math.min(maxUsd, PROBE_USD)), prompt), folder),
   };
 }
 
@@ -52,7 +52,12 @@ export function judgeArguments(maxUsd: number): string[] {
 export function replyIn(stdout: string, stderr: string): SessionReply {
   const parsed = attempt(() => JSON.parse(stdout) as Record<string, unknown>);
   const result = parsed.ok ? parsed.value : {};
-  const usd = typeof result.total_cost_usd === "number" ? result.total_cost_usd : 0;
-  if (typeof result.result === "string" && result.is_error !== true) return { text: result.result, usd };
-  return { text: "", usd, error: typeof result.subtype === "string" ? result.subtype : stderr.trim().slice(-500) || "claude printed no result" };
+  const cost = typeof result.total_cost_usd === "number" ? { usd: result.total_cost_usd } : { usd: 0, isCostUnknown: true };
+  const denied = deniedIn(result.permission_denials);
+  if (typeof result.result === "string" && result.is_error !== true) return { text: result.result, ...cost, ...(denied.length > 0 && { denied }) };
+  return { text: "", ...cost, error: typeof result.subtype === "string" ? result.subtype : stderr.trim().slice(-500) || "claude printed no result" };
 }
+
+/** The files named by the refused reads of `denials`. */
+const deniedIn = (denials: unknown): string[] =>
+  (Array.isArray(denials) ? (denials as Denial[]) : []).flatMap(({ tool_input: input }) => (typeof input?.file_path === "string" ? [input.file_path] : []));

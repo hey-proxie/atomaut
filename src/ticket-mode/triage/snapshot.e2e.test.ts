@@ -51,3 +51,8 @@ test("HEY-675: the laid-out folder holds the notes and the code, without data fo
 test("HEY-675: a clone with no commit before the time asked is refused", async () => {
   await assert.rejects(repositoriesIn(clones(), "2000-01-01T00:00:00Z"), /no commit on origin\/main before/);
 });
+
+test("HEY-675: two repositories of one name are refused, and no folder is left behind", async () => {
+  const [repository] = await repositoriesIn(clones(), "2099-01-01T00:00:00Z");
+  await assert.rejects(layOut({ batches: [], repositories: [repository, { ...repository, slug: "other/app" }], merged: [], openTickets: [] }), /two repositories are named app/);
+});

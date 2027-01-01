@@ -26,7 +26,7 @@ export class SharedBudget implements Budget {
     const share = this.#left / this.#waiting--;
     this.#left -= share;
     const reply = await attemptAsync(() => ask(share));
-    const usd = reply.ok ? reply.value.usd : share;
+    const usd = reply.ok && reply.value.isCostUnknown !== true ? reply.value.usd : share;
     this.#left += share - usd;
     this.#spent += usd;
     return reply.ok ? reply.value : { text: "", usd, error: messageOf(reply.error) };

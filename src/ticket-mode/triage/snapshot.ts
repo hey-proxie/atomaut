@@ -57,7 +57,15 @@ async function fill(folder: string, { batches, repositories, merged, openTickets
   const lists: readonly (readonly [string, unknown])[] = [["titles.json", titles], ["merged.json", merged], ["open-tickets.json", openTickets]];
   const files = [...lists, ...batches.map((batch, at) => [batchFile(at), batch] as const)];
   await Promise.all(files.map(([name, content]) => writeFile(join(folder, name), JSON.stringify(content, null, 1))));
+  refuseShared(repositories);
   for (const repository of repositories) await layOutCode(folder, repository);
+}
+
+/** REFUSES two of `repositories` that would be laid out in one folder, where a judge would read one's code as the other's. */
+function refuseShared(repositories: readonly Repository[]): void {
+  const names = repositories.map(({ slug }) => codeFolderOf(slug));
+  const shared = names.find((name, at) => names.indexOf(name) !== at);
+  if (shared !== undefined) throw new Error(`two repositories are named ${shared}`);
 }
 
 /** Lays the repository `slug`, as `clone` holds it at `commit`, out under `folder`. */

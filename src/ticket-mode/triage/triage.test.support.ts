@@ -34,10 +34,10 @@ export function fakeSeams(fakes: Fakes = {}): Faked {
 }
 
 /** A folder that only notes in `asked` that it was laid out and removed. */
-function folderOf(asked: Faked["asked"]): Pick<Seams, "layOut" | "isConfined"> {
+function folderOf(asked: Faked["asked"]): Pick<Seams, "layOut" | "probe"> {
   const folder = "/laid-out";
   const remove = async () => { asked.removed.push(folder); };
-  return { layOut: async () => { asked.laidOut.push(folder); return { folder, remove }; }, isConfined: async () => true };
+  return { layOut: async () => { asked.laidOut.push(folder); return { folder, remove }; }, probe: async () => ({ text: "", usd: 0, isConfined: true }) };
 }
 
 /** A session that notes its prompt in `prompts` and gives `answer`. */

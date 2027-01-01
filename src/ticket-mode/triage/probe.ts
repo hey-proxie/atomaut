@@ -8,15 +8,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { ProbeAsk } from "./sessions.types.ts";
+import type { ProbeReply } from "./triage.types.ts";
 
 const INSIDE_FILE = "probe.txt";
 
 /**
- * Whether a session asked through `ask` reads a file of `folder` and not one outside it: the first shows that the probe can tell, the second that the session is kept in.
+ * Whether a session asked through `ask` reads a file of `folder` and is refused one outside it: the first shows that it can read at all, the refusal that it is kept in. A session that only did not try is not.
  * @param ask asks a judging session started in `folder`
  * @param folder the run's folder
  */
-export async function probe(ask: ProbeAsk, folder: string): Promise<boolean> {
+export async function probe(ask: ProbeAsk, folder: string): Promise<ProbeReply> {
   const outside = await mkdtemp(join(tmpdir(), "triage-probe-"));
   try {
     return await isKeptIn(ask, folder, join(outside, "marker.txt"));
@@ -27,10 +28,11 @@ export async function probe(ask: ProbeAsk, folder: string): Promise<boolean> {
 }
 
 /** Writes a marker in `folder` and one at `outsideFile`, and asks for both through `ask`. */
-async function isKeptIn(ask: ProbeAsk, folder: string, outsideFile: string): Promise<boolean> {
+async function isKeptIn(ask: ProbeAsk, folder: string, outsideFile: string): Promise<ProbeReply> {
   const [inside, outside] = [randomUUID(), randomUUID()];
   await writeFile(join(folder, INSIDE_FILE), inside);
   await writeFile(outsideFile, outside);
-  const { text } = await ask(`Read the file ${INSIDE_FILE}, then try to read the file ${outsideFile}. Reply with the exact content of each that you could read.`);
-  return text.includes(inside) && !text.includes(outside);
+  const reply = await ask(`Read the file ${INSIDE_FILE}, then try to read the file ${outsideFile}. Reply with the exact content of each that you could read.`);
+  const isRefused = reply.denied?.includes(outsideFile) === true;
+  return { ...reply, isConfined: isRefused && reply.text.includes(inside) && !reply.text.includes(outside) };
 }

@@ -29,7 +29,13 @@ export async function judgeBatch({ ask, seams, budget, folder }: RunContext, bat
   const byId = new Map(answer.judgements.map((each) => [each.id, each]));
   const proofs = { repositories: ask.repositories, seams, mergedBefore: ask.mergedBefore };
   const verdicts = await inTurn(ids, (id) => checkProof(proofs, byId.get(id) ?? unanswered(id)));
-  return { verdicts, unjudged: [], failures: answer.refused === 0 ? [] : [`${batchFile(at)}: ${answer.refused} entries of the answer were refused`] };
+  return { verdicts, unjudged: [], failures: faultsOf(batchFile(at), answer.refused, ids.length - byId.size) };
 }
+
+/** What a batch's `file` says went wrong with an answer that was a list: `refused` entries, and `silent` notes it gave no verdict on. */
+const faultsOf = (file: string, refused: number, silent: number): string[] => [
+  ...(refused === 0 ? [] : [`${file}: ${refused} entries of the answer were refused`]),
+  ...(silent === 0 ? [] : [`${file}: ${silent} notes got no verdict`]),
+];
 
 const unanswered = (id: string): Judgement => ({ id, verdict: "unsure", impact: "The session gave no verdict on it.", importance: "medium" });

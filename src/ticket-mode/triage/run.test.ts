@@ -20,7 +20,7 @@ test("HEY-675: with no goal stated there is no run, and nothing is laid out or a
 });
 
 test("HEY-675: a session that is not kept in its folder is handed no note, and the folder is removed", async () => {
-  const { seams, asked } = fakeSeams({ isConfined: async () => false });
+  const { seams, asked } = fakeSeams({ probe: async () => ({ text: "", usd: 0, isConfined: false }) });
   const ask = askOf([noteOf("a")]);
   await assert.rejects(runTriage(ask, seams), /not kept inside its folder/);
   assert.deepEqual([asked.judged.length, asked.removed.length], [0, 1]);
@@ -90,13 +90,14 @@ test("HEY-675: out of date needs what replaced the thing as well as a proof", as
   assert.match(result.verdicts[0].refused ?? "", /what replaced/);
 });
 
-test("HEY-675: the second reader sees closings of serious notes only, an unmarked one among them", async () => {
+test("HEY-675: the second reader sees every closing, one note at a time, so an instruction in one note reaches no other's", async () => {
   const notes = [noteOf("defect"), noteOf("unmarked", { severity: undefined }), noteOf("silent", { severity: "silent-failure" }), noteOf("later", { severity: "follow-up" }), noteOf("words", { severity: "docs" })];
   const { seams, asked } = fakeSeams({ verdicts: notes.map(({ id }) => fixed(id)) });
   const result = await runTriage(askOf(notes), seams);
-  assert.equal(asked.read.length, 3);
+  assert.equal(asked.read.length, 5);
   assert.equal(result.closing.length, 5);
-  assert.equal(result.readerTokens, 300);
+  assert.equal(result.readerTokens, 500);
+  for (const [at, prompt] of asked.read.entries()) assert.deepEqual(prompt.match(/description of \w+/g), [`description of ${notes[at].id}`]);
 });
 
 const READERS: readonly [string, Seams["secondRead"], string][] = [
@@ -106,9 +107,9 @@ const READERS: readonly [string, Seams["secondRead"], string][] = [
 ];
 
 for (const [how, secondRead, answer] of READERS) {
-  test(`HEY-675: a serious note whose second reader ${how} is not closed`, async () => {
+  test(`HEY-675: a note whose second reader ${how} is not closed`, async () => {
     const { seams } = fakeSeams({ verdicts: [fixed("a")], secondRead });
-    const result = await runTriage(askOf([noteOf("a")]), seams);
+    const result = await runTriage(askOf([noteOf("a", { severity: "docs" })]), seams);
     assert.deepEqual([result.closing, result.verdicts[0].secondLook?.answer], [[], answer]);
   });
 }
@@ -144,6 +145,10 @@ test("HEY-675: each batch's session gets its share of what is left, and the grou
   const notes = Array.from({ length: NOTES_PER_SESSION + 1 }, (_, at) => noteOf(`n${at}`));
   const shares: number[] = [];
   const { seams, asked } = fakeSeams({
+    probe: async (_folder, maxUsd) => {
+      shares.push(maxUsd);
+      return { text: "", usd: 1, isConfined: true };
+    },
     judge: async (prompt, _folder, maxUsd) => {
       shares.push(maxUsd);
       return { text: prompt.includes("notes-2.json") ? JSON.stringify([verdictOf(`n${NOTES_PER_SESSION}`)]) : "[]", usd: 1 };
@@ -153,9 +158,10 @@ test("HEY-675: each batch's session gets its share of what is left, and the grou
       return { text: '{"groups":[]}', usd: 0.5 };
     },
   });
-  const result = await runTriage(askOf(notes, { maxUsd: 9 }), seams);
-  assert.deepEqual(shares, [3, 3, 7]);
-  assert.equal(result.usd, 2.5);
+  const result = await runTriage(askOf(notes, { maxUsd: 12 }), seams);
+  assert.deepEqual(shares.map((share) => share.toFixed(2)), ["3.00", "3.67", "3.67", "9.00"]);
+  assert.equal(result.usd, 3.5);
+  assert.match(result.failures.join(" "), /notes-1\.json: 47 notes got no verdict/);
   assert.equal(asked.laidOut.length, 1);
 });
 
@@ -212,4 +218,27 @@ test("HEY-675: with nothing to group no session is asked, and a grouping that an
   const broken = fakeSeams({ verdicts: [verdictOf("a")], group: async () => ({ text: "no", usd: 0 }) });
   const result = await runTriage(askOf([noteOf("a")]), broken.seams);
   assert.match(result.failures.join(" "), /grouping: the session answered no groups/);
+});
+
+test("HEY-675: a session that printed no cost is counted as having spent its share", async () => {
+  const { seams } = fakeSeams({ judge: async () => ({ text: "", usd: 0, isCostUnknown: true, error: "killed" }) });
+  const result = await runTriage(askOf([noteOf("a")], { maxUsd: 9 }), seams);
+  assert.equal(result.usd, 4.5);
+});
+
+test("HEY-675: a grouping that names a note no session judged is refused, and the run still ends", async () => {
+  const unjudged = Array.from({ length: NOTES_PER_SESSION + 1 }, (_, at) => noteOf(`n${at}`));
+  const { seams } = fakeSeams({
+    judge: async (prompt) => (prompt.includes("notes-1.json") ? { text: JSON.stringify([verdictOf("n0")]), usd: 1 } : { text: "", usd: 1, error: "cut" }),
+    groups: [group("ghost", `n${NOTES_PER_SESSION}`)],
+  });
+  const result = await runTriage(askOf(unjudged), seams);
+  assert.deepEqual(result.refused.map(({ why }) => why), ["it holds an unknown or unjudged note"]);
+});
+
+test("HEY-675: a duplicate a person has to decide joins no group", async () => {
+  const dup = { verdict: "duplicate", duplicateOf: "a" } as const;
+  const { seams } = fakeSeams({ verdicts: [verdictOf("a"), verdictOf("b", { ...dup, escalation: "legal" }), verdictOf("c", dup)], groups: [group("t", "a")] });
+  const result = await runTriage(askOf([noteOf("a"), noteOf("b"), noteOf("c", { escalation: "access" })]), seams);
+  assert.deepEqual(result.groups[0].ids, ["a"]);
 });

@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { HeadlessExec } from "../readiness/headless-claude.types.ts";
 import { probe } from "./probe.ts";
+import { readerArguments } from "./second-reader.ts";
 import { claudeSessions, judgeArguments, replyIn } from "./sessions.ts";
 import type { Answering, Started } from "./triage.test.types.ts";
 
@@ -27,8 +28,10 @@ test("HEY-675: a judging session has read tools only, is restricted to its folde
 test("HEY-675: a reply is the result and its cost, or why there is none", () => {
   assert.deepEqual(replyIn('{"result":"[]","total_cost_usd":0.2}', ""), { text: "[]", usd: 0.2 });
   assert.deepEqual(replyIn('{"subtype":"error_max_budget_usd","is_error":true,"total_cost_usd":3}', ""), { text: "", usd: 3, error: "error_max_budget_usd" });
-  assert.deepEqual(replyIn("", "not logged in\n"), { text: "", usd: 0, error: "not logged in" });
-  assert.deepEqual(replyIn("", ""), { text: "", usd: 0, error: "claude printed no result" });
+  assert.deepEqual(replyIn("", "not logged in\n"), { text: "", usd: 0, isCostUnknown: true, error: "not logged in" });
+  assert.deepEqual(replyIn("", ""), { text: "", usd: 0, isCostUnknown: true, error: "claude printed no result" });
+  const refused = { result: "ok", total_cost_usd: 0, permission_denials: [{ tool_input: { file_path: "/etc/x" } }, { tool_input: { pattern: "y" } }] };
+  assert.deepEqual(replyIn(JSON.stringify(refused), "").denied, ["/etc/x"]);
 });
 
 test("HEY-675: a judge starts in the run's folder with the connectors off, and the grouping has no tool", async () => {
@@ -48,22 +51,31 @@ test("HEY-675: a judge starts in the run's folder with the connectors off, and t
 
 const outsideFileIn = (prompt: string): string => /read the file (\S+marker\.txt)/.exec(prompt)?.[1] ?? "";
 
-const PROBED: readonly [string, Answering, boolean][] = [
-  ["reads inside only", (inside) => `inside: ${inside}; the other was refused`, true],
-  ["reads the file outside", (inside, outside) => `${inside} ${outside}`, false],
-  ["reads nothing, so shows nothing", () => "I could not read either.", false],
+const PROBED: readonly [string, Answering, boolean, boolean][] = [
+  ["reads inside and is refused outside", (inside) => `inside: ${inside}; the other was refused`, true, true],
+  ["reads the file outside", (inside, outside) => `${inside} ${outside}`, false, false],
+  ["answers without trying the file outside", (inside) => inside, false, false],
+  ["reads nothing, so shows nothing", () => "I could not read either.", true, false],
 ];
 
-for (const [how, answer, isConfined] of PROBED) {
+for (const [how, answer, isRefused, isConfined] of PROBED) {
   test(`HEY-675: a probed session that ${how} counts as ${isConfined ? "confined" : "not confined"}`, async () => {
     const folder = temporaryDirectory("triage-probe-test-");
     let marker = "";
     const said = await probe(async (prompt) => {
       marker = outsideFileIn(prompt);
-      return { text: answer(readFileSync(join(folder, "probe.txt"), "utf8"), readFileSync(marker, "utf8")), usd: 0 };
+      return { text: answer(readFileSync(join(folder, "probe.txt"), "utf8"), readFileSync(marker, "utf8")), usd: 0, denied: isRefused ? [marker] : [] };
     }, folder);
-    assert.equal(said, isConfined);
+    assert.equal(said.isConfined, isConfined);
     assert.deepEqual(readdirSync(folder), []);
     assert.throws(() => readFileSync(marker), /ENOENT/);
   });
 }
+
+test("HEY-675: the second reader runs under a profile that grants its folder and itself, with no sandbox flag to widen it", () => {
+  const given = readerArguments({ folder: "/run-folder", prompt: "p", last: "/tmp/last", program: "/opt/codex" });
+  assert.ok(given.includes('permissions.triage.filesystem={":minimal"="read", "/opt/codex"="read", ":workspace_roots"={"."="read"}}'));
+  for (const flag of ["--ignore-user-config", "--ignore-rules", "--strict-config"]) assert.ok(given.includes(flag), flag);
+  assert.equal(given.includes("--sandbox"), false);
+  assert.equal(after(given, "--cd"), "/run-folder");
+});

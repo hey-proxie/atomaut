@@ -1,11 +1,11 @@
 // @ts-check
 /**
- * The rest of stage 3 (HEY-675): the second reader's look at every verdict that would close a serious note.
+ * The rest of stage 3 (HEY-675): the second reader's look at every verdict that would close a note, one note at a time. A proof the board can check need not be one that bears on the note, and a judge reads every note of its
+ * batch, so no note is closed on the judge's word alone, whatever its severity.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { secondLookIn } from "./answers.ts";
 import { inTurn } from "./in-turn.ts";
-import { isSerious } from "./notes.ts";
 import { secondPrompt } from "./prompts.ts";
 import { isClosingVerdict } from "./proof.ts";
 import type { Looked, LookedAgain, RunContext } from "./run.types.ts";
@@ -20,7 +20,7 @@ export async function lookedAgain(context: RunContext, verdicts: readonly Checke
   const notes = new Map(context.ask.notes.map((note) => [note.id, note]));
   const looked = await inTurn(verdicts, async (verdict): Promise<Looked> => {
     const note = notes.get(verdict.id) as Note;
-    return isClosingVerdict(verdict) && isSerious(note) ? lookAgain(context, note, verdict) : { verdict, tokens: 0 };
+    return isClosingVerdict(verdict) ? lookAgain(context, note, verdict) : { verdict, tokens: 0 };
   });
   return { verdicts: looked.map(({ verdict }) => verdict), tokens: sumOf(looked.map(({ tokens }) => tokens)) };
 }

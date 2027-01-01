@@ -52,12 +52,12 @@ export function judgementsIn(text: string, ids: readonly string[]): JudgeAnswer 
 }
 
 /**
- * The JSON an answer holds: the whole text, or the one fenced block in it; undefined when neither parses.
+ * The JSON an answer holds: the whole text, or the one fenced block in it; undefined when neither parses. With two blocks nobody can say which is the answer and which is quoted from a note, so neither is.
  * @param text what the session answered
  */
 export function jsonIn(text: string): unknown {
-  const fenced = /```(?:json)?[ \t]*\n([\s\S]*?)\n```/.exec(text)?.[1];
-  for (const candidate of [text, fenced]) {
+  const [fenced, ...others] = text.matchAll(/```(?:json)?[ \t]*\n([\s\S]*?)\n```/g);
+  for (const candidate of [text, others.length === 0 ? fenced?.[1] : undefined]) {
     const parsed = attempt((): unknown => JSON.parse(candidate ?? ""));
     if (parsed.ok) return parsed.value;
   }

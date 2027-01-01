@@ -11,9 +11,11 @@ const LEAST_SMALL = 3;
 /** The least notes, and tickets that found them, of a ticket made only of notes about one page or reading. */
 const LEAST_SEEN_ONCE = 2;
 
-/** Whether `note` may go in a group: its `verdict` is `file` or `small`, and neither names an escalation item. */
-export const isGroupable = (note: Note, verdict: Checked): boolean =>
-  (verdict.verdict === "file" || verdict.verdict === "small") && verdict.escalation === undefined && note.escalation === undefined;
+/** Whether `note` or its `verdict` names an escalation item, so that a person decides it. */
+const isPersons = (note: Note, verdict: Checked): boolean => note.escalation !== undefined || verdict.escalation !== undefined;
+
+/** Whether `note` may go in a group: its `verdict` is `file` or `small`, and it is not a person's to decide. */
+export const isGroupable = (note: Note, verdict: Checked): boolean => (verdict.verdict === "file" || verdict.verdict === "small") && !isPersons(note, verdict);
 
 const findersOf = (notes: readonly Note[]): number => new Set(notes.flatMap(({ members }) => members.map(({ from }) => from))).size;
 
@@ -40,7 +42,7 @@ function takenIfAccepted(rules: GroupRules, group: Group): TakenGroup {
 function whyRefused({ notes, verdicts, taken }: GroupRules, group: Group): string | undefined {
   if (new Set(group.ids).size !== group.ids.length || group.ids.some((id) => taken.has(id))) return "it holds a note twice";
   const members = group.ids.flatMap((id) => notes.get(id) ?? []);
-  if (members.length !== group.ids.length) return "it holds an unknown note";
+  if (members.length !== group.ids.length || group.ids.some((id) => !verdicts.has(id))) return "it holds an unknown or unjudged note";
   if (members.some((note) => !isGroupable(note, verdicts.get(note.id) as Checked))) return "it holds a note that is closed, unsure, a duplicate or a person's to decide";
   if (isOnePage(members)) return "it is about one page or case";
   if (members.every(({ id }) => verdicts.get(id)?.verdict === "small") && members.length < LEAST_SMALL) return "its notes are small and fewer than three";
@@ -53,9 +55,9 @@ function isOnePage(members: readonly Note[]): boolean {
   return isAllSeenOnce && Math.min(members.length, findersOf(members)) < LEAST_SEEN_ONCE;
 }
 
-/** `group` with the notes that `verdicts` judge a duplicate of one of its own. */
-function withDuplicates(group: Group, { verdicts }: GroupRules): Group {
+/** `group` with those of `notes` that `verdicts` judge a duplicate of one of its own, a person's to decide left out. */
+function withDuplicates(group: Group, { notes, verdicts }: GroupRules): Group {
   const held = new Set(group.ids);
-  const joined = verdicts.values().filter((each) => each.verdict === "duplicate" && held.has(rootOf(verdicts, each)?.id ?? "")).toArray();
+  const joined = verdicts.values().filter((each) => each.verdict === "duplicate" && !isPersons(notes.get(each.id) as Note, each) && held.has(rootOf(verdicts, each)?.id ?? "")).toArray();
   return { ...group, ids: [...group.ids, ...joined.map(({ id }) => id)] };
 }

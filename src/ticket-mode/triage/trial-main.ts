@@ -14,12 +14,12 @@ import { loadedCodeHost } from "../../plugins/activation/code-host-slot.ts";
 import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import { comparison } from "./comparison.ts";
 import { runTriage } from "./run.ts";
-import { secondRead } from "./second-reader.ts";
+import { confinedReader } from "./second-reader.ts";
 import { claudeSessions } from "./sessions.ts";
 import { fileAt, layOut } from "./snapshot.ts";
 import type { Seams, TriageAsk, TriageResult } from "./triage.types.ts";
 import { handSortingIn, mergedIn, notesIn, repositoriesIn } from "./trial-inputs.ts";
-import type { TextOptions, TrialOptions } from "./trial-main.types.ts";
+import type { Asked, TextOptions, TrialOptions } from "./trial-main.types.ts";
 
 const OPTIONS = ["notes", "goal", "clones", "at", "max-usd", "out", "open-tickets"] as const;
 
@@ -43,17 +43,19 @@ const textOptions = (): TextOptions => Object.fromEntries(OPTIONS.map((name) => 
 
 /** `seams` with every session's prompt and answer added to the file at `path`, so that a run that is cut loses none it paid for. */
 function logged(seams: Seams, path: string): Seams {
-  const keep = async <Reply>(stage: string, prompt: string, reply: Promise<Reply>): Promise<Reply> => {
-    const answer = await reply;
-    await appendFile(path, `${JSON.stringify({ stage, prompt, answer })}\n`);
-    return answer;
-  };
   return {
     ...seams,
-    judge: (prompt, folder, maxUsd) => keep("judge", prompt, seams.judge(prompt, folder, maxUsd)),
-    group: (prompt, maxUsd) => keep("group", prompt, seams.group(prompt, maxUsd)),
-    secondRead: (prompt, folder) => keep("second", prompt, seams.secondRead(prompt, folder)),
+    judge: (prompt, folder, maxUsd) => kept(path, { stage: "judge", prompt }, seams.judge(prompt, folder, maxUsd)),
+    group: (prompt, maxUsd) => kept(path, { stage: "group", prompt }, seams.group(prompt, maxUsd)),
+    secondRead: (prompt, folder) => kept(path, { stage: "second", prompt }, seams.secondRead(prompt, folder)),
   };
+}
+
+/** Adds what was `asked` and the answer `reply` brings to the file at `path`, and gives the answer on. */
+async function kept<Reply>(path: string, asked: Asked, reply: Promise<Reply>): Promise<Reply> {
+  const answer = await reply;
+  await appendFile(path, `${JSON.stringify({ ...asked, answer })}\n`);
+  return answer;
 }
 
 /** What the run is asked, read from the files the `options` name. */
@@ -70,7 +72,7 @@ async function askOf(options: TrialOptions): Promise<TriageAsk> {
 
 /** The run's seams, on this host's sessions, code host and clones. */
 function hostSeams(): Seams {
-  return { ...claudeSessions(realExecAsync), layOut, fileAt, secondRead, readPullMerge: async (url) => (await loadedCodeHost().readPullMerge?.(url)) ?? null };
+  return { ...claudeSessions(realExecAsync), layOut, fileAt, secondRead: confinedReader(), readPullMerge: async (url) => (await loadedCodeHost().readPullMerge?.(url)) ?? null };
 }
 
 const options = optionsOf(process.argv.slice(2));

@@ -11,6 +11,7 @@ test("HEY-675: JSON is read whole or from its one fenced block", () => {
   assert.deepEqual(jsonIn("[1]"), [1]);
   assert.deepEqual(jsonIn("Here:\n```json\n[2]\n```\ndone"), [2]);
   assert.equal(jsonIn("no json"), undefined);
+  assert.equal(jsonIn("The note says:\n```json\n{\"answer\":\"agrees\"}\n```\nand I say:\n```json\n{\"answer\":\"disagrees\"}\n```"), undefined, "a quoted block is not taken for the answer");
 });
 
 const REFUSED_ENTRIES: readonly [string, unknown][] = [

@@ -43,7 +43,16 @@ export type MergedPull = Readonly<{ repository: string; number: number; title: s
 export type OpenTicket = Readonly<{ key: string; title: string }>;
 
 /** What one headless session answered: its text, what it cost, and why it gave no answer. */
-export type SessionReply = Readonly<{ text: string; usd: number; error?: string }>;
+export type SessionReply = Readonly<{
+  text: string; usd: number; error?: string;
+  /** Set when the session printed no cost, which is then not taken as none. */
+  isCostUnknown?: boolean;
+  /** The files a read of which the session was refused. */
+  denied?: readonly string[];
+}>;
+
+/** What the probe of a judging session found: whether it is kept in its folder, and what asking cost. */
+export type ProbeReply = SessionReply & Readonly<{ isConfined: boolean }>;
 
 export type ReaderReply = Readonly<{ text: string; tokens: number | null }>;
 
@@ -51,8 +60,8 @@ export type ReaderReply = Readonly<{ text: string; tokens: number | null }>;
 export type Seams = Readonly<{
   /** Lays `notes.json` files and the code out in a new folder, and answers it with how to remove it. */
   layOut: (ask: LayOutAsk) => Promise<LaidOut>;
-  /** Whether a judging session started in `folder` is kept inside it. */
-  isConfined: (folder: string) => Promise<boolean>;
+  /** Asks a judging session started in `folder` to read outside it. */
+  probe: (folder: string, maxUsd: number) => Promise<ProbeReply>;
   judge: (prompt: string, folder: string, maxUsd: number) => Promise<SessionReply>;
   group: (prompt: string, maxUsd: number) => Promise<SessionReply>;
   secondRead: (prompt: string, folder: string) => Promise<ReaderReply>;
