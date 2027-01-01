@@ -8,7 +8,7 @@ import { BUILDER_DIR, CASE_FILE, casesDirectory, HELD_OUT_DIR } from "../capture
 import type { Builder, CaseRecord } from "../capture/case.types.ts";
 import { jsonOf } from "../fields.ts";
 import type { CaseChoice, CaseInput } from "./run.types.ts";
-import { readScoring } from "./scoring-file.ts";
+import { readScoring } from "./scoring/scoring-file.ts";
 
 /**
  * The cases a run covers under `stateDirectory`: those named in `cases`, else every case of the `set`. THROWS when there is none, and on a name with no case.

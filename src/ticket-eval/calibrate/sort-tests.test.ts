@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { TestId, TestRun, TestStatus } from "../run/scoring.types.ts";
-import { keyOf } from "../run/test-report.ts";
+import type { TestId, TestRun, TestStatus } from "../run/scoring/scoring.types.ts";
+import { keyOf } from "../run/scoring/test-report.ts";
 import { sortTests, unsteadyTests } from "./sort-tests.ts";
 
 const FILE = "a.test.ts";

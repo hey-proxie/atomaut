@@ -9,7 +9,7 @@ import { nameOf } from "../../run-eval/ticket-place.ts";
 import { HELD_OUT_DIR } from "../capture/capture.ts";
 import type { CaseInput, CasePlaces, CaseProblem, DependencyPlaces, HeldOutTests, Prepared, RunContext, TaskBranch, TreeSource, Wall } from "./run.types.ts";
 import { makeTaskTree } from "./task-tree.ts";
-import { SUITE_CONFIG } from "./test-run.ts";
+import { SUITE_CONFIG } from "./scoring/test-run.ts";
 import { inWall } from "./wall.ts";
 
 const INSTALLS: readonly (readonly [string, readonly string[]])[] = [

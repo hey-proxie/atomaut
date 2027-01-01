@@ -4,8 +4,8 @@
  */
 import ts from "typescript";
 
-import type { SetAside } from "../run/scoring.types.ts";
-import { keyOf } from "../run/test-report.ts";
+import type { SetAside } from "../run/scoring/scoring.types.ts";
+import { keyOf } from "../run/scoring/test-report.ts";
 import type { TicketSources } from "./calibrate.types.ts";
 
 /** The first of `setAside` that `sources` show to be the ticket's, or null. */

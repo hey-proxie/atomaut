@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { SetAside, TestRun } from "../run/scoring.types.ts";
-import { keyOf } from "../run/test-report.ts";
+import type { SetAside, TestRun } from "../run/scoring/scoring.types.ts";
+import { keyOf } from "../run/scoring/test-report.ts";
 import { ticketTestAmong } from "./ticket-tests.ts";
 
 const BEFORE = 'test("same", () => one()); test.skipIf(a)("guarded", () => two()); test("edited", () => three());';

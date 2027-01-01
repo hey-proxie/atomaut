@@ -4,9 +4,9 @@
  * The recipe's dependency install is left out: it was done before any builder ran, and the sandbox has no registry to repeat it from.
  */
 import { withoutInstall } from "../capture/code-host.ts";
-import { isPassingRun } from "./judge-tests.ts";
+import { isPassingRun } from "./scoring/judge-tests.ts";
 import type { Accepted, Box, CheckAsk, Judged, Ran, ReadyCase, RunContext, ScoredBy } from "./run.types.ts";
-import { overlayScript, runTests } from "./test-run.ts";
+import { overlayScript, runTests } from "./scoring/test-run.ts";
 import { inWall } from "./wall.ts";
 
 /**

@@ -2,5 +2,5 @@
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-eval/calibrate src/ticket-eval/run/judge-tests.test.ts src/ticket-eval/run/test-report.test.ts src/ticket-eval/run/run-scoring.e2e.test.ts src/ticket-eval/report.test.ts src/ticket-eval/command.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-eval/calibrate src/ticket-eval/run/scoring src/ticket-eval/report.test.ts
 ```

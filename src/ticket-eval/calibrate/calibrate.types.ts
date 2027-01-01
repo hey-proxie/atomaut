@@ -2,7 +2,7 @@
  * Types of `atomaut eval calibrate`: what is asked, a case on its way to a scoring, and the table that is published.
  */
 import type { Box, ReadyCase, RunContext, RunHost, RunSignals } from "../run/run.types.ts";
-import type { Proof, Scoring, SetAside, TestRun } from "../run/scoring.types.ts";
+import type { Proof, Scoring, SetAside, TestRun } from "../run/scoring/scoring.types.ts";
 
 export type CalibrateOptions = Readonly<{ cases: readonly string[]; jobs: number; isAgain: boolean; out: string | null }>;
 

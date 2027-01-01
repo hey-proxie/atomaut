@@ -4,7 +4,7 @@
 import type { Git } from "../../run-eval/sandbox.types.ts";
 import type { RunPlan } from "../plan.types.ts";
 import type { ArmName, Revision, Trial } from "../results.types.ts";
-import type { Scoring, TestRun } from "./scoring.types.ts";
+import type { Scoring, TestRun } from "./scoring/scoring.types.ts";
 
 /** What `run` reads and runs with, on a real host or a test's. */
 export type RunHost = Readonly<{

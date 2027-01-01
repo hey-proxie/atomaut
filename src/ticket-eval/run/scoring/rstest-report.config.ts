@@ -4,6 +4,6 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-const { default: suite } = await import(pathToFileURL(process.env.EVAL_SUITE_CONFIG).href);
+const { default: suite } = await import(pathToFileURL(process.env.EVAL_SUITE_CONFIG as string).href) as { default: object };
 
 export default { ...suite, reporters: [["json", { outputPath: process.env.EVAL_REPORT }]] };

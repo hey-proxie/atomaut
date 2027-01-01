@@ -1,7 +1,7 @@
 /**
  * The scorings of the cases as one table, in JSON and in Markdown. It is made to be published, so a row holds only keys, numbers, reasons and the names of public tests. PURE.
  */
-import type { SetAside, SetAsideKind } from "../run/scoring.types.ts";
+import type { SetAside, SetAsideKind } from "../run/scoring/scoring.types.ts";
 import type { Row, Table } from "./calibrate.types.ts";
 
 const KINDS: Readonly<Record<SetAsideKind, string>> = { failed: "failed on the merged solution", skipped: "skipped", unsteady: "unsteady" };

@@ -4,23 +4,21 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { fixtureGit } from "../../lib/git/git-fixture.ts";
-import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
-import { calibrate } from "../calibrate/calibrate.ts";
-import { calibrateOptions } from "../calibrate/command.ts";
-import { casesDirectory } from "../capture/capture.ts";
-import { runWorld, writeCase } from "./run.test.support.ts";
-import type { RunWorld } from "./run.test.support.types.ts";
-import type { RunHost } from "./run.types.ts";
+import { fixtureGit } from "../../../lib/git/git-fixture.ts";
+import { copiedRepository } from "../../../lib/test-runs/copied-repository-fixture.ts";
+import { calibrate } from "../../calibrate/calibrate.ts";
+import { calibrateOptions } from "../../calibrate/command.ts";
+import { casesDirectory } from "../../capture/capture.ts";
+import { runWorld, writeCase } from "../run.test.support.ts";
+import type { RunWorld } from "../run.test.support.types.ts";
+import type { RunHost } from "../run.types.ts";
 import type { ScoringWorld } from "./scoring.test.support.types.ts";
-import { readScoring } from "./scoring-file.ts";
+import { readScoring, writeScoring } from "./scoring-file.ts";
 
+export const OLD = "2000-01-01T00:00:00.000Z";
 const testFile = (imports: string, name: string, body: string): string => `${imports}\nimport assert from "node:assert";\ntest("${name}", () => ${body});\n`;
 export const SUM_TEST = testFile('import { sum } from "./sum.mjs";', "sum adds", "assert.equal(sum(1, 2), 3)");
 const HOST_TEST = testFile("", "needs the host", "assert.fail()");
-
-export const FIX_SUM = `echo 'export const sum = (a, b) => a + b;' > "$EVAL_TREE/sum.mjs"`;
-export const BREAK_DOUBLE = `echo 'export const double = (a) => a;' > "$EVAL_TREE/double.mjs"`;
 
 /** Runs the named test files, or every one, and writes the report where the run asks, as rstest's JSON reporter does. */
 const RUNNER = `import { readdirSync, writeFileSync } from "node:fs";
@@ -68,6 +66,16 @@ export function writeScoredCase(world: ScoringWorld, key: string, merged: "plain
   const diff = (...paths: string[]) => fixtureGit(repository, "diff", preWork, world.answers[merged], "--", ...paths);
   writeFileSync(join(held, "merged.diff"), diff());
   writeFileSync(join(held, "tests.diff"), diff("sum.test.mjs"));
+}
+
+/** A scoring of the plain case written by hand, as an earlier calibration would have left it. */
+export function writeOldScoring(world: RunWorld, key: string, reason: string | null = null): void {
+  const targets = [{ file: "sum.test.mjs", title: "sum adds" }];
+  const guards = [{ file: "double.test.mjs", title: "double doubles" }];
+  writeScoring(join(casesDirectory(world.stateDir), key), {
+    version: 1, measuredAt: OLD, node: "v24", method: "tests", reason, isWholeSuite: false, workers: 2, testFiles: ["double.test.mjs", "sum.test.mjs"],
+    targets, guards, cleanFiles: ["", "double.test.mjs", "sum.test.mjs"], setAside: [{ file: "host.test.mjs", title: "needs the host", kind: "failed" }], proof: { merged: "passed", base: "failed" },
+  });
 }
 
 export const scoringOf = (world: RunWorld, key: string) => readScoring(join(casesDirectory(world.stateDir), key));

@@ -4,8 +4,8 @@
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HELD_OUT_DIR } from "../capture/capture.ts";
-import { jsonOf } from "../fields.ts";
+import { HELD_OUT_DIR } from "../../capture/capture.ts";
+import { jsonOf } from "../../fields.ts";
 import type { Scoring } from "./scoring.types.ts";
 
 const pathIn = (caseFolder: string): string => join(caseFolder, HELD_OUT_DIR, "scoring.json");

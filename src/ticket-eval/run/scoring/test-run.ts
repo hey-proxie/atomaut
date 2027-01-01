@@ -5,16 +5,16 @@ import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { singleQuoted } from "../../lib/text/single-quoted.ts";
-import type { Box, ReadyCase, TestAsk, Testing, TestOutcome } from "./run.types.ts";
+import { singleQuoted } from "../../../lib/text/single-quoted.ts";
+import type { Box, ReadyCase, TestAsk, Testing, TestOutcome } from "../run.types.ts";
 import type { TestRun } from "./scoring.types.ts";
 import { parseTestReport } from "./test-report.ts";
-import { inWall } from "./wall.ts";
+import { inWall } from "../wall.ts";
 
 /** Where a case of atomaut keeps its runner's config, which a case must have to be scored by its tests. */
 export const SUITE_CONFIG = "scripts/rstest/rstest.config.ts";
 
-const REPORT_CONFIG = fileURLToPath(new URL("rstest-report.config.mjs", import.meta.url));
+const REPORT_CONFIG = fileURLToPath(new URL("rstest-report.config.ts", import.meta.url));
 /** A report past this is not read: the tree that wrote it is a builder's. */
 const REPORT_BYTES = 256 * 1024 * 1024;
 

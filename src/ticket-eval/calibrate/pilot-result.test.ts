@@ -14,8 +14,9 @@ const pilot = JSON.parse(read("sets/pilot.json")) as PilotEntry[];
 const result = JSON.parse(read("pilot/result.json")) as Table;
 const readme = read("pilot/README.md");
 
+const named = (entries: readonly (readonly [string, number | null])[]) => entries.map(([ticket, pull]) => `${ticket} ${pull}`).toSorted((a, b) => a.localeCompare(b));
+
 test("the table names exactly the tickets of the pilot, each with its pull request", () => {
-  const named = (entries: readonly (readonly [string, number | null])[]) => entries.map(([ticket, pull]) => `${ticket} ${pull}`).toSorted((a, b) => a.localeCompare(b));
   const rows = result.rows.map(({ ticket, pullRequest }) => [ticket, pullRequest] as const);
   const entries = pilot.map(({ ticket, mergedPr }) => [ticket, mergedPr] as const);
   assert.deepEqual(named(rows), named(entries));

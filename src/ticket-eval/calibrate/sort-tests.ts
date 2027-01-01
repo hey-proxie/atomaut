@@ -7,7 +7,7 @@
  * | guard | passed | passed | must pass in a trial |
  * | set aside | failed, skipped or unsteady | any | not used, counted and named |
  */
-import type { SetAside, TestId, TestRun } from "../run/scoring.types.ts";
+import type { SetAside, TestId, TestRun } from "../run/scoring/scoring.types.ts";
 import type { Sorted, Sorting, Trees } from "./calibrate.types.ts";
 
 const order = (a: TestId, b: TestId): number => a.file.localeCompare(b.file) || a.title.localeCompare(b.title);

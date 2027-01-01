@@ -12,7 +12,7 @@ import { prepareCase } from "../run/prepare.ts";
 import { launcher } from "../run/processes.ts";
 import { openRecord } from "../run/run.ts";
 import type { CaseInput, OpenRun, RunContext, RunHost, RunSignals } from "../run/run.types.ts";
-import { readScoring, removeScoring, writeScoring } from "../run/scoring-file.ts";
+import { readScoring, removeScoring, writeScoring } from "../run/scoring/scoring-file.ts";
 import { git } from "../run/task-tree.ts";
 import { toolchainOf, wallRefusal } from "../run/wall.ts";
 import type { CalibrateOptions, Calibrating, CapturedPull, CasePlan, Finding, Row, Session, SessionPlaces, Table, Task } from "./calibrate.types.ts";
