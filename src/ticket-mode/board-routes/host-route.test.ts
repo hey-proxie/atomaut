@@ -8,7 +8,7 @@ import { SERVICE_NAMES, type ServiceName } from "../../install/service.ts";
 import { readUpdateStatus } from "../../install/update/update-safety.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
-import { hostRoute, pressureRead, readHost } from "./host-route.ts";
+import { hostReader, hostRoute, pressureRead, readHost, stateCall } from "./host-route.ts";
 import type { HostDependencies, LeaseFigures, PressureFigures } from "./host-route.types.ts";
 import { mcpRoutes } from "./mcp-routes.ts";
 
@@ -168,4 +168,41 @@ test("HEY-497: Claude's allowance is served when a run has said it, and left out
   const served = await readHost({ ...DEPS, claudeLimits: async () => claudeLimits });
   assert.deepEqual(served.claudeLimits, claudeLimits);
   assert.equal("claudeLimits" in await readHost({ ...DEPS, claudeLimits: async () => null }), false);
+});
+
+test("HEY-660: a part that does not answer in time is answered from its last reading with its time, and the rest of the host is fresh", async () => {
+  let isStuck = false;
+  const clock = { at: 1000 };
+  const read = hostReader({ ...DEPS, state: async () => (isStuck ? new Promise(() => {}) : "running"), claudeLimits: () => Promise.reject(new Error("disk gone")) }, { boundMs: 20, now: () => clock.at });
+  const first = await read();
+  assert.deepEqual(first.stale, [{ part: "claudeLimits", at: null, why: "disk gone" }]);
+  isStuck = true;
+  clock.at = 9000;
+  const second = await read();
+  assert.deepEqual(second.services, first.services);
+  assert.deepEqual(second.stale?.[0], { part: "services", at: 1000 });
+  assert.deepEqual([second.load, second.compileCache], [first.load, CACHE]);
+});
+
+test("HEY-660: before their first reading the services are unknown, being read, and the other parts are served", async () => {
+  const host = await hostReader({ ...DEPS, state: () => new Promise(() => {}) }, { boundMs: 20, now: () => 0 })();
+  assert.deepEqual(host.services, SERVICE_NAMES.map((name) => ({ name, state: "unknown", why: "still being read" })));
+  assert.deepEqual([host.compileCache, host.stale], [CACHE, [{ part: "services", at: null }]]);
+});
+
+const uiHangs: HostDependencies["state"] = async (name) => (name === "ui" ? new Promise<never>(() => {}) : "running");
+
+test("HEY-660: a service whose state call hangs does not hold back the others, which are read fresh", async () => {
+  const host = await hostReader({ ...DEPS, state: uiHangs }, { boundMs: 20, now: () => 0 })();
+  assert.deepEqual(host.services, SERVICE_NAMES.map((name) => (name === "ui" ? { name, state: "unknown", why: "still being read" } : { name, state: "running" })));
+  assert.deepEqual(host.stale, [{ part: "services", at: null }]);
+});
+
+const answering = (result: object) => async () => ({ stdout: "inactive\n", stderr: "", status: null, ...result });
+
+test("HEY-660: a state call keeps any exit code as its result, and throws for one cut at 5 s, not started or stopped by a signal", async () => {
+  assert.deepEqual(await stateCall("systemctl", [], answering({ status: 3 })), { status: 3, stdout: "inactive\n", stderr: "" });
+  await assert.rejects(stateCall("systemctl", [], answering({ spawnError: "spawn systemctl ETIMEDOUT" })), /^Error: did not answer within 5 s$/);
+  await assert.rejects(stateCall("systemctl", [], answering({ spawnError: "spawn systemctl ENOENT" })), /spawn systemctl ENOENT/);
+  await assert.rejects(stateCall("systemctl", [], answering({ signal: "SIGKILL" })), /systemctl was stopped before it answered/);
 });

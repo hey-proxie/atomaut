@@ -10,6 +10,7 @@ import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "./settings/settings-parse.ts";
 import { main, TICKET_ENV } from "./worktree-command.ts";
+import { defaultGit } from "./worktree-ready/worktree.ts";
 
 const scratch = realpathSync(temporaryDirectoryForFile("ticket-worktree-command-e2e-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -22,8 +23,8 @@ test("real git: the command makes the ticket's worktree, says where, and refuses
   const settings = () => parseTicketSettings({ clones: { "repo-a": join(scratch, "repo-a") }, stateDir: join(scratch, "state"), tickets: { worktreeRoot: join(scratch, "tickets") } });
   const environment = { [TICKET_ENV.key]: "NBF-1", [TICKET_ENV.branch]: "nbf-1-fix" };
   const path = join(scratch, "tickets", "NBF-1", "repo-a");
-  const made = await main(["repo-a"], environment, { settings });
+  const made = await main(["repo-a"], environment, { settings, git: defaultGit });
   assert.deepEqual(made, { code: 0, out: `worktree for repo-a: ${path} (branch nbf-1-fix, from develop). Work and commit only there.` });
-  const nope = await main(["nope"], environment, { settings });
+  const nope = await main(["nope"], environment, { settings, git: defaultGit });
   assert.equal(nope.code, 1);
 });

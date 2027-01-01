@@ -20,6 +20,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { present } from "../../lib/present.ts";
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { SERVICE_UNITS_ENV } from "../../plugins/programs/service-manager-under-tests.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { ordinaryFloor } from "../jobserver/booking/floor.ts";
 import { budgetFor, gigabytes, reserveOf } from "../jobserver/budget.ts";
@@ -36,6 +37,10 @@ import { liveSampleSeams, takeSample } from "./sample.ts";
 import type { HostSample } from "./sample.types.ts";
 import { pressureState } from "./state.ts";
 import type { Pressure } from "./state.types.ts";
+
+/** What the test's own units begin with: the live scope seams read them, which the guard on the service manager refuses a test otherwise (HEY-373). */
+const OWN_UNITS = "agent-org-run-HOSTTEST";
+process.env[SERVICE_UNITS_ENV] = OWN_UNITS;
 
 /** The slice systemd makes above the test's own, from its name. */
 const PARENT_SLICE = "agent-org-hosttest.slice";

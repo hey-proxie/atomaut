@@ -1,5 +1,5 @@
 import type { CompileCacheRead } from "../../compile-cache/status.types.ts";
-import type { RunResult, ServiceName, ServiceState } from "../../install/service.ts";
+import type { ServiceName, ServiceState } from "../../install/service.ts";
 import type { StatusFile } from "../../install/update/update-safety.types.ts";
 import type { BoardShare } from "../board-load/share.types.ts";
 import type { ReadWindows } from "../claude-limits/reading.types.ts";
@@ -10,6 +10,7 @@ import type { Resource, Sample } from "../host-pressure/sample.types.ts";
 import type { Pressure, PressureState, SetAside } from "../host-pressure/state.types.ts";
 import type { Ledger, Reserve } from "../jobserver/index.types.ts";
 import type { ReviewLimits } from "../review-limits/limit-words.types.ts";
+import type { Kept } from "./host-read/kept-part.types.ts";
 
 /** One service: its state, or `unknown` with why. */
 export type ServiceRow = Readonly<{ name: ServiceName; state: ServiceState | "unknown"; why?: string }>;
@@ -47,7 +48,31 @@ export type PressureFigures = Readonly<{
 export type PressureRead = Readonly<{ held: readonly HeldStart[]; frozen: readonly FrozenHost[] }> & (Readonly<{ unavailable: string }> | PressureFigures);
 
 /** What `GET /api/host` answers: the 1, 5 and 15 minute load, the cores `fill` counts, every service of `SERVICE_NAMES`, the update status file as read, the compile cache's status file as read (an older board serves none), the limits of the reviewer's Codex plan (none from an older board, or one with no atomic reviewer), Claude's allowance as the live runs last said it (none from an older board, or when no run has said it), and the pressure. A board with no jobserver serves no `pressure`. */
-export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; compileCache?: CompileCacheRead; pressure?: PressureRead; reviewLimits?: ReviewLimits; claudeLimits?: ReadWindows; githubLine?: GithubLine }>;
+export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; compileCache?: CompileCacheRead; pressure?: PressureRead; reviewLimits?: ReviewLimits; claudeLimits?: ReadWindows; githubLine?: GithubLine; stale?: readonly StaleHostPart[] }>;
+
+/** A board's kept reader of its host. */
+export type HostReader = () => Promise<HostRead>;
+
+/** Reads one part of the host. */
+export type PartRead<Value> = () => Promise<Value>;
+
+/** A part as a field of the answer, which is left out when there is no reading. */
+export type PartField<Name extends HostPartName, Value> = { [Key in Name]?: NonNullable<Value> };
+
+/** One service's kept state. */
+export type ServicePart = Readonly<{ name: ServiceName; part: Kept<ServiceRow> }>;
+
+/** The services as the answer holds them, and as one part of the read. */
+export type Services = Readonly<{ rows: ServiceRow[]; part: Kept<ServiceRow[]> }>;
+
+/** Reads every service's state, each within the bound. */
+export type ServicesRead = () => Promise<Services>;
+
+/** The parts of the read that run a program or read files, by their names in the answer. */
+export type HostPartName = "services" | "compileCache" | "reviewLimits" | "claudeLimits" | "githubLine";
+
+/** A part that was not read in time for the answer (HEY-660): when the reading in the answer was made, null when there has been none, and why the read failed when it did. */
+export type StaleHostPart = Readonly<{ part: HostPartName; at: number | null; why?: string }>;
 
 /** What the read reads through. `pressure` is absent on a board with no jobserver. */
 export type HostDependencies = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; compileCache: () => Promise<CompileCacheRead>; pressure?: PressureReader; reviewLimits?: ReviewLimitsReader; claudeLimits?: ClaudeLimitsReader; githubLine?: () => Promise<GithubLine | undefined> }>;
@@ -75,18 +100,6 @@ export type PressureSource = Readonly<{ sample: Sample; state: PressureState | n
 
 /** What the route reads through: the host reader (the real one when absent). */
 export type HostRouteDependencies = Readonly<{ host?: () => Promise<HostRead> }>;
-
-/** Settles a call of `launchctl` or `systemctl` with its result. */
-export type RunResolve = (result: RunResult) => void;
-
-/** Settles a call of `launchctl` or `systemctl` with the reason it failed. */
-export type RunReject = (reason: unknown) => void;
-
-/** What the `execFile` callback receives: the error (null on success) and what the command printed. */
-export type ExecCallback = (error: Error | null, stdout: string, stderr: string) => void;
-
-/** The error of a command that did not succeed: its exit code, and whether it was killed. */
-export type ExecFailure = Error & Readonly<{ code?: unknown; killed?: boolean }>;
 
 /** The figures a lease is written with: its name, the jobs it holds, and the memory it may use. */
 export type LeaseFigures = Readonly<{ name: string; jobs: number; memoryBytes: number }>;

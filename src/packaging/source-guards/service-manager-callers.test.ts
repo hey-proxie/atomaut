@@ -35,11 +35,9 @@ const EXEMPT: Readonly<Record<string, string>> = {
   "src/messaging/replies/reply-cli-program.ts": "reads: `assertReadOnlySystemctl` refuses the rest",
   "src/messaging/watch/watch-list/real-readers.ts": "reads: `assertReadOnlySystemctl` refuses the rest",
   "src/monitoring/load-program.ts": "reads: `show`",
-  "src/ticket-mode/board-routes/host-route.ts": "reads: the state probes of `service-state.ts`, and `show` for `units-down`",
   "src/ticket-mode/host-memory/reading.ts": "reads: `show`",
   "src/ticket-mode/jobserver/live-dependencies.ts": "changes only the scopes it made itself",
   "src/ticket-mode/jobserver/lease.host.test.support.ts": "stops only the slice its host test made",
-  "src/ticket-mode/run-scope/live.ts": "reads: `show`",
 };
 
 /** A program started by its literal name. One held in a variable is not seen: `ROUTED` names those that are known. */

@@ -99,11 +99,25 @@ Between 08:11 and 14:11 UTC it also named `execFile` at `run-scope/live.ts:22` (
 
 "Connecting" is the SSH session and the start of the tool. The two board columns are the worst of the minute the burst fell in.
 
+### What was done about them
+
+| What held the thread on `agents` | What became of it |
+| --- | --- |
+| `execFile`, `host-route.ts` (`systemctl` for each service) | started on the program thread, with the scope calls of `run-scope/live.ts` (`busctl`, `systemctl`), `defaultGit` and the journal read that `check_in` asks for |
+| `postMessage`, `board-thread.ts` | **Fewer bytes, cause not shown.** A changed queue was copied whole; only its changed fields are now. The line had 246 ms of processor in 1,216 ms, so how much of the hold was the copy's size is not known. |
+| `retro-figures/samples.ts` | each repository's name is searched once, not once for every event that names it |
+
+`/api/host` waits at most 500 ms for a part that runs a program or reads files, and then answers with that part's last reading and its time. A tool that gets no answer in time says how long it waited and how long its own process was held, not that the board thread is busy. The board logs a forwarded read that took over 2 s or whose caller left, and sends `atomaut_loop_hold_over_2s_longest_ms` for each call that held its thread over 2 s.
+
+`request-threads/host-read-burst.e2e.test.ts` makes ten tool calls at once with each program start from the board thread holding it for 1,160 ms. That is a model of the lines above, not a measurement: `/api/host` took 12.9 s before and under 1 s after.
+
+**Still open:** why an answer took over 8 s, when the holds were 1.0 to 1.5 s, was not measured on `agents`.
+
 ## Also left
 
 - `after-merge/store.ts` still writes synchronously (named once live, 2,436 ms). Its writes record runs the queue database has just committed; written later, a killed board would queue such a run again.
 - Small state files are still read synchronously, as before.
-- A program the board starts other than through `realExecAsync` still starts on the board thread. None was named by a live line.
+- A program the board starts other than through `realExecAsync` still starts on the board thread.
 - A board asked to stop or to restart for an update writes all that waits before it exits, within the 90 s systemd gives it by default: it waits at most 20 s for runs that are starting or closing, then writes (`server/pending-saves.e2e.test.ts`).
 - A process killed outright (not asked to stop) loses the state writes still waiting; each file keeps what it held. A write that is acted on (a post, a filed ticket, a reviewer's restart, an answered request) is awaited first, with one exception: the list of cases an unrouted-wait ticket request names is recorded as the request is built, so a killed board may name a case in a later comment again.
 - The order holds among the shared writer's writes. A synchronous write (a database commit, a filing ledger) can land before a state write asked earlier.

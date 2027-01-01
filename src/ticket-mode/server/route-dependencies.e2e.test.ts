@@ -23,11 +23,22 @@ async function hostOf(dependencies: ReturnType<typeof dependenciesOf>): Promise<
 
 /** The dependencies of a board with a jobserver, the atomic reviewer and one running run, whose state folder is `stateDirectory`. */
 function dependenciesOf(stateDirectory: string) {
+  return mcpDependenciesOf(boardIn(stateDirectory));
+}
+
+/** A board whose state folder is `stateDirectory`. */
+function boardIn(stateDirectory: string): Parameters<typeof mcpDependenciesOf>[0] {
   const reviewer = { enabled: true, provider: "atomic", settings: {} };
   const queue = queueOf({ entries: [] } as unknown as Queue, ["T-1"]);
   const board = { pool: {}, deps: { pressure: () => PRESSURE, settings: { providers: { blocks: { reviewer } }, clones: {} } }, settings: { stateDir: stateDirectory }, paths: {}, store: { get: () => queue }, now: () => 0 };
-  return mcpDependenciesOf(board as unknown as Parameters<typeof mcpDependenciesOf>[0]);
+  return board as unknown as Parameters<typeof mcpDependenciesOf>[0];
 }
+
+test("HEY-660: every request of a board reads its host through the one kept reader, so callers share a read and a late one has the last reading", () => {
+  const board = boardIn(temporaryDirectory("host-reader-"));
+  assert.equal(mcpDependenciesOf(board).host, mcpDependenciesOf(board).host);
+  assert.notEqual(mcpDependenciesOf(board).host, dependenciesOf(temporaryDirectory("host-reader-")).host);
+});
 
 test("GET /api/host serves the pressure, Codex's limits and Claude's, and a file of Claude's that cannot be read costs only itself", async () => {
   const stateDirectory = temporaryDirectory("host-read-");

@@ -8,6 +8,7 @@ import type { TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
+import { SERVICE_UNITS_ENV } from "../../plugins/programs/service-manager-under-tests.ts";
 import { CpuLimits } from "../cpu-limits/apply.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams } from "../host-pressure/sample.ts";
@@ -19,6 +20,10 @@ import type { BusyScope, IsMet, Rig, RigNames, ScopeOfRun } from "./lease.host.t
 import { Jobserver } from "./service.ts";
 import { jobserverSocket } from "./socket.ts";
 import { connectJobserver } from "./socket/client.ts";
+
+/** What the test's own units begin with: the live scope seams read them, which the guard on the service manager refuses a test otherwise (HEY-373). */
+const OWN_UNITS = "agent-org-run-HOSTTEST";
+process.env[SERVICE_UNITS_ENV] = OWN_UNITS;
 
 const MIN_CPUS = 8;
 const WITHIN_MS = 30_000;

@@ -15,14 +15,12 @@ import { hasBareScope, makeBareScope, weighsAsAgent } from "./bare-scope.ts";
 import type { BareScope } from "./bare-scope.types.ts";
 import { AGENT_GROUP, makeCommandsGroup, scopeCgroupOf, unitNameOfCgroup } from "./commands-limit.ts";
 import { bareScopeName } from "./end-left-scopes/scope-names.ts";
+import { PANE_OOM_SCORE, paneScoreIn } from "./pane-score.ts";
 import type { Move, PidTake, ReadOnce, RunShell, ScopeSeams, ScopeStop } from "./scope.types.ts";
 import { propertiesOf } from "./scope-properties.ts";
 
 /** The variable a pane's shell carries with its run's unit name, which `atomaut budget run` names a heavy command's scope after. */
 export const RUN_UNIT_ENV = "ATOMAUT_RUN_UNIT";
-
-/** A pane's processes, a run's among them, are killed before the board's services (100) and before any other user process (200). */
-export const PANE_OOM_SCORE = 500;
 
 const USEC_PER_SEC = 1_000_000;
 
@@ -247,11 +245,14 @@ function childrenOf(seams: ScopeSeams, pid: number): number[] {
   return threads.flatMap((thread) => orElse(() => seams.read(`/proc/${pid}/task/${thread}/children`), "").split(/\s+/).filter(Boolean).map(Number));
 }
 
-/** Raise the score of `pid` to a pane's through `seams`, and never lower one: a browser's renderer may hold a higher one. */
+/** Raise the score of `pid` to a pane's through `seams`, or to less in a command's own limited scope, and never lower one: a browser's renderer may hold a higher one. */
 function raiseScore(seams: ScopeSeams, pid: number): void {
   const path = `/proc/${pid}/oom_score_adj`;
   orElse(() => {
-    if (Number(seams.read(path)) < PANE_OOM_SCORE) seams.write(path, String(PANE_OOM_SCORE));
+    const score = Number(seams.read(path));
+    if (score >= PANE_OOM_SCORE) return;
+    const raised = paneScoreIn(seams.read, cgroupOf(seams, pid));
+    if (score < raised) seams.write(path, String(raised));
   }, undefined);
 }
 
