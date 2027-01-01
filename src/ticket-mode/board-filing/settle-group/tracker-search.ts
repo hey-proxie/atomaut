@@ -12,7 +12,7 @@ import type { Covering } from "./covering.types.ts";
 import { coveringOf } from "./same-defect.ts";
 
 /**
- * What the tracker says of `group`. A ticket covers a detector's item by naming its target, and a finding by naming its title, by a title like it or by the same place; the last two need a tracker that takes comments, and neither overrules a person's release.
+ * What the tracker says of `group`. A ticket covers a detector's item by naming its target, and a finding by naming its title, by a title like it or by the same place; the last two need a tracker that takes comments, pass over a ticket that holds another finding of the same worker, and neither overrules a person's release.
  * @param state the pass
  * @param group filings of one defect, the one that stands for them first
  */

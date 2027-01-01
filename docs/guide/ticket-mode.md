@@ -687,6 +687,41 @@ Claude Code retries a failed request itself, and then ends the turn with its own
 
 The board keeps what the run log drops in `tickets/retro-events.jsonl`, 35 days, so figures from it start when this version first ran and say so. Pull request figures come from GitHub through the code host (`readMergedPulls`, contract 5.9), one day at a time and kept in `tickets/retro-days.json` once a day is a day old; GitHub gets 15 seconds, and a repository whose days were not read by then is named as not read. `check_in` adds one line when a reason, a removal, a warning or a file is new to the list (3 or more) or has doubled (4 or more), for 24 hours.
 
+### The scorecard of autonomy and quality (HEY-636)
+
+The same answer ends with a scorecard: in words after the notes, as the `scorecard` field (`"v": 1`) with `--json` or the MCP's `detail: true`. Nothing is configured for it and it writes nothing. A reader of the earlier answer sees one more field and no changed one.
+
+**What is counted.** The unit is a ticket, by key: all its runs, rounds, retries and pull requests are added up, and an event written twice counts once.
+
+- A ticket **succeeded** when at least one of its pull requests merged, none is still open, and no further plan step or run of it is queued or live. It is dated at its last merge. A ticket with a pull request whose state is not known is left out and counted as left out. A ticket a person took off the board after a partial merge reads as succeeded, since nothing kept says more remained.
+- A ticket queued or retried after a merge is **reopened**: it stops being a success until it merges again, and is then dated there. The board queuing the next step of a plan is not a reopening.
+- The board's own requeue of a plan's next step or pass, a retry in the middle of a plan and a talk or review session reopen nothing. A pull request only an earlier run of the ticket named, and that never merged, was replaced and does not hold it. A requeue written before the record kept its reason takes the reason the queue's run log still holds, and with none it reopens.
+- A run that ended `checked` with no pull request had **nothing to build**. It is counted apart and is not a success.
+
+| Figure | Value | Numerator and denominator |
+| --- | --- | --- |
+| successful tickets per day | a rate | successes, days of the period |
+| first-pass approval | a share | successes whose every pull request was approved at its first review, successes with a review on record |
+| cost per successful ticket | dollars at `tickets.prices` | every round and review that ended in the period, failed and abandoned tickets included, and the period's successes. With no success it is unknown, never 0. |
+| review rounds per successful ticket | a mean | reviews, successes with a review on record |
+| time blocked by other agents | a length | waits on a ticket, at work or queued behind it, and on files, joined per ticket so an overlap counts once, and the tickets that waited. The record of queued waits keeps one for each pair of tickets a day. |
+| tickets reopened, tickets with nothing to build | counts | |
+| completed without a person, active human minutes, time waiting for a reply, escaped defects, rollbacks, repeated escalations | unknown | the board does not yet record what they are worked out from |
+
+"At least" marks a floor: tokens that could not be read or priced, a successful ticket with no round on record, or a record that begins inside the period. Each repository has its own figures; a ticket with work in two counts whole in each, so they do not add up to the total. The period before is shown only where the sources reach back over it, and is otherwise null. The sources are those above, so the record's 35 days bound what can be compared, and an older record still reads.
+
+Sample, from the test fixture (not a measurement):
+
+```
+Scorecard (a floor reads "at least"; a figure that cannot be known reads "unknown"):
+  successful tickets per day: 1 (2 in 2 days), was 0.5, 1 left out: the state of a pull request is not known
+  first-pass approval: 50% (1 of 2), was unknown
+  cost per successful ticket: at least $8 ($16 over 2 successful), was $4
+  rollbacks: unknown: merged pull requests are not yet read for what they revert or were caused by
+```
+
+To roll back, run an earlier release: it reads the same files and ignores the one new field of the record, why a ticket was queued again.
+
 ## The project checkout follows main (HEY-247)
 
 The board reads its declaration (`.agent-org/project.json`) from each project's checkout, so a checkout that falls behind makes it read an old one. On 2026-12-21 the a11ign checkout was 26 h and 18 commits behind, still declared a repository that main had dropped, and the doctor cloned that repository again.
