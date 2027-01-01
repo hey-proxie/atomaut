@@ -168,8 +168,13 @@ test("a store with no folder for a file the release ships gets the folder and th
 test("a Grafana that does not stay up gets the old data source and rule files back, and loses a new one", () => {
   const { refresh, place, answers, files } = storeWithOldProvisioning();
   rmSync(join(place.dir, "grafana/provisioning", DASHBOARDS));
-  answers.status = (restart) => restart === 1 ? "exited" : "running";
+  const startedOn: string[] = [];
+  answers.status = (restart) => {
+    startedOn.push(installedFile(place.dir, DATASOURCES));
+    return restart === 1 ? "exited" : "running";
+  };
   assert.throws(refresh, /the files before them are back/);
+  assert.equal(startedOn[0], releasedProvisioning(DATASOURCES), "the new data source file was in place when Grafana was refused");
   assert.deepEqual([installedFile(place.dir, DATASOURCES), installedFile(place.dir, "alerting/rules.yaml")], [OLD, OLD]);
   assert.equal(files().includes(NEW_RULE), false);
   assert.equal(existsSync(join(place.dir, "grafana/provisioning", DASHBOARDS)), false);
