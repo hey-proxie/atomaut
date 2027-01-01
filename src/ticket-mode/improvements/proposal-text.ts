@@ -14,14 +14,15 @@ export function proposalText(proposal: Proposal, comparison: Comparison | null):
   return [...triedText(proposal), ...shownText(proposal, comparison)].join("\n");
 }
 
-/** What was tried and why: the `id`, `problem`, `hypothesis`, `mode`, `verdict`, `reason`, `evidence`, `base` and `path` of a proposal. */
-function triedText({ id, problem, hypothesis, mode, verdict, reason, evidence, base, path }: Proposal): string[] {
+/** What was tried and why: the `id`, `problem`, `hypothesis`, `mode`, `verdict`, `reason`, `evidence`, `base`, `path`, `writer` and `candidate` of a proposal. */
+function triedText({ id, problem, hypothesis, mode, verdict, reason, evidence, base, path, writer, candidate }: Proposal): string[] {
+  const passage = writer === "model" ? "one passage a model wrote, with the hypothesis," : "one passage";
   return [
     `# Proposal ${id}: ${problem.label}`,
     `\nVerdict: **${verdict}** (${reason}), ${mode} run.${mode === "live" ? "" : " A simulated run measures nothing."}`,
-    `\n## Hypothesis\n\n${hypothesis}`,
+    `\n## Hypothesis\n\n${hypothesis || "None was given."}`,
     `\n## Evidence\n\n\`${problem.fingerprint}\` in ${problem.tickets} tickets of the ranked period. Tickets on record that showed it, none of which is a case here: ${evidence.join(", ")}.`,
-    `\n## Change\n\n\`patch.diff\` adds one passage to \`${path}\` at ${base}.`,
+    `\n## Change\n\n${candidate === null ? `No patch was made to \`${path}\` at ${base}.` : `\`patch.diff\` adds ${passage} to \`${path}\` at ${base}.`}`,
   ];
 }
 
@@ -30,7 +31,7 @@ function shownText({ cases, costUsd }: Proposal, comparison: Comparison | null):
   return [
     `\n## Paired results\n\n${pairedText(comparison, cases.length)}`,
     `\n## Limitations\n\n${LIMITATIONS.map((line) => `- ${line}`).join("\n")}`,
-    `\n## Costs\n\n${costUsd === null ? "Unknown: a trial's cost was not reported." : `$${costUsd.toFixed(2)}`}`,
+    `\n## Costs\n\n${costUsd === null ? "Unknown: a trial or the model did not say what it cost." : `$${costUsd.toFixed(2)}`}`,
     `\n## Rollback\n\nNothing was changed outside this folder. Once the change is merged, revert its one commit with GitHub's Revert button, whose line the board counts as a rollback.\n`,
   ];
 }
