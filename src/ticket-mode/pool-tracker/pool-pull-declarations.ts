@@ -6,7 +6,7 @@ import { partOfStepOf } from "../board-view/steps/plan-steps/declaration.ts";
 import { isDeclarationUnread } from "../board-view/waits/declaration-wait.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import { DECLARATION_OVERDUE_MS, mergedSince, recordDeclarationUnread } from "../queue/merge/queue-declaration-unread.ts";
+import { DECLARATION_OVERDUE_MS, mergedSince, overdueStart, recordDeclarationUnread } from "../queue/merge/queue-declaration-unread.ts";
 import { declarationsDue, declare, mergedPullSet, mergedPullUrls, recordDeclared, runPullUrls } from "../queue/merge/queue-declarations.ts";
 import type { ReadDeclaration } from "../queue/merge/queue-declarations.types.ts";
 import { finishedByOutcome } from "../queue/merge/queue-part-finished.ts";
@@ -15,12 +15,13 @@ import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
 import { descriptionReadOf } from "./merged-description.ts";
 import type { DescriptionRead } from "./merged-description.types.ts";
-import type { BodyReads, BodyRequest, MergedBody, MergedDeclared } from "./pool-pull-declarations.types.ts";
+import type { BodyReads, BodyRequest, MergedBody, MergedDeclared, RefusedRun } from "./pool-pull-declarations.types.ts";
 
 /**
  * Read the bodies of the merged pull requests of each finished run whose bodies are not yet read, and record what they declare, once per run. Run on every sweep after the pull requests' states are
  * read and before anything acts on a merge, so the same sweep acts on what the pull request said. A body the code host cannot read is asked again on the next sweep, and a run whose outcome has `partial` is not acted
- * on until then. A refusal is recorded at once as `declarationUnread`; a null answer says nothing until the read is overdue ({@link recordOverdueDeclarations}). A code host that cannot read a merged pull request at all records `none`, so the outcome stands.
+ * on until then. A refusal and a null answer alike say nothing to a person until the read is overdue ({@link recordOverdueDeclarations}), whose record then gives the last refusal; the log has each refusal.
+ * A code host that cannot read a merged pull request at all records `none`, so the outcome stands.
  * The merged pull request's own body decides whether its ticket is complete, since the outcome's `partial` can be wrong.
  * @param context the pool's context: its code host, its source and its store
  */
@@ -47,7 +48,7 @@ function recordOverdueAfterReads(context: PoolContext): void {
 const SEEN_UNREAD = new WeakMap<object, Set<string>>();
 
 /**
- * Record as unread each merged run whose declaration is still unread {@link DECLARATION_OVERDUE_MS} after its merge, unless a refusal already did. It reads nothing from the network, so it is run before anything that can hang.
+ * Record as unread each merged run whose declaration is still unread {@link DECLARATION_OVERDUE_MS} after its merge, or after the board recorded that merge when that is later. It reads nothing from the network, so it is run before anything that can hang.
  * A merge this process has not found unread before is left to this refresh's read, so one recorded late, or before a restart, is not told of before it is tried ({@link readPullDeclarations} records it after that read).
  * @param context the pool's context: its clock and its store
  */
@@ -62,10 +63,14 @@ export function recordOverdueDeclarations(context: PoolContext): void {
 /** Records `entry`, a run of `queue`, on `context` as unread when its merge is overdue. */
 function recordIfOverdue(context: PoolContext, queue: Queue, entry: Entry): void {
   const now = context.now();
-  const since = mergedSince(queue, entry) ?? now;
+  const since = overdueStart(queue, entry) ?? now;
   if (now - since < DECLARATION_OVERDUE_MS) return;
-  update(context, (current) => recordDeclarationUnread(current, entry.ticket.key, { why: overdueWhy(entry), now }));
+  const why = LAST_REFUSALS.get(context.store)?.get(mergeOf(queue, entry)) ?? overdueWhy(entry);
+  update(context, (current) => recordDeclarationUnread(current, entry.ticket.key, { why, now }));
 }
+
+/** For each pool's store, why the code host last refused to read each run's merged body. */
+const LAST_REFUSALS = new WeakMap<object, Map<string, string>>();
 
 /** Whether the declaration of `entry` is unread and the board has no record of that yet. PURE. */
 const isUnrecorded = (entry: Entry): boolean => isDeclarationUnread(entry) && entry.declarationUnread === undefined;
@@ -74,11 +79,14 @@ const isUnrecorded = (entry: Entry): boolean => isDeclarationUnread(entry) && en
 function noteUnread(context: PoolContext, queue: Queue, entry: Entry): boolean {
   const seen = SEEN_UNREAD.get(context.store) ?? new Set<string>();
   SEEN_UNREAD.set(context.store, seen);
-  const merge = `${entry.ticket.key} ${mergedSince(queue, entry)}`;
+  const merge = mergeOf(queue, entry);
   const before = seen.has(merge);
   seen.add(merge);
   return before;
 }
+
+/** The one merge of `entry`, a run of `queue`, that what is remembered of its read belongs to. PURE. */
+const mergeOf = (queue: Queue, entry: Entry): string => `${entry.ticket.key} ${mergedSince(queue, entry)}`;
 
 /** Why the overdue read of `entry` has not happened: a linked pull request still open holds it back ({@link declarationsDue}), or the code host has given no body. PURE. */
 function overdueWhy(entry: Entry): string {
@@ -90,7 +98,7 @@ function overdueWhy(entry: Entry): string {
 async function recordDeclarationOf(context: PoolContext, entry: Entry, keywords: Keywords): Promise<void> {
   const { codeHost, store } = context;
   const key = entry.ticket.key;
-  const onRefusal = (why: string): void => update(context, (queue) => recordDeclarationUnread(queue, key, { why, now: context.now() }));
+  const onRefusal = refusalKeeper(context, entry);
   const readDescription = descriptionReadOf(codeHost);
   const read = readDescription === null ? [] : await readBodies(entry, { context, readDescription, onRefusal });
   if (read === null) return;
@@ -98,6 +106,21 @@ async function recordDeclarationOf(context: PoolContext, entry: Entry, keywords:
   recordFinished(context, entry, { bodies, closing: keywords.closing });
   const overruled = store.get().entries.find((queueEntry) => queueEntry.ticket.key === key)?.partialOverruled;
   if (overruled !== undefined) log(`${key}: ${overruled.urls.map(pullLabel).join(", ")} said ${overruled.pull}, but its outcome said ${overruled.outcome === null ? "nothing remains" : `Partial: ${overruled.outcome}`}; the board followed the pull request`);
+}
+
+/** What keeps, on `context`, why this read of `entry` is refused. Only this read's reason stands: an earlier one may no longer be why. */
+function refusalKeeper(context: PoolContext, entry: Entry): BodyReads["onRefusal"] {
+  const run = { key: entry.ticket.key, merge: mergeOf(context.store.get(), entry) };
+  LAST_REFUSALS.get(context.store)?.delete(run.merge);
+  return (why) => noteRefusal(context, run, why);
+}
+
+/** Keeps `why` the read of a run, named by its `key` and `merge`, was refused, on `context`, for its overdue record, and brings a record already made up to it. */
+function noteRefusal(context: PoolContext, { key, merge }: RefusedRun, why: string): void {
+  const refusals = LAST_REFUSALS.get(context.store) ?? new Map<string, string>();
+  LAST_REFUSALS.set(context.store, refusals.set(merge, why));
+  const isRecorded = context.store.get().entries.some((entry) => entry.ticket.key === key && entry.declarationUnread !== undefined);
+  if (isRecorded) update(context, (queue) => recordDeclarationUnread(queue, key, { why, now: context.now() }));
 }
 
 /** Records on `context` what the merged `bodies` of the run `entry` declare, with the step its outcome says finished, and says so. `closing` is the keyword the card names a close with. */

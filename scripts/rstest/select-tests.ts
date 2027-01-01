@@ -4,12 +4,13 @@
 import { builtUsers, withBuiltImporters } from "./built-paths.ts";
 import type { ChangedDeclarations } from "./changed-declarations.types.ts";
 import { filesReachingDeclarations, seedsOf, unitsOfSource } from "./declaration-graph.ts";
+import { isUnderDataRoot, testedData, withFolderNamers } from "./folder-namers.ts";
 import { filesReaching } from "./import-graph.ts";
 import type { Declarations, Fallback, ImporterMap, LintScope, Origin, Reach, SelectedTest, SourceAt, SourceText, TestSelection } from "./index.types.ts";
 import { moduleSourcePlaces } from "./module-source-reads.ts";
-import { pageReaders, whyRead } from "./page-readers.ts";
+import { folderReaders, whyRead } from "./page-readers.ts";
 import { listedPlaces } from "./repository-listings.ts";
-import type { FallbackRule, Followed, Readers, SelectionInput, TestReachInput, TreeReach, TreeReader } from "./select-tests.types.ts";
+import type { Accounting, FallbackRule, Followed, Known, ReachOf, Readers, SelectionInput, TestReachInput, TreeReach, TreeReader } from "./select-tests.types.ts";
 export type { TestSelection } from "./index.types.ts";
 
 const MODULE_FILE = /\.(ts|tsx|mjs|js)$/;
@@ -27,8 +28,10 @@ export const SUITE_TEST_FILES = [
 ] as const;
 /** Paths a change to which can only be judged by running the code, not by reading it: data, notes and shell a test may read by a path it builds. */
 const OPAQUE_ROOTS = ["src/", "plugins/", "scripts/", "host/"] as const;
+/** A page under `docs/`, such as an ADR or a guide: nothing imports it, and a test that lists its folder judges the set of them. */
+const DOCS_PAGE = /^docs\/.+\.md$/;
 /** Paths no test in the root suite reads by a path it builds: notes, changesets, and the UI package (which has its own `pnpm ui:test`). A change that is only these selects no test. */
-const NOT_READ_BY_ROOT_SUITE = [/^plugins\/(.+\/)?README\.md$/, /^\.changeset\//, /^\.acceptance\//, /^docs\//, /^CHANGELOG\.md$/, /^LICENSE$/, /^README\.md$/, /^AGENTS\.md$/, /^CLAUDE\.md$/, /^ui\//];
+const NOT_READ_BY_ROOT_SUITE = [/^plugins\/(.+\/)?README\.md$/, /^\.changeset\//, /^\.acceptance\//, /^docs\//, /^CHANGELOG\.md$/, /^evals\/(.+\/)?README\.md$/, /^LICENSE$/, /^README\.md$/, /^AGENTS\.md$/, /^CLAUDE\.md$/, /^ui\//];
 
 /**
  * The modules that walk the source tree for the tests that pin it (what a file may spawn, call or import). A test that imports one of them or a wrapper of one (`treeReadingModules`),
@@ -77,11 +80,17 @@ const isUnder = (path: string, roots: readonly string[]): boolean => roots.some(
 const isNotReadByRootSuite = (path: string): boolean => NOT_READ_BY_ROOT_SUITE.some((pattern) => pattern.test(path));
 
 /**
- * A changed path no import and no test naming it can account for, and that the suite may still read at run time: a non-module file under the source roots.
+ * A changed path the suite may read at run time, so that something must account for it: a non-module file under the source or data roots.
  * Notes and the UI package are not that (nothing in the root suite reads them by a built path), so they select nothing and say so.
  * @param path the changed path, repo-relative
  */
-const isOpaqueData = (path: string): boolean => !MODULE_FILE.test(path) && !isNotReadByRootSuite(path) && isUnder(path, OPAQUE_ROOTS);
+const isOpaqueData = (path: string): boolean => !MODULE_FILE.test(path) && !isNotReadByRootSuite(path) && (isUnder(path, OPAQUE_ROOTS) || isUnderDataRoot(path));
+
+/** A change to `path` can be the line a tree reader forbids. */
+const isTreeContent = (path: string): boolean => TREE_CONTENT_FILE.test(path) && isUnder(path, OPAQUE_ROOTS);
+
+/** Whether the tests that list its folder are all that listings say of `path`: a docs page, or a file the suite may read that no tree reader judges. */
+const isFollowedIntoListings = (path: string): boolean => DOCS_PAGE.test(path) || (!isTreeContent(path) && !isNotReadByRootSuite(path));
 
 const describeReach = (reach: Reach): string => {
   const [nearest, ...rest] = reach.via;
@@ -106,8 +115,9 @@ export function selectTests(input: SelectionInput): TestSelection {
   const followed = followChange(input);
   const tests = reachedTests(input, followed);
   addTreeReaders(tests, input, followed);
-  addReaders(tests, pageReaders(input));
-  return judgeCoverage(input, followed, tests);
+  const { readers, listed } = folderReaders(input, input.changed.filter(isFollowedIntoListings));
+  addReaders(tests, readers);
+  return judgeCoverage(input, { ...followed, listed }, tests);
 }
 
 function fallbacksAmong(changed: readonly string[]): Fallback[] {
@@ -117,14 +127,25 @@ function fallbacksAmong(changed: readonly string[]): Fallback[] {
   });
 }
 
-function followChange({ changed, importers, sources, declarations }: SelectionInput): Followed {
+/**
+ * What the change reaches. The data files are walked apart and merged under the rest, so that one takes no other file's credit for what both lead to.
+ * @param input what the selection is made from
+ * @param input.changed the changed paths
+ * @param input.testFiles every test file in the suite
+ * @param input.importers the import graph of the tree
+ * @param input.sources the text of each source file in the checkout
+ * @param input.declarations the declarations to compare with, when a changed module is followed by declaration
+ */
+function followChange({ changed, testFiles, importers, sources, declarations }: SelectionInput): Followed {
   const follow = { followNamers: (path: string) => !isNotReadByRootSuite(path) };
   const seeds = declarationSeeds(changed, sources, declarations);
   const builders = builtUsers(sources, unitsOfSource);
-  const whole = withBuiltImporters(importers, builders);
-  const reached = filesReaching(whole, sources, { changed: changed.filter((path) => !seeds.has(path)), ...follow });
+  const whole = withFolderNamers(withBuiltImporters(importers, builders), sources, changed);
+  const reachFrom = (paths: readonly string[]): Map<string, Reach> => filesReaching(whole, sources, { changed: paths.filter((path) => !seeds.has(path)), ...follow });
+  const reached = new Map([...reachFrom(changed.filter(isUnderDataRoot)), ...reachFrom(changed.filter((path) => !isUnderDataRoot(path)))]);
   const byDeclaration = declarations === undefined ? new Map<string, Origin>() : filesReachingDeclarations({ root: declarations.root, sources, importers, builders, seeds });
-  return { reached, byDeclaration };
+  const reachOf: ReachOf = (path, searched) => filesReaching(whole, searched, { changed: [path], ...follow });
+  return { reached, byDeclaration, tested: testedData({ changed, testFiles, sources }, reachOf) };
 }
 
 function reachedTests({ changed, testFiles }: SelectionInput, { reached, byDeclaration }: Followed): SelectedTest[] {
@@ -139,23 +160,27 @@ function reachedTests({ changed, testFiles }: SelectionInput, { reached, byDecla
 }
 
 function addTreeReaders(tests: SelectedTest[], { changed, testFiles, importers, sources }: SelectionInput, { reached, byDeclaration }: Followed): void {
-  const treeContent = changed.filter((path) => TREE_CONTENT_FILE.test(path) && isUnder(path, OPAQUE_ROOTS));
+  const treeContent = changed.filter(isTreeContent);
   if (treeContent.length === 0) return;
   const touched = [...changed, ...reached.keys(), ...byDeclaration.keys()];
   addReaders(tests, treeReaders({ testFiles, importers, sources, touched, treeContent }));
 }
 
-function judgeCoverage({ changed, testFiles }: SelectionInput, { reached, byDeclaration }: Followed, tests: SelectedTest[]): TestSelection {
+function judgeCoverage({ changed, testFiles }: SelectionInput, { reached, byDeclaration, tested, listed }: Accounting, tests: SelectedTest[]): TestSelection {
   const reachedFrom = new Set(reached.values().map((reach) => reach.changed));
-  const opaque = changed.filter((path) => isOpaqueData(path) && !reachedFrom.has(path));
+  const opaque = changed.filter((path) => isOpaqueData(path) && !isAccountedFor(path, { reachedFrom, tested, listed }));
   if (opaque.length > 0) {
     return { kind: "fallback", fallbacks: opaque.map((path) => ({ path, why: "no test imports or names it, and it is data the suite may read by a path it builds" })) };
   }
   for (const origin of byDeclaration.values()) reachedFrom.add(origin.changed);
+  for (const path of tested) reachedFrom.add(path);
   const suite = new Set(testFiles);
   const unreached = changed.filter((path) => !suite.has(path) && !reachedFrom.has(path));
   return { kind: "selected", tests: tests.toSorted((a, b) => a.file.localeCompare(b.file)), unreached };
 }
+
+/** Whether `path` has its reader: under a data root a test that reaches or lists it, elsewhere any file that imports or names it, one of those `known` as `reachedFrom`. */
+const isAccountedFor = (path: string, known: Known): boolean => (isUnderDataRoot(path) ? known.tested.has(path) || known.listed.has(path) : known.reachedFrom.has(path));
 
 /** Add to `tests` those of `readers` that are not selected for another reason. */
 function addReaders(tests: SelectedTest[], readers: ReadonlyArray<TreeReader>): void {

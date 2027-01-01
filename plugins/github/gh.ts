@@ -1,6 +1,9 @@
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { ExecOptions, ExecResult } from "../../src/plugins/manifest/dependencies.types.ts";
 import type { ProgramExit } from "../../src/ticket-mode/outside-calls/outside-client.types.ts";
+import { counterOf, poolOf } from "./call-refusals/call-names.ts";
+import { described, PROBE_TIMEOUT_MS } from "./call-refusals/call-refusals.ts";
+import type { DescribedResult } from "./call-refusals/call-refusals.types.ts";
 import type { RunnerOptions } from "./gh.types.ts";
 import type { AsyncGh, Gh } from "./index.types.ts";
 import type { Account, AsyncProgramRunner, Program, ProgramRunner } from "./stack/stack-extension.types.ts";
@@ -25,12 +28,12 @@ export class GhFailureError extends Error {
    * @param result what the call answered: its status, stdout and stderr
    * @param options the error behind this one, when there is one
    */
-  constructor(arguments_: readonly string[], result: ExecResult, options?: ErrorOptions) {
+  constructor(arguments_: readonly string[], result: DescribedResult, options?: ErrorOptions) {
     super(result.status === null ? result.stderr : `Command failed: gh ${arguments_.join(" ")}\n${result.stderr}`, options);
     this.status = result.status;
     this.stderr = result.stderr;
     this.stdout = result.stdout;
-    this.exit = { status: result.status, stderr: result.stderr };
+    this.exit = { status: result.status, stderr: result.stderr, ...(result.refusal !== undefined && { refusal: result.refusal }) };
   }
 }
 
@@ -85,16 +88,18 @@ export function asyncGhRunner(dependencies: Pick<PluginDependencies, "execAsync"
 /**
  * One `gh` through the board's outside client when core handed one (`deps.outside`): tried again by core's one rule, refused at once while GitHub's breaker is open (the client's `ServiceUnavailableError`, which says
  * GitHub is unavailable), and counted once by the client, so `exec` is told not to count it again. Without a client, `gh` runs once and `exec` counts it. It answers the last attempt's result.
- * Which failures are tried again is core's one rule, read off the program's exit: this only hands it the exit, and a write is made once.
+ * Which failures are tried again is core's one rule, read off the program's exit: this only hands it the exit, and a write is made once. Before the call it names the allowance the call spends, so the client
+ * can refuse one that is spent, and it adds to a failed result what GitHub answered (`call-refusals/`, HEY-692).
  * @param dependencies the plugin's dependencies: `execAsync` runs the program, and `outside`, when given, is the board's client
  * @param arguments_ the arguments of the `gh` call
  * @param options the call's timeout, environment and variables to take off
  */
-function runGh(dependencies: Pick<PluginDependencies, "execAsync" | "outside">, arguments_: readonly string[], options: ExecOptions): Promise<ExecResult> {
-  const { outside } = dependencies;
-  if (outside === undefined) return dependencies.execAsync("gh", arguments_, options);
-  return outside(() => dependencies.execAsync("gh", arguments_, { ...options, countedByCaller: true }),
-    { exitOf: (result) => result, attemptMs: (options.timeoutMs ?? GH_TIMEOUT_MS) + CLIENT_CUT_GRACE_MS, once: !isRead(arguments_) });
+function runGh(dependencies: Pick<PluginDependencies, "execAsync" | "outside">, arguments_: readonly string[], options: ExecOptions): Promise<DescribedResult> {
+  const { outside, execAsync } = dependencies;
+  if (outside === undefined) return execAsync("gh", arguments_, options);
+  const isWrite = !isRead(arguments_);
+  return outside(async () => described(await execAsync("gh", arguments_, { ...options, countedByCaller: true }), { arguments_, isWrite, options }, { run: execAsync }),
+    { exitOf: (result) => result, attemptMs: (options.timeoutMs ?? GH_TIMEOUT_MS) + PROBE_TIMEOUT_MS + CLIENT_CUT_GRACE_MS, once: isWrite, pool: counterOf(poolOf(arguments_), options.env) });
 }
 
 /**

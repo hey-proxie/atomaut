@@ -14,3 +14,6 @@ export type BodyRequest = { entry: Entry; url: string; reads: BodyReads };
 
 /** What a run's merged bodies declare, and the keyword the card names a close with. */
 export type MergedDeclared = Readonly<{ bodies: PullDeclared; closing: string }>;
+
+/** The run whose merged body was refused: its ticket's key, and the merge what is remembered of the read belongs to. */
+export type RefusedRun = Readonly<{ key: string; merge: string }>;
