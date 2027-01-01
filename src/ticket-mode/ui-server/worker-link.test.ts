@@ -63,6 +63,7 @@ async function assertEndedAndLiveLinks(served: Served, minted: CallCount) {
   const ended = await fetch(`${served.base}/c/work/terminal?link=${encodeURIComponent("http://127.0.0.1:7318/?ws=w1&pane=w1%3Ap1&view=terminal")}`, { headers: { cookie }, redirect: "manual" });
   assert.equal(ended.status, 200, "no redirect to a terminal that is gone");
   assert.equal(ended.headers.get("cache-control"), "no-store");
+  assert.equal(ended.headers.get("content-security-policy"), "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'", "the page names the tab's icon, so its policy lets it load");
   const page = await ended.text();
   assert.match(page, /<h1>This run ended: failed<\/h1>/);
   assert.match(page, /its agent exited: its herdr workspace is gone/);

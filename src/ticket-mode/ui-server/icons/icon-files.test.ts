@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { request as httpRequest } from "node:http";
+import { readFileSync } from "node:fs";
+import { request as httpRequest, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { pairedCookie, ui, WORK } from "../ui-server-fixture.ts";
-import { ICON_FILES } from "./icon-files.ts";
+import { ICON_FILES, sendIcon } from "./icon-files.ts";
 
 /** Every path an unpaired browser is sent a file on, written out here so that a new one is a change to this test. */
 const PUBLIC: ReadonlyArray<readonly [string, string]> = [
@@ -53,7 +54,9 @@ async function assertSentTo(method: string, address: string, type: string) {
   const body = await answer.arrayBuffer();
   assert.deepEqual([answer.status, answer.headers.get("content-type"), answer.headers.get("cache-control"), answer.headers.get("x-content-type-options")], [200, type, "no-cache", "nosniff"], `${method} ${address}`);
   assert.equal(body.byteLength > 0, method === "GET", `${method} ${address}`);
-  assert.equal(Number(answer.headers.get("content-length")) > 0, true, address);
+  const file = readFileSync(new URL(`.${new URL(address).pathname}`, import.meta.url));
+  assert.equal(Number(answer.headers.get("content-length")), file.length, address);
+  if (method === "GET") assert.deepEqual(Buffer.from(body), file, address);
 }
 
 /**
@@ -88,4 +91,11 @@ test("HEY-657: a paired browser gets the same icon as an unpaired one", async ()
   const unpaired = await fetch(`${served.base}/favicon.svg`);
   assert.equal(paired.status, 200);
   assert.equal(await paired.text(), await unpaired.text());
+});
+
+test("HEY-657: an icon whose file cannot be read is a plain 404", async () => {
+  const sent: unknown[] = [];
+  const response = { writeHead: (status: number) => sent.push(status), end: (body: string) => sent.push(body) };
+  await sendIcon(response as unknown as ServerResponse, "/no-such-icon");
+  assert.deepEqual(sent, [404, "not found"]);
 });
