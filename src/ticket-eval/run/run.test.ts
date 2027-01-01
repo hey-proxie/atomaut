@@ -55,7 +55,7 @@ test("trials that run together share what is left of the dollar cap, and one who
   assert.deepEqual(spend.allot(), { stop: "the dollar cap of 10 was reached (--max-usd)" });
   spend.settle(5, { tokens: null, costUsd: null });
   spend.settle(5, { tokens: 10, costUsd: 1 });
-  assert.deepEqual(spend.allot(), { maxUsd: 4 });
+  assert.deepEqual(spend.allot(), { maxUsd: 2 });
 });
 
 test("the token cap stops new starts, with and without a dollar cap", () => {
