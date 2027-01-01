@@ -1,11 +1,11 @@
 /**
  * Which changes are tested together (HEY-643): up to three in the order the queue has them. PURE.
  */
-import { candidateId, pullOf } from "./candidate.ts";
+import { baseCandidate, pullOf } from "./candidate.ts";
 import type { Facts, Forming, LivePull, Member, Waiting, World } from "./simulator.types.ts";
 import { resultsOf } from "./verdict.ts";
 
-export const GROUP_SIZE = 3;
+const GROUP_SIZE = 3;
 
 /** The numbers of the pull requests of `world` that have landed. PURE. */
 export const landedNumbers = (world: World): Set<number> => new Set(world.landed.flatMap(({ members }) => members.map(({ number }) => number)));
@@ -43,7 +43,7 @@ const areCompatible = (one: LivePull, other: LivePull): boolean => one.target ==
 /** Why the pull request `pull` cannot be tested at its head by `world` and `log`, whatever it depends on, or null when it can. PURE. */
 function heldBack(pull: LivePull, { world, log }: Pick<Facts, "world" | "log">): string | null {
   if (pull.approvedHead !== pull.head) return "its approval is not for its head";
-  const base = resultsOf(log, candidateId(world.bases[pull.target], []));
+  const base = resultsOf(log, baseCandidate({ target: pull.target, base: world.bases[pull.target] }).id);
   if (base.some(({ outcome }) => outcome.kind === "fail")) return `the base of ${pull.target} fails its checks`;
   const isThis = ({ number, head }: Member): boolean => number === pull.number && head === pull.head;
   if (log.some((entry) => entry.kind === "returned" && isThis(entry.member))) return "returned to its worker";

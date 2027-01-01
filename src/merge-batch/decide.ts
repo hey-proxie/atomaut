@@ -1,5 +1,5 @@
 /**
- * What the queue does next (HEY-643), read from the log and the code host and from nothing else, so that a restart changes no answer. A failed group is split: each change is tested alone, then each pair, on the current base, until one change is to blame. PURE.
+ * What the queue does next (HEY-643), read from the log and the code host and from nothing else, so that a restart changes no answer. A failed group is split: each change is tested alone, then each pair, on the current base, until one change is to blame. A change is returned for failing alone on a base from outside only once that base passes by itself. PURE.
  */
 import { baseCandidate, candidateOf, isOutsideBase } from "./candidate.ts";
 import { nextGroup, withDependencies } from "./groups.ts";

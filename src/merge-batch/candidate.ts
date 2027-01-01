@@ -20,7 +20,7 @@ export function candidateOf(world: World, numbers: readonly number[]): Candidate
 }
 
 /** The `base` a candidate for `target` is built on, with no change on it, which is tested to tell a broken base from a bad change. PURE. */
-export const baseCandidate = ({ target, base }: Candidate): Candidate => ({ id: candidateId(base, []), target, base, members: [] });
+export const baseCandidate = ({ target, base }: Pick<Candidate, "target" | "base">): Candidate => ({ id: candidateId(base, []), target, base, members: [] });
 
 /** Whether the base `commit` of `world` came from outside: the queue neither started on it nor landed it. PURE. */
 export const isOutsideBase = (world: World, commit: string): boolean => !world.starts.includes(commit) && world.landed.every(({ id }) => id !== commit);
