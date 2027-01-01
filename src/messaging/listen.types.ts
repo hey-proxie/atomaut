@@ -1,3 +1,4 @@
+import type { Interrupted } from "../sessions/interrupt-session.types.ts";
 import type { Answered, GithubWriter } from "./answers.types.ts";
 import type { LineSink } from "./chats.types.ts";
 import type { MessagingOn } from "./config.types.ts";
@@ -11,6 +12,15 @@ import type { Readers } from "./placeholders.types.ts";
 
 /** What one run of `main` gave back: its exit code, the lines it printed and wrote as errors, and how many requests reached the fake. */
 export type FlagRun = { code: number; out: string[]; err: string[]; reached: number };
+
+/** One wait a queue was asked to start: what ends it, and whether that had ended already. */
+export type DrainWait = { until: AbortSignal | undefined; endedAtStart: boolean | undefined };
+
+/** How a test's polling ends: quietly, or by throwing. */
+export type AsyncEnding = () => Promise<void>;
+
+/** What a test's run of the listener may be given: the installation it runs in, and the ports it is to use. */
+export type ListenOverOptions = { place?: { home: string; root: string }; github?: GithubWriter; interruptSeat?: () => Interrupted };
 
 /** An answers port that answers every update with the same outcome. */
 export type AnswerStub = { answer: () => Promise<Answered> };
