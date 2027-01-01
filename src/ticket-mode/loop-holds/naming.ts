@@ -30,11 +30,11 @@ export function runningIn(profile: CpuProfile, stretch: ProfileStretch, root: st
 }
 
 /**
- * The call each of a profile's `nodes` is counted as, with the nearest frame of ours under `root`, by node id. A node that is idle has none. PURE.
+ * The call each node in `sampled` of a profile's `nodes` is counted as, with the nearest frame of ours under `root`, by node id. A node that is idle has none. PURE.
  */
-export function callsOf(nodes: readonly ProfileNode[], root: string): Map<number, string> {
+export function callsOf(nodes: readonly ProfileNode[], sampled: readonly number[], root: string): Map<number, string> {
   const tree = treeOf(nodes);
-  return new Map(nodes.flatMap(({ id }) => {
+  return new Map(sampled.flatMap((id) => {
     const named = namedStack(stackOf(tree, id), root);
     if (named === null) return [];
     const [nearest] = named.frames.split(" < ", 1);

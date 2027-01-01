@@ -36,7 +36,7 @@ function count(totals: TallyTotals, profile: CpuProfile, root: string): void {
   const hits = nodes.reduce((sum, { hitCount = 0 }) => sum + hitCount, 0);
   if (hits === 0) return;
   const length = profile.endTime - profile.startTime;
-  const calls = callsOf(nodes, root);
+  const calls = callsOf(nodes, nodes.filter(({ hitCount = 0 }) => hitCount > 0).map(({ id }) => id), root);
   Object.assign(totals, { total: totals.total + length });
   for (const { id, hitCount = 0, callFrame } of nodes) addTime(totals, { own: callFrame.functionName, call: calls.get(id), time: (hitCount / hits) * length });
 }

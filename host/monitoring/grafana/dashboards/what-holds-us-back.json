@@ -298,7 +298,7 @@
             "uid": "victoriametrics"
           },
           "expr": "sum by (host) (rate(atomaut_board_cpu_seconds_total{host=~\"$host\"}[5m]))",
-          "legendFormat": "Service, with all it starts"
+          "legendFormat": "The board's service"
         },
         {
           "refId": "B",

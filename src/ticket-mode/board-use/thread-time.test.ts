@@ -11,7 +11,10 @@ const statOf = (name: string, [user, system]: [number, number], started = 7): st
 /** A board of pid 10 whose threads are `tasks`: each one's id and `stat` text. */
 function made() {
   const tasks = new Map<string, string>();
-  const times = threadTimes({ pid: 10, list: async () => tasks.keys().toArray(), read: async (path) => {
+  const times = threadTimes({ pid: 10, list: async () => {
+    if (tasks.has("list")) throw new Error("EMFILE");
+    return tasks.keys().toArray();
+  }, read: async (path) => {
     const text = tasks.get(path.split("/").at(-2) ?? "");
     if (text === undefined || text === "") throw new Error("ENOENT");
     return text;
@@ -42,6 +45,31 @@ test("a second look adds what was used since, keeps an ended thread's time, and 
   tasks.set("12", statOf("libuv-worker", [30, 0], 99));
   await times.look();
   assert.deepEqual(times.seconds(), { worker: 1, libuv: 1.3 });
+});
+
+test("a listing or a thread that cannot be read once is not counted a second time when it is read again", async () => {
+  const { tasks, times } = made();
+  tasks.set("11", statOf("WorkerThread", [100, 0]));
+  await times.look();
+  tasks.set("11", "");
+  await times.look();
+  tasks.clear();
+  tasks.set("list", "broken");
+  await times.look();
+  tasks.clear();
+  tasks.set("11", statOf("WorkerThread", [150, 0]));
+  await times.look();
+  assert.deepEqual(times.seconds(), { worker: 1.5 });
+});
+
+test("a look asked for while one is under way reads nothing, so an older reading never follows a newer one", async () => {
+  const { tasks, times } = made();
+  tasks.set("11", statOf("WorkerThread", [100, 0]));
+  const first = times.look();
+  await times.look();
+  assert.deepEqual(times.seconds(), {});
+  await first;
+  assert.deepEqual(times.seconds(), { worker: 1 });
 });
 
 test("where the threads cannot be listed there is no figure", async () => {

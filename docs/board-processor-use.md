@@ -22,7 +22,7 @@ Sent once a minute with the board's other figures, each a counter with a `host` 
 
 | Figure | Labels | What it counts |
 |---|---|---|
-| `atomaut_board_cpu_seconds_total` | | The processor time of the board's service: the board and everything it starts. |
+| `atomaut_board_cpu_seconds_total` | | The processor time of the board's service (its cgroup): the board and what it starts there. A run or a command moved to a scope of its own is not in it. |
 | `atomaut_board_thread_cpu_seconds_total` | `thread`: `main`, `v8`, `libuv`, `worker`, `profiler`, `other` | The processor time of the board's own threads. |
 | `atomaut_board_gc_seconds_total` | `kind`: `minor`, `major`, `incremental`, `weakcb`, `other` | The time of the main thread's garbage collections. |
 | `atomaut_board_programs_total` | `program`: the file's name, and for `git` its subcommand | Programs the board's process started. At most 30 names, the rest as `other`. |
@@ -43,7 +43,7 @@ The board logs one `info` line for about every ten minutes of CPU profile:
 ticket:serve: the board thread was busy 40.0% of 10 minutes, garbage collection 5.0%, most in: execFile at src/...:18 12.0%; ... level=info
 ```
 
-It is about the main thread only. The shares are of the sampled time. To read the lines:
+It is about the main thread only. Each sample counts as an equal share of the profile, so a call during which the thread could not be sampled (blocked in the kernel) counts for less here than in the `the board thread was held` lines. To read the lines:
 
 ```sh
 atomaut monitoring logs --host=agents --match='board thread was busy' --since=1h
