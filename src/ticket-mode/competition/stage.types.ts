@@ -3,6 +3,7 @@
  */
 import type { Box, Builder, Built as Ran, Launch, Launcher, ReadyCase, RunHost, Toolchain } from "../../ticket-eval/run/run.types.ts";
 import type { CompetitiveSettings } from "../settings/index.types.ts";
+import type { ReviewerOf } from "./review.types.ts";
 
 /** What one stage is started with, as its request file holds it. */
 export type StageRequest = Readonly<{
@@ -31,6 +32,8 @@ export type StageHost = Readonly<{
   settings: SettingsOf;
   /** The builder that runs `model`, starting its program with `launch`. */
   builderOf: (model: string, launch: Launcher) => Builder;
+  /** The reviewer that runs `model`, starting its programs with `launch`. */
+  reviewerOf: ReviewerOf;
   /** What a builder or a check is started as, such as under the host's budget. */
   wrap: (launch: Launch) => Launch;
   /** Aborted when the ticket is removed. */
@@ -67,6 +70,9 @@ export type SettingsOf = () => CompetitiveSettings | undefined;
 
 /** One check: the tree it runs on, and the patch applied to it first, or null for the tree as it is. */
 export type CheckAsk = Readonly<{ name: string; start: Start; patch: string | null }>;
+
+/** A check's tree, and the command run on it. */
+export type CommandAsk = CheckAsk & Readonly<{ command: string }>;
 
 /** Where the setting is read from, and where a refusal is said. */
 export type SettingsRead = Readonly<{ path: string; text: (path: string) => string; log: (line: string) => void }>;

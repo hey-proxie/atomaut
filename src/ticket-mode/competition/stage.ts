@@ -1,5 +1,5 @@
 /**
- * The competition's stage on a real host: the rules of `competition.ts`, with builders in sandboxes. It publishes nothing: its result names at most one
+ * The competition's stage on a real host: the rules of `competition.ts`, with builders in sandboxes and blind reviewers. It publishes nothing: its result names at most one
  * patch. Everything it starts is recorded, so a stage that was killed is cleaned up by the one started after it.
  */
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
@@ -13,16 +13,15 @@ import type { GroupRecorder, Launcher } from "../../ticket-eval/run/run.types.ts
 import { toolchainOf, wallRefusal } from "../../ticket-eval/run/wall.ts";
 import type { CompetitiveSettings } from "../settings/index.types.ts";
 import { runCompetition } from "./competition.ts";
-import type { Result, Reviewed, Stage, Used } from "./competition.types.ts";
+import type { Result, Stage } from "./competition.types.ts";
 import { readRecord } from "./record.ts";
 import type { Claim, Launchers, StageHost, StageRequest, StageRun, Start, Starter, Taken, Watch } from "./stage.types.ts";
 import { buildCandidate } from "./stage-build.ts";
+import { reviewCandidates } from "./stage-review.ts";
 import { makeStart, passes } from "./stage-start.ts";
 
 const MINUTE_MS = 60_000;
 const OWNER_ONLY = 0o700;
-/** No reviewer is asked yet, so two candidates that both qualify go to a person. */
-const NO_REVIEWER: Used<Reviewed> = { answer: { picked: null, blocks: [] }, usd: 0, tokens: 0 };
 
 /**
  * Runs or resumes the competition of `request`, and answers its result. With the strategy off, or no sandbox on this host, nothing is started or written.
@@ -125,7 +124,7 @@ function stageOf(run: StageRun, settings: CompetitiveSettings, switchRead: Stage
   const programs: Pick<Stage, "checkStart" | "build" | "review"> = {
     checkStart: () => isStartSound(run, start),
     build: async (ask) => buildCandidate(run, await start(), ask),
-    review: () => Promise.resolve(NO_REVIEWER),
+    review: async (ask) => reviewCandidates(run, await start(), ask),
   };
   return { ...programs, recordPath: recordPathOf(run.request.folder), limits: limitsOf(settings), isOn: switchRead, now: Date.now, cancelled: run.stage.cancelled };
 }

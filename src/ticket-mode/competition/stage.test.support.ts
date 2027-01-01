@@ -9,8 +9,10 @@ import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import { fakeBuilder, liveBuilder } from "../../ticket-eval/run/builders.ts";
+import type { RunHost } from "../../ticket-eval/run/run.types.ts";
 import { wallRefusal } from "../../ticket-eval/run/wall.ts";
 import type { CompetitiveSettings } from "../settings/index.types.ts";
+import { fakeReviewer, liveReviewer } from "./reviewers.ts";
 import type { StageWorld, WorldOptions } from "./stage.test.support.types.ts";
 import type { StageHost, StageRequest } from "./stage.types.ts";
 
@@ -57,15 +59,27 @@ export function stageWorld(): StageWorld {
   return { root, temporary, clone, request };
 }
 
-/** A host of `world` whose builders are the shell script `fake`, or a `claude` that is one, with the switch `settings`, the removal `cancelled` and `log`. */
-export function stageHost(world: StageWorld, { fake = "true", claude, settings = () => SETTINGS, cancelled = new AbortController().signal, log = () => {} }: WorldOptions): StageHost {
+/**
+ * A host of `world` whose builders are the shell script `fake`, or a `claude` that is one, with the switch `settings`, the removal `cancelled` and `log`.
+ * Its reviewers are what `options` give: `reviewer`, else the script `review`, else the `claude`, else none answers.
+ */
+export function stageHost(world: StageWorld, options: WorldOptions): StageHost {
+  const { fake = "true", claude, settings = () => SETTINGS, cancelled = new AbortController().signal, log = () => {} } = options;
   const environment = { PATH: process.env.PATH, TMPDIR: world.temporary, HOME: join(world.root, "home") };
   const host = {
     stateDir: join(world.root, "state"), isLiveOn: () => false, tokenCap: 1, sourceOf: () => world.clone, toolRoot: TOOL_ROOT,
     claude: claude === undefined ? "claude" : writtenClaude(world, claude), model: "opus", effort: "high", env: environment, now: Date.now,
   };
   const builderOf: StageHost["builderOf"] = (model, launch) => (claude === undefined ? fakeBuilder(fake, launch) : liveBuilder(host, { model, effort: "high" }, launch));
-  return { host, settings, builderOf, wrap: (launch) => launch, cancelled, pollMs: 50, log };
+  return { host, settings, builderOf, reviewerOf: reviewersOf(host, options), wrap: (launch) => launch, cancelled, pollMs: 50, log };
+}
+
+/** The reviewers of a test's host: the `reviewer` given, else the script `review`, else the `claude` standing for one on `host`, else one that never answers. */
+function reviewersOf(host: RunHost, { reviewer, review, claude }: WorldOptions): StageHost["reviewerOf"] {
+  return (model, launch) => {
+    if (reviewer !== undefined) return reviewer;
+    return claude !== undefined && review === undefined ? liveReviewer(host, { model, effort: "high" }, launch) : fakeReviewer(review ?? "exit 1", launch);
+  };
 }
 
 /** A script in `world` standing for `claude`, which runs `script`. */

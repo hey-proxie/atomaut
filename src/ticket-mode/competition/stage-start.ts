@@ -11,9 +11,11 @@ import { jsonOf } from "../../ticket-eval/fields.ts";
 import { layOut } from "../../ticket-eval/run/box.ts";
 import { removeTree } from "../../ticket-eval/run/leftovers.ts";
 import { installDependencies } from "../../ticket-eval/run/prepare.ts";
+import type { Ran } from "../../ticket-eval/run/run.types.ts";
 import { git, makeTaskTree } from "../../ticket-eval/run/task-tree.ts";
 import { inWall } from "../../ticket-eval/run/wall.ts";
-import type { Base, CheckAsk, StageRequest, StageRun,Start } from "./stage.types.ts";
+import type { Outcome } from "./review.types.ts";
+import type { Base, CheckAsk, CommandAsk, StageRequest, StageRun,Start } from "./stage.types.ts";
 
 /** Where the starting commit is kept: a stage that is started again builds from the same one, and the patches apply to it. */
 const BASE_FILE = "base.json";
@@ -60,19 +62,37 @@ const quoted = (word: string): string => `'${word.replaceAll("'", String.raw`'\'
  * @param ask what is checked
  */
 export async function passes(run: StageRun, ask: CheckAsk): Promise<boolean> {
+  return (await outcomeOf(run, ask, ask.start.check)) === "passed";
+}
+
+/** The status a program that was killed for its memory or time leaves. */
+const KILLED = 137;
+
+/**
+ * How `command` ends on a fresh copy of the starting tree, with the patch of `ask` applied when there is one. One that ran past its time, was stopped or
+ * was killed says nothing of the tree.
+ * @param run the stage under way
+ * @param ask the tree it runs on
+ * @param command the shell command
+ */
+export async function outcomeOf(run: StageRun, ask: CheckAsk, command: string): Promise<Outcome> {
   const box = join(run.work, "checks", ask.name);
   try {
-    return await passesIn(box, run, ask);
+    return outcomeIn(await ranIn(box, run, { ...ask, command }));
   } finally {
     removeTree(box);
   }
 }
 
-/** Runs the check in the folder `box`, made for it, of the repository `request` names, with its `toolchain`, `launch` and `deadline`: from the tree `start`, with `patch` applied when there is one. */
-async function passesIn(box: string, { request, toolchain, launch, deadline }: StageRun, { start, patch }: CheckAsk): Promise<boolean> {
+function outcomeIn({ status, isTimedOut }: Ran): Outcome {
+  if (isTimedOut || status === null || status === KILLED) return "unknown";
+  return status === 0 ? "passed" : "failed";
+}
+
+/** Runs `command`, in a shell of its own so that no `||` of it reaches past a patch that did not apply, in the folder `box`, made for it, of the repository `request` names, with its `toolchain`, `launch` and `deadline`: from the tree `start`, with `patch` applied when there is one. */
+async function ranIn(box: string, { request, toolchain, launch, deadline }: StageRun, { start, patch, command }: CommandAsk): Promise<Ran> {
   const place = layOut(box, { ready: { ...start.ready, input: { repository: request.repository } } }, { toolchain });
   if (patch !== null) copyFileSync(patch, join(place.ticket, "candidate.patch"));
   const apply = patch === null ? "" : 'git apply --binary --whitespace=nowarn "$EVAL_TICKET_DIR/candidate.patch" && ';
-  const ran = await launch(inWall({ ...place.wall, cwd: place.tree }, ["/bin/sh", "-c", `${apply}${start.check}`], deadline()));
-  return ran.status === 0 && !ran.isTimedOut;
+  return launch(inWall({ ...place.wall, cwd: place.tree }, ["/bin/sh", "-c", `${apply}/bin/sh -c ${quoted(command)}`], deadline()));
 }
