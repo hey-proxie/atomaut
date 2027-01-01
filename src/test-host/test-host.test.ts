@@ -140,7 +140,7 @@ test("HEY-546: what `budget run` told its command is taken out as a host is laid
   assert.deepEqual(Object.keys(told).filter((name) => laid[name] === undefined), []);
 });
 
-/** rstest's worker does not fire the `exit` on which the preload removes what it laid. */
+/** rstest's worker does not fire the `exit` on which the preload removes what it laid for `environment`. */
 function removeWhatThePreloadLaid(environment: NodeJS.ProcessEnv): void {
   rmSync(dirname(environment.ATOMAUT_HOME ?? ""), { recursive: true, force: true });
 }
