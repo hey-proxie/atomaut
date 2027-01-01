@@ -14,6 +14,7 @@ import { WIDE_LEAST_WORKERS } from "../budget-arguments.ts";
 import type { Waiter } from "../desk.types.ts";
 import { sizedByAsk } from "../desk/desk-whole.ts";
 import type { Ask, Elastic, Lease, Ledger, Look, ReadLook, Wanted } from "../index.types.ts";
+import { isOfUnnamedCores } from "./called-back.ts";
 import { owedJobs, resizedTo } from "./elastic.ts";
 import type { ElasticLease } from "./elastic.types.ts";
 import type { Cut, InTotal, NextJobs, Sizable, WideWanted } from "./wide.types.ts";
@@ -78,8 +79,8 @@ export function wideElastic(peaks: Peaks, ask: Ask, wanted: WideWanted): Elastic
 /** What `ask` is given of the `sized` it asks for, cut to fewer `jobs` cores by the `peaks`: a wide ask keeps the memory of all its workers. PURE. */
 export const cutAsk = (peaks: Peaks, ask: Ask, { sized, jobs }: Cut): Wanted => (ask.wide === true ? { ...sized, jobs } : cutTo(peaks, ask, { jobs, basis: sized.jobs }));
 
-/** The wide leases of `ledger` that the board resizes: those not parked, the oldest first. PURE. */
-export const resizable = (ledger: Ledger): Lease[] => ledger.filter((lease) => isWide(lease) && lease.parked === undefined).toSorted((a, b) => a.at - b.at);
+/** The leases of `ledger` that the board may resize: the wide ones, and the fixed ones of unnamed cores, which become wide when called on (HEY-655); none parked, the oldest first. PURE. */
+export const resizable = (ledger: Ledger): Lease[] => ledger.filter((lease) => (isWide(lease) || (lease.elastic === undefined && isOfUnnamedCores(lease))) && lease.parked === undefined).toSorted((a, b) => a.at - b.at);
 
 /**
  * The wide `lease` as it is after a look, by the `next` jobs: what it may have under way (`share`) and the most it may hold for those who wait (`called`). It is never under what it started with, whatever the

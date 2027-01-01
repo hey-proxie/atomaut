@@ -8,7 +8,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { SCHEMA } from "../config-schema/config-schema.ts";
+import { IMPROVEMENT_ROWS } from "../config-schema/config-schema-improvements.ts";
 import { clones } from "../settings-view/settings-fixture.ts";
+import type { ImprovementSettings } from "./index.types.ts";
 import { defaultInstance } from "./instance-identity.ts";
 import { hasPlansInBatches } from "./planning-readers.ts";
 import { parseTicketSettings } from "./settings-parse.ts";
@@ -89,6 +91,7 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     evalTokenCap: 300_000_000,
     evalLive: false,
     competitive: undefined,
+    improvements: undefined,
     ciBudgetMinutes: 300,
     ciHoldPublic: false,
     updateMaxDeferHours: 2,
@@ -432,4 +435,29 @@ test("HEY-641: tickets.competitive refuses enabled without maxUsd, another numbe
   for (const [value, key] of cases) assert.equal(refused(value), `tickets.competitive${key}`, JSON.stringify(value));
   assert.equal(refused({ _why: "a note", reviewers: 1 }), "accepted");
   assert.throws(() => competitive({ competitive: { builders: 3 } }), /not 3/, "the refusal says the value it was given");
+});
+
+const improvements = (tickets: Record<string, unknown>) => parseTicketSettings({ clones, tickets }, { home: "/home/me" }).improvements;
+
+test("HEY-642: tickets.improvements is off when absent, and its keys default to off", () => {
+  assert.equal(improvements({}), undefined);
+  assert.deepEqual(improvements({ improvements: {} }), { enabled: false, draftPulls: false, perWeek: 1, maxUsd: null });
+  assert.deepEqual(improvements({ improvements: { enabled: true, draftPulls: true, perWeek: 3, maxUsd: 7.5, _why: "a note" } }), { enabled: true, draftPulls: true, perWeek: 3, maxUsd: 7.5 });
+});
+
+test("HEY-642: the defaults the schema states for tickets.improvements are the ones it is read with", () => {
+  const stated = IMPROVEMENT_ROWS.filter(({ absent }) => absent === "default").map(({ key, default: value }) => [key.split(".").at(-1), JSON.parse(value as string) as unknown]);
+  const { maxUsd, ...defaults } = improvements({ improvements: {} }) as ImprovementSettings;
+  assert.equal(maxUsd, null);
+  assert.deepEqual(Object.fromEntries(stated), defaults);
+});
+
+test("HEY-642: tickets.improvements refuses by name enabled without maxUsd, draftPulls without enabled, and a wrong key or type", () => {
+  const cases: readonly (readonly [unknown, string])[] = [
+    [true, ""], [[], ""], [{ enabled: true }, ".maxUsd"], [{ draftPulls: true, maxUsd: 5 }, ".draftPulls"], [{ enabled: "yes" }, ".enabled"], [{ draftPulls: 1 }, ".draftPulls"],
+    [{ perWeek: 0 }, ".perWeek"], [{ perWeek: 1.5 }, ".perWeek"], [{ maxUsd: 0 }, ".maxUsd"], [{ maxUsd: "5" }, ".maxUsd"], [{ perweek: 2 }, ".perweek"],
+  ];
+  for (const [value, key] of cases) {
+    assert.throws(() => improvements({ improvements: value }), (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === `tickets.improvements${key}`, JSON.stringify(value));
+  }
 });

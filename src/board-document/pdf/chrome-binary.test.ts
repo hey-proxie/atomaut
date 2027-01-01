@@ -10,14 +10,21 @@
  * `spawnSync ... ENOENT` stack trace that names neither the missing browser nor what to do about it.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { test } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { blankComments } from "../../lib/blank-comments.ts";
+import { editionDay } from "../../board/board-discussion.ts";
+import { withEnvironment } from "../../lib/stand-ins/environment-fixture.ts";
+import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { Asked } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { resolveChromeBinary } from "./chrome-binary.ts";
+import { renderPdfEdition } from "./pdf-edition.ts";
 
-const SCRIPT = fileURLToPath(new URL("pdf-edition.ts", import.meta.url));
+/** Where the editions of this file are rendered, and their intermediate HTML is written. */
+const editions = mkdtempSync(join(tmpdir(), "editions-"));
 
 test("the env var override is used when it points at something real", () => {
   const found = resolveChromeBinary({
@@ -64,13 +71,21 @@ test("REFUSES with a readable sentence naming the env var, never a raw ENOENT, w
   );
 });
 
+after(() => rmSync(editions, { recursive: true, force: true }));
+
+/** The programs started to render an edition, with the environment naming `chrome`: each one's name, and the file it was told to print to. */
+function startedToRender(chrome: string): string[] {
+  const started: string[] = [];
+  const noting = ({ file, args }: Asked) => { started.push(file, ...args.filter((argument) => argument.startsWith("--print-to-pdf="))); return {}; };
+  const render = () => renderPdfEdition("# An edition", { outFlag: editions, release: false });
+  withEnvironment({ BOARD_DOCUMENT_CHROME: chrome, TMPDIR: editions }, () => answeringProgramsSync(noting, render));
+  return started;
+}
+
 test("main()'s PDF path actually CALLS resolveChromeBinary(), rather than hardcoding a path at the call site", () => {
-  const code = blankComments(readFileSync(SCRIPT, "utf8"));
-  const chromeAssignment = code.match(/\bchrome\s*=\s*([^;]+);/);
-  assert.ok(chromeAssignment, "no `chrome = ...` assignment found in pdf-edition.ts -- the call site "
-    + "moved or was renamed, and this scan needs updating rather than silently examining nothing");
-  assert.match(chromeAssignment[1], /^chromeOrRefuse\(\)$/,
-    `the call site assigns \`chrome = ${chromeAssignment[1].trim()}\`, not the resolver's return value -- `
-      + "this is issue #280's exact defect: a hardcoded path bypassing the cross-platform search");
-  assert.match(code, /function chromeOrRefuse\(\): string \{\s*try \{\s*return resolveChromeBinary\(\);/, "and `chromeOrRefuse` answers what the resolver found");
+  const named = fileURLToPath(import.meta.url);
+  assert.deepEqual(startedToRender(named), [basename(named), `--print-to-pdf=${join(editions, `a11ign-board-${editionDay()}.pdf`)}`],
+    "the one program started is the browser the search found, here the file the environment names (#280)");
+  assert.throws(() => startedToRender("/nonexistent/chrome"), /REFUSING to render: BOARD_DOCUMENT_CHROME=\/nonexistent\/chrome does not exist/,
+    "and what the search refuses stops the render");
 });

@@ -22,7 +22,7 @@ export class Queue {
   readonly #book: LeaseBook;
   readonly #memoryWaits: MemoryWaitLog;
   /** What the turns are judged by. */
-  readonly judging: Judging = { look: () => this.#book.look(), now: () => this.#seams.now(), peaks: () => this.#seams.peaks(), waiters: () => this.#waiters, ledger: () => this.#book.leases(), asks: (asking) => this.asks(asking) };
+  readonly judging: Judging = { look: () => this.#book.look(), now: () => this.#seams.now(), peaks: () => this.#seams.peaks(), runs: () => this.#seams.look().runs, waiters: () => this.#waiters, ledger: () => this.#book.leases(), asks: (asking) => this.asks(asking) };
   #waiters: Waiter[] = [];
 
   /** A queue with nobody in it, beside the leases of `book`, that reads through `seams`. */

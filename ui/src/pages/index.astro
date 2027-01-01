@@ -1,5 +1,6 @@
 ---
 /** The anchor never reaches the server, so the browser reads it and goes to the page the link meant. */
+import IconLinks from "../layouts/IconLinks.astro";
 import { ticketsHref } from "../shell/routes.ts";
 ---
 
@@ -9,6 +10,7 @@ import { ticketsHref } from "../shell/routes.ts";
     <meta charset="utf-8" />
     <title>Redirecting to {ticketsHref}</title>
     <meta name="robots" content="noindex" />
+    <IconLinks />
     <script>
       import { oldLinkTarget } from "../shell/old-links.ts";
       location.replace(oldLinkTarget(location.search, location.hash));

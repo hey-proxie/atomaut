@@ -7,11 +7,11 @@ import { renderMarkdown } from "../../ticket-eval/report.ts";
 import { proposalText } from "./proposal-text.ts";
 import type { Judged, Proposal } from "./propose.types.ts";
 
-/** Keeps what the attempt is tried with in `folder`: `planText`, the text of the plan, and the `diff`. */
-export function keepTried(folder: string, planText: string, diff: string): void {
-  writeFileSync(join(folder, "plan.json"), planText);
-  writeFileSync(join(folder, "patch.diff"), diff);
-}
+/** Keeps `planText`, the text of the plan the attempt is judged by, in `folder`. */
+export const keepPlan = (folder: string, planText: string): void => writeFileSync(join(folder, "plan.json"), planText);
+
+/** Keeps the `diff` the attempt tries in `folder`. */
+export const keepDiff = (folder: string, diff: string): void => writeFileSync(join(folder, "patch.diff"), diff);
 
 /** Keeps `proposal` in `folder`, with the results of `outcome` judged by `plan` when trials ran. */
 export function keepProposal(folder: string, proposal: Proposal, { outcome, plan }: Judged): void {

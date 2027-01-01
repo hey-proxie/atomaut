@@ -66,3 +66,9 @@ export type RefusedRun = { code: number; github: { calls: unknown[] }; };
 
 /** The option values `parseArgs` answers with, by the option's name. */
 export type FlagValues = Record<string, string | boolean | (string | boolean)[] | undefined>;
+
+/** The two ways a process reaches GitHub without the writer it was handed: the programs on its PATH, and `fetch`. */
+export type WayOut = { path: string; fetch: typeof globalThis.fetch };
+
+/** Something a test runs while the ways out of the process are watched. */
+export type WatchedWork<Result> = () => Promise<Result>;

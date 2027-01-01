@@ -1,5 +1,6 @@
 // @ts-check
 import { readdirSync, realpathSync, statSync } from "node:fs";
+import type { ServerResponse } from "node:http";
 import { dirname, extname, join, posix, resolve, sep } from "node:path";
 
 import { TOOL_ROOT } from "../../install/paths.ts";
@@ -171,6 +172,15 @@ export function fileHeaders(relative: string): Record<string, string> {
     "Cache-Control": isHashed ? "public, max-age=31536000, immutable" : "no-cache",
     "X-Content-Type-Options": "nosniff",
   };
+}
+
+/**
+ * The plain 404 of a file that is not there: nothing of the machine's paths or errors is in it.
+ * @param response the response it is sent in
+ */
+export function sendNotFound(response: ServerResponse): void {
+  response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+  response.end("not found");
 }
 
 /** Whether `path`, a request's pathname, is `/next` or under it: where the build was served until A11-202 moved it to `/`. */

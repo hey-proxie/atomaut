@@ -30,6 +30,7 @@ const OPTIONAL: Readonly<Record<string, ValueTest>> = {
   askedAt: (value) => Number.isFinite(value),
   learnCores: (value) => typeof value === "boolean",
   ownJobs: (value) => typeof value === "boolean",
+  runsBreakCheck: (value) => typeof value === "boolean",
 };
 
 const isCount = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 1;
@@ -90,6 +91,7 @@ export const HOLD_PARTS: Readonly<Record<string, ValueTest>> = {
   givesBack: optional((value) => typeof value === "boolean"),
   suite: optional(isCount),
   minJobs: optional(isCount),
+  runsBreakCheck: optional((value) => typeof value === "boolean"),
   learnt: optional(isLearntPart),
   wasFixed: optional((value) => typeof value === "boolean"),
   ownJobs: optional((value) => typeof value === "boolean"),

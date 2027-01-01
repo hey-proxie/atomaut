@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 
 import { attempt } from "../../lib/attempt.ts";
 import { DAY_MS } from "../retro-figures/record.ts";
-import type { Attempt, Candidate, EndedLine, LedgerLine, StartedLine } from "./ledger.types.ts";
+import type { Attempt, Candidate, EndedLine, LedgerLine, PatchedLine, StartedLine } from "./ledger.types.ts";
 
 /** How long a problem waits after a live attempt that did not help. */
 export const WAIT_MS = 30 * DAY_MS;
@@ -35,6 +35,7 @@ function lineOf(text: string): LedgerLine[] {
 /** Whether `line` holds every field its kind is read for. PURE. */
 function isLedgerLine(line: LedgerLine | null): boolean {
   if (typeof line?.id !== "string" || !Number.isFinite(new Date(line.at ?? NaN).getTime())) return false;
+  if (line.kind === "patch") return typeof line.patchHash === "string";
   if (line.kind === "start") return [line.fingerprint, line.patchHash, line.mode].every((field) => typeof field === "string");
   return line.kind === "end" && typeof line.verdict === "string" && (line.costUsd === null || Number.isFinite(line.costUsd));
 }
@@ -51,7 +52,8 @@ export function appendLedger(stateDirectory: string, line: LedgerLine): void {
 /** Each attempt of `lines`, in the order they started. PURE. */
 export function attemptsOf(lines: readonly LedgerLine[]): Attempt[] {
   const ends = new Map(lines.filter((line): line is EndedLine => line.kind === "end").map((line) => [line.id, line]));
-  return lines.filter((line): line is StartedLine => line.kind === "start").map((line) => ({ ...line, end: ends.get(line.id) ?? null }));
+  const patches = new Map(lines.filter((line): line is PatchedLine => line.kind === "patch").map(({ id, patchHash }) => [id, patchHash]));
+  return lines.filter((line): line is StartedLine => line.kind === "start").map((line) => ({ ...line, patchHash: patches.get(line.id) ?? line.patchHash, end: ends.get(line.id) ?? null }));
 }
 
 /** Whether an attempt, by its `mode` and `end`, was a live one that could have spent on trials: an interrupted one may have. */
@@ -60,10 +62,18 @@ const hasSpent = ({ mode, end }: Attempt): boolean => mode === "live" && end?.ra
 /** Whether a live attempt showed no gain, by its `end`: rejected, inconclusive, or none, interrupted before it could say. */
 const didNotHelp = ({ end }: Attempt): boolean => end === null || end.verdict === "rejected" || end.verdict === "inconclusive";
 
-/** Why the patch `patchHash` on the problem `fingerprint` may not be tried at `now` after `attempts`, or null when it may. PURE. */
-export function refusalOf(attempts: readonly Attempt[], { fingerprint, patchHash }: Candidate, now: number): string | null {
+/** Why `candidate` may not be tried at `now` after `attempts`, or null when it may. PURE. */
+export const refusalOf = (attempts: readonly Attempt[], candidate: Candidate, now: number): string | null =>
+  triedRefusal(attempts, candidate) ?? waitRefusal(attempts, candidate.fingerprint, now);
+
+/** Why the patch `patchHash` may not be tried on the problem `fingerprint` again after `attempts`, or null when it may. PURE. */
+export function triedRefusal(attempts: readonly Attempt[], { fingerprint, patchHash }: Candidate): string | null {
   const tried = attempts.find((each) => hasSpent(each) && each.fingerprint === fingerprint && each.patchHash === patchHash);
-  if (tried !== undefined) return `this patch was already tried on this problem (attempt ${tried.id})`;
+  return tried === undefined ? null : `this patch was already tried on this problem (attempt ${tried.id})`;
+}
+
+/** Why no patch may be tried on the problem `fingerprint` at `now` after `attempts`, or null when one may. PURE. */
+export function waitRefusal(attempts: readonly Attempt[], fingerprint: string, now: number): string | null {
   const until = waitsUntil(attempts, fingerprint, now);
   return until === null ? null : `this problem waits until ${new Date(until).toISOString()} after an attempt that did not help`;
 }

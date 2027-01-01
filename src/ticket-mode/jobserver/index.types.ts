@@ -89,6 +89,8 @@ export type JobserverClient = Readonly<{
   stopped: (ask: StoppedAsk) => Promise<StoppedAnswer>;
   /** Give back what the lease of the process `pid` has booked, until this connection closes (HEY-506). This release's runs ask with `suite`; the board still serves `park` and `resume` for those of an earlier one. */
   park: (pid: number) => Promise<Released>;
+  /** Say that a break check runs inside the lease of the process `pid`, which so keeps its cores from now on; answered with how many it holds (HEY-655). An older board refuses it. */
+  keep: (pid: number) => Promise<KeptAnswer>;
   /** Answer once a suite may start under the lease of the process `pid`, first asked at `askedAt`; this connection is held open while the suite runs (HEY-552). */
   suite: (pid: number, onWaiting: (reason: string) => void, askedAt?: number) => Promise<Answer>;
   /** Resolves when the connection has closed, from either end. */
@@ -101,13 +103,13 @@ export type JobserverClient = Readonly<{
 }>;
 
 /** What is asked of the desk: by which process, for what name, and how much. What is left out is worked out as the lease is given. `single` is one process that asks for a total of memory (HEY-249): it holds one token, and its total is never cut. `minJobs` is the fewest of its `jobs` it may start with (HEY-306). `capsApart` says its client caps by `allowedBytes`, so it may be booked at less (HEY-446). `command` is what the command is, whatever it is named (`command-key.ts`, HEY-467). `wide` may start more workers than it is given cores (HEY-528). `suite` is a test suite's, which the desk holds to a least and serves in turn, by `askedAt`, when it first asked (HEY-552). `learnCores` says its caller named no cores, so it may be booked at what its command was seen to use (HEY-581). `ownJobs` says the `jobs` named are atomaut's own and no caller's, so what is not used of them may be lent (HEY-616). `leastBytes` is the least a test run the desk sizes is booked, whatever its history (HEY-618). `isLeastOurs` says the desk set `minJobs`, and no caller (HEY-634). */
-export type Ask = Readonly<{ pid: number; name: string; jobs?: number; minJobs?: number; memoryBytes?: number; command?: string; scope?: string; wait?: boolean; detached?: boolean; single?: boolean; elastic?: boolean; capsApart?: boolean; wide?: boolean; suite?: boolean; askedAt?: number; learnCores?: boolean; ownJobs?: boolean; leastBytes?: number; isLeastOurs?: true }>;
+export type Ask = Readonly<{ pid: number; name: string; jobs?: number; minJobs?: number; memoryBytes?: number; command?: string; scope?: string; wait?: boolean; detached?: boolean; single?: boolean; elastic?: boolean; capsApart?: boolean; wide?: boolean; suite?: boolean; askedAt?: number; learnCores?: boolean; ownJobs?: boolean; leastBytes?: number; isLeastOurs?: true; runsBreakCheck?: boolean }>;
 
 /** What the holder of an elastic lease asks (HEY-291): what it was given when it started, which a restarted board makes its lease from; the items still `running`; and the most it can use from now on (`jobs`). */
 export type ShareAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; at: number; startedJobs: number; most?: number; perJobBytes: number; allowedPerJobBytes?: number; least?: number; running: number; jobs?: number; ownJobs?: boolean }>;
 
 /** What the holder of a share that no connection holds tells the board (HEY-339): what it really has, since when (`at`), for one that started on a local estimate, why (`estimated`), and whether its command named no memory, so what it does not use goes back (`givesBack`, HEY-525). */
-export type HoldAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; jobs: number; memoryBytes: number; allowedBytes?: number; at: number; asked?: number; single?: boolean; elastic?: Elastic; baselineBytes?: number; estimated?: string; givesBack?: boolean; suite?: number; learnt?: Learnt; wasFixed?: boolean; ownJobs?: boolean; minJobs?: number }>;
+export type HoldAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; jobs: number; memoryBytes: number; allowedBytes?: number; at: number; asked?: number; single?: boolean; elastic?: Elastic; baselineBytes?: number; estimated?: string; givesBack?: boolean; suite?: number; learnt?: Learnt; wasFixed?: boolean; ownJobs?: boolean; minJobs?: number; runsBreakCheck?: boolean }>;
 
 /** What `budget run` tells of a command that was stopped at the cap of its scope (HEY-467). */
 export type StoppedAsk = Readonly<{ pid: number; scope: string; peakBytes: number; capBytes: number }>;
@@ -116,6 +118,8 @@ export type StoppedAsk = Readonly<{ pid: number; scope: string; peakBytes: numbe
 export type NextAllowed = Readonly<{ nextBytes: number; isMost: boolean; isLimitBooked?: true }>;
 
 export type StoppedAnswer = (Readonly<{ ok: true }> & NextAllowed) | Readonly<{ ok: false; reason: string }>;
+
+export type KeptAnswer = Readonly<{ ok: true; jobs: number }> | Readonly<{ ok: false; reason: string }>;
 
 export type HoldAnswer = Readonly<{ ok: true; lease: Lease }> | Readonly<{ ok: false; reason: string }>;
 
@@ -146,7 +150,10 @@ export type Ledger = readonly Lease[];
 /** The whole `sentence` for a queued ask and, when it cannot start while the runs now live are live, the clause that says so (`stuck`). */
 export type QueueWords = Readonly<{ sentence: string; stuck: string | null }>;
 
-export type WaitingAsk = Readonly<{ name: string; pid?: number; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; shortOfMemory?: true; reserved?: true; cannotStart?: string; unused?: readonly UnusedBooking[] }>;
+export type WaitingAsk = Readonly<{ name: string; pid?: number; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; shortOfMemory?: true; reserved?: true; cannotStart?: string; unused?: readonly UnusedBooking[]; holder?: Holder }>;
+
+/** The lease that holds the most cores, as an ask that waits for cores is told of it (HEY-655): its `name`, its holder's `label`, the `jobs` booked to it and the host's `cores`. */
+export type Holder = Readonly<{ name: string; label: string; jobs: number; cores: number; isKeeping?: true }>;
 
 
 /** Says that a named wait for a lease is over. */

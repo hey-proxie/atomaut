@@ -15,12 +15,13 @@
  *   - the CLI hands the result's `install` to `claimLineFor`, so the word reaches the worker.
  */
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname,resolve } from "node:path";
+import { readdirSync } from "node:fs";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
+import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import type { ClaimOutcome } from "../../row-claim/claim-runners-and-vocabulary.types.ts";
 import { claimLineFor } from "../../row-claim/command/claim-cli-arguments.ts";
+import { runDispatchOrClaim } from "../../row-claim/command/claim-cli-commands.ts";
 import { BRANCH,claimIn, git, recorder, ROW, SESSION, withRepository } from "./row-claim-installs-worktree.test.support.ts";
 import type { Exec,InstallOutcome } from "./row-claim-installs-worktree.types.ts";
 
@@ -92,9 +93,9 @@ test("an install that leaves no `rstest` binary is `not ready:` and names it; a 
   });
 });
 
-test("the CLI hands the claim's `install` to `claimLineFor`, so the word reaches the worker", () => {
-  const here = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-  const source = readFileSync(resolve(here, "row-claim/command/claim-cli-commands.ts"), "utf8");
-  const call = source.match(/claimLineFor\(mode, \{ issueNumber, mySession \}, \{[\s\S]*?\}\);/)?.[0] ?? "";
-  assert.ok(/install: \(result as ClaimLineOutcome\)\.install/.test(call), `claimLineFor's call in the CLI hands it the result's install: ${call.slice(0, 300)}`);
+test("the CLI hands the claim's `install` to `claimLineFor`, so the word reaches the worker", async () => {
+  const claimed = { claimed: true, statusMoved: true, install: "install failed: ERR_PNPM_OUTDATED_LOCKFILE" } as ClaimOutcome;
+  const ran = await inProcess(() => runDispatchOrClaim({ mode: "claim", issueNumber: ROW, rest: [`--session=${SESSION}`] }, () => claimed));
+  assert.deepEqual([ran.status, ran.stderr], [0, ""]);
+  assert.match(ran.stdout, /^STARTED -- #871 .* \/ install failed: ERR_PNPM_OUTDATED_LOCKFILE\n$/);
 });

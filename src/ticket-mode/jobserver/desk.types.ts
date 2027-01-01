@@ -19,7 +19,7 @@ export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: num
 export type Resumption = Readonly<{ id: string; wanted: Wanted; least?: number }>;
 
 /** What an ask is sized by: the host, the clock and the learnt peaks. */
-export type Sizer = Readonly<{ look: () => Look; now: () => number; peaks: () => Peaks }>;
+export type Sizer = Readonly<{ look: () => Look; now: () => number; peaks: () => Peaks; runs: () => number }>;
 
 /** What the desk's turns are judged by: what an ask is sized by, the asks that wait and the leases. */
 export type Judging = Sizer & Readonly<{ waiters: () => readonly Waiter[]; ledger: () => Ledger; asks: (asking?: Waiter) => Asks }>;
