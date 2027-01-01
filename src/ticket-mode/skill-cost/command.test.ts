@@ -27,6 +27,8 @@ const skillText = (callId: string, characters: number) =>
 const prompt = line({ type: "user", origin: { kind: "human" }, message: { content: "carry on" } });
 const stop = (errors: string[]) => line({ type: "system", subtype: "stop_hook_summary", hookErrors: errors, hookInfos: [{ command: "node bin.ts ticket:hook stop /h/T-1", durationMs: 200 }] });
 
+const queued = (commandMode: string, kind: string) => line({ type: "attachment", attachment: { type: "queued_command", commandMode, origin: { kind }, prompt: "go" } });
+
 /** A projects folder holding each of the `sessions` under its ticket's folder. */
 function projects(sessions: Record<string, ProjectSession>): NodeJS.ProcessEnv {
   const home = temporaryDirectory("skill-cost");
@@ -163,4 +165,81 @@ test("the text names each table, and an argument the command does not take is re
   assert.throws(() => skillCostAnswer(["--sessions", "0"], environment), /whole number/);
   assert.throws(() => skillCostAnswer(["--ticket"], environment), /needs a value/);
   assert.throws(() => skillCostAnswer(["--since", "soon"], environment), /needs a date/);
+});
+
+test("a helper started after a push is in no skill's row, and one started before it is", () => {
+  const report = reportOf(projects({ "T-1": {
+    lines: [turn("m1", 1, { input: 1 }), skill(2, "clean-code-review"), shell(10, "git push"), turn("m2", 20, { input: 1 })],
+    helpers: [[turn("h1", 5, { input: 40 })], [turn("h2", 15, { input: 400 })]],
+  } }));
+  assert.equal(skillRow(report, "clean-code-review").spend.parts.helpers, 40);
+  assert.equal(report.totalUnits, 442);
+});
+
+test("instructions take no more of a turn than what it added to the carried conversation", () => {
+  const report = reportOf(projects({ "T-1": { lines: [turn("m1", 1, { input: 100 }), skill(2, "create-ticket"), skillText("c2", 4000), turn("m2", 3, { input: 110 })] } }));
+  const { parts } = skillRow(report, "create-ticket").spend;
+  assert.deepEqual([parts.carried, parts.instructions, parts.code], [200, 10, 0]);
+});
+
+test("a skill named by `name` is read, and a shell command after an edit leaves the review's cause an edit", () => {
+  const report = reportOf(projects({ "T-1": { lines: [
+    turn("m1", 1, { input: 1 }), skill(2, "clean-code-review"), edit(3), shell(4, "rm a.ts"),
+    turn("m2", 5, { input: 1 }), call(6, "Skill", { name: "/atomaut:clean-code-review" }),
+  ] } }));
+  assert.equal(skillRow(report, "clean-code-review").calls, 2);
+  assert.deepEqual([report.laterReviews.change.count, report.laterReviews.shell.count], [1, 0]);
+  assert.match(report.causes.find(({ name }) => name.startsWith("later reviews"))?.note ?? "", /^1 calls/);
+  assert.deepEqual(report.causes.filter(({ name }) => name.includes("the clean-code-review skill")), []);
+});
+
+test("a background notice's tokens are not counted as the Stop hook's", () => {
+  const notice = line({ type: "user", message: { content: "x".repeat(40) } });
+  const { stops } = reportOf(projects({ "T-1": { lines: [turn("m1", 1, { input: 100 }), stop([]), notice, turn("m2", 2, { input: 150 })] } }));
+  assert.deepEqual(stops.addedSilent, { count: 1, median: 40 });
+});
+
+test("only ticket folders are read, and the text and JSON name what could not be read, by its file", () => {
+  const environment = projects({ "T-1": { lines: ["{cut", "{cut"] } });
+  writeSession(join(environment.CLAUDE_CONFIG_DIR ?? "", "projects", "-h-tickets-worktrees-writer"), { lines: [turn("m1", 1, { input: 1 })] });
+  const json = skillCostAnswer(["--json"], environment);
+  assert.ok(json.startsWith("{\n  \"sessions\": 0,"), json.slice(0, 40));
+  assert.match((JSON.parse(json) as Report).unread.join(","), /s1\.jsonl are not JSON$/);
+  assert.ok(skillCostAnswer([], environment).includes("## Not read (not counted as 0)"));
+  const whole = { "T-1": { lines: [turn("m1", 1, { input: 1 })] } };
+  assert.ok(!skillCostAnswer([], projects(whole)).includes("## Not read"));
+});
+
+test("a prompt queued while the run was busy ends a span, and a queued notice does not", () => {
+  const report = reportOf(projects({ "T-1": { lines: [
+    turn("m1", 1, { input: 1 }), skill(2, "clean-code-review"), queued("task-notification", "task-notification"),
+    turn("m2", 3, { input: 10 }), queued("prompt", "human"), turn("m3", 4, { input: 100 }),
+  ] } }));
+  assert.equal(skillRow(report, "clean-code-review").spend.tokens.input, 11);
+});
+
+test("after a compaction a span carries what its first turn since then held", () => {
+  const report = reportOf(projects({ "T-1": { lines: [
+    turn("m1", 1, { input: 1000 }), skill(2, "create-ticket"), line({ type: "system", subtype: "compact_boundary" }),
+    turn("m2", 3, { input: 100 }), turn("m3", 4, { input: 130 }),
+  ] } }));
+  const { parts } = skillRow(report, "create-ticket").spend;
+  assert.deepEqual([parts.carried, parts.code], [1000 + 100 + 100, 30]);
+});
+
+test("a later call counts the skill text an earlier one left in the conversation as instructions", () => {
+  const report = reportOf(projects({ "T-1": { lines: [
+    turn("m1", 1, { input: 100 }), skill(2, "clean-code-review"), skillText("c2", 40), shell(3, "git push"),
+    turn("m2", 4, { input: 100 }), skill(5, "clean-code-review"),
+  ] } }));
+  const { parts } = skillRow(report, "clean-code-review").spend;
+  assert.deepEqual([parts.instructions, parts.carried], [10, 190]);
+});
+
+test("a redirect to a file outside the checkout is not a command that may have edited", () => {
+  const report = reportOf(projects({ "T-1": { lines: [
+    turn("m1", 1, { input: 1 }), skill(2, "clean-code-review"), shell(3, "npm run x > /home/a/.cache/x.log"), shell(4, "echo ok > /home/a/tickets/T-1/outcome.json"),
+    turn("m2", 5, { input: 1 }), skill(6, "clean-code-review"), shell(7, "echo x > src/a.ts"), turn("m3", 8, { input: 1 }), skill(9, "clean-code-review"),
+  ] } }));
+  assert.deepEqual([report.laterReviews.none.count, report.laterReviews.shell.count], [1, 1]);
 });

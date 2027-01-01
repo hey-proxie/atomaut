@@ -18,6 +18,8 @@ export class Walk {
   readonly stops: StopFiring[] = [];
   readonly #turns: ReadonlyMap<string, Turn>;
   readonly #byCall = new Map<string, OpenSpan>();
+  readonly #loaded = new Map<string, number>();
+  #compactions = 0;
   #open: OpenSpan | undefined;
   #sinceReview: Before = "none";
   #waiting: Waiting | undefined;
@@ -33,6 +35,7 @@ export class Walk {
       case "tool": { this.#tool(event); break; }
       case "prompt": { this.#prompt(event.tokens); break; }
       case "notice": { this.#input(event.tokens); break; }
+      case "compaction": { this.#compactions += 1; break; }
       case "skillText": { this.#load(this.#byCall.get(event.callId), event.tokens); break; }
       case "skillFile": { this.#load(this.#open, event.tokens); break; }
       default: { this.#stop(event); }
@@ -41,7 +44,8 @@ export class Walk {
 
   #turn(turn: Turn): void {
     this.#settle(turn);
-    this.placed.push({ turn, span: this.#open, instructions: this.#open?.instructions ?? 0, isFixing: this.#open?.isFixing ?? false });
+    const { instructions = 0, isFixing = false } = this.#open ?? {};
+    this.placed.push({ turn, span: this.#open, instructions, isFixing, compactions: this.#compactions });
   }
 
   /** Says what `turn`, the one after a Stop firing, gained. */
@@ -104,7 +108,7 @@ export class Walk {
 
   #newSpan(skill: string, at: number): OpenSpan {
     const nth = this.spans.filter((each) => each.skill === skill).length + 1;
-    const span: OpenSpan = { skill, nth, from: at, to: Infinity, instructions: 0, isFixing: false };
+    const span: OpenSpan = { skill, nth, from: at, to: Infinity, instructions: 0, held: this.#loaded.get(skill) ?? 0, isFixing: false };
     if (skill === REVIEW) this.#review(span);
     this.spans.push(span);
     return span;
@@ -129,7 +133,9 @@ export class Walk {
   }
 
   #grow(span: OpenSpan | undefined, tokens: number): void {
-    if (span !== undefined) Object.assign(span, { instructions: span.instructions + tokens });
+    if (span === undefined) return;
+    Object.assign(span, { instructions: span.instructions + tokens });
+    this.#loaded.set(span.skill, (this.#loaded.get(span.skill) ?? 0) + tokens);
   }
 
   #close(at = Infinity): void {

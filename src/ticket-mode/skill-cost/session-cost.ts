@@ -2,7 +2,7 @@
  * One session's cost: its turns divided into the spans of the skills it called, its helpers added to the span they started in, and the Stop hooks' firings. PURE.
  */
 import type { Turn } from "../outcomes/index.types.ts";
-import type { Measured, SpanBook } from "./session-cost.types.ts";
+import type { Carried, Measured, SpanBook } from "./session-cost.types.ts";
 import { Walk } from "./session-walk.ts";
 import type { OpenSpan, Placed } from "./session-walk.types.ts";
 import type { SessionCost, Span } from "./skill-cost.types.ts";
@@ -26,15 +26,15 @@ export function sessionCost(measured: Measured): SessionCost {
 class Tally {
   readonly total = new SpendBook();
   readonly books: ReadonlyMap<OpenSpan, SpanBook>;
-  readonly #carried = new Map<OpenSpan, number>();
+  readonly #carried = new Map<OpenSpan, Carried>();
 
   constructor(spans: readonly OpenSpan[]) {
     this.books = new Map(spans.map((span) => [span, { spend: new SpendBook(), fixingUnits: 0 }]));
   }
 
-  /** Adds one placed turn: its `turn`, the `span` it was made in, the `instructions` that held and whether it `isFixing`. */
-  turn({ turn, span, instructions, isFixing }: Placed): void {
-    const spend = { tokens: turn.tokens, parts: partsOf(turn.tokens, { carried: this.#carriedBy(span, turn), instructions }) };
+  turn(placed: Placed): void {
+    const { turn, span, instructions, isFixing } = placed;
+    const spend = { tokens: turn.tokens, parts: partsOf(turn.tokens, { carried: this.#carriedBy(placed), instructions, held: span?.held ?? 0 }) };
     this.total.add(turn.model, spend);
     const book = span === undefined ? undefined : this.books.get(span);
     if (book === undefined) return;
@@ -42,12 +42,15 @@ class Tally {
     if (isFixing) book.fixingUnits += totalParts(spend.parts);
   }
 
-  /** The context of the first turn of `span`, which `turn` is when none was seen; a turn outside every span carries all of its own. */
-  #carriedBy(span: OpenSpan | undefined, turn: Turn): number {
+  /** For a `placed` turn: the context of its span's first turn, or of its first since the conversation was last compacted, which is what it then carries; a turn outside every span carries all of its own. */
+  #carriedBy(placed: Placed): number {
+    const { turn, span, compactions } = placed;
     const context = contextOf(turn.tokens);
     if (span === undefined) return context;
-    if (!this.#carried.has(span)) this.#carried.set(span, context);
-    return this.#carried.get(span) as number;
+    const known = this.#carried.get(span);
+    if (known?.compactions === compactions) return known.tokens;
+    this.#carried.set(span, { compactions, tokens: context });
+    return context;
   }
 
   /** Adds a helper's `turns`: it belongs to the span that was open when its first turn was made. */

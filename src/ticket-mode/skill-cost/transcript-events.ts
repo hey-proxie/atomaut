@@ -21,6 +21,8 @@ class EventReader {
   take(record: EventRecord | null): void {
     if (record?.type === "assistant") this.#assistant(record);
     else if (record?.type === "user") this.events.push(...userEvents(record));
+    else if (record?.type === "attachment") this.events.push(...queuedEvents(record));
+    else if (record?.subtype === "compact_boundary") this.events.push({ kind: "compaction" });
     else if (record?.subtype === "stop_hook_summary") this.events.push(stopEvent(record));
   }
 
@@ -77,6 +79,13 @@ function userEvents(record: EventRecord): TranscriptEvent[] {
   if (record.origin?.kind === "human") return [{ kind: "prompt", tokens }];
   if (record.isMeta === true && record.sourceToolUseID !== undefined) return [{ kind: "skillText", callId: record.sourceToolUseID, tokens }];
   return isNotice(record) ? [{ kind: "notice", tokens }] : skillFileEvents(record);
+}
+
+/** What was queued while the run was busy, as its `attachment` record holds it: a person's or the board's prompt, or a notice. */
+function queuedEvents({ attachment }: EventRecord): TranscriptEvent[] {
+  if (attachment?.type !== "queued_command") return [];
+  const kind = attachment.commandMode === "prompt" && attachment.origin?.kind === "human" ? "prompt" : "notice";
+  return [{ kind, tokens: tokensIn(textOf(attachment.prompt)) }];
 }
 
 /** New input that no person or board typed, such as a background task's notice, told by `isMeta` and `message`: it ends no span, but the context it adds is not the Stop hook's. */

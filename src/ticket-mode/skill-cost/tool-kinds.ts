@@ -6,7 +6,7 @@ import { isHeldCommand } from "../hook/pre-pr-review.ts";
 const EDIT_TOOLS: ReadonlySet<string> = new Set(["Edit", "Write", "NotebookEdit"]);
 const CHECKOUT = "/tickets/worktrees/";
 const TEST_RUN = /\b(?:npm|pnpm)\b[^\n;&|]*\b(?:test|check(?::changed)?|lint|typecheck)\b|\brstest\b|\bnode\s[^\n;&|]*--test\b|\bpytest\b|\bbats\s/;
-const MAY_WRITE = /\bsed\s+-\S*i|(?<![&\d>=-])>{1,2}(?![&>=])\s*(?!\/dev\/null)|\btee\b|\b(?:python3?|perl|patch|mv|cp|rm)\s|\bnode\s+-e\b|\bgit\s+(?:merge|rebase|checkout|restore|apply|cherry-pick|reset|revert|pull|stash)\b|--fix\b/;
+const MAY_WRITE = /\bsed\s+-\S*i|(?<![&\d>=-])>{1,2}(?![&>=])(?!\s*["']?(?:\/dev\/null|\/tmp\/|\S*\/\.cache\/|\S*\/tickets\/(?!worktrees\/)))|\btee\b|\b(?:python3?|perl|patch|mv|cp|rm)\s|\bnode\s+-e\b|\bgit\s+(?:merge|rebase|checkout|restore|apply|cherry-pick|reset|revert|pull|stash)\b|--fix\b/;
 
 /** The shell command of a call, from its tool's `name` and `input`; none for any other tool. */
 const commandOf = (name: string, input: Record<string, unknown>): string => (name === "Bash" ? String(input.command ?? "") : "");

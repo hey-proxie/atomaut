@@ -9,6 +9,7 @@ export type Block = { type?: string; id?: string; name?: string; text?: string; 
 export type EventRecord = TranscriptRecord & {
   origin?: { kind?: string };
   sourceToolUseID?: string;
+  attachment?: { type?: string; commandMode?: string; prompt?: unknown; origin?: { kind?: string } };
   toolUseResult?: { file?: { filePath?: string; content?: string } };
   hookInfos?: { command?: string; durationMs?: number }[];
   hookErrors?: unknown[];
@@ -24,6 +25,7 @@ export type TranscriptEvent =
   | { kind: "notice"; tokens: number }
   | { kind: "skillText"; callId: string; tokens: number }
   | { kind: "skillFile"; tokens: number }
+  | { kind: "compaction" }
   | ({ kind: "stop" } & Pick<StopFiring, "isSentBack" | "hooks">);
 
 /** A transcript's events and its turns by message id, or why it could not be read. */

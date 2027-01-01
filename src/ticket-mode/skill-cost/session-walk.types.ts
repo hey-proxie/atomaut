@@ -8,6 +8,8 @@ export type OpenSpan = Pick<Span, "skill" | "nth" | "before" | "isNested"> & {
   to: number;
   /** The tokens of skill text loaded in it so far. */
   instructions: number;
+  /** The tokens of this skill's text an earlier call left in the conversation. */
+  held: number;
   /** Whether an edit or a test run has been made in it. */
   isFixing: boolean;
   /** For a nested skill, the span it was called inside. */
@@ -15,7 +17,7 @@ export type OpenSpan = Pick<Span, "skill" | "nth" | "before" | "isNested"> & {
 };
 
 /** A turn with the span it was made in, and what that span held then. */
-export type Placed = { turn: Turn; span: OpenSpan | undefined; instructions: number; isFixing: boolean };
+export type Placed = { turn: Turn; span: OpenSpan | undefined; instructions: number; isFixing: boolean; compactions: number };
 
 /** A call of a tool, as the walk takes it. */
 export type ToolEvent = Extract<TranscriptEvent, { kind: "tool" }>;

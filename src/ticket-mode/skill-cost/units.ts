@@ -9,7 +9,7 @@ import type { SpanState } from "./units.types.ts";
 
 export const WRITE_UNITS = 1.25;
 const READ_UNITS = 0.1;
-export const OUTPUT_UNITS = 5;
+const OUTPUT_UNITS = 5;
 
 export const NO_TOKENS: Tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 };
 const NO_PARTS: Parts = { instructions: 0, carried: 0, code: 0, output: 0, helpers: 0 };
@@ -27,7 +27,7 @@ export const totalParts = ({ instructions, carried, code, output, helpers }: Par
 
 /**
  * A turn's units inside a span. The prompt's first `carried` tokens are the conversation as the skill found it, and the cache holds the prompt's start, so they are the cheapest part of it.
- * Of what follows them, the instructions take their share by tokens.
+ * Of what follows them, the instructions take their share by tokens; skill text an earlier call left in the carried part is instructions too.
  * @param tokens the turn's usage
  * @param span what the span had when the turn was made
  */
@@ -40,7 +40,8 @@ export function partsOf(tokens: Tokens, span: SpanState): Parts {
   const rest = inputUnits(tokens) - carried;
   const added = context - carriedTokens;
   const instructions = added > 0 ? rest * Math.min(span.instructions, added) / added : 0;
-  return { ...NO_PARTS, instructions, carried, code: rest - instructions, output: OUTPUT_UNITS * tokens.output };
+  const held = carriedTokens > 0 ? carried * Math.min(span.held, carriedTokens) / carriedTokens : 0;
+  return { ...NO_PARTS, instructions: instructions + held, carried: carried - held, code: rest - instructions, output: OUTPUT_UNITS * tokens.output };
 }
 
 /** A turn's `tokens` when it is a helper's: its units are one part. */

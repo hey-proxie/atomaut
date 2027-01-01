@@ -90,7 +90,7 @@ function reviewCauses(reviews: readonly Span[]): Cause[] {
 /** What the helper agents of `sessions` spent. */
 function helperCause(sessions: readonly SessionCost[]): Cause {
   const sum = (of: HelperFigure) => sessions.reduce((total, { helpers }) => total + of(helpers), 0);
-  return { name: "helper agents", units: sum(({ units }) => units), note: `${sum(({ count }) => count)} helpers` };
+  return { name: "helper agents", units: sum(({ units }) => units), note: `${sum(({ count }) => count)} helpers; their units are also in the span each started in` };
 }
 
 /** One cause for each skill of `spans` that is not the review. */
@@ -103,7 +103,7 @@ function skillCauses(spans: readonly Span[]): Cause[] {
 /** The later reviews among `spans`, by what stood before each. */
 function laterReviews(spans: readonly Span[]): Report["laterReviews"] {
   const entries = LATER_KINDS.map((kind) => {
-    const found = spans.filter(({ skill, before }) => skill === REVIEW && before === kind);
+    const found = spans.filter(({ before }) => before === kind);
     return [kind, { count: found.length, units: spanUnits(found) }] as const;
   });
   return Object.fromEntries(entries) as Report["laterReviews"];

@@ -50,6 +50,7 @@ function stopLines({ firings, silent, sentBack, hooks, addedSilent, addedSentBac
   return [
     `${firings} firings: ${silent} said nothing, ${sentBack} sent the run back.`,
     ...hooks.map((hook) => `- ${hook.name}: ${hook.firings} timed runs, median ${whole(hook.medianMs)} ms, 95th percentile ${whole(hook.p95Ms)} ms`),
+    "A run Claude Code records no time for is not among the timed ones: it records none for a run of the board's hook that sends the run back.",
     `Tokens the next turn gained beyond the last output and the new input's estimate: median ${whole(addedSilent.median)} after ${addedSilent.count} silent firings; median ${whole(addedSentBack.median)} after ${addedSentBack.count} sending-back firings.`,
   ].join("\n");
 }
