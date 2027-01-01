@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * Whether an open ticket already says what a worker found, in other words (HEY-265). `covering.ts` counts a ticket only when it contains the finding's whole title; this adds the rule that groups held findings (`held.ts`), at a
- * stricter threshold, since a wrong match here joins a finding to a ticket somebody wrote and not to another finding; and a ticket at the same place (`held/place.ts`, HEY-628), however it is worded. Either match therefore keeps the
+ * stricter threshold, since a wrong match here joins a finding to a ticket somebody wrote and not to another finding; and a ticket at the same place (`held/place.ts`, HEY-628), however it is worded. Neither match counts a ticket that holds another finding of the same worker. Either match otherwise keeps the
  * finding's text: it is written on the ticket as a comment ({@link commentFoundOnce}), so a wrong match costs a misplaced comment and not a lost defect.
  */
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
@@ -27,37 +27,47 @@ const NAMES_SEARCHED = 3;
  * @param compared the finding
  */
 export function coveringOf(tracker: Tracker, say: SayLine, compared: Compared): Promise<Covering> {
-  const atPlace = (open: readonly Ticket[]): Promise<string | null> => ticketAtPlace(tracker.source, compared, open);
+  const apart = (candidates: readonly Ticket[]): Promise<string | null> => firstApart(tracker.source, compared, candidates);
+  const atPlace = (open: readonly Ticket[]): Promise<string | null> => apart(ticketsAtPlace(compared, open));
+  const alike = (open: readonly Ticket[]): Promise<string | null> => apart([...alikeTickets(compared, open), ...ticketsAtPlace(compared, open)]);
   const words = compared.place?.names.slice(0, NAMES_SEARCHED) ?? [];
-  return coveredBy(tracker, say, { text: compared.title, alike: (open) => alikeTicket(compared, open) ?? atPlace(open), again: { words, alike: atPlace } });
+  return coveredBy(tracker, say, { text: compared.title, alike, again: { words, alike: atPlace } });
 }
 
 /**
- * The key of the first of `open` whose title is like the finding's, or null. PURE.
+ * Those of `open` whose title is like the finding's, best first, but for the finder's own run tickets. PURE.
  * @param compared the finding
  * @param open the open tickets a search of its title found, best first
  */
-export function alikeTicket(compared: Compared, open: readonly Pick<Ticket, "key" | "title">[]): string | null {
+export function alikeTickets<Titled extends Pick<Ticket, "key" | "title">>(compared: Compared, open: readonly Titled[]): Titled[] {
   const others = open.filter(({ key }) => !compared.runKeys.includes(key));
   const found = tokensOf(compared.title);
   const weights = weightsOf([...new Set([compared.title, ...compared.heldTitles, ...others.map(({ title }) => title)])].map(tokensOf));
-  return others.find(({ title }) => doesJoin([found, tokensOf(title)], weights, TICKET_LIKENESS))?.key ?? null;
+  return others.filter(({ title }) => doesJoin([found, tokensOf(title)], weights, TICKET_LIKENESS));
 }
 
 /** Whether `text` says that a worker of one of the `runKeys` of the finding found it: that worker wrote them as two findings, so they are two (HEY-265). */
 const isFoundBy = (text: string, { runKeys }: Compared): boolean => runKeys.some((runKey) => text.includes(`by ${runKey}'s worker`));
 
 /**
- * The key of the first of `open` at the finding's place that holds no other finding of its finder, or null. THROWS when a ticket's comments cannot be read.
- * @param source the tracker, whose comments hold the findings joined to a ticket
+ * Those of `open` at the finding's place, best first, but for the finder's own run tickets. PURE.
  * @param compared the finding
  * @param open the open tickets a search found, best first
  */
-async function ticketAtPlace(source: Partial<Commenting>, compared: Compared, open: readonly Ticket[]): Promise<string | null> {
-  if (compared.place === undefined) return null;
-  for (const ticket of open) {
-    const isCandidate = !compared.runKeys.includes(ticket.key) && !isFoundBy(ticket.description, compared) && isSamePlace(compared.place, placeOf(ticket));
-    if (isCandidate && !(await isJoinedByFinder(source, ticket.key, compared))) return ticket.key;
+function ticketsAtPlace(compared: Compared, open: readonly Ticket[]): Ticket[] {
+  return open.filter((ticket) => !compared.runKeys.includes(ticket.key) && isSamePlace(compared.place, placeOf(ticket)));
+}
+
+/**
+ * The key of the first of `candidates` that holds no other finding of a finder, in its description or a comment, or null: two findings of one worker are two (HEY-265). THROWS when a ticket's comments cannot be read.
+ * @param source the tracker, whose comments hold the findings joined to a ticket
+ * @param compared the finding
+ * @param candidates the tickets that say what the finding says, the likeliest first; one may be named twice
+ */
+async function firstApart(source: Partial<Commenting>, compared: Compared, candidates: readonly Ticket[]): Promise<string | null> {
+  const once = new Set(candidates);
+  for (const ticket of once) {
+    if (!isFoundBy(ticket.description, compared) && !(await isJoinedByFinder(source, ticket.key, compared))) return ticket.key;
   }
   return null;
 }

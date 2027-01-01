@@ -63,7 +63,7 @@ function boardOf(dailyCap: number, over: Partial<TicketSource> = {}) {
   const searches: string[] = [];
   const open = new Map(RUNS.map((key) => [key, `Run ${key}`]));
   const created: string[] = [];
-  const source = { ...tracker, createTicket: async (input: Parameters<NonNullable<TicketSource["createTicket"]>>[0]) => { created.push(input.title); return tracker.createTicket(input); },
+  const source = { ...tracker, createTicket: async (input: Parameters<NonNullable<TicketSource["createTicket"]>>[0]) => { created.push(input.title); const filed = await tracker.createTicket(input); open.set(filed.key, input.title); return filed; },
     search: async (text: string, options?: SearchOptions) => { if (options?.closed !== true) searches.push(text); return options?.closed === true ? [] : open.keys().map((key) => present(tracker.ticketOf(key), "the tracker ticket under the key")).toArray(); }, ...over } as unknown as TicketSource;
   const clock = { ms: T0 };
   const queue = { value: { entries: RUNS.map((key) => ({ ticket: { key }, phase: "finished", repos: ["atomaut"] }) as unknown as Entry), max: 1, paused: false } as Queue };
@@ -313,12 +313,26 @@ test("HEY-265: an entry written twice in a run's file is one filing and one requ
   assert.deepEqual([board.created, board.queue.value.writers?.length], [["Fix login"], 1]);
 });
 
+const TWO_ALIKE = ["Board page shows a wrong count for merged pulls", "Board page shows a wrong age for merged runs"];
+
 test("HEY-265: two findings of one worker are two tickets, however alike their titles", async () => {
-  const board = boardOf(5, { search: async () => [] });
-  const titles = ["Board page shows a wrong count for merged pulls", "Board page shows a wrong age for merged runs"];
-  board.found("A11-1", titles.map((title) => finding(title)));
+  const board = boardOf(5);
+  board.found("A11-1", TWO_ALIKE.map((title) => finding(title)));
   await board.pass();
-  assert.deepEqual(board.created, titles);
+  assert.deepEqual(board.created, TWO_ALIKE);
+  assert.deepEqual(board.tracker.comments, []);
+});
+
+test("HEY-644: a worker's finding read in a later pass is filed beside the ticket an earlier pass filed for its like-titled first", async () => {
+  const board = boardOf(5);
+  const findings = TWO_ALIKE.map((title) => finding(title));
+  board.found("A11-1", findings.slice(0, 1));
+  await board.pass();
+  board.advance(HOUR);
+  board.found("A11-1", findings);
+  await board.pass();
+  assert.deepEqual(board.created, TWO_ALIKE);
+  assert.deepEqual(board.tracker.comments, []);
 });
 
 test("HEY-265: a finding that a person released while the board dropped it is filed, and is not listed as dropped", async () => {

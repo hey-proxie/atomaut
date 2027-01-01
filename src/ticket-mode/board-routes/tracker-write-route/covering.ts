@@ -14,7 +14,7 @@ import { fileHere } from "./filing-here.ts";
 import { refuse, whoOf } from "./request-checks.ts";
 
 /**
- * Filed through this board's tracker unless it already has a ticket that covers it: `[200, { key, covered: true }]` for the covering ticket, a 503 when the search failed, a 502 when a ticket that only says the same in other words could not be commented on, and a 400
+ * Filed through this board's tracker unless it already has a ticket that covers it: `[200, { key, covered: true }]` for the covering ticket, a 503 when the search failed or a matching ticket's comments could not be read, a 502 when a ticket that only says the same in other words could not be commented on, and a 400
  * when the tracker cannot search, all filing nothing.
  *
  * @param dependencies what the routes write through
@@ -25,7 +25,7 @@ export async function fileUnlessCovered(dependencies: TrackerWriteDependencies, 
   if (!hasFeatures(source, "search")) return refuse(400, "this instance's tracker cannot search, so a filing that asks unlessCovered is not filed");
   const covering = await coveringOfFiling({ ...dependencies, source }, body);
   if (covering.state === "covered") return covering.alike === true ? coveredByAlike(dependencies, body, covering.key) : [200, { key: covering.key, covered: true }];
-  if (covering.state === "unknown") return refuse(503, "the tracker could not be searched for the title, so nothing was filed: see the board's log for why");
+  if (covering.state === "unknown") return refuse(503, "the tracker could not be searched for the title, so nothing was filed (a matching ticket's comments that cannot be read count too): see the board's log for why");
   return fileHere(dependencies, body);
 }
 
