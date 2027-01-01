@@ -95,3 +95,30 @@ test("HEY-621: a checkout with no origin/main, and one with no commit, each stil
   assert.equal(fixtureGit(copy, "rev-list", "--count", "HEAD").trim(), "1");
   assert.equal(fixtureGit(copy, "rev-parse", "--show-object-format").trim(), "sha256");
 });
+
+const originIn = (directory: string): string => fixtureGit(directory, "remote", "get-url", "origin").trim();
+const pushFromCopy = (copy: string): string => fixtureGit(copy, "push", "--quiet", "origin", "HEAD:refs/heads/pushed");
+
+test("HEY-661: a copy's origin has the checkout's address without its user name and password", async () => {
+  const { root } = changedCheckout();
+  fixtureGit(root, "remote", "add", "origin", "https://someone:a-token@example.invalid/a/repository.git");
+  const copy = await copyOf(root);
+  assert.equal(originIn(copy), "https://example.invalid/a/repository.git");
+  assert.ok(!readFileSync(join(copy, ".git/config"), "utf8").includes("a-token"));
+});
+
+test("HEY-661: a push from a copy fails, and the repository its origin names gains no ref", async () => {
+  const { root } = changedCheckout();
+  const remote = join(temporaryDirectory("copy-repository-"), 'a "bare" #1\\ repository.git');
+  fixtureGit(root, "init", "--quiet", "--bare", remote);
+  fixtureGit(root, "remote", "add", "origin", remote);
+  const copy = await copyOf(root);
+  assert.equal(originIn(copy), remote);
+  assert.throws(() => pushFromCopy(copy));
+  assert.equal(fixtureGit(remote, "for-each-ref"), "");
+});
+
+test("HEY-661: a checkout with no origin gives a copy with none", async () => {
+  const copy = await copyOf(bareRepository({ value: "1\n" }));
+  assert.equal(fixtureGit(copy, "remote"), "");
+});

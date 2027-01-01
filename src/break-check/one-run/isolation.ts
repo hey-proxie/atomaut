@@ -21,7 +21,9 @@ const TOOL_PREFIX = /^(ATOMAUT|AGENT_ORG)_/;
 const NAMES_A_PATH = /(^|[:=])[/~]/;
 const STAND_IN = '#!/bin/sh\necho "atomaut break-check: a run of the tests starts no unit" >&2\nexit 1\n';
 const RUNNABLE = 0o755;
-const CLOSED = ["--die-with-parent", "--unshare-pid", "--unshare-net", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run"];
+/** HEY-661: a `/proc` of the sandbox's own pid namespace lists no lock whose taker has ended, as `flock`'s has, so the host's list is bound over it. `-try`: a system may have none. */
+const HOST_LOCKS = ["--ro-bind-try", "/proc/locks", "/proc/locks"];
+const CLOSED = ["--die-with-parent", "--unshare-pid", "--unshare-net", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", ...HOST_LOCKS, "--tmpfs", "/tmp", "--tmpfs", "/run"];
 const SANDBOX_HOME = "/tmp/home";
 /** Newer pnpm checks the install before `exec`, finds another store under the run's `HOME` and installs again, which needs the network and writes into the copy. pnpm 12 reads the first name (HEY-111) and pnpm 10 the second. */
 const NO_INSTALL_CHECK = ["pnpm_config_verify_deps_before_run=false", "npm_config_verify_deps_before_run=false"];

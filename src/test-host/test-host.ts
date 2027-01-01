@@ -37,7 +37,7 @@ import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-runs/test-run
 import { SLOT_DIR_ENV } from "../suite-slots/suite-slot-record/slot-folder.ts";
 import { markRunRefused } from "./run-refusal.ts";
 import type { AmendLaidHost, BrowsersEnvironment, LaidHost, LayStep, NamedTreeTarget, RemoveLaid } from "./test-host.types.ts";
-import { dropAgentRunVariables, dropRunVariables, TEST_HOST_LAID_ENV } from "./test-host/run-variables.ts";
+import { dropAgentRunVariables, dropMemoryFolderVariables, dropRunVariables, TEST_HOST_LAID_ENV } from "./test-host/run-variables.ts";
 import { changedLine, failOn, watchRun } from "./test-host/sentinel.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusalError } from "./test-host/test-host-project-tree.ts";
 import type { Git } from "./test-host/test-host-project-tree.types.ts";
@@ -78,15 +78,18 @@ export default async function setup(): Promise<RemoveLaid> {
 
 /**
  * The `node --import` entry: unless `env` already names the laid host, watch the live one, lay a fixture, and check and remove it when the process exits.
+ * A run laid here also loses its session's memory folder, before the fixture's own folder is made. rstest's globalSetup does not come this way: its setup reads the folder to keep its run root in memory.
  * @param environment the environment the run is laid in, which the preload reads and changes
+ * @param git the git the fixture host is made with, the machine's when absent
  */
-export async function preloadTestHost(environment: NodeJS.ProcessEnv = process.env): Promise<void> {
+export async function preloadTestHost(environment: NodeJS.ProcessEnv = process.env, git?: Git): Promise<void> {
   if (isLaidAlready(environment)) {
     dropAgentRunVariables(environment);
     return;
   }
+  dropMemoryFolderVariables(environment);
   const changed = await watchRun(environment);
-  const remove = layOrExit(environment);
+  const remove = layOrExit(environment, git);
   process.once("exit", () => {
     remove();
     failOn(changed());
@@ -105,10 +108,11 @@ function isLaidAlready(environment: NodeJS.ProcessEnv): boolean {
 /**
  * `layTestHost` of `env` for the preload: a refused checkout is said in its one line, not as a stack, and ends the process before any test loads.
  * @param environment the environment the run is laid in
+ * @param git the git the fixture host is made with, when there is one
  */
-function layOrExit(environment: NodeJS.ProcessEnv): RemoveLaid {
+function layOrExit(environment: NodeJS.ProcessEnv, git: Git | undefined): RemoveLaid {
   try {
-    return layTestHost(environment);
+    return layTestHost(environment, git);
   } catch (error) {
     return exitOnRefusal(error);
   }

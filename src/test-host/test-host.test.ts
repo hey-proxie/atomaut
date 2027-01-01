@@ -140,6 +140,17 @@ test("HEY-546: what `budget run` told its command is taken out as a host is laid
   assert.deepEqual(Object.keys(told).filter((name) => laid[name] === undefined), []);
 });
 
+test("HEY-661: a preload that lays a host takes the session's memory folder out of the run, and rstest's laying keeps it", async () => {
+  const session = { ATOMAUT_MEMORY_FOLDER: "/dev/shm/atomaut-1000/run-t-HEY-1", ATOMAUT_SESSION_TMPDIR: "/tmp/run-t-HEY-1" };
+  const laidByGlobalSetup: NodeJS.ProcessEnv = { ...session };
+  layTestHost(laidByGlobalSetup, git)();
+  assert.deepEqual(Object.keys(session).filter((name) => laidByGlobalSetup[name] === undefined), []);
+  const preloaded: NodeJS.ProcessEnv = { ...session };
+  await preloadTestHost(preloaded, git);
+  assert.ok(preloaded[TEST_HOST_LAID_ENV], "the control: a host was laid");
+  assert.deepEqual(Object.keys(session).filter((name) => Object.hasOwn(preloaded, name)), []);
+});
+
 test("HEY-96: the laid host declares a state directory of the run's own, which is there until the host is removed", () => {
   const environment: NodeJS.ProcessEnv = {};
   const remove = layTestHost(environment, git);

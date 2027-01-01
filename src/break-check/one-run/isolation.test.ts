@@ -38,6 +38,14 @@ test("HEY-505: a run is told the person's pnpm home, by pnpm's own order, and no
   assert.equal(pnpmHomeOf({ PNPM_HOME: join(home, "none"), HOME: home }), undefined);
 });
 
+test("HEY-661: a sandbox is given the host's list of locks, over its own /proc", async () => {
+  const directory = temporaryDirectory("isolation-");
+  mkdirSync(join(directory, "copy-0", ".git", "objects", "info"), { recursive: true });
+  writeFileSync(join(directory, "copy-0", ".git", "objects", "info", "alternates"), `${directory}/objects\n`);
+  const words = await isolationOf({ directory, root: directory, job: 0, isSandboxed: true, folder: "", linked: { packages: [], paths: [] } });
+  assert.match(words.join(" "), / --proc \/proc .*--ro-bind-try \/proc\/locks \/proc\/locks /);
+});
+
 test("HEY-533: a further job's folders leave the stand-in as it is, since runs may be reading it", async () => {
   const directory = temporaryDirectory("isolation-");
   const job = { directory, root: directory, isSandboxed: false, folder: "", linked: { packages: [], paths: [] } };
