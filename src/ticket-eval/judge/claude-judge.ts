@@ -11,7 +11,8 @@ import { failureOf } from "../../run-eval/worker-run.ts";
 import type { Ask, ClaudeHost, ClaudeJudgeAsk, Question } from "./judge.types.ts";
 
 const BIG_BUFFER = 16 * 1024 * 1024;
-const FULL_WIDTH_AT = "\u{FF20}";
+/** What every at sign of a judge's prompt is shown as, and what it may so quote or repeat. */
+export const FULL_WIDTH_AT = "\u{FF20}";
 
 /**
  * The arguments of the judge. PURE.
@@ -35,9 +36,15 @@ export const claudeJudge = (host: ClaudeHost, ask: ClaudeJudgeAsk): Ask => async
   return answerOf(await printed(host, ask, question));
 };
 
+/** The environment of a judge started in `folder`, made from `environment`: with it the judge reaches no GitHub and no host file. */
+export const judgeEnvironment = (environment: ClaudeHost["env"], folder: string): Record<string, string> => ({
+  ...offlineEnvironment(environment, { standIns: join(folder, "bin"), ghConfig: join(folder, "gh"), noHost: join(folder, "no-host.json") }),
+  TMPDIR: folder,
+});
+
 /** What the program of `host`, asked with `ask`, printed for the question's `prompt`, started in its `folder`. It reads the prompt on its input: a long diff does not fit in an argument. */
 function printed(host: ClaudeHost, ask: ClaudeJudgeAsk, { folder, prompt }: Question): Promise<string> {
-  const environment = { ...offlineEnvironment(host.env, { standIns: join(folder, "bin"), ghConfig: join(folder, "gh"), noHost: join(folder, "no-host.json") }), TMPDIR: folder };
+  const environment = judgeEnvironment(host.env, folder);
   return new Promise((resolve, reject) => {
     const options = { cwd: folder, env: environment, encoding: "utf8" as const, timeout: ask.timeoutMs, killSignal: "SIGKILL" as const, maxBuffer: BIG_BUFFER };
     const child = execFile(host.claude, judgeArguments(ask), options, (error, stdout, stderr) => {
@@ -53,7 +60,7 @@ function printed(host: ClaudeHost, ask: ClaudeJudgeAsk, { folder, prompt }: Ques
  * Claude Code reads the file an `@path` of its prompt names and sends it to the model, tools or none. A diff is the builder's text, so every at sign of the `prompt` is shown
  * to the judge as a full-width one, which names no file. PURE.
  */
-const withoutMentions = (prompt: string): string => prompt.split("@").join(FULL_WIDTH_AT);
+export const withoutMentions = (prompt: string): string => prompt.split("@").join(FULL_WIDTH_AT);
 
 function answerOf(stdout: string): string {
   const result = resultOf(stdout);

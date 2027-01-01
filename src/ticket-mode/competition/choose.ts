@@ -80,7 +80,7 @@ function person(why: string, builds: readonly (Built | undefined)[]): Result {
   return { kind: "person", reason: patches.length === 0 ? why : `${why} (${patches.join(", ")})` };
 }
 
-/** The candidates `standing` with no proven blocking finding in any of the `reviews`. */
-export function unblocked(standing: readonly Candidate[], reviews: readonly Reviewed[]): Candidate[] {
-  return standing.filter(({ name }) => reviews.every(({ blocks }) => !blocks.includes(name)));
+/** The candidates `standing` with no proven blocking finding in any of the `reviews`, and no broken contract the reviewers agree on (`contracted`). */
+export function unblocked(standing: readonly Candidate[], reviews: readonly Reviewed[], contracted: readonly CandidateName[]): Candidate[] {
+  return standing.filter(({ name }) => !contracted.includes(name) && reviews.every(({ blocks }) => !blocks.includes(name)));
 }
