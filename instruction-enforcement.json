@@ -199,8 +199,22 @@
       "source": "AGENTS.md",
       "quote": "an `rm` target built from a variable is written",
       "enforcer": {
-        "kind": "none",
-        "reason": "src/packaging/documentation/agents-md-rm-guard.test.ts checks that this sentence is written, not that any `rm` is guarded"
+        "kind": "test",
+        "file": "src/packaging/instruction-gaps/guarded-rm.test.ts",
+        "title": "HEY-639: no instruction file or generated brief gives an unguarded rm",
+        "job": "suite"
+      },
+      "part": "the test reads the commands the instructions give; a command typed in a session is not seen"
+    },
+    {
+      "id": "adr-number-once",
+      "source": "AGENTS.md",
+      "quote": "**Decision records:** a new ADR in `docs/adr/` must take a number no other ADR there has.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/packaging/instruction-gaps/adr-numbers.test.ts",
+        "title": "HEY-639: no ADR number names two ADRs, but for the pair numbered 0044 before the check",
+        "job": "suite"
       }
     },
     {
@@ -1106,18 +1120,24 @@
       "source": "src/ticket-mode/brief-text/brief-common.ts",
       "quote": "Always guard variable paths: `rm -rf \"${DIR:?}/x\"`, never `rm -rf $DIR/x`.",
       "enforcer": {
-        "kind": "none",
-        "reason": "the same rule as AGENTS.md's: an unguarded rm is not refused in a shell outside the hook"
-      }
+        "kind": "test",
+        "file": "src/packaging/instruction-gaps/guarded-rm.test.ts",
+        "title": "HEY-639: no instruction file or generated brief gives an unguarded rm",
+        "job": "suite"
+      },
+      "part": "the test reads the commands the instructions give; a command typed in a session is not seen"
     },
     {
       "id": "brief-every-delete-names-an-explicit-path",
       "source": "src/ticket-mode/brief-text/brief-common.ts",
       "quote": "Every delete names an explicit path guarded with `${VAR:?}`, never a bare `*` after `cd`.",
       "enforcer": {
-        "kind": "none",
-        "reason": "the same rule as AGENTS.md's: an unguarded rm is not refused in a shell outside the hook"
-      }
+        "kind": "test",
+        "file": "src/packaging/instruction-gaps/guarded-rm.test.ts",
+        "title": "HEY-639: no instruction file or generated brief gives an unguarded rm",
+        "job": "suite"
+      },
+      "part": "the test reads the commands the instructions give; a command typed in a session is not seen"
     },
     {
       "id": "brief-claude-code-checks-each-command-as",

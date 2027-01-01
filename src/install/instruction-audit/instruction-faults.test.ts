@@ -29,6 +29,11 @@ function assertPlants({ path, plant, harmless }: Fault, [, planted, twin]: reado
   assert.deepEqual([plant(text).includes(planted), harmless(text).includes(twin), harmless(text).includes(planted)], [true, true, false], path);
 }
 
+test("HEY-639: the planted unguarded rm is asked of the test that reads the instructions", () => {
+  const rm = FAULTS.find(({ name }) => name === "unguarded rm in a brief");
+  assert.deepEqual(rm?.checks.map(({ name }) => name), ["test guarded-rm.test.ts"]);
+});
+
 test("HEY-639: a fault whose place is gone is refused, not planted as nothing", () => {
   const gone = FAULTS.filter(({ name }) => name === "unguarded rm in a brief" || name === "changed condition no test holds");
   for (const { plant } of gone) assert.throws(() => plant("other text"), /place is gone/v);
