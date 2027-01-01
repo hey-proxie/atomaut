@@ -90,7 +90,8 @@ const outcome = (simulation: Simulation): unknown => ({ landed: simulation.lande
 /** Cut `scenario` after each of its writes in turn, and hold what it comes to against the uncut run. */
 function assertRestartsChangeNothing(scenario: Scenario): void {
   const whole = simulate(scenario);
-  for (const write of Array.from({ length: whole.writes }, (_, index) => index + 1)) assertSameCut(scenario, whole, write);
+  const writes = Array.from({ length: whole.writes }, (_, index) => index + 1);
+  for (const write of writes) assertSameCut(scenario, whole, write);
 }
 
 /** `scenario` cut after `write` comes to what `whole` did, and records each landing once. */
