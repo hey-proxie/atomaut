@@ -15,6 +15,18 @@ export type Found = Readonly<{ to: string | null; pull: number; commit: string; 
 /** What was searched of one path: the time the search reached back to, and the last removal it found, or null. */
 export type Searched = Readonly<{ since: number; removal: Removal | null }>;
 
+/** What a `log` of one commit of a clone needs: its git, folder and that commit. */
+export type Asked = Pick<Clone, "git" | "folder" | "head">;
+
+/** A path and the time from which its removal matters. */
+export type Dated = readonly [path: string, since: number];
+
+/** What was searched of a path: the path, the time the search reached back to, and its last removal, or null. */
+export type Removed = readonly [path: string, since: number, removal: Removal | null];
+
+/** One search for removals: the paths, the time before which none is looked for, and the options that cut the log short. */
+export type Search = Readonly<{ since: number; paths: readonly string[]; limit?: readonly string[] }>;
+
 /** What a repository's reads keep of one commit of its default branch (`head`): which asked paths are on it, and what was searched of each. */
 export type History = { head: string; there: Map<string, boolean>; removals: Map<string, Searched> };
 

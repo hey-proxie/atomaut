@@ -6,7 +6,7 @@
 import { posix } from "node:path";
 
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { Clone, History, LoggedCommit, Removal, Searched } from "./find.types.ts";
+import type { Asked, Clone, Dated, History, LoggedCommit, Removal, Removed, Search, Searched } from "./find.types.ts";
 import { parseLog } from "./git-output.ts";
 import type { Claims } from "./read.types.ts";
 
@@ -47,9 +47,12 @@ export async function lookUp(clone: Clone, claims: Claims): Promise<void> {
   keepAsSearched(clone.history, claims);
 }
 
-/** Keep in `removals` each path of `claims` that is `there` on the branch as searched, so that the commits the branch moves by are searched for it too. */
+/**
+ * Keep in `removals` each path of `claims` that is `there` on the branch as searched, so that the commits the branch moves by are searched for it too.
+ * A folder is not: a file may stand at its name, whose removal is not the folder's, so a folder that is gone is searched for afresh.
+ */
 function keepAsSearched({ there, removals }: History, claims: Claims): void {
-  for (const [path, since] of claims) if (there.get(path) === true && !removals.has(path)) removals.set(path, { since, removal: null });
+  for (const [path, since] of claims) if (!path.endsWith("/") && there.get(path) === true && !removals.has(path)) removals.set(path, { since, removal: null });
 }
 
 /** The last removal of `path` since `since` that a history keeps in its `removals`, or null. PURE. */
@@ -62,7 +65,7 @@ export function removalSince({ removals }: History, path: string, since: number)
 const wholeSecond = (at: number): number => at - (at % MS_PER_SECOND);
 
 /** The paths of `claims` that are not `there` on the branch and that `removals` does not hold as searched as far back as their time. PURE. */
-const unsearched = ({ there, removals }: History, claims: Claims): [string, number][] =>
+const unsearched = ({ there, removals }: History, claims: Claims): Dated[] =>
   [...claims].filter(([path, since]) => there.get(path) !== true && (removals.get(path)?.since ?? Infinity) > since);
 
 /** `path` as git lists it: normalised, a folder without its `/`. PURE. */
@@ -78,12 +81,35 @@ async function locate({ git, folder, head }: Clone, paths: readonly string[]): P
 }
 
 /** Search the whole line of `head` (`git` in `folder`) for the last removal of each of the `paths`, each with its time, by one `log`, and keep what it finds in `history`. */
-async function search({ git, folder, head, history }: Clone, paths: readonly [string, number][]): Promise<void> {
+async function search({ git, folder, head, history }: Clone, paths: readonly Dated[]): Promise<void> {
   if (paths.length === 0) return;
+  const found = await searchTogether({ git, folder, head }, paths);
+  for (const [path, since, removal] of found) history.removals.set(path, { since, removal });
+}
+
+/** The last removal of each of the `paths` in `clone` by one `log` of all of them, or one path at a time when that lists more than git's output is taken. */
+async function searchTogether(clone: Asked, paths: readonly Dated[]): Promise<Removed[]> {
   const earliest = Math.min(...paths.map(([, since]) => since));
-  const output = await git(folder, ["--literal-pathspecs", ...LOG, "--diff-filter=D", `--since=${new Date(earliest).toISOString()}`, head, "--", ...paths.map(([path]) => path)]);
-  const commits = parseLog(output);
-  for (const [path, since] of paths) history.removals.set(path, { since, removal: lastRemoval(commits, path) });
+  const logged = await attemptAsync(() => removalsLog(clone, { since: earliest, paths: paths.map(([path]) => path) }));
+  if (!logged.ok) return searchOneByOne(clone, paths, logged.error);
+  const commits = parseLog(logged.value);
+  return paths.map(([path, since]) => [path, since, lastRemoval(commits, path)]);
+}
+
+/** The last removal of each of the `paths` in `clone` by a `log` of its own that lists no file, when `error` says the log of them all was too long. Throws any other `error`. */
+async function searchOneByOne(clone: Asked, paths: readonly Dated[], error: unknown): Promise<Removed[]> {
+  if ((error as NodeJS.ErrnoException).code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") throw error;
+  const found: Removed[] = [];
+  for (const [path, since] of paths) {
+    const [last] = parseLog(await removalsLog(clone, { since, paths: [path], limit: ["-1", "-s"] }));
+    found.push([path, since, last === undefined ? null : { commit: last.commit, at: last.at, subject: last.subject }]);
+  }
+  return found;
+}
+
+/** The `log` of the commits of the line of `head` (`git` in `folder`) that removed something of the asked `paths` since `since`, cut short by `limit`. */
+function removalsLog({ git, folder, head }: Asked, { since, paths, limit = [] }: Search): Promise<string> {
+  return git(folder, ["--literal-pathspecs", ...LOG, ...limit, "--diff-filter=D", `--since=${new Date(since).toISOString()}`, head, "--", ...paths]);
 }
 
 /**
@@ -106,7 +132,7 @@ async function didCarry({ git, folder, head, history }: Clone): Promise<boolean>
  * The commits of the line of `head` (`git` in `folder`) that are newer than `old`, newest first, or null when `old` is not on it or git cannot say, as of a commit the clone no longer has.
  * The whole line is then searched again, which says what is wrong if anything is.
  */
-async function commitsSince({ git, folder, head }: Pick<Clone, "git" | "folder" | "head">, old: string): Promise<readonly LoggedCommit[] | null> {
+async function commitsSince({ git, folder, head }: Asked, old: string): Promise<readonly LoggedCommit[] | null> {
   const logged = await attemptAsync(() => git(folder, [...LOG, head, "--not", `${old}^@`]));
   if (!logged.ok) return null;
   const commits = parseLog(logged.value);

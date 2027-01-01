@@ -51,7 +51,7 @@ For each repository the board asks git once for each commit of the default branc
 - one `git log` finds the last removals of those that are not;
 - when the branch moves forward, only the commits it moved by are searched. After a rewrite, or when a claim needs a search anyway, the whole line is.
 
-At the same commit only a claim not asked before starts a program, beside the `git rev-parse` calls that find the commit. A path that did move adds its pull request's file list, and what following its new name takes. One read of a repository runs at a time, and one that passes its limit still keeps its answer.
+At the same commit only a claim not asked before starts a program, beside the `git rev-parse` calls that find the commit. A path that did move adds its pull request's file list, and what following its new name takes. One read of a repository runs at a time, and one that passes its limit still keeps its answer. A read that has not ended after 30 limits is given up on, and the next one starts. A search that lists more than git's output is taken is made one path at a time.
 
 The listing is not of the whole tree: `atomaut`'s is 847 KB, close to the 1 MB of output the board's `git` takes.
 

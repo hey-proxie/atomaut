@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { present } from "../../lib/present.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
@@ -88,6 +89,31 @@ test("HEY-677: a branch that did not move forward is searched whole again", asyn
   assert.equal(branch.calls.filter(([, command]) => command === "log").length, 1, "the whole line is searched for the paths that are not there");
 });
 
+test("HEY-677: a search too long for git's output is made one path at a time", async () => {
+  const branch = branchWith();
+  land(branch, removal("1", "a.py"));
+  land(branch, removal("2", "b.py"));
+  const pool = movedPool(branch, { "A11-999": ["a.py", "b.py"] });
+  const { git } = pool.context;
+  const short: typeof git = async (cwd, commandArguments) => {
+    if (commandArguments.includes("log") && !commandArguments.includes("-1")) throw Object.assign(new RangeError("stdout maxBuffer length exceeded"), { code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" });
+    return git(cwd, commandArguments);
+  };
+  Object.assign(pool.context, { git: short });
+  await pass(pool);
+  assert.deepEqual(movedFrom(pool), ["a.py", "b.py"]);
+});
+
+test("HEY-677: a claimed folder that a file took the place of is still moved once the file goes", async () => {
+  const branch = branchWith("d/x.py");
+  land(branch, { ...removal("1", "d/x.py"), rows: [{ status: "D", path: "d/x.py" }, { status: "A", path: "d" }] });
+  const pool = movedPool(branch, { "A11-999": ["d/"] });
+  await pass(pool);
+  land(branch, removal("2", "d"));
+  await pass(pool);
+  assert.deepEqual(movedFrom(pool), ["d/"]);
+});
+
 test("HEY-677: paths no run claims any more are not listed again", async () => {
   const branch = branchWith("a.py", "b.py");
   const pool = movedPool(branch, { "A11-999": ["a.py", "b.py"] });
@@ -143,6 +169,16 @@ test("HEY-677: a read that passes its limit keeps its answer, and no second read
   assert.deepEqual(movedFrom(pool), ["gone.py"]);
   Object.assign(pool.clock, { at: pool.clock.at + MOVED_TTL_MS });
   assert.deepEqual(takeMovedToRead(pool.context).keys().toArray(), [REPO], "a read that ended is no longer under way");
+});
+
+test("HEY-677: a read whose git never ends is given up on, and the next one starts", async () => {
+  const branch = branchWith("gone.py");
+  const { pool } = slowPool(branch);
+  Object.assign(pool.context, { readMs: 2 });
+  await captureStderr(async () => { await pass(pool); });
+  await sleep(200);
+  Object.assign(pool.clock, { at: pool.clock.at + MOVED_TTL_MS });
+  assert.deepEqual(takeMovedToRead(pool.context).keys().toArray(), [REPO]);
 });
 
 test("HEY-677: a start waits for the read under way and then asks at the commit the branch is at by then", async () => {

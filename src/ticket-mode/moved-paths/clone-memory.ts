@@ -2,6 +2,7 @@
 /**
  * What a pool's reads of moved paths keep of each clone between them (HEY-677): what git said of its default branch, and the order of the reads, one of which at a time asks its git.
  */
+import { withinTime } from "../../install/time-limit.ts";
 import { defaultRef } from "../generated-files/read.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Clone } from "./find.types.ts";
@@ -38,27 +39,33 @@ export function memoryFor(context: PoolContext, repository: string): CloneMemory
 }
 
 /**
- * Run the pass's `read` of the clone of `memory` in its turn, and mark it under way until it ends, so no second one is begun beside it.
+ * Run the pass's `read` of a clone in its turn, and mark the clone as under way until that turn ends, so no second one is begun beside it.
  * @param memory what is kept of the clone
  * @param read the read to run
+ * @param abandonMs how long a read may run before the next stops waiting for it
  */
-export async function asPassRead<T>(memory: CloneMemory, read: CloneRead<T>): Promise<T> {
-  try {
-    Object.assign(memory, { isReading: true });
-    return await inTurn(memory, read);
-  } finally {
-    Object.assign(memory, { isReading: false });
-  }
+export function asPassRead<T>(memory: CloneMemory, read: CloneRead<T>, abandonMs: number): Promise<T> {
+  const done = inTurn(memory, read, abandonMs);
+  Object.assign(memory, { isReading: true });
+  void unmarkAfter(memory, memory.turn);
+  return done;
+}
+
+/** Mark the clone of `memory` as no longer under way once `turn` ends. */
+async function unmarkAfter(memory: CloneMemory, turn: Promise<unknown>): Promise<void> {
+  await turn;
+  Object.assign(memory, { isReading: false });
 }
 
 /**
- * Run `read` once the reads of the clone of `memory` begun before it have ended.
+ * Run `read` once the reads of the clone of `memory` begun before it have ended, or were given up on.
  * @param memory what is kept of the clone
  * @param read the read to run
+ * @param abandonMs how long a read may run before the next stops waiting for it
  */
-export function inTurn<T>(memory: CloneMemory, read: CloneRead<T>): Promise<T> {
+export function inTurn<T>(memory: CloneMemory, read: CloneRead<T>, abandonMs: number): Promise<T> {
   const done = after(memory.turn, read);
-  Object.assign(memory, { turn: ended(done) });
+  Object.assign(memory, { turn: ended(done, memory.turn, abandonMs) });
   return done;
 }
 
@@ -68,9 +75,12 @@ async function after<T>(turn: Promise<unknown>, read: CloneRead<T>): Promise<T> 
   return read();
 }
 
-/** The end of `read`, however it ends: its failure is its own caller's. */
-async function ended(read: Promise<unknown>): Promise<void> {
-  await Promise.allSettled([read]);
+/**
+ * The end of the turn of `read`, which began after `turn`: however the read ends, its failure being its own caller's, or `abandonMs` after it began, since a git that never exits would otherwise stop the clone being read.
+ */
+async function ended(read: Promise<unknown>, turn: Promise<unknown>, abandonMs: number): Promise<void> {
+  await turn;
+  await Promise.allSettled([withinTime(abandonMs, "a read of moved files that was given up on", read)]);
 }
 
 /** Drop what is kept of the paths the read of a clone did not ask about, from its `history`: none in `asked`, so no run claims them now. */

@@ -27,6 +27,12 @@ export const MOVED_TTL_MS = 60_000;
 /** How long before the plan was written a removal is still looked for: a merge commit is made some minutes before it lands. */
 const MARGIN_MS = 30 * 60_000;
 
+/** How many read limits a read may run before the next stops waiting for it: 10 minutes of the board's 20 seconds. */
+const ABANDONED_AFTER_LIMITS = 30;
+
+/** How long a read may run, by the pool's `readMs`, before it is given up on. */
+const abandonMs = ({ readMs }: PoolContext): number => readMs * ABANDONED_AFTER_LIMITS;
+
 /** What each pool (its context) kept, by repository. */
 const kept = new WeakMap<object, Map<string, KeptMoves>>();
 
@@ -109,7 +115,7 @@ export async function readMoved(context: PoolContext, due: ReadonlyMap<string, C
  */
 async function didReadChange(context: PoolContext, repository: string, claims: Claims): Promise<boolean> {
   try {
-    return await withinLimit(context, repository, asPassRead(memoryFor(context, repository), () => didKeepChange(context, repository, claims)));
+    return await withinLimit(context, repository, asPassRead(memoryFor(context, repository), () => didKeepChange(context, repository, claims), abandonMs(context)));
   } catch (error) {
     sayUnread(context, repository, error);
     return false;
@@ -239,12 +245,18 @@ export async function movesNow(context: PoolContext, entry: Entry): Promise<Repl
 async function movesNowIn(context: PoolContext, asked: RunRepository): Promise<ReplanMove[]> {
   const { repository, claims } = asked;
   try {
-    const moves = await withinLimit(context, repository, inTurn(memoryFor(context, repository), async () => movesIn({ repository, claims, clone: await cloneOf(context, repository) })));
+    const moves = await movesInTurn(context, repository, claims);
     return [...moves].map(([from, found]) => ({ ...movedPathOf(from, found), added: found.added.map((path) => `${repository}:${path}`) }));
   } catch (error) {
     sayUnread(context, repository, error);
     return heldMovesOf(asked);
   }
+}
+
+/** The moves of the paths of `claims` in `repository` at this moment, read in the clone's turn of the pool `context` and within its read limit. */
+function movesInTurn(context: PoolContext, repository: string, claims: Claims): Promise<Map<string, Found>> {
+  const read = async () => movesIn({ repository, claims, clone: await cloneOf(context, repository) });
+  return withinLimit(context, repository, inTurn(memoryFor(context, repository), read, abandonMs(context)));
 }
 
 /** What the run `entry` already holds of the moves of the paths `claims` asked of `repository`, with no files to list. PURE. */
