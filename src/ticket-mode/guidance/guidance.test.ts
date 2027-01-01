@@ -207,6 +207,7 @@ test("HEY-638: a question is the same one when its words overlap by 0.8, whateve
   assert.equal(isSameQuestion("one two three four", "one two three four five"), true);
   assert.equal(isSameQuestion("one two three", "one two three four"), false);
   assert.equal(isSameQuestion("123", "456"), false);
+  assert.equal(isSameQuestion("one two HEY-1", "one two"), true, "a key leaves no word behind");
 });
 
 test("HEY-638: with no repository planned, the only clone is read; with several, none is", async () => {
