@@ -3,6 +3,5 @@
 Acceptance:
 
 ```bash
-set -euo pipefail
-node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/improvements/rank.test.ts src/ticket-mode/improvements/ledger.test.ts src/ticket-mode/improvements/command.test.ts src/ticket-mode/published-defaults/readme-pages.test.ts
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/improvements/rank.test.ts src/ticket-mode/improvements/ledger.test.ts src/ticket-mode/improvements/command.test.ts src/ticket-mode/improvements/text.test.ts src/ticket-mode/published-defaults/readme-pages.test.ts
 ```
