@@ -29,6 +29,13 @@ const stop = (errors: string[]) => line({ type: "system", subtype: "stop_hook_su
 
 const queued = (commandMode: string, kind: string) => line({ type: "attachment", attachment: { type: "queued_command", commandMode, origin: { kind }, prompt: "go" } });
 
+/** The instructions of a review in which the file at `filePath` is read. */
+function instructionsAfter(filePath: string): number {
+  const lines = [turn("m1", 1, { input: 100 }), skill(2, "clean-code-review"), fileRead(filePath), turn("m2", 3, { input: 200 })];
+  const report = reportOf(projects({ "T-1": { lines } }));
+  return skillRow(report, "clean-code-review").spend.parts.instructions;
+}
+
 /** A projects folder holding each of the `sessions` under its ticket's folder. */
 function projects(sessions: Record<string, ProjectSession>): NodeJS.ProcessEnv {
   const home = temporaryDirectory("skill-cost");
@@ -245,13 +252,6 @@ test("a redirect to a file outside the checkout is not a command that may have e
 });
 
 const fileRead = (filePath: string) => line({ type: "user", message: { content: [{ type: "tool_result" }] }, toolUseResult: { file: { filePath, content: "x".repeat(40) } } });
-
-/** The instructions of a review in which the file at `filePath` is read. */
-function instructionsAfter(filePath: string): number {
-  const lines = [turn("m1", 1, { input: 100 }), skill(2, "clean-code-review"), fileRead(filePath), turn("m2", 3, { input: 200 })];
-  const report = reportOf(projects({ "T-1": { lines } }));
-  return skillRow(report, "clean-code-review").spend.parts.instructions;
-}
 
 test("a skill's reference file that is read is instructions, and any other file read is not", () => {
   assert.equal(instructionsAfter("/p/skills/clean-code-review/references/testing.md"), 10);
