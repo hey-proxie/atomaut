@@ -12,6 +12,12 @@ export type HostAsk = Readonly<{ codeHost: CodeHost; repositories: readonly stri
 /** A {@link HostAsk} whose code host reads merged pull requests. */
 export type MergedPullsAsk = HostAsk & Readonly<{ codeHost: Offering<CodeHost, "readMergedPulls"> }>;
 
+/** The reading of one day: `staleDeadline` is when the reading of a day already held gives up. */
+export type DayAsk = MergedPullsAsk & Readonly<{ staleDeadline: number }>;
+
+/** One day asked of the code host: its start and the repositories asked. */
+export type AskedDay = Readonly<{ day: number; repositories: readonly string[] }>;
+
 /** What the code host answered: the merged pull requests (null when it has no such read), the queue's removals, whether the period before was read whole, and what was not read. */
 export type HostRead = Readonly<{ pulls: readonly MergedPullsRepository[] | null; removals: readonly QueueRemoval[]; pullsBeforeRead: boolean; notRead: readonly string[] }>;
 

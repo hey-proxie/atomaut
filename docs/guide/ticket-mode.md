@@ -685,7 +685,7 @@ Claude Code retries a failed request itself, and then ends the turn with its own
 - **What the board warned of:** disk searches, stalls, held prompts and stopped commands.
 - **Files that made runs wait**, by hours. A wait on several files counts its hours in full for each.
 
-The board keeps what the run log drops in `tickets/retro-events.jsonl`, 35 days, so figures from it start when this version first ran and say so. Pull request figures come from GitHub through the code host (`readMergedPulls`, contract 5.9), one day at a time and kept in `tickets/retro-days.json` once a day is a day old; GitHub gets 15 seconds, and a repository whose days were not read by then is named as not read. `check_in` adds one line when a reason, a removal, a warning or a file is new to the list (3 or more) or has doubled (4 or more), for 24 hours.
+The board keeps what the run log drops in `tickets/retro-events.jsonl`, 35 days, so figures from it start when this version first ran and say so. Pull request figures come from GitHub through the code host (`readMergedPulls`, contract 5.9), one day at a time and kept in `tickets/retro-days.json` once a day is a day old (the days an earlier release kept are read once more, in up to 5 of those seconds, and stand until then); GitHub gets 15 seconds, and a repository whose days were not read by then is named as not read. `check_in` adds one line when a reason, a removal, a warning or a file is new to the list (3 or more) or has doubled (4 or more), for 24 hours.
 
 ### The scorecard of autonomy and quality (HEY-636)
 
@@ -710,7 +710,17 @@ The same answer ends with a scorecard: in words after the notes, as the `scoreca
 | active human minutes per successful ticket | minutes, an **estimate** | the estimated minutes of people on every ticket, failed ones included, and the period's successes |
 | time waiting for a reply | a length | from a needs-you card to the next answer or resume, cut to the period, joined per ticket, and the tickets that waited. A card with no reply on record, as of a pull request merged first, is left out and counted. |
 | repeated escalations | a count | cards asking what a card of the same repository asked in the 30 days before, and the cards that name an item of the escalation list. Any other card is left out and counted. |
-| escaped defects, rollbacks | unknown | merged pull requests are not yet read for what they revert or were caused by |
+| rollbacks | a count | merged pull requests of tickets that one of the period reverts, and those merged from 14 days before the period to its end |
+| escaped defects | a count, always **at least** | merged pull requests of the period whose `Caused-by:` line names a ticket or its pull request, and the same merges as for rollbacks |
+
+**What follows a merge.** A **rollback** is a merged pull request whose description holds GitHub's own `Reverts <owner>/<repo>#<n>` line, which its Revert button writes. An **escaped defect** is a merged pull request whose description has a `Caused-by:` line naming the pull request (its `https://github.com/…/pull/<n>` address) or the ticket key whose work caused the defect, one line each, at the start of the line:
+
+```
+Caused-by: https://github.com/example/app/pull/12
+Caused-by: ABC-34
+```
+
+Both are dated at the later merge and count when it is at most 14 days after the earlier one, which is then charged to its ticket. A line in a code block, an HTML comment or the middle of a sentence is not one. Each successful ticket whose 14 days have not ended at the period's end is shown as still open to follow-up. Nobody is asked to write the `Caused-by:` line and a defect nobody linked is not seen, so escaped defects never read 0: with no such line they are unknown, and with some "at least N". Rollbacks read 0 when every merge was read and none reverts one; a revert made by hand, without GitHub's line, is not seen. A description is read with the day's merges and kept once the day is a day old, so a line added after that is not seen: write it when the fix is opened. A code host that does not say what a merge follows (contract 5.18) makes both unknown.
 
 **What people did.** An **act** of a person is an answer (through the board, a run's terminal or a decision that answers a reviewer), something typed into a run's pane, a Respond, Approve or Talk, a changed Decision that starts a round, or a Retry. The board's own retries, rounds and typing are not acts, and neither is what its operator run does. The board cannot tell who else drives its API or MCP, so an act made there by another agent counts as a person's. A wait that ends because a dialog closed, whoever closed it, is recorded as answered in the terminal and counts as one too.
 
@@ -728,7 +738,7 @@ Scorecard (a floor reads "at least"; a figure that cannot be known reads "unknow
   first-pass approval: 50% (1 of 2), was unknown
   cost per successful ticket: at least $8 ($16 over 2 successful), was $4
   active human minutes per successful ticket: 3 min (12 min over 4), an estimate from acts on the board: those at most 10 min apart are one stretch, counted from 2 min before its first
-  rollbacks: unknown: merged pull requests are not yet read for what they revert or were caused by
+  rollbacks: unknown: the merged pull requests were not read
 ```
 
 To roll back, run an earlier release: it reads the same files and ignores the new lines and fields of the record. What a person does while it runs is not kept. If it ran long enough to drop old lines, it also drops the line that says when the record of people began, and the next newer release starts that anew; else delete the record (`tickets/retro-events.jsonl`) to start it anew, which also starts the other figures again. The key file may be deleted at any time: questions asked before are then no longer recognised.

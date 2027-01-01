@@ -13,6 +13,7 @@ import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { MergedPull } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
 import type { OutcomeRecord, OutcomeReview, OutcomeRound } from "../outcomes/index.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { retroAnswer } from "../retro-figures/figures.ts";
@@ -84,6 +85,13 @@ const SOURCES: ScorecardSources = {
 
 const READS = { queue: QUEUE, prices: PRICES };
 
+/** The pull request of a merged event, at `address` and merged at `time`, as the code host gives it: the one at number 20 reverts number 3. */
+const hosted = ({ url: address = "", at: time }: RetroEvent): MergedPull => {
+  const mergedAt = new Date(time).toISOString();
+  const reverts = address === url(20) ? [url(3)] : [];
+  return { url: address, repository: APP, number: 1, openedAt: mergedAt, mergedAt, firstReviewAt: null, approvedAt: null, removals: [], follows: { reverts, causedBy: [] } };
+};
+
 const cardOf = (more: Partial<ScorecardSources> = {}): Scorecard => scorecardOf({ ...SOURCES, ...more }, PERIOD);
 const figureOf = (card: Scorecard, name: string): ScorecardFigure => present(card.figures.find((figure) => figure.name === name), name);
 const shown = ({ value, numerator, denominator }: Pick<ScorecardFigure, "value" | "numerator" | "denominator">) => [value, numerator, denominator];
@@ -114,6 +122,15 @@ test("HEY-636: a successful ticket with no review or no round on record is left 
   assert.deepEqual(figureOf(card, "first-pass approval").leftOut, [{ why: "no review on record", count: 1 }]);
   const cost = figureOf(card, "cost per successful ticket");
   assert.deepEqual([cost.value, cost.atLeast, cost.leftOut], [6.5, true, [{ why: "no round on record", count: 1 }]]);
+});
+
+/** What the code host says of the fixture's merged pull requests, with one more, of no ticket, that reverts T-2's. */
+const HOSTED_WITH_REVERT = [{ repository: APP, pulls: [...EVENTS.filter(({ kind }) => kind === "merged"), merged("", 20, at(26, "12:00"))].map((each) => hosted(each)) }];
+
+test("HEY-636: the fixture with a rollback gives its totals beside those of its retries, two pull requests, missing cost and overlapping waits", () => {
+  const card = cardOf({ pulls: HOSTED_WITH_REVERT });
+  const totals = ["successful tickets per day", "cost per successful ticket", "time blocked by other agents", "rollbacks"].map((name) => shown(figureOf(card, name)));
+  assert.deepEqual(totals, [[1, 2, 2], [8, 16, 2], [3 * HOUR, 3 * HOUR, 2], [1, 1, 6]]);
 });
 
 testEach("HEY-636: figures nothing yet records read unknown, never 0", [
@@ -312,7 +329,7 @@ test("HEY-636: the words give each value, its numbers, the period before, what w
     "  review rounds per successful ticket: 2 (4 over 2), was unknown",
     "  time blocked by other agents: 3 h (2 tickets waited), was 0 h",
     "  tickets reopened: 1 (1 of 5), was 0",
-    "  rollbacks: unknown: merged pull requests are not yet read for what they revert or were caused by",
+    "  rollbacks: unknown: the merged pull requests were not read",
     `Scorecard, ${APP}:`,
   ]) assert.ok(words.includes(line), `${line}\n${words.join("\n")}`);
   assert.equal(words.filter((line) => line.startsWith("  rollbacks:")).length, 1, "a repository lists only figures with a value");

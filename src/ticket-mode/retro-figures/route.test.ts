@@ -10,6 +10,7 @@ import { testEach } from "../../lib/test-each.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { MergedPull, MergedPullsWindow } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
 import { appendSendBack } from "../paperwork/send-backs.ts";
+import { dayCachePath } from "./day-cache.ts";
 import type { Tally } from "./figures.types.ts";
 import { isNews, newsPath, shownNews } from "./news.ts";
 import type { NewsItem } from "./news.types.ts";
@@ -57,14 +58,81 @@ test("HEY-440: a day that ended more than 24 hours ago is read once, and a later
   assert.deepEqual(asked.map(({ since }) => since.slice(8, 10)).toSorted((one, two) => one.localeCompare(two)), ["26", "27"]);
 });
 
+const never = (): Promise<never> => new Promise(() => {});
+
+/** A state folder holding each day of `PERIOD` and the one before for `APP`, as an earlier release kept them. */
+function allDaysKept(): string {
+  const stateDirectory = temporaryDirectory("retro-route-");
+  mkdirSync(dirname(dayCachePath(stateDirectory)), { recursive: true });
+  const days = Object.fromEntries(["23", "24", "25", "26", "27"].map((day) => [`2026-12-${day}`, { [APP]: [] }]));
+  writeFileSync(dayCachePath(stateDirectory), JSON.stringify({ days }));
+  return stateDirectory;
+}
+
+/** A state folder holding the 25th as an earlier release kept it. */
+function keptByEarlierRelease(): string {
+  const stateDirectory = temporaryDirectory("retro-route-");
+  mkdirSync(dirname(dayCachePath(stateDirectory)), { recursive: true });
+  writeFileSync(dayCachePath(stateDirectory), JSON.stringify({ days: { "2026-12-25": { [APP]: [REMOVED] } } }));
+  return stateDirectory;
+}
+
+const daysAsked = (asked: readonly MergedPullsWindow[]): string[] => asked.map(({ since }) => since.slice(8, 10)).toSorted((one, two) => one.localeCompare(two));
+
+test("HEY-636: a day an earlier release kept is read again once", async () => {
+  const dependencies = dependenciesOf(hostOf().codeHost, { stateDir: keptByEarlierRelease() });
+  const first = hostOf();
+  await ask({ ...dependencies, codeHost: first.codeHost }, PERIOD);
+  assert.deepEqual(daysAsked(first.asked), ["23", "24", "25", "26", "27"]);
+  const second = hostOf();
+  await ask({ ...dependencies, codeHost: second.codeHost }, PERIOD);
+  assert.deepEqual(daysAsked(second.asked), ["26", "27"]);
+});
+
+test("HEY-636: a kept day that cannot be read again stands, and is asked again the next time", async () => {
+  const stateDirectory = keptByEarlierRelease();
+  const refused = hostOf({ readMergedPulls: async (repositories) => repositories.map((repository) => ({ repository, pulls: null })) });
+  const [, answer] = await ask(dependenciesOf(refused.codeHost, { stateDir: stateDirectory }), PERIOD);
+  assert.ok(answer.notes.some((note) => note.startsWith(`${APP}: 4 days of merged pull requests not read`)), answer.notes.join("\n"));
+  const later = hostOf();
+  await ask(dependenciesOf(later.codeHost, { stateDir: stateDirectory }), PERIOD);
+  assert.ok(daysAsked(later.asked).includes("25"));
+});
+
+test("HEY-636: a kept day that is slow to read again leaves time for the rest of the reading", async () => {
+  let clock = NOW;
+  const wait = async (ms: number): Promise<void> => {
+    if (ms > 5000) return never();
+    clock = Math.max(clock, NOW + ms);
+  };
+  const slow = hostOf({ readMergedPulls: never });
+  const [, answer] = await ask(dependenciesOf(slow.codeHost, { stateDir: allDaysKept(), now: () => clock, wait }), PERIOD);
+  assert.ok(!answer.notes.includes("removals of pull requests still open: not read"), answer.notes.join("\n"));
+});
+
+test("HEY-636: a stale repository read beside one not held has the stale deadline, not the reading's", async () => {
+  let clock = NOW;
+  const wait = async (ms: number): Promise<void> => {
+    if (ms > 5000) return never();
+    clock = Math.max(clock, NOW + ms);
+  };
+  const other = hostOf();
+  const { codeHost } = hostOf({
+    readMergedPulls: async (repositories, window) => (repositories.includes(APP) ? never() : other.codeHost.readMergedPulls?.(repositories, window) ?? never()),
+  });
+  const stateDirectory = allDaysKept();
+  const dependencies = dependenciesOf(codeHost, { repositories: async () => [APP, "a11ign/other"], stateDir: stateDirectory, now: () => clock, wait });
+  const [, answer] = await ask(dependencies, PERIOD);
+  assert.ok(!answer.notes.includes("removals of pull requests still open: not read"), answer.notes.join("\n"));
+  assert.match(readFileSync(dayCachePath(stateDirectory), "utf8"), /"a11ign\/other"/);
+});
+
 test("HEY-440: a test in two removals has its own line", async () => {
   const two = pull("2026-12-25T11:00:00Z", { removals: [1, 2].map((hour) => ({ at: `2026-12-25T0${hour}:00:00Z`, reason: "failed_checks", by: null, groupCommit: GROUP })) });
   const { codeHost } = hostOf({ readMergedPulls: async (repositories) => repositories.map((repository) => ({ repository, pulls: [two] })) });
   const [, answer] = await ask(dependenciesOf(codeHost), PERIOD);
   assert.deepEqual(answer.tallies.filter(({ section }) => section === "test").map(({ name, count }) => [name, count]), [["adds two", 2]]);
 });
-
-const never = (): Promise<never> => new Promise(() => {});
 
 test("HEY-440: a code host that never answers is named as not read, and the answer still ends at the deadline", async () => {
   let clock = NOW;
