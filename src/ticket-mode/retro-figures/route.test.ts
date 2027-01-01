@@ -120,10 +120,11 @@ test("HEY-636: a stale repository read beside one not held has the stale deadlin
   const { codeHost } = hostOf({
     readMergedPulls: async (repositories, window) => (repositories.includes(APP) ? never() : other.codeHost.readMergedPulls?.(repositories, window) ?? never()),
   });
-  const dependencies = dependenciesOf(codeHost, { repositories: async () => [APP, "a11ign/other"], stateDir: allDaysKept(), now: () => clock, wait });
+  const stateDirectory = allDaysKept();
+  const dependencies = dependenciesOf(codeHost, { repositories: async () => [APP, "a11ign/other"], stateDir: stateDirectory, now: () => clock, wait });
   const [, answer] = await ask(dependencies, PERIOD);
   assert.ok(!answer.notes.includes("removals of pull requests still open: not read"), answer.notes.join("\n"));
-  assert.match(readFileSync(dayCachePath(dependencies.stateDir), "utf8"), /"a11ign\/other"/);
+  assert.match(readFileSync(dayCachePath(stateDirectory), "utf8"), /"a11ign\/other"/);
 });
 
 test("HEY-440: a test in two removals has its own line", async () => {
