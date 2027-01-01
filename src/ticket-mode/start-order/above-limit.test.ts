@@ -64,10 +64,16 @@ testEach("HEY-679: nothing but a round starts above the limit", [
 testEach("HEY-679: the extra place is free", [
   { name: "beside a woken run over the limit, which did not start there", entries: [run("SEAT", LIVE), run("WOKEN", LIVE)] },
   { name: "once the run that started there has ended", entries: [run("SEAT", LIVE), run("DONE", { ...EXTRA, phase: "finished" })] },
+  { name: "once the run that started there has ended, a woken run still over the limit", entries: [run("SEAT", LIVE), run("WOKEN", LIVE), run("DONE", { ...EXTRA, phase: "finished" })] },
   { name: "once the board is back at its limit, its run still live", entries: [run("WAS-EXTRA", EXTRA)] },
 ], ({ entries }) => {
   const full = boardOf([...entries, run("ROUND", ROUND)]);
   assert.deepEqual(started(full), [["ROUND", true]]);
+});
+
+test("HEY-679: a spent Claude allowance holds the round above the limit, as it holds every start", () => {
+  const spent = boardOf(FULL, { allowance: { text: "spent", until: 100 } });
+  assert.deepEqual(started(spent, { now: 2 }), []);
 });
 
 test("HEY-679: a round given a free place is not marked, whatever an earlier start of it was", () => {
