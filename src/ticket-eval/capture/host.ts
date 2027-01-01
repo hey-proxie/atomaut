@@ -38,7 +38,7 @@ function codeHost(): PastCodeHost {
 }
 
 /** What `read` answers, or null when the file it asks for is not there. Any other refusal is thrown on. */
-function orNone(read: FileRead): string | null {
+export function orNone(read: FileRead): string | null {
   try {
     return read();
   } catch (error) {

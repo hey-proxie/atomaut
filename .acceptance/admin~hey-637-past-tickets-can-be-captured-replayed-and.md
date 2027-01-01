@@ -3,5 +3,5 @@
 Acceptance:
 
 ```bash
-node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-eval/capture/capture.test.ts src/ticket-eval/command.e2e.test.ts
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-eval/capture/capture.test.ts src/ticket-eval/command.e2e.test.ts plugins/github/pulls/past-pull.test.ts
 ```

@@ -15,6 +15,7 @@ import { captureCase } from "./capture.ts";
 import type { World, WorldAsk } from "./capture.types.ts";
 import type { CaptureDependencies, PastCodeHost } from "./case.types.ts";
 import { checkCase } from "./check.ts";
+import { splitOf } from "./split.ts";
 
 const KEY = "ABC-1";
 const REPO = "example/app";
@@ -74,6 +75,8 @@ const RUN: OutcomeRecord = {
   tokens: Object.fromEntries(["claude-sonnet-1", "<synthetic>"].map((id) => [id, { input: 1, output: 1, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 }])),
 };
 
+/** What the hash of `ABC-1` to `ABC-6` gives, worked out once: a case captured on another day must land where it did. */
+const SPLITS = ["development", "holdout", "development", "development", "holdout", "development"];
 const made: string[] = [];
 after(() => { for (const folder of made) rmSync(folder, { recursive: true, force: true }); });
 
@@ -109,7 +112,9 @@ test("a case holds the ticket as saved at the start, its acceptance, the pre-wor
     check: { command: "pnpm install --frozen-lockfile && pnpm run check:changed", from: `package.json's "check:changed" script at ${BASE}` },
     attachments: ["attachment-1-plan.md"],
   });
-  assert.match(readFileSync(join(folder, "builder", "ticket.md"), "utf8"), /COMMENT: also the header/);
+  const ticket = readFileSync(join(folder, "builder", "ticket.md"), "utf8");
+  assert.match(ticket, /COMMENT: also the header/);
+  assert.doesNotMatch(ticket, /tracker\.invalid|undefined|Read from the tracker|Steps already merged/);
   assert.equal(readFileSync(join(folder, "builder", "files", "attachment-1-plan.md"), "utf8"), "PLAN: guard it\n");
   assert.equal(statSync(folder).mode & 0o777, 0o700);
   assert.equal(statSync(join(folder, "builder", "ticket.md")).mode & 0o777, 0o600);
@@ -292,6 +297,30 @@ test("a file that is not text and the parent's files are left out and flagged", 
   assert.deepEqual(record.incomplete, ["attachments-left-out"]);
   const ticket = readFileSync(join(folder, "builder", "ticket.md"), "utf8");
   assert.match(ticket, /> all lists/);
-  assert.doesNotMatch(ticket, /parent\.md/);
+  assert.doesNotMatch(ticket, /parent\.md|Steps already merged|step 1/);
   assert.ok(!existsSync(join(folder, "builder", "files")));
+});
+
+test("the split holds out the keys whose hash says so", () => {
+  assert.deepEqual(["ABC-1", "ABC-2", "ABC-3", "ABC-4", "ABC-5", "ABC-6"].map((key) => splitOf(key)), SPLITS);
+});
+
+test("a repository that states no node version and no package manager has neither in the case", async () => {
+  const { dependencies } = world({ readAt: "2026-02-01T09:00:00.000Z" });
+  const { folder } = await captureCase(KEY, withReads(dependencies, { fileAt: () => "{}" }));
+  assert.deepEqual(builderOf(folder).environment, { platform: process.platform, node: null, packageManager: null });
+});
+
+test("a run that opened no pull request still gives the model and effort", async () => {
+  const { dependencies } = world({ readAt: "2026-02-01T09:00:00.000Z", isRun: false });
+  appendOutcome(outcomesPath(dependencies.stateDir), { ...RUN, prs: [] });
+  const { folder } = await captureCase(KEY, dependencies);
+  assert.deepEqual([builderOf(folder).model, builderOf(folder).effort], ["sonnet", "medium"]);
+});
+
+test("capture --check names the file of the case it cannot read", async () => {
+  const { dependencies } = world({ readAt: "2026-02-01T09:00:00.000Z" });
+  const { folder } = await captureCase(KEY, dependencies);
+  writeFileSync(join(folder, "held-out", "later-fixes.json"), "{ broken");
+  assert.throws(() => checkCase(folder, dependencies.leakPatterns), /held-out\/later-fixes\.json/);
 });

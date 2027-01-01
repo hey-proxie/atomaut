@@ -23,7 +23,7 @@ test("a past pull request is read with GETs: when, the parent of its oldest comm
   const { seen, run } = answering({
     [PULL]: JSON.stringify({ created_at: "2026-02-01T10:00:00Z", merged_at: null }),
     [`${PULL}/commits`]: JSON.stringify([[{ parents: [{ sha: "start" }] }], [{ parents: [{ sha: "later" }] }]]),
-    [`${PULL}/reviews`]: JSON.stringify([[{ body: "fix it", user: { login: "rev" }, submitted_at: "t1" }, { body: "" }]]),
+    [`${PULL}/reviews`]: JSON.stringify([[{ body: "fix it", user: { login: "rev" }, submitted_at: "t1" }, { body: "" }, { body: null }]]),
     [`${PULL}/comments`]: JSON.stringify([[{ body: "here", path: "a.ts", created_at: "t2" }]]),
     diff: "diff --git a/a b/a",
   });
