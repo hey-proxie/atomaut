@@ -11,7 +11,7 @@ import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes, Work } from "../board/fake-board.test.support.types.ts";
 import { oneLine } from "../cap.ts";
 import { checkInTools, PART_MS } from "./check-in-tool.ts";
-import type { AsksJson, CheckInRecordJson, PaperworkHoldsJson, TimedWork, TimerDone, WaitingRoundsJson, HeldFindingsJson } from "./check-in-tool.types.ts";
+import type { AsksJson, CheckInRecordJson, HeldFindingsJson,PaperworkHoldsJson, TimedWork, TimerDone, WaitingRoundsJson } from "./check-in-tool.types.ts";
 
 const GB = 1024 ** 3;
 const SINCE = NOW - 20 * MINUTE;
