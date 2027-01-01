@@ -139,25 +139,34 @@ const TABLE ={ "ready:audit": "queue/ready-label-audit.ts", "messaging:listen": 
 const COMMAND_BODY = "atomaut ready:audit";
 
 /**
- * Classify `command` from a directory whose `package.json` has the one script `ready:audit` = `body`.
- * @param body the script body that `ready:audit` is set to in that `package.json`
+ * Classify `npm run ready:audit` where that script is `body`.
+ * @param body the script body that `ready:audit` is set to
+ * @param commands the command table the resolver reads
+ */
+function classifyAgainstScript(body: string, commands?: Record<string, string>) {
+  return classifyInProject("npm run ready:audit", { scripts: { "ready:audit": body } }, commands);
+}
+
+/**
+ * Classify `command` from a directory whose root `package.json` is `manifest`, every program taken to exist.
+ * @param command the command line to classify
+ * @param manifest the whole content of that `package.json`
  * @param commands the command table the resolver reads, TABLE by default
  */
-function classifyAgainstScript(body: string, commands: Record<string, string> = TABLE) {
-  const command = "npm run ready:audit";
+function classifyInProject(command: string, manifest: object, commands: Record<string, string> = TABLE) {
   const project = mkdtempSync(join(tmpdir(), "command-script-"));
   const before = process.cwd();
   try {
-    enterScriptProject(project, body);
-    return classifyCommand(command, { capabilities: NO_TOKEN, commands });
+    enterProject(project, manifest);
+    return classifyCommand(command, { capabilities: NO_TOKEN, commands, commandExists: () => true });
   } finally {
     process.chdir(before);
     rmSync(project, { recursive: true, force: true });
   }
 }
 
-function enterScriptProject(project: string, body: string): void {
-  writeFileSync(join(project, "package.json"), JSON.stringify({ scripts: { "ready:audit": body } }));
+function enterProject(project: string, manifest: object): void {
+  writeFileSync(join(project, "package.json"), JSON.stringify(manifest));
   process.chdir(project);
 }
 
@@ -325,4 +334,11 @@ test("#3103 deriveClosureRequirements: the tool is followed through a dynamic im
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("HEY-670: a `run <script>` line is runnable where the root package.json has no `scripts`, or a null one", () => {
+  const lines = ["cd middleware && pnpm run build && pnpm exec rstest run a.test.ts", "cd middleware && pnpm run lint",
+    "pnpm run typecheck"];
+  for (const line of lines) assert.equal(classifyInProject(line, { name: "x" }).verdict, "runnable", line);
+  assert.equal(classifyInProject("pnpm run typecheck", { scripts: null }).verdict, "runnable");
 });
