@@ -35,7 +35,8 @@ hey-proxie/atomaut
 - **First leaving** ends at the first removal after that approval, or at the merge. When a removed pull request entered the queue again is not stored.
 - **Cost** is every run on the branch of a merge group, each job rounded up to a whole minute, as the CI ledger counts it. Weighted minutes use the ledger's weights. It is not an invoice.
 - **The two cover different periods.** Cost is read from the newest 50 `merge_group` runs of a repository, which on a busy one is less than a day.
-- A group whose runs could not be read, or that is still running, is counted on its own line and is in no figure.
+- A merge group is one head on a queue branch: a pull request queued again on an unmoved base takes the same branch.
+- A group whose runs could not be read, or that lists none, or that is still running, is counted on its own line and is in no figure. A repository whose list is refused is said with the host's reason.
 
 ### Rollback
 

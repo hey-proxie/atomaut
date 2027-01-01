@@ -2,16 +2,17 @@
  * `node scripts/trials/merge-batch.ts measure` (HEY-643): the merge queue's baseline, printed. It reads the board's stored days and, unless `--offline`, the newest `merge_group` runs of each repository. It writes nothing.
  */
 import { stateEntryPath } from "../host/host-config.ts";
-import { attemptAsync } from "../lib/attempt.ts";
+import { attemptAsync, messageOf } from "../lib/attempt.ts";
 import { activateCodeHost } from "../plugins/activation/activate-host.ts";
 import { activeCodeHost } from "../plugins/active.ts";
+import type { BranchCiRun } from "../plugins/contracts/code-host.ts";
 import { rows } from "../plugins/rows.ts";
 import { loadDayCache } from "../ticket-mode/retro-figures/day-cache.ts";
 import { codeHostRun } from "../worktree/stranded-branches/code-host-run.ts";
 import { baselinesOf, repositoriesOf } from "./measure.ts";
 import type { QueueGroup, QueueGroups } from "./measure.types.ts";
 import { textOf } from "./measure-text.ts";
-import type { Asked, QueueHost, Seams } from "./merge-batch-command.types.ts";
+import type { Asked, QueueHost, Reading, Seams } from "./merge-batch-command.types.ts";
 
 const USAGE = "usage: node scripts/trials/merge-batch.ts measure [--offline] [<state directory>]";
 const USAGE_EXIT = 2;
@@ -33,7 +34,7 @@ async function measure(asked: Asked, seams: Seams): Promise<number> {
     seams.out(`${stateDirectory} holds no stored day of merged pull requests; the board stores them when \`retro\` reads its figures`);
     return 1;
   }
-  const groups = asked.isOffline ? {} : await groupsOf(await seams.host(), repositories);
+  const groups = asked.isOffline ? {} : await groupsOf({ host: await seams.host(), seams }, repositories);
   print(textOf(baselinesOf(days, groups)), seams);
   return 0;
 }
@@ -52,21 +53,32 @@ function askedOf([command, ...rest]: readonly string[]): Asked | null {
   return { isOffline: rest.includes("--offline"), stateDirectory };
 }
 
-/** The merge groups of each of `repositories`, read of `host` one repository at a time. */
-async function groupsOf(host: QueueHost, repositories: readonly string[]): Promise<QueueGroups> {
+/** The merge groups of each of `repositories`, read of the `reading`'s host one repository at a time. */
+async function groupsOf(reading: Reading, repositories: readonly string[]): Promise<QueueGroups> {
   const groups: Record<string, readonly QueueGroup[] | null> = {};
-  for (const repository of repositories) groups[repository] = await repositoryGroupsOf(host, repository);
+  for (const repository of repositories) groups[repository] = await repositoryGroupsOf(reading, repository);
   return groups;
 }
 
-/** The merge groups of `repository` on `host`, or null when their list is refused. */
-async function repositoryGroupsOf(host: QueueHost, repository: string): Promise<QueueGroup[] | null> {
+/** The merge groups of `repository` on `host`, or null when their list is refused, which is said through `seams` with the host's reason. */
+async function repositoryGroupsOf({ host, seams }: Reading, repository: string): Promise<QueueGroup[] | null> {
   const listed = await attemptAsync(async () => host.queueBranches(repository));
-  if (!listed.ok) return null;
+  if (!listed.ok) {
+    seams.out(`${repository}: its merge_group runs were not read: ${messageOf(listed.error)}`);
+    return null;
+  }
   const branches = new Set(listed.value);
   const groups: QueueGroup[] = [];
-  for (const branch of branches) groups.push({ branch, runs: await host.branchRuns(repository, branch) });
+  for (const branch of branches) groups.push(...groupsOn(branch, await host.branchRuns(repository, branch)));
   return groups;
+}
+
+/**
+ * The merge groups on `branch`, one for each head of its `runs`: a pull request queued again on an unmoved base takes the same branch. A branch whose runs were not read, or that has none, is one group not read. PURE.
+ */
+function groupsOn(branch: string, runs: readonly BranchCiRun[] | null): QueueGroup[] {
+  if (runs === null || runs.length === 0) return [{ branch, runs: null }];
+  return Map.groupBy(runs, ({ headSha }) => headSha).values().map((own) => ({ branch, runs: own })).toArray();
 }
 
 function liveSeams(): Seams {

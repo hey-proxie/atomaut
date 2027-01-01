@@ -12,5 +12,8 @@ export type QueueHost = Readonly<{
 /** What the command reads and writes, which a test stands in for. */
 export type Seams = Readonly<{ out: (line: string) => void; stateDir: () => string; days: (stateDirectory: string) => DayCache; host: () => Promise<QueueHost> }>;
 
+/** What the merge groups are read of, and where a refused read is said. */
+export type Reading = Readonly<{ host: QueueHost; seams: Seams }>;
+
 /** What the arguments ask for: whether the code host is left alone, and the state folder named, if one is. */
 export type Asked = Readonly<{ isOffline: boolean; stateDirectory: string | undefined }>;
