@@ -38,6 +38,13 @@ test("HEY-505: a run is told the person's pnpm home, by pnpm's own order, and no
   assert.equal(pnpmHomeOf({ PNPM_HOME: join(home, "none"), HOME: home }), undefined);
 });
 
+test("HEY-661: a run is given nothing that signs `gh` in", () => {
+  const environment = { HOME: "/h", GH_TOKEN: "a", GITHUB_TOKEN: "b", GH_CONFIG_DIR: "/h/gh", HERDR_WORKSPACE_ID: "w1", ATOMAUT_GH_ROLE: "worker" };
+  const changes = closedEnvironment(environment, "/home", "/tmp");
+  const unset = changes.filter((_, at) => changes[at - 1] === "-u");
+  assert.deepEqual(unset.filter((name) => name in environment), ["GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR", "HERDR_WORKSPACE_ID", "ATOMAUT_GH_ROLE"]);
+});
+
 test("HEY-661: a sandbox is given the host's list of locks, over its own /proc", async () => {
   const directory = temporaryDirectory("isolation-");
   mkdirSync(join(directory, "copy-0", ".git", "objects", "info"), { recursive: true });

@@ -17,6 +17,8 @@ import type { Fault } from "../index.types.ts";
 import type { Isolated } from "../index/copies.types.ts";
 
 const WAYS_OUT = ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "SSH_AUTH_SOCK"];
+/** HEY-661: what signs `gh` in. A copy names its checkout's `origin`, so with no sandbox, and so with the network, a run that kept one could write to that repository. */
+const SIGN_INS = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_CONFIG_DIR", "HERDR_WORKSPACE_ID", "ATOMAUT_GH_ROLE"];
 const TOOL_PREFIX = /^(ATOMAUT|AGENT_ORG)_/;
 const NAMES_A_PATH = /(^|[:=])[/~]/;
 const STAND_IN = '#!/bin/sh\necho "atomaut break-check: a run of the tests starts no unit" >&2\nexit 1\n';
@@ -55,7 +57,8 @@ export async function isolationOf({ directory, root, job, isSandboxed, folder, l
 /** The environment changes, as `env` takes them, that close the ways out of `environment` and give a run `home` and `temporary`. PURE. */
 export function closedEnvironment(environment: NodeJS.ProcessEnv, home: string, temporary: string): string[] {
   const named = Object.entries(environment).filter(([name, value]) => value !== undefined && TOOL_PREFIX.test(name) && NAMES_A_PATH.test(value)).map(([name]) => name);
-  const unset = [...WAYS_OUT, ...named].flatMap((name) => ["-u", name]);
+  const signedIn = SIGN_INS.filter((name) => environment[name] !== undefined);
+  const unset = [...new Set([...WAYS_OUT, ...signedIn, ...named])].flatMap((name) => ["-u", name]);
   return [...unset, `HOME=${home}`, `TMPDIR=${temporary}`, `COREPACK_HOME=${corepackFolderOf(environment)}`, ...pnpmHomesOf(environment).map((folder) => `PNPM_HOME=${folder}`), NO_FETCH, ...NO_INSTALL_CHECK];
 }
 
