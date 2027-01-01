@@ -5,6 +5,7 @@
 import { messageOf } from "../../../lib/attempt.ts";
 import { retryLater } from "../../accepted-writes/scope.ts";
 import type { Answer } from "../../board-routes/index.types.ts";
+import type { HeldMember } from "../held/held.types.ts";
 import { loadMarks, saveMarks, withMerged } from "../held/marks.ts";
 import { loadLedger } from "../ledger.ts";
 import { settledWords } from "../listed-detectors.ts";
@@ -45,8 +46,8 @@ export async function takeFindings(board: FindingsBoard, findings: unknown): Pro
   const read = readAll(board.stateDir);
   const named = namedAmong(board, read, findings);
   if ("refusal" in named) return named;
-  const members = named.groups.map((group) => namedFirst(group));
-  const ids = members.flatMap((group) => group.map(({ id }) => id));
+  const members = named.groups.map((group) => withMergedInto(read, namedFirst(group)));
+  const ids = [...new Set(members.flatMap((group) => group.map(({ id }) => id)))];
   if (!didTake(board.stateDir, ids, "call")) return busy();
   return releasingOnThrow(board.stateDir, ids, () => withTexts(board, { read, members, ids }));
 }
@@ -75,6 +76,19 @@ function namedAmong(board: FindingsBoard, read: Read, findings: readonly string[
  */
 const namedFirst = (named: NamedGroup) => named.group.members.toSorted((a, b) => Number(b.id === named.id) - Number(a.id === named.id));
 
+/**
+ * `members`, and after them each finding a person merged into one of them, itself or through another: no pass has named it in a ticket yet, so its text goes with theirs.
+ * @param read the held filings and the marks
+ * @param read.entries every held filing
+ * @param read.marks the person's marks
+ * @param members the members of one group
+ */
+function withMergedInto({ entries, marks }: Read, members: readonly HeldMember[]): readonly HeldMember[] {
+  const ids = new Set(members.map(({ id }) => id));
+  const more = entries.filter(({ id }) => !ids.has(id) && !Object.hasOwn(marks.dismissed, id) && ids.has(marks.merged[id]));
+  return more.length === 0 ? members : withMergedInto({ entries, marks } as Read, [...members, ...more]);
+}
+
 /** The refusal of findings that are taken already. */
 function busy(): TakeAnswer {
   retryLater();
@@ -90,7 +104,7 @@ function busy(): TakeAnswer {
  * @param reading.ids every id taken
  */
 async function withTexts(board: FindingsBoard, { read, members, ids }: Reading): Promise<TakeAnswer> {
-  const texts = await wholeTexts(board, read.held.filter(({ id }) => ids.includes(id)));
+  const texts = await wholeTexts(board, read.entries.filter(({ id }) => ids.includes(id)));
   const lost = ids.find((id) => texts.get(id)?.text === null);
   if (lost !== undefined) {
     release(board.stateDir, ids);

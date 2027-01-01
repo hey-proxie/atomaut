@@ -54,7 +54,7 @@ export function partTitle(number: number, title: string, style: PartStyle): stri
  */
 const titled = (write: TitleWriter, title: string): string => (isAuthority(title) ? [write(null), ...fenced(title)].join("\n") : write(title));
 
-const noteOf = ({ runKey, severity, repository }: PartFinding): string =>
+export const noteOf = ({ runKey, severity, repository }: Pick<PartFinding, "runKey" | "severity" | "repository">): string =>
   `From ${foundByWords(runKey)}. Severity: ${severity ?? "not recorded"}. Repository: ${repository ?? "not recorded"}.`;
 
 /**

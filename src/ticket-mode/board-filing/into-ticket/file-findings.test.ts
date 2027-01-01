@@ -13,7 +13,7 @@ import { Watch, watched } from "../../accepted-writes/scope.ts";
 import { loadSignals } from "../../board-signals/store.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { FOUND_FILE } from "../agent-filing/found.ts";
-import { marksPath } from "../held/marks.ts";
+import { loadMarks, marksPath, saveMarks, withMerged } from "../held/marks.ts";
 import { loadLedger } from "../ledger.ts";
 import { finding, findingsBoard, idOf } from "./findings-board.test.support.ts";
 
@@ -143,4 +143,29 @@ testEach("HEY-674: a repeat after the first try's answer was lost answers its ti
   assert.equal(answer.key, "FAKE-1");
   assert.equal(board.ticketsFiled(), 1);
   assert.deepEqual(board.ids.map((id) => board.marks().merged[id]), ["FAKE-1", "FAKE-1", "FAKE-1", "FAKE-1"]);
+});
+
+test("HEY-674: a finding a person merged into a named one goes into the ticket with it, and is marked with it", async () => {
+  const board = fourHeld();
+  const [named, merged] = [board.ids[0], board.ids[1]];
+  saveMarks(board.stateDir, withMerged(loadMarks(board.stateDir), [merged], named));
+  const [status, answer] = await board.file({ findings: [named] });
+  assert.equal(status, 200, String(answer.error));
+  assert.deepEqual(answer.findings, [named, merged]);
+  assert.ok(descriptionOfFiled(board).includes(board.findings[1].description), "the merged finding's whole text");
+  assert.equal(board.marks().merged[merged], "FAKE-1");
+});
+
+test("HEY-674: a repeat marks no finding whose words only the person's description holds", async () => {
+  const board = fourHeld();
+  const short = board.requested("A11-11", "document the flag");
+  board.dependencies.source.search = async () => {
+    const ticket = board.tracker.ticketOf("FAKE-1");
+    return ticket === undefined ? [] : [{ ...ticket, createdAt: new Date().toISOString() }];
+  };
+  const body = { description: "Please document the flag.", findings: [board.ids[0]] };
+  await board.file(body);
+  const [status] = await watched(new Watch(0), () => board.file(body));
+  assert.equal(status, 200);
+  assert.equal(board.marks().merged[short], undefined);
 });

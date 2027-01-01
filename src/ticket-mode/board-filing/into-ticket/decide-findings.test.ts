@@ -8,6 +8,7 @@ import { present } from "../../../lib/present.ts";
 import { testEach } from "../../../lib/test-each.ts";
 import { Watch, watched } from "../../accepted-writes/scope.ts";
 import { decisionsOf } from "../../decisions/ticket-decisions.ts";
+import { loadMarks, saveMarks, withMerged } from "../held/marks.ts";
 import { finding, findingsBoard } from "./findings-board.test.support.ts";
 
 const decisions = (board: ReturnType<typeof twoHeld>): string => present(decisionsOf(board.tracker.ticketOf("A11-9")?.description) ?? "", "the ticket's Decisions");
@@ -57,4 +58,12 @@ test("HEY-674: a repeat of a decision whose first try finished adds nothing and 
   assert.equal(status, 200, String(answer.error));
   assert.deepEqual([answer.added, answer.findings], [false, board.ids]);
   assert.equal(decisions(board), before);
+});
+
+test("HEY-674: a repeat does not call a decision written when only a merge marked its findings", async () => {
+  const board = twoHeld();
+  saveMarks(board.stateDir, withMerged(loadMarks(board.stateDir), board.ids, "A11-9"));
+  const [status, answer] = await watched(new Watch(0), () => board.decide("A11-9", { text: "Take these.", findings: board.ids }));
+  assert.equal(status, 404);
+  assert.match(String(answer.error), /is merged into A11-9 already/);
 });

@@ -4,6 +4,7 @@
  * differently is sent once, and the outcome of that send (`moved.ts`) is each member's.
  */
 import { present } from "../../../lib/present.ts";
+import { didTake, releasingAfter } from "../into-ticket/taken-ids.ts";
 import type { PassState } from "../pass-state.ts";
 import { groupsOf, membersOf } from "../pending.ts";
 import type { PendingFinding } from "../pending.types.ts";
@@ -37,14 +38,17 @@ function boundOf(group: TicketGroup, memberOf: ReadonlyMap<string, Bound>): Boun
 }
 
 /**
- * Send the findings of `group`, unless the last try for one of them was a short while ago, and hold each one the owning board has not taken.
+ * Send the findings of `group`, unless the last try for one of them was a short while ago or a call is putting one into a ticket here (HEY-674), and hold each one the owning board has not taken.
  * @param state the pass
  * @param group findings of one defect, the one that stands for them first
  * @param members the same findings, each with its repository
  */
 async function sendGroup(state: PassState, group: TicketGroup, members: BoundGroup): Promise<void> {
-  const isSent = members.every(({ finding }) => !state.isResting(finding.id));
-  if (isSent) await fileMovedGroup(state.movedPass(), members, sentFor(state, group));
+  const { stateDir } = state.ctx.settings;
+  const ids = members.map(({ finding }) => finding.id);
+  const isResting = ids.some((id) => state.isResting(id));
+  const isSent = !isResting && didTake(stateDir, ids, "pass");
+  if (isSent) await releasingAfter(stateDir, ids, () => fileMovedGroup(state.movedPass(), members, sentFor(state, group)));
   const untaken = members.filter(({ finding }) => !state.isDone(finding.id) && !state.isAside(finding.id));
   for (const member of untaken) holdUntaken(state, member, isSent || state.isResting(member.finding.id) ? refusedWords(member) : waitingWords(member));
 }

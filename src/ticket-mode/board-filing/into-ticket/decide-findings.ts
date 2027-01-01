@@ -5,6 +5,7 @@
 import { repeatedSince } from "../../accepted-writes/scope.ts";
 import type { Answer, Body } from "../../board-routes/index.types.ts";
 import { TEXT_CHARS } from "../../board-routes/tracker-write-route/request-checks.ts";
+import { wordsOf } from "../../decisions/answer-decision.ts";
 import { recordDecision, requestRefusal } from "../../decisions/decision-route.ts";
 import { loadMarks } from "../held/marks.ts";
 import type { DecisionWrite, FindingsBoard, Refused, TakenDecision } from "./into-ticket.types.ts";
@@ -21,7 +22,7 @@ import { release, releasingOnThrow } from "./taken-ids.ts";
 export async function decideWithFindings(write: DecisionWrite, key: string, body: Body): Promise<Answer> {
   const refusal = requestRefusal(body);
   if (refusal !== null) return refuseFindings(400, refusal);
-  if (repeatedSince() !== null && isMergedInto(write.board, body.findings, key)) return [200, { key, added: false, findings: body.findings }];
+  if (repeatedSince() !== null && isMergedInto(write.board, body.findings, key) && await isWritten(write, key, String(body.text))) return [200, { key, added: false, findings: body.findings }];
   const taken = await takeFindings(write.board, body.findings);
   if ("refusal" in taken) return taken.refusal;
   return releasingOnThrow(write.board.stateDir, taken.ids, () => recordTaken({ write, key, body, taken }));
@@ -37,6 +38,18 @@ function isMergedInto(board: FindingsBoard, findings: unknown, key: string): boo
   if (!isFindingList(findings)) return false;
   const merged = Object.entries(loadMarks(board.stateDir).merged);
   return findings.every((named) => merged.some(([id, into]) => into === key && id.startsWith(named)));
+}
+
+/**
+ * Whether the ticket holds the words of `text`: marks alone do not say it, as `filing_merge` writes them too.
+ * @param write what the ticket is read through
+ * @param write.decisions its tracker
+ * @param key the ticket's key
+ * @param text the person's words
+ */
+async function isWritten({ decisions }: DecisionWrite, key: string, text: string): Promise<boolean> {
+  const ticket = await decisions.source.read(key);
+  return wordsOf(ticket?.description ?? "").includes(wordsOf(text));
 }
 
 /**

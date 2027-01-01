@@ -14,7 +14,7 @@ import type { HeldEntry } from "../held/held.types.ts";
 import { readAll } from "../route/held-read.ts";
 import { resolve } from "../route/named.ts";
 import type { FiledKey, FindingsBoard, FirstTry, Refused, TakenFiling } from "./into-ticket.types.ts";
-import { neutralised, partTitle, PREFACE, withParts } from "./parts.ts";
+import { neutralised, noteOf, partTitle, PREFACE, withParts } from "./parts.ts";
 import { isFindingList, markTaken, refuseFindings, takeFindings } from "./take.ts";
 import { release, releasingOnThrow } from "./taken-ids.ts";
 import { wholeTexts } from "./whole-text.ts";
@@ -152,7 +152,10 @@ function finished(board: FindingsBoard, found: FiledKey, first: FirstTry): Answe
 
 const isFree = ({ read, key }: FirstTry, { id }: HeldEntry): boolean => !Object.hasOwn(read.marks.dismissed, id) && (read.marks.merged[id] ?? key) === key;
 
-function isInTicket({ entries, texts, ticketWords }: FirstTry, { id }: HeldEntry): boolean {
-  const text = texts.get(id)?.text;
-  return entries.some((entry) => entry.id === id) || (typeof text === "string" && ticketWords.includes(wordsOf(neutralised(text))));
+/** Whether the ticket holds this finding as a part: its note line with its whole text under it, since the same words elsewhere in the ticket are no part of it. */
+function isInTicket({ entries, texts, ticketWords }: FirstTry, { id, runKey }: HeldEntry): boolean {
+  if (entries.some((entry) => entry.id === id)) return true;
+  const whole = texts.get(id);
+  if (typeof whole?.text !== "string") return false;
+  return ticketWords.includes(wordsOf(`${noteOf({ runKey, severity: whole.severity, repository: whole.repository })}\n\n${neutralised(whole.text)}`));
 }
