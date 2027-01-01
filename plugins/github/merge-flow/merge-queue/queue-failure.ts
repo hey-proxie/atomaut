@@ -1,16 +1,16 @@
 import type { QueueFailure, QueueFailureJob } from "../../../../src/plugins/contracts/code-host/merge-queue.types.ts";
 import type { AsyncGh, Gh } from "../../index.types.ts";
 import { isCutShort, withCauses } from "../unstarted-jobs.ts";
-import type { AnnotatedRun, RunJobs } from "../unstarted-jobs.types.ts";
-import { FAILED, failedJobsIn, jobsArguments } from "./failed-jobs.ts";
+import type { RunJobs } from "../unstarted-jobs.types.ts";
+import { annotationsArguments, cutJobIdsIn, FAILED, failedJobsIn, jobsArguments, saysEnded, wasEndedIn } from "./failed-jobs.ts";
 import { groupOf } from "./group-address.ts";
 import { PER_PAGE } from "./page-size.ts";
-import type { GroupRun } from "./queue-failure.types.ts";
+import type { GroupRun, ReadRun } from "./queue-failure.types.ts";
 
 /**
  * The failing `merge_group` run behind the removal of the pull request at `url` from the merge group at `groupCommit`: the commit is the `head_sha` of that group's runs, so the
- * run is found exactly and not by time. Every run of the group that failed is read, and the failing jobs of them all are listed under the first. Null for "could not ask": an address that is no pull request, a commit that is no commit, no run for it, a refused read and an answer of another shape.
- * The removals are read in `pulls/pull-feedback/queue.ts`; this read is made only when the board is about to answer one, since it takes two REST reads.
+ * run is found exactly and not by time. Every run of the group that failed or was cancelled is read, and the failing jobs of them all are listed under the first; a cancelled run counts only where it was ended for a job of it, at its first failure (HEY-680). Null for "could not ask": an address that is no pull request, a commit that is no commit, no run for it, a refused read and an answer of another shape.
+ * The removals are read in `pulls/pull-feedback/queue.ts`; this read is made only when the board is about to answer one, since it takes at least two REST reads.
  * @param url the address of the pull request that was removed
  * @param groupCommit the commit of the merge group it was removed from
  * @param gh runs a `gh` call and returns its text
@@ -37,20 +37,41 @@ function failureOfGroup(repository: string, groupCommit: string, gh: Gh): QueueF
 }
 
 /**
- * The failure behind `runs` of `repository`, reading the jobs of every failed run with `gh`, or null when `runs` is null.
+ * The failure behind `runs` of `repository`, reading the jobs of every run that could hold one with `gh`, or null when `runs` is null.
  * @param repository the repository, as owner/name
  * @param runs the runs of the merge group, or null when they could not be read
  * @param gh runs a `gh` call and returns its text
  */
 function failureOfRuns(repository: string, runs: GroupRun[] | null, gh: Gh): QueueFailure | null {
   if (runs === null) return null;
-  const failed = runs.filter((run) => FAILED.has(run.conclusion));
-  const first = failed[0] ?? runs[0];
-  const read = failed.map((run) => {
-    const text = gh(jobsArguments(repository, run.id));
-    return { jobs: failedJobsIn(repository, run, text), cut: isCutShort(text) };
-  });
-  return { runId: first.id, runUrl: first.html_url, jobs: jobsOfRuns(read) };
+  const read = runs.filter(canHoldFailure).map((run) => readRun(repository, run, gh));
+  return failureOfRead(runs, read);
+}
+
+/**
+ * The failed jobs of `run` of `repository`, read with `gh`.
+ * @param repository the repository, as owner/name
+ * @param run the run of the merge group
+ * @param gh runs a `gh` call and returns its text
+ */
+function readRun(repository: string, run: GroupRun, gh: Gh): ReadRun {
+  const text = gh(jobsArguments(repository, run.id));
+  const marked = new Set(cutJobIdsIn(text).filter((jobId) => saysEnded(gh(annotationsArguments(repository, jobId)))));
+  const jobs = failedJobsIn(repository, { id: run.id, marked }, text);
+  return { run, isPartOfFailure: isPartOfFailure(run, text, marked), jobs, cut: isCutShort(text) };
+}
+
+/** Whether a job of a run of this `conclusion` can have failed: the run did, or it was cancelled, which is how a run ended at its first failure concludes. */
+const canHoldFailure = ({ conclusion }: GroupRun): boolean => FAILED.has(conclusion) || conclusion === "cancelled";
+
+/** Whether what `text` lists of `run`, with the `marked` jobs, is part of the failure: a run that was only cancelled, by the queue or a person, is not. */
+const isPartOfFailure = (run: GroupRun, text: string, marked: ReadonlySet<unknown>): boolean => FAILED.has(run.conclusion) || wasEndedIn(text, marked);
+
+/** The failure the runs `read` make, listed under the first that counts, or under the first of `runs` when none does. */
+function failureOfRead(runs: readonly GroupRun[], read: readonly ReadRun[]): QueueFailure {
+  const counted = read.filter((each) => each.isPartOfFailure);
+  const first = counted[0]?.run ?? runs[0];
+  return { runId: first.id, runUrl: first.html_url, jobs: jobsOfRuns(counted) };
 }
 
 /** The failed jobs of every run `read`. When one run's list was cut short, no job is said to be unstarted: what it left out could be a real failure. */
@@ -119,18 +140,26 @@ async function failureOfGroupAsync(repository: string, groupCommit: string, gh: 
  */
 async function failureOfRunsAsync(repository: string, runs: GroupRun[] | null, gh: AsyncGh): Promise<QueueFailure | null> {
   if (runs === null) return null;
-  const failed = runs.filter((run) => FAILED.has(run.conclusion));
-  const first = failed[0] ?? runs[0];
-  const read: RunJobs[] = [];
-  for (const run of failed) read.push(await jobsWithCauses({ repository, runId: run.id, gh }));
-  return { runId: first.id, runUrl: first.html_url, jobs: jobsOfRuns(read) };
+  const read: ReadRun[] = [];
+  const candidates = runs.filter(canHoldFailure);
+  for (const run of candidates) read.push(await readRunAsync(repository, run, gh));
+  return failureOfRead(runs, read);
 }
 
-/** The failed jobs of the run `asked` names, with the causes of those that never started, unless its list was cut short. */
-async function jobsWithCauses(asked: AnnotatedRun): Promise<RunJobs> {
-  const { repository, runId, gh } = asked;
-  const text = await gh(jobsArguments(repository, runId));
+/**
+ * The failed jobs of `run` of `repository`, read with `gh`. Only a run that failed has the causes of its unstarted jobs asked: in a cancelled one, a job with no step is one the cancel stopped.
+ * @param repository the repository, as owner/name
+ * @param run the run of the merge group
+ * @param gh runs a `gh` call and resolves to its text
+ */
+async function readRunAsync(repository: string, run: GroupRun, gh: AsyncGh): Promise<ReadRun> {
+  const text = await gh(jobsArguments(repository, run.id));
+  const marked = new Set<number>();
+  for (const jobId of cutJobIdsIn(text)) {
+    if (saysEnded(await gh(annotationsArguments(repository, jobId)))) marked.add(jobId);
+  }
   const cut = isCutShort(text);
-  const listed = failedJobsIn(repository, { id: runId }, text);
-  return { jobs: cut ? listed : await withCauses(listed, text, asked), cut };
+  const listed = failedJobsIn(repository, { id: run.id, marked }, text);
+  const jobs = cut || !FAILED.has(run.conclusion) ? listed : await withCauses(listed, text, { repository, runId: run.id, gh });
+  return { run, isPartOfFailure: isPartOfFailure(run, text, marked), jobs, cut };
 }
