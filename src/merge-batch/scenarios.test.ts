@@ -219,3 +219,20 @@ test("a run that ends at the minute the base moves has ended first", () => {
 test("a happening that names a pull request the scenario has not is refused by name", () => {
   assert.throws(() => simulate({ ...SCENARIOS.restart, happenings: [{ at: 5, kind: "approve", number: 9 }] }), /no pull request #9/);
 });
+
+test("a base update keeps what the branch held, so a fault of the old base is still there", () => {
+  const simulation = simulate({ ...SCENARIOS["base-update"], failing: [{ commits: ["m0"], test: "old base" }] });
+  assert.deepEqual([returns(simulation), landed(simulation)], [[], []]);
+});
+
+test("a move that reverts the old base's fault leaves it behind, and the changes land", () => {
+  const happenings = [{ at: 5, kind: "base", target: "main", commit: "m1", reverts: ["m0"] }] as const;
+  const simulation = simulate({ ...SCENARIOS["base-update"], happenings, failing: [{ commits: ["m0"], test: "old base" }] });
+  assert.deepEqual([returns(simulation), landed(simulation), simulation.waiting], [[], [[1, 2, 3]], []]);
+});
+
+test("a broken base that is reverted lets the queue go on", () => {
+  const repair = { at: 60, kind: "base", target: "main", commit: "m2", reverts: ["m1"] } as const;
+  const simulation = simulate({ ...SCENARIOS["red-base"], happenings: [{ at: 5, kind: "base", target: "main", commit: "m1" }, repair] });
+  assert.deepEqual([returns(simulation), landed(simulation), simulation.waiting], [[], [[1, 2, 3]], []]);
+});

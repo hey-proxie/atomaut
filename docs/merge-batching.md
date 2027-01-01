@@ -72,7 +72,7 @@ bad-middle
 - **A base from outside** (one the queue neither started on nor landed) is tested on its own before a change is returned for failing alone on it. A base that fails blames nobody, and nothing goes to that branch until it moves.
 - **A returned or stopped change** is released by a new, approved head.
 - **What a worker gets back:** the candidate, the failing check, platform and test, whether the change failed alone or only with others, and the commands that repeat it.
-- **A moved base or head** makes another candidate. A run that ends after the move is refused, and blames nothing.
+- **A moved base or head** makes another candidate. A run that ends after the move is refused, and blames nothing. A base moves forward and keeps its history, as a protected branch does: a fault in an earlier commit is still there until a move reverts that commit (`reverts` on a scenario's base move).
 - **A runner that did not start a job** gets one rerun of the same candidate. A second time stops the group, returns nothing to a worker, and lets the others go on.
 - **A push** makes the approval stale, and the change leaves the group. A new approval takes it to the back of the queue.
 - **A restart** keeps only the log. A run under way is lost and paid for, then run again. A landing begun and not recorded is looked up on the branch, and is not made again.

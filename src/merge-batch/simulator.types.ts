@@ -48,11 +48,11 @@ export type World = {
   landed: Landing[];
 };
 
-/** Something that happens to the code host, or to the queue's process, at a minute. */
+/** Something that happens to the code host, or to the queue's process, at a minute. A base moves forward and keeps its history: a commit leaves the branch only when a move names it in `reverts`. */
 export type Happening = Readonly<
   | { at: number; kind: "push"; number: number; head: string }
   | { at: number; kind: "approve"; number: number }
-  | { at: number; kind: "base"; target: string; commit: string }
+  | { at: number; kind: "base"; target: string; commit: string; reverts?: readonly string[] }
   | { at: number; kind: "restart" }
 >;
 
@@ -133,6 +133,9 @@ export type Forming = Readonly<{ facts: Facts; landed: ReadonlySet<number>; grou
 
 /** What the checks are asked of: the commits of a branch, one cell, and how often the runner has failed this candidate before. */
 export type CheckedRun = Readonly<{ commits: readonly string[]; cell: Cell; earlier: number }>;
+
+/** A branch moved by something other than the queue. */
+export type BaseMove = Extract<Happening, { kind: "base" }>;
 
 /** A happening the code host makes true, which is every one but a restart. */
 export type HostHappening = Exclude<Happening, { kind: "restart" }>;

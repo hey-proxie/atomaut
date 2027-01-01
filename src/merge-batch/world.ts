@@ -2,7 +2,7 @@
  * The code host a simulation runs against (HEY-643): branches, pull requests, approvals, and what the checks say of the commits a branch holds. It is true whatever the queue remembers.
  */
 import { pullOf } from "./candidate.ts";
-import type { Candidate, CheckedRun, HostHappening, Landing, LivePull, Outcome, Scenario, World } from "./simulator.types.ts";
+import type { BaseMove, Candidate, CheckedRun, HostHappening, Landing, LivePull, Outcome, Scenario, World } from "./simulator.types.ts";
 
 /** The code host as a scenario starts it. */
 export class SimulatedHost implements World {
@@ -24,7 +24,7 @@ export class SimulatedHost implements World {
 
   /** Make `happening` true. A push leaves the approval at the old head; an approval takes the pull request to the back of the queue. */
   happen(happening: HostHappening): void {
-    if (happening.kind === "base") this.move(happening.target, happening.commit, [happening.commit]);
+    if (happening.kind === "base") this.moveBase(happening);
     else if (happening.kind === "push") this.pulls.set(happening.number, { ...pullOf(this, happening.number), head: happening.head });
     else this.approve(happening.number);
   }
@@ -33,6 +33,12 @@ export class SimulatedHost implements World {
   land(candidate: Candidate, at: number): void {
     this.move(candidate.target, candidate.id, candidate.members.map(({ head }) => head));
     this.landed.push({ ...candidate, at });
+  }
+
+  /** Move the branch `target` to `commit` from outside, taking what it `reverts` off it. */
+  private moveBase({ target, commit, reverts = [] }: BaseMove): void {
+    this.contents[target] = this.contents[target].filter((held) => !reverts.includes(held));
+    this.move(target, commit, [commit]);
   }
 
   private approve(number: number): void {
