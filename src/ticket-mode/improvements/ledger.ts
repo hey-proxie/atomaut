@@ -34,8 +34,8 @@ function lineOf(text: string): LedgerLine[] {
 /** Whether `line` holds every field its kind is read for. PURE. */
 function isLedgerLine(line: LedgerLine | null): boolean {
   if (typeof line?.id !== "string" || !Number.isFinite(new Date(line.at ?? NaN).getTime())) return false;
-  if (line.kind === "started") return [line.fingerprint, line.patchHash, line.mode].every((field) => typeof field === "string");
-  return line.kind === "ended" && typeof line.verdict === "string" && (line.costUsd === null || Number.isFinite(line.costUsd));
+  if (line.kind === "start") return [line.fingerprint, line.patchHash, line.mode].every((field) => typeof field === "string");
+  return line.kind === "end" && typeof line.verdict === "string" && (line.costUsd === null || Number.isFinite(line.costUsd));
 }
 
 /** Add `line` to the ledger under `stateDirectory`, on a line of its own even after one cut short. */
@@ -49,8 +49,8 @@ export function appendLedger(stateDirectory: string, line: LedgerLine): void {
 
 /** Each attempt of `lines`, in the order they started. PURE. */
 export function attemptsOf(lines: readonly LedgerLine[]): Attempt[] {
-  const ends = new Map(lines.filter((line): line is EndedLine => line.kind === "ended").map((line) => [line.id, line]));
-  return lines.filter((line): line is StartedLine => line.kind === "started").map((line) => ({ ...line, end: ends.get(line.id) ?? null }));
+  const ends = new Map(lines.filter((line): line is EndedLine => line.kind === "end").map((line) => [line.id, line]));
+  return lines.filter((line): line is StartedLine => line.kind === "start").map((line) => ({ ...line, end: ends.get(line.id) ?? null }));
 }
 
 /** Whether a live attempt showed no gain, by its `end`: rejected, inconclusive, or none, interrupted before it could say. */

@@ -4,9 +4,9 @@ export type Mode = "live" | "simulated";
 /** How an attempt ended: `rejected` was worse or broke a limit, `inconclusive` showed no useful difference. */
 export type Verdict = "qualified" | "rejected" | "inconclusive" | "simulated";
 
-export type StartedLine = Readonly<{ v: 1; kind: "started"; id: string; at: number; fingerprint: string; patchHash: string; base: string; mode: Mode }>;
+export type StartedLine = Readonly<{ v: 1; kind: "start"; id: string; at: number; fingerprint: string; patchHash: string; base: string; mode: Mode }>;
 
-export type EndedLine = Readonly<{ v: 1; kind: "ended"; id: string; at: number; verdict: Verdict; reason?: string; costUsd: number | null }>;
+export type EndedLine = Readonly<{ v: 1; kind: "end"; id: string; at: number; verdict: Verdict; reason?: string; costUsd: number | null }>;
 
 export type LedgerLine = StartedLine | EndedLine;
 

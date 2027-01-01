@@ -11,8 +11,8 @@ import { listText } from "./text.ts";
 const AT = Date.parse("2026-12-01T00:00:00Z");
 const PROBLEM = "send-back:acceptance";
 
-const started = (id: string, mode: Mode = "live"): LedgerLine => ({ v: 1, kind: "started", id, at: AT, fingerprint: PROBLEM, patchHash: "p1", base: "b", mode });
-const ended = (verdict: Verdict): LedgerLine => ({ v: 1, kind: "ended", id: "a", at: AT + 1000, verdict, costUsd: 1.5 });
+const started = (id: string, mode: Mode = "live"): LedgerLine => ({ v: 1, kind: "start", id, at: AT, fingerprint: PROBLEM, patchHash: "p1", base: "b", mode });
+const ended = (verdict: Verdict): LedgerLine => ({ v: 1, kind: "end", id: "a", at: AT + 1000, verdict, costUsd: 1.5 });
 
 test("an attempt with no end line is listed as interrupted, and its problem waits from its start", () => {
   const attempts = attemptsOf([started("a")]);
@@ -23,7 +23,7 @@ test("an attempt with no end line is listed as interrupted, and its problem wait
 test("a line cut short is left out, and the next line is still read", () => {
   const stateDirectory = temporaryDirectory("ledger-");
   appendLedger(stateDirectory, started("a"));
-  appendFileSync(ledgerPath(stateDirectory), '{"v":1,"kind":"ended","id":"a","at":');
+  appendFileSync(ledgerPath(stateDirectory), '{"v":1,"kind":"end","id":"a","at":');
   appendLedger(stateDirectory, ended("rejected"));
   assert.deepEqual(readLedger(stateDirectory), [started("a"), ended("rejected")]);
   assert.equal(statSync(ledgerPath(stateDirectory)).mode & 0o777, 0o600);

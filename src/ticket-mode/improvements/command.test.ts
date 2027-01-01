@@ -43,7 +43,7 @@ test("rank reads send-backs, the outcome log, lessons and the ledger of the stat
   writeFileSync(join(filled.stateDir, "tickets", "outcomes.jsonl"), tickets.map((ticket) => `${JSON.stringify(record(ticket))}\n`).join(""));
   for (const ticket of tickets) appendSendBack(filled.stateDir, { at: AT, url: `https://github.com/o/app/pull/${ticket.slice(2)}`, head: "h", kind: "code", reason: "acceptance" });
   writeLessons(filled.stateDir, "o/app", [{ id: "L1", text: "Check each criterion.", since: AT, confirmedAt: AT, runs: tickets.map((ticket) => `${ticket}@${AT}`) }]);
-  appendLedger(filled.stateDir, { v: 1, kind: "started", id: "a", at: AT, fingerprint: "send-back:acceptance", patchHash: "p", base: "b", mode: "live" });
+  appendLedger(filled.stateDir, { v: 1, kind: "start", id: "a", at: AT, fingerprint: "send-back:acceptance", patchHash: "p", base: "b", mode: "live" });
   const ranked = await improveAnswer(["rank"], () => filled, NOW);
   assert.match(ranked, /send-back:acceptance: sent back: acceptance\n {3}score unknown, 3 tickets: T-1, T-2, T-3/);
   assert.match(ranked, /lesson:o\/app:L1: Check each criterion\./);
