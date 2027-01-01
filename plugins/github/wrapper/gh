@@ -151,8 +151,48 @@ fi
 #   - A11Y_GH_LEDGER_NOW stands in for the clock, as A11Y_GH_REAL does for the exec: a test pins both.
 
 # The calling session's id, as the ledger and the attribution below both read it: `CLAUDE_CODE_SESSION_ID`, else `CODEX_THREAD_ID`, else empty.
+# The shell does what it can itself here and below (HEY-677): a program is started only for a value the shell cannot make, since the board's reads paid
+# for each one.
 session_id() {
-  printf %s "${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-}}" | tr -dc 'A-Za-z0-9-' | cut -c1-64
+  sid=${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-}}
+  case $sid in
+    *[!A-Za-z0-9-]*) printf %s "$sid" | tr -dc 'A-Za-z0-9-' | cut -c1-64; return ;;
+  esac
+  if [ "${#sid}" -le 64 ]; then printf %s "$sid"; else printf %s "$sid" | cut -c1-64; fi
+}
+
+# Sets `upper` to `$1` in capitals.
+upper_of() {
+  upper=$1
+  case $1 in *[!A-Z]*) upper=$(printf %s "$1" | tr 'a-z' 'A-Z') ;; esac
+}
+
+# The clock after the call, read once for the ledger line and the stored answer: `after_s` in epoch seconds, `after_iso` as the ledger writes it.
+after_s=; after_iso=
+after_clock() {
+  [ -n "$after_s" ] && return 0
+  IFS=' ' read -r after_s after_iso <<AFTER_CLOCK
+$(date -u '+%s %Y-%m-%dT%H:%M:%SZ')
+AFTER_CLOCK
+}
+
+# Sets `account` to the first `user:` of the account's `hosts.yml`.
+login_of() { # hosts.yml
+  account=
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line#"${line%%[! ]*}"}
+    case $line in user:*) line=${line#user:}; account=${line#"${line%%[! ]*}"}; return 0 ;; esac
+  done < "$1"
+}
+
+# The calling process's command line on one line, its `--import` preloads taken out, cut to 160 bytes. Empty where there is no `/proc`.
+caller_line() {
+  # `sed` cuts where the first 160 bytes are plain ASCII, which every `cut` counts alike; a longer line with other bytes in them is left to `cut`,
+  # whose `-c` counts bytes in one implementation and characters in another.
+  # shellcheck disable=SC2016 # `$!` is sed's
+  line=$(LC_ALL=C sed -z -E -e ':join' -e '$!{N' -e 'b join' -e '}' -e 's/\x00/ /g' -e 'y/\t\n/  /' -e 's/$/ /' \
+    -e 's/--import(=|[[:space:]]+)[^[:space:]]+//g' -e 's/^([\x01-\x7f]{160}).*/\1/' < "/proc/$PPID/cmdline")
+  if [ "${#line}" -gt 160 ]; then printf %s "$line" | cut -c1-160; else printf %s "$line"; fi
 }
 
 pool_used=; pool_reset=
@@ -218,10 +258,12 @@ ledger_record() { # status stdout-copy first-arg second-arg
     cost=$(grep -o '"rateLimit": *{[^}]*}' "$2" | grep -o '"cost": *[0-9]*' | tr -dc '0-9\n' |
       awk '{ s += $1; n++ } END { if (n) print s }')
   fi
-  account=${app_account:-$(sed -n 's/^ *user: *//p' "$cfg/hosts.yml" | head -n 1)}
-  caller=${LEDGER_CALLER:-$(tr '\0\t\n' '   ' < "/proc/$PPID/cmdline" | sed -E 's/--import(=|[[:space:]]+)[^[:space:]]+//g' | cut -c1-160)}
+  account=$app_account
+  [ -n "$account" ] || login_of "$cfg/hosts.yml"
+  caller=${LEDGER_CALLER:-$(caller_line)}
   session=$(session_id)
-  now=${A11Y_GH_LEDGER_NOW:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
+  now=${A11Y_GH_LEDGER_NOW:-}
+  [ -n "$now" ] || { after_clock; now=$after_iso; }
   printf '%s\t%s\t%s\t%s\t%s\t%s %s%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$now" "${account:-unknown}" "$resource" "$cost" "$1" "$3" "$4" "${ledger_query:+ $ledger_query}" \
     "${HERDR_WORKSPACE_ID:--}" "$caller" "${session:--}" "${cache_note:--}" "${pool_used:--}" "${pool_reset:--}" >> "$file" || return 0
   max=${A11Y_GH_LEDGER_MAX_BYTES:-2097152}
@@ -447,7 +489,7 @@ call_class() {
     # The METHOD decides, not the flags: `-f`/`-F` make gh send a POST only when no method is named, and with `--method GET` they
     # are query parameters of a read. A named GET is a read; any other named method is a write; none named is a write if a body flag
     # is present. `--input` sends a body, so it stays a write whatever the method says.
-    api_method=$(printf %s "$api_method" | tr 'a-z' 'A-Z')
+    upper_of "$api_method"; api_method=$upper
     if [ "$api_input" = 1 ]; then
       class=write
     elif [ -n "$api_method" ]; then
@@ -470,7 +512,8 @@ read_repo_slug() {
     case "$a" in --repo=*) r=${a#--repo=} ;; esac
     prev=$a
   done
-  repo_slug=$(printf %s "${r:-default}" | tr -c 'A-Za-z0-9._-' '_')
+  repo_slug=${r:-default}
+  case $repo_slug in *[!A-Za-z0-9._-]*) repo_slug=$(printf %s "$repo_slug" | tr -c 'A-Za-z0-9._-' '_') ;; esac
 }
 
 # --- #4899: A REST READ IS REVALIDATED, NOT RE-FETCHED ------------------------------------------------------------------------
@@ -499,7 +542,7 @@ etag_eligible() {
   paths=0; want=
   for a; do
     if [ -n "$want" ]; then
-      [ "$want" = method ] && [ "$(printf %s "$a" | tr 'a-z' 'A-Z')" != GET ] && return 1
+      if [ "$want" = method ]; then upper_of "$a"; [ "$upper" = GET ] || return 1; fi
       want=; continue
     fi
     case "$a" in
@@ -516,17 +559,43 @@ etag_eligible() {
 
 # Runs after a real call made with `-i` and an optional `If-None-Match`: cuts the header block off `$copy`, replays or stores the entry, and
 # leaves in `$copy` the stdout the caller would have got without `-i`, in `status` the status it would have got, and in `errcopy` its stderr.
+# Reads the header block `-i` put before the body: `code` is the status, `split` the number of the blank line that ends the block and `tag` the first
+# `ETag`, without its `W/`. All three are empty where there is none.
+read_head() { # file
+  code=; split=; tag=; head_n=0
+  while IFS= read -r head_line || [ -n "$head_line" ]; do
+    head_n=$((head_n + 1))
+    if [ "$head_n" = 1 ]; then
+      case $head_line in HTTP/*) ;; *) return 0 ;; esac
+      head_rest=${head_line#HTTP/}
+      head_rest=${head_rest#"${head_rest%%[!0-9.]*}"}
+      case $head_rest in " "*) head_rest=${head_rest#"${head_rest%%[! ]*}"} ;; *) return 0 ;; esac
+      case $head_rest in [0-9][0-9][0-9]*) code=${head_rest%"${head_rest#???}"} ;; *) return 0 ;; esac
+    fi
+    case $head_line in
+      *[![:space:]]*) ;;
+      *) split=$head_n; return 0 ;;
+    esac
+    case $head_line in
+      [Ee][Tt][Aa][Gg]:*)
+        head_rest=${head_line#?????}
+        head_rest=${head_rest#"${head_rest%%[! ]*}"}
+        head_rest=${head_rest#W/}
+        case $head_rest in \"*\"*) head_rest=${head_rest#\"}; [ -n "$tag" ] || tag=\"${head_rest%%\"*}\" ;; esac ;;
+    esac
+  done < "$1"
+}
+
 etag_settle() {
-  code=$(sed -n '1s/^HTTP\/[0-9.]* \{1,\}\([0-9]\{3\}\).*/\1/p' "$copy" 2>/dev/null)
+  read_head "$copy"
   [ -n "$code" ] || return 0 # no header block: gh failed before it spoke, and what it printed is the answer
-  split=$(sed -n '/^[[:space:]]*$/{=;q;}' "$copy")
-  tag=$(sed -n '/^[[:space:]]*$/q; s/^[Ee][Tt][Aa][Gg]: *\(W\/\)\{0,1\}\("[^"]*"\).*/\2/p' "$copy" | head -n 1)
+  if [ "$code" = 304 ] && [ -f "$cond_file" ]; then
+    if [ -r "$cond_file" ]; then replay=1; status=0; : > "$errcopy"; LEDGER_RESOURCE=etag; else : > "$copy"; fi
+    return 0
+  fi
   stripped=$copy.body
   if [ -n "$split" ]; then tail -n +"$((split + 1))" "$copy" > "$stripped"; else : > "$stripped"; fi
   case "$code" in
-    304) if [ -f "$cond_file" ]; then
-           tail -n +2 "$cond_file" > "$stripped" && status=0 && : > "$errcopy" && LEDGER_RESOURCE=etag
-         fi ;;
     2??) if [ -n "$tag" ]; then
            { printf '%s\n' "$tag"; cat "$stripped"; } > "$cond_file.$$" 2>/dev/null && mv "$cond_file.$$" "$cond_file" 2>/dev/null
            [ "$(($$ % 16))" -eq 0 ] && find "$RC/c" -type f -mmin +720 -exec rm -f {} + 2>/dev/null
@@ -550,7 +619,7 @@ write_repo_slug() {
 
 # Entries are named `<repository>~<key>` (the repository lower-cased, GitHub's names being case-insensitive; `~` is not in the slug's
 # alphabet, so the prefix is exact), so that a write can drop ONE repository's reads.
-entry_prefix() { printf %s "$1" | tr 'A-Z' 'a-z'; }
+entry_prefix() { case $1 in *[A-Z]*) printf %s "$1" | tr 'A-Z' 'a-z' ;; *) printf %s "$1" ;; esac; }
 
 # A write to repository X drops X's entries and those of `default` (a read that named no repository is the one whose repository this
 # wrapper cannot know: gh takes it from the directory's remote), and leaves every other repository's. A write that names no repository
@@ -585,10 +654,18 @@ read_cache_fresh() {
   cache_why=snapshot
 }
 
-read_cache_store() { # the stdout copy, the generation read BEFORE the call ran
-  mkdir -p "$RC/e" 2>/dev/null || return 0
+# The body of the answer: the kept one a 304 stands for, read where it is, else the copy of what the call printed.
+replay=
+print_answer() {
+  if [ -n "$replay" ]; then tail -n +2 "$cond_file"; else cat "$copy"; fi
+}
+
+read_cache_store() { # the generation read BEFORE the call ran
+  [ -d "$RC/e" ] || mkdir -p "$RC/e" 2>/dev/null || return 0
+  after_clock
   # stderr is redirected FIRST (A11-482): a cache folder this process cannot write (the reviewer's sandbox) made the shell print "cannot create" before a later `2>/dev/null` applied. The store is best effort and says nothing.
-  { printf '%s %s\n' "$(date +%s)" "$1"; cat "$2"; } 2>/dev/null > "$entry.$$" && mv "$entry.$$" "$entry" 2>/dev/null
+  # One redirect for the stamp and the body: a write that drops the entries meanwhile unlinks this file, and the `mv` then fails.
+  { printf '%s %s\n' "$after_s" "$1"; print_answer; } 2>/dev/null > "$entry.$$" && mv "$entry.$$" "$entry" 2>/dev/null
   [ "$(($$ % 16))" -eq 0 ] && find "$RC/e" -type f -mmin +60 -exec rm -f {} + 2>/dev/null
   return 0
 }
@@ -971,9 +1048,13 @@ pool_probe() { # stderr-file
 # `A11Y_GH_PACE_PER_MINUTE`, both kept in `A11Y_GH_PACE_DIR/<role>` (`account` for a config that names no role). The locks are `flock`, so a killed
 # process frees its slot. A pacing step that cannot run lets the call through unpaced, as it always did, rather than failing it.
 pace_ms() { # monotonic milliseconds where `/proc/uptime` is available
-  p_ms=$(awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime 2>/dev/null)
+  p_s=; p_cs=
+  [ -r /proc/uptime ] && IFS=' .' read -r p_s p_cs p_rest < /proc/uptime
+  case "$p_s:$p_cs" in *[!0-9:]*|:*|*:) p_cs= ;; esac
+  # the file gives hundredths; the `1` before them keeps a leading zero from reading as octal
+  case "$p_cs" in [0-9][0-9]) p_ms=$((p_s * 1000 + 1$p_cs * 10 - 1000)) ;; *) p_ms= ;; esac
   case "$p_ms" in
-    ''|*[!0-9]*)
+    '')
       p_ns=$(date +%s%N 2>/dev/null)
       case "$p_ns" in
         ''|*[!0-9]*) p_ms=$(date +%s)000 ;;
@@ -988,7 +1069,7 @@ pace_ms() { # monotonic milliseconds where `/proc/uptime` is available
 pace_setup() {
   pace_role=$(app_role)
   pace_dir=${A11Y_GH_PACE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/a11y-gh-pace}/${pace_role:-account}
-  mkdir -p "$pace_dir" 2>/dev/null || pace_dir=
+  [ -d "$pace_dir" ] || mkdir -p "$pace_dir" 2>/dev/null || pace_dir=
 }
 
 # Takes one in-flight slot: `flock` on `slot.N`, held on fd 9 until `pace_release` or the process's exit. Waits while every slot is held.
@@ -1019,16 +1100,30 @@ pace_start() {
   flock 8
   while :; do
     p_now=$(pace_ms)
-    p_win=$(awk -v lo="$((p_now - pace_window))" -v hi="$p_now" '$1 > lo && $1 <= hi' "$pace_dir/starts" 2>/dev/null | awk 'NF')
-    p_n=$(printf '%s\n' "$p_win" | awk 'NF' | wc -l)
+    p_win=; p_n=0
+    if [ -r "$pace_dir/starts" ]; then
+      while IFS= read -r p_at || [ -n "$p_at" ]; do
+        case $p_at in ''|*[!0-9]*) continue ;; esac
+        [ "$p_at" -gt "$((p_now - pace_window))" ] && [ "$p_at" -le "$p_now" ] || continue
+        p_win="$p_win$p_at
+"
+        p_n=$((p_n + 1))
+      done < "$pace_dir/starts"
+    fi
     [ "$p_n" -lt "$pace_max" ] && break
     # the call may start once the (n - max + 1)th start in the window leaves it
-    p_leave=$(printf '%s\n' "$p_win" | sed -n "$((p_n - pace_max + 1))p")
+    p_k=0
+    for p_leave in $p_win; do
+      p_k=$((p_k + 1))
+      [ "$p_k" -eq "$((p_n - pace_max + 1))" ] && break
+    done
     p_wait=$((p_leave + pace_window - p_now))
     [ "$p_wait" -lt 1 ] && p_wait=1
-    sleep "$(awk -v m="$p_wait" 'BEGIN { printf "%.3f", m / 1000 }')"
+    p_frac=$((1000 + p_wait % 1000))
+    sleep "$((p_wait / 1000)).${p_frac#1}"
   done
-  { printf '%s\n' "$p_win" | awk 'NF'; printf '%s\n' "$p_now"; } > "$pace_dir/starts.new" 2>/dev/null && mv "$pace_dir/starts.new" "$pace_dir/starts" 2>/dev/null
+  # written in place: every reader and writer of this file holds `starts.lock`
+  { printf '%s%s\n' "$p_win" "$p_now" > "$pace_dir/starts"; } 2>/dev/null
   exec 8>&-
 }
 
@@ -1061,6 +1156,39 @@ say_not_sent() {
   printf 'gh: NOT SENT: GitHub refused this call for a %s rate limit and it changed nothing. Run the same command again after %s.\n' "$refusal" "$at" >&2
 }
 
+# Prints what `git symbolic-ref -q HEAD` prints for `$PWD`, read from the repository's own files. `git` is asked wherever they could say otherwise: a
+# `GIT_*` variable that moves the search, a symlinked folder or `HEAD`, a `.git` that is neither this account's folder nor a `gitdir:` file, a bare repository,
+# a ref storage with no real `HEAD`.
+head_ref() {
+  if [ -z "${GIT_DIR:-}${GIT_COMMON_DIR:-}${GIT_CEILING_DIRECTORIES:-}" ]; then
+    at=$PWD
+    while [ ! -L "$at" ]; do
+      if [ -e "$at/.git" ]; then
+        [ -O "$at/.git" ] || break
+        git_dir=$at/.git
+        if [ -f "$git_dir" ]; then
+          link=
+          { IFS= read -r link || [ -n "$link" ]; } 2>/dev/null < "$git_dir"
+          case $link in "gitdir: /"*) git_dir=${link#gitdir: } ;; "gitdir: "*) git_dir=$at/${link#gitdir: } ;; *) break ;; esac
+        fi
+        head=
+        [ -L "$git_dir/HEAD" ] && break
+        { IFS= read -r head || [ -n "$head" ]; } 2>/dev/null < "$git_dir/HEAD"
+        case $head in
+          *.invalid) break ;;
+          "ref: refs/"*) printf %s "${head#ref: }"; return 0 ;;
+          *[!0-9a-f]*|'') break ;;
+          *) return 0 ;; # a detached HEAD names no ref
+        esac
+      fi
+      [ -e "$at/HEAD" ] && break
+      [ -n "$at" ] || return 0
+      at=${at%/*}
+    done
+  fi
+  git symbolic-ref -q HEAD 2>/dev/null
+}
+
 call_class "$@"
 cache_on=0
 RC=${A11Y_GH_READ_CACHE_DIR:-$GH_CONFIG_DIR/read-cache}
@@ -1069,29 +1197,39 @@ if [ "$class" = read ] && [ "${A11Y_GH_READ_CACHE:-}" != off ] && [ ! -t 1 ]; th
   case "$ttl" in ''|*[!0-9]*) ttl=20 ;; esac
   [ "$ttl" -gt 30 ] && ttl=30
   read_repo_slug "$@"
-  key=$({ for a; do printf '%s\0' "$a"; done; printf '%s\0%s\0%s' "${GH_REPO:-}" "$PWD" "$(git symbolic-ref -q HEAD 2>/dev/null)"; } | sha1sum | cut -c1-40)
+  key=$({ for a; do printf '%s\0' "$a"; done; printf '%s\0%s\0%s' "${GH_REPO:-}" "$PWD" "$(head_ref)"; } | sha1sum)
+  key=${key%% *}
   entry=$RC/e/$(entry_prefix "$repo_slug")~$key
   gen0=
   [ -n "${A11Y_TICK_SNAPSHOT:-}" ] && { IFS=' ' read -r gen0 _ 2>/dev/null < "$RC/gen/$repo_slug" || gen0=; }
   # THE ARGUMENTS' OWN DIGEST beside the key's (which also holds GH_REPO, PWD and the branch): the same digest under two keys is a key that moved, two digests are two questions.
-  argv_id=$(for a; do printf '%s\0' "$a"; done | sha1sum | cut -c1-8)
+  argv_id=$(for a; do printf '%s\0' "$a"; done | sha1sum)
+  argv_id=${argv_id%"${argv_id#????????}"}
+  key_id=${key%"${key#????????}"}
   if read_cache_fresh; then
-    cache_note="hit-$cache_why:$argv_id:$(printf %s "$key" | cut -c1-8):$repo_slug"
+    cache_note="hit-$cache_why:$argv_id:$key_id:$repo_slug"
     LEDGER_RESOURCE=cache
     ledger_record 0 "" "$1" "$2" 2>/dev/null || :
     exec tail -n +2 "$entry"
   fi
-  cache_note="miss-$cache_why:$argv_id:$(printf %s "$key" | cut -c1-8):$repo_slug"
+  cache_note="miss-$cache_why:$argv_id:$key_id:$repo_slug"
   cache_on=1
 fi
 ledger_a=$1; ledger_b=$2
 ledger_query=
 [ "$1 $2" = "api graphql" ] && ledger_query=$(graphql_query_name "$@")
 
+# The copies of one call live in one folder of its own, made once and removed once.
+scratch=
+make_scratch() {
+  [ -n "$scratch" ] || scratch=$(mktemp -d "${TMPDIR:-/tmp}/gh-call.XXXXXX" 2>/dev/null) || scratch=
+  [ -n "$scratch" ]
+}
+
 # stdout is captured for the one call that can carry a cost and for a read that may be stored, and only when it is not a terminal.
 copy=
 if { [ "$1 $2" = "api graphql" ] || [ "$cache_on" = 1 ]; } && [ ! -t 1 ]; then
-  copy=$(mktemp "${TMPDIR:-/tmp}/gh-call.XXXXXX" 2>/dev/null) || copy=
+  make_scratch && copy=$scratch/out
 fi
 # (agent-org#1395) An `api graphql` call is asked with `-i`, so its response head carries the pool's counter (`pool_counter`). Not when the caller already asked for
 # the head or for a shape `-i` would change (`--paginate` prints one head per page, `--silent` prints nothing, `--template` and `--cache` are another call), and not
@@ -1107,14 +1245,18 @@ fi
 # #4899: a plain `api <path>` GET that missed the entry above is asked with the ETag it was last answered under (`etag_eligible`, `etag_settle`).
 cond_on=0; cond_file=; errcopy=
 if [ "$cache_on" = 1 ] && [ -n "$copy" ] && etag_eligible "$@"; then
-  errcopy=$(mktemp "${TMPDIR:-/tmp}/gh-err.XXXXXX" 2>/dev/null) || errcopy=
-  if [ -n "$errcopy" ] && mkdir -p "$RC/c" 2>/dev/null; then
+  errcopy=$scratch/err
+  if [ -d "$RC/c" ] || mkdir -p "$RC/c" 2>/dev/null; then
     cond_on=1
     cond_file=$RC/c/$(entry_prefix "$repo_slug")~$key
     cond_tag=
     # a tag with no body under it (HEY-669) would be answered 304 and replay nothing. Bytes are counted, because `$(...)` drops NULs, and
     # with no pipe from the body, which would print "Broken pipe" where SIGPIPE is ignored.
-    [ -f "$cond_file" ] && [ "$(wc -c < "$cond_file")" -gt "$(head -n 1 "$cond_file" | wc -c)" ] && IFS= read -r cond_tag 2>/dev/null < "$cond_file"
+    if [ -f "$cond_file" ] && IFS= read -r cond_tag 2>/dev/null < "$cond_file"; then
+      [ "$(wc -c < "$cond_file")" -gt "$((${#cond_tag} + 1))" ] || cond_tag=
+    else
+      cond_tag=
+    fi
     shift
     if [ -n "$cond_tag" ]; then set -- api -i -H "If-None-Match: $cond_tag" "$@"; else set -- api -i "$@"; fi
   fi
@@ -1125,7 +1267,7 @@ fi
 if (exec 3<&0) 2>/dev/null; then exec 3<&0; else exec 3</dev/null; fi
 # a write's stderr is kept (unless it is a terminal, which a prompt needs) to be read for a rate-limit refusal, and echoed back unchanged after the call
 watch_refusal=0
-if [ "$class" = write ] && [ "${A11Y_GH_QUEUE:-}" != off ] && [ ! -t 2 ]; then errcopy=$(mktemp "${TMPDIR:-/tmp}/gh-err.XXXXXX" 2>/dev/null) && watch_refusal=1 || errcopy=; fi
+if [ "$class" = write ] && [ "${A11Y_GH_QUEUE:-}" != off ] && [ ! -t 2 ] && make_scratch; then errcopy=$scratch/err; watch_refusal=1; fi
 # (agent-org#1510) A `project item-list` is priced off the debug head `GH_DEBUG=api` makes gh-real print, so its response headers reach its stderr and `pool_debug`
 # reads the pool's counter off them. The wrapper sets `GH_DEBUG=api` for the child alone (and unsets it below) only when the caller had not set it; a caller who
 # set `api` keeps its own head on stderr, and `pool_debug` reads the counter off it without taking it out. (#1517) A manager's allowed `pr list` or `issue list`
@@ -1133,7 +1275,7 @@ if [ "$class" = write ] && [ "${A11Y_GH_QUEUE:-}" != off ] && [ ! -t 2 ]; then e
 pool_dbg=0
 own_dbg=0
 if [ "$1 $2" = "project item-list" ] || [ "$manager_list" = 1 ]; then
-  if [ -z "$errcopy" ]; then errcopy=$(mktemp "${TMPDIR:-/tmp}/gh-err.XXXXXX" 2>/dev/null) || errcopy=; fi
+  if [ -z "$errcopy" ] && make_scratch; then errcopy=$scratch/err; fi
   if [ -n "$errcopy" ]; then pool_dbg=1; if [ -z "${GH_DEBUG:-}" ]; then own_dbg=1; export GH_DEBUG=api; fi; fi
 fi
 # (#1518) the real call takes its installation's slot and its start before it runs, and gives the slot back once it has ended.
@@ -1154,13 +1296,12 @@ pace_release
 [ "$cond_on" = 1 ] && etag_settle
 [ "$pool_i" = 1 ] && pool_counter "$copy"
 [ "$pool_dbg" = 1 ] && pool_debug "$errcopy" "$own_dbg"
-[ -n "$copy" ] && cat "$copy"
-[ -n "$errcopy" ] && cat "$errcopy" >&2
+[ -n "$copy" ] && print_answer
+[ -s "$errcopy" ] && cat "$errcopy" >&2
 ledger_record "$status" "$copy" "$ledger_a" "$ledger_b" 2>/dev/null || :
 if [ "$watch_refusal" = 1 ] && [ "$status" -ne 0 ] && rate_limit_kind "$errcopy"; then say_not_sent; fi
-[ "$cache_on" = 1 ] && [ -n "$copy" ] && [ "$status" -eq 0 ] && read_cache_store "$gen0" "$copy"
+[ "$cache_on" = 1 ] && [ -n "$copy" ] && [ "$status" -eq 0 ] && read_cache_store "$gen0"
 [ "$class" = write ] && [ "${A11Y_GH_READ_CACHE:-}" != off ] && drop_read_cache "$@"
-[ -n "$copy" ] && rm -f "${copy:?}"
-[ -n "$errcopy" ] && rm -f "${errcopy:?}"
+[ -n "$scratch" ] && rm -rf "${scratch:?}"
 [ -n "$attr_dir" ] && rm -rf "${attr_dir:?}"
 exit "$status"

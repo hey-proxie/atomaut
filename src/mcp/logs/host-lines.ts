@@ -5,7 +5,7 @@ import { checkedWords, isOldCheck, lastCheckOf } from "../../install/update/upda
 import type { StatusFile, UpdateStatus } from "../../install/update/update-safety.types.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
 import { shareWords } from "../../ticket-mode/board-load/words.ts";
-import type { HostRead, PressureRead, ProcessorRead, ServiceRow } from "../../ticket-mode/board-routes/host-route.types.ts";
+import type { HostPartName, HostRead, PressureRead, ProcessorRead, ServiceRow, StaleHostPart } from "../../ticket-mode/board-routes/host-route.types.ts";
 import { githubLines } from "../../ticket-mode/github-line/words.ts";
 import { amountWords, gbWords } from "../../ticket-mode/host-memory/words.ts";
 import { percentOf } from "../../ticket-mode/host-pressure/host-readings/processor-use.ts";
@@ -192,12 +192,25 @@ const isLoadOwn = (pressure: PressureRead | undefined): boolean => pressure !== 
 export function loadLine(host: HostRead, now: number): string {
   const { load, cores, pressure, reviewLimits, claudeLimits } = host;
   const codex = reviewLimits === undefined ? [] : [limitsSaid(reviewLimits, now).line];
-  const limits = [...codex, ...(claudeLimits === undefined ? [] : [claudeSaid(claudeLimits, now)]), ...githubLines(host.githubLine)].map((line) => `\n${line}`).join("");
+  const limits = [...codex, ...(claudeLimits === undefined ? [] : [claudeSaid(claudeLimits, now)]), ...githubLines(host.githubLine)].map((line) => `\n${line}`).join("") + staleWords(host.stale, now);
   const figures = pressure !== undefined && "state" in pressure && pressure.processors !== undefined ? pressure : null;
   const minute = figures?.load ?? load[0] ?? 0;
   const past = isLoadOwn(pressure) ? BOARDS_OWN_LOAD : pastWords(figures?.processors);
   const said = minute > cores ? past : withinWords(figures?.processors);
   return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${said}${limits}`;
+}
+
+/** What each part of the read is called. */
+const HOST_PARTS: Readonly<Record<HostPartName, string>> = { services: "services", compileCache: "compile cache", reviewLimits: "Codex limits", claudeLimits: "Claude limits", githubLine: "GitHub line" };
+
+/** The line saying which parts of `stale` the board did not read in time (HEY-660), each with the age of the reading it gave instead, as at `now`; nothing when every part is fresh. PURE. */
+function staleWords(stale: readonly StaleHostPart[] | undefined, now: number): string {
+  if (stale === undefined) return "";
+  const parts = stale.map(({ part, at, why }) => {
+    const age = at === null ? "not read yet" : `as read ${agoWords(at, now)} ago`;
+    return `${HOST_PARTS[part]} ${age}${why === undefined ? "" : ` (${why.split("\n", 1)[0].slice(0, 80)})`}`;
+  });
+  return `\nHost parts not read in time: ${parts.join(", ")}`;
 }
 
 /** What a load within the cores adds: the share of the processors in use, when `processors` says it. PURE. */

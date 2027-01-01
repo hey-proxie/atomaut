@@ -1,23 +1,27 @@
 // @ts-check
-import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { realLocation } from "../../lib/git/real-location.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import { isStepBranch } from "../board-view/steps/plan-steps.ts";
 import type { Git } from "./index.types.ts";
 import type { AdvanceSpec, ExcludeOptions, Prepared, ReattachSpec, Registered, WorktreeSpec } from "./worktree.types.ts";
 
 /**
- * `git` runs asynchronously, because a fetch of a large repository takes seconds and the pool runs inside the board's server, which must keep answering.
+ * `git` runs asynchronously, because a fetch of a large repository takes seconds and the pool runs inside the board's server, which must keep answering. It is started on the program thread (HEY-660).
  * A command that fails keeps what it printed on the error, as `util.promisify(execFile)` does, since `git merge-tree` exits 1 on a conflict and names the conflicted files on stdout.
  * @param cwd the checkout the command runs in
  * @param arguments_ the arguments of the git command
  */
-export const defaultGit: Git = (cwd, arguments_) => new Promise((resolve, reject) => {
-  execFile("git", arguments_, { cwd, encoding: "utf8", env: sandboxGitEnvironment() }, (error, stdout, stderr) => (error ? reject(Object.assign(error, { stdout, stderr })) : resolve(stdout)));
-});
+export const defaultGit: Git = async (cwd, arguments_) => {
+  const scrubbed = sandboxGitEnvironment();
+  const withoutEnvironment = Object.keys(process.env).filter((name) => !Object.hasOwn(scrubbed, name));
+  const { status, stdout, stderr } = await realExecAsync("git", arguments_, { cwd, env: scrubbed as Record<string, string>, withoutEnv: withoutEnvironment, timeoutMs: 0, countedByCaller: true });
+  if (status === 0) return stdout;
+  throw Object.assign(new Error(`Command failed: git ${arguments_.join(" ")}\n${stderr}`), { code: status, stdout, stderr });
+};
 
 /**
  * A worktree of `clone` at `path` on a new `branch`, from the remote's default branch, freshly fetched, or from the remote's branch `from`, such

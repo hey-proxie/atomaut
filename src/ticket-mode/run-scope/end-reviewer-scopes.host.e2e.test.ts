@@ -14,6 +14,7 @@ import { setTimeout as wait } from "node:timers/promises";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+import { SERVICE_UNITS_ENV } from "../../plugins/programs/service-manager-under-tests.ts";
 import { lockedSlots, slotNumbersIn } from "../../suite-slots/suite-slot-record.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { retireReviewerAndScopes } from "../pool-reviewers/end-reviewer.ts";
@@ -24,8 +25,12 @@ import { liveScopeSeams } from "./live.ts";
 const HEAD = "a1".repeat(20);
 /** No repository of the organisation has a pull request this high. */
 const NUMBER = 990_000 + (process.pid % 9000);
-const SEAT = `reviewer-${NUMBER}`;
-const SCOPE = `agent-org-run-reviewer_${NUMBER}-${Date.now()}.scope`;
+/** It holds `test`, so that the unit made of it can be named as the test's own. */
+const SEAT = `reviewer-test-${NUMBER}`;
+/** What the test's own units begin with: the guard on the service manager refuses a test the read or reset of another (HEY-373). */
+const OWN = `agent-org-run-reviewer_test_${NUMBER}`;
+const SCOPE = `${OWN}-${Date.now()}.scope`;
+process.env[SERVICE_UNITS_ENV] = OWN;
 const SLOTS = new URL("../../suite-slots/suite-slots.ts", import.meta.url).pathname;
 const SLACK_MS = 5000;
 

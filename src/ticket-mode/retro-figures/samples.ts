@@ -41,12 +41,12 @@ export function samplesOf(sources: Sources): Sample[] {
   return [...ofRuns, ...(sources.pulls ?? []).flatMap((each) => (each.pulls ?? []).flatMap(pullSamples))];
 }
 
-/** The repositories each ticket of `sources` has work in, from the record, the outcome log and its pull requests. PURE. */
+/** The repositories each ticket of `sources` has work in, from the record, the outcome log and its pull requests. Each known name is searched once: every event repeats it, and searching them all for every ticket held the board thread for 1.5 s (HEY-660). PURE. */
 export function repositoriesByTicket(sources: Sources): ReadonlyMap<string, readonly string[]> {
   const ofRecord = (sources.record?.events ?? []).map(({ ticket, repos, url }) => ({ ticket, names: [...repos, ...repositoryOf(url)] }));
   const ofOutcomes = (sources.outcomes ?? []).map(({ ticket, repos, prs = [] }) => ({ ticket, names: [...repos, ...prs.flatMap(repositoryOf)] }));
   const byTicket = Map.groupBy([...ofRecord, ...ofOutcomes], ({ ticket }) => ticket);
-  const known = [...sources.repositories, ...[...ofRecord, ...ofOutcomes].flatMap(({ names }) => names).filter((name) => name.includes("/"))];
+  const known = [...new Set([...sources.repositories, ...[...ofRecord, ...ofOutcomes].flatMap(({ names }) => names).filter((name) => name.includes("/"))])];
   return new Map(byTicket.entries().map(([ticket, rows]) => [ticket, inFull(rows.flatMap(({ names }) => names), known)]));
 }
 

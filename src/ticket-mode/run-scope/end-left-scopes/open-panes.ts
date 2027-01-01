@@ -49,7 +49,7 @@ function closedPane(error: unknown): PaneShell {
  * @param pane the pane herdr lists
  */
 async function paneShell(context: PoolContext, seams: ScopeSeams, pane: string): Promise<PaneShell> {
-  const shellPid = await shellOf(context, pane);
+  const shellPid = await shellOf(context, pane, seams.read);
   const cgroup = cgroupOf(seams, shellPid);
   if (cgroup === null) throw new Error(`the cgroup of pane ${pane}'s shell (${shellPid}) cannot be read`);
   const name = unitNameOfCgroup(cgroup);

@@ -1,6 +1,5 @@
 /** HEY-321: a board with no monitoring store counts its own host's journal by the rules the store's lines are made with. */
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
@@ -15,7 +14,6 @@ import { TERMINAL_FAILED, TERMINAL_RECOVERED } from "../line-cases/journal-messa
 import { MEMORY_KILLS, memoryKillLines } from "../line-cases/memory-kills.test.support.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES } from "../secrets.test.support.ts";
 import type { VectorTemplate } from "./own-journal.types.ts";
-import { endOf } from "./reader.ts";
 import { EVENT_IDS, JOB_LINE_IDS, KILL_RULES, kindOf, memoryKillOf, SHAPE_RULES, shapeOf } from "./rules.ts";
 import { JournalTally } from "./tally.ts";
 
@@ -161,13 +159,6 @@ function assertUnjudged(name: string): void {
   assert.match(name, SHAPE_RULES.breakCheckScope);
   assert.match(`,oom_memcg=/user.slice/${name},`, KILL_RULES.stoppedOnPurpose);
 }
-
-test("a child that could not be started at all, with no streams, is refused with its error", async () => {
-  const child = new EventEmitter();
-  const ended = endOf(child as Parameters<typeof endOf>[0]);
-  child.emit("error", new Error("spawn EMFILE"));
-  await assert.rejects(ended, { message: "spawn EMFILE" });
-});
 
 test("HEY-598: a line too long for a pattern to be run on appears nowhere, and the tally goes on", () => {
   const unjudgeable = "ex".repeat(8 * 1024 * 1024);
