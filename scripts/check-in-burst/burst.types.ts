@@ -15,7 +15,7 @@ export type CallerCall = Answered & Readonly<{ id: string; kind: CallKind; start
 export type Burst = Readonly<{ number: number; isProfiled: boolean; isVoid: boolean; calls: readonly CallerCall[] }>;
 
 /** Where the run's things are on the host, and how they are started there. */
-export type Settings = Readonly<{ host: string; ssh: string; node: string; tool: string; checkout: string; out: string; bursts: number; quietBursts: number; tickets: number; everyMs: number; keys: readonly string[]; unit: string; pid: string; inspectPort: string }>;
+export type Settings = Readonly<{ host: string; isInspected: boolean; settleMs: number; ssh: string; node: string; tool: string; checkout: string; out: string; bursts: number; quietBursts: number; tickets: number; everyMs: number; keys: readonly string[]; unit: string; pid: string; inspectPort: string }>;
 
 /** One answer of the recorder on the host: one JSON line. */
 export type Reply = Readonly<{ folder?: string; pid?: number; keys?: readonly string[]; isClosed?: boolean; error?: string }>;
@@ -34,6 +34,9 @@ export type Wanted = Readonly<{ kind: CallKind; id: string; key?: string }>;
 
 /** What the bursts are made with: the settings, the recorder, the run's folder, the ticket keys and when the first burst started. */
 export type Run = Readonly<{ settings: Settings; recorder: Recorder; folder: string; keys: readonly string[]; startedAt: number }>;
+
+/** A run as it starts: what stays the same through it, and what is noted as it goes. */
+export type Opened = Readonly<{ started: Run; progress: Progress }>;
 
 /** How far the run is: the bursts made, the void ones among them, and the board's process now. It changes as bursts are made. */
 export type Progress = { made: Burst[]; voids: number; pid: number };

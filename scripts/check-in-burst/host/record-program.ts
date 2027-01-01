@@ -1,5 +1,5 @@
 /**
- * What the recorder on the board's host does (HEY-660): it opens the board's inspector, profiles its threads beside the hold watcher's own profile, and closes it. It is asked one line at a time
+ * What the recorder on the board's host does (HEY-660): it samples what the board says of itself (`figures.ts`), or, on a second board process only, opens its inspector, profiles its threads and closes it. It is asked one line at a time
  * (`open`, `cut <segment>`, `save <timings>`, `pid`, `close`) and answers each with one JSON line. `record.ts` is its command.
  */
 import { execFileSync } from "node:child_process";
@@ -15,8 +15,11 @@ import { readTicketSettings } from "../../../src/ticket-mode/settings/host-file-
 import { closeInspector, inspect, isListening, startProfiles, stopProfiles } from "./inspector.ts";
 import type { Inspection } from "./inspector.types.ts";
 import type { Command, RecorderOptions, Recording } from "./record.types.ts";
+import { startSampling } from "./sampling.ts";
 
 const KEYS = 8;
+const MS_PER_SECOND = 1000;
+const JOURNAL_BYTES = 67_108_864;
 /** How long a board that is restarting has to answer again, and how often it is asked. */
 const UP_MS = 60_000;
 const UP_POLL_MS = 1000;
@@ -24,7 +27,7 @@ const COMMANDS: ReadonlyMap<string, Command> = new Map<string, Command>([["open"
 
 /** A recorder with `options`, which has opened nothing yet. */
 export function recordingOf(options: RecorderOptions): Recording {
-  return { options, folder: join(options.out, new Date().toISOString().replaceAll(":", "-")), inspection: null };
+  return { options, folder: join(options.out, new Date().toISOString().replaceAll(":", "-")), inspection: null, sampling: null, startedAt: Date.now() };
 }
 
 /** The answer of `recording` to one `line`; a failure is an answer too. */
@@ -43,21 +46,44 @@ async function obeyed(recording: Recording, line: string): Promise<object> {
   return command === undefined ? { pid: await upBoard(recording.options) } : command(recording, line.slice(word.length + 1));
 }
 
-/** Opens the inspector of the board's process and starts its profiles, noting it in `recording`. */
+/** Starts measuring the board's process, noting it in `recording`. */
 async function open(recording: Recording): Promise<object> {
   const pid = await upBoard(recording.options);
   mkdirSync(join(recording.folder, "calls"), { recursive: true });
-  recording.inspection?.disconnect();
-  const inspection = await inspect(pid, recording.options.port);
-  Object.assign(recording, { inspection });
-  await startProfiles(inspection);
+  await measure(recording, pid);
   writeFileSync(join(recording.folder, "board.json"), JSON.stringify({ pid, root: toolOf(pid) }));
   return { folder: recording.folder, pid, keys: await ticketKeys() };
 }
 
+/** Samples the board of `recording`, or when it is to be inspected, profiles its process `pid`. */
+async function measure(recording: Recording, pid: number): Promise<void> {
+  if (!recording.options.isInspected) return sample(recording);
+  requireSecondBoard(recording.options);
+  recording.inspection?.disconnect();
+  const inspection = await inspect(pid, recording.options.port);
+  Object.assign(recording, { inspection });
+  await startProfiles(inspection);
+}
+
+function sample(recording: Recording): void {
+  if (recording.sampling !== null) return;
+  Object.assign(recording, { sampling: startSampling(join(recording.folder, "figures.jsonl")) });
+}
+
+/** THROWS unless `pid` names a process outside the live board's `unit`: an open inspector lets any process of the host drive its board (a Decision of HEY-660). */
+function requireSecondBoard({ pid, unit }: RecorderOptions): void {
+  if (pid !== undefined && !isOfUnit(pid, unit)) return;
+  throw new Error("the inspector is not opened on the live board: run with --no-inspector");
+}
+
+/** Whether the process `pid` runs in the control group of `unit`. */
+function isOfUnit(pid: string, unit: string): boolean {
+  return readFileSync(`/proc/${pid}/cgroup`, "utf8").split("\n").some((line) => line.endsWith(`/${unit}`));
+}
+
 /** Writes the profiles of `recording`'s stretch that ends now as segment `name`, and starts the next. */
 async function cut(recording: Recording, name: string): Promise<object> {
-  await segment(recording.inspection as Inspection, join(recording.folder, `profile-${name}.json`));
+  if (recording.inspection !== null) await segment(recording.inspection, join(recording.folder, `profile-${name}.json`));
   return { pid: await upBoard(recording.options) };
 }
 
@@ -81,8 +107,10 @@ async function written(inspection: Inspection, path: string): Promise<void> {
   await startProfiles(inspection);
 }
 
-/** Ends `recording`'s profiles and closes the inspector, when one is open. */
+/** Ends `recording`'s samples, or its profiles, closing the inspector when one is open. */
 export async function close(recording: Recording): Promise<object> {
+  await recording.sampling?.stop();
+  Object.assign(recording, { sampling: null });
   const { inspection, folder, options } = recording;
   if (inspection === null) return { isClosed: true };
   await segment(inspection, join(folder, "profile-last.json"));
@@ -111,10 +139,26 @@ async function reopened(options: RecorderOptions): Promise<Inspection | null> {
   return await isListening(options.port) ? inspect(boardPid(options), options.port) : null;
 }
 
-/** Copies the board's minutes into a run's `folder`, once its bursts are over. A board under a minute old has written none. */
-export function keepMinutes({ folder }: Recording): void {
+/** Keeps in the folder of a `recording` what the board wrote of the run, once its bursts are over: its minutes, and the hold watcher's lines of its journal. */
+export function keepRecords(recording: Recording): void {
+  keepMinutes(recording);
+  keepHoldLines(recording);
+}
+
+/** A board under a minute old has written no minute into the `folder`'s source. */
+function keepMinutes({ folder }: Recording): void {
   const minutes = loopMinutesPath(readTicketSettings(process.env).stateDir);
   if (existsSync(minutes)) copyFileSync(minutes, join(folder, "loop-minutes.jsonl"));
+}
+
+/** Writes into `folder` the lines the watcher of `options`'s unit wrote since `startedAt`: each names a hold of the board thread and what ran in it. */
+function keepHoldLines({ folder, options, startedAt }: Recording): void {
+  try {
+    const journal = execFileSync("journalctl", ["--user", "-u", options.unit, `--since=@${Math.floor(startedAt / MS_PER_SECOND)}`, "-o", "short-unix", "--no-pager"], { encoding: "utf8", maxBuffer: JOURNAL_BYTES });
+    writeFileSync(join(folder, "holds.log"), journal.split("\n").filter((line) => line.includes("the board thread was held")).join("\n"));
+  } catch (error) {
+    process.stderr.write(`the board's journal could not be read: ${String((error as Error).message)}\n`);
+  }
 }
 
 /**

@@ -2,10 +2,11 @@
 /**
  * The check-in burst (HEY-660): what makes the board's `/api/host` late, made to happen. Run on the person's machine, never on the board's host:
  *
- * `node burst.ts --host=<ssh name> --checkout=<this repository on the host> --tool=<the board's bin.ts there> --node=<node there> --out=<folder there> [--bursts=10] [--every=30]`
+ * `node burst.ts --host=<ssh name> --checkout=<this repository on the host> --tool=<the board's bin.ts there> --node=<node there> --out=<folder there> --no-inspector [--bursts=10] [--every=30]`
  *
  * One burst is ten calls sent at once, each over an SSH session of its own: one `check_in`, eight `ticket` reads and one direct read of `/api/host`. The board is profiled during `--bursts` of them
- * (`host/record.ts`), and `--quiet` more follow with the inspector closed. The person copies THIS FILE ALONE to their machine, so it imports nothing but Node (its types are erased).
+ * (`host/record.ts`), and `--quiet` more follow with the inspector closed. With `--no-inspector` the inspector is never opened: the bursts are measured by what the board says of itself, and there are no more after them.
+ * The recorder opens no inspector on the live board in any form, only on a second board process named with `--pid`. The person copies THIS FILE ALONE to their machine, so it imports nothing but Node (its types are erased).
  */
 import type { ChildProcess, ChildProcessByStdio } from "node:child_process";
 import { spawn } from "node:child_process";
@@ -13,7 +14,7 @@ import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { parseArgs } from "node:util";
 
-import type { Answered, Burst, BurstPlan, CallerCall, Clock, Marks, McpAnswer, Progress, Recorder, Reply, Run, Session, Settings, Since, ToolCall, Wanted } from "./burst.types.ts";
+import type { Answered, Burst, BurstPlan, CallerCall, Clock, Marks, McpAnswer, Opened, Progress, Recorder, Reply, Run, Session, Settings, Since, ToolCall, Wanted } from "./burst.types.ts";
 
 const CALL_LIMIT_MS = 60_000;
 const VOIDS_ALLOWED = 3;
@@ -40,30 +41,35 @@ async function measureOrEnd(settings: Settings, recorder: Recorder): Promise<voi
 
 /** Every burst of the run of `settings`, with `recorder`, which saves the caller's timings after each. */
 async function measure(settings: Settings, recorder: Recorder): Promise<void> {
-  const { folder = "", pid = 0, keys: found = [] } = await recorder.ask("open");
-  const keys = settings.keys.length === 0 ? found : settings.keys;
-  const started = { settings, recorder, folder, keys, startedAt: Date.now() };
-  const progress = { made: [], voids: 0, pid };
+  const { started, progress } = await opened(settings, recorder);
   process.stdout.write(`These check_in calls mark the automatic answers as read. At your next check_in pass since=${new Date(started.startedAt).toISOString()} to list them again.\n`);
-  await profiled(started, progress);
+  await measured(started, progress);
+  await sleepUntil(Date.now() + settings.settleMs);
   await closed(recorder);
   await quiet(started, progress);
   const made = progress.made.filter((burst) => !burst.isVoid).length;
-  process.stdout.write(`${made} bursts, inspector closed\nresults: ${folder}\n`);
+  process.stdout.write(`${made} bursts, inspector ${settings.isInspected ? "closed" : "never opened"}\nresults: ${started.folder}\n`);
 }
 
-/** The profiled bursts of the run `started`, noted in `progress`, until there are as many as asked. */
-async function profiled(started: Run, progress: Progress): Promise<void> {
-  while (progress.made.length - progress.voids < started.settings.bursts) await profiledBurst(started, progress);
+/** The run of `settings` that `recorder` has just opened, and its progress, with nothing made yet. */
+async function opened(settings: Settings, recorder: Recorder): Promise<Opened> {
+  const { folder = "", pid = 0, keys: found = [] } = await recorder.ask("open");
+  const keys = settings.keys.length === 0 ? found : settings.keys;
+  return { started: { settings, recorder, folder, keys, startedAt: Date.now() }, progress: { made: [], voids: 0, pid } };
 }
 
-/** The next profiled burst of the run `started`, noted in `progress`. One during which the board's process changed is void: the profile is opened again and it is made again. */
-async function profiledBurst(started: Run, progress: Progress): Promise<void> {
+/** The bursts of the run `started` that are measured, noted in `progress`, until there are as many as asked. */
+async function measured(started: Run, progress: Progress): Promise<void> {
+  while (progress.made.length - progress.voids < started.settings.bursts) await measuredBurst(started, progress);
+}
+
+/** The next measured burst of the run `started`, noted in `progress`. One during which the board's process changed is void: the recorder opens it again and it is made again. */
+async function measuredBurst(started: Run, progress: Progress): Promise<void> {
   const number = progress.made.length + 1;
   const calls = await timedBurst(started, progress, number);
   const { pid = 0 } = await started.recorder.ask(`cut ${number}`);
   const isVoid = pid !== progress.pid;
-  await noted(started.recorder, progress, { number, isProfiled: true, isVoid, calls });
+  await noted(started.recorder, progress, { number, isProfiled: started.settings.isInspected, isVoid, calls });
   process.stdout.write(`burst ${number}${isVoid ? " is void: the board's process changed" : ""}\n`);
   if (isVoid) await reopened(started.recorder, progress, pid);
 }
@@ -74,7 +80,7 @@ async function noted(recorder: Recorder, progress: Progress, burst: Burst): Prom
   await recorder.ask(`save ${JSON.stringify({ bursts: progress.made })}`);
 }
 
-/** Opens the profile on the board's new process `pid` with `recorder`, counting a void burst in `progress`, and gives up after too many. */
+/** Opens the recording of the board's new process `pid` with `recorder`, counting a void burst in `progress`, and gives up after too many. */
 async function reopened(recorder: Recorder, progress: Progress, pid: number): Promise<void> {
   Object.assign(progress, { voids: progress.voids + 1, pid });
   if (progress.voids > VOIDS_ALLOWED) throw new Error(`the board's process changed during ${progress.voids} bursts`);
@@ -205,7 +211,9 @@ function readingOf({ result }: McpAnswer): Pick<Answered, "isOk" | "latePhrases"
 /** The recorder on the host of `settings`, which stays for the whole run. */
 function recorderOn(settings: Settings): Recorder {
   const { node, out, unit, inspectPort, pid } = settings;
-  const remote = session(settings, [node, script(settings, "record.ts"), `--out=${out}`, `--unit=${unit}`, `--inspect-port=${inspectPort}`, ...(pid === "" ? [] : [`--pid=${pid}`])]);
+  const inspecting = settings.isInspected ? `--inspect-port=${inspectPort}` : "--no-inspector";
+  const form = [inspecting, ...(pid === "" ? [] : [`--pid=${pid}`])];
+  const remote = session(settings, [node, script(settings, "record.ts"), `--out=${out}`, `--unit=${unit}`, ...form]);
   return { ask: (command) => askedOf(remote, command), end: async () => { await remote.end(); } };
 }
 
@@ -259,21 +267,22 @@ async function nextLine(lines: AsyncIterator<string>, command: readonly string[]
 
 /** The run's settings from the command line's `argv`. */
 function settingsOf(argv: readonly string[]): Settings {
-  const values = optionsOf(argv);
+  const isInspected = !argv.includes("--no-inspector");
+  const values = optionsOf(argv.filter((word) => word !== "--no-inspector"));
   const { host, checkout, out, tool, node, ssh, unit, pid } = values;
   const needed = [host, checkout, out, tool];
   if (needed.includes("")) throw new Error("--host, --checkout, --out and --tool are needed");
-  return { host, checkout, out, tool, node, ssh, unit, pid, ...countsOf(values), keys: values.keys.split(",").filter(Boolean), inspectPort: values["inspect-port"] };
+  return { host, checkout, out, tool, node, ssh, unit, pid, ...countsOf(values), isInspected, ...(!isInspected && { quietBursts: 0 }), keys: values.keys.split(",").filter(Boolean), inspectPort: values["inspect-port"] };
 }
 
-/** The numbers among the command line's values: `bursts`, `quietBursts`, `tickets` and `every`. PURE. */
-function countsOf({ bursts, quiet: quietBursts, tickets, every }: Record<string, string>): Pick<Settings, "bursts" | "quietBursts" | "tickets" | "everyMs"> {
-  return { bursts: Number(bursts), quietBursts: Number(quietBursts), tickets: Number(tickets), everyMs: Number(every) * MS_PER_SECOND };
+/** The numbers among the command line's values: `bursts`, `quietBursts`, `tickets`, `every` and `settle`, the wait for the board to finish its minute after the last burst. PURE. */
+function countsOf({ bursts, quiet: quietBursts, tickets, every, settle }: Record<string, string>): Pick<Settings, "bursts" | "quietBursts" | "tickets" | "everyMs" | "settleMs"> {
+  return { settleMs: Number(settle) * MS_PER_SECOND, bursts: Number(bursts), quietBursts: Number(quietBursts), tickets: Number(tickets), everyMs: Number(every) * MS_PER_SECOND };
 }
 
 /** Every option of `argv`, each a string, with its default. */
 function optionsOf(argv: readonly string[]): Record<string, string> {
-  const defaults = { host: "", checkout: "", out: "", tool: "", node: "node", ssh: "ssh", bursts: "10", every: "30", quiet: "2", tickets: "8", keys: "", unit: "atomaut-instance.service", pid: "", "inspect-port": "9229" };
+  const defaults = { host: "", checkout: "", out: "", tool: "", node: "node", ssh: "ssh", bursts: "10", every: "30", quiet: "2", settle: "65", tickets: "8", keys: "", unit: "atomaut-instance.service", pid: "", "inspect-port": "9229" };
   const options = Object.fromEntries(Object.entries(defaults).map(([name, fallback]) => [name, { type: "string" as const, default: fallback }]));
   return parseArgs({ args: [...argv], options }).values as Record<string, string>;
 }
