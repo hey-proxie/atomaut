@@ -25,7 +25,7 @@ const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
  */
 export function verdictOf(change: VerdictChange): Verdict {
   const { base, head, written, body } = change;
-  const missing = goneTitles(base, head);
+  const missing = missingTitles(base, head);
   const kept = stillWritten(missing, written);
   const found = [
     ...missing.map((title) => `${kept.has(title) ? "still written" : "gone"}: ${title.path}: ${title.plain ? "" : "(not a plain string) "}${oneLine(title.text)}`),
@@ -42,13 +42,13 @@ const keyOf = (title: Title): string => JSON.stringify([title.plain, title.text]
 const placeOf = (title: Title): string => JSON.stringify([title.path, keyOf(title)]);
 
 /**
- * The titles that are gone, one entry for each copy lost, each naming a file that holds fewer of it than it did.
+ * The titles a change misses, gone or still written, one entry for each copy lost, each naming a file that holds fewer of it than it did.
  * What the files lost, less what files gained under the same title (a move), is what the tree lost.
  * @param base the entries before
  * @param head the entries after
  * @returns the lost entries, by path
  */
-export function goneTitles(base: readonly Title[], head: readonly Title[]): Title[] {
+export function missingTitles(base: readonly Title[], head: readonly Title[]): Title[] {
   const lostByItsFile = unmatched(base, head, placeOf);
   const gainedByItsFile = unmatched(head, base, placeOf);
   return unmatched(lostByItsFile, gainedByItsFile, keyOf).toSorted((a, b) => a.path.localeCompare(b.path));

@@ -12,7 +12,7 @@ import { extractRegionSection } from "../../region-paths/region-section.ts";
 import { acceptanceFileForBranch, resolveAcceptanceSource } from "../../specs/acceptance-file.ts";
 import { declaredRegionFiles, unreadRegionItems } from "../../specs/region-paths.ts";
 import type { UnreadRegionItem } from "../../specs/region-paths.types.ts";
-import { goneTitles, verdictOf } from "../../test-titles/test-titles.ts";
+import { missingTitles, verdictOf } from "../../test-titles/test-titles.ts";
 import { unquotedAfterMergeLines } from "../after-merge/body-part.ts";
 import { hasAfterMergeSection, unfilledAfterMergeItems } from "../after-merge/body-part/filled-items.ts";
 import { partialLineOf } from "../board-view/steps/plan-steps/declaration.ts";
@@ -106,7 +106,7 @@ const partialMisses = ({ body }: PaperworkFacts): Miss[] => (isLeavingTicketOpen
   : []);
 
 function titleMisses({ titles, body }: PaperworkFacts): Miss[] {
-  const missing = goneTitles(titles.base, titles.head);
+  const missing = missingTitles(titles.base, titles.head);
   const { ok, lines } = verdictOf({ ...titles, body });
   if (ok || missing.length === 0) return [];
   return [{ kind: "tests-removed", what: lines.filter((line) => !line.startsWith("Tests-removed:")).join("\n"), add: `Tests-removed: ${missing.length} -- <why>` }];
