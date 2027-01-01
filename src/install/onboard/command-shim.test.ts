@@ -74,8 +74,7 @@ test("A11-285: at a terminal onboard asks first; a no leaves the alias, and onbo
   const world = commandWorld({ over: { interactive: true, prompts } });
   writeFileSync(world.zshrc, ALIAS);
   await world.run({ diagnose: world.doctorRow });
-  assert.deepEqual(asked, ["Answer a short interview about what netbox prefers, for planners, workers and reviewers to read? Every question can be skipped.",
-    "Replace it with the installed command? A backup is kept."]);
+  assert.deepEqual(asked, ["Replace it with the installed command? A backup is kept."]);
   assert.equal(readFileSync(world.zshrc, "utf8"), ALIAS);
   assert.ok(world.printed.includes("atomaut is not fully set up: 1 step above needs fixing."), world.printed.join("\n"));
 });

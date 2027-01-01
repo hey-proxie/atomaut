@@ -41,7 +41,8 @@ export async function finishOnboard({ options, terminal, host }: FinishOnboardIn
   sayServices(services, dependencies.say);
   if (options.start) sayListener(dependencies);
   const commandProblem = await isCommandSetUp(host, dependencies);
-  sayChecks(await dependencies.diagnose(), dependencies.say, new Set(commandProblem ? [COMMAND_CHECK_NAME] : []));  sayEnding(services, dependencies);
+  sayChecks(await dependencies.diagnose(), dependencies.say, new Set(commandProblem ? [COMMAND_CHECK_NAME] : []));
+  sayEnding(services, dependencies);
 }
 
 /**

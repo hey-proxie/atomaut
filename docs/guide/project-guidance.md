@@ -54,7 +54,7 @@ A decision that is stale, conflicting or unreadable is named in the brief with t
 atomaut guidance interview [--repo <path>]
 ```
 
-It needs a terminal. It asks about tradeoffs, defaults, prohibited outcomes, measurable priorities, what has been measured and what evidence a claim needs. Each answer is one line, and an empty line goes on to the next question, so every question can be skipped. It writes only what was typed: a skipped question leaves no text, and a document with no answer is not created. An existing file is never replaced: the new answers are shown, and added to its end only after a yes (the default is No). A symbolic link is left alone. Nothing is written before the last question, so stopping with Ctrl-C writes nothing, and nothing is committed or pushed. It writes the three documents, not `decisions/`.
+It needs a terminal. It asks about tradeoffs, defaults, prohibited outcomes, measurable priorities, what has been measured and what evidence a claim needs. Each answer is one line, and an empty line goes on to the next question, so every question can be skipped. It writes only what was typed: a skipped question leaves no text, and a document with no answer is not created. An existing file is never replaced: the new answers are shown, and added to its end only after a yes (the default is No). A symbolic link is left alone, and when `.atomaut` itself is one nothing is written. Nothing is written before the last question and the last yes or no, so stopping with Ctrl-C writes nothing, and nothing is committed or pushed. It writes the three documents, not `decisions/`.
 
 A new document looks like this:
 

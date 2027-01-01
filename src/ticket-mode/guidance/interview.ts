@@ -2,12 +2,12 @@
 /**
  * The interview that writes a repository's guidance documents in its owner's own words. It invents nothing: a skipped question leaves no text, and a file that is there is only added to, after a yes.
  */
-import { appendFile, lstat, mkdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { attemptAsync } from "../../lib/attempt.ts";
 import { GUIDANCE_FOLDER } from "./git-source.ts";
-import type { Answered, Asked, Interview, Question, Written } from "./guidance.types.ts";
+import type { Answered, Asked, Interview, Question, Write, Written } from "./guidance.types.ts";
 
 export const DOCUMENTS_ASKED: readonly Asked[] = [
   { file: "design-principles.md", title: "Design principles", questions: [
@@ -25,15 +25,15 @@ export const DOCUMENTS_ASKED: readonly Asked[] = [
 ];
 
 /**
- * Asks every question, then writes what was answered into `.atomaut/` of the checkout. Nothing is written until the last question, so a cancelled interview leaves no trace; nothing is committed.
+ * Asks every question, then writes what was answered into `.atomaut/` of the checkout. Nothing is written until the last question and the last yes or no, so a cancelled interview leaves no trace; nothing is committed.
  * @param interview the checkout, the prompts and where to say what was done
  */
 export async function runInterview(interview: Interview): Promise<void> {
+  await refuseLinkedFolder(interview.root);
   interview.say("One line per answer. Enter on an empty line goes on to the next question; every question can be skipped.");
-  const written = [];
-  const answered = await answeredBy(interview.prompts);
-  for (const each of answered) written.push(await writeDocument(each, interview));
-  interview.say(written.includes(true)
+  const planned = await plannedFrom(await answeredBy(interview.prompts), interview);
+  for (const write of planned) await writeDocument(write, interview);
+  interview.say(planned.length > 0
     ? "Nothing is committed: read the files, then commit and push them. Runs read them from origin's default branch."
     : "Nothing was written.");
 }
@@ -75,34 +75,43 @@ async function lineFrom(prompts: Interview["prompts"], message: string): Promise
   return line.trim();
 }
 
+/** What is to be written for each of the `answered` documents, each addition confirmed through the `interview` before anything is written. */
+async function plannedFrom(answered: readonly Answered[], interview: Interview): Promise<Write[]> {
+  const planned = [];
+  for (const each of answered) planned.push(await writeFor(each, interview));
+  return planned.filter((write) => write !== null);
+}
+
 /**
- * Writes the `sections` answered for one `document`: a new file of the `interview`'s checkout, or an addition to the one there once it is confirmed. A symbolic link is left alone.
- * @returns whether anything was written
+ * The write the `sections` answered for one `document` call for: a new file of the `interview`'s checkout, or an addition to the one there once it is confirmed. A symbolic link is left alone.
+ * @returns the write, or null when there is none
  */
-async function writeDocument({ document, sections }: Answered, interview: Interview): Promise<boolean> {
-  if (sections === "") return false;
+async function writeFor({ document, sections }: Answered, interview: Interview): Promise<Write | null> {
+  if (sections === "") return null;
   const name = `${GUIDANCE_FOLDER}/${document.file}`;
   const held = await attemptAsync(() => lstat(join(interview.root, name)));
-  if (!held.ok) return createDocument({ name, text: `# ${document.title}\n\n${sections}` }, interview);
-  if (held.value.isFile()) return addToDocument({ name, text: sections }, interview);
+  if (!held.ok) return { name, text: `# ${document.title}\n\n${sections}`, isNew: true };
+  if (held.value.isFile()) return additionTo({ name, text: sections }, interview);
   interview.say(`${name} is not a plain file, so it is left as it is. Your answers for it:\n\n${sections}`);
-  return false;
+  return null;
 }
 
-/** Writes `text` to the file `name` of the checkout at `root`, which is not there, and tells `say`. */
-async function createDocument({ name, text }: Written, { root, say }: Interview): Promise<boolean> {
-  await mkdir(join(root, GUIDANCE_FOLDER), { recursive: true });
-  await writeFile(join(root, name), text, { flag: "wx" });
-  say(`Wrote ${name}`);
-  return true;
-}
-
-/** Shows through `say` the `text` that would go at the end of the file `name` of `root`, and adds it after a yes from `prompts`. */
-async function addToDocument({ name, text }: Written, { root, prompts, say }: Interview): Promise<boolean> {
+/** Shows through `say` the `text` that would go at the end of the file `name`, and plans it after a yes from `prompts`. */
+async function additionTo({ name, text }: Written, { prompts, say }: Interview): Promise<Write | null> {
   say(`${name} is there already. Your answers would add this to its end:\n\n${text}`);
   const isWanted = await prompts.confirm({ message: `Add it to ${name}? The rest stays as it is.`, initial: false });
-  if (!isWanted) return false;
-  await appendFile(join(root, name), `\n${text}`);
-  say(`Added to ${name}`);
-  return true;
+  return isWanted ? { name, text: `\n${text}`, isNew: false } : null;
+}
+
+/** Puts `text` in the file `name` of the checkout at `root`: with `isNew` it never replaces a file, and otherwise it is added after what is there. Says so through `say`. */
+async function writeDocument({ name, text, isNew }: Write, { root, say }: Interview): Promise<void> {
+  await mkdir(join(root, GUIDANCE_FOLDER), { recursive: true });
+  await writeFile(join(root, name), text, { flag: isNew ? "wx" : "a" });
+  say(`${isNew ? "Wrote" : "Added to"} ${name}`);
+}
+
+/** Refuses a `.atomaut` under `root` that is not a folder: a link would take the writes out of the checkout. */
+async function refuseLinkedFolder(root: string): Promise<void> {
+  const held = await attemptAsync(() => lstat(join(root, GUIDANCE_FOLDER)));
+  if (held.ok && !held.value.isDirectory()) throw new Error(`${GUIDANCE_FOLDER} in ${root} is not a folder, so nothing is written there`);
 }

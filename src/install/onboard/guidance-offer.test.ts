@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -71,4 +71,14 @@ test("HEY-638: without a terminal, and with a profile, onboard says nothing of t
     assert.deepEqual(made.offers, []);
     assert.doesNotMatch(printed(made.printed), /interview/i);
   }
+});
+
+test("HEY-638: a clone the host file keeps and that is no longer there is not offered, and not made again", async () => {
+  const made = machine({ wanted: true });
+  const gone = join(made.home, "moved-away");
+  mkdirSync(join(made.home, ".atomaut"), { recursive: true });
+  writeFileSync(join(made.home, ".atomaut", "host.json"), JSON.stringify({ clones: { legacy: gone } }));
+  await onboard(options({ start: false }), made.deps);
+  assert.match(made.offers[0].message, /about what agent-org, documents prefer,/);
+  assert.equal(existsSync(gone), false);
 });

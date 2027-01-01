@@ -72,6 +72,26 @@ test("HEY-638: a document that is a link is left as it is, as is what it points 
   assert.equal(readFileSync(join(root, "notes.md"), "utf8"), "mine");
 });
 
+test("HEY-638: a .atomaut that is a link is not written through, and check says so", async () => {
+  const outside = temporaryDirectory("outside-");
+  const root = checkout();
+  symlinkSync(outside, join(root, ".atomaut"));
+  const { command, said } = person({ answers: EVERY_HEADING() });
+  await assert.rejects(runGuidance(["interview"], command(root)), /is not a folder/);
+  assert.deepEqual(snapshot(outside), {});
+  assert.equal(await runGuidance(["check"], command(root)), 1);
+  assert.match(said.join("\n"), /is a symbolic link/);
+});
+
+test("HEY-638: stopping at a later yes or no leaves every file as it was", async () => {
+  const held = { ".atomaut/project-goals.md": "# Goals\n" };
+  const root = checkout(held);
+  const { command } = person({ answers: EVERY_HEADING() });
+  const prompts = { ...command(root).prompts, confirm: () => Promise.reject(new Error("stopped")) };
+  await assert.rejects(runGuidance(["interview"], { ...command(root), prompts }), /stopped/);
+  assert.deepEqual(snapshot(root), held);
+});
+
 test("HEY-638: enter on the terminal's own prompt skips a question", async () => {
   const input = new PassThrough();
   const output = new PassThrough();

@@ -114,6 +114,9 @@ export type GuidanceAsked = Readonly<{ action: "interview" | "check"; repo: stri
 /** A file of the checkout the interview writes to, by its path from the root, and the text that goes in. */
 export type Written = Readonly<{ name: string; text: string }>;
 
+/** A write the interview has settled on: a new file, or an addition to one. */
+export type Write = Written & Readonly<{ isNew: boolean }>;
+
 /** What `atomaut guidance` is run with. */
 export type GuidanceCommand = Readonly<{ cwd: string; interactive: boolean; prompts: Interview["prompts"]; today: string; say: Interview["say"] }>;
 

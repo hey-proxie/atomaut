@@ -19,7 +19,7 @@ import type { Session } from "./run-inputs.types.ts";
  */
 export async function offerGuidance({ clones, profile }: OfferedRepositories, dependencies: Session): Promise<void> {
   if (profile !== undefined || !dependencies.interactive) return;
-  const without = Object.entries(clones).filter(([, path]) => !dependencies.exists(join(path, GUIDANCE_FOLDER)));
+  const without = Object.entries(clones).filter(([, path]) => dependencies.exists(join(path, ".git")) && !dependencies.exists(join(path, GUIDANCE_FOLDER)));
   if (without.length > 0) await offerFor(without, dependencies);
 }
 
