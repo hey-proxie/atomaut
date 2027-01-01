@@ -2,9 +2,16 @@
  * Nothing here reaches the network: the rows, the effects and the clock are fixtures.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { exitCodeOf } from "../lib/processes/command-end.ts";
+import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { REPO } from "../project/project-identity.ts";
+import { EXIT } from "./close-rows-exit.ts";
+import { main } from "./close-rows-for-merged-pr.ts";
 import { fileVerifyRow, liveReadingItems, notBeforeFor, verifyMarker } from "./verify-row.ts";
 import type { BuildRow, VerifyEffects } from "./verify-row.types.ts";
 import { fileVerifyRowsFor, verifyOutcomeLine } from "./verify-row-filing.ts";
@@ -126,12 +133,43 @@ test("9. fileVerifyRowsFor: files per closed row, names a row it could not file,
   assert.deepEqual(fileVerifyRowsFor([4000], { prNumber: "900", mergedAt: MERGED }, { read: () => LIVE, effects: search.effects, say: () => {} }), [4000], "a known live reading that could not be filed IS lost");
 });
 
-test("10. the main flow calls it: the close path reads fileVerifyRowsFor and a lost verify row cannot exit DONE", () => {
-  const source = readFileSync(new URL("close-rows-for-merged-pr.ts", import.meta.url), "utf8");
-  assert.match(source, /verifyRowsExit\(\{ closed: closedHere,/);
-  assert.match(source, /fileVerifyRowsFor\(tail\.closed,/);
-  assert.match(source, /tail\.code === EXIT\.DONE && lost\.length > 0 \? EXIT\.COULD_NOT_CLOSE : tail\.code/);
+test("10. the main flow calls it: the close path reads fileVerifyRowsFor and a lost verify row cannot exit DONE", async () => {
+  const lost = await closeRunOver(LIVE);
+  assert.match(lost.stdout, /CLOSE-ROWS: VERIFY-ROW: #4000 NOT FILED -- .*HTTP 502/);
+  assert.match(lost.stderr, /no verify row for 1 closed build row\(s\): #4000/);
+  assert.equal(lost.status, EXIT.COULD_NOT_CLOSE);
+  assert.equal(lost.state, "CLOSED", "the row itself closed: only its verify row was lost");
+  const clean = await closeRunOver(build({ body: bodyWith("1. The tests pass.") }));
+  assert.deepEqual([clean.status, clean.state], [EXIT.DONE, "CLOSED"], "control: with no reading to file, the same close is DONE");
 });
+
+/**
+ * The close command run for a merged pull request that closes `row`, on a fake code host that refuses to file a row.
+ * @param row the build row the pull request closes
+ */
+async function closeRunOver(row: BuildRow) {
+  const host = hostClosing(row);
+  try {
+    substituteCodeHost({ ...host, rows: { ...host.rows, fileRowInMilestone: () => { throw new Error("HTTP 502"); } } });
+    return { ...(await closeCommandRun()), state: host.rowsWorld.rows.get(row.number)?.state };
+  } finally {
+    forgetActivation();
+  }
+}
+
+function hostClosing(row: BuildRow) {
+  const host = createFakeCodeHost();
+  const { number, title, body, labels } = row;
+  host.rowsWorld.repo = REPO;
+  host.rowsWorld.rows.set(number, fakeRow(host.rowsWorld, number, { title, body, labels, onBoard: true }));
+  host.rowsWorld.pulls.set(900, { number: 900, body: `Closes #${number}`, headRefName: "agent/x-900", labels: [], isDraft: false, armed: false, merged: true, mergedAt: MERGED, createdAt: MERGED, comments: [], closes: [{ number, labels }] });
+  return host;
+}
+
+function closeCommandRun() {
+  const entry = new URL("../commands/close-rows-for-merged-pr-cli.ts", import.meta.url);
+  return inProcess(asProgram(entry, ["900"], () => exitCodeOf(main)), { GITHUB_REPOSITORY: REPO });
+}
 
 const LIVE_CHECK = build({ number: 4630, title: "Use 1 is live", body: bodyWith("1. The tests pass.\n2. One record per use is quoted on #4627.") });
 
