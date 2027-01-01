@@ -98,11 +98,11 @@ async function readDay(ask: DayAsk, cache: HeldDays, day: number): Promise<Recor
 async function answeredDay(ask: DayAsk, held: Record<string, readonly MergedPull[]>, asked: AskedDay): Promise<Record<string, readonly MergedPull[]>> {
   const { day, repositories } = asked;
   const isHeld = (repository: string): boolean => held[repository] !== undefined;
-  const [again, first] = await Promise.all([
+  const [reread, fresh] = await Promise.all([
     askedDay({ ...ask, deadline: ask.staleDeadline }, { day, repositories: repositories.filter(isHeld) }),
     askedDay(ask, { day, repositories: repositories.filter((repository) => !isHeld(repository)) }),
   ]);
-  return { ...again, ...first };
+  return { ...reread, ...fresh };
 }
 
 /** The pulls the code host of `ask` answers for the `repositories` of `day` by its deadline; none is asked for no repository. */
