@@ -65,6 +65,15 @@ test("HEY-638: new answers for a file that is there are shown, and added to its 
   assert.equal(readFileSync(join(added, ".atomaut/design-principles.md"), "utf8"), "# Ours\n\nKeep it plain.\n## Tradeoffs\n\n- Care over speed\n");
 });
 
+test("HEY-638: run in a folder of a checkout, it writes at the checkout's root, and says what it wrote or added to", async () => {
+  const root = checkout({ "src/ui/list.ts": "", ".atomaut/project-goals.md": "# Goals\n" });
+  const { command, said } = person({ answers: EVERY_HEADING(), reply: true });
+  await runGuidance(["interview"], command(join(root, "src", "ui")));
+  assert.ok(said.includes("Wrote .atomaut/design-principles.md"), said.join("\n"));
+  assert.ok(said.includes("Added to .atomaut/project-goals.md"), said.join("\n"));
+  assert.match(readFileSync(join(root, ".atomaut/project-goals.md"), "utf8"), /^# Goals\n\n## Measurable priorities\n/);
+});
+
 test("HEY-638: a document that is a link is left as it is, as is what it points to", async () => {
   const root = checkout({ "notes.md": "mine", ".atomaut/project-goals.md": "" });
   symlinkSync("../notes.md", join(root, ".atomaut/design-principles.md"));
