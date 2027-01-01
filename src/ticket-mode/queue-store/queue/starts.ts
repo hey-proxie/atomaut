@@ -58,8 +58,8 @@ export function nextStarts(queue: Queue, given: StartGiven): Entry[] {
  * @param mark what marks a run of this pass that starts above the limit
  */
 function asChosen(entry: Entry, stacks: StartWalk["stacks"], mark: LimitMark): Entry {
-  const chosen = { ...withoutKeys(entry, "aboveLimit"), ...mark };
-  return stacks.has(entry.ticket.key) ? { ...chosen, overlapStack: stacks.get(entry.ticket.key) } : chosen;
+  const { key } = entry.ticket;
+  return { ...withoutKeys(entry, "aboveLimit"), ...mark, ...(stacks.has(key) && { overlapStack: stacks.get(key) }) };
 }
 
 /**
