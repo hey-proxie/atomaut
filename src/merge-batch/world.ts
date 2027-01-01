@@ -57,7 +57,8 @@ export class SimulatedHost implements World {
 
 /** What the `cell` of the matrix says in `scenario` of a branch holding `commits`, when the runner has already failed this candidate `earlier` times. PURE. */
 export function outcomeOf(scenario: Scenario, { commits, cell, earlier }: CheckedRun): Outcome {
-  const isHeld = (needed: readonly string[]): boolean => new Set(needed).isSubsetOf(new Set(commits));
+  const held = new Set(commits);
+  const isHeld = (needed: readonly string[]): boolean => needed.every((commit) => held.has(commit));
   const unstarted = scenario.unstarted?.find((fault) => isHeld(fault.commits) && earlier < fault.times);
   if (unstarted !== undefined) return { kind: "unstarted", cause: unstarted.cause };
   const failing = scenario.failing?.find((fault) => isHeld(fault.commits) && (fault.platform ?? cell.platform) === cell.platform);
