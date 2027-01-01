@@ -68,6 +68,24 @@ test("HEY-673: a process is still raised to 500 in the board's own limited scope
   for (const cgroup of cgroups) assert.equal(await raisedScore(cgroup, 200, { [cgroup]: LIMIT }), 500, cgroup);
 });
 
+test("HEY-673: a process whose cgroup cannot be read is raised to 500", async () => {
+  const host = fakeHost({ 10: { cgroup: OWN_SCOPE, score: 200, children: [] } });
+  const unread = (path: string): string => {
+    if (path.endsWith("/cgroup")) throw new Error("EACCES");
+    return host.seams.read(path);
+  };
+  await raiseTree({ ...host.seams, read: unread }, 10);
+  assert.equal(host.processes[10].score, 500);
+});
+
+test("HEY-673: a process at the floor of its own limited scope is not written to", async () => {
+  const host = fakeHost({ 10: { cgroup: OWN_SCOPE, score: 200, children: [] } });
+  const written: string[] = [];
+  const seams = withLimits(host.seams, { [OWN_SCOPE]: LIMIT });
+  await raiseTree({ ...seams, write: (path) => void written.push(path) }, 10);
+  assert.deepEqual(written, []);
+});
+
 test("HEY-673: the limit is not read for a process that is already at 500", async () => {
   const host = fakeHost({ 10: { cgroup: OWN_SCOPE, score: 500, children: [] } });
   const read: string[] = [];
