@@ -7,6 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { skillCostAnswer } from "./command.ts";
 import type { ProjectSession, Usage } from "./command.types.ts";
 import type { Report, Spend } from "./skill-cost.types.ts";
+import { whole } from "./whole.ts";
 
 const at = (second: number): string => new Date(Date.UTC(2027, 0, 1, 0, 0, second)).toISOString();
 const line = (record: object): string => JSON.stringify(record);
@@ -264,4 +265,9 @@ test("a turn read wholly from the cache is counted, a call written twice is one 
   assert.equal(row.calls, 1);
   assert.equal(unitsOfParts(row.spend), 110);
   assert.deepEqual(report.causes.map(({ name, units }) => [name, units]), [["first reviews", 110]]);
+});
+
+test("a figure that rounds to nothing from below is printed as 0", () => {
+  const rounding = -0.2;
+  assert.equal(whole(rounding), "0");
 });
