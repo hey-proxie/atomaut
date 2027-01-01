@@ -54,7 +54,7 @@ test("A11-86: what a tool call is to the gate: the configured skill exactly is a
 function assertHeldUntilReview(directory: string, command: string): void {
   const refused = gateBash(directory, command);
   assert.equal(refused.code, 2, command);
-  assert.match(refused.say.join("\n"), /run the `a11ign:clean-code-review` skill on your whole diff before you push or open a pull request/);
+  assert.match(refused.say.join("\n"), /run the `a11ign:clean-code-review` skill before you push or open a pull request/);
 }
 
 test("A11-86: with tickets.prReview named, a push or a pull request is refused until the skill has run, and allowed after it", () => {

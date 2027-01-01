@@ -11,7 +11,7 @@
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 
-import type { Budget, Call, Follower, Place, Push, ReadyCall, Scope } from "./git-commands.types.ts";
+import type { Budget, Call, Follower, Place, Push, ReadyCall, Scope, Sent } from "./git-commands.types.ts";
 import { ScopedMap } from "./scoped-map.ts";
 import { move, settle, UNREADABLE_MOVE } from "./shell-directory.ts";
 import { doesHandOn, fedScripts, GIT, gitScripts, handedScripts, pipedReaderAt } from "./shell-handoffs.ts";
@@ -28,6 +28,10 @@ export const COMMIT_SUBCOMMANDS: ReadonlySet<string> = new Set(["commit", "merge
 const GIT_VALUE_OPTIONS: ReadonlySet<string> = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"]);
 /** The options of `git push` under which it sends no commit. */
 const SENDS_NOTHING: ReadonlySet<string> = new Set(["--delete", "-d", "--dry-run", "-n"]);
+/** The options of `git push` under which it sends commits no refspec of the command names. */
+const SENDS_MANY: ReadonlySet<string> = new Set(["--all", "--branches", "--mirror", "--tags"]);
+/** The options of `git push` whose value is the next word. */
+const PUSH_VALUE_OPTIONS: ReadonlySet<string> = new Set(["-o", "--push-option", "--receive-pack", "--exec"]);
 
 const GH = /^(?:\S*\/)?gh$/;
 const PR_OPEN = /^(?:\S*\/)?pr:open$/;
@@ -67,6 +71,15 @@ export function pushesOf(command: string, cwd: string | undefined): Push[] {
     return { directory, afterCommit: calls.slice(0, at).some(({ subcommand }) => COMMIT_SUBCOMMANDS.has(subcommand)) };
   });
 }
+
+/** What each push of {@link pushesOf} sends, and from where: the pushes `command`, run in `cwd`, makes. PURE. */
+export function pushSendsOf(command: string, cwd: string | undefined): Sent[] {
+  return gitCalls(command).filter(({ subcommand, args }) => subcommand === "push" && !doesSendNothing(args))
+    .map(({ remote, moves, args }) => ({ directory: remote || moves.some((each) => isUnreadMove(each)) ? undefined : directoryAfter(moves, cwd), sources: sourcesOf(args) }));
+}
+
+/** Whether where a `move` goes is not in the command's text. */
+const isUnreadMove = (move: string): boolean => move === UNREADABLE_MOVE || /[$`]/.test(move);
 
 /** Each `gh pr ready` the shell would run in `command`. PURE. */
 export function readyCallsOf(command: string): ReadyCall[] {
@@ -248,6 +261,14 @@ function callOf(words: readonly string[], scope: Scope): Call {
 function doesSendNothing(arguments_: readonly string[]): boolean {
   const refspecs = arguments_.filter((word) => !word.startsWith("-")).slice(1);
   return arguments_.some((word) => SENDS_NOTHING.has(word)) || (refspecs.length > 0 && refspecs.every((word) => word.startsWith(":")));
+}
+
+/** What a push with the arguments `arguments_` sends: the source of each refspec it names, `HEAD` when it names none, and `*` under an option that sends more than it names. */
+function sourcesOf(arguments_: readonly string[]): string[] {
+  if (arguments_.some((word) => SENDS_MANY.has(word))) return ["*"];
+  const operands = arguments_.filter((word, at) => !word.startsWith("-") && !PUSH_VALUE_OPTIONS.has(arguments_[at - 1]));
+  const sources = operands.slice(1).map((refspec) => refspec.replace(/^\+/, "").split(":", 1)[0]);
+  return sources.length === 0 ? ["HEAD"] : sources.filter((source) => source !== "");
 }
 
 /** Where `moves`, applied in order from `cwd`, end up. */
