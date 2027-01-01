@@ -83,10 +83,16 @@ async function reportsOf(context: BrowserContext): Promise<unknown[]> {
 /** Waits for the tab of `page` to have kept the plugins, which the sidebar's badge reads on every Settings page. */
 const pluginsKept = (page: Page) => page.waitForFunction((key) => sessionStorage.getItem(key) !== null, cacheKey({ name: "here", kind: "local" }, "/api/plugins"), { timeout: DRAW_MS });
 
+/** Waits until a skeleton of `page` is visible, whether or not the page has counted it. */
+const skeletonElement = (page: Page) => page.locator('[aria-busy="true"]').first().waitFor({ timeout: DRAW_MS });
+
+/** Run in the page: whether its draw watch has counted a skeleton. */
+const hasCountedSkeleton = (): boolean => (globalThis as unknown as DrawGlobal).__atomautDraw.skeleton;
+
 /** Waits until a skeleton of `page` is visible and the page's own draw watch has counted it: reads released between the two are drawn as a navigation that showed none (HEY-665). */
 const visibleSkeleton = async (page: Page): Promise<void> => {
-  await page.locator('[aria-busy="true"]').first().waitFor({ timeout: DRAW_MS });
-  await page.waitForFunction(() => (globalThis as unknown as DrawGlobal).__atomautDraw.skeleton, undefined, { timeout: DRAW_MS });
+  await skeletonElement(page);
+  await page.waitForFunction(hasCountedSkeleton, undefined, { timeout: DRAW_MS });
 };
 
 /** Run in the page before its own scripts: its frame callbacks, the draw watch's among them, wait until `releaseFrames`. */
@@ -167,8 +173,8 @@ describe("a page's report of its draw", () => {
     await page.addInitScript(holdFrames);
     hold();
     await page.goto(`${shared.site.origin}/lessons`);
-    await page.locator('[aria-busy="true"]').first().waitFor({ timeout: DRAW_MS });
-    expect(await page.evaluate(() => (globalThis as unknown as DrawGlobal).__atomautDraw.skeleton), "CONTROL: the skeleton is visible and the page has not counted it").toBe(false);
+    await skeletonElement(page);
+    expect(await page.evaluate(hasCountedSkeleton), "CONTROL: the skeleton is visible and the page has not counted it").toBe(false);
     await page.evaluate((afterMs) => {
       setTimeout((globalThis as unknown as HeldFrames).releaseFrames, afterMs);
     }, HELD_MS);
