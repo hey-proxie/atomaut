@@ -84,3 +84,12 @@ test("HEY-641: a well formed record is read, with each kind of answer and result
 test("HEY-641: a cost below 0 counts at the program's whole share", () => {
   assert.equal(spentUsd({ version: 1, starts: 1, startedAt: 0, result: null, programs: [{ key: "build-a", shareUsd: 1.5, end: { answer: { kind: "lost" }, usd: -1, tokens: null, ms: 0 } }] }, "build"), 1.5);
 });
+
+test("HEY-641: a removed ticket with a record that cannot be read ends as removed", async () => {
+  const path = join(temporaryDirectory("competition-record-"), "record.json");
+  writeFileSync(path, "{");
+  const world = new World();
+  world.removal.abort();
+  const result = await runCompetition(stageOf(preferred, world, path));
+  assert.equal(result.kind, "cancelled");
+});
