@@ -1,0 +1,38 @@
+/**
+ * The published table of the pilot, `evals/pilot/`: it covers every case of the pilot, each proved or marked with its reason, its totals are its rows', and it holds nothing private.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import type { PilotEntry } from "../pilot.types.ts";
+import type { Table } from "./calibrate.types.ts";
+import { caseTable, setAsideList, tableOf, totalsLine } from "./table.ts";
+
+const read = (path: string): string => readFileSync(new URL(`../../../evals/${path}`, import.meta.url), "utf8");
+const pilot = JSON.parse(read("sets/pilot.json")) as PilotEntry[];
+const result = JSON.parse(read("pilot/result.json")) as Table;
+const readme = read("pilot/README.md");
+
+test("the table names exactly the tickets of the pilot, each with its pull request", () => {
+  const named = (entries: readonly (readonly [string, number | null])[]) => entries.map(([ticket, pull]) => `${ticket} ${pull}`).toSorted((a, b) => a.localeCompare(b));
+  const rows = result.rows.map(({ ticket, pullRequest }) => [ticket, pullRequest] as const);
+  const entries = pilot.map(({ ticket, mergedPr }) => [ticket, mergedPr] as const);
+  assert.deepEqual(named(rows), named(entries));
+});
+
+test("a scorable case was proved: the merged solution passes and the untouched base fails; any other says why", () => {
+  for (const { ticket, scorable, reason, merged, base, targets } of result.rows) {
+    if (scorable) assert.deepEqual([reason, merged, base, targets > 0], [null, "passed", "failed", true], ticket);
+    else assert.ok(reason, ticket);
+  }
+});
+
+test("the totals and the published tables are those of the rows", () => {
+  assert.deepEqual(result, tableOf(result.rows, result));
+  for (const part of [totalsLine(result), caseTable(result), setAsideList(result)]) assert.ok(readme.includes(part), part.slice(0, 80));
+});
+
+test("neither file holds an absolute path, a home folder or an address", () => {
+  for (const text of [JSON.stringify(result, null, 1), readme]) assert.doesNotMatch(text, /(^|[\s"'`(=])(\/home\/|\/Users\/|\/tmp\/|~\/)|[\w.+-]+@[\w-]+\.[a-z]{2,}|\b\d{1,3}(\.\d{1,3}){3}\b/m);
+});

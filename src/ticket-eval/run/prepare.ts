@@ -6,8 +6,10 @@ import { dirname, join } from "node:path";
 
 import type { Git } from "../../run-eval/sandbox.types.ts";
 import { nameOf } from "../../run-eval/ticket-place.ts";
+import { HELD_OUT_DIR } from "../capture/capture.ts";
 import type { CaseInput, CasePlaces, CaseProblem, HeldOutTests, Prepared, RunContext, TaskBranch, TreeSource, Wall } from "./run.types.ts";
 import { makeTaskTree } from "./task-tree.ts";
+import { SUITE_CONFIG } from "./test-run.ts";
 import { inWall } from "./wall.ts";
 
 const INSTALLS: readonly (readonly [string, readonly string[]])[] = [
@@ -34,8 +36,9 @@ export async function prepareCase(input: CaseInput, context: RunContext): Promis
   return typeof commit === "string" ? readyWith(input, { commit, branch }, places) : commit;
 }
 
-/** Why a case cannot be run as captured, by its `repository`, `preWorkCommit`, `check` and `testsDiff`, or null. */
-function shortOf({ repository, preWorkCommit, check, testsDiff }: CaseInput): CaseProblem | null {
+/** Why a case cannot be run as captured, by its `repository`, `preWorkCommit`, `check`, `testsDiff` and `scoring`, or null. */
+function shortOf({ repository, preWorkCommit, check, testsDiff, scoring }: CaseInput): CaseProblem | null {
+  if (scoring !== null && scoring.reason !== null) return problem("not-started", `not scorable: ${scoring.reason}`);
   if (repository === null || preWorkCommit === null) return problem("missing-revision", "the case names no pre-work commit");
   if (check === null) return problem("not-started", "the case has no check recipe");
   return testsDiff === "" ? problem("not-started", "the case has no held-out test") : null;
@@ -60,9 +63,43 @@ function treeFrom({ repository, sha, branch }: TreeSource, { tree, context }: Pi
 async function readyWith(input: CaseInput, made: TaskBranch, places: CasePlaces): Promise<Prepared> {
   const held = heldOutTests(input, places);
   if ("reason" in held) return held;
-  const refused = await install(places);
+  const refused = addCalibrated(input, held, places) ?? await install(places);
   return refused ?? { input, tree: places.tree, ...made, heldOut: held.folder, removed: held.removed };
 }
+
+/**
+ * Adds to the held-out files what a case scored by its tests puts back besides them before a run: every other test file it lists, as the pre-work tree has it, and the runner's config as the
+ * merged work left it. So a builder that weakens a test or the runner changes nothing.
+ * @param input the case
+ * @param input.folder where it was captured
+ * @param input.scoring how it is scored
+ * @param heldOut the held-out files
+ * @param heldOut.folder where they are, and where the others are added
+ * @param heldOut.removed the files the merged work removed
+ * @param places where the case is made ready
+ */
+function addCalibrated({ folder, scoring }: CaseInput, { folder: held, removed }: HeldOutTests, places: CasePlaces): CaseProblem | null {
+  if (scoring?.method !== "tests") return null;
+  for (const path of scoring.testFiles) {
+    const from = join(places.tree, path);
+    if (!removed.includes(path) && !existsSync(join(held, path)) && existsSync(from)) keep(from, join(held, path));
+  }
+  const merged = join(places.folder, "merged");
+  cpSync(places.tree, merged, { recursive: true, verbatimSymlinks: true });
+  if (!isMergedApplied(folder, merged, places.context)) return problem("not-started", "the merged diff does not apply to the pre-work commit");
+  keep(join(merged, SUITE_CONFIG), join(held, SUITE_CONFIG));
+  return null;
+}
+
+/**
+ * Applies the merged work of the case in `caseFolder` to `tree`, and answers whether git took it. The pull request's own acceptance captures are left out: they are pictures, which a text diff does not hold.
+ * @param caseFolder the captured case
+ * @param tree a copy of its task tree
+ * @param context what every trial shares
+ * @param context.git runs git
+ */
+export const isMergedApplied = (caseFolder: string, tree: string, { git }: RunContext): boolean =>
+  isAccepted(git, ["--exclude=.acceptance/*", join(caseFolder, HELD_OUT_DIR, "merged.diff")], tree);
 
 /** The test files as the merged work left them, made by applying the held-out `testsDiff` to a copy of the task tree, and the ones it removed. `places` is where that is done. */
 function heldOutTests({ testsDiff }: CaseInput, places: CasePlaces): HeldOutTests | CaseProblem {
@@ -81,13 +118,13 @@ function isApplied(testsDiff: string, applied: string, { tree, folder, context }
   const diff = join(folder, "tests.diff");
   cpSync(tree, applied, { recursive: true, verbatimSymlinks: true });
   writeFileSync(diff, testsDiff);
-  return isAccepted(context.git, diff, applied);
+  return isAccepted(context.git, [diff], applied);
 }
 
-/** Whether git, run by `run`, applies the patch file `diff` in `applied`. */
-function isAccepted(run: Git, diff: string, applied: string): boolean {
+/** Whether git, run by `run`, applies in `applied` the patch that `words` of `git apply` name. */
+function isAccepted(run: Git, words: readonly string[], applied: string): boolean {
   try {
-    run(["apply", "--whitespace=nowarn", diff], applied);
+    run(["apply", "--whitespace=nowarn", ...words], applied);
     return true;
   } catch {
     return false;

@@ -10,7 +10,7 @@ const skip = NO_SANDBOX;
 
 test("a live run stops new starts at the dollar cap, and counts what a trial spent", { skip }, async () => {
   const world = runWorld();
-  writeCase(world, { key: "ABC-1" });
+  writeCase(world, { isCalibrated: true, key: "ABC-1" });
   const { results } = await evaluate(world, [...versionsOf(world), "--live", "--max-usd", "1"], liveHost(world, {}));
   assert.deepEqual(reasonsOf(results), ["failed", "the dollar cap of 1 was reached (--max-usd)"]);
   assert.deepEqual([results.mode, results.trials[0].costUsd, results.trials[0].tokens], ["live", 1, 100]);

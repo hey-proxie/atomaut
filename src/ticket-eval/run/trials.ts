@@ -155,8 +155,16 @@ function stopped({ running, isLive }: Turn): string | null {
 function resultsOf({ options, plan, cases, baseline, candidate }: Planned, host: RunHost, trials: readonly Trial[]): Results {
   return {
     version: 1, mode: options.isLive ? "live" : "simulated", planSha: planHash(plan), baseline, candidate, ...pinnedOf(options, host),
-    cases: cases.map(({ key }) => key), trials, holdoutUses: holdoutUses(host.stateDir),
+    cases: cases.map(({ key }) => key), trials, holdoutUses: holdoutUses(host.stateDir), ...scoringOf(cases),
   };
+}
+
+/** How the calibrated cases of `cases` are scored, when any is. */
+function scoringOf(cases: readonly CaseInput[]): Pick<Results, "scoring"> {
+  const scorings = cases.flatMap(({ scoring }) => scoring ?? []);
+  if (scorings.length === 0) return {};
+  const scorable = scorings.filter(({ reason }) => reason === null).length;
+  return { scoring: { calibrated: scorings.length, scorable, setAside: scorings.reduce((sum, { setAside }) => sum + setAside.length, 0) } };
 }
 
 /** Keeps `results` and the plan's `planText` in `runFolder`, so a run that ends early leaves what it has. */

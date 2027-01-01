@@ -101,8 +101,15 @@ export function writeCase(world: CaseWorld, fixture: CaseFixture): void {
   writeFileSync(join(folder, "case.json"), JSON.stringify(caseFile(fixture)));
   writeFileSync(join(folder, "builder", "builder.json"), JSON.stringify(builderFile(fixture, world.target.preWork)));
   writeFileSync(join(folder, "builder", "ticket.md"), `# ${fixture.key}: sum adds\n\nMake sum add.\n`);
-  writeFileSync(join(folder, "held-out", "tests.diff"), world.target.testsDiff);
+  writeFileSync(join(folder, "held-out", "tests.diff"), world.target.testsDiff ?? "");
+  if (fixture.isCalibrated === true) writeFileSync(join(folder, "held-out", "scoring.json"), JSON.stringify(RECIPE_SCORING));
 }
+
+/** A case calibrated by its whole recipe, which a live run needs. */
+const RECIPE_SCORING = {
+  version: 1, measuredAt: "2027-01-01T00:00:00Z", node: "v24", method: "recipe", reason: null, isWholeSuite: false, workers: 1,
+  testFiles: [], targets: [], guards: [], setAside: [], proof: { merged: "passed", base: "failed" },
+};
 
 const caseFile = ({ key, split = "development" }: CaseFixture) => ({ version: 1, ticket: key, split, capturedAt: "2027-01-01T00:00:00Z", ticketSource: "as-started", incomplete: [] });
 

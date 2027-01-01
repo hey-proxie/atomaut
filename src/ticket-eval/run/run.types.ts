@@ -4,6 +4,7 @@
 import type { Git } from "../../run-eval/sandbox.types.ts";
 import type { RunPlan } from "../plan.types.ts";
 import type { ArmName, Revision, Trial } from "../results.types.ts";
+import type { Scoring, TestRun } from "./scoring.types.ts";
 
 /** What `run` reads and runs with, on a real host or a test's. */
 export type RunHost = Readonly<{
@@ -22,7 +23,12 @@ export type RunHost = Readonly<{
   effort: string;
   env: Readonly<Record<string, string | undefined>>;
   now: () => number;
+  /** The commands that plan and run single tests; a test's stand-ins here, else the tree's own rstest. */
+  testing?: Testing;
 }>;
+
+/** The command that lists the test files a change reaches, the command that runs test files, and what of the host both read. */
+export type Testing = Readonly<{ plan: readonly string[]; run: readonly string[]; readable: readonly string[] }>;
 
 /** The words of `eval run`, as they were typed. */
 export type Words = Readonly<{
@@ -95,6 +101,8 @@ export type CaseInput = Readonly<{
   trialMinutes: number;
   attachments: readonly string[];
   testsDiff: string;
+  /** How the case is scored, or null when it was never calibrated. */
+  scoring: Scoring | null;
 }>;
 
 /** A case made ready once for all its trials: the task tree, its one commit and the held-out tests. */
@@ -200,6 +208,19 @@ export type Output = { stdout: string; stderr: string };
 export type Closed = () => Omit<Ran, "status">;
 
 export type Judged = Pick<Trial, "outcome" | "reason" | "checks">;
+
+/** Which test files a run names, none for the whole suite, with how many workers, and what starts it. */
+export type TestAsk = Readonly<{ files: readonly string[]; workers: number; context: RunContext }>;
+
+export type TestOutcome = Readonly<{ run: TestRun | null; isTimedOut: boolean; output: string }>;
+
+/** Whether the held-out side of a trial passed. */
+export type Accepted = Readonly<{ isPassed: boolean; isTimedOut: boolean }>;
+
+export type ScoredBy = Readonly<{ scoring: Scoring; context: RunContext }>;
+
+/** What starts something that a signal may cancel, and answers its exit code. */
+export type Cancellable = (cancelled: AbortSignal) => Promise<number>;
 
 export type Box = Readonly<{ box: string; tree: string; ticket: string; wall: Wall }>;
 

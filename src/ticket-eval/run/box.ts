@@ -20,7 +20,7 @@ const BOX_FOLDERS = ["folder", "ticket", "record", "home", "tmp"];
 const NO_REGISTRY = { npm_config_offline: "true", pnpm_config_offline: "true", pnpm_config_trust_lockfile: "true", pnpm_config_verify_deps_before_run: "false" };
 
 /** The name, without its owner, of the repository of the `ready` case, as the brief names its clone. */
-const repositoryOf = ({ ready }: TrialAsk): string => nameOf(ready.input.repository as string);
+const repositoryOf = ({ ready }: Pick<TrialAsk, "ready">): string => nameOf(ready.input.repository as string);
 
 /**
  * Makes the folder `box` of one trial.
@@ -29,7 +29,7 @@ const repositoryOf = ({ ready }: TrialAsk): string => nameOf(ready.input.reposit
  * @param context what every trial shares
  * @param context.toolchain the host's programs the sandbox reads
  */
-export function layOut(box: string, ask: TrialAsk, { toolchain }: RunContext): Box {
+export function layOut(box: string, ask: Pick<TrialAsk, "ready">, { toolchain }: RunContext): Box {
   for (const folder of BOX_FOLDERS) mkdirSync(join(box, folder), { recursive: true });
   const tree = layTree(box, ask);
   const ticket = join(box, "ticket");
@@ -41,7 +41,7 @@ export function layOut(box: string, ask: TrialAsk, { toolchain }: RunContext): B
 }
 
 /** Copies the task tree of the case of `ask` into `box`, and puts the stand-ins beside it. The tree stands where the brief's worktree command looks, so that command makes no worktree. */
-function layTree(box: string, ask: TrialAsk): string {
+function layTree(box: string, ask: Pick<TrialAsk, "ready">): string {
   const name = repositoryOf(ask);
   const folder = join(box, "folder");
   const tree = join(folder, name);

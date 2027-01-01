@@ -1,0 +1,50 @@
+/**
+ * Which group each test of a case falls in, from one run of the merged solution and one of the untouched base. PURE.
+ *
+ * | group | merged solution | untouched base | use |
+ * |---|---|---|---|
+ * | target | passed | failed, skipped or not there | must pass in a trial |
+ * | guard | passed | passed | must pass in a trial |
+ * | set aside | failed, skipped or unsteady | any | not used, counted and named |
+ */
+import type { SetAside, TestId, TestRun } from "../run/scoring.types.ts";
+import { keyOf } from "../run/test-report.ts";
+import type { Sorted, Sorting, Trees } from "./calibrate.types.ts";
+
+const order = (a: TestId, b: TestId): number => a.file.localeCompare(b.file) || a.title.localeCompare(b.title);
+
+/** The tests whose result differs between the `first` and the `second` runs of either tree. */
+export function unsteadyTests(first: Trees<TestRun>, second: Trees<TestRun>): Set<string> {
+  const changed = (before: TestRun, after: TestRun) => [...before.keys(), ...after.keys()].filter((key) => before.get(key)?.status !== after.get(key)?.status);
+  return new Set([...changed(first.merged, second.merged), ...changed(first.base, second.base)]);
+}
+
+export function sortTests({ merged, base, heldOutFiles, unsteady }: Sorting): Sorted {
+  const targets: TestId[] = [];
+  const guards: TestId[] = [];
+  const setAside: SetAside[] = silentFiles(heldOutFiles, merged);
+  for (const [key, { file, title, status }] of merged) {
+    if (unsteady.has(key)) setAside.push({ file, title, kind: "unsteady" });
+    else if (status === "passed") (base.get(key)?.status === "passed" ? guards : targets).push({ file, title });
+    else setAside.push({ file, title, kind: status });
+  }
+  setAside.push(...goneFrom(merged, base, unsteady));
+  return { targets: targets.toSorted(order), guards: guards.toSorted(order), setAside: setAside.toSorted(order) };
+}
+
+/** Each of `heldOutFiles` the `merged` solution reports no test of did not load, or the runner leaves it out: it is set aside as a whole. */
+function silentFiles(heldOutFiles: readonly string[], merged: TestRun): SetAside[] {
+  const reported = new Set(merged.values().map(({ file }) => file));
+  return heldOutFiles.filter((file) => !reported.has(file)).map((file) => ({ file, title: "", kind: "failed" }));
+}
+
+/** The `unsteady` tests the `merged` solution's first run did not report, though the `base` did. */
+function goneFrom(merged: TestRun, base: TestRun, unsteady: ReadonlySet<string>): SetAside[] {
+  return [...unsteady].filter((key) => !merged.has(key) && base.has(key)).map((key) => {
+    const { file, title } = base.get(key) as TestId;
+    return { file, title, kind: "unsteady" };
+  });
+}
+
+/** Whether `test` is among `list`. */
+export const isListed = (list: readonly TestId[], test: TestId): boolean => list.some((each) => keyOf(each) === keyOf(test));
