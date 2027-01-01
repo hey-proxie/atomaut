@@ -2,17 +2,15 @@
  * This host's own failed units and repeated errors, for a board with no monitoring store (HEY-321): the answer of `child.ts`, run with a time limit and at most two at once.
  * @module
  */
-import type { ChildProcessByStdio } from "node:child_process";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import { agentOrgHome } from "../../install/paths.ts";
 import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
 import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import type { ErrorsAsk, ErrorsRead } from "../../ticket-mode/failure-alerts/errors.types.ts";
-import type { AtMostAtOnce, ChildEnded, ChildLimits, OwnJournal, ReaderOptions, SlotSource } from "./reader.types.ts";
+import type { AtMostAtOnce, ChildLimits, OwnJournal, ReaderOptions, SlotSource } from "./reader.types.ts";
 
 /** Why a journal is not read, with the HTTP status that says whose turn it is. */
 export class JournalRefusalError extends Error {
@@ -95,13 +93,4 @@ function answerOf({ status, stdout, stderr, spawnError }: ExecResult, readMs: nu
   if (spawnError?.includes("ETIMEDOUT")) throw new JournalRefusalError(502, `this host's journal was not read in ${readMs / 1000} s: ask for a shorter time (--since)`);
   if (status !== 0) throw new Error(stderr.trim().split("\n", 1)[0] || `the reader ended with ${status}`);
   return JSON.parse(stdout) as ErrorsRead;
-}
-
-/** The exit code of `child`, once it has ended, with all it wrote. */
-export function endOf(child: ChildProcessByStdio<null, Readable, Readable>): Promise<ChildEnded> {
-  const out: string[] = [];
-  const said: string[] = [];
-  child.stdout?.setEncoding("utf8").on("data", (chunk: string) => { out.push(chunk); });
-  child.stderr?.setEncoding("utf8").on("data", (chunk: string) => { said.push(chunk); });
-  return new Promise((resolve, reject) => child.once("error", reject).once("close", (code) => resolve({ code, out: out.join(""), said: said.join("") })));
 }

@@ -12,11 +12,6 @@ export type AtMostAtOnce = <T>(read: () => Promise<T>) => Promise<T>;
 /** The time and environment one child read is given. */
 export type ChildLimits = Readonly<{ readMs: number; env: NodeJS.ProcessEnv }>;
 
-/** How a child read ended: its exit code, and all it wrote to its output and its errors. */
-export type ChildEnded = Readonly<{ code: number | null; out: string; said: string }>;
-
-
-
 /** A place one read holds, and the way it gives the place back. */
 export type Slot = { release: () => void; };
 
