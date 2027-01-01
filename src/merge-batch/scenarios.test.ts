@@ -90,7 +90,7 @@ const outcome = (simulation: Simulation): unknown => ({ landed: simulation.lande
 /** Cut `scenario` after each of its writes in turn, and hold what it comes to against the uncut run. */
 function assertRestartsChangeNothing(scenario: Scenario): void {
   const whole = simulate(scenario);
-  for (let write = 1; write <= whole.writes; write += 1) assertSameCut(scenario, whole, write);
+  for (const write of Array.from({ length: whole.writes }, (_, index) => index + 1)) assertSameCut(scenario, whole, write);
 }
 
 /** `scenario` cut after `write` comes to what `whole` did, and records each landing once. */
@@ -208,4 +208,13 @@ test("two branches at one base with one head each get their own run and landing"
 test("a pair that needs a third change under one of them names every other", () => {
   const simulation = simulate({ ...SCENARIOS["bad-middle"], pulls: [change(1), change(2), change(3, { after: [2] })], failing: [{ commits: ["h1", "h2", "h3"], test: "all" }] });
   assert.deepEqual(returns(simulation), [[3, [1, 2], "all"]]);
+});
+
+test("a run that ends at the minute the base moves has ended first", () => {
+  const simulation = simulate({ ...SCENARIOS["base-update"], happenings: [{ at: 12, kind: "base", target: "main", commit: "m1" }] });
+  assert.deepEqual(simulation.landed.map(({ base }) => base), ["m0"]);
+});
+
+test("a happening that names a pull request the scenario has not is refused by name", () => {
+  assert.throws(() => simulate({ ...SCENARIOS.restart, happenings: [{ at: 5, kind: "approve", number: 9 }] }), /no pull request #9/);
 });

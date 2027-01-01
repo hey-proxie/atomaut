@@ -101,6 +101,7 @@ test("simulate prints the named scenario, or every one, and reads nothing", asyn
   assert.match(all.text(), /refused [0-9a-f]{12}: the base or a head has changed/);
   assert.match(all.text(), / restarted$/m);
   assert.match(all.text(), /returned #2: fails alone;/);
+  assert.match(all.text(), / {2}landed: nothing$/m);
   assert.deepEqual([...one.asked, ...all.asked], []);
 });
 

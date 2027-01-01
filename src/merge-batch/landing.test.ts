@@ -139,3 +139,9 @@ test("the rule lets the exact candidate land, and names why it refuses any other
   assert.equal(judged({ pulls: [change(1), change(2, { after: [3] }), change(3)] }), "a change it depends on is not under it");
   assert.equal(judged({ pulls: [change(1, { after: [2] }), change(2)] }), "a change it depends on is not under it");
 });
+
+test("a pass of one check is none of another on the same platform", () => {
+  const world = new SimulatedHost(SCENARIOS["bad-middle"]);
+  const required = [...MATRIX, { check: "lint", platform: "ubuntu-latest", minutes: 1, command: "pnpm run lint" }];
+  assert.equal(landingRefusal(ID, { world, log: tested, required }), "not every required check passed on every platform");
+});
