@@ -50,7 +50,10 @@ const UI_FILE = "ui/test/a.page.test.ts";
 /** A runner that reports one passing test per run: its file, and in its title the config, the fault and the telemetry switch it was given. */
 const RUNNER = `printf '{"tests":[{"testPath":"%s","fullName":"%s|%s|%s","status":"pass"}],"files":[],"unhandledErrors":[]}' "$4" "$3" "$ATOMAUT_JOURNEY_FAULT" "$ASTRO_TELEMETRY_DISABLED" > "$ATOMAUT_JOURNEY_REPORT"`;
 
-const installed = { "node_modules/.bin/rstest": RUNNER, "ui/node_modules/.bin/rstest": RUNNER, "ui/node_modules/.bin/astro": "exit 0" };
+/** A builder that builds only when asked to, in `ui/`, with telemetry off. */
+const BUILDER = `[ "$1" = build ] && [ "${PWD##*/}" = ui ] && [ "$ASTRO_TELEMETRY_DISABLED" = 1 ] || exit 1`;
+
+const installed = { "node_modules/.bin/rstest": RUNNER, "ui/node_modules/.bin/rstest": RUNNER, "ui/node_modules/.bin/astro": BUILDER };
 
 const ran = ({ report }: TestRun): string[] => (report?.tests ?? []).map(({ testPath, fullName }) => `${testPath} ${fullName}`);
 
