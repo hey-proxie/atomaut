@@ -7,12 +7,12 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 
 import { boardUse, startBoardUse } from "./board-use.ts";
-import type { Collect, Repeated } from "./board-use.types.ts";
+import type { Action, Repeated } from "./board-use.types.ts";
 
 /** One full collection, made now. */
 function collectNow(): void {
   setFlagsFromString("--expose-gc");
-  (runInNewContext("gc") as Collect)();
+  (runInNewContext("gc") as Action)();
 }
 
 test("nothing is measured until it starts; then programs and collections are, and the threads are read every five seconds", async () => {

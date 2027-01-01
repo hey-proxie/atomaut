@@ -5,7 +5,7 @@
  */
 import { PerformanceObserver } from "node:perf_hooks";
 
-import type { BoardUseReading, Collect, Collection, Measuring, Repeat, ThreadSeams } from "./board-use.types.ts";
+import type { BoardUseReading, Action, Collection, Measuring, Repeat, ThreadSeams } from "./board-use.types.ts";
 import { collectionTimes } from "./gc-time.ts";
 import { countProgramsOfThisThread, programStarts } from "./program-count.ts";
 import { liveThreadSeams, threadTimes } from "./thread-time.ts";
@@ -30,7 +30,7 @@ export function startBoardUse(seams: ThreadSeams = liveThreadSeams(), repeat: Re
   repeat(() => void measured.look(), LOOK_MS);
 }
 
-function unrefInterval(run: Collect, ms: number): void {
+function unrefInterval(run: Action, ms: number): void {
   setInterval(run, ms).unref();
 }
 
