@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { cacheFolderOf, rootRefusal, statOrNull } from "../compile-cache/cache-root.ts";
 import { COMPILE_CACHE_DIR_NAME } from "../test-host/session-temporary.ts";
 import type { CompileCacheAct, CompileCacheAt, CompileCacheCount, CompileCachePass } from "./compile-cache-entries.types.ts";
+import { statusOf } from "./entry-age-and-owner.ts";
 import type { SweepRun } from "./index.types.ts";
 import { ACTIVITY_WINDOW_MS, PAUSE_BETWEEN_REMOVALS_MS } from "./run-options.ts";
 import { sleep } from "./sweep-one.ts";
@@ -27,7 +28,7 @@ export function sweepCompileCache(run: SweepRun): CompileCacheCount | undefined 
   const count: CompileCacheCount = { dryRun: run.deps.dryRun ?? true, read: 0, removed: 0, failed: [] };
   const { uid } = run;
   if (uid === undefined || !isThere(root, count)) return undefined;
-  if (rootRefusal(root) !== null) return count;
+  if (rootRefusal(root) !== null || !isOwn(root, run)) return count;
   for (const folder of namesIn(root, count)) {
     if (cacheFolderOf(folder, uid) !== null) takeFolder(join(root, folder), { run, count });
   }
@@ -46,7 +47,7 @@ function takeFolder(folder: string, pass: CompileCachePass): void {
   const { run, count } = pass;
   if (!doesGoOn(run)) return;
   const isDirectory = attempt({ path: folder, count }, () => statOrNull(folder)?.isDirectory());
-  if (isDirectory !== true) return;
+  if (isDirectory !== true || !isOwn(folder, run)) return;
   for (const name of namesIn(folder, count)) {
     if (!doesGoOn(run)) return;
     tryEntry(join(folder, name), pass);
@@ -62,15 +63,15 @@ function doesGoOn(run: SweepRun): boolean {
   return !run.budget.isSpent() && Date.now() < run.stopAt;
 }
 
-function takeEntry(path: string, { run, count }: CompileCachePass): void {
-  const tally = count;
+function takeEntry(path: string, pass: CompileCachePass): void {
+  const { run, count } = pass;
   const info = statOrNull(path);
   if (info === null) return;
-  tally.read += 1;
-  if (!isOldEntry(info, run)) return;
+  count.read += 1;
+  if (!isOldEntry(path, info, run)) return;
+  if (!count.dryRun) remove(path, run);
   run.budget.spend();
-  if (!tally.dryRun) remove(path, run);
-  tally.removed += 1;
+  count.removed += 1;
 }
 
 /** Removes the entry at `path` and pauses as the `run` does after each removal. */
@@ -79,9 +80,18 @@ function remove(path: string, run: SweepRun): void {
   (run.deps.pause ?? sleep)(PAUSE_BETWEEN_REMOVALS_MS);
 }
 
-/** Whether `info` is a regular file of the `run`'s user, last written over the window ago. */
-function isOldEntry(info: Stats, run: SweepRun): boolean {
-  return info.isFile() && info.uid === run.uid && run.now - info.mtimeMs > ACTIVITY_WINDOW_MS;
+/** Whether what is at `path`, with its `info`, is a regular file of the `run`'s user, last written over the window ago. */
+function isOldEntry(path: string, info: Stats, run: SweepRun): boolean {
+  return info.isFile() && run.now - info.mtimeMs > ACTIVITY_WINDOW_MS && isOwn(path, run);
+}
+
+/**
+ * Whether `path` is the `run`'s user's own. The folders are asked too: another user who owns one could swap it for a link between the look and the removal,
+ * and so have this user's old files removed from wherever the link leads.
+ */
+function isOwn(path: string, { owner = statusOf, uid }: SweepRun): boolean {
+  const status = owner(path);
+  return status !== "unknown" && status.uid === uid;
 }
 
 /** Runs `act` on the `path`. Something that has gone meanwhile counts for nothing; any other failure is added to `count`, and the run goes on. */

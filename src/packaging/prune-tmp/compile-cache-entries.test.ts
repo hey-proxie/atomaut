@@ -50,7 +50,7 @@ test("HEY-664: an entry written over 24 hours ago goes and a younger one stays, 
 /** Far enough ahead that every path a case made is old, a link too, whose own mtime is the real clock's. */
 const pastEveryWrite = (): number => Date.now() + 99 * HOUR_MS;
 
-test("HEY-664: another user's version folder, an unknown name, a nested directory, a link and another user's file are all left", () => {
+test("HEY-664: another user's version folder, an unknown name, a nested directory and a link are all left", () => {
   const { root, folder } = cache("cc-left");
   const shared = join(root, "node-compile-cache");
   const others = join(shared, versionName(ME + 1));
@@ -58,22 +58,26 @@ test("HEY-664: another user's version folder, an unknown name, a nested director
   const nested = join(folder, "nested");
   for (const directory of [others, unknown, nested]) mkdirSync(directory);
   const outside = entry(fresh("cc-outside"), "target");
-  const linkedFolder = join(shared, `v22.0.0-x64-0a1b2c3d-${ME}`);
-  symlinkSync(join(outside, ".."), linkedFolder);
+  symlinkSync(join(outside, ".."), join(shared, `v22.0.0-x64-0a1b2c3d-${ME}`));
   const kept = [entry(others, "a"), entry(unknown, "a"), entry(shared, "loose"), entry(nested, "a"), outside];
   const link = join(folder, "link");
   symlinkSync(outside, link);
-  age(nested, 99);
-  const later = pastEveryWrite();
-  const report = sweep(root, { now: later });
+  const report = sweep(root, { now: pastEveryWrite() });
   for (const path of [...kept, link, nested]) assert.ok(existsSync(path), path);
-  assert.deepEqual(report.compileCache?.failed, []);
-  assert.equal(report.compileCache?.removed, 0);
-  const mine = entry(folder, "mine");
-  const theirs = join(others, "a");
-  sweep(root, { uid: ME + 1, now: later });
-  assert.ok(existsSync(theirs), "a file another user owns stays, even in that user's folder");
-  assert.ok(existsSync(mine), "and this user's folder is not that user's");
+  assert.deepEqual([report.compileCache?.removed, report.compileCache?.failed], [0, []]);
+});
+
+/** An owner reading in which `theirs` is another user's and everything else this user's. */
+const ownedByAnother = (theirs: string) => (path: string) => ({ uid: path === theirs ? ME + 1 : ME, dev: 1 });
+
+test("HEY-664: nothing is removed through a cache, a version folder or an entry that another user owns", () => {
+  const { root, folder } = cache("cc-owner");
+  const old = entry(folder, "a");
+  for (const theirs of [join(root, "node-compile-cache"), folder, old]) {
+    assert.equal(sweep(root, { owner: ownedByAnother(theirs) }).compileCache?.removed, 0, theirs);
+    assert.ok(existsSync(old), theirs);
+  }
+  assert.equal(sweep(root, { owner: ownedByAnother("") }).compileCache?.removed, 1, "and with all three this user's it goes");
 });
 
 test("HEY-664: a compile cache that is a symbolic link is left alone", () => {
@@ -132,7 +136,7 @@ test("HEY-664: an entry that has gone meanwhile counts for nothing", () => {
   assert.deepEqual(report.compileCache, { dryRun: false, read: 1, removed: 1, failed: [] });
 });
 
-/** One run over `root` while nothing can be removed from `folder`. */
+/** One run over `root`, with a budget of one removal, while nothing can be removed from `folder`. */
 function sweepReadOnly(root: string, folder: string): ReturnType<typeof sweep> {
   chmodSync(folder, 0o500);
   return sweepThenRestore(root, folder);
@@ -140,19 +144,19 @@ function sweepReadOnly(root: string, folder: string): ReturnType<typeof sweep> {
 
 function sweepThenRestore(root: string, folder: string): ReturnType<typeof sweep> {
   try {
-    return sweep(root);
+    return sweep(root, { maxRemovals: 1 });
   } finally {
     chmodSync(folder, 0o700);
   }
 }
 
-test("HEY-664: an entry that cannot be removed is counted and said, and the run goes on", { skip: ME === 0 ? "root removes from any folder" : false }, () => {
+test("HEY-664: an entry that cannot be removed is counted and said, spends no budget, and the run goes on", { skip: ME === 0 ? "root removes from any folder" : false }, () => {
   const { root, folder } = cache("cc-fail");
-  const held = entry(folder, "a");
+  const free = entry(folder, "b");
   const other = join(root, "node-compile-cache", `v22.0.0-x64-0a1b2c3d-${ME}`);
   mkdirSync(other);
-  const free = entry(other, "b");
-  const report = sweepReadOnly(root, folder);
+  const held = entry(other, "a");
+  const report = sweepReadOnly(root, other);
   assert.equal(existsSync(free), false);
   const failed = report.compileCache?.failed.map(({ path }) => path);
   assert.deepEqual([report.compileCache?.removed, failed], [1, [held]]);

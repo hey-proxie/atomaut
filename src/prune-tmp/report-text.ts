@@ -10,6 +10,9 @@ import { ACTIVITY_WINDOW_MS, MAX_EXAMINED_PER_RUN, MAX_REMOVALS_PER_RUN, MAX_RUN
 /** How many refusals of the fixture family are printed one by one; the rest are tallied by reason (a run can refuse thousands). */
 const FIXTURE_REFUSALS_PRINTED = 10;
 
+/** How many of the compile cache's failed removals are printed with their reason; the count line says how many there were. */
+const COMPILE_CACHE_FAILURES_PRINTED = 10;
+
 /**
  * The report an applied run prints: what it removed, and what it did not.
  * @param report the run's report
@@ -47,7 +50,7 @@ function compileCacheLines({ compileCache }: PruneReport): string[] {
   if (compileCache === undefined) return [];
   const { dryRun, read, removed, failed } = compileCache;
   const line = `compile-cache: ${read} entries read, ${removed} ${dryRun ? "would be removed" : "removed"} (last written over ${(ACTIVITY_WINDOW_MS / MS_PER_HOUR).toFixed(1)}h ago), ${failed.length} failed`;
-  return [levelLine(line, "info"), ...failed.slice(0, FIXTURE_REFUSALS_PRINTED).map((entry) => levelLine(`  ${entry.path} -- ${entry.reason}`, "error"))];
+  return [levelLine(line, "info"), ...failed.slice(0, COMPILE_CACHE_FAILURES_PRINTED).map((entry) => levelLine(`  ${entry.path} -- ${entry.reason}`, "error"))];
 }
 
 function partialLines(partial: string[]): string[] {
