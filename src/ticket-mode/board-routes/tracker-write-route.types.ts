@@ -3,6 +3,7 @@ import type { LinkKind, Priority } from "../../plugins/contracts/tracker-records
 import type { FiledTicket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { Offering } from "../../plugins/has-features.types.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { BlockersUnread, LinkWrite } from "../queue/waits/queue-start-reads.types.ts";
 import type { ElsewhereFiling, OwnerAnswer } from "../repo-holds/owning-board.types.ts";
 import type { ClosedAt } from "../tracker-upkeep/state.types.ts";
@@ -19,6 +20,9 @@ export type TrackerWriteDependencies = Readonly<{
   say?: (line: string) => void;
   recentlyArchived?: () => ClosedAt;
   fileElsewhere?: (movedTo: string, filing: ElsewhereFiling) => Promise<OwnerAnswer>;
+  /** The board's state directory and queue, which a filing that names held `findings` reads (HEY-674); absent on a board that keeps none. */
+  stateDir?: string;
+  queue?: () => Queue;
   unlinked?: (blocker: string, waiter: string) => void;
   /** A `blocks` link was made or removed on the tracker (HEY-588): answers why the board could not read the blocked ticket's blockers again, or null. It never rejects. */
   linkWritten?: (write: LinkWrite) => Promise<BlockersUnread | null>;
@@ -47,7 +51,10 @@ export type SearchingDependencies = TrackerWriteDependencies & Readonly<{ source
 export type TrackerWriteRequest = Readonly<{ method: string; path: string; body: Body }>;
 
 /** What {@link fileWith} files: the ticket's fields, and the Decisions entry its description is created with (`decision` is the entry's text, `who` the name it is recorded under). */
-export type TicketFiling = Readonly<{ title: string; description: string; priority: Priority; parent: string | null; who: string; decision: string }>;
+export type TicketFiling = Readonly<{ title: string; description: string; priority: Priority; parent: string | null; who: string; decision: string; sameAs?: SameTicket }>;
+
+/** How a repeat knows the ticket of a filing whose description may have grown since (HEY-674): it starts with `start` and holds `holds`. */
+export type SameTicket = Readonly<{ start: string; holds: string }>;
 
 /** A clone whose repository moved: the clone's name, and the board that holds the repository now. */
 export type MovedClone = Readonly<{ repo: string; movedTo: string }>;

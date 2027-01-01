@@ -1,14 +1,15 @@
 import type { Chain } from "./descent/chains.types.ts";
 import type { HeldEntry, HeldGroup } from "./held/held.types.ts";
 import type { FilingMarks } from "./held/marks.types.ts";
+import type { HeldCounts } from "./into-ticket/into-ticket.types.ts";
 import type { Dropped } from "./ledger.types.ts";
 import type { FilingState } from "./route/listing.ts";
 
 /** A group of filings as the routes answer it, with the state of its marks: held, released at a time, or dismissed at a time for a reason. */
 export type FilingGroupView = HeldGroup & Readonly<{ state: "held" | "released" | "dismissed"; at?: number; reason?: string }>;
 
-/** What `GET /api/filings` answers: the board's clock, the state asked, the groups in it, and the chains of parked findings (HEY-324), absent when there is none. */
-export type FilingsView = Readonly<{ at: number; state: FilingState; groups: readonly FilingGroupView[]; chains?: readonly Chain[] }>;
+/** What `GET /api/filings` answers: the board's clock, the state asked, the groups in it, how many findings wait (HEY-674, absent on an older board), and the chains of parked findings (HEY-324), absent when there is none. */
+export type FilingsView = Readonly<{ at: number; state: FilingState; groups: readonly FilingGroupView[]; counts?: HeldCounts; chains?: readonly Chain[] }>;
 
 /** What an action answers: its sentence in the board's words, and the group it acted on. */
 export type FilingActionView = Readonly<{ sentence: string; group: FilingGroupView; groups?: readonly FilingGroupView[] }>;

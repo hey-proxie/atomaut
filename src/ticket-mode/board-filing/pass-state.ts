@@ -15,6 +15,7 @@ import type { MovedPass } from "./gather/moved.types.ts";
 import type { HeldMeta } from "./held/held.types.ts";
 import { readMarked, writeHeld } from "./held/held-pass.ts";
 import type { Marked } from "./held/held-pass.types.ts";
+import { passReadsMarks } from "./into-ticket/taken-ids.ts";
 import { comparedAt, comparedOnly, isFiled, isQuiet, loadLedger, observed, quietedUntil, saveLedger } from "./ledger.ts";
 import type { FilingLedger } from "./ledger.types.ts";
 import type { FilingContext, Hold, Holding, LedgerChange, Say } from "./pass-state.types.ts";
@@ -63,6 +64,7 @@ export class PassState {
     this.candidates = candidatesOf(this.signals);
     this.loaded = loadLedger(context.settings.stateDir);
     this.kept = observed(this.loaded, this.candidates.map(({ id }) => id), this.at);
+    passReadsMarks(context.settings.stateDir);
     this.marked = readMarked(context.settings.stateDir);
   }
 

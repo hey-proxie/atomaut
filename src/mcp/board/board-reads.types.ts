@@ -1,4 +1,5 @@
 import type { PostponedCheck } from "../../ticket-mode/after-merge/route.types.ts";
+import type { FilingState } from "../../ticket-mode/board-filing/route/listing.ts";
 import type { BoardLoadView } from "../../ticket-mode/board-load/board-load.types.ts";
 import type { IdleFillFigure } from "../../ticket-mode/board-view/idle-fill-text.types.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
@@ -54,3 +55,6 @@ export type AsksRead = Readonly<{ at: number; asks: readonly SessionAsk[] }>;
 export type FoundTicket = Readonly<{ key: string; title: string; status: string; statusType?: string; project: string | null; assignee?: Readonly<{ name: string }>; url?: string; taken?: string }>;
 /** The options of the board's search: whether completed, canceled and duplicate tickets are searched too. */
 export type SearchOptions = Readonly<{ closed?: boolean }>;
+
+/** Which filings `readFilings` reads: of a state, only the groups that hold one of `ids`, and with `text` each member's whole text (HEY-674). */
+export type FilingsAsk = Readonly<{ state?: FilingState; ids?: readonly string[]; text?: boolean }>;

@@ -7,6 +7,7 @@
  * released at its next tracker refresh, so nothing is filed twice. A refusal is the route's own sentence, unchanged. They are the person's, so the ticket hook refuses them to every run under any server name (`tool-names.ts`).
  */
 import { foundByWords, moreLikeIt, whyWords } from "../../ticket-mode/board-filing/held/held-words.ts";
+import { isTicketKey } from "../../ticket-mode/board-filing/held/marks.ts";
 import type { FilingActionView, FilingGroupView } from "../../ticket-mode/board-filing/route.types.ts";
 import type { FilingState } from "../../ticket-mode/board-filing/route/listing.ts";
 import { actionTool, CHANGES } from "../action-tools/action-tool.ts";
@@ -23,7 +24,8 @@ const ID_SCHEMA = { type: "string", description: "a held filing's id as `filings
 const DISMISS_ID_SCHEMA = { type: "string", description: `${ID_SCHEMA.description}; or the id of a detector item as its \`needs_attention\` act shows it (<kind>:<target>), or such a prefix of it` } as const;
 const IDS_SCHEMA = { type: "array", items: ID_SCHEMA, minItems: 1, maxItems: 50, description: "several held filings, in place of id: all are done, or none when one is refused" } as const;
 const STATES = ["held", "released", "dismissed", "all", "gathered"] as const;
-const GROUPS: TrimmableList = { path: ["groups"], drop: "back", get: () => "filings with a state, or filing_dismiss on the ones that are not wanted" };
+const GROUPS: TrimmableList = { path: ["groups"], drop: "back", keyOf: (group) => (group as FilingGroupView).id, get: () => "filings with detail: true and ids: the ids under keys, at most 50 a call" };
+const FILTER_SCHEMA = { type: "array", items: ID_SCHEMA, minItems: 1, maxItems: 50, description: "list only the groups that hold one of these, within the state asked for" } as const;
 
 /**
  * The filing tools.
@@ -40,10 +42,10 @@ export function filingTools(dependencies: FilingDependencies): Tool[] {
  * @param now the clock
  */
 function filingsTool(dependencies: FilingDependencies, now: Clock): Tool {
-  return readTool({ board: dependencies.board, now }, { name: "filings", title: "Held filings", inputSchema: objectSchema({ state: { type: "string", enum: STATES, description: "held (the default), released, dismissed, all, or gathered: those held for a rule of tickets.filing.gather" }, detail: DETAIL_SCHEMA }),
+  return readTool({ board: dependencies.board, now }, { name: "filings", title: "Held filings", inputSchema: objectSchema({ state: { type: "string", enum: STATES, description: "held (the default), released, dismissed, all, or gathered: those held for a rule of tickets.filing.gather" }, ids: FILTER_SCHEMA, detail: DETAIL_SCHEMA }),
     description: "The tickets the board would file for what its workers found but holds back: because the daily cap of agent-filed tickets is reached, the tracker is near its issue limit, the finding is in an escalation item's area "
       + "(a person decides), it names no rule and was seen on one page or in one reading only (a person decides), or it is about another board's repository. A finding a rule of tickets.filing.gather matches is gathered: listed under the rule's name, and never filed by the board, so one ticket for the rule can settle several with filing_merge. The same defect found by several workers is one group, listed once with the others named. They are listed in the order they are filed. Each line starts with the id that filing_release, "
-      + "filing_dismiss and filing_merge take." }, (_, commandArguments) => filings(dependencies, now(), commandArguments));
+      + "filing_dismiss and filing_merge take, as do the findings of file_ticket and add_decision. With detail: true each finding has its whole text, its severity, its repository and the run that found it; a text that cannot be read is null and textMissing says why." }, (_, commandArguments) => filings(dependencies, now(), commandArguments));
 }
 
 /**
@@ -71,9 +73,9 @@ function dismissTool(dependencies: FilingDependencies): Tool {
  */
 function mergeTool(dependencies: FilingDependencies): Tool {
   return actionTool({ name: "filing_merge", title: "Merge held filings", annotations: CHANGES,
-    inputSchema: objectSchema({ ids: { type: "array", items: ID_SCHEMA, minItems: 2, maxItems: 20 }, into: { type: "string", description: "one of ids, which is then filed with a line for each of the others, or the key of a ticket that already covers them, such as HEY-160" } }, ["ids", "into"]),
+    inputSchema: objectSchema({ ids: { type: "array", items: ID_SCHEMA, minItems: 1, maxItems: 20 }, into: { type: "string", description: "one of ids, which is then filed with a line for each of the others, or the key of a ticket that already covers them, such as HEY-160" } }, ["ids", "into"]),
     description: "File one ticket for held filings that say the same thing, which the board's own grouping missed. With `into` one of ids, that filing is filed (past the daily cap) with a line for each of the others; with `into` a ticket's key, nothing new is "
-      + "filed and each is recorded as filed there. Each one's run ticket is related to it. This files only what you name, at the board's next tracker refresh." }, (commandArguments) => merge(dependencies, commandArguments));
+      + "filed and each is recorded as filed there, and one id is then enough. Each one's run ticket is related to it. This files only what you name, at the board's next tracker refresh." }, (commandArguments) => merge(dependencies, commandArguments));
 }
 
 /**
@@ -84,12 +86,24 @@ function mergeTool(dependencies: FilingDependencies): Tool {
  */
 async function filings(dependencies: FilingDependencies, now: number, commandArguments: Arguments): Promise<ToolAnswer> {
   const state = stateArgument(commandArguments);
-  const view = await readFilings(dependencies.board, state);
-  if (isDetailWanted(commandArguments)) return { text: detailText(view, [GROUPS], "filings without detail: true") };
+  const isDetail = isDetailWanted(commandArguments);
+  const view = await readFilings(dependencies.board, { state, ids: filterArgument(commandArguments), text: isDetail });
+  if (isDetail) return { text: detailText(view, [GROUPS], "filings without detail: true") };
   const gathered = view.groups.filter(isGathered);
   const listed = view.groups.filter((group) => !isGathered(group));
   const lines = [...listed.map((group) => groupLine(group, now)), ...gatheredLines(gathered, now)];
   return { text: fitLines(headOf(state, listed.length, gathered.length), lines, { limit: CONCISE_BYTES }) };
+}
+
+/**
+ * The ids `filings` is asked for, none when not given. THROWS when it is not a list of 1 to 50.
+ * @param commandArguments the call's arguments
+ */
+function filterArgument(commandArguments: Arguments): readonly string[] {
+  const { ids } = commandArguments;
+  if (ids === undefined) return [];
+  if (!isIdList(ids)) throw new Error("ids must be a list of 1 to 50 held filings' ids");
+  return ids;
 }
 
 /**
@@ -213,15 +227,16 @@ async function merge(dependencies: FilingDependencies, commandArguments: Argumen
  */
 function idsArgument(commandArguments: Arguments): string[] {
   const { ids } = commandArguments;
-  if (!Array.isArray(ids) || !isIdCount(ids.length) || !ids.every(isId)) throw new Error("ids must be a list of 2 to 20 held filings' ids");
+  if (!Array.isArray(ids) || !isIdCount(ids.length, commandArguments.into) || !ids.every(isId)) throw new Error("ids must be a list of 2 to 20 held filings' ids");
   return ids as string[];
 }
 
 /**
  * Whether `count` ids are as many as a merge takes.
  * @param count how many ids
+ * @param into what they are merged into: one id is enough into a ticket's key (HEY-674)
  */
-const isIdCount = (count: number): boolean => count >= 2 && count <= 20;
+const isIdCount = (count: number, into: unknown): boolean => count >= (typeof into === "string" && isTicketKey(into) ? 1 : 2) && count <= 20;
 
 /**
  * Whether `id` is a held filing's id as text.

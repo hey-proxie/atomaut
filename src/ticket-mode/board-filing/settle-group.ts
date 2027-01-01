@@ -7,12 +7,13 @@
  */
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { Placement } from "./descent/placement.types.ts";
+import { didTake, releasingAfter } from "./into-ticket/taken-ids.ts";
 import type { PassState } from "./pass-state.ts";
 import { membersOf } from "./pending.ts";
 import type { HeldPending, PendingGroup, PendingRequest } from "./pending.types.ts";
-import type { TicketGroup } from "./settle-group.types.ts";
+import type { Settling, TicketGroup } from "./settle-group.types.ts";
 import { fileGroup } from "./settle-group/filing-ticket.ts";
-import { holdToRetry } from "./settle-group/holding.ts";
+import { holdingOf, holdToRetry, wouldWords } from "./settle-group/holding.ts";
 import { merge } from "./settle-group/merging.ts";
 import { holdUnplaced, placed } from "./settle-group/placing.ts";
 import { compared } from "./settle-group/tracker-search.ts";
@@ -38,8 +39,8 @@ export async function fileInOrder(state: PassState, groups: readonly PendingGrou
   const held: HeldPending[] = [];
   for (const group of groups) {
     const why = state.holdReason(group.first.id);
-    if (why === null) await settle(state, group);
-    else held.push({ group, why });
+    if (why !== null) held.push({ group, why });
+    else if (!(await didSettle(state, group, () => settle(state, group)))) holdTaken(state, group);
   }
   return held;
 }
@@ -53,8 +54,35 @@ export async function compareHeld(state: PassState, held: readonly HeldPending[]
   const comparedOf = ({ group }: HeldPending): number => state.ledger.compared?.[group.first.id] ?? 0;
   const due = held.filter((each) => isTicketGroup(each.group) && state.at - comparedOf(each) >= COMPARE_EVERY_MS).toSorted((a, b) => comparedOf(a) - comparedOf(b)).slice(0, COMPARED_PER_PASS);
   const merged = new Set<HeldPending>();
-  for (const each of due) if (await isMergedWhileHeld(state, each.group as TicketGroup)) merged.add(each);
+  for (const each of due) {
+    await didSettle(state, each.group, async () => {
+      if (await isMergedWhileHeld(state, each.group as TicketGroup)) merged.add(each);
+    });
+  }
   return held.filter((each) => !merged.has(each));
+}
+
+/**
+ * Run `settling` with the ids of `group` taken (HEY-674), so that no call puts one into a ticket meanwhile; false, and not run, when a call has taken one.
+ * @param state the pass
+ * @param group the group to settle
+ * @param settling what settles it
+ */
+async function didSettle(state: PassState, group: PendingGroup, settling: Settling): Promise<boolean> {
+  const { stateDir } = state.ctx.settings;
+  const ids = membersOf(group).map(({ id }) => id);
+  if (!didTake(stateDir, ids, "pass")) return false;
+  await releasingAfter(stateDir, ids, settling);
+  return true;
+}
+
+/**
+ * Keep `group`, which a call has taken, held until a later pass: the call may fail.
+ * @param state the pass
+ * @param group the group left alone
+ */
+function holdTaken(state: PassState, group: PendingGroup): void {
+  for (const member of membersOf(group)) state.holdForRetry({ ...holdingOf(member), reason: `a call is putting it into a ticket: ${wouldWords(member)}` });
 }
 
 /**

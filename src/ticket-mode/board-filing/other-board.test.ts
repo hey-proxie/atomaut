@@ -19,6 +19,7 @@ import type { OriginRun } from "../reviewer-port/reviewer-port.types.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { findingHash, FOUND_FILE } from "./agent-filing/found.ts";
 import { loadHeld } from "./held/held.ts";
+import { didTake, release } from "./into-ticket/taken-ids.ts";
 import { loadLedger } from "./ledger.ts";
 import { syncBoardFiling } from "./sweep.ts";
 
@@ -59,7 +60,7 @@ function boardOf(found: unknown, connections: readonly Connection[] = [OWNER]) {
   writeFileSync(join(ticketDirectory(settings as never, "X-1"), FOUND_FILE), JSON.stringify([found]));
   const said: string[] = [];
   return {
-    sent, said,
+    sent, said, stateDir: stateDirectory,
     pass: () => syncBoardFiling(context, (line) => { said.push(line); }, owning),
     leave: () => { queue.entries = []; },
     list: (next: readonly Connection[]) => { listed = next; },
@@ -179,4 +180,14 @@ test("HEY-609: an old finding sent to the board that owns its repository says it
   board.age(3);
   await board.pass();
   assert.match(JSON.parse(board.sent[0].body ?? "").description, /^Found 3 days ago, on 2026-12-20: check first that it still happens\./);
+});
+
+test("HEY-674: a finding of another board's repository is not sent to it while a call has taken it here", async () => {
+  const board = boardOf(finding({ repository: THEIRS }));
+  didTake(board.stateDir, [idOf(TITLE)], "call");
+  await board.pass();
+  assert.deepEqual(board.sent, []);
+  release(board.stateDir, [idOf(TITLE)]);
+  await board.pass();
+  assert.equal(board.sent.length, 1);
 });

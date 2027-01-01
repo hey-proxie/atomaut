@@ -1,4 +1,5 @@
 // @ts-check
+import { wholeFilingsRoute } from "../board-filing/into-ticket/detail-route.ts";
 import { boardLogRoute } from "../board-log/board-log-route.ts";
 import { followRoute } from "../followed-pulls/route.ts";
 import { monitoringReadRoute } from "../monitoring-read/route.ts";
@@ -27,6 +28,7 @@ import { trackerWriteRoute } from "./tracker-write-route.ts";
  * Every route here is the person's: the ticket hook refuses each of these paths to every run, as it refuses the queue actions.
  */
 const MCP_ROUTES: readonly McpRoute[] = [
+  (dependencies, { method, path, query }) => wholeFilingsRoute(dependencies, { method, path, query }),
   (dependencies, { method, path, body }) => trackerWriteRoute(dependencies, { method, path, body }),
   (dependencies, { method, path, body, query }) => pullRoute(dependencies, method, { path, body, query }),
   (dependencies, { method, path, body, query }) => boardLogRoute(dependencies, { method, path, body, query }),

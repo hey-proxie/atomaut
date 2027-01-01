@@ -24,7 +24,7 @@ export const MERGE_MAX = 20;
  */
 export function merge(board: FilingsBoard, body: Body): Answer {
   const { marks, held } = readAll(board.stateDir);
-  const ids = resolvedIds(held, body.ids);
+  const ids = resolvedIds(held, body);
   if (!isIds(ids)) return ids;
   const moved = held.find((entry) => ids.includes(entry.id) && entry.why === "moved");
   if (moved !== undefined) return refuse(409, movedRefusal(moved));
@@ -70,15 +70,18 @@ function intoOf(held: readonly HeldEntry[], ids: readonly string[], named: unkno
 /**
  * The ids `ids` names, each resolved, without a repeat; or the refusal.
  * @param held the held filings that are not marked
- * @param ids what the caller named
+ * @param body the request's JSON
+ * @param body.ids what the caller named
+ * @param body.into what they are merged into: into a ticket's key one id is enough (HEY-674)
  */
-function resolvedIds(held: readonly HeldEntry[], ids: unknown): readonly string[] | Answer {
-  if (!Array.isArray(ids) || ids.length < MERGE_MIN || ids.length > MERGE_MAX) return refuse(400, `ids must name ${MERGE_MIN} to ${MERGE_MAX} held filings`);
+function resolvedIds(held: readonly HeldEntry[], { ids, into }: Body): readonly string[] | Answer {
+  const least = typeof into === "string" && isTicketKey(into) ? 1 : MERGE_MIN;
+  if (!Array.isArray(ids) || ids.length < least || ids.length > MERGE_MAX) return refuse(400, `ids must name ${least} to ${MERGE_MAX} held filings`);
   const resolved = (ids as unknown[]).map((named) => resolve(held, named, HELD_ONLY.unknown));
   const refused = resolved.find((each) => "refusal" in each);
   if (refused !== undefined && "refusal" in refused) return refused.refusal;
   const found = [...new Set(resolved.map((each) => (each as ResolvedId).id))];
-  return found.length < MERGE_MIN ? refuse(400, `ids must name ${MERGE_MIN} to ${MERGE_MAX} different held filings`) : found;
+  return found.length < least ? refuse(400, `ids must name ${least} to ${MERGE_MAX} different held filings`) : found;
 }
 
 /**
