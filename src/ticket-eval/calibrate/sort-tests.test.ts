@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { TestId, TestRun, TestStatus } from "../run/scoring.types.ts";
 import { keyOf } from "../run/test-report.ts";
-import { isListed, sortTests, unsteadyTests } from "./sort-tests.ts";
+import { sortTests, unsteadyTests } from "./sort-tests.ts";
 
 const FILE = "a.test.ts";
 const key = (title: string) => keyOf({ file: FILE, title });
@@ -38,6 +38,5 @@ test("a change on the base alone is unsteady too", () => {
 test("a held-out file the merged solution reports no test of is set aside as a whole", () => {
   const sorted = sortTests({ merged: runOf({ kept: "passed" }), base: runOf({}), heldOutFiles: [FILE, "silent.test.ts"], unsteady: new Set() });
   assert.deepEqual(sorted.setAside, [{ file: "silent.test.ts", title: "", kind: "failed" }]);
-  assert.equal(isListed(sorted.targets, { file: FILE, title: "kept" }), true);
-  assert.equal(isListed(sorted.guards, { file: FILE, title: "kept" }), false);
+  assert.deepEqual([titles(sorted.targets), titles(sorted.guards)], [["kept"], []]);
 });

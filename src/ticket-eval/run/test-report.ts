@@ -44,8 +44,9 @@ function worstOfEach(results: readonly TestResult[]): TestRun {
   return run;
 }
 
-function resultOf(reported: Reported): TestResult | null {
-  const { testPath: file, fullName: title, name, status } = reported ?? {};
+function resultOf(reported: unknown): TestResult | null {
+  if (typeof reported !== "object" || reported === null) return null;
+  const { testPath: file, fullName: title, name, status } = reported as Reported;
   const known = STATUSES[String(status)];
   if (typeof file !== "string" || typeof title !== "string" || known === undefined) return null;
   return { file, title, name: typeof name === "string" ? name : title, status: known };

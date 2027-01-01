@@ -86,6 +86,8 @@ Before a trial is scored, the listed test files and the runner's config are put 
 
 A case with a scoring is reported from it and not measured again, unless `--again` is given, so a stopped calibration goes on where it was. Calibrating every case takes hours, and one booking of the budget holds its cores for as long as it runs, so on a shared host measure a few cases at a time, each part its own `atomaut budget run --jobs=5` with `--case` for its cases, and print the whole table with one last run. `--jobs` follows the rule of `run`. `--out` writes `result.json` and `table.md`. Logs stay in `<stateDir>/evals/runs/`. It runs no builder, has no `--live` and logs no holdout use. It exits 0 when every case was settled, scorable or not, 2 for a refused command and 130 when cancelled.
 
+Two more limits. A case that ran out of time or could not be prepared (a registry that did not answer, say) is also written down as not scorable: run it again with `--again`. And give `--jobs` 2 or more: with 1, a case whose run is the whole suite gets one worker and is likely to run out of time. A trial runs its case's tests with the workers the calibration used, up to 6, whatever the run's own `--jobs` says.
+
 ## Running two versions
 
 ```sh
@@ -206,7 +208,7 @@ for key in $(node -p 'require("./evals/sets/pilot.json").map((e) => e.ticket).jo
 
 On 2027-01-01 all 20 captured on the board's host with nothing missing, 13 in the development set and 7 in holdout.
 
-**The pilot cannot be scored yet.** Captured does not mean scorable. A case passes only when the repository's whole check passes in the sandbox, and this repository has tests that need the host. HEY-654 is the ticket that makes it scorable, and until then no comparison on the pilot is a result. Measured on 2027-01-01 by putting each merged diff itself into a trial's tree and scoring it: HEY-615, 629, 632, 633, 634 and 635 were all scored `failed` (tests that need a cgroup, the host's suite slots or herdr failed, and two test files ran over their spawn limits), and HEY-653's merged diff did not apply to its base commit. The other 13 cases were not measured. Until the merged work passes on a case, a run on it says nothing about either version, so do not spend credits on it. A run's work folder must also be short: with a long `TMPDIR`, 57 more tests failed with `ENAMETOOLONG`.
+**Scored on 2027-01-01: 15 of the 20 cases are scorable.** The table, the reason for each of the other 5 and the tests that were set aside are in [`evals/pilot/`](../../evals/pilot/README.md). A run reports a case that is not scorable as not started, with its reason. A run's work folder must be short: with a long `TMPDIR`, tests fail with `ENAMETOOLONG`.
 
 **No live trial of the pilot has been run.** It spends credits, and nobody has authorized it. To run it, turn `tickets.evalLive` on, then:
 

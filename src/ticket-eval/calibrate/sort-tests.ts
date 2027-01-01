@@ -8,7 +8,6 @@
  * | set aside | failed, skipped or unsteady | any | not used, counted and named |
  */
 import type { SetAside, TestId, TestRun } from "../run/scoring.types.ts";
-import { keyOf } from "../run/test-report.ts";
 import type { Sorted, Sorting, Trees } from "./calibrate.types.ts";
 
 const order = (a: TestId, b: TestId): number => a.file.localeCompare(b.file) || a.title.localeCompare(b.title);
@@ -54,6 +53,3 @@ function goneFrom(merged: TestRun, base: TestRun, unsteady: ReadonlySet<string>)
     return { file, title, kind: "unsteady" };
   });
 }
-
-/** Whether `test` is among `list`. */
-export const isListed = (list: readonly TestId[], test: TestId): boolean => list.some((each) => keyOf(each) === keyOf(test));
