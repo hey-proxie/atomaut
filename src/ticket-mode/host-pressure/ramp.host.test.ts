@@ -282,7 +282,7 @@ test("HEY-143: a new run's scope has no memory cap, and one an earlier release c
   context.after(() => {
     shell.kill("SIGKILL");
     old.child.kill("SIGKILL");
-    systemctl("stop", slice, `agent-org-run-HOSTTEST_9-${stamp}.scope`, PARENT_SLICE);
+    systemctl("stop", slice, `agent-org-run-HOSTTEST_9-${stamp}.scope`, `agent-org-run-HOSTTEST_9-bare-${stamp}.scope`, PARENT_SLICE);
   });
   const childOf = (): number => Number(readFileSync(`/proc/${shell.pid}/task/${shell.pid}/children`, "utf8").trim().split(" ", 1)[0]);
   await until("the shell has its child", () => cgroupOf(present(shell.pid, "the process id of the test shell")).includes("/app.slice/") && childOf() > 0, UNIT_WAIT_MS);
