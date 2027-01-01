@@ -15,16 +15,21 @@ export type TestStatus = "passed" | "failed" | "skipped";
 /** A test of one run. `name` is its own title, as its source spells it. */
 export type TestResult = TestId & Readonly<{ name: string; status: TestStatus }>;
 
-/** The tests of one run, by `keyOf`. */
+/** The tests of one run, by `keyOf`, and under a `title` of "" each file as a whole. */
 export type TestRun = ReadonlyMap<string, TestResult>;
 
 /** A test as rstest's JSON report lists it. */
 export type Reported = Readonly<{ testPath?: unknown; fullName?: unknown; name?: unknown; status?: unknown }>;
 
-export type ReportFile = Readonly<{ tests?: unknown }>;
+export type ReportFile = Readonly<{ tests?: unknown; files?: unknown; unhandledErrors?: unknown }>;
 
-/** What a trial's run must show: every target and every guard passed. */
-export type Expected = Readonly<{ targets: readonly TestId[]; guards: readonly TestId[] }>;
+export type ReportedFile = Readonly<{ testPath?: unknown; status?: unknown }>;
+
+/**
+ * What a trial's run must show: every target and guard passed, and so did every clean file. A clean file is one that passed as a whole on the merged solution, so a hook that fails after its
+ * tests passed fails it. The file "" stands for the run itself, which passes when it has no error outside a test.
+ */
+export type Expected = Readonly<{ targets: readonly TestId[]; guards: readonly TestId[]; cleanFiles: readonly string[] }>;
 
 export type Proof = "passed" | "failed";
 

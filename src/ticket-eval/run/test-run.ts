@@ -39,7 +39,7 @@ export async function runTests(place: Box, ready: ReadyCase, ask: TestAsk): Prom
   const script = `rm -rf -- ${singleQuoted(report)} && ${overlayScript(ready)} && exec "$@"`;
   const command = ["/bin/sh", "-c", script, "tests", ...testing.run, `--pool.maxWorkers=${ask.workers}`, ...ask.files];
   const ran = await context.launch(inWall(wall, command, ready.input.trialMinutes * 60_000));
-  return { run: reportAt(report), isTimedOut: ran.isTimedOut, output: `${ran.stdout}${ran.stderr}` };
+  return { run: reportAt(report, place.box), isTimedOut: ran.isTimedOut, output: `${ran.stdout}${ran.stderr}` };
 }
 
 /** Puts the `heldOut` files over the tree in the folder a script runs in, and removes the `removed` ones. */
@@ -48,11 +48,11 @@ export function overlayScript({ heldOut, removed }: ReadyCase): string {
   return `${removals}cp -R --remove-destination ${singleQuoted(`${heldOut}/.`)} .`;
 }
 
-/** The report at `path`, or null. A link is not followed: the tree that wrote this folder is a builder's. */
-function reportAt(path: string): TestRun | null {
+/** The report at `path`, or null. A link is not followed: the tree that wrote this folder is a builder's. A title that names the `box` reads the same in every box. */
+function reportAt(path: string, box: string): TestRun | null {
   try {
     const found = lstatSync(path);
-    return found.isFile() && found.size <= REPORT_BYTES ? parseTestReport(readFileSync(path, "utf8")) : null;
+    return found.isFile() && found.size <= REPORT_BYTES ? parseTestReport(readFileSync(path, "utf8").replaceAll(box, "<box>")) : null;
   } catch {
     return null;
   }

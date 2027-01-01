@@ -23,24 +23,33 @@ export function sortTests({ merged, base, heldOutFiles, unsteady }: Sorting): So
   const targets: TestId[] = [];
   const guards: TestId[] = [];
   const setAside: SetAside[] = silentFiles(heldOutFiles, merged);
-  for (const [key, { file, title, status }] of merged) {
+  for (const [key, { file, title, status }] of singleTests(merged)) {
     if (unsteady.has(key)) setAside.push({ file, title, kind: "unsteady" });
     else if (status === "passed") (base.get(key)?.status === "passed" ? guards : targets).push({ file, title });
     else setAside.push({ file, title, kind: status });
   }
   setAside.push(...goneFrom(merged, base, unsteady));
-  return { targets: targets.toSorted(order), guards: guards.toSorted(order), setAside: setAside.toSorted(order) };
+  return { targets: targets.toSorted(order), guards: guards.toSorted(order), setAside: setAside.toSorted(order), cleanFiles: cleanFilesOf(merged, unsteady) };
 }
 
-/** Each of `heldOutFiles` the `merged` solution reports no test of did not load, or the runner leaves it out: it is set aside as a whole. */
+const singleTests = (merged: TestRun) => [...merged].filter(([, { title }]) => title !== "");
+
+/** The files the `merged` solution passed as a whole, the `unsteady` ones left out. */
+function cleanFilesOf(merged: TestRun, unsteady: ReadonlySet<string>): string[] {
+  const clean = [...merged].filter(([key, { title, status }]) => title === "" && status === "passed" && !unsteady.has(key));
+  return clean.map(([, { file }]) => file).toSorted((a, b) => a.localeCompare(b));
+}
+
+/** A file the `merged` solution reports no test of did not load, or the runner leaves it out: each of `heldOutFiles`, and any file that failed so, is set aside as a whole. */
 function silentFiles(heldOutFiles: readonly string[], merged: TestRun): SetAside[] {
-  const reported = new Set(merged.values().map(({ file }) => file));
-  return heldOutFiles.filter((file) => !reported.has(file)).map((file) => ({ file, title: "", kind: "failed" }));
+  const reported = new Set(merged.values().filter(({ title }) => title !== "").map(({ file }) => file));
+  const failed = merged.values().filter(({ file, title, status }) => title === "" && file !== "" && status === "failed").map(({ file }) => file);
+  return [...new Set([...heldOutFiles, ...failed])].filter((file) => !reported.has(file)).map((file) => ({ file, title: "", kind: "failed" }));
 }
 
 /** The `unsteady` tests the `merged` solution's first run did not report, though the `base` did. */
 function goneFrom(merged: TestRun, base: TestRun, unsteady: ReadonlySet<string>): SetAside[] {
-  return [...unsteady].filter((key) => !merged.has(key) && base.has(key)).map((key) => {
+  return [...unsteady].filter((key) => !merged.has(key) && (base.get(key)?.title ?? "") !== "").map((key) => {
     const { file, title } = base.get(key) as TestId;
     return { file, title, kind: "unsteady" };
   });

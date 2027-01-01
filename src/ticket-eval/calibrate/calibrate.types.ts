@@ -46,7 +46,7 @@ export type Measuring = Readonly<{ context: RunContext; isSideBySide: boolean }>
 /** The scoring of a case, without what every measurement records of itself. */
 export type Finding = Omit<Scoring, "version" | "measuredAt" | "node">;
 
-export type Sorted = Pick<Scoring, "targets" | "guards" | "setAside">;
+export type Sorted = Pick<Scoring, "targets" | "guards" | "setAside" | "cleanFiles">;
 
 /** The runs a sorting is made from. A file in `heldOutFiles` of which the merged solution reports no test is set aside as a whole. */
 export type Sorting = Trees<TestRun> & Readonly<{ heldOutFiles: readonly string[]; unsteady: ReadonlySet<string> }>;

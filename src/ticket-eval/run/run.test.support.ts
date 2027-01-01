@@ -108,7 +108,7 @@ export function writeCase(world: CaseWorld, fixture: CaseFixture): void {
 /** A case calibrated by its whole recipe, which a live run needs. */
 const RECIPE_SCORING = {
   version: 1, measuredAt: "2027-01-01T00:00:00Z", node: "v24", method: "recipe", reason: null, isWholeSuite: false, workers: 1,
-  testFiles: [], targets: [], guards: [], setAside: [], proof: { merged: "passed", base: "failed" },
+  testFiles: [], targets: [], guards: [], cleanFiles: [], setAside: [], proof: { merged: "passed", base: "failed" },
 };
 
 const caseFile = ({ key, split = "development" }: CaseFixture) => ({ version: 1, ticket: key, split, capturedAt: "2027-01-01T00:00:00Z", ticketSource: "as-started", incomplete: [] });

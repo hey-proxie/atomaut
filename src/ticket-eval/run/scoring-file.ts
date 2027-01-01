@@ -1,7 +1,7 @@
 /**
  * `held-out/scoring.json` of a case: in `held-out/`, so no builder can read it.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { HELD_OUT_DIR } from "../capture/capture.ts";
@@ -15,9 +15,12 @@ export function readScoring(caseFolder: string): Scoring | null {
   const path = pathIn(caseFolder);
   if (!existsSync(path)) return null;
   const scoring = jsonOf(readFileSync(path, "utf8"), path) as Scoring;
-  if (scoring.version !== 1) throw new Error(`${path} is not a scoring of version 1: calibrate the case again with --again`);
+  if (scoring.version !== 1) throw new Error(`${path} is not a scoring of version 1: delete it, then calibrate the case again`);
   return scoring;
 }
+
+/** Removes the scoring of the case in `caseFolder`, before it is measured again: one that could not be is then not scored by the old one. */
+export const removeScoring = (caseFolder: string): void => rmSync(pathIn(caseFolder), { force: true });
 
 /** Writes the `scoring` of the case in `caseFolder`, in one move. */
 export function writeScoring(caseFolder: string, scoring: Scoring): void {

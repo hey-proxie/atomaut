@@ -12,7 +12,7 @@ import { prepareCase } from "../run/prepare.ts";
 import { launcher } from "../run/processes.ts";
 import { openRecord } from "../run/run.ts";
 import type { CaseInput, OpenRun, RunContext, RunHost, RunSignals } from "../run/run.types.ts";
-import { readScoring, writeScoring } from "../run/scoring-file.ts";
+import { readScoring, removeScoring, writeScoring } from "../run/scoring-file.ts";
 import { git } from "../run/task-tree.ts";
 import { toolchainOf, wallRefusal } from "../run/wall.ts";
 import type { CalibrateOptions, Calibrating, CapturedPull, CasePlan, Finding, Row, Session, SessionPlaces, Table, Task } from "./calibrate.types.ts";
@@ -21,11 +21,13 @@ import { Slots } from "./slots.ts";
 import { caseTable, renderTable, tableOf, totalsLine } from "./table.ts";
 
 const CANCELLED = 130;
+/** Some case could not be measured, and is not marked either. */
+const UNSETTLED = 1;
 /** Cases made ready at once: each is a dependency install. */
 const PREPARING = 3;
 
 /**
- * Calibrates the cases asked for, prints their table, and answers the exit code: 0 when every case was settled, scorable or not, or 130 when it was cancelled. A case that already has a scoring is
+ * Calibrates the cases asked for, prints their table, and answers the exit code: 0 when every case was settled, scorable or not, 1 when one could not be measured, or 130 when it was cancelled. A case that already has a scoring is
  * reported from it, unless `--again` was given. THROWS, before anything starts, on a run that is refused.
  * @param options what was asked
  * @param host what the calibration reads and runs with
@@ -56,7 +58,8 @@ async function calibrated(cases: readonly CaseInput[], session: Session, options
   await settle(cases.filter((each) => options.isAgain || each.scoring === null), session);
   report(tableFor(cases, failures), options, signals);
   signals.write(`logs: ${context.logs}\n`);
-  return signals.cancelled.aborted ? CANCELLED : 0;
+  if (signals.cancelled.aborted) return CANCELLED;
+  return failures.size > 0 ? UNSETTLED : 0;
 }
 
 /** The named `cases`, else every captured one of `stateDir`, of both sets. */
@@ -106,6 +109,7 @@ function failed({ key }: CaseInput, error: Error, { context, signals, failures }
 }
 
 async function planOf(input: CaseInput, { context, jobs }: Session): Promise<CasePlan> {
+  removeScoring(input.folder);
   const ready = await prepareCase({ ...input, scoring: null }, context);
   if ("reason" in ready) {
     const [reason] = ready.reason.split(" could not be read:", 1);

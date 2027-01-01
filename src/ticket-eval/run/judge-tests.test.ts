@@ -29,6 +29,17 @@ test("a solution that leaves a target failing or breaks a guard does not pass", 
   assert.equal(isPassingRun(SCORING, reportOf({ "sum adds": "passed", "double doubles": "failed" })), false);
 });
 
+const wholeReport = (status: string, unhandledErrors: readonly object[]) => parseTestReport(JSON.stringify({
+  tests: [{ testPath: "sum.test.mjs", fullName: "sum adds", status: "pass" }], files: [{ testPath: "sum.test.mjs", status }], unhandledErrors,
+}));
+
+test("a file that failed as a whole, or an error outside any test, does not pass although every test did", () => {
+  const expected = { targets: [{ file: "sum.test.mjs", title: "sum adds" }], guards: [], cleanFiles: ["", "sum.test.mjs"] };
+  assert.equal(isPassingRun(expected, wholeReport("pass", [])), true);
+  assert.equal(isPassingRun(expected, wholeReport("fail", [])), false);
+  assert.equal(isPassingRun(expected, wholeReport("pass", [{ message: "late" }])), false);
+});
+
 test("a target or guard that is skipped, missing or in a run with no report does not pass", () => {
   assert.equal(isPassingRun(SCORING, reportOf({ "sum adds": "skipped", "double doubles": "passed" })), false);
   assert.equal(isPassingRun(SCORING, reportOf({ "sum adds": "passed" })), false);

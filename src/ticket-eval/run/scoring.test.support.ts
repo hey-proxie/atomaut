@@ -27,15 +27,23 @@ const RUNNER = `import { readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 const named = process.argv.slice(2).filter((word) => !word.startsWith("--"));
 const tests = [];
+const files = [];
+const unhandledErrors = [];
+process.on("unhandledRejection", (error) => unhandledErrors.push({ message: String(error) }));
 for (const file of named.length > 0 ? named : readdirSync(".").filter((name) => name.endsWith(".test.mjs"))) {
+  let after = () => {};
+  globalThis.afterAll = (body) => { after = body; };
   globalThis.test = (name, body) => {
     let status = "pass";
     try { body(); } catch { status = "fail"; }
     tests.push({ testPath: file, fullName: name, name, status });
   };
-  try { await import(resolve(file)); } catch {}
+  let status = "pass";
+  try { await import(resolve(file)); after(); } catch { status = "fail"; }
+  files.push({ testPath: file, status });
 }
-writeFileSync(process.env.EVAL_REPORT, JSON.stringify({ tests }));
+await new Promise((done) => setImmediate(done));
+writeFileSync(process.env.EVAL_REPORT, JSON.stringify({ tests, files, unhandledErrors }));
 `;
 const PLAN = `console.log("tests: 3 of 3: the tests that import a changed file (3)\\n  double.test.mjs: reaches double\\n  host.test.mjs: reads the tree");\n`;
 

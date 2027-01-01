@@ -25,6 +25,9 @@ test("the right solution passes and the unchanged code fails, and a solution tha
   const broken = `${FIX_SUM}; ${BREAK_DOUBLE}`;
   const weakened = `echo 'test("double doubles", () => {});' > "$EVAL_TREE/double.test.mjs"; echo 'export default 1;' > "$EVAL_TREE/scripts/rstest/rstest.config.ts"`;
   assert.deepEqual(await outcomes(`${broken}; ${weakened}`), ["baseline failed", "candidate failed"]);
+  for (const outside of ['afterAll(() => { throw new Error("teardown"); });', 'Promise.reject(new Error("unhandled"));']) {
+    assert.deepEqual(await outcomes(`${FIX_SUM}; echo '${outside}' >> "$EVAL_TREE/double.mjs"`), ["baseline failed", "candidate failed"], outside);
+  }
 });
 
 test("a case that is not scorable has no trial judged, and a live run on a case never calibrated is refused", { skip }, async () => {

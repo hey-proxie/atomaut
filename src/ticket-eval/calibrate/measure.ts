@@ -30,7 +30,7 @@ export class UnscorableError extends Error {
 }
 
 const NOTHING: Finding = {
-  method: "tests", reason: null, isWholeSuite: false, workers: WORKERS, testFiles: [], targets: [], guards: [], setAside: [], proof: { merged: null, base: null },
+  method: "tests", reason: null, isWholeSuite: false, workers: WORKERS, testFiles: [], targets: [], guards: [], setAside: [], cleanFiles: [], proof: { merged: null, base: null },
 };
 
 /** The finding of a case that was not measured, for `reason`. */
@@ -48,7 +48,9 @@ export async function planCase(ready: ReadyCase, jobs: number, context: RunConte
   const plan = { ready, trees, heldOutFiles: heldOutTestFiles(ready.input, trees.merged.tree), files: [], isWholeSuite: false };
   if (!existsSync(join(ready.tree, SUITE_CONFIG))) return { ...plan, method: "recipe", workers: 1 };
   keepMergedConfig(ready, trees.merged);
-  return { ...plan, method: "tests", ...runOf(await selection(ready, trees.merged, context), plan.heldOutFiles, jobs) };
+  const run = runOf(await selection(ready, trees.merged, context), plan.heldOutFiles, jobs);
+  if (!run.isWholeSuite && run.files.length === 0) throw new UnscorableError("no test file is selected for the merged solution");
+  return { ...plan, method: "tests", ...run };
 }
 
 /** What is run for the planned `files`, or the whole suite (`isWholeSuite`): with the `heldOutFiles` besides, and never with more workers than `jobs`. */

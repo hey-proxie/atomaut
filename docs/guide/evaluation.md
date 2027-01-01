@@ -2,19 +2,20 @@
 
 `atomaut eval` says whether a candidate version of atomaut does better than a baseline on the same tickets. The rule is written in a plan before any run, and the answer is "insufficient evidence" whenever the runs do not show one.
 
-It holds the rule, an offline demo, the capture of past tickets as cases, `run`, which runs two versions of atomaut on those cases in sandboxes, a blind judge of two builds, and a pilot list of 20 merged tickets. The worker eval ([run-eval](../run-eval.md)) is unchanged.
+It holds the rule, an offline demo, the capture of past tickets as cases, `calibrate`, which settles how each case is scored, `run`, which runs two versions of atomaut on those cases in sandboxes, a blind judge of two builds, and a pilot list of 20 merged tickets. The worker eval ([run-eval](../run-eval.md)) is unchanged.
 
 ## Commands
 
 ```sh
 atomaut eval capture <KEY>
 atomaut eval capture --check <KEY or case folder>
+atomaut eval calibrate [--case <KEY>]... [--jobs <n>] [--again] [--out <folder>]
 atomaut eval run --baseline <ref> --candidate <ref> [options]
 atomaut eval demo [--out <folder>]
 atomaut eval compare --results <results.json> --plan <plan.json> [--out <folder>]
 ```
 
-Only `run --live` calls a model, and only with `tickets.evalLive` on. Nothing runs unless you type one of them. `demo` and `compare` reach neither the tracker nor the code host; `capture` only reads them; `run` fetches a target repository's history and installs its dependencies.
+Only `run --live` calls a model, and only with `tickets.evalLive` on. Nothing runs unless you type one of them. `demo` and `compare` reach neither the tracker nor the code host; `capture` only reads them; `calibrate` and `run` fetch a target repository's history and install its dependencies.
 
 `demo` judges made-up runs: an improvement, a regression, a tie, a timeout and a missing revision. Every line it prints starts with `[simulated]`. With `--out`, each scenario's folder keeps `plan.json`, `results.json`, `report.md` and `report.json`.
 
@@ -53,6 +54,38 @@ The folder is readable by its owner only (mode 700), and a case is never committ
 
 `--check` prints what a case is missing and holds out, and refuses one whose `builder/` holds a secret or a held-out address.
 
+## Calibration
+
+A repository's whole check can fail in the sandbox on the merged work itself, because some tests need the host. Such a case says nothing of a version. `calibrate` measures each case before any trial and writes how it is scored to `held-out/scoring.json`, which no builder can read:
+
+```sh
+atomaut budget run --name=eval-calibrate -- atomaut eval calibrate
+```
+
+It makes two trees in the trial's sandbox, the **merged solution** and the **untouched base**, both with the held-out tests, and runs the same test files on both: the held-out ones and those `check:changed -- --plan` lists for the merged solution, or the whole suite where the plan says FALLBACK. rstest is run directly, with a JSON report and without spawn limits.
+
+| group | merged solution | untouched base | use |
+|---|---|---|---|
+| target | passed | failed, skipped or not there | must pass in a trial |
+| guard | passed | passed | must pass in a trial |
+| set aside | failed, skipped or unsteady | any | not used, counted and named |
+
+Both trees are then run again and judged as a trial is: the merged solution must pass and the base must fail. A test whose result changed between runs is set aside as `unsteady`, and the proof is made once more.
+
+A case is **not scorable** when its merged diff does not apply to its pre-work commit, when no test fails on the base and passes on the merged solution, when a test of the ticket itself was set aside (its file is one the merged work changed, and the test is new or its source differs), when the proof fails, or when it could not be prepared or ran out of time. It stays in the table with that reason. A repository with no `scripts/rstest/rstest.config.ts` is calibrated by its whole recipe, and nothing is set aside.
+
+Before a trial is scored, the listed test files and the runner's config are put back, so a builder that weakens or deletes a test changes nothing. What the scoring does not see:
+
+- A break in a part the merged work does not reach is seen only by the required check, which also fails on the merged solution in most pilot cases.
+- A helper or setup file that a builder changed stays as it left it, because it may be part of the solution.
+- When only a helper of a held-out test file changed, a set-aside test that uses it is not recognised as the ticket's.
+- Held-out tests import the names the merged work chose. A right solution with other names fails them.
+- The tests run the builder's code, which could write the report they are judged by, as it could fake a check's exit status.
+- A hook that fails after its tests passed, or an error outside any test, is not one test's result and fails nothing.
+- A test that is unsteady but agreed in every calibration run can fail a right solution.
+
+A case with a scoring is reported from it and not measured again, unless `--again` is given, so a stopped calibration goes on where it was. `--jobs` follows the rule of `run`. `--out` writes `result.json` and `table.md`. Logs stay in `<stateDir>/evals/runs/`. It runs no builder, has no `--live` and logs no holdout use. It exits 0 when every case was settled, scorable or not, 2 for a refused command and 130 when cancelled.
+
 ## Running two versions
 
 ```sh
@@ -78,7 +111,7 @@ Each case is run `trialsPerCase` times in each arm, and the order of the arms al
 
 **The task.** The builder's repository is one new commit made from the files of the pre-work commit, with no remote, no other object and no link to your checkout.
 
-**Passing.** A trial passes when the case's check recipe passes with the merged work's test files put over the builder's tree. The same recipe without them is recorded as a required check. The install the recipe starts with is left out of both: the dependencies were installed before any builder ran, and the sandbox has no registry to repeat it from. A case whose held-out tests do not apply, which has none, or whose dependencies cannot be installed is `not-started`. Dependencies are installed with `--ignore-scripts`, so a package that builds itself in an install script does not work.
+**Passing.** A case that was [calibrated](#calibration) is judged test by test: a trial passes when every target and every guard passes. A case never calibrated is judged by its whole check recipe: a trial passes when the recipe passes with the merged work's test files put over the builder's tree. Either way the recipe without them is recorded as a required check. A `--live` run refuses a case that was never calibrated, and the trials of a case that is not scorable are `not-started` with its reason, so the report lists the case and does not pair it. The report and `results.json` (`scoring`) say how many of the calibrated cases are scorable and how many tests were set aside. The install the recipe starts with is left out of both: the dependencies were installed before any builder ran, and the sandbox has no registry to repeat it from. A case whose held-out tests do not apply, which has none, or whose dependencies cannot be installed is `not-started`. Dependencies are installed with `--ignore-scripts`, so a package that builds itself in an install script does not work.
 
 **Interventions** are counted as 1 when the builder ends with `needs-human`, else 0. The other ways a person steps in on the board are not simulated.
 

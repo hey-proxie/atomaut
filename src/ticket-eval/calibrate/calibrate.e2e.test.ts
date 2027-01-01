@@ -26,6 +26,7 @@ test("a case is sorted and proved, a case whose ticket's test fails is marked, a
   assert.deepEqual(scored?.guards, [{ file: "double.test.mjs", title: "double doubles" }]);
   assert.deepEqual(scored?.setAside, [{ file: "host.test.mjs", title: "needs the host", kind: "failed" }]);
   assert.deepEqual(scored?.testFiles, ["double.test.mjs", "host.test.mjs", "sum.test.mjs"]);
+  assert.deepEqual(scored?.cleanFiles, ["", "double.test.mjs", "host.test.mjs", "sum.test.mjs"]);
   assert.deepEqual([scored?.reason, scored?.proof], [null, { merged: "passed", base: "failed" }]);
   assert.equal(scoringOf(world, "ABC-2")?.reason, "a test of the ticket was set aside: sum.test.mjs > sum adds on the host");
   assert.match(printed, /1 of 2 cases are scorable\. 3 tests were set aside/);
