@@ -9,11 +9,16 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { SERVICE_UNITS_ENV } from "../../plugins/programs/service-manager-under-tests.ts";
 import { whyNoScopes } from "../jobserver/lease.host.test.support.ts";
 import type { BareRun, IsSeen } from "./commands-limit.host.e2e.types.ts";
 import { COMMANDS_BYTES, makeCommandsGroup } from "./commands-limit.ts";
 import { liveScopeSeams } from "./live.ts";
 import { cpuQuotaArguments, liftCapsArguments } from "./scope.ts";
+
+/** What the test's own units begin with: the live scope seams read them, which the guard on the service manager refuses a test otherwise (HEY-373). */
+const OWN_UNITS = "agent-org-run-HOSTTEST";
+process.env[SERVICE_UNITS_ENV] = OWN_UNITS;
 
 const MB = 1024 ** 2;
 const LIMIT_BYTES = 200 * MB;

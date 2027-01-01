@@ -1,12 +1,13 @@
 // @ts-check
 /** The machine's own reads and calls for a run's scope (HEY-141): `busctl` and `/proc` */
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 
 import { attempt } from "../../lib/attempt.ts";
+import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import { liveUnitSeams } from "../ticket-process/machine.ts";
 import type { Keeper } from "./bare-scope.types.ts";
 import { AGENT_GROUP, COMMANDS_GROUP, unitNameOfCgroup } from "./commands-limit.ts";
@@ -21,23 +22,20 @@ const BUSCTL_MS = 10_000;
 const CGROUP_ROOT = "/sys/fs/cgroup";
 
 /** `busctl` with `commandArguments`, run without holding the loop; rejects with the first line it said. */
-const busctl = (commandArguments: readonly string[]): Promise<void> => new Promise((done, failed) => {
-  execFile("busctl", [...commandArguments], { timeout: BUSCTL_MS }, (error, _stdout, stderr) => {
-    if (error === null) done();
-    else failed(new Error(stderr.trim().split("\n", 1)[0] || error.message));
-  });
-});
+const busctl = async (commandArguments: readonly string[]): Promise<void> => void (await managerCall("busctl", commandArguments));
 
 /** The user manager's own text for every `agent-org-run-*` scope: its name, cgroup and how it ended, one block each. Rejects with the first line it said. */
 const showScopes = (): Promise<string> => systemctl(["show", "--property=Id,ControlGroup,ActiveState,Result,MemoryPeak,MemoryMax", "agent-org-run-*.scope"]);
 
 /** The user manager's `systemctl` with `commandArguments`; answers its stdout, and rejects with the first line it said. */
-const systemctl = (commandArguments: readonly string[]): Promise<string> => new Promise((done, failed) => {
-  execFile("systemctl", ["--user", ...commandArguments], { timeout: BUSCTL_MS }, (error, stdout, stderr) => {
-    if (error === null) done(stdout);
-    else failed(new Error(stderr.trim().split("\n", 1)[0] || error.message));
-  });
-});
+const systemctl = (commandArguments: readonly string[]): Promise<string> => managerCall("systemctl", ["--user", ...commandArguments]);
+
+/** `program` with `commandArguments`, started on the program thread, since starting it from the board's thread held that for over a second (HEY-660); answers its stdout, and rejects with the first line it said. */
+async function managerCall(program: "busctl" | "systemctl", commandArguments: readonly string[]): Promise<string> {
+  const { status, stdout, stderr, spawnError } = await realExecAsync(program, commandArguments, { timeoutMs: BUSCTL_MS, countedByCaller: true });
+  if (status !== 0) throw new Error(stderr.trim().split("\n", 1)[0] || spawnError || `${program} failed with exit code ${status}`);
+  return stdout;
+}
 
 const resetFailed = async (unit: string): Promise<void> => void (await systemctl(["reset-failed", unit]));
 

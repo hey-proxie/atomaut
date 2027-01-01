@@ -3,15 +3,16 @@
  * @module
  */
 import type { ChildProcessByStdio } from "node:child_process";
-import { spawn } from "node:child_process";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import { agentOrgHome } from "../../install/paths.ts";
+import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
+import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import type { ErrorsAsk, ErrorsRead } from "../../ticket-mode/failure-alerts/errors.types.ts";
-import type { AtMostAtOnce, ChildAnswerLimits, ChildEnded, ChildLimits, LateTimer, OwnJournal, ReaderOptions, SlotSource } from "./reader.types.ts";
+import type { AtMostAtOnce, ChildEnded, ChildLimits, OwnJournal, ReaderOptions, SlotSource } from "./reader.types.ts";
 
 /** Why a journal is not read, with the HTTP status that says whose turn it is. */
 export class JournalRefusalError extends Error {
@@ -72,50 +73,28 @@ function slotsOf(limit: number): SlotSource {
   };
 }
 
-/** What `child.ts` prints for `arguments_`, run with `env`. It and its `journalctl` are one process group, killed together at `readMs`. */
+/**
+ * What `child.ts` prints for `arguments_`, run with `env` and ended at `readMs`, which ends its `journalctl` too. It is started on the program thread: starting it from the board's thread held that (HEY-660).
+ */
 async function childRead(arguments_: readonly string[], { readMs, env }: ChildLimits): Promise<ErrorsRead> {
-  const child = spawn(process.execPath, [CHILD, ...arguments_], { env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
-  const timer = killAfter(child, readMs);
-  try {
-    return answerOf(await endOf(child), { isLate: timer.isLate(), readMs });
-  } finally {
-    clearTimeout(timer.limit);
-  }
+  const withoutEnvironment = Object.keys(process.env).filter((name) => !Object.hasOwn(env, name));
+  const ran = await realExecAsync(process.execPath, [CHILD, ...arguments_], { env: env as Record<string, string>, withoutEnv: withoutEnvironment, timeoutMs: readMs, countedByCaller: true });
+  return answerOf(ran, readMs);
 }
 
 /**
- * Kills the child's process group after `readMs`, and answers the timer and whether the kill ran.
- * @param child the child whose process group is killed
- * @param readMs the time the read is allowed, in ms
+ * The parsed answer of a child that ran, or the refusal or error it ended with.
+ * @param ran how the child ended
+ * @param ran.status its exit code
+ * @param ran.stdout what it printed
+ * @param ran.stderr what it said on its error stream
+ * @param ran.spawnError why it was cut, when it was
+ * @param readMs the time the read was allowed, in ms
  */
-function killAfter(child: ReturnType<typeof spawn>, readMs: number): LateTimer {
-  const state = { isLate: false };
-  const limit = setTimeout(() => {
-    state.isLate = true;
-    killGroup(child.pid);
-  }, readMs);
-  return { limit, isLate: () => state.isLate };
-}
-
-/**
- * The parsed answer of a child that ended, or the refusal or error it ended with.
- * @param ended how the child ended: its code, what it printed, and what it said on its error stream
- * @param limits whether the read ran late, and the time it was allowed
- */
-function answerOf(ended: ChildEnded, limits: ChildAnswerLimits): ErrorsRead {
-  const { code, out, said } = ended;
-  if (limits.isLate) throw new JournalRefusalError(502, `this host's journal was not read in ${limits.readMs / 1000} s: ask for a shorter time (--since)`);
-  if (code !== 0) throw new Error(said.trim().split("\n", 1)[0] || `the reader ended with ${code}`);
-  return JSON.parse(out) as ErrorsRead;
-}
-
-/** Kills the process group of `leader`. A group that has just ended is left as it is: a throw from a timer would end the board. */
-function killGroup(leader: number | undefined): void {
-  try {
-    if (leader !== undefined) process.kill(-leader, "SIGKILL");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-  }
+function answerOf({ status, stdout, stderr, spawnError }: ExecResult, readMs: number): ErrorsRead {
+  if (spawnError?.includes("ETIMEDOUT")) throw new JournalRefusalError(502, `this host's journal was not read in ${readMs / 1000} s: ask for a shorter time (--since)`);
+  if (status !== 0) throw new Error(stderr.trim().split("\n", 1)[0] || `the reader ended with ${status}`);
+  return JSON.parse(stdout) as ErrorsRead;
 }
 
 /** The exit code of `child`, once it has ended, with all it wrote. */

@@ -29,12 +29,13 @@ import type { Api, ReadBoard } from "./read-routes.types.ts";
 import { doesPlan } from "./read-routes/page-reads.ts";
 import { instanceReadiness } from "./readiness/readiness.ts";
 import type { AnswerHandler, AnswerTimedOptions, BoardPort, CommandOnPath, LatestReadParts, LatestSnapshot, ListenAnnounceOptions, PageRead, PageReadNoter, ReadBoardParts, RequestListener, RouteParts, Routes, Sender, ServedPlugins, ServeSeams, SnapshotHandler, TerminalAddressParts, TerminalAddressRead } from "./request-thread.types.ts";
+import { watchLateRead } from "./request-threads/late-reads.ts";
 import { reviewerStateOf } from "./reviewer-port/concern-states.ts";
 import { onListenFailure } from "./server/start-exit.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
 import type { Stored } from "./settings-view/secrets.types.ts";
 import type { RequestThreadData } from "./thread-messages.ts";
-import { applyCopies, copiesOf, LISTEN_FAILED, namedKeys, REQUEST_THREAD } from "./thread-messages.ts";
+import { applyCopies, copiesOf, LISTEN_FAILED, namedKeys, queueAfter, REQUEST_THREAD } from "./thread-messages.ts";
 
 /**
  * What a read is given for the Claude Code plugins' contracts in place of running a program: the release read on the board thread, and the PATH read from the disk.
@@ -78,7 +79,7 @@ export async function serveRequests(data: RequestThreadData, port: BoardPort, { 
   const recorder = loopRecorderOf(data, () => latest);
   const health = startRequestHealth({ latest: () => latest, watchdog: cachedWatchdogView(watchdogPath(data.settings.stateDir)), every, onWindow: (reading) => void recorder.minute(reading) });
   const board = readBoardOf(data, { source: tracker ?? await trackerOf(data.settings), plugins, latest: () => latest.snapshot, health: health.view, terminalRead: () => port.postMessage({ kind: "terminal" }) });
-  const routes = routesOf({ board, plugins, port }, (snapshot) => { latest = { snapshot: { ...snapshot, queue: snapshot.queue ?? latest.snapshot.queue }, receivedAt: Date.now() }; });
+  const routes = routesOf({ board, plugins, port }, ({ queueParts, ...snapshot }) => { latest = { snapshot: { ...snapshot, queue: queueAfter(latest.snapshot.queue, { queue: snapshot.queue, queueParts }) }, receivedAt: Date.now() }; });
   const server = serverOf(data, routes, recorder);
   listenAndAnnounce({ server, boardPort: port, portNumber: data.settings.port, listening: health.listening });
   return server;
@@ -141,7 +142,11 @@ function listenAndAnnounce({ server, boardPort, portNumber, listening }: ListenA
 async function answerTimed(request: IncomingMessage, response: ServerResponse,
   { port, key, routes, recorder }: AnswerTimedOptions): Promise<void> {
   let pageRead: PageRead | undefined;
-  const api = notingPageRead(routes, (read) => { pageRead = read; });
+  const since = performance.now();
+  const api = notingPageRead(routes, (read) => {
+    if (read.by === "forwarded") watchLateRead(response, { name: read.name, since });
+    pageRead = read;
+  });
   const { ms, ownMs } = await timedApartFromTracker(() => answerKeyed(request, response, { port, key, api }));
   if (pageRead?.by === "read") recorder.read(pageRead.name, ms, ownMs);
   if (pageRead?.by === "forwarded") recorder.forwarded(pageRead.name, ms);

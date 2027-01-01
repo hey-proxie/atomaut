@@ -10,7 +10,7 @@ import { healthFigures } from "./instance-health/health-figures.ts";
 import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 import type { HealthView } from "./instance-health/health-route.types.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { applyCopies, copiesOf, LISTEN_FAILED } from "./thread-messages.ts";
+import { applyCopies, copiesOf, LISTEN_FAILED, queuePartsOf } from "./thread-messages.ts";
 import type { BoardSnapshot, CallMessage, ToBoard, ToRequests } from "./thread-messages.types.ts";
 
 /** How often a snapshot is posted when nothing changed, in ms. The request thread reads a snapshot's age as how long this thread has been held, so a quiet board must not look like a held one. */
@@ -160,12 +160,16 @@ function postMessages(thread: RequestThread, reportError: LineSink, queued: Queu
 }
 
 /**
- * The snapshot `message` without its queue when that is the very one `sent` last: a queue that did not change keeps its reference (`queue-store/settle.ts`). PURE.
+ * The snapshot `message` without its queue when that is the very one `sent` last: a queue that did not change keeps its reference (`queue-store/settle.ts`). A changed one carries only the fields that changed,
+ * which settling leaves as they were for the rest, so a run's log and the CI records are not copied for a change to one entry (HEY-660). PURE.
  * @param message the snapshot message to send
  * @param sent the queue the request thread was last sent
  */
 function withoutQueueSent(message: SnapshotRequest, sent: Queue): ToRequests {
-  return message.snapshot.queue === sent ? { ...message, snapshot: withoutKeys(message.snapshot, "queue") } : message;
+  const { queue } = message.snapshot;
+  if (queue === undefined) return message;
+  const snapshot = withoutKeys(message.snapshot, "queue");
+  return { ...message, snapshot: queue === sent ? snapshot : { ...snapshot, queueParts: queuePartsOf(queue, sent) } };
 }
 
 /**

@@ -177,6 +177,20 @@ test("HEY-490: the board thread's holds of the last hour are sent with the count
   assert.ok(body.includes(seriesOf("atomaut_loop_hold_longest_ms_last_hour", 4256, clock.at)), "the longest hold, by host");
 });
 
+test("HEY-660: a hold over 2 s is sent with what held the thread, and one of 1.5 s is not", async () => {
+  const store = await standIn();
+  const { ctx, clock } = board({ grafana: null, tokenFile: null, logs: null, metrics: store.url });
+  loopHoldRecord.watch();
+  loopHoldRecord.add({ ms: 1500, running: "statSync at src/a.ts:1" });
+  loopHoldRecord.add({ ms: 2400, running: "execFile at src/b.ts:2 < src/c.ts:3" });
+  await syncFailureAlerts(ctx);
+  const body = sendsTo(store)[0].body;
+  const named = writeRequest([{ labels: { __name__: "atomaut_loop_hold_over_2s_longest_ms", host: hostname(), held_by: "execFile at src/b.ts:2" }, value: 2400 }], clock.at);
+  const series = named.subarray(named.findIndex((byte) => byte < 128) + 4);
+  assert.ok(body.includes(series), "the call and its nearest frame name the series");
+  assert.doesNotMatch(body.toString("latin1"), /statSync at src\/a\.ts/);
+});
+
 /** The series `name` of this host with `value` at `at`, as a remote-write request holds it: what follows the request's length and its literal's tag. */
 function seriesOf(name: string, value: number, at: number): Buffer {
   const request = writeRequest([{ labels: { __name__: name, host: hostname() }, value }], at);

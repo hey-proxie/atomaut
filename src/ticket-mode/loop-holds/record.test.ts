@@ -24,3 +24,27 @@ test("the figures are the last hour's holds: how many, the longest and what ran 
   clock.at = HOUR;
   assert.deepEqual(record.figures(), { lastHour: 2, longestMs: 4300, longestIn: "long" });
 });
+
+test("HEY-660: the holds over 2 s are named by call and nearest frame, each by its longest, the ten longest only", () => {
+  const clock = { at: 0 };
+  const record = createHoldRecord(() => clock.at);
+  record.add({ ms: 2000, running: "at-the-limit" });
+  record.add({ ms: 3000, running: "execFile at a.ts:1 < b.ts:2" });
+  record.add({ ms: 2500, running: "execFile at a.ts:1 < c.ts:3" });
+  for (let n = 1; n <= 10; n += 1) record.add({ ms: 3000 + n, running: `call${n}` });
+  const named = record.heldByCall();
+  assert.equal(named.length, 10);
+  assert.deepEqual([named[0], named.at(-1)], [{ heldBy: "call10", ms: 3010 }, { heldBy: "call1", ms: 3001 }]);
+  record.add({ ms: 9000, running: "spin" });
+  clock.at = HOUR - 1;
+  assert.equal(record.heldByCall()[0].heldBy, "spin");
+  clock.at = HOUR;
+  assert.deepEqual(record.heldByCall(), []);
+});
+
+test("HEY-660: one call is named once, with its longest hold", () => {
+  const record = createHoldRecord(() => 0);
+  record.add({ ms: 3000, running: "execFile at a.ts:1 < b.ts:2" });
+  record.add({ ms: 2500, running: "execFile at a.ts:1 < c.ts:3" });
+  assert.deepEqual(record.heldByCall(), [{ heldBy: "execFile at a.ts:1", ms: 3000 }]);
+});

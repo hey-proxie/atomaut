@@ -145,5 +145,6 @@ function holdCounts(host: string): Sample[] {
   return [
     { labels: { __name__: "atomaut_loop_holds_last_hour", host }, value: holds.lastHour },
     { labels: { __name__: "atomaut_loop_hold_longest_ms_last_hour", host }, value: holds.longestMs },
+    ...loopHoldRecord.heldByCall().map(({ heldBy, ms }) => ({ labels: { __name__: "atomaut_loop_hold_over_2s_longest_ms", host, held_by: heldBy }, value: ms })),
   ];
 }
