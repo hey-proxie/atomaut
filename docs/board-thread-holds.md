@@ -62,6 +62,43 @@ What an idle run still has unmerged is read in its worktrees beside the pass, ne
 
 Left synchronous: `currentPlanOf` and `readPlanFile` (`plan-file-reading.ts`), which only the `pr:open` command calls, in a process of its own. `board-thread-sync-guard.test.ts` refuses a board module that imports them.
 
+## The late check-ins of 1 January 2027 (HEY-660)
+
+The check-ins of 10:34, 11:34 and 12:34 UTC that got no answer to `/api/host` within 8 s were answered by the board on `agents`, not the one on `ai-server` the ticket first named.
+
+On `ai-server`, none of the SSH sessions of those three check-ins lasted more than 2.1 s, and its journal has no hold line after 08:43 UTC. The board on `agents` wrote one at each of those seconds:
+
+| Line on `agents`, UTC | Held, ms (processor) | Named |
+| --- | --- | --- |
+| 10:34:00 | 1,216 (246) | `postMessage` at `board-thread.ts:151` |
+| 11:34:00 | 1,162 (485) | `execFile` at `board-routes/host-route.ts:117`, from `service-state.ts:135` |
+| 12:34:00 | 1,013 (422) | the same `execFile` |
+
+Between 08:11 and 14:11 UTC it also named `execFile` at `run-scope/live.ts:22` (from `cpu-limits/apply.ts:32`, up to 1,520 ms) and `retro-figures/samples.ts:54` (1,490 ms).
+
+**Open:** a hold of 1.0 to 1.5 s is shorter than the 8 s, so these lines alone do not explain the late answer. How long the commands that `/api/host` starts take at that second, with several check-in sessions reading files, is still to be measured.
+
+### The bursts on ai-server
+
+`scripts/check-in-burst/burst.ts` sends one `check_in`, eight `ticket` reads and one direct read of `/api/host` in the same second, each over an SSH session of its own, from another machine. It ran on 1 January at 13:49 UTC with `--no-inspector`: a board's inspector lets any process of its host drive it, so it is not opened on a live board.
+
+**Its ticket reads were not made.** The script asked for them with no key, and all 80 were refused (mended since). So each burst was one `check_in` and one `/api/host` read, and it did not cover minute 34. No answer was late by 8 s, and no hold line was written.
+
+| Burst | `/api/host`, ms | `check_in`, ms | Connecting, ms | `/api/host` in the board, ms | Board loop max, ms | Held over 1 s |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 418 | 872 | 1199 | 417 | 141 | none |
+| 2 | 288 | 945 | 1190 | 280 | 261 | none |
+| 3 | 205 | 904 | 1146 | 280 | 261 | none |
+| 4 | 233 | 1061 | 1248 | 218 | 207 | none |
+| 5 | 334 | 976 | 1245 | 218 | 207 | none |
+| 6 | 188 | 778 | 1238 | 180 | 163 | none |
+| 7 | 277 | 835 | 1219 | 180 | 163 | none |
+| 8 | 207 | 953 | 1277 | 250 | 234 | none |
+| 9 | 261 | 838 | 1206 | 250 | 234 | none |
+| 10 | 304 | 1009 | 1412 | 213 | 163 | none |
+
+"Connecting" is the SSH session and the start of the tool. The two board columns are the worst of the minute the burst fell in.
+
 ## Also left
 
 - `after-merge/store.ts` still writes synchronously (named once live, 2,436 ms). Its writes record runs the queue database has just committed; written later, a killed board would queue such a run again.
