@@ -14,7 +14,7 @@ import type { AskedAfter, QueuedFeedback, QueueLook, QueueWatch, Told } from "./
 
 const PUSH_OR_REQUEUE = "push a fix, or queue it again if the failure is not the change's";
 const NOTHING_NEEDED = "nothing is needed unless it is thrown out again";
-const NOTHING_NEEDED_YET = "nothing is needed: the board queues it once the default branch is mended";
+const NOTHING_NEEDED_YET = "nothing is needed while the board waits on the default branch";
 
 /**
  * The record at `head`, from the one the last look kept: a new head keeps only whether an earlier one was thrown out, and each look finds anew why it does not ask.
@@ -23,7 +23,7 @@ const NOTHING_NEEDED_YET = "nothing is needed: the board queues it once the defa
  */
 export function watchAt(kept: QueueWatch | undefined, head: string): QueueWatch {
   if (kept?.head !== head) return { head, thrownOut: kept?.thrownOut === true };
-  return withoutKeys(kept, "stopped", "spared", "mends");
+  return withoutKeys(kept, "stopped", "spared", "awaitsMain");
 }
 
 /**
@@ -113,12 +113,12 @@ function ejectedTold(record: QueueWatch, look: QueueLook, removal: QueueRemoval)
 function sparedTold(record: QueueWatch, look: QueueLook, removal: QueueRemoval): Told | null {
   const cause = `was thrown out of the merge queue: ${typeof record.failed === "string" ? record.failed : removal.reason}`;
   if (record.spared === "again") return leftAgain(cause, record, look);
-  if (record.mends === true) return mendingTold(cause, record, look);
+  if (record.awaitsMain === true) return awaitingTold(cause, record, look);
   return record.asked?.after === removal.at ? askedTold(cause, record.asked, look) : notAskedTold(cause, record, look);
 }
 
-/** What is said, after the `cause`, of a removal that waits for the default branch (`stopped`), which nobody has to act on: nothing while what was `read` shows the pull request on its way. */
-function mendingTold(cause: string, { stopped }: QueueWatch, { read }: QueueLook): Told | null {
+/** What is said, after the `cause`, of a removal that waits on the default branch (`stopped`), which nobody has to act on: nothing while what was `read` shows the pull request on its way. */
+function awaitingTold(cause: string, { stopped }: QueueWatch, { read }: QueueLook): Told | null {
   return isOnItsWay(read.feedback) ? null : { words: `${cause}; not queued again: ${stopped}`, act: NOTHING_NEEDED_YET, isWaiting: true };
 }
 

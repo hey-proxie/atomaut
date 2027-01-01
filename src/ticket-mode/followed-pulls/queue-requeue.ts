@@ -70,7 +70,7 @@ async function returned(watch: Watch, record: QueueWatch, kept: Pick<ReturnAsk, 
   const { context, url, look } = watch;
   const isStillOwed = () => isFollowedPull(context.settings.stateDir, url);
   const outcome = await returnToQueue({ context, url, read: look.read.feedback, ...kept, lead: "followed:", isStillOwed });
-  return { ...withoutKeys(record, "refused", "readRetryAt", "removedAt"), failed: outcome.words, ...saidOf(outcome, entry.at), ...(kept.spared.wait !== undefined && { mends: true }) };
+  return { ...withoutKeys(record, "refused", "readRetryAt", "removedAt"), failed: outcome.words, ...saidOf(outcome, entry.at), ...(kept.spared.wait !== undefined && { awaitsMain: true }) };
 }
 
 /** What the record keeps of the `outcome` for the removal at `after`. PURE. */
