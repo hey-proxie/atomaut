@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 import { MAX_SET_SIZE, parseSet } from "./set.ts";
 
 const SHA = "0d450e9".padEnd(40, "0");
+/** The pilot of `atomaut eval`, longer than a set of this eval may be: `src/ticket-eval/pilot.test.ts` reads it. */
+const TICKET_EVAL_PILOT = "pilot.json";
 const entry = (ticket: string, extra: Record<string, unknown> = {}) => ({ repo: "a11ign/agent-org", ticket, baseSha: SHA, mergedPr: 2000, ...extra });
 
 test("a set is its list of repository, ticket, base sha and merged pull request, with an optional test command", () => {
@@ -40,7 +42,7 @@ test("a ticket listed twice is refused: its two results would be one row", () =>
 
 test("A11-431, step 2 of 2: every checked-in set parses, and the first holds ten atomaut tickets", () => {
   const directory = fileURLToPath(new URL("../../evals/sets/", import.meta.url));
-  const sets = readdirSync(directory).filter((file) => file.endsWith(".json"));
+  const sets = readdirSync(directory).filter((file) => file.endsWith(".json") && file !== TICKET_EVAL_PILOT);
   assert.ok(sets.includes("first.json"));
   for (const file of sets) assert.doesNotThrow(() => parseSet(readFileSync(join(directory, file), "utf8")), file);
   const first = parseSet(readFileSync(join(directory, "first.json"), "utf8"));
