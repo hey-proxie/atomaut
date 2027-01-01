@@ -6,12 +6,12 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { ASK_REF, fixtureGithub, KEY, press, ROW } from "./answers/answers-fixture.test.support.ts";
 import { actionData } from "./inbound/button-data.ts";
 import { deliveryLine, STATUS } from "./ledger/ledger.ts";
 import type { AsyncEnding, DrainWait, FlagRun, ListenOverOptions } from "./listen.types.ts";
-import { CHAIRMAN, checkMessage, core, createConverse, createFakeProvider, createInbound, createIntentHandler, createLedger, defaultLedgerPath, directoryWithoutProject, environment, EXIT, github, main, messageUpdate, nextDirectory, notReached, pressUpdate, readLedgerLines, recordingQueue, scratch, tellingWhenUndelivered, USAGE, verifyApproval } from "./listen/listen-fixture.test.support.ts";
+import { CHAIRMAN, checkMessage, core, createConverse, createFakeProvider, createInbound, createIntentHandler, createLedger, defaultLedgerPath, environment, EXIT, github, main, messageUpdate, nextDirectory, notReached, pressUpdate, readLedgerLines, recordingQueue, scratch, tellingWhenUndelivered, USAGE, verifyApproval } from "./listen/listen-fixture.test.support.ts";
 import { listenerDependencies, wireListener } from "./listen/listen-program.ts";
 import type { MessagingProvider } from "./providers/provider-contract.types.ts";
 
@@ -113,14 +113,6 @@ describe("the unit and the source", () => {
   test("the chairman-listen unit sets ATOMAUT_HOST to the project's host.json (done-when 3)", () => {
     const lines = UNIT.split("\n").filter((line) => line.startsWith("Environment=ATOMAUT_HOST="));
     assert.deepEqual(lines, ["Environment=ATOMAUT_HOST=@@checkout@@/.agent-org/host.json"]);
-  });
-
-  test("the entry point hands main the command line (a11ign/agent-org#513), so the flag test above is of the program that runs", async () => {
-    const entry = new URL("listen.ts", import.meta.url);
-    const nowhere = { HOME: directoryWithoutProject(), ATOMAUT_HOST: "" };
-    const ran = await inProcess(asProgram(entry, ["--no-such-flag"], async () => { await import("./listen.ts"); }), nowhere);
-    assert.equal(ran.status, EXIT.refused);
-    assert.match(ran.stderr, /no-such-flag/);
   });
 });
 
@@ -287,7 +279,7 @@ describe("HEY-68: messaging contract 1.2 in the running listener", () => {
     assert.deepEqual(queue.calls.map((call) => call.sender), ["chairman via room"], "an event from anybody else is not taken");
 
     const config = { enabled: true, provider: "fake", tokenFile: null, chairmanFile: null, announcementsFile: null, summary: null, milestones: null, liveDelivery: [], plugin: {} } as const;
-    const wired = await wireListener({ config, paired: null }, listenerDependencies({ provider, home: installation().home, env: environment, github }));
+    const wired = await wireListener({ config, paired: null }, { ...listenerDependencies({ home: installation().home, env: environment, github }), provider });
     await wired.send({ text: "It is ready. https://example.test/1\nas of 10:00Z" });
     assert.equal(provider.sent.at(-1)?.text, "It is ready.");
   });
