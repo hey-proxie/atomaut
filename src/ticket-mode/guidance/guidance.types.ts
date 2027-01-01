@@ -104,7 +104,7 @@ export type Asked = Readonly<{ file: string; title: string; questions: readonly 
 export type Answered = Readonly<{ document: Asked; sections: string }>;
 
 /** What the command line asks for: the action and the folder it names. */
-export type GuidanceAsked = Readonly<{ action: "interview" | "check"; repo: string }>;
+export type GuidanceAsked = Readonly<{ action: "interview" | "check" | "proposals" | "accept" | "reject"; id?: string; repo?: string; paths: readonly string[]; labels: readonly string[]; reviewBy?: string }>;
 
 /** A file of the checkout the interview writes to, by its path from the root, and the text that goes in. */
 export type Written = Readonly<{ name: string; text: string }>;

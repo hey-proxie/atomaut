@@ -23,6 +23,8 @@ const MOST_FILE_BYTES = 1_000_000;
 /** The mode git gives a symbolic link, whose blob is the path it points to and not a text. */
 const SYMLINK_MODE = "120000";
 
+const GITHUB_ORIGIN = /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/;
+
 const runAsync = promisify(execFile);
 
 /**
@@ -35,6 +37,18 @@ export async function guidanceSourceOf(clone: string, log: GuidanceRequest["log"
   const branch = await defaultBranchOf(clone);
   const files = await filesOf(clone, branch, log);
   return files.length === 0 ? null : sourceOf(clone, branch, files);
+}
+
+/**
+ * The web address of the file `path` of the checkout at `clone`, on the branch `ref`, when its `origin` is on GitHub; else undefined.
+ * @param clone the checkout's path
+ * @param ref the remote branch, such as `origin/main`
+ * @param path the file's path from the root
+ */
+export async function fileAddressOf(clone: string, ref: string, path: string): Promise<string | undefined> {
+  const origin = await attemptAsync(() => git(clone, ["config", "--get", "remote.origin.url"]));
+  const slug = origin.ok ? GITHUB_ORIGIN.exec(origin.value.trim())?.[1] : undefined;
+  return slug === undefined ? undefined : `https://github.com/${slug}/blob/${ref.slice(ref.indexOf("/") + 1)}/${path}`;
 }
 
 /** Whether git has something to read at `clone`: a repository's `HEAD`, or the `.git` file of a linked worktree. */

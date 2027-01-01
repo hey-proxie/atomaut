@@ -8,7 +8,7 @@ export type HeldTicket = { description: string; updatedAt: string };
  */
 export type AnswerFixtureOptions = Readonly<{
   description?: string; viewer?: string | "none"; withoutUpdate?: boolean;
-  parent?: Readonly<{ key: string; description: string }>; tickets?: Readonly<Record<string, unknown>>; answerer?: PoolDependencies["answerer"];
+  parent?: Readonly<{ key: string; description: string }>; tickets?: Readonly<Record<string, unknown>>; answerer?: PoolDependencies["answerer"]; clones?: Readonly<Record<string, string>>;
 }>;
 
 export type Writes = { description: string; herdrCallsBefore: number }[];

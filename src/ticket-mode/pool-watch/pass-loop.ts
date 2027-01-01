@@ -6,6 +6,7 @@ import { refreshClaudeLogin } from "../claude-account/claude-login-hold.ts";
 import { writeDoctorRows } from "../doctor-rows/write.ts";
 import { takeBackFiles } from "../file-release/take-back.ts";
 import { syncTrialWaits } from "../fleet-trial-waits/sync.ts";
+import { dropExpired } from "../guidance/proposal-store.ts";
 import { keepLiaisonSeat } from "../liaison/seat.ts";
 import { sweepMergeHolds } from "../merge-holds/sweep.ts";
 import { isBoardStopping } from "../pool/board-stop.ts";
@@ -79,6 +80,7 @@ async function keepHost(context: PoolContext): Promise<void> {
   if (checking !== null) await checking;
   if (isBoardStopping()) return;
   startBesides(context);
+  await dropExpired(context.settings.stateDir, context.now());
   const sweeping = sweepRunTemporary(context);
   if (sweeping !== undefined) await sweeping;
 }

@@ -26,13 +26,14 @@ export const NOON = new Date(2026, 9, 25, 12).getTime();
  * @param options.parent the ticket's parent, or none
  * @param options.tickets the host file's tickets settings
  * @param options.answerer the answerer the pool asks, instead of the default
+ * @param options.clones the repositories the host file's clones name
  */
-export function answerFixture({ description = "Fix the toast.", viewer = "Dana Beck", withoutUpdate = false, parent, tickets = {}, answerer }: AnswerFixtureOptions = {}) {
+export function answerFixture({ description = "Fix the toast.", viewer = "Dana Beck", withoutUpdate = false, parent, tickets = {}, answerer, clones }: AnswerFixtureOptions = {}) {
   const held: HeldTicket = { description, updatedAt: "2026-10-25T10:00:00.000Z" };
   const writes: Writes = [];
   const control = controlOf();
   const tracker = trackerOf({ held, writes, control, parent, viewer, withoutUpdate });
-  const made = poolFixture({ keys: ["NBF-1"], max: 1, now: () => NOON, source: tracker, descriptions: { "NBF-1": description }, tickets });
+  const made = poolFixture({ keys: ["NBF-1"], max: 1, now: () => NOON, source: tracker, descriptions: { "NBF-1": description }, tickets, ...(clones !== undefined && { clones }) });
   const pool = made.restart({ herdr: herdrOf(made, control), ...(answerer !== undefined && { answerer }) });
   control.calls = () => made.herdr.calls.length;
   const directory = ticketDirectory(made.settings, "NBF-1");

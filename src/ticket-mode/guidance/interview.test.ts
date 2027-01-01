@@ -35,7 +35,7 @@ function person({ answers = {}, reply = false }: Person = {}) {
       return reply;
     },
   };
-  return { said, confirmed, command: (root: string): GuidanceCommand => ({ cwd: root, interactive: true, prompts, today: "2027-01-01", say: (line) => { said.push(line); } }) };
+  return { said, confirmed, command: (root: string): GuidanceCommand => ({ cwd: root, interactive: true, prompts, today: "2027-01-01", host: () => ({ stateDir: "", clones: {} }), now: () => 0, say: (line) => { said.push(line); } }) };
 }
 
 const EXISTING = { ".atomaut/design-principles.md": "# Ours\n\nKeep it plain.", ".atomaut/project-goals.md": "# Goals\n", ".atomaut/empirical-research.md": "" };

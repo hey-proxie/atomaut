@@ -231,13 +231,16 @@ async function settleRunOutcome(context: PoolContext, after: RunSettle): Promise
   const outcome = parseOutcome(readFileSync(join(run.dir, OUTCOME_FILE), "utf8"), { talk: current.talk === true });
   settle(context, current, outcome);
   if (sameRun(context, current)) reportLostDecline(context, current);
-  const isHeld = run.quick || run.resumed.has(run.name) || outOfAllowance || !sameRun(context, current) || isRoundBeingChecked(context, current);
+  const isHeld = run.quick || run.resumed.has(run.name) || outOfAllowance || !sameRun(context, current) || isRoundBeingChecked(context, current) || isBeingAnswered(context, run, outcome);
   if (await isLeftAlone(context, latestOf(context, run), { seen, isHeld })) return;
   if (!context.attachRetries.has(run.name) && !context.writeRetries.has(run.name)) await watchStall(context, current, seen);
   watchWaitedPulls(context, latestOf(context, run), seen);
   await tellWhatIsOwed(context, latestOf(context, run), { run, seen });
   await watchIdle(context, latestOf(context, run), seen);
 }
+
+/** Whether the question the run stopped on is still being looked up, as `attaching` holds its `name` and its outcome's `kind` says: it is about to be answered or parked, so nothing else is told to its agent. */
+const isBeingAnswered = ({ attaching }: PoolContext, { name }: RunSettle["run"], { kind }: ReturnType<typeof parseOutcome>): boolean => kind === "needs-human" && attaching.has(name);
 
 /**
  * A running run's work, observed as its status says: the line a trust defect reads, the unread block it logs, and the step the worker says it is on,

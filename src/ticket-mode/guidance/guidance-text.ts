@@ -36,7 +36,7 @@ export async function guidanceFor(request: GuidanceRequest): Promise<string> {
 }
 
 /** The repositories whose guidance the run is given: the ones `repos` names that `clones` has, or, with none named, the only clone there is. PURE. */
-function wantedOf({ clones, repos }: GuidanceRequest): string[] {
+export function wantedOf({ clones, repos }: Pick<GuidanceRequest, "clones" | "repos">): string[] {
   const only = Object.keys(clones);
   if (only.length === 1 && repos.every((repository) => repository === null)) return only;
   return [...new Set(repos.filter((repository): repository is string => repository !== null && Object.hasOwn(clones, repository)))];
