@@ -12,6 +12,8 @@ export type PlanBriefInputs = {
   ticket: Ticket; ticketDir: string; planDir: string; attachments: readonly string[]; parent?: ParentTicket;
   clones: Readonly<Record<string, string>>; uncloned?: readonly string[]; run: string; notes?: string; connectors?: readonly string[]; read?: TicketRead; comments?: CommentsRead; blockers?: readonly Blocker[]; findings?: readonly Finding[]; closed?: readonly KeptClosedWork[]; claims?: readonly HeldClaim[]; replan?: Replan;
   lessons?: readonly RepositoryLessons[];
+  /** The project guidance section, empty when the repositories have none. */
+  guidance?: string;
   replaced?: string;
 };
 

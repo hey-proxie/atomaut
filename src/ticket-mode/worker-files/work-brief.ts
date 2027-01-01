@@ -94,6 +94,7 @@ const unpushableText = (clone: string, unpushable: Readonly<Record<string, strin
  * @param brief.replaced why the board replaced the run's agent with this fresh one, when it did
  * @param brief.localReviewCommand the command that runs the reviewer on the worker's local diff, when the machine has one
  * @param brief.lessons the lessons of the run's repositories, read as it starts while tickets.lessons is on; none otherwise
+ * @param brief.guidance the project guidance of the run's repositories, or empty
  */
 export function briefText(brief: WorkBriefInputs): string {
   return `${workHeadText(brief)}${workTicketText(brief)}${workLandsText(brief)}${workStepsText(brief)}${workRulesText(brief)}${workOutcomeHeadText(brief)}${workOutcomeRulesText(brief)}`;
@@ -134,7 +135,7 @@ ${parentText(parent)}${blockersText(blockers.filter(({ key }) => !stacked.has(ke
 `;
 }
 
-function workLandsText({ ticket, folder, clones, repo: repository, worktreeCommand, lessons = [], unpushable = {} }: WorkBriefInputs): string {
+function workLandsText({ ticket, folder, clones, repo: repository, worktreeCommand, lessons = [], guidance = "", unpushable = {} }: WorkBriefInputs): string {
   const repos = Object.entries(clones).map(([name, path]) => `- \`${name}\` at \`${path}\`${unpushableText(name, unpushable)}`).join("\n");
   return `## Where the work lands: you decide
 
@@ -147,7 +148,7 @@ ${repos}
 3. Work, commit and push only inside those worktrees. Read each repository's \`CLAUDE.md\` and \`AGENTS.md\` before you change anything, and use the install, test, typecheck and lint commands they give, scoped to the package you change. ${CHECK_CHANGED_RULE} ${PUSH_ONCE_RULE}
 
 ${LIVE_HOST_RULE}
-${lessonsText(lessons, "worker")}
+${guidance}${lessonsText(lessons, "worker")}
 `;
 }
 

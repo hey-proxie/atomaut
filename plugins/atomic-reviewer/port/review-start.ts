@@ -7,7 +7,7 @@ import type { PromptAnswer, ReviewBrief, ReviewerPort, ReviewerRef } from "../..
 import type { ReviewDiff } from "../../../src/plugins/manifest.ts";
 import type { ReviewerBoard } from "../../../src/plugins/manifest/reviewer.types.ts";
 import { postingOrder } from "../posting-order.ts";
-import { rereviewWords, reviewWords } from "../prompt.ts";
+import { gateSpares, rereviewWords, reviewWords } from "../prompt.ts";
 import { checkoutNoteWords } from "../prompt/checkout-rules.ts";
 import { reviewDiffWords } from "../prompt/own-diff.ts";
 import { approvalOnlyRedWords } from "../prompt/red-checks.ts";
@@ -203,7 +203,7 @@ function promptWords({ context, seat, facts, ref, brief }: Omit<PromptPlan, "run
   const pr = { ...state.view, number: seat.number, repoKey: seat.key };
   if (brief?.rereview !== undefined) {
     const standing = withStanding(standingBlockCommit(state.reviews, boardOf(context).verdict.isReviewerAuthor));
-    return rereviewWords({ number: Number(state.view.number), head, ...standing, pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body !== undefined && { body: brief.rereview.body }), ...(brief.rereview.decisions !== undefined && { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions !== undefined && { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported !== undefined && { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision !== undefined && { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...(brief.decisions !== undefined && { decisions: brief.decisions }), ...(brief.planDecisions !== undefined && { planDecisions: brief.planDecisions }), ...(brief.escalation !== undefined && { escalation: brief.escalation }), ...(brief.step !== undefined && { step: brief.step }), ...(brief.closing !== undefined && { closing: brief.closing }), ...(state.unrequiredRed !== undefined && { unrequiredRed: state.unrequiredRed }), diff, ...(checkoutNote !== undefined && { checkoutNote }) });
+    return rereviewWords({ number: Number(state.view.number), head, ...standing, pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body !== undefined && { body: brief.rereview.body }), ...(brief.rereview.decisions !== undefined && { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions !== undefined && { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported !== undefined && { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision !== undefined && { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...gateSpares(brief), ...(state.unrequiredRed !== undefined && { unrequiredRed: state.unrequiredRed }), diff, ...(checkoutNote !== undefined && { checkoutNote }) });
   }
   const gateWords = `${orders.awaitingVerdictPrompt(pr, orders.reviewHeadsOf(pr, head, "settled"))}${approvalOnlyRedWords(brief)}`;
   return reviewWords([gateWords, reviewDiffWords(diff), ...checkoutNoteWords(checkoutNote)].join("\n\n"), brief, state.unrequiredRed);

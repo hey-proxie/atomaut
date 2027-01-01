@@ -65,7 +65,7 @@ function holding(url: string, steps: readonly number[]): PoolContext {
   writeFileSync(join(plans, "A11-903-0001-plan.md"), PLAN);
   const record = steps.map((step) => ({ step, of: 4, prs: [step === 3 ? PIN : `https://github.com/a11ign/control/pull/${step}`] }));
   const entry = { ticket: { key: "A11-903", description: "" }, review: [{ repo: "a11ign/x", url }], steps: record };
-  return { codeHost: createFakeCodeHost("worker-bot"), settings, store: { get: () => ({ entries: [entry] }) } } as unknown as PoolContext;
+  return { codeHost: createFakeCodeHost("worker-bot"), now: () => 0, settings: { ...settings, clones: {} }, store: { get: () => ({ entries: [entry] }) } } as unknown as PoolContext;
 }
 
 const bodied = (body: string) => ({ view: { body } }) as unknown as ReviewState;
