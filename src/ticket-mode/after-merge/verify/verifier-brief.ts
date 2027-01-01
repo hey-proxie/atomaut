@@ -78,7 +78,7 @@ ${otherDoctorWords()}`;
 /** How another host's `atomaut doctor` is read (HEY-653): from the rows its board writes to its journal. */
 function otherDoctorWords(): string {
   return `
-To read another host's \`atomaut doctor\`, search its journal for its rows: \`atomaut ticket:journal --host=<name> --match="${ROW_PREFIX}<the row's name>" --since=<time>\`. Each board writes every row once a UTC day, as \`${ROW_PREFIX}<name>: <ok|WARN|FAIL>: <detail>\`. A row about a day, such as \`file waits <date>\`, counts only when logged after that day ended: give that midnight as \`--since\`. A row you did not find, or one cut before the figure you need, is \`cannot-run-here\` (\`needs: "<host>-doctor"\`, the host's name written as for its journal, cut to 33 characters) or \`read-again\`, never \`passed\`.
+To read another host's \`atomaut doctor\`, search its journal for its rows: \`atomaut ticket:journal --host=<name> --match="${ROW_PREFIX}<the row's name>" --since=<time>\`. Each board writes every row once a UTC day, as \`${ROW_PREFIX}<name>: <ok|WARN|FAIL>: <detail>\`. A row about a day, such as \`file waits <date>\`, counts only when logged after that day ended: give that midnight as \`--since\`. A row you did not find is \`cannot-run-here\` (\`needs: "<host>-doctor"\`, the host's name written as for its journal, cut to 33 characters) or \`read-again\`, never \`passed\`.
 `;
 }
 

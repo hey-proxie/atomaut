@@ -87,5 +87,5 @@ test("HEY-613: a check routed for want of sqlite3 is not told that its runner ha
 test("HEY-653: the brief says how to read another host's doctor rows, when a day's row counts, and that a missing one never passes", () => {
   const brief = verifierBriefSections(check("HEY-595#1", { runner: "agent" }), "/d");
   for (const words of ["`atomaut ticket:journal --host=<name> --match=\"doctor row: <the row's name>\" --since=<time>`", "counts only when logged after that day ended",
-    "A row you did not find, or one cut before the figure you need, is `cannot-run-here` (`needs: \"<host>-doctor\"`", "or `read-again`, never `passed`"]) assert.ok(brief.includes(words), words);
+    "A row you did not find is `cannot-run-here` (`needs: \"<host>-doctor\"`", "or `read-again`, never `passed`"]) assert.ok(brief.includes(words), words);
 });

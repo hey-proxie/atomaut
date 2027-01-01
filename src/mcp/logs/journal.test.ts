@@ -192,6 +192,14 @@ testEach<RefusedQuery>("the route refuses a query that leaves out what it needs,
   assert.deepEqual(logs.queries, []);
 });
 
+test("HEY-653: a doctor row is left whole, and a line that only quotes one is cut", async () => {
+  const row = `ticket:serve: doctor row: file waits 2026-12-28: WARN: ${"x".repeat(400)}; 40 minutes waited level=info`;
+  const quoted = `ticket:serve: HEY-1: said doctor row: ${"x".repeat(400)}`;
+  const logs = await store([...quietDay(), line(SINCE + 2 * MINUTE, row), line(SINCE + MINUTE, quoted)]);
+  const read = await readJournal(logs.url, { host: "agents", match: "doctor row: ", sinceMs: SINCE, untilMs: NOW });
+  assert.deepEqual([read.lines[0]?.text, read.lines[1]?.text.length], [row, 301]);
+});
+
 test("a line of exactly 300 characters is not cut", async () => {
   const logs = await store([...quietDay(), line(SINCE + MINUTE, "z".repeat(300))]);
   const read = await readJournal(logs.url, { host: "agents", match: "zzz", sinceMs: SINCE, untilMs: NOW });

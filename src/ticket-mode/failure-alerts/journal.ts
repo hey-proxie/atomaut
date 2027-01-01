@@ -18,6 +18,8 @@ export const LINE_CHARS = 300;
 const READ_MS = 15_000;
 /** The stretch a host counts as shipping for. */
 const HOSTS_SINCE_MS = 24 * 60 * 60_000;
+/** How the journal line of a board's doctor row starts (HEY-653). */
+const DOCTOR_LINE_START = `ticket:serve: ${ROW_PREFIX}`;
 /** The stretch a host's doctor rows count for: twice the day between two writes, so one missed day loses nothing. */
 const DOCTOR_HOSTS_SINCE_MS = 48 * 60 * 60_000;
 
@@ -70,7 +72,7 @@ export const readShippingHosts = (logs: string, now: number, readMs: number = RE
 /** The hosts whose board wrote a doctor row (HEY-653) to the store at `logs` in the two days before `now`, read within `readMs`. THROWS when it does not answer. */
 export const readDoctorHosts = (logs: string, now: number, readMs: number = READ_MS): Promise<string[]> =>
   hostsWith({ logs, sinceMs: now - DOCTOR_HOSTS_SINCE_MS, signal: AbortSignal.timeout(readMs) },
-    `unit:=${JSON.stringify(BOARD_UNIT)} _msg:~${JSON.stringify(`^ticket:serve: ${literalPattern(ROW_PREFIX)}`)}`);
+    `unit:=${JSON.stringify(BOARD_UNIT)} _msg:~${JSON.stringify(`^${literalPattern(DOCTOR_LINE_START)}`)}`);
 
 /** The hosts with a line of `reading` that `filter` holds. */
 async function hostsWith(reading: Reading, filter: string): Promise<string[]> {
@@ -94,7 +96,8 @@ async function countOf(reading: Reading, filter: string): Promise<number> {
 }
 
 const isoOf = (at: number): string => new Date(at).toISOString();
-const cut = (text: string): string => (text.length <= LINE_CHARS ? text : `${text.slice(0, LINE_CHARS)}…`);
+/** `text` cut to {@link LINE_CHARS}. A doctor row is left whole: a check is judged on the figures it ends with. PURE. */
+const cut = (text: string): string => (text.length <= LINE_CHARS || text.startsWith(DOCTOR_LINE_START) ? text : `${text.slice(0, LINE_CHARS)}…`);
 const lineOf = (row: Record<string, string>): JournalLine => ({ time: row["_time"] ?? "", unit: row["unit"] ?? "", text: cut(row["_msg"] ?? "") });
 
 /** A search of `host` (and `unit`) for `match` from `since` to `until` as text: the `count`, the newest matching `lines`, the host's `first` and `last` line, and each of the `gaps`. PURE. */
