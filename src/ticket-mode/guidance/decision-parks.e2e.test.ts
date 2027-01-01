@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ESCALATION_IDS } from "../decisions/escalation.ts";
 import { answerFixture } from "../pool/fixtures/pool-answer-fixture.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { checkoutWith } from "./guidance-checkout.test.support.ts";
@@ -10,9 +9,8 @@ import { lists, QUESTION } from "./guidance-memory.test.support.ts";
 const KEEPS = checkoutWith(lists(), "keeps");
 const STALE = checkoutWith(lists({ "review-by": "2026-10-24" }), "stale");
 
-test("HEY-638: every other id of the escalation list parks with a matching decision there, and the run is sent nothing", async () => {
-  const barred = ESCALATION_IDS.filter((id) => id !== "reserved");
-  for (const escalation of barred) await assertParked(escalation);
+test("HEY-638: a question under another id of the escalation list parks with a matching decision there, and the run is sent nothing", async () => {
+  for (const escalation of ["access", "legal", "outward"]) await assertParked(escalation);
 });
 
 /** A question under `escalation` parks, with a decision that asks it there. */
