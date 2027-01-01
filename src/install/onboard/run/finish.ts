@@ -30,13 +30,14 @@ import type { ServiceOutcome } from "../service-starts.types.ts";
  * @param ending.options the command's options
  * @param ending.terminal whether the web terminal is set up
  * @param ending.host the host file as onboard has written it
+ * @param ending.isFirstSetUp whether there was no host file before this run
  * @param dependencies the session's dependencies
  */
-export async function finishOnboard({ options, terminal, host }: FinishOnboardInput, dependencies: Session) {
+export async function finishOnboard({ options, terminal, host, isFirstSetUp }: FinishOnboardInput, dependencies: Session) {
   if (options.start && dependencies.which("herdr") === null) refuseWithoutHerdr("`herdr` is no longer on PATH", "after the host file was written and before any service was started", dependencies);
   let isAskingStopped = false;
   await offerRepairs(await dependencies.diagnose(), consentOf(options, dependencies, () => { isAskingStopped = true; }), dependencies);
-  if (!isAskingStopped) await offerGuidance({ clones: host.clones as Record<string, string>, profile: options.profile }, dependencies);
+  if (!isAskingStopped) await offerGuidance({ clones: host.clones as Record<string, string>, profile: options.profile, isFirstSetUp }, dependencies);
   const services = options.start ? await dependencies.startServices(onboardServices({ terminal, autoUpdate: options.autoUpdate })) : [];
   sayServices(services, dependencies.say);
   if (options.start) sayListener(dependencies);

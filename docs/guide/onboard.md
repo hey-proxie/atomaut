@@ -8,7 +8,7 @@
 
 ## Project guidance
 
-At a terminal with no profile, onboard asks whether you want to answer a short interview about what the repositories with no `.atomaut/` folder prefer, default No, before it starts any service. Nothing else changes on a No. See [Project guidance](project-guidance.md); `atomaut guidance interview` runs it at any time.
+The first time a machine is set up (it has no host file yet), at a terminal with no profile, onboard asks whether you want to answer a short interview about what the repositories with no `.atomaut/` folder prefer, default No, before it starts any service. Nothing else changes on a No, and a machine that is already set up is not asked. See [Project guidance](project-guidance.md); `atomaut guidance interview` runs it at any time.
 
 ## One command, from a profile
 

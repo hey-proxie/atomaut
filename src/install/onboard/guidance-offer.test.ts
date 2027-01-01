@@ -49,9 +49,21 @@ test("HEY-638: Yes runs the interview in the repositories picked, and a reposito
   await onboard(options({ start: false }), made.deps);
   assert.equal(readFileSync(made.principles("docs-site"), "utf8"), "# Design principles\n\n## Defaults\n\n- Small changes\n");
   assert.equal(existsSync(made.principles("agent-org")), false);
+  const guided = machine({ wanted: true });
+  mkdirSync(join(guided.home, "repos", "docs-site", ".atomaut"), { recursive: true });
+  await onboard(options({ start: false }), guided.deps);
+  assert.match(guided.offers[0].message, /about what agent-org prefers,/);
+  assert.equal(readFileSync(guided.principles("agent-org"), "utf8"), "# Design principles\n\n## Defaults\n\n- Small changes\n", "the only one without guidance is not picked from a list");
+});
+
+test("HEY-638: an installation that was set up before is asked nothing new at a terminal", async () => {
+  const made = machine({ wanted: true });
+  mkdirSync(join(made.home, ".atomaut"), { recursive: true });
+  writeFileSync(join(made.home, ".atomaut", "host.json"), JSON.stringify({ clones: {} }));
   await onboard(options({ start: false }), made.deps);
-  assert.match(made.offers[1].message, /about what agent-org prefers,/);
-  assert.equal(readFileSync(made.principles("agent-org"), "utf8"), "# Design principles\n\n## Defaults\n\n- One more\n", "the only one left is not picked from a list");
+  assert.deepEqual(made.offers, []);
+  assert.doesNotMatch(printed(made.printed), /interview/i);
+  assert.equal(existsSync(made.principles("agent-org")), false);
 });
 
 test("HEY-638: a cancelled interview writes nothing and onboard goes on to its ending", async () => {
@@ -87,6 +99,22 @@ test("HEY-638: a clone the host file keeps and that is no longer there is not of
   mkdirSync(join(made.home, ".atomaut"), { recursive: true });
   writeFileSync(join(made.home, ".atomaut", "host.json"), JSON.stringify({ clones: { legacy: gone } }));
   await onboard(options({ start: false }), made.deps);
-  assert.match(made.offers[0].message, /about what agent-org, documents prefer,/);
+  assert.deepEqual(made.offers, []);
   assert.equal(existsSync(gone), false);
+});
+
+test("HEY-638: a person who stopped a repair question is not offered the interview", async () => {
+  const made = machine({ wanted: true });
+  const repair = { says: "Creating a label", creates: "a label", run: () => assert.fail("run") };
+  const prompts: Prompts = { ...made.deps.prompts, confirm: async (question) => (question.message.startsWith("Create ") ? Promise.reject(new PromptCancelledError()) : made.deps.prompts.confirm(question)) };
+  await onboard(options({ start: false }), { ...made.deps, prompts, diagnose: async () => [{ name: "ticket label", ok: false, detail: "missing", fix: null, repair }] });
+  assert.deepEqual(made.offers, []);
+});
+
+test("HEY-638: a repository folder that is not a checkout is not offered", async () => {
+  const made = machine({ wanted: true });
+  const plain = join(made.home, "plain");
+  mkdirSync(plain, { recursive: true });
+  await onboard(options({ repos: [`plain=${plain}`], start: false }), made.deps);
+  assert.deepEqual(made.offers, []);
 });

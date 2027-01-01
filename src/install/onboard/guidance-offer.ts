@@ -1,5 +1,5 @@
 /**
- * Onboard's offer of the guidance interview (HEY-638): at a terminal with no profile, for the repositories that have no `.atomaut/`, with No as the answer enter gives.
+ * Onboard's offer of the guidance interview (HEY-638): at a terminal with no profile, on a machine's first set up, for the repositories that have no `.atomaut/`, with No as the answer enter gives.
  */
 import { join } from "node:path";
 
@@ -12,13 +12,14 @@ import type { Session } from "./run-inputs.types.ts";
 
 /**
  * Asks whether to run the interview, and runs it for each repository chosen. A cancelled or failed interview is said and does not stop onboard.
- * @param offered the host file's clones and the profile the run was given, if any
+ * @param offered the host file's clones, the profile the run was given, if any, and whether this is the first set up
  * @param offered.clones the clones by name
  * @param offered.profile `--profile`, which makes the run one nobody is asked in
+ * @param offered.isFirstSetUp whether there was no host file: an installation that was set up before is asked nothing new
  * @param dependencies the session's dependencies
  */
-export async function offerGuidance({ clones, profile }: OfferedRepositories, dependencies: Session): Promise<void> {
-  if (profile !== undefined || !dependencies.interactive) return;
+export async function offerGuidance({ clones, profile, isFirstSetUp }: OfferedRepositories, dependencies: Session): Promise<void> {
+  if (!isFirstSetUp || profile !== undefined || !dependencies.interactive) return;
   const without = Object.entries(clones).filter(([, path]) => dependencies.exists(join(path, ".git")) && !dependencies.exists(join(path, GUIDANCE_FOLDER)));
   if (without.length > 0) await offerFor(without, dependencies);
 }
