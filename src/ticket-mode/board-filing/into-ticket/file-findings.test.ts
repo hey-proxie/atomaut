@@ -169,3 +169,36 @@ test("HEY-674: a repeat marks no finding whose words only the person's descripti
   assert.equal(status, 200);
   assert.equal(board.marks().merged[short], undefined);
 });
+
+testEach("HEY-674: findings that are not all ids are refused as no list of them", [
+  { name: "a number", findings: [7] },
+  { name: "an empty text", findings: [""] },
+], async ({ findings }) => {
+  const board = fourHeld();
+  const [status, answer] = await board.file({ findings });
+  assert.equal(status, 400);
+  assert.match(String(answer.error), /findings must name 1 to 50 held filings/);
+});
+
+testEach("HEY-674: a repeat that can no longer act on its first try's findings is refused and marks nothing more", [
+  { name: "the run's file is gone", since: "file-gone", status: 409, said: /cannot be read/ },
+  { name: "a person has dismissed a named one", since: "dismissed", status: 404, said: /is dismissed already/ },
+], async ({ since, status, said }) => {
+  const board = fourHeld();
+  const { createTicket } = board.dependencies.source as Required<typeof board.dependencies.source>;
+  board.dependencies.source.search = async () => {
+    const ticket = board.tracker.ticketOf("FAKE-1");
+    return ticket === undefined ? [] : [{ ...ticket, createdAt: new Date().toISOString() }];
+  };
+  board.dependencies.source.createTicket = async (...given) => {
+    await createTicket(...given);
+    throw new Error("the connection was reset");
+  };
+  await board.file({ findings: board.ids });
+  if (since === "file-gone") rmSync(join(ticketDirectory({ stateDir: board.stateDir }, "A11-9"), FOUND_FILE));
+  else board.dismiss(board.ids[0]);
+  const [answered, answer] = await watched(new Watch(0), () => board.file({ findings: board.ids }));
+  assert.equal(answered, status, String(answer.error));
+  assert.match(String(answer.error), said);
+  assert.deepEqual(board.marks().merged, {});
+});

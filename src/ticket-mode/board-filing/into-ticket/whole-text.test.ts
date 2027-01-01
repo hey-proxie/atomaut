@@ -2,7 +2,7 @@
  * HEY-674: `GET /api/filings` with `text=1` gives each finding's whole text, its severity, its repository and the run it came from
  */
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -11,6 +11,7 @@ import { mcpRoutes } from "../../board-routes/mcp-routes.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { FOUND_FILE } from "../agent-filing/found.ts";
+import { loadHeld, saveHeld } from "../held/held.ts";
 import type { FilingsView } from "../route.types.ts";
 import { wholeFilingsRoute } from "./detail-route.ts";
 import { finding, findingsBoard, NOW } from "./findings-board.test.support.ts";
@@ -80,4 +81,26 @@ test("HEY-674: the MCP routes answer the detail, and leave the plain listing to 
   const answer = await get("state=held&text=1");
   assert.equal((answer?.[1] as ListedView).groups[0].members[0].text, named.description);
   assert.equal(await get("state=held"), undefined);
+});
+
+test("HEY-674: a severity the run's file no longer says is the one the board recorded, and an entry that names no repository gives none", async () => {
+  const board = findingsBoard();
+  const named = finding("a timer never fires", { severity: "defect" });
+  board.found("A11-9", named);
+  const [entry] = loadHeld(board.stateDir);
+  saveHeld(board.stateDir, [{ ...entry, severity: "silent-failure" }]);
+  writeFileSync(join(ticketDirectory({ stateDir: board.stateDir }, "A11-9"), FOUND_FILE), JSON.stringify([finding("a timer never fires")]));
+  board.entries.push({ ticket: { key: "A11-9", labels: [] }, repos: [] } as unknown as Entry);
+  const view = await listed(board, "state=held&text=1");
+  const member = view.of("a timer");
+  assert.deepEqual([member.severity, member.repository], ["silent-failure", null]);
+});
+
+test("HEY-674: a text that cannot be read still says the repository of its run's queue entry", async () => {
+  const board = findingsBoard();
+  board.found("A11-9", finding("a timer never fires"));
+  rmSync(join(ticketDirectory({ stateDir: board.stateDir }, "A11-9"), FOUND_FILE));
+  board.entries.push({ ticket: { key: "A11-9", labels: [] }, repos: ["agent-org"] } as unknown as Entry);
+  const view = await listed(board, "state=held&text=1");
+  assert.equal(view.of("a timer").repository, "agent-org");
 });

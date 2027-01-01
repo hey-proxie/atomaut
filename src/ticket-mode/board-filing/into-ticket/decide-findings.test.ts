@@ -67,3 +67,11 @@ test("HEY-674: a repeat does not call a decision written when only a merge marke
   assert.equal(status, 404);
   assert.match(String(answer.error), /is merged into A11-9 already/);
 });
+
+test("HEY-674: a repeat still takes findings that are not marked, when the ticket already holds the person's words", async () => {
+  const board = twoHeld();
+  await board.decide("A11-9", { text: "Take these." });
+  const [status, answer] = await watched(new Watch(0), () => board.decide("A11-9", { text: "Take these.", findings: board.ids }));
+  assert.equal(status, 200, String(answer.error));
+  assert.deepEqual(board.ids.map((id) => board.marks().merged[id]), ["A11-9", "A11-9"]);
+});
