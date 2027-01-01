@@ -1,0 +1,22 @@
+[
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-653", "baseSha": "668f3ddacfd2a2c0d7d5e1fef848c3769727ce55", "mergedPr": 3304 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-635", "baseSha": "de6250bfbddeb0966938681ee426c461233c7aa1", "mergedPr": 3286 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-634", "baseSha": "4f62a7437d8db3970ccf3f77c21212623e2c32fe", "mergedPr": 3285 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-633", "baseSha": "bb8ebfef8e91add61ef6c02cb35424d809a04093", "mergedPr": 3282 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-632", "baseSha": "1602ae8897b1b89ebef561d28cead5ccf629b326", "mergedPr": 3276 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-629", "baseSha": "aa7e2647b1d81186cdf68b1b9e66bd7638b4447b", "mergedPr": 3267 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-615", "baseSha": "b571aeacb7668bdef8b344b0d53ad3e012c7ed58", "mergedPr": 3216 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-609", "baseSha": "d86478d089f703d0450b2ce48f6a19b38a25d222", "mergedPr": 3181 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-596", "baseSha": "82726a5bdb11b0eae60a28505482f201a67452c6", "mergedPr": 3166 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-584", "baseSha": "4fc287690537f8d9c4433651c74ea519847addbc", "mergedPr": 3143 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-583", "baseSha": "4fc287690537f8d9c4433651c74ea519847addbc", "mergedPr": 3142 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-582", "baseSha": "01815a10e7cd8fc8c7f94b966024997102b6ab80", "mergedPr": 3141 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-561", "baseSha": "ba51616fa4077f5262d182f2ae065933993ca5f0", "mergedPr": 3130 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-562", "baseSha": "ba51616fa4077f5262d182f2ae065933993ca5f0", "mergedPr": 3126 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-573", "baseSha": "1b8ac153c385cb19cc1570859adf897bc78764e6", "mergedPr": 3113 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-572", "baseSha": "b6e034e6897396cec9ef3018af6e6357f2f4d5b3", "mergedPr": 3110 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-558", "baseSha": "bf50ed69d4c8c5514f951accd5db92fbb72b1a34", "mergedPr": 3109 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-541", "baseSha": "f7b20311fd8a781e04278abe9ed2c5aca1d1256f", "mergedPr": 3079 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-545", "baseSha": "b4f9b516d4b0aa2a370d724299e9564c0367df78", "mergedPr": 3076 },
+  { "repo": "hey-proxie/atomaut", "ticket": "HEY-544", "baseSha": "8e5d94de05073d41c78864b7ed81792655e7e198", "mergedPr": 3074 }
+]

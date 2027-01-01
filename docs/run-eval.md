@@ -94,7 +94,7 @@ Every review the on run's workers started has a token line in its record, and no
 
 ## A set
 
-A set is a JSON list of at most 10 merged tickets:
+A set is a JSON list of at most 10 merged tickets (`evals/sets/pilot.json` is not one: it is the pilot of [`atomaut eval`](guide/evaluation.md#the-pilot)):
 
 ```json
 [
