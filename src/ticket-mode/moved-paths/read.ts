@@ -12,13 +12,13 @@ import { repositoryPath } from "../board-view/file-holds/overlap-hold/counted-pa
 import { ENDED_TICKETS } from "../board-view/file-holds/overlap-hold/holding-runs.ts";
 import { currentStepPaths } from "../board-view/steps/plan-steps.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { defaultRef } from "../generated-files/read.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { doesResumeStoppedSession } from "../queue/waits/queue-blocker-wait.ts";
-import { moveOf } from "./find.ts";
-import type { Clone, DiffRow, Found } from "./find.types.ts";
+import { asPassRead, cloneOf, forgetUnasked, inTurn, memoryFor } from "./clone-memory.ts";
+import { movesOf } from "./find.ts";
+import type { Found } from "./find.types.ts";
 import type { Claims, DatedPath, KeptMoves, PathsOf, RepositoryRead, RunRepository } from "./read.types.ts";
 
 /** How often a repository is read at most. */
@@ -29,17 +29,15 @@ const MARGIN_MS = 30 * 60_000;
 
 /** What each pool (its context) kept, by repository. */
 const kept = new WeakMap<object, Map<string, KeptMoves>>();
-/** The file lists of the commits each pool has read, by repository and commit. */
-const diffs = new WeakMap<object, Map<string, Map<string, readonly DiffRow[]>>>();
 
 /**
- * The repositories to read now: those a run claims a path in that were never read or were read {@link MOVED_TTL_MS} ago. The time is taken here, as the read is begun, so the next pass does not ask again while it is out.
+ * The repositories to read now: those a run claims a path in that were never read or were read {@link MOVED_TTL_MS} ago, and have no such read still under way. The time is taken here, as the read is begun, so the next pass does not ask again while it is out.
  * @param context the pool's context
  */
 export function takeMovedToRead(context: PoolContext): Map<string, Claims> {
   const at = context.now();
   const claims = claimsByRepository(context, context.store.get().entries.filter(isClaiming), claimedPathsOf);
-  const due = [...claims].filter(([repository]) => at - (keptFor(context).get(repository)?.at ?? -Infinity) >= MOVED_TTL_MS);
+  const due = [...claims].filter(([repository]) => !memoryFor(context, repository).isReading && at - (keptFor(context).get(repository)?.at ?? -Infinity) >= MOVED_TTL_MS);
   for (const [repository] of due) keptFor(context).set(repository, { asked: "", ...keptFor(context).get(repository), at });
   return new Map(due);
 }
@@ -104,73 +102,45 @@ export async function readMoved(context: PoolContext, due: ReadonlyMap<string, C
 }
 
 /**
- * Whether reading `repository` again gave another answer than the one kept. A failed read is said and keeps the last answer.
+ * Whether reading `repository` again gave another answer than the one kept, within the pool's read limit. A failed read is said and keeps the last answer. One that passes the limit goes on, and keeps its answer when it ends.
  * @param context the pool's context
  * @param repository the clone's name
  * @param claims the paths asked about
  */
 async function didReadChange(context: PoolContext, repository: string, claims: Claims): Promise<boolean> {
   try {
-    const isChanged = await didKeepChange(context, { repository, clone: await cloneOf(context, repository), claims });
-    return isChanged;
+    return await withinLimit(context, repository, asPassRead(memoryFor(context, repository), () => didKeepChange(context, repository, claims)));
   } catch (error) {
     sayUnread(context, repository, error);
     return false;
   }
 }
 
+/** `read` of the clone of `repository`, within the pool's read limit of `readMs`. */
+const withinLimit = <T>({ readMs }: PoolContext, repository: string, read: Promise<T>): Promise<T> => withinTime(readMs, `the read of ${repository}'s moved files`, read);
+
 /**
- * Read and keep the moves of `read`, unless its branch and paths are those last read, and say whether they changed.
+ * Read and keep the moves of `repository`, unless its branch and paths are those last read, and say whether they changed.
  * @param context the pool's context
- * @param read the repository, its clone and the paths asked about
+ * @param repository the clone's name
+ * @param claims the paths asked about
  */
-async function didKeepChange(context: PoolContext, read: RepositoryRead): Promise<boolean> {
-  const before = keptFor(context).get(read.repository);
-  const asked = await askedOf(read);
-  if (before?.asked === asked) return false;
-  const moves = await movesIn(context, read);
-  keptFor(context).set(read.repository, { at: before?.at ?? context.now(), asked, moves });
+async function didKeepChange(context: PoolContext, repository: string, claims: Claims): Promise<boolean> {
+  const clone = await cloneOf(context, repository);
+  const sorted = [...claims].toSorted(([first], [second]) => first.localeCompare(second));
+  const asked = `${clone.head} ${JSON.stringify(sorted)}`;
+  if (keptFor(context).get(repository)?.asked === asked) return false;
+  const moves = await movesIn({ repository, clone, claims });
+  forgetUnasked(clone);
+  const before = keptFor(context).get(repository);
+  keptFor(context).set(repository, { at: before?.at ?? context.now(), asked, moves });
   return JSON.stringify([...(before?.moves ?? [])]) !== JSON.stringify([...moves]);
 }
 
-/** What a read asks: the commit the branch of `clone` is at, and the paths of `claims` with their times. */
-async function askedOf({ clone, claims }: RepositoryRead): Promise<string> {
-  const head = await clone.git(clone.folder, ["rev-parse", clone.ref]);
-  const sorted = [...claims].toSorted(([first], [second]) => first.localeCompare(second));
-  return `${head.trim()} ${JSON.stringify(sorted)}`;
-}
-
-/**
- * The clone of `repository` as a read asks it, at its default branch as last fetched.
- * @param context the pool's context
- * @param repository the clone's name
- */
-async function cloneOf(context: PoolContext, repository: string): Promise<Clone> {
-  const folder = context.settings.clones[repository];
-  const ofPool = diffs.get(context) ?? new Map<string, Map<string, readonly DiffRow[]>>();
-  diffs.set(context, ofPool);
-  const read = ofPool.get(repository) ?? new Map<string, readonly DiffRow[]>();
-  ofPool.set(repository, read);
-  return { git: context.git, folder, ref: await defaultRef(context.git, folder), diffs: read };
-}
-
-/**
- * The moves of the paths of `read`, by `<repo>:<path>`, within the pool's read limit.
- * @param context the pool's context
- * @param read the repository, its clone and the paths asked about
- */
-async function movesIn(context: PoolContext, read: RepositoryRead): Promise<Map<string, Found>> {
-  return withinTime(context.readMs, `the read of ${read.repository}'s moved files`, movesOneByOne(read));
-}
-
-/** The moves of the paths of `claims` in `clone`, one path after the other, each by its path in `repository`. */
-async function movesOneByOne({ repository, clone, claims }: RepositoryRead): Promise<Map<string, Found>> {
-  const moves = new Map<string, Found>();
-  for (const [path, since] of claims) {
-    const found = await moveOf(clone, path, new Date(since).toISOString());
-    if (found !== null) moves.set(`${repository}:${path}`, found);
-  }
-  return moves;
+/** The moves of the paths of `claims` in `clone`, each by its path in `repository`. */
+async function movesIn({ repository, clone, claims }: RepositoryRead): Promise<Map<string, Found>> {
+  const moves = await movesOf(clone, claims);
+  return new Map([...moves].map(([path, found]) => [`${repository}:${path}`, found]));
 }
 
 /**
@@ -269,7 +239,7 @@ export async function movesNow(context: PoolContext, entry: Entry): Promise<Repl
 async function movesNowIn(context: PoolContext, asked: RunRepository): Promise<ReplanMove[]> {
   const { repository, claims } = asked;
   try {
-    const moves = await movesIn(context, { repository, claims, clone: await cloneOf(context, repository) });
+    const moves = await withinLimit(context, repository, inTurn(memoryFor(context, repository), async () => movesIn({ repository, claims, clone: await cloneOf(context, repository) })));
     return [...moves].map(([from, found]) => ({ ...movedPathOf(from, found), added: found.added.map((path) => `${repository}:${path}`) }));
   } catch (error) {
     sayUnread(context, repository, error);

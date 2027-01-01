@@ -8,7 +8,7 @@ On `agents` on 1 January 2027, 14:12 to 14:16Z, with 10 tickets running, the boa
 
 ## What is known about the causes
 
-These were found while the work was planned, before the figures below existed.
+These were found while the work was planned, before the figures below existed. Cause 1 is how the read was then: see "The read of moved paths now".
 
 1. **The read of moved paths asks git once for each claimed path.** 209 `git ls-tree` and 53 `git log` were seen in 30 s (measured); that most of the `git log` come from this read is likely. `src/ticket-mode/moved-paths/` asks again for every path whenever the default branch moves.
 2. **Each `gh` call goes through a shell wrapper that starts many helpers.** One `gh api` read answered 304 starts 50 programs, `gh` included (measured with stand-ins on a developer machine). The 33 reads seen in 30 s would then be about 1,650 programs (an estimate, not a reading of `agents`).
@@ -42,6 +42,18 @@ So the three largest causes are:
 3. **Asking `herdr` about panes.** 16% of the counted starts.
 
 `busctl`, 8% of the counted starts, was not among the causes known before. Step 3 looks at it.
+
+## The read of moved paths now
+
+For each repository the board asks git once for each commit of the default branch (`src/ticket-mode/moved-paths/history.ts`), however many paths are claimed:
+
+- one `git ls-tree`, of the claimed paths and the folders above them, says which are there;
+- one `git log` finds the last removals of those that are not;
+- when the branch moves forward, only the commits it moved by are searched. After a rewrite, or when a claim needs a search anyway, the whole line is.
+
+At the same commit only a claim not asked before starts a program, beside the `git rev-parse` calls that find the commit. A path that did move adds its pull request's file list, and what following its new name takes. One read of a repository runs at a time, and one that passes its limit still keeps its answer.
+
+The listing is not of the whole tree: `atomaut`'s is 847 KB, close to the 1 MB of output the board's `git` takes.
 
 ## The figures
 

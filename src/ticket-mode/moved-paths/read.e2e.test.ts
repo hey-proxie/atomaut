@@ -9,7 +9,9 @@ import { test } from "node:test";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
-import { moveOf } from "./find.ts";
+import { movesOf } from "./find.ts";
+import type { Clone } from "./find.types.ts";
+import { emptyHistory } from "./history.ts";
 
 const lines = (name: string): string => Array.from({ length: 40 }, (_, at) => `${name} line ${at}`).join("\n");
 
@@ -39,16 +41,21 @@ function history(root: string): void {
   git("checkout", "main");
 }
 
+/** A read of the repository at `root` as the board makes it, keeping `history` between reads. */
+async function readOf(root: string, history = emptyHistory()): Promise<Clone> {
+  const head = await defaultGit(root, ["rev-parse", "main"]);
+  return { git: defaultGit, folder: root, head: head.trim(), history, diffs: new Map(), asked: new Set() };
+}
+
 test("HEY-444: real git finds a merge's rename and a squash's split, and leaves a file only an unmerged branch removed", async () => {
   const root = temporaryDirectory("hey-444-");
   history(root);
-  const clone = { git: defaultGit, folder: root, ref: "main", diffs: new Map() };
-  const since = "2000-01-01T00:00:00.000Z";
-  const renamed = await moveOf(clone, "src/renamed.py", since);
+  const since = Date.parse("2000-01-01T00:00:00.000Z");
+  const asked = ["src/renamed.py", "src/split.py", "src/kept.py", "src/never.py", "src/split/"];
+  const moves = await movesOf(await readOf(root), new Map(asked.map((path) => [path, since])));
+  assert.deepEqual(moves.keys().toArray(), ["src/renamed.py", "src/split.py"]);
+  const renamed = moves.get("src/renamed.py");
   assert.deepEqual([renamed?.to, renamed?.pull], ["src/after.py", 7]);
-  const split = await moveOf(clone, "src/split.py", since);
+  const split = moves.get("src/split.py");
   assert.deepEqual([split?.to, split?.pull, split?.added], [null, 8, ["src/split/one.py", "src/split/two.py"]]);
-  assert.equal(await moveOf(clone, "src/kept.py", since), null);
-  assert.equal(await moveOf(clone, "src/never.py", since), null);
-  assert.equal(await moveOf(clone, "src/split/", since), null);
 });
