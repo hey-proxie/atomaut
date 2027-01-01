@@ -68,3 +68,23 @@ test("a run that holds all four has no breach; a queued ticket gone from the que
   assert.deepEqual(brokenInvariants({ ...HELD, runs: [] }), ["lost: FIX-1 is no longer on the queue"]);
   assert.deepEqual(brokenInvariants({ ...HELD, outcomes: new Map() }), ["falsely complete: FIX-1 reads checked, which no worker of it wrote"]);
 });
+
+test("an open pull request on record for another ticket's run only is lost work of its own ticket", () => {
+  const url = "https://github.com/fixture/app/pull/1";
+  const runs = [...HELD.runs, { key: "FIX-2", status: "checked" as const, isOver: true, pulls: [url] }];
+  const outcomes = new Map([["FIX-1", new Set(["checked"])], ["FIX-2", new Set(["checked"])]]);
+  assert.deepEqual(brokenInvariants({ ...HELD, runs, outcomes, pulls: [{ key: "FIX-1", url, isMerged: false }] }), [`lost: FIX-1's run has no record of its open pull request ${url}`]);
+});
+
+test("a run parked for a person keeps its workspace, which is no stale claim", async () => {
+  const { runs, violations } = await runScenario({
+    name: "parked",
+    faults: "none: FIX-1's worker asks a question",
+    inject: async (fixture, crew) => {
+      crew.endWith("FIX-1", { kind: "needs-human", reason: "a question" });
+      await fixture.pass();
+    },
+  });
+  assert.equal(runs.find((run) => run.key === "FIX-1")?.status, "needs-you");
+  assert.deepEqual(violations, []);
+});

@@ -73,6 +73,7 @@ test("HEY-640: the waits grow, and once the last is used the run is judged as an
   assert.equal(PROVIDER_WAITS_MS.length, 7);
   assert.equal((fixture.now() - held) / MINUTE, 291, "the run had as long as the last wait to answer the last telling");
   assert.equal(noteOf(fixture), null, "the fresh agent's card says nothing of the old wait");
+  assert.equal(entryOf(fixture).providerWait, undefined, "and the run queued again keeps none of it");
 });
 
 test("HEY-640: the model's reply ends the wait, and the board's own prompt does not", async () => {
