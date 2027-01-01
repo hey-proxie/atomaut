@@ -63,7 +63,7 @@ export async function syncGithubAllowances(context: Board, seams: Partial<Allowa
 async function look(context: Board, known: Map<string, Known>, seams: AllowanceSeams): Promise<void> {
   await readInto(context, known, seams);
   const held = known.values().toArray();
-  write(context.settings.stateDir, signalsOf(held));
+  writeSignals(context.settings.stateDir, signalsOf(held));
   await send(context, held, seams);
 }
 
@@ -93,7 +93,7 @@ function keep(known: Map<string, Known>, read: AllowanceReading, now: number): v
   known.set(key, standing(known.get(key), read, now));
 }
 
-function write(stateDirectory: string, signals: ReturnType<typeof signalsOf>): void {
+function writeSignals(stateDirectory: string, signals: ReturnType<typeof signalsOf>): void {
   if (signals.length > 0 || loadSignals(stateDirectory).some(({ kind }) => kind.startsWith("github-allowance-"))) setSignals(stateDirectory, SOURCE, signals);
 }
 

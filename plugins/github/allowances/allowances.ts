@@ -30,7 +30,9 @@ async function readOne({ run, account: { app, env }, pool }: Read): Promise<Allo
   const response = responseOf(answer.stdout);
   const headers = response?.headers;
   const [left, limit, reset] = ["remaining", "limit", "reset"].map((name) => Number(headers?.get(`x-ratelimit-${name}`) ?? NaN));
-  return [left, limit, reset].every((value) => Number.isFinite(value)) && limit > 0 && isAppsOwn(pool, left, { status: response?.status, body: answer.stdout }) ? { app, pool, left, limit, resetsAt: reset * 1000 } : { app, pool, left: null };
+  const isRead = [left, limit, reset].every((value) => Number.isFinite(value)) && limit > 0;
+  const isSaid = isRead && isAppsOwn(pool, left, { status: response?.status, body: answer.stdout });
+  return isSaid ? { app, pool, left, limit, resetsAt: reset * 1000 } : { app, pool, left: null };
 }
 
 /**

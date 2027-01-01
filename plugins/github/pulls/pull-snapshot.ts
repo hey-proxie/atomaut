@@ -53,7 +53,6 @@ function snapshotStateOf({ gh, now, ttlMs }: SnapshotStateOptions): SnapshotStat
   };
 }
 
-
 /** `gh`, with what each answer says it cost noted in `spend`. */
 function metered(gh: SnapshotStateOptions["gh"], spend: SnapshotState["spend"]): SnapshotStateOptions["gh"] {
   return async (arguments_) => {
@@ -62,6 +61,9 @@ function metered(gh: SnapshotStateOptions["gh"], spend: SnapshotState["spend"]):
     return answer;
   };
 }
+
+/** The name pull request `number` of `repository` is held by. PURE. */
+const pullKey = (repository: string, number: number): string => `${repository}#${number}`;
 
 /** The pull requests of `repository` that are marked to be read alone, each with its mark in `state`. */
 function marksOf(state: SnapshotState, repository: string): [string, number][] {
@@ -119,14 +121,14 @@ function unmark(state: SnapshotState, key: string, mark: number | undefined): vo
 async function pullFromSnapshot(state: SnapshotState, repository: string, number: number): Promise<PullRead | null> {
   const entry = await entryOf(state, repository);
   if (entry === null) return null;
-  if (state.stale.has(`${repository}#${number}`)) return await readMarked(state, { repository, number, entry });
+  if (state.stale.has(pullKey(repository, number))) return await readMarked(state, { repository, number, entry });
   const listed = entry.snapshot.pulls.get(number) ?? entry.opened.get(number);
   if (listed !== undefined) return { node: listed, flow: entry.snapshot.flow };
   return await readUnlisted(state, { repository, number, entry });
 }
 
 async function readUnlisted(state: SnapshotState, { repository, number, entry }: UnlistedPullRequest): Promise<PullRead | null> {
-  const key = `${repository}#${number}`;
+  const key = pullKey(repository, number);
   const remembered = state.notOpen.get(key);
   if (remembered !== undefined && state.now() < remembered.until) return remembered.read;
   const forgottenBefore = state.forgotten.get(key);
@@ -143,7 +145,7 @@ async function readUnlisted(state: SnapshotState, { repository, number, entry }:
  * again for a while. One overtaken by a newer mark is not kept, and while a list is being read the mark stays, since that list may be older than this read.
  */
 async function readMarked(state: SnapshotState, { repository, number, entry }: UnlistedPullRequest): Promise<PullRead | null> {
-  const key = `${repository}#${number}`;
+  const key = pullKey(repository, number);
   if (state.now() < (state.failedUntil.get(key) ?? 0)) return null;
   const mark = state.stale.get(key);
   const read = await oneOf(state, repository, number);
@@ -153,7 +155,7 @@ async function readMarked(state: SnapshotState, { repository, number, entry }: U
 }
 
 function keepOne(state: SnapshotState, { repository, number, read, entry, mark }: SingleRead): void {
-  const key = `${repository}#${number}`;
+  const key = pullKey(repository, number);
   if (!state.loading.has(repository)) unmark(state, key, mark);
   place(state, state.entries.get(repository) ?? entry, { key, number, read });
 }
@@ -170,7 +172,7 @@ function place(state: SnapshotState, entry: SnapshotEntry, { key, number, read }
 }
 
 function oneOf(state: SnapshotState, repository: string, number: number): Promise<PullRead | null> {
-  return sharedRead(state.oneLoading, `${repository}#${number}`, () => state.reads.one(repository, number));
+  return sharedRead(state.oneLoading, pullKey(repository, number), () => state.reads.one(repository, number));
 }
 
 function invalidateSnapshot(state: SnapshotState, repository: string): void {
@@ -186,7 +188,7 @@ function invalidateSnapshot(state: SnapshotState, repository: string): void {
  */
 function forgetPull(state: SnapshotState, { repository, number, isFromEvent }: ForgottenPull): void {
   if (isFromEvent && isLeftToList(state, repository)) return;
-  const key = `${repository}#${number}`;
+  const key = pullKey(repository, number);
   state.notOpen.delete(key);
   state.oneLoading.delete(key);
   state.failedUntil.delete(key);
