@@ -75,7 +75,9 @@ test("HEY-669: a large kept body is asked about with nothing on stderr, SIGPIPE 
   const sandbox = downloads(body);
   await sandbox.download();
   sandbox.expireRead();
-  assert.deepEqual(await sandbox.download(), { ...WHOLE, bytes: body });
+  const { status, stderr, bytes } = await sandbox.download();
+  assert.deepEqual({ status, stderr }, { status: 0, stderr: "" });
+  assert.ok(bytes.equals(body), `${bytes.length} of ${body.length} bytes`);
 });
 
 test("HEY-669: an ETag entry with no body is not asked with, and the whole answer replaces it", async () => {
