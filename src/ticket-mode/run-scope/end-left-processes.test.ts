@@ -9,6 +9,7 @@ import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { endLeftProcesses, KILL_AFTER_MS, strays } from "./end-left-processes.ts";
 import type { LaterRun, ProcessBoardSetup, ProcessSeams, ProcInfo } from "./end-left-processes.types.ts";
 import type { OpenPanes } from "./end-left-scopes.types.ts";
+import { openPanes } from "./end-left-scopes/open-panes.ts";
 import type { ScopeSeams } from "./scope.types.ts";
 import { fakeHost } from "./scope-fixture.ts";
 
@@ -28,6 +29,9 @@ const proc = (pid: number, cwd: string | null, over: Partial<ProcInfo> = {}): Pr
 const none: OpenPanes = { scopes: new Set(), unscopedUnits: new Set() };
 const world = (over: Partial<Parameters<typeof strays>[1]> = {}) => ({ root: ROOT, live: new Set<string>(), panes: none, ownPid: OWN_PID, ...over });
 const pidsOf = (found: ReturnType<typeof strays>): number[] => found.map(({ proc: { pid } }) => pid);
+/** herdr with one pane, whose shell is process 4000, asked with `commandArguments`. */
+const herdrCall = async (commandArguments: readonly string[]): Promise<string> =>
+  JSON.stringify({ result: commandArguments.includes("list") ? { panes: [{ pane_id: "p:1" }] } : { process_info: { shell_pid: 4000 } } });
 /** The pids of the strays of `procs` in `over`'s world. PURE. */
 const strayPids = (procs: ProcInfo[], over: Partial<Parameters<typeof strays>[1]> = {}): number[] => pidsOf(strays(procs, world(over)));
 
@@ -153,4 +157,11 @@ test("HEY-246: where no processes can be listed (no /proc) the pass does nothing
 test("HEY-261: a ticket process is never a stray, whatever its directory: its own pass stops it", () => {
   const unit = { group: "atomaut-ticket-HEY_1-web.service" };
   assert.deepEqual(strays([proc(1, `${ROOT}/HEY-1/atomaut (deleted)`, unit), proc(2, `${ROOT}/HEY-1/atomaut`, unit)], world()), []);
+});
+
+test("HEY-676: a process in the bare scope of an open pane's run is never ended", async () => {
+  const host = fakeHost({ 4000: { cgroup: `/runs.slice/${FIRST_RUN}/agent`, score: 500, children: [] } });
+  const panes = await openPanes({ settings: { herdrSession: "s" }, herdrCall } as unknown as PoolContext, host.seams);
+  const group = FIRST_RUN.replace(/-(\d+)\.scope$/, "-bare-$1.scope");
+  assert.deepEqual(strayPids([proc(1, `${ROOT}/HEY-1/x (deleted)`, { group })], { panes }), []);
 });

@@ -282,13 +282,13 @@ test("HEY-143: a new run's scope has no memory cap, and one an earlier release c
   context.after(() => {
     shell.kill("SIGKILL");
     old.child.kill("SIGKILL");
-    systemctl("stop", slice, `agent-org-run-HOSTTEST_9-${stamp}.scope`, PARENT_SLICE);
+    systemctl("stop", slice, `agent-org-run-HOSTTEST_9-${stamp}.scope`, `agent-org-run-HOSTTEST_9-bare-${stamp}.scope`, PARENT_SLICE);
   });
   const childOf = (): number => Number(readFileSync(`/proc/${shell.pid}/task/${shell.pid}/children`, "utf8").trim().split(" ", 1)[0]);
   await until("the shell has its child", () => cgroupOf(present(shell.pid, "the process id of the test shell")).includes("/app.slice/") && childOf() > 0, UNIT_WAIT_MS);
   const child = childOf();
 
-  assert.equal(await scopeShell(liveScopeSeams(), { unit: "agent-org-run-HOSTTEST_9", at: stamp, shellPid: present(shell.pid, "the process id of the test shell") }), null);
+  assert.equal(await scopeShell(liveScopeSeams(), { unit: "agent-org-run-HOSTTEST_9", at: stamp, shellPid: present(shell.pid, "the process id of the test shell"), session: "host-test" }), null);
   const made = cgroupOf(present(shell.pid, "the process id of the test shell"));
   assert.match(made, /\/agent-org-runs\.slice\/agent-org-run-HOSTTEST_9-\d+\.scope\/agent$/);
   const scope = dirname(made);
@@ -302,7 +302,7 @@ test("HEY-143: a new run's scope has no memory cap, and one an earlier release c
   const capped = limitsOf(old.dir);
   assert.match(capped[0], /^\d+$/);
   assert.equal(capped[1], "0");
-  assert.equal(await scopeShell(liveScopeSeams(), { unit: "agent-org-run-HOSTTEST_8", at: stamp, shellPid: present(old.child.pid, "the process id of the older child") }), null);
+  assert.equal(await scopeShell(liveScopeSeams(), { unit: "agent-org-run-HOSTTEST_8", at: stamp, shellPid: present(old.child.pid, "the process id of the older child"), session: "host-test" }), null);
   assert.deepEqual(limitsOf(old.dir), ["max", "max"]);
   context.diagnostic(`new scope ${limitsOf(made).join("/")}; earlier scope ${capped.join("/")} -> ${limitsOf(old.dir).join("/")}`);
 });

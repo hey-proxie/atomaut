@@ -17,7 +17,7 @@ A command was told how many jobs it may run and nothing held it to them, so a pr
 - An elastic command starts without a quota and gets one at the board's next look, so that a pool sized at its start can still grow.
 - While the board is away the quotas stay as they were last written.
 - While an ask waits for cores nothing is free, so every scope is held to its share. An ask short of memory does not count: no core frees memory, and on 2026-12-29 four such asks held a whole test run to one core for over 20 minutes beside 10 idle ones.
-- When the host is full, an agent shares its run's one core with a bare command it started.
+- When the host is full, an agent shares its run's one core with a bare command it started. [ADR 0053](0053-a-runs-bare-commands-have-a-scope-beside-the-runs.md) ends this for a run with a bare scope.
 - A command that makes scopes of its own is outside its scope's quota, so it must divide the quota among them, as break-check does among its copies, and name each after its own scope (HEY-501).
 - A command that named no cores gives back those it does not use, and its quota follows ([ADR 0041](0041-cores-a-command-did-not-name-go-back-while-it-runs.md)).
 - The quota holds a scope's share; the CPU weight only orders who yields while cores are fought for. Checks have a low one.

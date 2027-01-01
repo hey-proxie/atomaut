@@ -2,11 +2,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { liftCapsArguments, paneIdsOf, PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell, shellPidOf, startScopeArguments } from "./scope.ts";
+import { paneIdsOf, shellPidOf } from "./herdr-answers.ts";
+import { liftCapsArguments, PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell, startScopeArguments } from "./scope.ts";
 import type { IsLoaded, RunShell } from "./scope.types.ts";
 import { fakeHost, HERDR_CGROUP, inHerdr } from "./scope-fixture.ts";
 
-const RUN = { unit: "agent-org-run-HEY_141", at: 100, shellPid: 10 };
+const RUN = { unit: "agent-org-run-HEY_141", at: 100, shellPid: 10, session: "board" };
 const SCOPE = "agent-org-run-HEY_141-100.scope";
 
 test("HEY-141: a run's unit name keeps its id in one part, with every other character written `_`", () => {
@@ -16,13 +17,14 @@ test("HEY-141: a run's unit name keeps its id in one part, with every other char
 
 test("HEY-143: the scope is in the runs slice with no memory limit, outlives a killed process, and ends with herdr", () => {
   assert.deepEqual(startScopeArguments(SCOPE, 10), [
-    "--user", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "StartTransientUnit", "ssa(sv)a(sa(sv))", SCOPE, "fail", "6",
+    "--user", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "StartTransientUnit", "ssa(sv)a(sa(sv))", SCOPE, "fail", "7",
     "PIDs", "au", "1", "10",
     "Slice", "s", "agent-org-runs.slice",
     "OOMPolicy", "s", "continue",
     "PartOf", "as", "1", "atomaut-herdr.service",
     "Delegate", "b", "true",
     "CollectMode", "s", "inactive-or-failed",
+    "CPUWeight", "t", "10000",
     "0",
   ]);
 });
@@ -150,7 +152,7 @@ test("HEY-465: a shell that cannot be read and was refused for another reason is
   assert.equal(await saidOfEndedShell("Failed to connect to bus"), "run scope not made (Failed to connect to bus); the run is not in a scope");
 });
 
-const REVIEW: RunShell = { unit: "agent-org-run-reviewer_3173", at: 9, shellPid: 10 };
+const REVIEW: RunShell = { unit: "agent-org-run-reviewer_3173", at: 9, shellPid: 10, session: "board" };
 
 test("HEY-610: a reviewer's scope starts capped at 6 GB with no swap, and keeps its cap at the next pass; a ticket run's does neither", async () => {
   const host = fakeHost({ 10: inHerdr() });
@@ -228,4 +230,66 @@ test("HEY-612: a process that stays outside the scope is said, and the scope sti
   const host = fakeHost({ 10: inHerdr(11), 11: inHerdr() }, { hasGroups: true, refuse: (commandArguments) => (commandArguments.includes("AttachProcessesToUnit") ? "Access denied" : undefined) });
   assert.equal(await scopeShell(host.seams, RUN), "a process of the run stayed outside its run scope (Access denied), so it is not in a scope");
   assert.deepEqual([...host.files], LIMITS);
+});
+
+const BARE = "agent-org-run-HEY_141-bare-100.scope";
+
+test("HEY-676: a run gets a bare scope beside its own, at a check's weight, with the 4 GiB and 2 GiB of swap of its bare commands, around a keeper", async () => {
+  const host = fakeHost({ 10: inHerdr() }, { hasGroups: true, hasKeepers: true });
+  assert.equal(await scopeShell(host.seams, RUN), null);
+  assert.deepEqual(host.calls, [startScopeArguments(SCOPE, 10), startScopeArguments(BARE, 9000)]);
+  assert.deepEqual(startScopeArguments(BARE, 9000).slice(7), [
+    BARE, "fail", "9",
+    "PIDs", "au", "1", "9000",
+    "Slice", "s", "agent-org-runs.slice",
+    "OOMPolicy", "s", "continue",
+    "PartOf", "as", "1", "atomaut-herdr.service",
+    "Delegate", "b", "true",
+    "CollectMode", "s", "inactive-or-failed",
+    "CPUWeight", "t", "25",
+    "MemoryMax", "t", "4294967296",
+    "MemorySwapMax", "t", "2147483648",
+    "0",
+  ]);
+  assert.equal(host.processes[9000].cgroup, `${RUNS}/${BARE}`);
+  assert.deepEqual(host.ended, []);
+});
+
+test("HEY-676: a bare scope that is there is kept, and one that has gone is made again", async () => {
+  const host = fakeHost({ 10: inHerdr() }, { hasGroups: true, hasKeepers: true });
+  await scopeShell(host.seams, RUN);
+  await scopeShell(host.seams, { ...RUN, at: 200 });
+  assert.deepEqual(host.keepers, [9000], "no second keeper while the first holds the scope");
+  delete host.processes[9000];
+  assert.equal(await scopeShell(host.seams, { ...RUN, at: 300 }), null);
+  assert.deepEqual(host.calls.at(-1), startScopeArguments(BARE, 9001), "the name keeps the time of the run's scope");
+});
+
+test("HEY-676: a run scope of an earlier release, which weighs less, gets no bare scope and keeps its groups", async () => {
+  const host = fakeHost({ 10: { cgroup: GROUP, score: 500, children: [] } }, { hasGroups: true, hasKeepers: true });
+  assert.equal(await scopeShell(host.seams, RUN), null);
+  assert.deepEqual([host.keepers, host.calls], [[], [liftCapsArguments(SCOPE)]]);
+  assert.deepEqual([...host.files], LIMITS);
+});
+
+const noBare = (commandArguments: readonly string[]): string | undefined => (commandArguments.includes(BARE) ? "Access denied" : undefined);
+
+test("HEY-676: a bare scope that is refused is said, its keeper is ended, and the run goes on in its scope with its groups", async () => {
+  const host = fakeHost({ 10: inHerdr(11), 11: inHerdr() }, { hasGroups: true, hasKeepers: true, refuse: noBare });
+  assert.equal(await scopeShell(host.seams, RUN), "the run's bare commands have no scope of their own (Access denied)");
+  assert.deepEqual([host.ended, host.processes[11].cgroup], [[9000], `${GROUP}/agent`]);
+  assert.equal(await scopeShell(host.seams, RUN), "the run's bare commands have no scope of their own (Access denied)", "the next pass tries again");
+});
+
+test("HEY-676: a bare scope that is refused for a run that has gone is not said", async () => {
+  const host = fakeHost({ 10: inHerdr() }, { hasKeepers: true, refuse: noBare, isLoaded: async (unit) => unit !== SCOPE });
+  assert.equal(await scopeShell(host.seams, RUN), null);
+});
+
+test("HEY-676: a reviewer gets no bare scope and no weight of its own", async () => {
+  const host = fakeHost({ 10: inHerdr() }, { hasGroups: true, hasKeepers: true });
+  assert.equal(await scopeShell(host.seams, REVIEW), null);
+  assert.equal(await scopeShell(host.seams, REVIEW), null);
+  assert.deepEqual(host.keepers, []);
+  assert.ok(!host.calls[0].includes("CPUWeight"));
 });
