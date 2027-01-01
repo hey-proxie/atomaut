@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { releaseLogin } from "./claude-account/claude-login.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { queueAfter, queuePartsOf } from "./thread-messages.ts";
 
@@ -15,4 +16,12 @@ test("HEY-660: a changed queue is posted as its changed fields alone, and the re
   assert.equal(after.runLog, held.runLog, "a field that did not change is the one already held");
   assert.equal(queueAfter(held, {}), held);
   assert.equal(queueAfter(held, { queue: next }), next);
+});
+
+test("HEY-660: a field removed from the queue is gone from the request thread's copy", () => {
+  const sent = { entries: [], claudeLogin: { at: 1, host: "agents", via: "check" } } as unknown as Queue;
+  const next = releaseLogin(sent);
+  const after = queueAfter(structuredClone(sent), { queueParts: structuredClone(queuePartsOf(next, sent)) });
+  assert.equal(Object.hasOwn(after, "claudeLogin"), false);
+  assert.deepEqual(after, next);
 });
