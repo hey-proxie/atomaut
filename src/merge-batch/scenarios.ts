@@ -19,6 +19,7 @@ export const SCENARIOS = {
   "bad-middle": queue({ failing: [{ commits: ["h2"], test: "two breaks the build" }] }),
   "interaction": queue({ failing: [{ commits: ["h1", "h2"], test: "one and two disagree" }] }),
   "base-update": queue({ happenings: [{ at: 5, kind: "base", target: "main", commit: "m1" }] }),
+  "red-base": queue({ happenings: [{ at: 5, kind: "base", target: "main", commit: "m1" }], failing: [{ commits: ["m1"], test: "main is broken" }] }),
   "restart": queue({ happenings: [{ at: 5, kind: "restart" }] }),
   "flaky-runner": queue({ unstarted: [{ commits: ["h1"], times: 1, cause: "the runner was lost" }] }),
   "broken-runner": queue({ unstarted: [{ commits: ["h1"], times: 2, cause: "no runner took the job" }] }),

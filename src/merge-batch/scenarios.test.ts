@@ -5,10 +5,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { candidateId } from "./candidate.ts";
+import { nextGroup } from "./groups.ts";
 import type { EntryOf } from "./scenarios.test.types.ts";
 import { change, MATRIX, SCENARIOS } from "./scenarios.ts";
 import { simulate } from "./simulator.ts";
 import type { Entry, Scenario, Simulation } from "./simulator.types.ts";
+import { SimulatedHost } from "./world.ts";
 
 /** What landed, each of the `landings` as the numbers of its changes. */
 const landed = ({ landed: landings }: Simulation): number[][] => landings.map(({ members }) => members.map(({ number }) => number));
@@ -164,4 +166,46 @@ test("a change that shares a file, or lands on another branch, ends the group, a
 
 test("the same scenario gives the same log", () => {
   assert.deepEqual(simulate(SCENARIOS.interaction).log, simulate(SCENARIOS.interaction).log);
+});
+
+test("a base from outside that fails by itself blames no change", () => {
+  const red = simulate(SCENARIOS["red-base"]);
+  assert.deepEqual([returns(red), landed(red)], [[], []]);
+  assert.deepEqual(groupsRun(red), [[1, 2, 3], [1, 2, 3], [1], []]);
+  assert.deepEqual(red.waiting.map(({ why }) => why), Array.from({ length: 3 }, () => "the base of main fails its checks"));
+});
+
+test("a broken base holds its branch back only while the branch is at it", () => {
+  const { log } = simulate(SCENARIOS["red-base"]);
+  const world = new SimulatedHost(SCENARIOS["red-base"]);
+  const groupAt = (commit: string): number[] => nextGroup({ world: Object.assign(world, { bases: { main: commit } }), log, required: MATRIX });
+  assert.deepEqual([groupAt("m1"), groupAt("m2")], [[], [1, 2, 3]]);
+});
+
+test("a sound base from outside is cleared by one run, and the bad change is still returned", () => {
+  const simulation = simulate({ ...SCENARIOS["base-update"], failing: [{ commits: ["h2"], test: "two" }] });
+  assert.deepEqual(groupsRun(simulation), [[1, 2, 3], [1, 2, 3], [1], [2], [], [1, 3]]);
+  assert.deepEqual([returns(simulation), landed(simulation)], [[[2, [], "two"]], [[1, 3]]]);
+});
+
+test("a runner that fails twice on the base check stops the change being judged, and asks no more", () => {
+  const simulation = simulate({ ...SCENARIOS["base-update"], pulls: [change(1)], failing: [{ commits: ["h1"], test: "one" }], unstarted: [{ commits: ["m1"], times: 9, cause: "lost" }] });
+  assert.deepEqual([returns(simulation), landed(simulation)], [[], []]);
+});
+
+test("a new head releases a returned change, and a stopped one", () => {
+  const fixed = simulate({ ...SCENARIOS["bad-middle"], happenings: [{ at: 100, kind: "push", number: 2, head: "h2b" }, { at: 101, kind: "approve", number: 2 }] });
+  assert.deepEqual([landed(fixed), fixed.waiting], [[[1, 3], [2]], []]);
+  const released = simulate({ ...SCENARIOS["broken-runner"], happenings: [1, 2, 3].flatMap((number) => [{ at: 100, kind: "push", number, head: `n${number}` }, { at: 101, kind: "approve", number }] as const) });
+  assert.deepEqual([landed(released).flat().toSorted((one, two) => one - two), released.waiting], [[1, 2, 3], []]);
+});
+
+test("two branches at one base with one head each get their own run and landing", () => {
+  const simulation = simulate({ required: MATRIX, bases: { main: "m0", next: "m0" }, pulls: [change(1, { head: "x" }), change(2, { head: "x", target: "next" })] });
+  assert.deepEqual([landed(simulation), groupsRun(simulation)], [[[1], [2]], [[1], [2]]]);
+});
+
+test("a pair that needs a third change under one of them names every other", () => {
+  const simulation = simulate({ ...SCENARIOS["bad-middle"], pulls: [change(1), change(2), change(3, { after: [2] })], failing: [{ commits: ["h1", "h2", "h3"], test: "all" }] });
+  assert.deepEqual(returns(simulation), [[3, [1, 2], "all"]]);
 });

@@ -38,8 +38,9 @@ export type Entry = Decision & Readonly<{ at: number }>;
 /** A candidate that landed, and the commits its branch held before it. */
 export type Landing = Readonly<{ id: string; target: string; base: string; members: readonly Member[]; at: number }>;
 
-/** The code host: what is true whatever the queue remembers. `contents` lists the commits each branch holds, and `queue` the order of approval. */
+/** The code host: what is true whatever the queue remembers. `starts` are the commits its branches began at, `contents` lists the commits each holds, and `queue` the order of approval. */
 export type World = {
+  starts: readonly string[];
   bases: Record<string, string>;
   contents: Record<string, string[]>;
   pulls: Map<number, LivePull>;

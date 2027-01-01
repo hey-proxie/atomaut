@@ -19,10 +19,8 @@ export const landingRefusal: LandingRule = (id, facts) => {
 
 /** The candidate a run recorded in `log` names `id`, or null. PURE. */
 export function candidateNamed({ log }: Pick<Facts, "log">, id: string): Candidate | null {
-  for (const entry of log) {
-    if (entry.kind === "run" && entry.candidate.id === id) return entry.candidate;
-  }
-  return null;
+  const run = log.findLast((entry) => entry.kind === "run" && entry.candidate.id === id);
+  return run?.kind === "run" ? run.candidate : null;
 }
 
 /** Whether every change of `candidate` has what it depends on landed in `world`, or ahead of it in the candidate. PURE. */

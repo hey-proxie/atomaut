@@ -6,6 +6,7 @@ import type { Candidate, CheckedRun, HostHappening, Landing, LivePull, Outcome, 
 
 /** The code host as a scenario starts it. */
 export class SimulatedHost implements World {
+  readonly starts: readonly string[];
   readonly bases: Record<string, string>;
   readonly contents: Record<string, string[]>;
   readonly pulls: Map<number, LivePull>;
@@ -14,6 +15,7 @@ export class SimulatedHost implements World {
 
   /** Start with the branches at `bases` and the `pulls` of a scenario, each approved at its head unless it says otherwise. */
   constructor({ bases, pulls }: Scenario) {
+    this.starts = Object.values(bases);
     this.bases = { ...bases };
     this.contents = Object.fromEntries(Object.entries(bases).map(([target, commit]) => [target, [commit]]));
     this.pulls = new Map(pulls.map((pull) => [pull.number, { ...pull, approvedHead: pull.approvedHead ?? pull.head }]));

@@ -1,8 +1,9 @@
 /**
  * Which changes are tested together (HEY-643): up to three in the order the queue has them. PURE.
  */
-import { pullOf } from "./candidate.ts";
+import { candidateId, pullOf } from "./candidate.ts";
 import type { Facts, Forming, LivePull, Member, Waiting, World } from "./simulator.types.ts";
+import { resultsOf } from "./verdict.ts";
 
 export const GROUP_SIZE = 3;
 
@@ -24,7 +25,7 @@ export function nextGroup(facts: Facts): number[] {
 
 /** Whether `pull` can be tested now by the `facts`: neither held back nor among the `landed`, and what it depends on landed or ahead of it in the `group`. PURE. */
 function isReady(pull: LivePull, { facts, landed, group }: Forming): boolean {
-  if (landed.has(pull.number) || heldBack(pull, facts.log) !== null) return false;
+  if (landed.has(pull.number) || heldBack(pull, facts) !== null) return false;
   const under = new Set([...landed, ...group.map(({ number }) => number)]);
   return new Set(pull.after).isSubsetOf(under);
 }
@@ -39,9 +40,11 @@ function isJoined(group: LivePull[], pull: LivePull): boolean {
 /** Whether `one` and `other` may be tested in one group: one branch to land on, and no file in common. PURE. */
 const areCompatible = (one: LivePull, other: LivePull): boolean => one.target === other.target && one.files.every((file) => !other.files.includes(file));
 
-/** Why the pull request `pull` cannot be tested at its head by `log`, whatever it depends on, or null when it can. PURE. */
-function heldBack(pull: LivePull, log: Facts["log"]): string | null {
+/** Why the pull request `pull` cannot be tested at its head by `world` and `log`, whatever it depends on, or null when it can. PURE. */
+function heldBack(pull: LivePull, { world, log }: Pick<Facts, "world" | "log">): string | null {
   if (pull.approvedHead !== pull.head) return "its approval is not for its head";
+  const base = resultsOf(log, candidateId(world.bases[pull.target], []));
+  if (base.some(({ outcome }) => outcome.kind === "fail")) return `the base of ${pull.target} fails its checks`;
   const isThis = ({ number, head }: Member): boolean => number === pull.number && head === pull.head;
   if (log.some((entry) => entry.kind === "returned" && isThis(entry.member))) return "returned to its worker";
   const isStopped = log.some((entry) => entry.kind === "stopped" && entry.candidate.members.some((member) => isThis(member)));
@@ -63,6 +66,6 @@ export function waitingOf({ world, log }: Facts): Waiting[] {
   return world.queue.filter((number) => !landed.has(number)).map((number) => {
     const pull = pullOf(world, number);
     const missing = pull.after.filter((other) => !landed.has(other));
-    return { number, why: heldBack(pull, log) ?? `waits for ${missing.map((other) => `#${other}`).join(", ")}` };
+    return { number, why: heldBack(pull, { world, log }) ?? `waits for ${missing.map((other) => `#${other}`).join(", ")}` };
   });
 }

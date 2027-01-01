@@ -19,6 +19,12 @@ export function candidateOf(world: World, numbers: readonly number[]): Candidate
   return { id: candidateId(base, members.map(({ head }) => head)), target, base, members };
 }
 
+/** The `base` a candidate for `target` is built on, with no change on it, which is tested to tell a broken base from a bad change. PURE. */
+export const baseCandidate = ({ target, base }: Candidate): Candidate => ({ id: candidateId(base, []), target, base, members: [] });
+
+/** Whether the base `commit` of `world` came from outside: the queue neither started on it nor landed it. PURE. */
+export const isOutsideBase = (world: World, commit: string): boolean => !world.starts.includes(commit) && world.landed.every(({ id }) => id !== commit);
+
 /** The pull request `number` of `world`. THROWS for one it does not hold. PURE. */
 export function pullOf(world: World, number: number) {
   const pull = world.pulls.get(number);

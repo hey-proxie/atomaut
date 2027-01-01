@@ -17,9 +17,9 @@ export const hasPass = (results: readonly ResultEntry[], cell: Cell): boolean =>
 export const unstartedRuns = (log: readonly Entry[], id: string): number =>
   new Set(resultsOf(log, id).filter(({ outcome }) => outcome.kind === "unstarted").map(({ run }) => run)).size;
 
-/** The verdict of `log` on `candidate` against every `required` cell. A failed test decides; then a runner that failed too often; then what has no pass yet. PURE. */
+/** The verdict of `log` on `candidate` against every `required` cell. Nothing counts until the candidate has run for its own branch. A failed test decides; then a runner that failed too often; then what has no pass yet. PURE. */
 export function verdictOf(log: readonly Entry[], candidate: Candidate, required: readonly Cell[]): Verdict {
-  const results = resultsOf(log, candidate.id);
+  const results = hasRun(log, candidate) ? resultsOf(log, candidate.id) : [];
   for (const { check, platform, outcome } of results) {
     if (outcome.kind === "fail") return { kind: "failed", check, platform, test: outcome.test };
   }
@@ -29,3 +29,7 @@ export function verdictOf(log: readonly Entry[], candidate: Candidate, required:
   if (unstarted?.kind === "unstarted" && unstartedRuns(log, candidate.id) > UNSTARTED_RUNS_ALLOWED) return { kind: "broken", cause: unstarted.cause };
   return { kind: "incomplete", cells: missing };
 }
+
+/** Whether `log` holds a run of the candidate `id` for the branch `target`. Two branches at one base can make one identity. PURE. */
+const hasRun = (log: readonly Entry[], { id, target }: Candidate): boolean =>
+  log.some((entry) => entry.kind === "run" && entry.candidate.id === id && entry.candidate.target === target);

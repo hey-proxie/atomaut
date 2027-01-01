@@ -13,7 +13,7 @@ export function simulationText({ log, landed, waiting, runnerMinutes, minutes }:
   ];
 }
 
-const named = ({ id, base, members }: Candidate): string => `${id} (${base} + ${members.map(({ number, head }) => `#${number}@${head}`).join(" + ")})`;
+const named = ({ id, base, members }: Candidate): string => `${id} (${[base, ...members.map(({ number, head }) => `#${number}@${head}`)].join(" + ")})`;
 
 function lineOf(entry: Entry): string {
   if (entry.kind === "run") return `run ${named(entry.candidate)} on ${entry.cells.map(({ check, platform }) => `${check}/${platform}`).join(", ")}`;

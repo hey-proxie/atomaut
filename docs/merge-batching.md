@@ -45,7 +45,7 @@ node scripts/trials/merge-batch.ts simulate               # every named scenario
 node scripts/trials/merge-batch.ts simulate interaction   # one of them
 ```
 
-The scenarios are `bad-middle`, `interaction`, `base-update`, `restart`, `flaky-runner`, `broken-runner`, `stale-approval` and `stack` (`src/merge-batch/scenarios.ts`). Their commits, checks and minutes are made up: what they print is an example, not a measurement.
+The scenarios are `bad-middle`, `interaction`, `base-update`, `red-base`, `restart`, `flaky-runner`, `broken-runner`, `stale-approval` and `stack` (`src/merge-batch/scenarios.ts`). Their commits, checks and minutes are made up: what they print is an example, not a measurement.
 
 Sample output, `simulate bad-middle`, shortened:
 
@@ -69,16 +69,18 @@ bad-middle
 - **Landing.** One function, `landing.ts`, lets a commit land. It takes an identity and refuses it unless the live base and heads still make it, every head is approved, every required check passed on every platform, and what each change depends on is under it.
 - **Groups.** Up to three approved changes in queue order, on one branch, with no file in common. A change whose dependency is neither landed nor ahead of it in the group is passed over. The first change that cannot join ends the group, so none jumps ahead of it.
 - **A failed group** is split: each change is tested alone, then each pair, on the current base. A change that fails alone is returned. When all pass alone, the later of the first failing pair is returned and both are named; when every pair passes too, the last is returned and all are named. A stacked change is always tested with what it is stacked on.
+- **A base from outside** (one the queue neither started on nor landed) is tested on its own before a change is returned for failing alone on it. A base that fails blames nobody, and nothing goes to that branch until it moves.
+- **A returned or stopped change** is released by a new, approved head.
 - **What a worker gets back:** the candidate, the failing check, platform and test, whether the change failed alone or only with others, and the commands that repeat it.
 - **A moved base or head** makes another candidate. A run that ends after the move is refused, and blames nothing.
-- **A runner that did not start a job** gets one rerun of the same candidate. A second time stops the group, returns nothing to a worker, and lets the others go on. A new head releases a stopped change.
+- **A runner that did not start a job** gets one rerun of the same candidate. A second time stops the group, returns nothing to a worker, and lets the others go on.
 - **A push** makes the approval stale, and the change leaves the group. A new approval takes it to the back of the queue.
 - **A restart** keeps only the log. A run under way is lost and paid for, then run again. A landing begun and not recorded is looked up on the branch, and is not made again.
 
 ### What the simulator leaves out
 
 - One candidate is under test at a time. GitHub's queue tests several merge groups at once, so the clock here is not its latency.
-- A failing test is taken as the change's fault. Only a job the runner did not start is treated as flaky: a test that fails at random is not told apart.
+- A failing test on a sound base is taken as the change's fault. Only a job the runner did not start is treated as flaky: a test that fails at random is not told apart.
 - It reads no repository and no code host. It decides on what a scenario says of each commit.
 
 `src/merge-batch/landing.test.ts` runs 3000 seeded orders of pushes, approvals, base updates, restarts and failures, and checks every landing against the recorded results. It finds no commit landed without its own pass, and it does find one under two deliberately weakened rules. This is a search, not a proof of every order, and it speaks for the simulator only: the live path is GitHub's queue, which is unchanged.
