@@ -77,4 +77,3 @@ test("HEY-673: when told fails after a notice was delivered, it is not typed aga
   assert.deepEqual(board.prompts(HOLDER).filter((text) => text === NOTICE_TEXT), [NOTICE_TEXT]);
   assert.deepEqual(board.calls(), [TOLD, TOLD]);
 });
-
