@@ -2,7 +2,7 @@
  * Which test titles a change loses, and whether the pull request's body says so (HEY-356). PURE.
  *
  * Titles are COUNTED over the whole tree, so one that moved to another file is matched there, and one of two copies removed is one title gone.
- * A title that is not a plain string is matched by its source text. A change to such a title, like a rewording of a plain one, reads as gone: the check cannot tell it from a removal.
+ * A title that is not a plain string is matched by its source text. A change to such a title, like a rewording of a plain one, reads as gone, unless its file still holds the old text: the check cannot tell it from a removal.
  * A missing title whose text its file still holds is not called gone: the check asks whether it is still a test, since a commented-out one looks the same. It is counted with the rest.
  */
 import type { Title } from "./read-titles.types.ts";

@@ -81,10 +81,13 @@ function judge(look: Look, answer: PaperworkAnswer, { key, seenAs, cleared }: Ju
   return lift(look, key);
 }
 
-/** Says `why` the paperwork of `look` was not read, and holds nothing at the head `key`. */
-function unreadHead(look: Look, key: string, why: string): null {
-  log(`${look.url}: its paperwork could not be read (${why}), so its reviewer is not held back`);
-  return lift(look, key);
+/** Says `why` the paperwork of `look` was not read. A hold at the head `key` read from the description it still has stands, whichever release made it; else nothing is held. */
+function unreadHead(look: Look, key: string, why: string): string | null {
+  const { ctx, url, state } = look;
+  const blocked = ctx.reviewerReposts.get(key)?.blocked;
+  const standing = blocked?.body === digestOf(state) ? standingHold(url, blocked) : null;
+  log(`${url}: its paperwork could not be read (${why}), so ${standing === null ? "its reviewer is not held back" : "the hold read before stands"}`);
+  return standing ?? lift(look, key);
 }
 
 /** Takes an earlier paperwork block of `look` off the head `key`. The time its worker was asked stays, so a head asks for one round. */

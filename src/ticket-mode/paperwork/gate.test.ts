@@ -24,6 +24,7 @@ import { reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { HandReviewRefusalError } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import { reviewerWordOn } from "../pool-reviewers/pool-reviewers.ts";
 import { reviewNewHeads } from "../pool-reviewers/pool-reviewers/new-head-sweep.ts";
+import { isStillBlockedAt } from "../pool-reviewers/reviewer-start-attempts/head-holds.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { recordAsks } from "../review-blocks/ask-worker.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
@@ -124,6 +125,29 @@ test("HEY-689: a head a new release still finds incomplete keeps the hold's star
   const blocked = run.live.ctx.reviewerReposts.get(key)?.blocked;
   assert.deepEqual([blocked?.at, blocked?.release], [START, "v9.9.9"]);
   assert.equal(run.reviewer.started.length, 0);
+});
+
+test("HEY-689: a hold of another release stands while the new one cannot read the paperwork, and is lifted once it can", async () => {
+  const run = await board({ missesOf: () => [] });
+  const key = `${run.url}@${HEAD}`;
+  run.live.ctx.reviewerReposts.set(key, { attempts: 0, blocked: heldBlock(run, "v0.0.1") });
+  run.facts.broken = true;
+  const said = await stderrOf(run.look);
+  assert.equal(run.reviewer.started.length, 0);
+  assert.equal(run.live.ctx.reviewerReposts.get(key)?.blocked?.at, START);
+  assert.match(said, /its paperwork could not be read \(gh is down\), so the hold read before stands/);
+  run.facts.broken = false;
+  await run.look();
+  assert.equal(run.reviewer.started.length, 1);
+});
+
+test("HEY-689: a hold of another release no longer blocks its head, and one of this release does", async () => {
+  const run = await board();
+  await run.look();
+  const state = present(await run.host.readReviewState(run.url), "the review state of the run's pull request");
+  assert.equal(isStillBlockedAt(run.live.ctx, run.url, state), true);
+  run.live.ctx.reviewerReposts.set(`${run.url}@${HEAD}`, { attempts: 0, blocked: heldBlock(run, "v0.0.1") });
+  assert.equal(isStillBlockedAt(run.live.ctx, run.url, state), false);
 });
 
 /** The block that `release` kept for the head of `run`, read from the description it still has. */
