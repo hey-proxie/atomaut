@@ -22,7 +22,7 @@ import { keptSlots } from "../queue-store/queue/held-back.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { admit } from "./admission.ts";
 import type { Candidate } from "./admission.types.ts";
-import type { Admitting, FilledStarts, FitGate, FitState, PassSoFar, RunWait, Start, Wait, WaitOf, WithFitWait } from "./pool-fit.types.ts";
+import type { Answers, FilledStarts, FitGate, FitState, PassSoFar, RunWait, Start, Wait, WaitOf, WithFitWait } from "./pool-fit.types.ts";
 import { roleOf, ticketRunKeys } from "./run-keys.ts";
 
 
@@ -96,19 +96,16 @@ export function fitGate(context: PoolContext, already: readonly Entry[] = []): R
   const doesFit = (entry: Entry): boolean => {
     const wait = github.waitOf(entry) ?? givingWay(entry, starts) ?? waitFor(context, runOf(entry), candidateOf(context, entry)) ?? crowding(context, entry, starts);
     starts.asked.set(runOf(entry), wait);
-    return isAdmitted(entry, wait, { waiting, github });
+    noteAnswer(entry, wait, { waiting, github });
+    return wait === null;
   };
   return { fits: doesFit, waiting };
 }
 
-/** Whether the run of `entry` starts, by its `wait`: why it does not is kept in `waiting`, and the `github` gate is told of one that does. */
-function isAdmitted(entry: Entry, wait: Wait | null, { waiting, github }: Admitting): boolean {
-  if (wait === null) {
-    github.passes(entry);
-    return true;
-  }
-  waiting.set(entry.ticket.key, wait);
-  return false;
+/** Note the answer `wait` for the run of `entry`: why it does not start is kept in `waiting`, and the `github` gate is told of one that does. */
+function noteAnswer(entry: Entry, wait: Wait | null, { waiting, github }: Answers): void {
+  if (wait === null) github.passes(entry);
+  else waiting.set(entry.ticket.key, wait);
 }
 
 /** What a pass of `context` keeps for its filled starts, with the runs `already` admitted and its `github` gate: the queue is read for them once, when the first is asked about. */
