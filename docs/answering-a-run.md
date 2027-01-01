@@ -78,6 +78,10 @@ When a call gets no answer at all in 20 s, the tool asks the board for its healt
 
 Every brief tells a worker to read the ticket's `## Decisions` sections before the plan: a decision overrides the plan, its files and the worker's own preference. The planner's brief asks for a `## Ticket decisions` section in the plan, one `Follows:` or `Conflicts:` bullet for each decision, and the board does not attach a plan that has a `Conflicts:` bullet or no such section. The reviewer reads the ticket's decisions through `decisionsOf` (`ticket-decisions.ts`).
 
+## A question a project decision has settled (HEY-638)
+
+Before a run is parked, an accepted decision in the repository's `.atomaut/decisions/` that asks the same question answers it, with no model and no setting: see [Project guidance](guide/project-guidance.md). The entry is an automatic answer like the one below, and this call overrules it. A person's answer through this route is also kept as a proposed decision when the repository keeps decisions (`atomaut guidance proposals`); it is no policy until an owner accepts and commits it.
+
 ## A question answered automatically (A11-438)
 
 With `tickets.autoAnswer` on in the host file (off by default), a cheap model tries a worker's question before the run is parked for a person. It takes only a `needs-human` that names no item of the escalation list. A talk session's, a batch's, an outcome the board could not read, and a question the run asks again after it was answered automatically always wait for a person.

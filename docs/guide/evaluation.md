@@ -2,7 +2,7 @@
 
 `atomaut eval` says whether a candidate version of atomaut does better than a baseline on the same tickets. The rule is written in a plan before any run, and the answer is "insufficient evidence" whenever the runs do not show one.
 
-This version holds the rule, an offline demo, the capture of past tickets as cases, and `run`, which runs two versions of atomaut on those cases in sandboxes. The blind judge and the pilot list of tickets are not built yet. The worker eval ([run-eval](../run-eval.md)) is unchanged.
+It holds the rule, an offline demo, the capture of past tickets as cases, `run`, which runs two versions of atomaut on those cases in sandboxes, a blind judge of two builds, and a pilot list of 20 merged tickets. The worker eval ([run-eval](../run-eval.md)) is unchanged.
 
 ## Commands
 
@@ -78,13 +78,13 @@ Each case is run `trialsPerCase` times in each arm, and the order of the arms al
 
 **The task.** The builder's repository is one new commit made from the files of the pre-work commit, with no remote, no other object and no link to your checkout.
 
-**Passing.** A trial passes when the case's check recipe passes with the merged work's test files put over the builder's tree. The same recipe without them is recorded as a required check. A case whose held-out tests do not apply, which has none, or whose dependencies cannot be installed is `not-started`. Dependencies are installed with `--ignore-scripts`, so a package that builds itself in an install script does not work.
+**Passing.** A trial passes when the case's check recipe passes with the merged work's test files put over the builder's tree. The same recipe without them is recorded as a required check. The install the recipe starts with is left out of both: the dependencies were installed before any builder ran, and the sandbox has no registry to repeat it from. A case whose held-out tests do not apply, which has none, or whose dependencies cannot be installed is `not-started`. Dependencies are installed with `--ignore-scripts`, so a package that builds itself in an install script does not work.
 
 **Interventions** are counted as 1 when the builder ends with `needs-human`, else 0. The other ways a person steps in on the board are not simulated.
 
 ### What a builder can reach
 
-Every command of a builder, the checks and the brief writer run in `bwrap`: an empty home, a cleared environment, no network, and one writable folder, the trial's own. It can read the system's program folders and the node toolchain, and nothing else: not the other arm, the held-out tests, your checkouts, the state directory or a credential. The one exception to "no network" is the dependency install, which runs before any builder and without the case's held-out files. A host where `bwrap` cannot make a sandbox (macOS, or a kernel that refuses user namespaces) runs nothing.
+Every command of a builder, the checks and the brief writer run in `bwrap`: an empty home, a cleared environment, no network beyond its own loopback (`localhost`), and one writable folder, the trial's own. pnpm is told there is no registry and to take the installed dependencies as they are. It can read the system's program folders and the node toolchain, and nothing else: not the other arm, the held-out tests, your checkouts, the state directory or a credential. The one exception to "no network" is the dependency install, which runs before any builder and without the case's held-out files. A host where `bwrap` cannot make a sandbox (macOS, or a kernel that refuses user namespaces) runs nothing.
 
 A live builder's program, Claude Code itself, runs outside the sandbox, because it must reach the provider with your account. It starts in, and keeps its temporary files in, folders the sandbox cannot write, and no folder the sandbox can write is on its `PATH`. It is given no settings file, no MCP server and one tool, `Bash`, each command of which runs in the sandbox ([ADR 0031](../adr/0031-a-claude-reviewers-shell-commands-are-sandboxed-not-the-program.md)).
 
@@ -148,6 +148,48 @@ A case is one pair, however many trials it has. A timeout and a crash count as n
 | `no useful difference` | the 95% interval of the change (Student's t over the cases) lies inside the smallest useful change either way, the inconclusive cases could not move it out, and there are enough cases that a kind of case never seen is rarer than that change (29 for 10 points); or the gain is shown but a limit is broken |
 
 The limits: no required check of a case may pass less often in the candidate than in the baseline, case by case, and the median cost may not rise by more than the plan allows.
+
+## The blind judge
+
+`judgeBuilds` (`src/ticket-eval/judge/judge.ts`) says which of two builds of one task is better. No command calls it: `eval run` decides by the held-out tests alone, and its verdict never uses a judge. It is there for a caller that has two builds to choose between.
+
+It takes the task tree both started from, each build's folder, label and whether it passed its checks, the task's criteria, the words to hide and the file the mapping is written to.
+
+- **Checks first.** When one build passed its checks and the other did not, the passing one wins and no judge is asked.
+- **What the judge reads:** the criteria and one diff for each build, against the task tree (`treeDiff`). Labels and folder paths are not part of it. The caller's `hide` words (version refs and shas, model names, authors), full model ids and signature lines (`Co-Authored-By`, `Generated with Claude Code`) are replaced by `[hidden]`, and so is each build's folder and the one that holds it. A word the caller does not name, or a maker described in other words, is not detected. A file a build's own `.gitignore` names is not in its diff, nor is anything in a `.git` or `node_modules` folder, nor a pipe or a socket. git never works in a build's folder: the files are copied out and staged by a repository of the judge's own, read byte for byte whatever the build's `.gitattributes` says.
+- **Order:** chosen at random, and the judge is asked twice with it reversed. The same build both times wins. Anything else is a tie.
+- **Inconclusive:** an answer that cannot be read, a judge that fails, or a diff over 200,000 characters. It is never read as a tie.
+- **The mapping** of 1 and 2 to the labels is written to the caller's file. The judge's process starts in an empty folder of its own and is given no tool. Claude Code also reads the file an `@path` in its prompt names, so every `@` is sent as a full-width one.
+
+`claudeJudge` is the real judge: Claude Code with no tool, no settings file and no MCP server. It asks only while `tickets.evalLive` is on, and each question is held to the caller's dollars and time. The diffs are untrusted text, so one that argues with the judge can sway it: prefer the checks.
+
+## The pilot
+
+[`evals/sets/pilot.json`](../../evals/sets/pilot.json) names 20 merged tickets of this repository, each with its base commit and pull request. Capture them on the host that ran the tickets (a case is private and is not committed):
+
+```sh
+for key in $(node -p 'require("./evals/sets/pilot.json").map((e) => e.ticket).join(" ")'); do atomaut eval capture "$key"; done
+```
+
+On 2027-01-01 all 20 captured on the board's host with nothing missing, 13 in the development set and 7 in holdout.
+
+**The pilot cannot be scored yet.** Captured does not mean scorable. A case passes only when the repository's whole check passes in the sandbox, and this repository has tests that need the host. HEY-654 is the ticket that makes it scorable, and until then no comparison on the pilot is a result. Measured on 2027-01-01 by putting each merged diff itself into a trial's tree and scoring it: HEY-615, 629, 632, 633, 634 and 635 were all scored `failed` (tests that need a cgroup, the host's suite slots or herdr failed, and two test files ran over their spawn limits), and HEY-653's merged diff did not apply to its base commit. The other 13 cases were not measured. Until the merged work passes on a case, a run on it says nothing about either version, so do not spend credits on it. A run's work folder must also be short: with a long `TMPDIR`, 57 more tests failed with `ENAMETOOLONG`.
+
+**No live trial of the pilot has been run.** It spends credits, and nobody has authorized it. To run it, turn `tickets.evalLive` on, then:
+
+```sh
+atomaut budget run --name=eval -- atomaut eval run --baseline <ref> --candidate <ref> --live --max-usd <dollars> \
+  --hypothesis "<what is being tested>" $(node -p 'require("./evals/sets/pilot.json").map((e) => "--case " + e.ticket).join(" ")')
+```
+
+The cost below is a projection, not a measurement of this command. It scales the [measured cost of the worker eval's first set](../run-eval.md#the-measured-cost-of-the-first-set) (other tickets, Opus at medium effort): about 9.7M tokens and 25 minutes a trial.
+
+| trials per case in each arm | trials | tokens | time, one at a time |
+|---|---|---|---|
+| 3, the default plan | 120 | about 1.16 billion | about 50 hours |
+| 1 | 40 | about 390 million | about 17 hours |
+
+Both are over the default `tickets.evalTokenCap`, so raise it for the run or it stops early. No dollar figure was measured: `--max-usd` is yours to choose. 20 cases is the default plan's floor, so one inconclusive case leaves too few for a verdict, and 20 may not be enough to show a difference at all.
 
 ## The results file
 

@@ -2,19 +2,22 @@
  * A trial's folder: the task tree, the brief's files, the stand-ins for every program that would leave the machine, and the sandbox that holds only this folder.
  */
 import { cpSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { writeStandIns } from "../../run-eval/sandbox.ts";
 import { nameOf } from "../../run-eval/ticket-place.ts";
 import type { ArmRequest } from "./arm-brief.types.ts";
 import { ARM_ENTRY } from "./arms.ts";
 import { copyAttachments } from "./cases.ts";
+import { storeEnvironment } from "./prepare.ts";
 import type { Box, RunContext, TrialAsk } from "./run.types.ts";
 import { TASK_AUTHOR } from "./task-tree.ts";
 import { inWall } from "./wall.ts";
 
 const BRIEF_MS = 120_000;
 const BOX_FOLDERS = ["folder", "ticket", "record", "home", "tmp"];
+/** A trial has no registry: a package manager says so at once, and does not doubt or replace the dependencies installed before it. */
+const NO_REGISTRY = { npm_config_offline: "true", pnpm_config_offline: "true", pnpm_config_trust_lockfile: "true", pnpm_config_verify_deps_before_run: "false" };
 
 /** The name, without its owner, of the repository of the `ready` case, as the brief names its clone. */
 const repositoryOf = ({ ready }: TrialAsk): string => nameOf(ready.input.repository as string);
@@ -31,7 +34,7 @@ export function layOut(box: string, ask: TrialAsk, { toolchain }: RunContext): B
   const tree = layTree(box, ask);
   const ticket = join(box, "ticket");
   const environment = {
-    ...toolchain.environment, ...TASK_AUTHOR, HOME: join(box, "home"), TMPDIR: join(box, "tmp"), PATH: [join(box, "bin"), ...toolchain.path].join(":"),
+    ...toolchain.environment, ...TASK_AUTHOR, ...NO_REGISTRY, ...storeEnvironment(dirname(ask.ready.tree)), HOME: join(box, "home"), TMPDIR: join(box, "tmp"), PATH: [join(box, "bin"), ...toolchain.path].join(":"),
     ATOMAUT_HOST: join(box, "no-host.json"), GIT_ALLOW_PROTOCOL: "file", COREPACK_ENABLE_NETWORK: "0", EVAL_TREE: tree, EVAL_TICKET_DIR: ticket,
   };
   return { box, tree, ticket, wall: { writable: box, readable: toolchain.readable, environment, cwd: join(box, "folder") } };

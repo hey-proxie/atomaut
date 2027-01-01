@@ -12,9 +12,18 @@ const SAME_AT = 0.8;
  * @param second the other
  */
 export function isSameQuestion(first: string, second: string): boolean {
+  return questionShare(first, second) >= SAME_AT;
+}
+
+/**
+ * The words both questions have, over the words either has: 0 to 1. PURE.
+ * @param first one question
+ * @param second the other
+ */
+export function questionShare(first: string, second: string): number {
   const [ours, theirs] = [wordsOf(first), wordsOf(second)];
   const shared = ours.intersection(theirs).size;
-  return shared > 0 && shared / ours.union(theirs).size >= SAME_AT;
+  return shared === 0 ? 0 : shared / ours.union(theirs).size;
 }
 
 /**

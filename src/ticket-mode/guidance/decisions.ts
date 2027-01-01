@@ -32,7 +32,7 @@ export async function decisionsIn(source: GuidanceSource, { today, labels }: Dec
  * Every decision file of the repository, read; one that cannot be is among the unreadable.
  * @param source the repository's guidance
  */
-async function readDecisions(source: GuidanceSource): Promise<ReadDecisions> {
+export async function readDecisions(source: GuidanceSource): Promise<ReadDecisions> {
   const paths = source.files.map(({ path }) => path).filter((path) => isDecisionFile(path));
   const found = [];
   for (const path of paths) found.push({ path, got: await attemptAsync(async () => decisionOf(path, await source.read(path))) });
@@ -43,13 +43,13 @@ async function readDecisions(source: GuidanceSource): Promise<ReadDecisions> {
 const isDecisionFile = (path: string): boolean => path.startsWith(DECISIONS_FOLDER) && path.endsWith(".md") && !path.endsWith("/README.md");
 
 /** Of the decisions `read`, the accepted ones no accepted one replaces. PURE. */
-function standingOf(read: readonly Decision[]): Decision[] {
+export function standingOf(read: readonly Decision[]): Decision[] {
   const accepted = read.filter((decision) => decision.status === "accepted");
   const replaced = new Set(accepted.flatMap((decision) => decision.supersedes.filter((id) => id !== decision.id)));
   return accepted.filter((decision) => !replaced.has(decision.id));
 }
 
-const isInLabels = (decision: Decision, labels: DecisionContext["labels"]): boolean => labels === null || decision.labels.length === 0 || decision.labels.some((label) => labels.includes(label));
+export const isInLabels = (decision: Decision, labels: DecisionContext["labels"]): boolean => labels === null || decision.labels.length === 0 || decision.labels.some((label) => labels.includes(label));
 
 /**
  * Why `decision`, accepted and not superseded, is still not to be relied on `today`, its paths looked for in `source`; or null.
@@ -87,7 +87,7 @@ const isOverlapping = <T>(first: readonly T[], second: readonly T[], isMet: Meet
 const isUnder = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder}/`);
 
 /** What a decision decides: its `## Decision` section, else its whole `body`, with the layout taken out. PURE. */
-function verdictOf({ body }: Decision): string {
+export function verdictOf({ body }: Decision): string {
   const section = /^##[ \t]+Decision[ \t]*$([\s\S]*?)(?=^##[ \t]|(?![\s\S]))/m.exec(body)?.[1];
   return (section ?? body).replaceAll(/\s+/g, " ").trim().toLowerCase();
 }

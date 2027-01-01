@@ -106,11 +106,11 @@ export function writeCase(world: CaseWorld, fixture: CaseFixture): void {
 
 const caseFile = ({ key, split = "development" }: CaseFixture) => ({ version: 1, ticket: key, split, capturedAt: "2027-01-01T00:00:00Z", ticketSource: "as-started", incomplete: [] });
 
-/** The `builder.json` of the case `key`, whose pre-work commit is `preWork` unless `isWithoutPreWork`, and whose trials have `trialMinutes`. */
-const builderFile = ({ key, isWithoutPreWork, trialMinutes = 2 }: CaseFixture, preWork: string) => ({
+/** The `builder.json` of the case `key`, whose pre-work commit is `preWork` unless `isWithoutPreWork`, and whose trials have `trialMinutes` and run `check`. */
+const builderFile = ({ key, isWithoutPreWork, trialMinutes = 2, check = "node --test" }: CaseFixture, preWork: string) => ({
   ticket: { key, title: "sum adds" }, acceptance: "sum adds", repository: "acme/widgets", preWorkCommit: isWithoutPreWork ? null : preWork,
   environment: { platform: "linux", node: null, packageManager: "npm" }, provider: null, model: null, modelIds: [], effort: null,
-  budgets: { trialMinutes, timeBudget: null }, check: { command: "node --test", from: "test" }, attachments: [],
+  budgets: { trialMinutes, timeBudget: null }, check: { command: check, from: "test" }, attachments: [],
 });
 
 /** The results file of the run kept in `folder`. */

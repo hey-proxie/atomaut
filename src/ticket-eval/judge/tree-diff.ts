@@ -1,0 +1,83 @@
+/**
+ * The diff of what a builder left against the task tree it started from. The builder wrote its folder, so git never works in it: its files are copied out, with every `.git`,
+ * dependency folder and special file left behind, and staged by a repository of this module's own, whose attributes no file of the builder's overrides.
+ */
+import { execFileSync } from "node:child_process";
+import { cpSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import type { Places, StagingGit } from "./judge.types.ts";
+
+const BIG_BUFFER = 64 * 1024 * 1024;
+const GIT_TIMEOUT_MS = 120_000;
+/** Folders that are never a builder's work: a repository's own data, and installed dependencies. */
+const LEFT_BEHIND = new Set([".git", "node_modules"]);
+/** Every file is read byte for byte, whatever a `.gitattributes` of the builder's says. */
+const ATTRIBUTES = "* -text -eol -ident -filter -working-tree-encoding\n";
+/** No setting of the host's or the user's reaches the diff. */
+const SETTINGS = ["core.hooksPath=/dev/null", "core.fsmonitor=false", "core.autocrlf=false", "core.excludesFile=/dev/null", "core.attributesFile=/dev/null"];
+const GITLINK = "160000 ";
+
+/**
+ * The diff of the files in `tree` against the `HEAD` of `base`, as text. Nothing is written to either folder.
+ * @param base the task tree, as the run made it
+ * @param tree the folder a builder left
+ */
+export function treeDiff(base: string, tree: string): string {
+  const scratch = mkdtempSync(join(tmpdir(), "atomaut-judge-diff-"));
+  try {
+    return diffThrough({ scratch, base: resolve(base), tree: resolve(tree) });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/** Reads the diff of `tree` against `base` through a repository and a copy of the files in `scratch`. */
+function diffThrough({ scratch, base, tree }: Places): string {
+  const files = join(scratch, "files");
+  copyOut(tree, files);
+  const repository = repositoryOver(join(scratch, "repository"), base);
+  const head = gitIn(scratch, [`--git-dir=${join(base, ".git")}`])(["rev-parse", "HEAD"]).trim();
+  return stagedDiff(gitIn(files, [`--git-dir=${repository}`, `--work-tree=${files}`]), head);
+}
+
+/** Copies the builder's files from `tree` into `files`. A link stays a link, and a pipe or a socket, which would never end, is not read. */
+function copyOut(tree: string, files: string): void {
+  cpSync(tree, files, { recursive: true, verbatimSymlinks: true, filter: isCopied });
+}
+
+function isCopied(path: string): boolean {
+  const entry = lstatSync(path);
+  return !LEFT_BEHIND.has(basename(path)) && (entry.isFile() || entry.isDirectory() || entry.isSymbolicLink());
+}
+
+/** Makes an empty repository in `folder` that reads the objects of `base`, and answers it. */
+function repositoryOver(folder: string, base: string): string {
+  mkdirSync(folder);
+  gitIn(folder, [])(["init", "--quiet", "--bare", "--template=", "."]);
+  mkdirSync(join(folder, "info"), { recursive: true });
+  writeFileSync(join(folder, "info", "attributes"), ATTRIBUTES);
+  writeFileSync(join(folder, "objects", "info", "alternates"), `${join(base, ".git", "objects")}\n`);
+  return folder;
+}
+
+/** What runs git in `cwd` on the repository `words` name. */
+function gitIn(cwd: string, words: readonly string[]): StagingGit {
+  const environment = sandboxGitEnvironment({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" });
+  const settings = SETTINGS.flatMap((setting) => ["-c", setting]);
+  return (command) =>
+    execFileSync("git", [...settings, ...words, ...command], { cwd, env: environment, encoding: "utf8", maxBuffer: BIG_BUFFER, timeout: GIT_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
+}
+
+/** Stages every file with `git` over the commit `head`, and answers what differs. A submodule is taken out first, so what stands in its folder is read as files. */
+function stagedDiff(git: StagingGit, head: string): string {
+  git(["read-tree", head]);
+  for (const path of submodules(git)) git(["update-index", "--force-remove", "--", path]);
+  git(["add", "--all"]);
+  return git(["diff", "--cached", "--text", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", head]);
+}
+
+const submodules = (git: StagingGit): string[] =>
+  git(["ls-files", "--stage", "-z"]).split("\0").filter((line) => line.startsWith(GITLINK)).map((line) => line.slice(line.indexOf("\t") + 1));

@@ -268,11 +268,12 @@ test("HEY-588: a link write is seen by every read that is out, not only the last
 });
 
 test("HEY-588: a link to a ticket whose run has started reads nothing", async () => {
-  const { entry, call, pass, state } = await linkBoard();
+  const { entry, call, pass, settled, state } = await linkBoard();
   await pass();
   assert.equal(entry().phase, "running", "POSITIVE CONTROL: the run is at work");
   state.reads.length = 0;
   await call("link");
+  await settled();
   assert.deepEqual(state.reads, []);
 });
 

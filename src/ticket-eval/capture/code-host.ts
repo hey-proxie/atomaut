@@ -10,6 +10,12 @@ const MANAGERS = [
   { name: "yarn", lockfile: "yarn.lock", install: "yarn install --frozen-lockfile" },
 ] as const;
 
+/** The `check` of a captured recipe without the dependency install it starts with, for a tree whose dependencies are installed already. PURE. */
+export function withoutInstall(check: string): string {
+  const found = MANAGERS.find(({ install }) => check.startsWith(`${install} && `));
+  return found === undefined ? check : check.slice(found.install.length + " && ".length);
+}
+
 /**
  * The pull request an address names. THROWS on an address that names none, and on a code host that cannot answer.
  * @param codeHost the code host's reads

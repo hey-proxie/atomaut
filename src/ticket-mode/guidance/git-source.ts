@@ -23,6 +23,8 @@ const MOST_FILE_BYTES = 1_000_000;
 /** The mode git gives a symbolic link, whose blob is the path it points to and not a text. */
 const SYMLINK_MODE = "120000";
 
+const GITHUB_ORIGIN = /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/;
+
 const runAsync = promisify(execFile);
 
 /**
@@ -72,7 +74,19 @@ function fileOf(line: string): GuidanceFile {
 
 function sourceOf(clone: string, branch: string, files: readonly GuidanceFile[]): GuidanceSource {
   const objectOf = (path: string): string => `refs/remotes/${branch}:${path}`;
-  return { ref: branch, files, read: (path) => readFile(clone, objectOf(path), files.find((file) => file.path === path)), exists: (path) => isHeld(clone, objectOf(path)) };
+  return { ref: branch, files, read: (path) => readFile(clone, objectOf(path), files.find((file) => file.path === path)), exists: (path) => isHeld(clone, objectOf(path)), addressOf: (path) => fileAddressOf(clone, branch, path) };
+}
+
+/**
+ * The web address of the file `path` of the checkout at `clone`, on the branch `ref`, when its `origin` is on GitHub; else undefined.
+ * @param clone the checkout's path
+ * @param ref the remote branch, such as `origin/main`
+ * @param path the file's path from the root
+ */
+async function fileAddressOf(clone: string, ref: string, path: string): Promise<string | undefined> {
+  const origin = await attemptAsync(() => git(clone, ["config", "--get", "remote.origin.url"]));
+  const slug = origin.ok ? GITHUB_ORIGIN.exec(origin.value.trim())?.[1] : undefined;
+  return slug === undefined ? undefined : `https://github.com/${slug}/blob/${ref.slice(ref.indexOf("/") + 1)}/${path}`;
 }
 
 /** The text of `object` in `clone`, unless its `file` is refused. */

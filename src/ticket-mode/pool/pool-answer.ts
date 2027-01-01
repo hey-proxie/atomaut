@@ -19,6 +19,7 @@ import type { Answer, Answered, AnsweredEntry, AskedAnswer, AutomaticEntry, Sent
 import { isOverruling, requestRefusal, waitingRefusal } from "./pool-answer/answer-refusals.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import { herdrRefusal } from "./pool-herdr.ts";
+import { proposeFromAnswer } from "./pool-proposal.ts";
 import { isPlanning, runPlace, update } from "./pool-state.ts";
 export { isBadName } from "../decisions/answer-decision.ts";
 
@@ -51,9 +52,18 @@ export async function answer(context: PoolContext, key: string, given: Answer): 
 async function answerWhileAnswering(context: PoolContext, key: string, asked: AnsweredEntry): Promise<Answered> {
   const { answering } = context;
   try {
-    return await deliver(context, key, await writeHeld(context, asked.entry, asked));
+    return await deliverAndPropose(context, asked, await writeHeld(context, asked.entry, asked));
   } finally {
     answering.delete(key);
+  }
+}
+
+/** Sends the run of `entry`, on the pool `context`, the answer `written` into its ticket, then proposes it as a project decision, whether or not the run took it. */
+async function deliverAndPropose(context: PoolContext, { entry }: AnsweredEntry, written: Told): Promise<Answered> {
+  try {
+    return await deliver(context, entry.ticket.key, written);
+  } finally {
+    await proposeFromAnswer(context, entry, written);
   }
 }
 

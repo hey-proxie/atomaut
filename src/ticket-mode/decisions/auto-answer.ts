@@ -29,7 +29,7 @@ export function canAutoAnswer(settings: AutoAnswerSettings | undefined, entry: E
  * Whether a run has an agent of its own the answer can be sent to: not a talk session, whose person is in its terminal, nor a batch's run, and with its workspace open. PURE.
  * @param entry the run to check
  */
-const hasAgentToTell = (entry: Entry): boolean => entry.talk !== true && entry.batch === undefined && entry.workspace !== undefined;
+export const hasAgentToTell = (entry: Entry): boolean => entry.talk !== true && entry.batch === undefined && entry.workspace !== undefined;
 
 /**
  * Whether a stop under `escalation` may be answered automatically: it names no item of the escalation list (HEY-52). PURE.

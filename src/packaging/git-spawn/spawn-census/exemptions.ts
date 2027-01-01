@@ -88,6 +88,7 @@ export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
  * the entry names where the value comes from. The verdict stays with the file: an exempted file must not spawn anything that can be git.
  */
 export const COMMAND_IS_NOT_GIT: Record<string, string> = {
+  "src/ticket-eval/judge/claude-judge.ts": "the command is the host's `claude`, the program `eval run` names, given the environment `offlineEnvironment` built, which holds no `GIT_*` variable; it is not git",
   "src/ticket-eval/run/wall.ts":
     "`spawnSync(BWRAP, ...)` probes for a sandbox: `BWRAP` is one of three absolute paths of `bwrap`, or the name `bwrap`, and it runs `true`",
   "src/row-file/issue-body-and-region-checks/command-run.ts": "the runner of a filing's GitHub calls: every caller hands it to the code host's `argumentsRunOf`, which names `gh`; the one git read of the row file is a literal spawn with its own scrubbed environment",
