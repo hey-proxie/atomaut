@@ -47,15 +47,7 @@ function rewriteOnABranch(root: string, paths: readonly string[]): void {
   put(root, ".atomaut/project-goals.md", "UNCOMMITTED");
 }
 
-/** Commits the link under `.atomaut/` of the checkout at `root` and makes it what `origin` holds. */
-function publish(root: string): void {
-  fixtureGit(root, "add", ".atomaut/design-principles.md");
-  fixtureGit(root, "commit", "-q", "-m", "link");
-  fixtureGit(root, "update-ref", "refs/remotes/origin/trunk", "HEAD");
-}
-
 export function put(root: string, path: string, text: string): void {
   mkdirSync(dirname(join(root, path)), { recursive: true });
   writeFileSync(join(root, path), text);
 }
-

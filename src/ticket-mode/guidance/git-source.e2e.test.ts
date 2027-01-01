@@ -49,3 +49,9 @@ test("HEY-638: a file over a million bytes is not read", async () => {
   await assert.rejects(async () => source?.read(".atomaut/empirical-research.md"), /over 1000000 bytes/);
 });
 
+/** Commits the link under `.atomaut/` of the checkout at `root` and makes it what `origin` holds. */
+function publish(root: string): void {
+  fixtureGit(root, "add", ".atomaut/design-principles.md");
+  fixtureGit(root, "commit", "-q", "-m", "link");
+  fixtureGit(root, "update-ref", "refs/remotes/origin/trunk", "HEAD");
+}
