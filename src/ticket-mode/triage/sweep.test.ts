@@ -216,3 +216,12 @@ test("a proof the code host could not be asked about goes with the next run that
   await sweep();
   assert.equal(recordOf(record).lastRun?.notes, 2);
 });
+
+test("a proof whose check threw also goes with the next run that has something new", async () => {
+  const { board, clock, sweep, record } = swept({ fakes: { readPullMerge: async () => { throw new Error("502"); } } });
+  await sweep();
+  clock.now += 5 * HOUR;
+  board.found("A11-3", finding("The export forgets a column", { severity: "defect" }));
+  await sweep();
+  assert.equal(recordOf(record).lastRun?.notes, 2);
+});
