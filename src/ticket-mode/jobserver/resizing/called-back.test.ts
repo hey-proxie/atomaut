@@ -132,3 +132,10 @@ function callerNamed(pid: number): string | undefined {
 test("HEY-541: a lease that gives back names a waiting ask by its ticket, or by its service", () => {
   assert.deepEqual([callerNamed(2), callerNamed(5)], ["replay (HEY-2)", "replay (x.service)"]);
 });
+
+test("HEY-655: a caller short of memory leaves a wide lease of unnamed cores at an equal part for the caller that takes from it", () => {
+  const wide = lease("w", 8, { least: 0, over: { name: "eval", asked: undefined, elastic: { startedJobs: 8, perJobBytes: GB, workers: 8 } } });
+  const read = look(wide, lease("m", 4, { over: { name: "replay", at: 5 } }));
+  const beyondWhatIsFree = memoryRoom(read) + GB;
+  assert.deepEqual(most(read, caller("A", 4), caller("B", 1, beyondWhatIsFree)), [["A", "B"], { w: 4, m: 3 }]);
+});
