@@ -172,8 +172,8 @@ const TWENTY = history(...Array.from({ length: 9 }, (): [number, number] => [2.4
 const figuresOf = ({ memoryBytes, allowedBytes = memoryBytes }: Lease): number[] => [tenths(memoryBytes), tenths(allowedBytes)];
 
 test("HEY-658: a test run is booked its typical peak with 20% over and limited at its worst", () => {
-  const lease = scoped(TWENTY, { leastBytes: 5.5 * GB });
-  assert.deepEqual([workers(lease), ...figuresOf(lease), lease.isLimitBooked, lease.startBytes], [8, 3.1, 5.5, true, lease.allowedBytes]);
+  const lease = scoped(TWENTY, { leastBytes: 4.5 * GB });
+  assert.deepEqual([workers(lease), ...figuresOf(lease), lease.isLimitBooked, lease.startBytes], [8, 3.1, 5.3, true, lease.allowedBytes]);
 });
 
 test("HEY-658: the 5.5 GB least of a run bounds its limit and not its booking", () => {
