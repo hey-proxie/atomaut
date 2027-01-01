@@ -1157,7 +1157,7 @@ say_not_sent() {
 }
 
 # Prints what `git symbolic-ref -q HEAD` prints for `$PWD`, read from the repository's own files. `git` is asked wherever they could say otherwise: a
-# `GIT_*` variable that moves the search, a symlinked folder, a `.git` that is neither this account's folder nor a `gitdir:` file, a bare repository,
+# `GIT_*` variable that moves the search, a symlinked folder or `HEAD`, a `.git` that is neither this account's folder nor a `gitdir:` file, a bare repository,
 # a ref storage with no real `HEAD`.
 head_ref() {
   if [ -z "${GIT_DIR:-}${GIT_COMMON_DIR:-}${GIT_CEILING_DIRECTORIES:-}" ]; then
@@ -1219,13 +1219,14 @@ ledger_a=$1; ledger_b=$2
 ledger_query=
 [ "$1 $2" = "api graphql" ] && ledger_query=$(graphql_query_name "$@")
 
-# stdout is captured for the one call that can carry a cost and for a read that may be stored, and only when it is not a terminal.
 # The copies of one call live in one folder of its own, made once and removed once.
 scratch=
 make_scratch() {
   [ -n "$scratch" ] || scratch=$(mktemp -d "${TMPDIR:-/tmp}/gh-call.XXXXXX" 2>/dev/null) || scratch=
   [ -n "$scratch" ]
 }
+
+# stdout is captured for the one call that can carry a cost and for a read that may be stored, and only when it is not a terminal.
 copy=
 if { [ "$1 $2" = "api graphql" ] || [ "$cache_on" = 1 ]; } && [ ! -t 1 ]; then
   make_scratch && copy=$scratch/out

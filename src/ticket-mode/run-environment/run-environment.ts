@@ -12,7 +12,6 @@ import { claudePidIn } from "./pane-process.ts";
 import type { PaneProcReads } from "./pane-process.types.ts";
 import type { PaneEnvironment, RunEnvironmentOptions } from "./run-environment.types.ts";
 export { TMPDIR_ENV } from "../../test-host/session-temporary.ts";
-export { claudePidOf } from "./pane-process.ts";
 
 
 /**

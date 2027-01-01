@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { claudePidOf, livePaneEnvironment, lostKeys, parseEnviron, runEnvironmentOf } from "./run-environment.ts";
+import { claudePidOf } from "./pane-process.ts";
+import { livePaneEnvironment, lostKeys, parseEnviron, runEnvironmentOf } from "./run-environment.ts";
 
 /**
  * What `herdr pane process-info` answers for a pane whose foreground is `processes`.

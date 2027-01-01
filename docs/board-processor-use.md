@@ -86,7 +86,7 @@ The aim was 11. These are left, and why the shell cannot do their work:
 | `wc` twice | Whether the kept `ETag` has a body under it (HEY-669), and whether the ledger is over its limit. |
 | `flock` twice | The installation's slot and its start (pacing). |
 | `sed` | The calling command line in the ledger, which holds NUL bytes that `sh` cannot read. |
-| `tail`, `tee`, `mv` | Replaying the kept body, printing and storing it, and putting the entry in place in one step. |
+| `tail` twice, `mv` | Replaying the kept body to the caller and into the entry, and putting the entry in place in one step. |
 
 One difference in how it writes: `starts`, the pacing record, is written in place and no longer through `starts.new` and `mv`. Every reader and writer of it holds `starts.lock`.
 
