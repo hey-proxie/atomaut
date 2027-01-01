@@ -77,6 +77,10 @@ A repository without a register is audited too: every rule reads uncertain.
 - It does not read the code host's branch protection, so the required check is the one the register names.
 - A `lint` entry loads the repository's own ESLint configuration, which is code of that repository. Audit a repository you would lint.
 
+## Configuration, retention and migration
+
+The one setting is the register file. The audit stores nothing, so there is nothing to keep or expire. Nothing has to be migrated: an install or a repository with no register works as before.
+
 ## Rollback
 
 Remove `instruction-enforcement.json`: the audit then reads every rule as uncertain. Nothing else reads the file, and nothing blocks on the audit.
