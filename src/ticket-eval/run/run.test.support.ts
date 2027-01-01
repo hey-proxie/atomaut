@@ -1,14 +1,17 @@
 /**
  * Test support for `eval run`: a target repository with a pre-work commit and a later fix, an atomaut checkout whose two versions write different briefs, captured cases, and a host.
  */
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import { casesDirectory } from "../capture/capture.ts";
 import type { Results } from "../results.types.ts";
+import { runOptions } from "./command.ts";
 import type { CaseFixture, CaseWorld, HostPlaces, RunWorld } from "./run.test.support.types.ts";
+import { runEvaluation } from "./run.ts";
 import type { RunHost } from "./run.types.ts";
 import { wallRefusal } from "./wall.ts";
 
@@ -24,6 +27,9 @@ const HIDDEN_TEST = [
 /** What a fake builder runs to solve the case, only when its brief is the better version's. */
 export const SOLVE_WHEN_BETTER = `if grep -q better "$EVAL_TICKET_DIR/brief.md"; then echo '${FIXED}' > "$EVAL_TREE/sum.mjs"; fi`;
 
+/** Both repositories, built once for a test file and copied for each world, which starts no `git` of its own. */
+const repositories = copiedRepository("atomaut-test-eval-repos-", (root) => ({ target: targetRepository(join(root, "widgets")), atomaut: atomautRepository(join(root, "atomaut")) }));
+
 const PLAN = { version: 1, primaryMetric: "held-out-pass-rate", minimumImprovement: 0.1, minimumCases: 1, trialsPerCase: 1, maxMedianCostRise: 0.2 };
 
 /** A fresh world with its repositories and a state directory, and a plan of one trial over one case. */
@@ -31,8 +37,7 @@ export function runWorld(): RunWorld {
   const root = temporaryDirectory("atomaut-test-eval-");
   const temporary = join(root, "tmp");
   mkdirSync(temporary, { recursive: true });
-  const target = targetRepository(join(root, "widgets"));
-  const atomaut = atomautRepository(join(root, "atomaut"));
+  const { target, atomaut } = repositories();
   const plan = join(root, "plan.json");
   writeFileSync(plan, JSON.stringify(PLAN));
   const stateDirectory = join(root, "state");
@@ -113,3 +118,29 @@ export const resultsIn = (folder: string): Results => JSON.parse(readFileSync(jo
 
 /** What the run left in the temporary folder of `world`: nothing, once it has cleaned up. */
 export const leftIn = (world: RunWorld): string[] => readdirSync(world.temporary);
+
+/** Runs `eval run` on `world` with `words` besides its checkout, plan and `--out`, on `host`. */
+export async function evaluate(world: RunWorld, words: readonly string[], host: RunHost = world.host) {
+  const out = join(world.root, "out");
+  let printed = "";
+  const options = runOptions(["--repo", world.atomaut.repository, "--plan", world.plan, "--out", out, ...words], {});
+  const code = await runEvaluation(options, host, { write: (text) => { printed += text; }, cancelled: new AbortController().signal });
+  return { code, printed, out, results: resultsIn(out) };
+}
+
+/** The two versions of `world` a run compares. */
+export const versionsOf = (world: RunWorld) => ["--baseline", world.atomaut.plain, "--candidate", world.atomaut.better];
+
+/** A host of `world` with live runs on, whose `claude` is a script, and what `changes` say. */
+export const liveHost = (world: RunWorld, changes: Partial<RunHost>): RunHost => ({ ...world.host, isLiveOn: () => true, claude: fakeClaude(world), ...changes });
+
+/** A script in `world` standing for `claude`: it answers a result of 100 tokens and one dollar. */
+function fakeClaude(world: RunWorld): string {
+  const path = join(world.root, "claude");
+  writeFileSync(path, `#!/bin/sh\necho '{"type":"result","is_error":false,"total_cost_usd":1,"modelUsage":{"m":{"inputTokens":60,"outputTokens":40}}}'\n`);
+  chmodSync(path, 0o755);
+  return path;
+}
+
+/** How each of the `trials` of a run ended: its outcome, or why it never started. */
+export const reasonsOf = ({ trials }: Results) => trials.map(({ outcome, reason }) => (outcome === "not-started" ? reason : outcome));
