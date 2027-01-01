@@ -69,7 +69,7 @@ test("the report lists each run, and for every stuck one its run log and the boa
   let queue = changed(queued("FIX-1", "FIX-2"), "FIX-1", { phase: "running", startedAt: NOW, workspace: "w1", pane: "w1:p1" });
   queue = logEvent(queue, "FIX-1", { at: NOW, body: { kind: "started", model: "sonnet", effort: "high", instance: null } });
   queue = changed(queue, "FIX-2", { phase: "finished", finishedAt: NOW, outcome: { kind: "checked", reason: "nothing to change" } } as Partial<Entry>);
-  const result: ScenarioResult = { name: "a-fault", faults: "something broke", runs: verdicts(queue, NOW), journal: ["ticket:serve: FIX-1 lost its pane", "ticket:serve: FIX-2 checked"] };
+  const result: ScenarioResult = { name: "a-fault", faults: "something broke", runs: verdicts(queue, NOW), journal: ["ticket:serve: FIX-1 lost its pane", "ticket:serve: FIX-2 checked"], violations: [] };
   const text = report([result]);
   assert.match(text, /^a-fault \(something broke\): 1 stuck with no reason shown$/m);
   assert.match(text, /^ {2}FIX-1: working, no reason shown$/m);
@@ -83,7 +83,7 @@ test("the report lists each run, and for every stuck one its run log and the boa
 
 test("a report with no stuck run says so on its last line", () => {
   const queue = changed(queued("FIX-1"), "FIX-1", { phase: "finished", finishedAt: NOW, outcome: { kind: "checked" } } as Partial<Entry>);
-  assert.match(report([{ name: "a-fault", faults: "x", runs: verdicts(queue, NOW), journal: [] }]), /: no stuck runs\n[\s\S]*No run was left stuck with no reason shown\.\n$/);
+  assert.match(report([{ name: "a-fault", faults: "x", runs: verdicts(queue, NOW), journal: [], violations: [] }]), /: no stuck runs\n[\s\S]*No run was left stuck with no reason shown\.\n$/);
 });
 
 test("a log event is one line: its UTC time, its kind, then its other fields as JSON", () => {

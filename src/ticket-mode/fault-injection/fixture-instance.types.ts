@@ -34,7 +34,13 @@ export type QueueHold = { current: Queue };
 export type Clock = { now: number };
 
 /** What the scripted workers work with: their ticket keys, settings, herdr, clock and the queue file held in memory. */
-export type WorkersInput = { keys: readonly string[]; settings: TicketSettings; herdr: FaultyHerdr; clock: Clock; hold: QueueHold };
+export type WorkersInput = { keys: readonly string[]; dir: string; settings: TicketSettings; herdr: FaultyHerdr; clock: Clock; hold: QueueHold };
+
+/** A commit a scripted worker made: the file that stands for it in its run's folder. */
+export type Commit = Readonly<{ key: string; name: string; path: string }>;
+
+/** One reply in a scripted worker's transcript: its words, and what Claude Code marks a failed request with. */
+export type Reply = Readonly<{ type?: "user" | "assistant"; text: string; isApiErrorMessage?: boolean; error?: string; apiErrorStatus?: number }>;
 
 /** What each instance of the board is made with: the queue file, the pool's dependencies, the herdr it shares and its throwaway directory. */
 export type InstanceSetup = { queueFile: QueueStore; deps: PoolDependencies; herdr: FaultyHerdr; dir: string };

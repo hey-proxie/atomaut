@@ -59,7 +59,8 @@ function fixtureRuntime({ files, clock, switches, fakes, queueFile }: RuntimePar
 function fixtureApi({ keys, files, clock, switches, fakes, held, runtime }: ApiParts) {
   const dispose = (): void => rmSync(files.dir, { recursive: true, force: true });
   return {
-    dir: files.dir, settings: files.settings, source: runtime.deps.source, queue: () => held.hold.current, queueTickets: held.queueTickets, entry: held.entry, pool: runtime.instances.pool, pass: runtime.pass, restartOnStart: runtime.instances.restartOnStart, restart: runtime.instances.restart, ...workersOf({ keys, settings: files.settings, herdr: fakes.herdr, clock: clock.time, hold: held.hold }),
+    dir: files.dir, settings: files.settings, source: runtime.deps.source, queue: () => held.hold.current, queueTickets: held.queueTickets, entry: held.entry, pool: runtime.instances.pool, pass: runtime.pass, restartOnStart: runtime.instances.restartOnStart, restart: runtime.instances.restart, ...workersOf({ keys, dir: files.dir, settings: files.settings, herdr: fakes.herdr, clock: clock.time, hold: held.hold }),
+    writes: fakes.writes,
     herdr: fakes.herdr, tracker: fakes.tracker, codeHost: fakes.codeHost, pulls: fakes.pulls, calls: clock.calls, serviceStarts: fakes.serviceStarts, now: clock.now, dispose, [Symbol.dispose]: dispose,
     linearGoesDown: switches.linearGoesDown, linearComesBack: switches.linearComesBack,
     codeHostCannotRerunRuns: fakes.codeHostCannotRerunRuns,

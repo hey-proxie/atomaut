@@ -63,3 +63,18 @@ test("A11-434: text that quotes the message is not the message: a paragraph, a l
   assert.equal(spentOnPane(`  const SAID = "${SHORT_FORM}";`, 0), null);
   assert.equal(spentIn({ text: "resets 8am (Europe/London)", at: 0 }), null);
 });
+
+/** Whether a transcript whose last entry is the reply `text`, marked `failure`, reads unanswered. */
+const reply = (text: string, failure: object) => lastSaidInTail(JSON.stringify({ type: "assistant", timestamp: "2026-11-01T09:00:00Z", ...failure, message: { content: [{ type: "text", text }] } }))?.unanswered ?? false;
+
+test("HEY-640: a failed request the provider did not serve reads unanswered; a spent allowance, a refused request and a quoted error do not", () => {
+  const failed = { isApiErrorMessage: true, error: "unknown" };
+  assert.equal(reply("anything", { isApiErrorMessage: true, error: "server_error" }), true);
+  assert.equal(reply("anything", { isApiErrorMessage: true, error: "overloaded" }), true);
+  assert.equal(reply("anything", { ...failed, apiErrorStatus: 500 }), true);
+  for (const words of ["API Error: 529 Overloaded", "API Error: Overloaded", "API Error: Connection error.", "Request timed out"]) assert.equal(reply(words, failed), true, words);
+  assert.equal(reply("API Error: 400 bad request", { ...failed, apiErrorStatus: 400 }), false);
+  assert.equal(reply("You've hit your weekly limit · resets 8am (Europe/London)", { isApiErrorMessage: true, error: "rate_limit", apiErrorStatus: 429 }), false);
+  assert.equal(reply("The log said: API Error: Connection error.", failed), false);
+  assert.equal(reply("API Error: Connection error.", {}), false, "a worker quoting the words is not a failed request");
+});

@@ -20,7 +20,7 @@ export type WallDate = { year: number; month: number; day: number; };
 export type WallClock = WallDate & { hour: number; minute: number; };
 
 /** The last thing said in a transcript: who said it, the text, and when it was written (epoch ms). */
-export type SaidLine = { role: string; text: string; at: number; };
+export type SaidLine = { role: string; text: string; at: number; unanswered?: true; };
 
 /** The message content of a transcript entry, as far as this module reads it. */
 export interface TranscriptMessage {
@@ -39,4 +39,8 @@ export interface TranscriptEntry {
   isSidechain?: boolean;
   timestamp?: string;
   message?: TranscriptMessage;
+  /** Set on the reply Claude Code writes itself for a request that failed, with the failure's kind and HTTP status when it had one. */
+  isApiErrorMessage?: boolean;
+  error?: string;
+  apiErrorStatus?: number;
 }

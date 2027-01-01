@@ -27,6 +27,17 @@ export function workingNote(entry: ViewEntry, now?: number): WorkingNote | null 
 }
 
 /**
+ * The line a running run shows while the model provider has not answered it, or null. PURE.
+ * @param entry the run
+ */
+export function providerNote(entry: ViewEntry): string | null {
+  const wait = entry.providerWait;
+  if (wait === undefined || entry.phase !== "running" || wait.at < (entry.startedAt ?? 0)) return null;
+  const told = wait.tries === 0 ? "" : `, ${wait.tries} so far, the last at ${new Date(wait.at).toISOString().slice(11, 16)}Z`;
+  return `Waiting for the model provider: the worker is told to carry on after a wait${told}`;
+}
+
+/**
  * How long a wait has run, as the board says a duration: `5 min`, `1 h 28 min`. PURE.
  * @param ms the length of the wait in milliseconds
  */

@@ -89,7 +89,7 @@ export function recordPluginCopy(queue: Queue, keys: readonly string[], copies: 
 }
 
 /** What a stopped run drops when it is queued again: what its live agent held, its idle clock and the board's resume of it among them, and a hold on the spent allowance. */
-const runtimeFields = ["workspace", "pane", "startedAt", "finishedAt", "seenWorking", "waiting", "prompt", "declined", "working", "lastTerminal", "sessionWait", "fitWait", "sessionNote", "outcome", "tokens", "idleSince", "idleBackground", "resume", "allowance", "loginHeld"] as const;
+const runtimeFields = ["workspace", "pane", "startedAt", "finishedAt", "seenWorking", "waiting", "prompt", "declined", "working", "lastTerminal", "sessionWait", "fitWait", "sessionNote", "outcome", "tokens", "idleSince", "idleBackground", "resume", "allowance", "loginHeld", "providerWait"] as const;
 
 /**
  * A live run is stopped for a breaking update and queued again, with `stoppedForUpdate` saying when and for which release: see {@link requeueStopped}. PURE.

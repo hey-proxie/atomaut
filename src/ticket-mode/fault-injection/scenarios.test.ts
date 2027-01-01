@@ -43,7 +43,24 @@ function assertReport({ stdout, code }: CommandRun, expected: number, lines: rea
   for (const line of lines) assert.match(stdout, line);
 }
 
-const NAMES = ["linear-5xx", "herdr-killed", "check-cancelled", "merge-queue-ejection", "update-during-run"];
+const NAMES = ["linear-5xx", "herdr-killed", "check-cancelled", "merge-queue-ejection", "update-during-run", "worker-crash", "provider-outage", "merge-conflict"];
+
+/**
+ * The kinds of a run's log, in order.
+ * @param result the scenario's result
+ * @param key the run's ticket
+ */
+const kindsOf = (result: ScenarioResult, key: string): string[] => logOf(result, key).map((event) => event.kind);
+
+/** The status each run of `result` reads, by ticket. */
+const statusesOf = (result: ScenarioResult) => Object.fromEntries(result.runs.map(({ key, status }) => [key, status]));
+
+/** Each run of `result` ended on its worker's own `checked`, none stuck, and the four checks hold. */
+function assertRecovered(result: ScenarioResult): void {
+  assert.deepEqual(statusesOf(result), { "FIX-1": "checked", "FIX-2": "checked" });
+  assert.deepEqual(stuckOf(result), []);
+  assert.deepEqual(result.violations, []);
+}
 
 /** The pull request the fixture opens for `key`'s run. */
 const pullOf = (key: string): string => fakePullUrl(FIXTURE_REPOSITORY, Number(key.replaceAll(/\D/g, "")));
@@ -67,6 +84,7 @@ test("Linear 5xx: the fault reaches the board, which says the tracker could not 
   assert.ok(result.journal.some((line) => line.includes("Linear answered 503")), "the board met the 5xx");
   assert.deepEqual(result.runs.map(({ key, status }) => [key, status]), KEYS.map((key) => [key, "checked"]));
   assert.deepEqual(stuckOf(result), []);
+  assert.deepEqual(result.violations, []);
 });
 
 test("herdr killed: the board meets the dead server, sees the restart, starts each run again with its environment, and both end on their workers' outcomes", async () => {
@@ -75,6 +93,7 @@ test("herdr killed: the board meets the dead server, sees the restart, starts ea
   assert.ok(KEYS.every((key) => result.journal.some((line) => line.includes(`${key} was started again`))), "each run was started again after the restart");
   assert.deepEqual(result.runs.map(({ key, status }) => [key, status]), KEYS.map((key) => [key, "checked"]));
   assert.deepEqual(stuckOf(result), []);
+  assert.deepEqual(result.violations, []);
 });
 
 test("check cancelled: the board reruns each cancelled run; FIX-1's rerun goes green and its pull request merges, and the card of FIX-2, cancelled every time, says the board stopped rerunning", async () => {
@@ -83,6 +102,7 @@ test("check cancelled: the board reruns each cancelled run; FIX-1's rerun goes g
   assert.ok(logOf(result, "FIX-1").some((event) => event.kind === "cancelled-rerun" && event.url === pullOf("FIX-1")), "the board reran FIX-1's cancelled run");
   assert.match(result.runs[1].reason ?? "", /cancelled 3 times, the board has stopped rerunning it/);
   assert.deepEqual(stuckOf(result), []);
+  assert.deepEqual(result.violations, []);
 });
 
 test("check cancelled, on a code host that cannot rerun a run: neither pull request merges and nothing on either card says why, so both runs are listed stuck and the command exits 1", async () => {
@@ -105,6 +125,7 @@ test("merge-queue ejection: the board puts FIX-1's pull request back in the queu
   assert.match(result.runs[1].reason ?? "", /is not merging .*: a person decides$/);
   assert.deepEqual(logOf(result, "FIX-1").filter((event) => event.kind === "round"), [], "no worker round was started for the registry's failure");
   assert.deepEqual(stuckOf(result), []);
+  assert.deepEqual(result.violations, []);
 });
 
 test("update during a run: the restart lands while FIX-2's workspace opens; the new instance re-adopts FIX-1, queues FIX-2 again with nothing lost, and both end on their workers' outcomes", async () => {
@@ -113,6 +134,7 @@ test("update during a run: the restart lands while FIX-2's workspace opens; the 
   assert.equal(logOf(result, "FIX-1").filter((event) => event.kind === "started").length, 1, "FIX-1 was adopted, not started a second time");
   assert.deepEqual(result.runs.map(({ key, status }) => [key, status]), KEYS.map((key) => [key, "checked"]));
   assert.deepEqual(stuckOf(result), []);
+  assert.deepEqual(result.violations, []);
 });
 
 test("a run whose agent wedges after herdr's restart is listed as stuck with no reason shown, with its run log, and the command exits 1", async () => {
@@ -146,4 +168,30 @@ test("one scenario named runs only that one", async () => {
   const { stdout } = await faultInjection(["herdr-killed"]);
   assert.doesNotMatch(stdout, /linear-5xx/);
   assert.match(stdout, /^herdr-killed /m);
+});
+
+test("worker crash: FIX-1's run ends crashed and stays so until a person's Retry, which keeps its commit and ends on the new worker's outcome", async () => {
+  const result = await runScenario(scenarioNamed("worker-crash"));
+  assert.deepEqual(logOf(result, "FIX-1").flatMap((event) => (event.kind === "requeued" ? [event.why] : [])), ["retry"], "only the person's Retry queued it again");
+  assert.equal(kindsOf(result, "FIX-1").filter((kind) => kind === "started").length, 2);
+  assert.equal(kindsOf(result, "FIX-2").filter((kind) => kind === "started").length, 1, "the other run is left alone");
+  assertRecovered(result);
+});
+
+test("provider outage: both runs keep their agents, are told to carry on until the provider answers, and end on their workers' outcomes", async () => {
+  const result = await runScenario(scenarioNamed("provider-outage"));
+  for (const key of KEYS) {
+    assert.ok(result.journal.some((line) => line.includes(`${key}: told to carry on after the model provider did not answer (3 of 7)`)), "told until it answered");
+    assert.equal(kindsOf(result, key).includes("requeued"), false, "no fresh agent and no second start");
+  }
+  assertRecovered(result);
+});
+
+test("merge conflict: the board starts a conflict round for FIX-1, its worker resolves it, and both pull requests merge", async () => {
+  const result = await runScenario(scenarioNamed("merge-conflict"));
+  assert.deepEqual(statusesOf(result), { "FIX-1": "completed", "FIX-2": "completed" });
+  assert.equal(kindsOf(result, "FIX-1").filter((kind) => kind === "round").length, 1);
+  assert.equal(kindsOf(result, "FIX-2").includes("round"), false);
+  assert.deepEqual(stuckOf(result), []);
+  assert.deepEqual(result.violations, []);
 });
