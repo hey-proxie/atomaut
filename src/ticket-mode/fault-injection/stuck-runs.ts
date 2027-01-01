@@ -1,7 +1,7 @@
 // @ts-check
 import { cutListNote } from "../board-view/file-holds/overlap-hold.ts";
 import { conflictNote } from "../board-view/pull-requests/pull-conflict.ts";
-import { overrideNote, retargetNote, verdictNote, workingNote } from "../board-view/pull-status-and-notes/run-notes.ts";
+import { overrideNote, providerNote, retargetNote, verdictNote, workingNote } from "../board-view/pull-status-and-notes/run-notes.ts";
 import { rebaseNote, stackNote } from "../board-view/pull-status-and-notes/stack-notes.ts";
 import { runStatus, stackedOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { releasedNote, waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
@@ -70,7 +70,7 @@ export function cardLines(entry: Entry, entries: readonly Entry[], now: number):
   const stalled = workingNote(entry, now);
   const lines: (string | null)[] = [
     promptNote(entry), sharedRunNote(entry, entries), waitsOnLine(entry, entries), stacked.length > 0 ? stackNote(stacked, entry.overlapStack) : null, stackWaitNote(entry, entries), stackedOnItNote(entry, entries),
-    rebaseNote(entry), waitNote(entry, entries), releasedNote(entry), crashedHoldsNote(entry, waitingOnCrashed(entry.ticket.key, entries), now), cycleNote(entry, entries), entry.sessionNote ?? null, readoptNote(entry), overrideNote(entry), cutListNote(entry, entries),
+    rebaseNote(entry), waitNote(entry, entries), providerNote(entry), releasedNote(entry), crashedHoldsNote(entry, waitingOnCrashed(entry.ticket.key, entries), now), cycleNote(entry, entries), entry.sessionNote ?? null, readoptNote(entry), overrideNote(entry), cutListNote(entry, entries),
     reasonOf(entry, now).line, learnsLine(entry), verdictNote(entry), retargetNote(entry), checkNote(entry), queueNote(entry), conflictNote(entry),
     stalled?.stalled === true ? stalled.text : null, isParked(entry) ? "Still open: answer the agent in its terminal" : null,
   ];
@@ -115,6 +115,7 @@ function scenarioLines(result: ScenarioResult): string[] {
   const stuck = stuckOf(result);
   const lines = [`${result.name} (${result.faults}): ${stuck.length === 0 ? "no stuck runs" : `${stuck.length} stuck with no reason shown`}`];
   for (const run of result.runs) lines.push(`  ${runLine(run)}`);
+  for (const violation of result.violations) lines.push(`  ${violation}`);
   for (const run of stuck) lines.push(...stuckRunLines(run, result.journal));
   return lines;
 }

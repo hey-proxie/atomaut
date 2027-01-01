@@ -98,7 +98,7 @@ node scripts/journeys/run.ts --only J-RECOVER-05 --fault J-RECOVER-05   # a deli
 It runs the linked tests with the suite's own runner, so they are off the network and off the live host: fakes and throwaway folders only. There is no setting to switch on, and nothing the tool ships reads the catalogue. It prints:
 
 ```
-journeys: 0 failed, 0 skipped, 0 stale, 2 unverified, 15 passed
+journeys: 0 failed, 0 skipped, 0 stale, 0 unverified, 17 passed
 report: <checkout>/node_modules/.cache/journeys/report.md
 ```
 
@@ -109,7 +109,7 @@ FAILED J-RECOVER-05: src/journeys/tracker-outage.test.ts: "after a tracker outag
   repeat: node scripts/journeys/run.ts --only J-RECOVER-05 --fault J-RECOVER-05
 ```
 
-The exit code is 1 when a journey run this time failed, 2 for options it refuses, and 0 otherwise. A run of more than a few test files is a suite run to the suite slots, so on a busy host with a board it waits its turn, and prints nothing until it ends. `--fault <id>` works on a journey whose entry has a `fault` line (today `J-RECOVER-05`). Its failure is reported, and what was proven before it stays.
+The exit code is 1 when a journey run this time failed, 2 for options it refuses, and 0 otherwise. A run of more than a few test files is a suite run to the suite slots, so on a busy host with a board it waits its turn, and prints nothing until it ends. `--fault <id>` works on a journey whose entry has a `fault` line (`J-RECOVER-01`, `03`, `04` and `05`). Its failure is reported, and what was proven before it stays.
 
 | State | Meaning |
 | --- | --- |
@@ -118,6 +118,8 @@ The exit code is 1 when a journey run this time failed, 2 for options it refuses
 | skipped | the test runner skipped a linked test. |
 | stale | not run this time, and since it last passed one of its paths or test files changed, or its list of tests did; or it passed with uncommitted changes. |
 | unverified | no test is linked, or no result: not run this time and never passed, or a test failed or was skipped when it was last run. |
+
+**Recovery journeys** run scenarios of the fault-injection fixture (`src/ticket-mode/fault-injection/`, also `node scripts/trials/fault-injection.ts`). After each scenario four things are checked from the fakes' own record, and a breach is listed and fails the command: no action was made twice, no commit or queued ticket was lost, no ended run still holds a workspace, and nothing reads as complete that is not.
 
 **Results** are `report.md` and `results.json` in `node_modules/.cache/journeys/`, or the folder `--out` names. They are never committed. Each run replaces both and carries each journey's last verified revision and time over from the `results.json` it finds there; delete the folder to forget them.
 

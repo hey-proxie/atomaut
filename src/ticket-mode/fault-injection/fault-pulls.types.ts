@@ -12,7 +12,7 @@ export type Cancelling = "once" | "always";
 export type PullLinks = Readonly<{ linkPull: (key: string, url: string, state: PullState) => void }>;
 
 /** A pull request of a run, as the fixture opened it: its ticket, its address, and the fault on its check, if any. */
-export type Pull = { key: string; url: string; cancelling?: Cancelling };
+export type Pull = { key: string; url: string; cancelling?: Cancelling; attempt?: number };
 
 /** What `pullWorld` keeps: the code host and the tracker, the pull requests it opened, and the counts of the reruns and re-arms the board has been answered for. */
 export type FixtureWorld = Readonly<{ host: FixtureCodeHost; tracker: PullLinks; pulls: Map<string, Pull>; seen: { reruns: number; rearms: number } }>;

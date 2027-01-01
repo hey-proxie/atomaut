@@ -16,7 +16,7 @@ export type AllowanceRead = Readonly<{ state: "spent"; spent: SpentAllowance }> 
  * What was last read of one transcript: its size and time, and what its last conversation entry said, the allowance it said was spent and when, or null when its tail holds no entry
  * that can be read (a cut or half-written line, or bookkeeping alone), which says nothing either way.
  */
-export type TranscriptRead = Readonly<{ size: number; mtimeMs: number; said: Readonly<{ spent: SpentAllowance | null; at: number }> | null }>;
+export type TranscriptRead = Readonly<{ size: number; mtimeMs: number; said: Readonly<{ spent: SpentAllowance | null; at: number; role: string; unanswered?: true }> | null }>;
 
 /** What one pool remembers of its workers' transcripts: where each session's is (a session's file does not move), when one was last looked for and not found, and what was last read of each. */
 export type TranscriptMemory = Readonly<{ paths: Map<string, string>; misses: Map<string, number>; reads: Map<string, TranscriptRead> }>;
