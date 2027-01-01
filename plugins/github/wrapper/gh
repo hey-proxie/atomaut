@@ -1112,8 +1112,9 @@ if [ "$cache_on" = 1 ] && [ -n "$copy" ] && etag_eligible "$@"; then
     cond_on=1
     cond_file=$RC/c/$(entry_prefix "$repo_slug")~$key
     cond_tag=
-    # a tag with no body under it (HEY-669) would be answered 304 and replay nothing. Bytes are counted, because `$(...)` drops NULs.
-    [ -f "$cond_file" ] && [ "$(tail -n +2 "$cond_file" | head -c 1 | wc -c)" -eq 1 ] && IFS= read -r cond_tag 2>/dev/null < "$cond_file"
+    # a tag with no body under it (HEY-669) would be answered 304 and replay nothing. Bytes are counted, because `$(...)` drops NULs, and
+    # with no pipe from the body, which would print "Broken pipe" where SIGPIPE is ignored.
+    [ -f "$cond_file" ] && [ "$(wc -c < "$cond_file")" -gt "$(head -n 1 "$cond_file" | wc -c)" ] && IFS= read -r cond_tag 2>/dev/null < "$cond_file"
     shift
     if [ -n "$cond_tag" ]; then set -- api -i -H "If-None-Match: $cond_tag" "$@"; else set -- api -i "$@"; fi
   fi

@@ -13,7 +13,7 @@ import { host } from "./gh-read-cache.test.support.ts";
 const WRAPPER = renderedWrapper("gh-read-cache-binary-render-");
 const DOWNLOAD = ["api", "repos/o/r/tarball/v1"];
 const TAG = '"tarball-tag"';
-// A NUL early, a blank line and no final newline: what a head cut by a text tool gets wrong.
+/** A NUL early, a blank line and no final newline: what a head cut by a text tool gets wrong. */
 const BYTES = Buffer.from([0x1f, 0x8b, 0x00, 0xff, 0x0a, 0x0a, 0x00, 0x80, 0x0d, 0x0a, 0x42]);
 const ALWAYS_ASK = { A11Y_GH_READ_CACHE_SECONDS: "0" };
 
@@ -35,7 +35,7 @@ function downloads(body: Buffer = BYTES, headers: string[] = [`ETag: ${TAG}`]) {
     'case " $* " in *" -i "*)', ...head("200 OK"), ";; esac",
     `cat "${bodyFile}"`, ""].join("\n"), { mode: 0o755 });
   const download = async (extra: Record<string, string> = {}) => {
-    const ran = await runSh(["-c", 'out=$1; shift; exec sh "$@" > "$out"', "sh", out, WRAPPER, ...DOWNLOAD],
+    const ran = await runSh(["-c", 'trap "" PIPE; out=$1; shift; exec sh "$@" > "$out"', "sh", out, WRAPPER, ...DOWNLOAD],
       { cwd: sandbox.root, env: { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: sandbox.cfg, ...extra } });
     return { status: ran.status, stderr: ran.stderr, bytes: readFileSync(out) };
   };
@@ -68,6 +68,14 @@ test("HEY-669: a 304 replays the same bytes", async () => {
   await new Promise((done) => setTimeout(done, 1100));
   assert.deepEqual(await sandbox.download(ALWAYS_ASK), WHOLE);
   assert.match(sandbox.calls()[1] ?? "", /If-None-Match: "tarball-tag"/);
+});
+
+test("HEY-669: a large kept body is asked about with nothing on stderr, SIGPIPE ignored", async () => {
+  const body = Buffer.alloc(1_000_000, BYTES);
+  const sandbox = downloads(body);
+  await sandbox.download(ALWAYS_ASK);
+  await new Promise((done) => setTimeout(done, 1100));
+  assert.deepEqual(await sandbox.download(ALWAYS_ASK), { ...WHOLE, bytes: body });
 });
 
 test("HEY-669: an ETag entry with no body is not asked with, and the whole answer replaces it", async () => {
