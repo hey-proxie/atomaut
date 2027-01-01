@@ -1,4 +1,4 @@
-/** module: HEY-325 -- a queued review round is marked while its pull requests are approved, so the start order can put it ahead of new tickets */
+/** module: HEY-325 -- a queued review round is marked while its pull requests are approved, so the words for its place can say so */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -54,7 +54,7 @@ test("HEY-325: the pass that fills slots marks a round queued since the last wat
   const body = `**Review of #1 at \`${HEAD}\`, by reviewer-1: convinced (CI run 41)**\n\nReasons.\n`;
   const run = await standoffRun({ first: { state: "APPROVED", body }, login: APP_LOGIN, tracker });
   const queue = logEvent(run.fixture.store.get(), "NBF-1", { at: clock.ms, body: { kind: "finished", outcome: "reviewed" } });
-  run.fixture.store.set({ ...queue, max: 0, entries: [{ ...queue.entries[0], phase: "queued", review: [{ repo: "nbl-ui-netbox", url: run.url }] }] });
+  run.fixture.store.set({ ...queue, paused: true, entries: [{ ...queue.entries[0], phase: "queued", review: [{ repo: "nbl-ui-netbox", url: run.url }] }] });
   clock.ms += MINUTE;
   await run.pool.reviewNewHeads();
   await run.pool.tick();

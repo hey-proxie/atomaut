@@ -7,8 +7,8 @@ import type { RunWorker } from "./steps/queue-run-detail.types.ts";
 /** How a respond is taken: when, and the pull requests found on the host that the board did not know. */
 export type RespondOptions = { now: number; foundOnHost?: readonly PullRequest[] };
 
-/** When a run starts, and the worker it starts on, if one is named. */
-export type StartingOptions = { now: number; worker?: RunWorker };
+/** When a run starts, the worker it starts on, if one is named, and whether it starts above the limit. */
+export type StartingOptions = { now: number; worker?: RunWorker; aboveLimit?: true };
 
 /** The wait a run is held for in its session, and the note it leaves. */
 export type HoldOptions = { wait: string | undefined; note?: string };

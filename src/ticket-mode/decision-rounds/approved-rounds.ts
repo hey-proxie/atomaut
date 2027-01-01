@@ -1,6 +1,6 @@
 /**
- * A queued review round whose open pull requests are approved goes ahead of the new tickets of its priority (HEY-325). The reviews of a queued run are not saved with it, so the round is marked from what the pool's last look saw, and the start
- * order reads the mark. No request is made.
+ * The board's words for the place of a queued review round say when its open pull requests are approved (HEY-325). The reviews of a queued run are not saved with it, so the round is marked from what the pool's last look saw, and the start
+ * place reads the mark. No request is made.
  *
  * @module
  */

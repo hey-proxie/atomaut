@@ -34,9 +34,9 @@ function startOrder(entries: readonly Entry[]): string[] {
   return first === undefined ? [] : [first.ticket.key, ...startOrder(entries.filter((entry) => entry.ticket.key !== first.ticket.key))];
 }
 
-test("HEY-276: an urgent run takes the free slot before a lower-priority next step and a feedback round", () => {
+test("HEY-679: a feedback round takes the free slot before an urgent new ticket, which goes before a lower-priority next step", () => {
   const entries = [queued("HEY-265", [HIGH, 90 * MINUTE], FEEDBACK_ROUND), queued("HEY-267", [MEDIUM, 80 * MINUTE], NEXT_STEP), queued("HEY-274", [URGENT, 28 * MINUTE])];
-  assert.deepEqual(startOrder(entries), ["HEY-274", "HEY-265", "HEY-267"]);
+  assert.deepEqual(startOrder(entries), ["HEY-265", "HEY-274", "HEY-267"]);
 });
 
 test("HEY-276: the priorities start in the order urgent, high, medium, low, none", () => {
@@ -53,9 +53,9 @@ test("HEY-276: a run the board stopped at work starts before the runs of its pri
   const working = { ...queued("STOPPED", [HIGH, 60 * MINUTE]), phase: "running" } as Entry;
   const waiting = [queued("OLD", [HIGH, 50 * MINUTE]), queued("ROUND", [HIGH, 40 * MINUTE], FEEDBACK_ROUND), queued("URGENT", [URGENT, MINUTE])];
   const stopped = requeueForUpdate(queueOf([...waiting, working]), "STOPPED", { target: "v0.429.0", now: NOW });
-  assert.deepEqual(startOrder(stopped.entries), ["URGENT", "ROUND", "STOPPED", "OLD"], "the round on an open pull request goes before the stopped run, which has none");
+  assert.deepEqual(startOrder(stopped.entries), ["ROUND", "URGENT", "STOPPED", "OLD"], "the round on an open pull request goes before the stopped run, which has none");
   const queuedLater = stopped.entries.map((entry) => (entry.ticket.key === "STOPPED" ? { ...entry, queuedAt: NOW + 1 } : entry));
-  assert.deepEqual(startOrder(queuedLater), ["URGENT", "ROUND", "OLD", "STOPPED"], "the mark ends with the queueing it was made for");
+  assert.deepEqual(startOrder(queuedLater), ["ROUND", "URGENT", "OLD", "STOPPED"], "the mark ends with the queueing it was made for");
 });
 
 test("HEY-276: the planner's round for a wait cycle holds the place of the run it replaced", () => {
@@ -66,7 +66,9 @@ test("HEY-276: the planner's round for a wait cycle holds the place of the run i
 
 test("HEY-276: an urgent run that has been planned goes on to its first step before another urgent run, and one of a lower priority keeps its place by age", () => {
   const planned = (key: string, priority: number): Entry => queued(key, [priority, MINUTE], { planned: true });
-  assert.deepEqual(startOrder([queued("URGENT-ROUND", [URGENT, 9 * MINUTE], FEEDBACK_ROUND), planned("URGENT-PLANNED", URGENT)]), ["URGENT-PLANNED", "URGENT-ROUND"]);
+  assert.deepEqual(startOrder([queued("URGENT-NEW", [URGENT, 9 * MINUTE]), planned("URGENT-PLANNED", URGENT)]), ["URGENT-PLANNED", "URGENT-NEW"]);
+  assert.deepEqual(startOrder([planned("URGENT-PLANNED", URGENT), queued("PLAIN-ROUND", [NONE, MINUTE], FEEDBACK_ROUND)]), ["PLAIN-ROUND", "URGENT-PLANNED"], "a round of no priority too");
+  assert.deepEqual(startOrder([queued("URGENT-ROUND", [URGENT, 9 * MINUTE], FEEDBACK_ROUND), planned("URGENT-PLANNED", URGENT)]), ["URGENT-ROUND", "URGENT-PLANNED"], "not before a run on an open pull request (HEY-679)");
   const above = queued("ABOVE", [NONE, MINUTE], { phase: "finished", outcome: { kind: "ready-pr", prs: [PULL] }, stackBase: { key: "BASE", repo: "atomaut", branch: "base" } as Entry["stackBase"] });
   assert.deepEqual(startOrder([above, queued("BASE", [URGENT, 9 * MINUTE]), planned("URGENT-PLANNED", URGENT)]), ["URGENT-PLANNED", "BASE"], "one with a run stacked on it included");
   assert.deepEqual(startOrder([queued("HIGH-OLD", [HIGH, 9 * MINUTE]), planned("HIGH-PLANNED", HIGH)]), ["HIGH-OLD", "HIGH-PLANNED"]);
@@ -98,8 +100,9 @@ test("HEY-276: a run moves up one level after 24 hours, and not a minute before"
   assert.deepEqual(startOrder([high, waited(2 * DAY)]), ["LOW-ROUND", "HIGH-ROUND"], "and one more after the second");
 });
 
-test("HEY-276: a run filed urgent stays ahead of one that moved up to urgent, a round that waited longer included", () => {
-  assert.deepEqual(startOrder([queued("RAISED", [LOW, 30 * DAY], FEEDBACK_ROUND), queued("FILED", [URGENT, MINUTE])]), ["FILED", "RAISED"]);
+test("HEY-276: a run filed urgent stays ahead of one that moved up to urgent and waited longer, among new work and among rounds", () => {
+  assert.deepEqual(startOrder([queued("RAISED", [LOW, 30 * DAY]), queued("FILED", [URGENT, MINUTE])]), ["FILED", "RAISED"]);
+  assert.deepEqual(startOrder([queued("RAISED", [LOW, 30 * DAY], FEEDBACK_ROUND), queued("FILED", [URGENT, MINUTE], FEEDBACK_ROUND)]), ["FILED", "RAISED"]);
 });
 
 test("HEY-276: without a clock no run moves up", () => {
@@ -132,8 +135,8 @@ test("HEY-276: the places served are the order the pool starts runs in, each wit
   const places = startPlaces(queueOf(entries), NOW);
   assert.deepEqual([...places].toSorted(([, one], [, two]) => one.place - two.place).map(([key]) => key), startOrder(entries));
   assert.deepEqual(Object.fromEntries(places), {
-    FIRST: { place: 1, reason: "urgent, queued 14:42Z" },
-    ROUND: { place: 2, reason: "high, a feedback round, before new tickets, as its pull request is open" },
+    ROUND: { place: 1, reason: "high, a feedback round, before new tickets, as its pull request is open" },
+    FIRST: { place: 2, reason: "urgent, queued 14:42Z" },
     RAISED: { place: 3, reason: "medium, up from low after 24 h, queued 2026-12-21 15:10Z" },
   });
 });
@@ -154,17 +157,17 @@ const APPROVED: Partial<Entry> = { ...DECISIONS_ROUND, approvedPulls: true };
 /** A run stacked on `key`, which is finished and so takes no place in the order. */
 const stackedOn = (key: string): Entry => queued("ABOVE", [NONE, MINUTE], { phase: "finished", outcome: { kind: "ready-pr", prs: [PULL] }, stackBase: { key, repo: "atomaut", branch: "base" } as Entry["stackBase"] });
 
-test("HEY-450: a round starts before new work of every priority but urgent, and the new tickets keep their order", () => {
+test("HEY-679: a round starts before new work of every priority, urgent included, and the new tickets keep their order", () => {
   const tickets = [queued("LOW", [LOW, MINUTE]), queued("HIGH", [HIGH, MINUTE]), queued("AGED", [MEDIUM, DAY]), queued("URGENT", [URGENT, MINUTE]), queued("STEP", [HIGH, MINUTE], NEXT_STEP)];
   const order = ["URGENT", "STEP", "AGED", "HIGH", "LOW"];
   assert.deepEqual(startOrder(tickets), order);
-  assert.deepEqual(startOrder([...tickets, queued("ROUND", [NONE, MINUTE], FEEDBACK_ROUND)]), ["URGENT", "ROUND", ...order.slice(1)]);
+  assert.deepEqual(startOrder([...tickets, queued("ROUND", [NONE, MINUTE], FEEDBACK_ROUND)]), ["ROUND", ...order]);
 });
 
-test("HEY-450: the place of a round that goes before new tickets says why, and an urgent one needs no such words", () => {
+test("HEY-679: the place of every round that goes before new tickets says why, an urgent one too", () => {
   const places = startPlaces(queueOf([queued("ROUND", [LOW, MINUTE], FEEDBACK_ROUND), queued("FIRE", [URGENT, MINUTE], FEEDBACK_ROUND)]), NOW);
   assert.equal(places.get("ROUND")?.reason, "low, a feedback round, before new tickets, as its pull request is open");
-  assert.equal(places.get("FIRE")?.reason, "urgent, a feedback round");
+  assert.equal(places.get("FIRE")?.reason, "urgent, a feedback round, before new tickets, as its pull request is open");
 });
 
 test("HEY-325: an approved round goes ahead of a new ticket of its priority that moved up by waiting", () => {

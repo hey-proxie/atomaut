@@ -47,7 +47,7 @@ export function rules(run: Awaited<ReturnType<typeof board>>, state: "CHANGES_RE
 /** Records the run of `run` as ended, and leaves it no slot, so a queued round waits. */
 export function holdSlots(run: Awaited<ReturnType<typeof board>>): void {
   const queue = logEvent(run.fixture.store.get(), KEY, { at: 15, body: { kind: "finished", outcome: "ready-pr" } });
-  run.fixture.store.set({ ...queue, max: 0 });
+  run.fixture.store.set({ ...queue, paused: true });
 }
 
 /** One watch of the board of `run`, and the pass that keeps the holds. */

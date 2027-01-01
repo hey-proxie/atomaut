@@ -1,20 +1,23 @@
 // @ts-check
 /** module: which queued runs start now: the free slots offered to them in start order. PURE */
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { overlapWait } from "../../board-view/file-holds/overlap-hold.ts";
 import { reservedBy } from "../../board-view/file-holds/overlap-reserve.ts";
 import { overlapRecordOf, overlapStackOf } from "../../board-view/file-holds/overlap-stack.ts";
+import { isOnOpenPull, isOpenPullRound } from "../../board-view/pull-reviews/open-pull-rounds.ts";
 import { keysWithStackAbove } from "../../board-view/steps/stack-wait.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import { runOf, slotsHeld } from "../../queue/queue-transitions.ts";
+import { isLive } from "../../queue/queue-entries-and-outcomes.ts";
+import { placesFreeForPerson, runOf, slotsHeld } from "../../queue/queue-transitions.ts";
 import { afterPriority, isSelfQueuedFinding } from "../../self-queued/after-priority.ts";
-import { approvedRoundsAhead, inStartOrder, isApprovedRound } from "../../start-order/order.ts";
+import { inStartOrder } from "../../start-order/order.ts";
 import { isPassedOver } from "../passed-over.ts";
-import type { Offer, Offering, StartGiven, StartWalk, WalkReading } from "../queue.types.ts";
+import type { FullBoardWalk, LimitMark, Offer, Offering, StartGiven, StartWalk, WalkReading } from "../queue.types.ts";
 import { isAwaitingOnlyReads, isKeepingSlot, isStartable } from "./held-back.ts";
 
 /**
  * The queued entries to start now, in queue order: none while the queue is paused or the `load` given is past the `cores` (exactly equal does not refuse),
- * and otherwise as many as the free slots allow. An entry still waiting on a blocker, or on a path another run holds
+ * and otherwise as many as the free slots allow, or, with none free, one round on an open pull request above the limit ({@link walkFullBoard}). An entry still waiting on a blocker, or on a path another run holds
  * ({@link overlapWait}), or is held back by the reservation of an older run that has waited on overlap for long ({@link reservedBy}, A11-556), is passed over, and holds no slot. So is one whose plan could not be downloaded (`pathsFailure`): it takes no slot another
  * run could use (A11-125). And so is a review round or talk session that a working agent's session holds back (`sessionWait`, A11-154). A batch is one run, so its tickets take one slot between them, live or starting.
  * An entry this call starts holds its paths against the entries after it, as a live run would, so overlapping runs never start in the same pass: the later one waits for the first to push a branch, and is stacked on it in a later pass.
@@ -23,7 +26,7 @@ import { isAwaitingOnlyReads, isKeepingSlot, isStartable } from "./held-back.ts"
  * takes a slot from one that can start. So is every run but a talk session while the Claude allowance is spent until a reset still ahead of `now` ({@link isAllowanceHolding}, A11-434), or while the host's Claude login is expired ({@link hasLoginHold}, HEY-120). The pool gives `now`; without it nothing about what was read is judged, and a run is held back for the other reasons alone.
  * A STEP STACKED ON THE OPEN PULL REQUEST OF THE STEP BELOW IT IS PAUSED while that pull request reads changes requested at its head (A11-557, {@link stepPaused}): it, and the next round of a run that has started, is passed over and holds no slot, until the head no longer reads so. A talk session is a person's, and is not held. A worker already running is not stopped.
  * A RUN THAT DOES NOT FIT THE HOST IS PASSED OVER (HEY-143): `fits`, asked once for a run that everything else lets start, says so. It takes no slot and holds no path, so a smaller run behind it may start.
- * ROOM IS KEPT FOR A ROUND ON AN OPEN PULL REQUEST (HEY-450): once one that is ready to start does not fit, no new work after it in the order starts in this pass (`passed-over.ts`, {@link isPassedOver}), urgent tickets and talk
+ * ROOM IS KEPT FOR A ROUND ON AN OPEN PULL REQUEST (HEY-450): once one that is ready to start does not fit, no new work after it in the order starts in this pass (`passed-over.ts`, {@link isPassedOver}), talk
  * sessions aside, so smaller new work cannot take the memory the round waits for. It is worked out in each pass and not stored.
  * THE FREE SLOTS GO BY PRIORITY (HEY-276): the runs are offered them in the order of {@link inStartOrder}, and an urgent run that has just been planned keeps its planner's slot until its first reads end ({@link isKeepingSlot}).
  * A FINDING THE BOARD QUEUED STARTS AFTER EVERY RUN WITH A PRIORITY (HEY-324, `self-queued/after-priority.ts`), and not while one of those waits only for its first reads.
@@ -40,10 +43,37 @@ import { isAwaitingOnlyReads, isKeepingSlot, isStartable } from "./held-back.ts"
 export function nextStarts(queue: Queue, given: StartGiven): Entry[] {
   const { load, cores, now, fits = () => true } = given;
   if (queue.paused || load > cores) return [];
-  const { walked, kept, stacks } = walkStarts(queue, { free: queue.max - slotsHeld(queue), now, fits });
+  const free = queue.max - slotsHeld(queue);
+  const { walked, kept, stacks, mark } = free > 0 ? { ...walkStarts(queue, { free, now, fits }), mark: {} } : walkFullBoard(queue, { now, fits });
   const started = new Set(walked.filter((entry) => !kept.has(entry)));
-  return queue.entries.filter((entry) => started.has(entry)).map((entry) => (stacks.has(entry.ticket.key) ? { ...entry, overlapStack: stacks.get(entry.ticket.key) } : entry));
+  return queue.entries.filter((entry) => started.has(entry)).map((entry) => asChosen(entry, stacks, mark));
 }
+
+/**
+ * The queued entry as a pass starts it, with the mark of an earlier start dropped.
+ * @param entry the run that starts
+ * @param stacks the overlap stack of each run that starts on one, by key
+ * @param mark what marks a run of this pass that starts above the limit
+ */
+function asChosen(entry: Entry, stacks: StartWalk["stacks"], mark: LimitMark): Entry {
+  const { key } = entry.ticket;
+  return { ...withoutKeys(entry, "aboveLimit"), ...mark, ...(stacks.has(key) && { overlapStack: stacks.get(key) }) };
+}
+
+/**
+ * What a walk comes to when every place is taken (HEY-679): a talk session that is first of the runs on an open pull request, when a place is free for a person ({@link placesFreeForPerson}), else the first round on an open pull request that may
+ * start and fits the host, above the limit. A plan's next step and new work never do. PURE.
+ * @param queue the board's queue of runs
+ * @param reading the pool's clock and whether a run fits the host
+ */
+function walkFullBoard(queue: Queue, reading: Omit<WalkReading, "free">): FullBoardWalk {
+  const talk = placesFreeForPerson(queue) > 0 ? walkStarts(queue, { ...reading, free: 1, only: isOnOpenPull }) : null;
+  if (talk?.walked.some((entry) => entry.talk === true)) return { ...talk, mark: {} };
+  return { ...walkStarts(queue, { ...reading, free: isExtraPlaceTaken(queue) ? 0 : 1, only: isOpenPullRound }), mark: { aboveLimit: true } };
+}
+
+/** Whether the one place above the limit of `queue` is in use: a run that started there is live, and more places are held than the limit. PURE. */
+const isExtraPlaceTaken = (queue: Queue): boolean => slotsHeld(queue) > queue.max && queue.entries.some((entry) => entry.aboveLimit === true && isLive(entry));
 
 /**
  * Offer the free slots of `reading` to the queued runs of `queue` in start order (HEY-276, `start-order/order.ts`), as {@link nextStarts} says which may take one. An urgent run that has just been planned takes its slot in its turn and is
@@ -55,18 +85,8 @@ export function walkStarts(queue: Queue, reading: WalkReading): StartWalk {
   const ready = new Set(queue.entries.filter((entry) => isStartable(entry, queue, now)));
   const offering = { queue, now, kept, ready };
   const ordered = afterPriority(inStartOrder(queue.entries, { now, ready }), queue);
-  const { walked, stacks } = offerSlots(withApprovedRoundsAhead(offering, ordered), offering, reading);
+  const { walked, stacks } = offerSlots(reading.only === undefined ? ordered : ordered.filter(reading.only), offering, reading);
   return { walked, kept, ready, stacked: keysWithStackAbove(queue.entries), stacks };
-}
-
-/**
- * `ordered`, offered from `offering`, with the approved rounds moved ahead of the new tickets of their priority that could start (`approvedRoundsAhead`, HEY-325). Which could is asked with no limit on slots, of the runs the host was not last found unable to take: `fits` keeps
- * what it admits, so it is asked only of the order slots are offered in. PURE.
- */
-function withApprovedRoundsAhead(offering: Offering, ordered: readonly Entry[]): readonly Entry[] {
-  if (!ordered.some(isApprovedRound)) return ordered;
-  const { walked } = offerSlots(ordered, offering, { free: Infinity, fits: (entry) => entry.fitWait === undefined });
-  return approvedRoundsAhead(ordered, new Set(walked));
 }
 
 /** Offer the `free` slots to the runs of `ordered` in turn, from `queue` at `now`: those `ready` that take one or have one `kept` and `fits` the host, and the overlap stack of each that starts on one. */

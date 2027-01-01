@@ -40,7 +40,7 @@ async function approvedRun() {
   const tracker = trackerWith(DESCRIPTION);
   const run = await standoffRun({ first: { state: "APPROVED", body: APPROVAL }, login: APP_LOGIN, descriptions: { [KEY]: DESCRIPTION }, tracker });
   const queue = run.fixture.store.get();
-  run.fixture.store.set({ ...queue, max: 0, entries: [{ ...queue.entries[0], briefedAgainst: ticketReadOf({ description: DESCRIPTION }, clock.ms) }] });
+  run.fixture.store.set({ ...queue, paused: true, entries: [{ ...queue.entries[0], briefedAgainst: ticketReadOf({ description: DESCRIPTION }, clock.ms) }] });
   run.pull.record = greenRecord();
   const board = { deps: { codeHost: run.host, settings: run.fixture.settings, repositories: async () => [REPO] }, paths: {}, source: tracker, now: () => clock.ms, store: run.fixture.store, settings: run.fixture.settings, pool: {}, wake: () => {} };
   const dependencies = mcpDependenciesOf(board as unknown as Board);
@@ -95,7 +95,7 @@ async function personDecides(run: Run, text: string): Promise<void> {
 
 /** Starts the queued round of `run` and reads the brief and the mark its worker is given. */
 async function startRound(run: Run): Promise<RoundReadout> {
-  run.fixture.store.set({ ...run.fixture.store.get(), max: 1 });
+  run.fixture.store.set({ ...run.fixture.store.get(), max: 1, paused: false });
   await run.pool.tick();
   await settled();
   const directory = ticketDirectory(run.fixture.settings, KEY);
@@ -212,10 +212,10 @@ test("HEY-406: a stamped plan is not marked stale for the board's own entry", as
   const queue = fixture.store.get();
   const stamped = { ...queue.entries[0], phase: "queued", plannedAgainst: stamp } as unknown as Entry;
   const pool = fixture.restart({ codeHost: createFakeCodeHost("worker-bot") });
-  fixture.store.set({ ...queue, max: 0, entries: [{ ...stamped, boardRecords: ["Arm it."] }] });
+  fixture.store.set({ ...queue, paused: true, entries: [{ ...stamped, boardRecords: ["Arm it."] }] });
   await pool.refreshTracker();
   assert.equal(fixture.store.get().entries[0].ticketChange, undefined);
-  fixture.store.set({ ...queue, max: 0, entries: [stamped] });
+  fixture.store.set({ ...queue, paused: true, entries: [stamped] });
   await pool.refreshTracker();
   assert.ok(fixture.store.get().entries[0].ticketChange, "without the record the same entry marks it");
 });

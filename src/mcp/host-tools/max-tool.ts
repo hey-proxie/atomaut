@@ -22,7 +22,7 @@ export function maxTools(dependencies: ActionDependencies): Tool[] {
   return [
     actionTool({ name: "set_max", title: "Set how many runs work at once", annotations: CHANGES, inputSchema: objectSchema({ max: MAX_SCHEMA, confirm: CONFIRM_SCHEMA }, ["max", "confirm"]),
       description: "Set how many runs the board works at once, as the number on its Settings page does. The board saves it, and it wins over tickets.max from then on. A run that only waits holds no slot, so more runs can be live than this number. "
-        + "Lowering it stops no run: nothing starts until the board is under it. Needs confirm: true." }, (arguments_) => setBoardMax(dependencies, arguments_)),
+        + "Lowering it stops no run: nothing new starts until the board is under it. With every place taken, one round on an open pull request may start above it. Needs confirm: true." }, (arguments_) => setBoardMax(dependencies, arguments_)),
   ];
 }
 
