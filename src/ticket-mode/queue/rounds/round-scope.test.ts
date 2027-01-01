@@ -110,7 +110,8 @@ test("HEY-694: a retried round keeps its record, and a Respond holds every pull 
 
 test("HEY-694: a Decision already read does not widen the round again, and a run that is over or has no record is left as it is", () => {
   const first = `${DECIDED}\n* **Decision:** rebase announcement-emulator#552.`;
-  const known = replace(feedbackRound(ended(), KEY, { feedback: CONTROL, now: 2, heads: undefined }), KEY, (entry) => ({ ...entry, ticket: { ...entry.ticket, description: first } }));
+  const queued = feedbackRound(ended(), KEY, { feedback: CONTROL, now: 2, heads: undefined });
+  const known = replace(queued, KEY, (entry) => ({ ...entry, ticket: { ...entry.ticket, description: first } }));
   const later = { description: `${first}\n* **Decision:** rebase control#300.`, updatedAt: null };
   assert.deepEqual(entryIn(ticketTextRead(known, KEY, later)).roundScope?.spares, { [EMULATOR]: "e1" });
   const over = replace(known, KEY, (entry) => ({ ...entry, phase: "finished" as const }));

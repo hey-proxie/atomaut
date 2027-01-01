@@ -1,8 +1,8 @@
 /** Types of {@link module:round-scope}: which pull requests a round leaves alone. */
 
 /**
- * What a round holds of its run's open pull requests (HEY-694), by URL with the head each was at when the round was queued. Those in `spares` are not the round's and are not held. Those in `unapproved` are the round's, and were known not to be
- * approved: nothing can merge them yet, so their hold waits until the round has lasted a while. An entry with no such record holds every open pull request at once.
+ * What a round holds of its run's open pull requests (HEY-694), each by URL with a head. Those in `spares` are not the round's and are not held while they stay at that head. Those in `unapproved` are the round's, and were known not to be
+ * approved: nothing is expected to merge them yet, so their hold waits until the round has lasted a while, and is still owed if it ends with no answer before that. A spared one pushed to by a round that so ended joins them. An entry with no such record holds every open pull request at once.
  */
 export type RoundScope = Readonly<{ spares: Readonly<Record<string, string>>; unapproved: Readonly<Record<string, string>> }>;
 

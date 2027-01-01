@@ -1,5 +1,5 @@
 /**
- * What a read of a pull request tells a round's record of it (HEY-694, `round-scope.ts`): a spared pull request whose head has moved is held again, and one approved while its round is young is held at once.
+ * What a read of a pull request tells a round's record of it (HEY-694, `round-scope.ts`): a spared pull request whose head has moved is held again, also after a round that ended with no answer, and one approved while its round is young is held at once.
  *
  * @module
  */
