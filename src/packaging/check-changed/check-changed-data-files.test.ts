@@ -69,6 +69,20 @@ test("a data file selects no test that reads the whole tree", () => {
   assert.deepEqual(testsFor(files, "src/x/data.json"), ["src/x/names.test.ts"]);
 });
 
+test("a folder a module names in a plain string is followed", () => {
+  const files: Tree = { "src/x/recorded.ts": 'export const RECORDED = "../../evals/review/";\n', "src/x/recorded.test.ts": 'import { RECORDED } from "./recorded.ts";\nRECORDED;\n' };
+  assert.deepEqual(testsFor(files, "evals/review/case/diff.patch"), ["src/x/recorded.test.ts"]);
+});
+
+test("an evals README that a module names by its own path still selects the module's tests", () => {
+  const files: Tree = {
+    "src/x/notes.ts": 'export const NOTES = new URL("../../evals/new/README.md", import.meta.url);\n',
+    "src/x/notes.test.ts": 'import { NOTES } from "./notes.ts";\nNOTES;\n',
+    "evals/new/README.md": "x\n",
+  };
+  assert.deepEqual(testsFor(files, "evals/new/README.md"), ["src/x/notes.test.ts"]);
+});
+
 test("data outside the source and data roots that nothing reads runs no test", () => {
   assert.deepEqual(testsFor(NAMES_FOLDER, "notes/new.json"), []);
 });
