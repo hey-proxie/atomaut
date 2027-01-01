@@ -57,6 +57,7 @@ test("with tickets.evalLive off no program starts", async () => {
 test("an error result, no result, a failed program and a slow one are refusals that say why", async () => {
   await assert.rejects(askOf({ name: "spent", script: `echo '{"result":"usage limit reached","is_error":true}'` }), /usage limit reached/);
   await assert.rejects(askOf({ name: "silent", script: "true" }), /printed no answer/);
-  await assert.rejects(askOf({ name: "broken", script: "echo no-login >&2; exit 1" }), /no-login/);
+  await assert.rejects(askOf({ name: "numbered", script: `echo '{"result":5}'` }), /printed no answer/);
+  await assert.rejects(askOf({ name: "broken", script: "echo no-login >&2; exit 1" }), /^Error: (?!the judge did not answer).*no-login/);
   await assert.rejects(askOf({ name: "slow", script: "exec sleep 5" }, { timeoutMs: 200 }), /ran past its time/);
 });
