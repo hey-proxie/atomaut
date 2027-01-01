@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { testEach } from "../lib/test-each.ts";
 import { parseSource, readTitles } from "./read-titles.ts";
+import { stillWritten } from "./still-written.ts";
 
 const read = (source: string, path = "a.test.ts"): string[] => readTitles(parseSource(path, source)).map((title) => `${title.plain ? "" : "~"}${title.text}`);
 
@@ -23,6 +24,39 @@ const CASES = [
   { name: "the default import of node:test", source: `import nodeTest from "node:test"; nodeTest("by default", f);`, titles: ["by default"] },
   { name: "an import alias of test or it", source: `import { test as nodeTest, it as spec } from "node:test"; nodeTest("aliased", f); spec.skip("aliased too", f);`, titles: ["aliased", "aliased too"] },
 ] as const;
+
+const STANDING = [
+  { name: "a constant that is test or it", source: `const t = test; const spec = it; t("a", f); spec.skip("b", f);`, titles: ["a", "b"] },
+  { name: "a constant of a member or a factory call", source: `const s = test.skip; const browserTest = test.skipIf(Boolean(SKIP)); const run = it.runIf(x); const own = test.extend({ a }); const table = test.for(rows); const each = it.each(rows); s("a", f); browserTest("b", OPTIONS, f); run("c", f); own("d", f); table("e", f); each("f", f);`, titles: ["a", "b", "c", "d", "e", "f"] },
+  { name: "a constant of a tagged table", source: "const t = test.each`table`; t(\"a\", f);", titles: ["a"] },
+  { name: "a chain of constants, declared in reverse order", source: `const second = first.only; const first = test.skipIf(x); second("a", f);`, titles: ["a"] },
+  { name: "a choice between two that stand for a test", source: `const t = SKIP ? test.skip : test; t("a", f);`, titles: ["a"] },
+  { name: "a constant in brackets, with as or satisfies", source: `const a = (test); const b = test as Runner; const c = test.skip satisfies Runner; a("a", f); b("b", f); c("c", f);`, titles: ["a", "b", "c"] },
+  { name: "a modifier taken out of one", source: `const { skip, only: focus } = test; skip("a", f); focus("b", f); skip.each(rows)("c", f);`, titles: ["a", "b", "c"] },
+  { name: "a constant of a constant taken out", source: `const t = test; const { skip } = t; skip("a", f);`, titles: ["a"] },
+  { name: "factories applied one after another, and sequential", source: `test.skipIf(x).each(rows)("a", f); it.for(rows)("b", f); test.extend({ a })("c", f); test.sequential("d", f);`, titles: ["a", "b", "c", "d"] },
+  { name: "the calls of a wrapper that calls a constant", source: `const browserTest = test.skipIf(x); function hosted(name, body) { browserTest(name, body); } hosted("a", f);`, titles: ["~name", "a"] },
+  { name: "nothing through let or var", source: `let a = test; var b = it; a("a", f); b("b", f);`, titles: [] },
+  { name: "nothing through what a registering call returns", source: `const a = test("first", f); const b = test.skip("second", f); const c = test.skipIf(x)("third", f); a("a", f); b("b", f); c("c", f);`, titles: ["first", "second", "third"] },
+  { name: "nothing through a bare factory or a member that is none", source: `const e = test.each; const s = test.skipIf; const h = test.after; e("a", f); s("b", f); h("c", f);`, titles: [] },
+  { name: "nothing through a choice with one side that is no test", source: `const a = x ? test : noop; const b = x ? noop : test; a("a", f); b("b", f);`, titles: [] },
+  { name: "nothing through constants that name each other", source: `const a = b; const b = a; a("a", f);`, titles: [] },
+  { name: "nothing taken out that is no modifier, or out of no test", source: `const { each, after } = test; const { skip } = shape; const [only] = test; each("a", f); after("b", f); skip("c", f); only("d", f);`, titles: [] },
+] as const;
+
+testEach("HEY-689: the reader follows", STANDING, ({ source, titles }) => assert.deepEqual(read(source), titles));
+
+test("HEY-689: a title is still written when its file holds its exact text, or a string with that value", () => {
+  const source = [
+    `// test("commented out", f);`,
+    String.raw`other("say \"hi\"", f);`,
+    `other("joined " + "up", f);`,
+    `other("also works", f); other("worksheet", f); other(\`row \${n}\`,\n  f); (works);`,
+  ].join("\n");
+  const plain = ["commented out", "say \"hi\"", "joined up", "works", "work", "sheet", "gone for good", ""];
+  const titles = [...plain.map((text) => ({ path: "a.test.ts", text, plain: true })), { path: "a.test.ts", text: "`row ${n}`, f", plain: false }, { path: "b.test.ts", text: "commented out", plain: true }];
+  assert.deepEqual([...stillWritten(titles, new Map([["a.test.ts", source]]))].map(({ text }) => text), ["commented out", "say \"hi\"", "joined up", "works", "`row ${n}`, f"]);
+});
 
 testEach("HEY-356: the reader takes", CASES, ({ source, titles }) => assert.deepEqual(read(source), titles));
 

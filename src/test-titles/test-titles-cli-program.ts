@@ -73,13 +73,14 @@ function parseArguments(argv: readonly string[]): CheckArguments | null {
  * @param args.head the pull request's head
  * @param args.checkout the folder of the checkout that holds both
  * @param git answers what is asked of the checkout
- * @returns each side's titles
+ * @returns each side's titles, and the head's texts
  */
 export function readSides({ base, head, checkout }: CheckArguments, git: TitlesGit = titlesGitOf(checkout)): Sides {
   const mergeBase = git.mergeBase(base, head);
   const before = sourceBlobsOf(git.filesOf(mergeBase));
   const after = sourceBlobsOf(git.filesOf(head));
-  return { base: titlesOfFiles(git, before, differing(before, after)), head: titlesOfFiles(git, after, differing(after, before)) };
+  const written = textsOf(git, after, differing(after, before));
+  return { base: titlesOfFiles(git, before, textsOf(git, before, differing(before, after))), head: titlesOfFiles(git, after, written), written };
 }
 
 /** The paths of `tree` whose blob is not the same in `other`. */
@@ -104,11 +105,11 @@ export function titlesGitOf(checkout: string): TitlesGit {
  * The titles of some files of one revision. The files they import from are read too, for the wrappers they declare.
  * @param git answers what is asked of the checkout
  * @param tree the revision's source files
- * @param paths the files whose titles are wanted
+ * @param texts the files whose titles are wanted, each file's text by path
  * @returns their titles
  */
-function titlesOfFiles(git: TitlesGit, tree: Tree, paths: readonly string[]): Title[] {
-  const sources = [...textsOf(git, tree, paths)].map(([path, source]) => parseSource(path, source)).map((file) => ({ file, imports: relativeImportsOf(file) }));
+function titlesOfFiles(git: TitlesGit, tree: Tree, texts: ReadonlyMap<string, string>): Title[] {
+  const sources = [...texts].map(([path, source]) => parseSource(path, source)).map((file) => ({ file, imports: relativeImportsOf(file) }));
   const targets = sources.flatMap(({ imports }) => imports.map(({ target }) => target)).filter((target) => tree.has(target));
   const wrappers = new Map([...textsOf(git, tree, targets)].map(([path, source]) => [path, new Set(wrappersOf(parseSource(path, source)))]));
   return sources.flatMap(({ file, imports }) => readTitles(file, imports.filter(({ target, name }) => wrappers.get(target)?.has(name)).map(({ local }) => local)));

@@ -106,10 +106,10 @@ const partialMisses = ({ body }: PaperworkFacts): Miss[] => (isLeavingTicketOpen
   : []);
 
 function titleMisses({ titles, body }: PaperworkFacts): Miss[] {
-  const gone = goneTitles(titles.base, titles.head);
+  const missing = goneTitles(titles.base, titles.head);
   const { ok, lines } = verdictOf({ ...titles, body });
-  if (ok || gone.length === 0) return [];
-  return [{ kind: "tests-removed", what: lines.filter((line) => !line.startsWith("Tests-removed:")).join("\n"), add: `Tests-removed: ${gone.length} -- <why>` }];
+  if (ok || missing.length === 0) return [];
+  return [{ kind: "tests-removed", what: lines.filter((line) => !line.startsWith("Tests-removed:")).join("\n"), add: `Tests-removed: ${missing.length} -- <why>` }];
 }
 
 function acceptanceMisses({ body, branch, author, added, read, owesAcceptance, headFiles, root }: PaperworkFacts): Miss[] {

@@ -19,6 +19,7 @@ import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { HandReviewRefusalError } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import { reviewerWordOn } from "../pool-reviewers/pool-reviewers.ts";
@@ -26,11 +27,12 @@ import { reviewNewHeads } from "../pool-reviewers/pool-reviewers/new-head-sweep.
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { recordAsks } from "../review-blocks/ask-worker.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
+import type { Blocked } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { PaperworkAnswer } from "./command-read.types.ts";
 import { FOLLOWED_HOLD_MS } from "./followed-hold.ts";
 import { paperworkHold } from "./gate.ts";
-import type { MissesOf, PullRun, RecordedKind, StderrRestore, StderrWork } from "./gate.types.ts";
+import type { MissesOf, PullRun, RecordedKind, ReleaseCase, StderrRestore, StderrWork } from "./gate.types.ts";
 import { paperworkHoldsNow } from "./held-now.ts";
 import { paperworkOf } from "./misses.ts";
 import type { Miss } from "./misses.types.ts";
@@ -79,7 +81,7 @@ test("HEY-527: a second push of a step that adds another step's file starts no r
 function steppedMisses(body: string, changed: readonly string[]): readonly Miss[] {
   const ticket = { regionText: present(pathsAsRegion(STEPPED_PLAN), "the region text of the stepped plan"), stepPaths: stepPathsOf(STEPPED_PLAN), afterMerge: [], keywords: DEFAULT_KEYWORDS };
   return paperworkOf({ body, ticket, changed, tree: "nbl-ui-netbox", branch: "b", author: "worker-bot", added: [], root: { rootFiles: new Set(), rootDirs: ["src"] },
-    headFiles: new Set(), titles: { base: [], head: [] }, owesAcceptance: false, read: () => "" }).misses;
+    headFiles: new Set(), titles: { base: [], head: [], written: new Map() }, owesAcceptance: false, read: () => "" }).misses;
 }
 
 test("an unchanged head and body are read once, and after an edit alone the same head is read again and its reviewer starts", async () => {
@@ -92,6 +94,43 @@ test("an unchanged head and body are read once, and after an edit alone the same
   assert.equal(run.asked.length, 2);
   assert.equal(run.reviewer.started.length, 1);
 });
+
+const OTHER_RELEASES: readonly ReleaseCase[] = [
+  { name: "another release", release: "v0.0.1" },
+  { name: "no release, one from before HEY-689", release: undefined },
+];
+
+testEach("HEY-689: a head held by", OTHER_RELEASES, async ({ release }) => {
+  const run = await board({ missesOf: () => [] });
+  const key = `${run.url}@${HEAD}`;
+  run.live.ctx.reviewerReposts.set(key, { attempts: 0, blocked: heldBlock(run, release) });
+  await run.look();
+  assert.equal(run.asked.length, 1, "the same head and description are read again");
+  assert.equal(run.reviewer.started.length, 1);
+  assert.equal(run.live.ctx.reviewerReposts.get(key)?.blocked, undefined);
+});
+
+test("HEY-689: a head a new release still finds incomplete keeps the hold's start, and is read once by it", async () => {
+  const run = await board();
+  const key = `${run.url}@${HEAD}`;
+  await run.look();
+  await run.look();
+  assert.equal(run.asked.length, 1, "a hold of the same release is read once");
+  Object.assign(run.live.ctx, { hook: { ...run.live.ctx.hook, bin: "/tool/versions/v9.9.9/src/bin.ts" } });
+  run.clock.ms += 60_000;
+  await run.look();
+  await run.look();
+  assert.equal(run.asked.length, 2);
+  const blocked = run.live.ctx.reviewerReposts.get(key)?.blocked;
+  assert.deepEqual([blocked?.at, blocked?.release], [START, "v9.9.9"]);
+  assert.equal(run.reviewer.started.length, 0);
+});
+
+/** The block that `release` kept for the head of `run`, read from the description it still has. */
+function heldBlock(run: PullRun, release: string | undefined): Blocked {
+  const body = bodyDigest(run.pull.body ?? "");
+  return { fault: "acceptance", command: "ticket:paperwork", reason: "1 piece of paperwork missing", at: START, misses: ["gone"], body, ...(release !== undefined && { release }) };
+}
 
 test("a followed pull request with a miss gets no reviewer and is listed for a person, and starts after the edit without waiting out the retry", async () => {
   const run = await board({ held: false });
