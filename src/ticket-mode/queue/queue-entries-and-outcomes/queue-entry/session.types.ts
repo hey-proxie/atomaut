@@ -1,5 +1,6 @@
 /** Part of a queue entry (`../queue-entry.types.ts`): the sessions and decisions of a run: review, feedback, talk and what a person was asked. Types only. */
 import type { WaitOn } from "../../../board-view/view-types-and-filters.ts";
+import type { RoundScope } from "../../rounds/round-scope.types.ts";
 import type { ApprovedPull } from "../../run-log.types.ts";
 import type { Entry } from "../queue-entry.types.ts";
 import type { PullRequest } from "../run-outcome.types.ts";
@@ -21,6 +22,8 @@ export type EntrySession = Readonly<{
   review?: readonly PullRequest[];
   /** Set on a review round the board started on its own: the new feedback it answers. See {@link feedbackRound}. */
   feedback?: string;
+  /** Set on a round the board queued for words that name its pull requests (HEY-694): which of the run's open pull requests it leaves unheld, and which it need not hold at once. */
+  roundScope?: RoundScope;
   /** Set on a review round a person asked for with Respond to review: it answers the pull requests' current feedback. See {@link respond}. */
   asked?: boolean;
   /** Set on a review round that answers a change of the ticket's Decisions, one the board started for it (A11-305) or one already waiting when they changed (HEY-135): it makes the pull requests meet the new lines, or replies quoting why they already do, and it waits ahead of the queued runs. See {@link decisionsRound}. */

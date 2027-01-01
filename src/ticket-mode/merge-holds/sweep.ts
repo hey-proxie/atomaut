@@ -15,7 +15,7 @@ import { loadAnswers, sessionAnswersPath } from "../session-asks/session-answers
 import type { AnswersFile } from "../session-asks/session-answers.types.ts";
 import { askAtHead, withAsks } from "./ask.ts";
 import type { AskHold } from "./ask.types.ts";
-import { holdChanges } from "./decide.ts";
+import { holdChanges, isTooSoonToHold } from "./decide.ts";
 import type { HoldChanges, Holds } from "./decide.types.ts";
 import { recordHoldEnd } from "./ends.ts";
 import { recordPurposeEnded, takeInHeldPulls } from "./on-purpose.ts";
@@ -36,15 +36,6 @@ const SWEEPING = new WeakMap<object, Promise<void>>();
 
 /** The pull requests the code host has said are merged, by pool context, for the life of the process: a merge is not undone. */
 const MERGED = new WeakMap<object, Set<string>>();
-
-/** Read the head of each pull request an ask holds on `context`, so a push is seen with no reviewer, and in a repository nobody reviews. */
-export async function readAskHeads(context: PoolContext): Promise<void> {
-  const asked = Object.entries(recordedHolds(context.settings.stateDir) ?? {}).filter(([, hold]) => hold.ask !== undefined);
-  for (const [url] of asked) {
-    const record = await context.codeHost.readPullRecord?.(url);
-    if (record?.state === "open") await reconcileAskHold(context, url, record.head);
-  }
-}
 
 /** Record the pull request at `url`, read at `head`, against the ask that holds it on `context`: a push since the ask was answered ends that reason, and the code host follows at once. */
 export async function reconcileAskHold(context: PoolContext, url: string, head: string): Promise<void> {
@@ -69,11 +60,18 @@ export function sweepMergeHolds(context: PoolContext): Promise<void> | null {
   const held = recordedHolds(context.settings.stateDir);
   const answers = readAnswers(context.settings.stateDir);
   if (held === null || answers === null) return null;
-  const wanted = holdChanges(context.store.get(), held, answers);
-  const isOpen = (url: string): boolean => MERGED.get(context)?.has(url) !== true;
-  const changes = { ...wanted, place: wanted.place.filter(({ url }) => isOpen(url)), asks: wanted.asks.filter(isOpen) };
+  const changes = dueChanges(context, held, answers);
   const count = changes.place.length + changes.lift.length + changes.forget.length + changes.claim.length + changes.asks.length;
   return count === 0 ? null : joinRunning(SWEEPING, context, () => applyLogged(context, changes, answers));
+}
+
+/** What {@link holdChanges} finds to change on `context`, by what is `held` and the session's `answers`, that is to be done now: nothing on a pull request known to have merged, and no hold {@link isTooSoonToHold}. */
+function dueChanges(context: PoolContext, held: Holds, answers: AnswersFile): HoldChanges {
+  const wanted = holdChanges(context.store.get(), held, answers);
+  const asked = withAsks(held, context.store.get(), answers);
+  const isOpen = (url: string): boolean => MERGED.get(context)?.has(url) !== true;
+  const isDue = ({ url, key }: Watched): boolean => isOpen(url) && !isTooSoonToHold(context.store.get(), { url, key, hold: asked[url], now: context.now() });
+  return { ...wanted, place: wanted.place.filter(isDue), asks: wanted.asks.filter(isOpen) };
 }
 
 /** Whether the code host of `context` can hold a pull request from its merge queue. */

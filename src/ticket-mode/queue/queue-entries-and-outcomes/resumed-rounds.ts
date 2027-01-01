@@ -16,9 +16,9 @@ export function reviewRound(entry: Entry, prs: readonly PullRequest[], now: numb
 }
 
 /**
- * What a talk session with a planner's round keeps of it, so that the session is still that round: `cycleRound`, the wait cycle's run to give back (A11-497), `capRound`, the round cap's, whose decision is read as the session ends, and `plannerRead`, the text its planner read, which its plan is checked against (HEY-253). PURE.
+ * What a talk session keeps of the round it replaces, so that the session is still that round: `cycleRound`, the wait cycle's run to give back (A11-497), `capRound`, the round cap's, whose decision is read as the session ends, `plannerRead`, the text its planner read, which its plan is checked against (HEY-253), and `roundScope`, the pull requests it leaves unheld (HEY-694). PURE.
  */
-const roundOfItsOwn = ({ cycleRound, capRound, plannerRead }: Entry) => ({ ...(cycleRound && { cycleRound }), ...(capRound && { capRound }), ...(plannerRead && { plannerRead }) });
+const roundOfItsOwn = ({ cycleRound, capRound, plannerRead, roundScope }: Entry) => ({ ...(cycleRound && { cycleRound }), ...(capRound && { capRound }), ...(plannerRead && { plannerRead }), ...(roundScope && { roundScope }) });
 
 /**
  * A talk session for `entry`'s finished run, queued at `now`: the same ticket, session, batch and pull requests, so the run ends as the first one did. The run it

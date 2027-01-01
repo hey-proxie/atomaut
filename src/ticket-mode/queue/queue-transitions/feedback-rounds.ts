@@ -12,6 +12,7 @@ import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../r
 import { countedFindings, spentFindingNote } from "../rounds/queue-finding-rounds.ts";
 import type { Finding } from "../rounds/queue-finding-rounds.types.ts";
 import { MAX_FEEDBACK_ROUNDS } from "../rounds/queue-round-cap.ts";
+import { scopedRound } from "../rounds/round-scope.ts";
 import { logEvent, markStateOnly, shortReason } from "../run-log.ts";
 import type { CheckHeads, CheckRoundGiven, ConflictOnGiven, ConflictRoundGiven, FeedbackRoundGiven, HandBackGiven, QueuedForGiven, RoundAt, RoundOptionsGiven } from "./feedback-rounds.types.ts";
 
@@ -183,7 +184,7 @@ const queueUncountedRound = (given: RoundAt): Queue =>
  */
 function queuedFor(given: RoundAt & QueuedForGiven): Queue {
   const { queue, entry, fields, now, cause } = given;
-  const round: Entry = { ...reviewRound(entry, openPulls(entry), now), ...fields };
+  const round: Entry = scopedRound({ ...reviewRound(entry, openPulls(entry), now), ...fields }, entry, fields.feedback ?? "");
   const queued = { ...queue, entries: [...queue.entries.filter((other) => other.ticket.key !== entry.ticket.key), round] };
   return logEvent(queued, entry.ticket.key, { at: now, body: { kind: "round", cause, reason: shortReason(fields.feedback ?? "") } });
 }
