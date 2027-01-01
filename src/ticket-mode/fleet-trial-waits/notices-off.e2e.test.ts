@@ -13,6 +13,7 @@ test("HEY-673: a client that knows trial but not trial notices leaves the box wa
   await sayingOnStderr(written, async () => {
     const board = await boardOf({ realNotices: true, waits: { "NBF-1": 1 }, asks: [ASK], withoutNotices: true });
     assert.deepEqual(board.told(HOLDER), [TEXT]);
+    assert.equal(trialLines(written).length, 1, "said at the first call");
     board.stub.asks([]);
     await board.passes(19);
     assert.equal(board.stub.noticesCalls().length, 1);
