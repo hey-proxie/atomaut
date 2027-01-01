@@ -163,6 +163,12 @@ export const isRollUpCheck = (name: string): boolean => ROLL_UP_CHECK.test(name)
 const END_JOB_CHECK = /^end-(.+)$/;
 
 /**
+ * Whether `name` is named as a job that ends a run is (HEY-680). It is asked only of a name already known to follow others: see {@link isEndJobAmong} for any check.
+ * @param name the check's name
+ */
+export const isEndJobName = (name: string): boolean => END_JOB_CHECK.test(name);
+
+/**
  * Whether the check `name` is the job that ends a run for another of `names` (HEY-680): `end-lint` beside `lint`, which failed and of which it says nothing more. Alone, as for a job cut at its
  * time limit, it is the red check that names that job. A job that is merely named `end-…`, as an end-to-end suite is, has no such other check.
  * @param name the check's name

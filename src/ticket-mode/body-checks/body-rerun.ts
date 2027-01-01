@@ -6,6 +6,7 @@
  * `waiting` is edited since, with the rerun still to come; `not-rerun` is edited since, with no rerun started {@link BODY_RERUN_START_MS} after it could have.
  */
 import type { CiJob, FailingCheck } from "../../plugins/contracts/code-host.ts";
+import { isEndJobName } from "../../ci/newest-check-run.ts";
 import { runIdOf } from "../pr-state-machine/merge-queue-reruns.ts";
 import type { BodyFacts, BodyJob, BodyRed, EndedCheck } from "./body-rerun.types.ts";
 import type { BodyCheck, BodyChecks } from "./list.types.ts";
@@ -82,7 +83,7 @@ function isRerunUnderWay({ list, feedback, run }: BodyFacts): boolean {
   const { failedAt, bodyEditedAt } = feedback;
   const isUntold = typeof bodyEditedAt !== "number" || failedAt === null;
   if (isUntold || !isFollowerAlone || run.status === "completed") return false;
-  if (feedback.failures.some(({ name }) => name.startsWith("end-"))) return true;
+  if (feedback.failures.some(({ name }) => isEndJobName(name))) return true;
   const reran = (run.jobList ?? []).filter((job) => job.status !== "completed" || (timeOf(job.completedAt) ?? 0) > failedAt);
   return reran.every(({ name }) => list.follows.includes(name) || list.checks.some(({ job }) => job === name));
 }
