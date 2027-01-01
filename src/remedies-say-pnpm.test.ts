@@ -70,6 +70,7 @@ const EXEMPT: Record<string, ExemptEntry> = {
   "src/acceptance-commands/acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts": { lines: 1, why: "recognisers: the closure reader matches `npm test` and `npx`/`npm` as command words in an Acceptance, which it reads and never runs" },
   "src/ticket-mode/reviewer-gate/review-tree/review-links.ts": { lines: 2, why: "records: #2376 again -- the comment on the reviewer checkout's links, about the `npx` that died writing `~/.npm` and runs with them" },
   "src/ticket-mode/reviewer-gate/reviewer-environment.ts": { lines: 1, why: "records: #2376, a reviewer's `npx` died writing `~/.npm`; the sentence is about what npx did" },
+  "src/ticket-eval/capture/code-host.ts": { lines: 1, why: "the point of the line (HEY-637): a captured repository that uses npm is checked with its own `npm ci`, in a recipe a replay runs; no reader of the tool is told to run it" },
   "src/trace/shell-commands/check-kind.ts": { lines: 1, why: "recogniser (HEY-134): a stored command head may run its program through `npx`, which the check-time report reads and never runs" },
   "src/trace/shell-commands/command-head.ts": { lines: 2, why: "recogniser (HEY-134): `npx` is one of the runners whose next word names what a recorded command ran, which is read and never run" },
   "src/sessions/haiku-brief.ts": { lines: 1, why: "records: Anthropic's published Haiku 5.5 text, copied verbatim and sha256-pinned (`wake-haiku-brief.test.ts`); its `e.g. npm install` is an example in their sentence, not a remedy the tool prints" },
