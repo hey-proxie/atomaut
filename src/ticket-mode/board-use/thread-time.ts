@@ -32,8 +32,11 @@ export function threadTimes(seams: ThreadSeams): ThreadTimes {
   const look = async (): Promise<void> => {
     if (isLooking) return;
     isLooking = true;
-    await readInto(counted, seams);
-    isLooking = false;
+    try {
+      await readInto(counted, seams);
+    } finally {
+      isLooking = false;
+    }
   };
   const seconds = () => Object.fromEntries(counted.totals.entries().map(([kind, ticks]) => [kind, ticks / TICKS_PER_SECOND]));
   return { look, seconds };
