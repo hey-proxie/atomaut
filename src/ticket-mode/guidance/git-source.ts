@@ -75,11 +75,19 @@ function sourceOf(clone: string, branch: string, files: readonly GuidanceFile[])
   return { ref: branch, files, read: (path) => readFile(clone, objectOf(path), files.find((file) => file.path === path)), exists: (path) => isHeld(clone, objectOf(path)) };
 }
 
-/** The text of `object` in `clone`; a symbolic link, and a `file` over the most that is read, are refused. */
+/** The text of `object` in `clone`, unless its `file` is refused. */
 async function readFile(clone: string, object: string, file: GuidanceFile | undefined): Promise<string> {
+  refuseUnread(file);
+  return git(clone, ["cat-file", "blob", object]);
+}
+
+/**
+ * Refuses a symbolic link, and a file over the most that is read.
+ * @param file the file as it is listed
+ */
+export function refuseUnread(file: GuidanceFile | undefined): void {
   if (file?.isLink === true) throw new Error("it is a symbolic link");
   if ((file?.bytes ?? 0) > MOST_FILE_BYTES) throw new Error(`it is over ${MOST_FILE_BYTES} bytes`);
-  return git(clone, ["cat-file", "blob", object]);
 }
 
 /** Whether `clone` holds `object`. */

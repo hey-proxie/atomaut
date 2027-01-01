@@ -10,7 +10,7 @@ import { GUIDANCE_FOLDER, guidanceSourceOf } from "./git-source.ts";
 import type { Bounded, Decision, DecisionContext, GuidanceRequest, GuidanceSource, GuidedRepository, Part, PartRequest, Section, TextContext, Unused } from "./guidance.types.ts";
 
 /** The documents a brief takes, in the order that ranks them. */
-const DOCUMENTS = [
+export const DOCUMENTS = [
   { file: "design-principles.md", title: "Design principles" },
   { file: "project-goals.md", title: "Project goals" },
   { file: "empirical-research.md", title: "Empirical research" },
@@ -82,8 +82,8 @@ async function repositoryPart({ repo, source }: GuidedRepository, context: TextC
   return { text: texts.length === 0 ? "" : `### ${repo}\n\n${texts.join("\n\n")}`, left: parts.at(-1)?.left ?? left, unused };
 }
 
-/** The decisions, then each document, read as `request` says under `context`, each taking from what the ones before it left. */
-async function documentParts(request: PartRequest, context: DecisionContext): Promise<Part[]> {
+/** The decisions, then each document (`guidance check` reads them as a brief does), read as `request` says under `context`, each taking from what the ones before it left. */
+export async function documentParts(request: PartRequest, context: DecisionContext): Promise<Part[]> {
   const parts = [await decisionsPart(request, context)];
   for (const document of DOCUMENTS) parts.push(await documentPart({ ...request, left: parts.at(-1)?.left ?? request.left }, document));
   return parts;
@@ -92,7 +92,8 @@ async function documentParts(request: PartRequest, context: DecisionContext): Pr
 async function decisionsPart({ source, left }: PartRequest, context: DecisionContext): Promise<Part> {
   const found = await decisionsIn(source, context);
   const fit = bounded(found.usable.map((decision) => decisionSection(decision)), left);
-  return { ...partOf("Accepted project decisions", fit, omittedLine(source, `${GUIDANCE_FOLDER}/decisions`, fit.omitted)), unused: found.unused };
+  const path = `${GUIDANCE_FOLDER}/decisions`;
+  return { ...partOf("Accepted project decisions", fit, omittedLine(source, path, fit.omitted)), unused: found.unused, ...leftOutOf(path, fit) };
 }
 
 /**
@@ -117,8 +118,10 @@ async function documentPart({ source, left }: PartRequest, { file, title }: (typ
     return { text: "", left, unused: [{ path, why: `it cannot be read: ${messageOf(read.error).split("\n", 1)[0]}` }] };
   }
   const fit = bounded(sectionsOf(read.value), left);
-  return partOf(`${title} (\`${path}\`)`, fit, omittedLine(source, path, fit.omitted));
+  return { ...partOf(`${title} (\`${path}\`)`, fit, omittedLine(source, path, fit.omitted)), ...leftOutOf(path, fit) };
 }
+
+const leftOutOf = (path: string, { omitted }: Bounded): Pick<Part, "leftOut"> => (omitted.length === 0 ? {} : { leftOut: { path, names: omitted } });
 
 /** What fitted of a document, its `text` and the bytes `left`, under `heading`, quoted so its own headings are not the brief's, then the `omitted` line. PURE. */
 function partOf(heading: string, { text, left }: Bounded, omitted: string): Part {

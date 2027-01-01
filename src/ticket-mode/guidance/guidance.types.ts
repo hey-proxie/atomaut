@@ -42,8 +42,8 @@ export type Unused = Readonly<{ path: string; why: string }>;
 /** The decisions of a repository: the ones in force, and the files that are not used though somebody may expect them to be. */
 export type Decisions = Readonly<{ usable: readonly Decision[]; unused: readonly Unused[] }>;
 
-/** What decides which decisions are in force: today's date (`YYYY-MM-DD`) and the labels of the tickets the brief is for. */
-export type DecisionContext = Readonly<{ today: string; labels: readonly string[] }>;
+/** What decides which decisions are in force: today's date (`YYYY-MM-DD`) and the labels of the tickets the brief is for; null labels take every decision, whatever label it names. */
+export type DecisionContext = Readonly<{ today: string; labels: readonly string[] | null }>;
 
 /** One piece of a document that a brief takes whole or not at all, with the name it is left out by. */
 export type Section = Readonly<{ name: string; text: string; level?: number }>;
@@ -86,7 +86,31 @@ export type Fitting = Readonly<{ taken: ReadonlySet<Section>; free: number; drop
 export type ReadDecisions = Readonly<{ read: readonly Decision[]; unreadable: readonly Unused[] }>;
 
 /** One part of a repository's guidance and the bytes it leaves for the parts after it. */
-export type Part = Readonly<{ text: string; left: number; unused: readonly Unused[] }>;
+export type Part = Readonly<{ text: string; left: number; unused: readonly Unused[]; leftOut?: LeftOut }>;
+
+/** The names a brief leaves out of one file or folder to stay within its limits. */
+export type LeftOut = Readonly<{ path: string; names: readonly string[] }>;
+
+/** What `guidance check` found: the lines it says, and whether every file is used whole. */
+export type Checked = Readonly<{ lines: readonly string[]; isSound: boolean }>;
+
+/** One heading of a document and the question that fills it. */
+export type Question = Readonly<{ heading: string; ask: string }>;
+
+/** One document the interview writes: its file name, its title and its questions. */
+export type Asked = Readonly<{ file: string; title: string; questions: readonly Question[] }>;
+
+/** One document and the sections its answers make; empty when every question was skipped. */
+export type Answered = Readonly<{ document: Asked; sections: string }>;
+
+/** What the command line asks for: the action and the folder it names. */
+export type GuidanceAsked = Readonly<{ action: "interview" | "check"; repo: string }>;
+
+/** A file of the checkout the interview writes to, by its path from the root, and the text that goes in. */
+export type Written = Readonly<{ name: string; text: string }>;
+
+/** A write the interview has settled on: a new file, or an addition to one. */
+export type Write = Written & Readonly<{ isNew: boolean }>;
 
 /** What one repository's parts are read with: its guidance and the bytes left. */
 export type PartRequest = Readonly<{ source: GuidanceSource; left: number }>;
@@ -99,6 +123,9 @@ export type HeldTexts = Readonly<Record<string, string>>;
 
 /** A test's guidance files by name; null is one that cannot be read. */
 export type HeldFiles = Readonly<Record<string, string | null>>;
+
+/** What the person in a test says: the lines by heading, and the answer to every yes or no. */
+export type Person = Readonly<{ answers?: Record<string, string[]>; reply?: boolean }>;
 
 /** What a test names a decision file with. */
 export type DecisionFields = Readonly<{ id: string; question?: string; status?: string; extra?: string; verdict?: string }>;
