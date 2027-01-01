@@ -29,7 +29,7 @@ const proc = (pid: number, cwd: string | null, over: Partial<ProcInfo> = {}): Pr
 const none: OpenPanes = { scopes: new Set(), unscopedUnits: new Set() };
 const world = (over: Partial<Parameters<typeof strays>[1]> = {}) => ({ root: ROOT, live: new Set<string>(), panes: none, ownPid: OWN_PID, ...over });
 const pidsOf = (found: ReturnType<typeof strays>): number[] => found.map(({ proc: { pid } }) => pid);
-/** herdr with one pane, whose shell is process 4000. */
+/** herdr with one pane, whose shell is process 4000, asked with `commandArguments`. */
 const herdrCall = async (commandArguments: readonly string[]): Promise<string> =>
   JSON.stringify({ result: commandArguments.includes("list") ? { panes: [{ pane_id: "p:1" }] } : { process_info: { shell_pid: 4000 } } });
 /** The pids of the strays of `procs` in `over`'s world. PURE. */
