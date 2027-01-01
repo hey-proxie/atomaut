@@ -12,6 +12,18 @@ import type { MonitoringSettings } from "./monitoring-settings.types.ts";
  */
 export type DenyRule = Readonly<{ pattern: string; reason: string; readsCalls?: true }>;
 
+/** What one competition between two builds of a ticket may use (HEY-641). `maxUsd` is null only while `enabled` is false. */
+export type CompetitiveSettings = Readonly<{
+  enabled: boolean;
+  builders: 2;
+  reviewers: number;
+  maxReviewRounds: number;
+  maxUsd: number | null;
+  maxMinutes: number;
+  /** One model for each builder, or null for the ticket's own. */
+  models: readonly [string, string] | null;
+}>;
+
 /**
  * Machine facts only: no repository can know which repositories this machine has checked out, where worktrees go, how many workers it can carry or where the tracker's key lives. Nothing here is a fact about one repository: a worker reads its own `CLAUDE.md`, and chooses the repository only when none is planned or defaulted from its ticket's project.
  */
@@ -177,6 +189,8 @@ export type TicketSettings = Readonly<{
   evalTokenCap: number;
   /** Whether `atomaut eval run --live` may call a model (`tickets.evalLive`, HEY-637). False by default. Optional, so a settings object made by hand leaves it off. */
   evalLive?: boolean;
+  /** `tickets.competitive` (HEY-641). Absent is off. */
+  competitive?: CompetitiveSettings;
   /**
    * The weighted CI minutes one ticket's pushes may run before the board warns its worker, and, at twice that, holds the run (A11-261); 0 is none. {@link DEFAULT_CI_BUDGET_MINUTES} by default. The figures show whatever it is.
    */

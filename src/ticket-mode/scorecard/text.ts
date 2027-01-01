@@ -36,10 +36,15 @@ export function scorecardLines(scorecard: Scorecard | undefined): string[] {
   return [HEAD, ...scorecard.figures.map(figureLine), ...repositories];
 }
 
+/** What a figure counts, its `numerator` out of its `denominator` as its `unit` words them, or null where either is not known. PURE. */
+export const behindWords = ({ unit, numerator, denominator }: ScorecardFigure): string | null =>
+  (numerator === null || denominator === null ? null : BEHIND[unit](numerator, denominator));
+
 function figureLine(figure: ScorecardFigure): string {
-  const { name, unit, numerator, denominator, leftOut, unknown, before } = figure;
+  const { name, unit, leftOut, unknown, before } = figure;
   const why = unknown === undefined ? "" : `: ${unknown}`;
-  const behind = numerator === null || denominator === null ? "" : ` (${BEHIND[unit](numerator, denominator)})`;
+  const counted = behindWords(figure);
+  const behind = counted === null ? "" : ` (${counted})`;
   const was = before === null ? "" : `, was ${valueWords(before, unit)}`;
   const estimate = figure.estimate === undefined || figure.value === null ? "" : `, an estimate ${figure.estimate}`;
   const left = leftOut.map(({ why: reason, count }) => `, ${count} left out: ${reason}`).join("");
@@ -47,7 +52,7 @@ function figureLine(figure: ScorecardFigure): string {
 }
 
 /** The `value` of a measure in `unit`, "at least" it where `atLeast` says it is a floor. PURE. */
-function valueWords({ value, atLeast }: Measure, unit: Unit): string {
+export function valueWords({ value, atLeast }: Measure, unit: Unit): string {
   if (value === null) return "unknown";
   return atLeast === true ? `at least ${VALUE_WORDS[unit](value)}` : VALUE_WORDS[unit](value);
 }

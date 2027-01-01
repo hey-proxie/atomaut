@@ -12,6 +12,7 @@ import { BREAK_CHECK_LEASE } from "../booking/lease-parts.ts";
 import { isWide } from "../booking/ledger.ts";
 import type { Resumption } from "../desk.types.ts";
 import type { Elastic, Lease, Wanted } from "../index.types.ts";
+import type { ElasticLease } from "../resizing/elastic.types.ts";
 import type { ResumedFrom } from "./resumed-lease.types.ts";
 
 /** Whether `lease` is booked again with all it had and no fewer cores. PURE. */
@@ -32,8 +33,13 @@ export function resumption(lease: Lease, wanted: Wanted, least: number): Resumpt
 /** `booked`, a lease that had `had` cores and takes no fewer than `least`: a fixed one that had more than that becomes a wide one of its own size. Any other is itself. PURE. */
 export function resumedAs(booked: Lease, { had, least }: ResumedFrom): Lease {
   if (booked.elastic !== undefined || had <= least || isBookedWhole(booked)) return booked;
-  const elastic = { ...wideOf({ jobs: had, memoryBytes: booked.memoryBytes }), most: had };
-  return { ...booked, elastic, mostJobs: had, coresUsed: { ...booked.coresUsed, jobs: booked.jobs, wasFixed: true } };
+  return fixedAsWide(booked, had);
+}
+
+/** The fixed `lease` as a wide one of `had` cores, its own unless it had more, marked as one that was fixed. Its memory is as it was. PURE. */
+export function fixedAsWide(lease: Lease, had: number = lease.jobs): ElasticLease {
+  const elastic = { ...wideOf({ jobs: had, memoryBytes: lease.memoryBytes }), most: had };
+  return { ...lease, elastic, mostJobs: had, coresUsed: { ...lease.coresUsed, jobs: lease.jobs, wasFixed: true } };
 }
 
 /** The `elastic` record of a fixed lease of `jobs` and `memoryBytes` as a wide one: its workers, and what it started with, are its jobs. PURE. */

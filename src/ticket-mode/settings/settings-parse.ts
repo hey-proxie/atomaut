@@ -14,6 +14,7 @@ import type { Providers } from "../providers/providers.types.ts";
 import type { BlockReport } from "../providers/setting-reads.types.ts";
 import { defaultTakenStates } from "../ticket-picking/pick-taken.ts";
 import { defaultBinDirectory } from "../worker-files/worker-files.ts";
+import { competitiveOf } from "./competitive-settings.ts";
 import { autoAnswerOf, hasDesignTools, isCaptureOn, isDraftsOn, isEvalLiveOn, isFixRedMainOn, isLessonsOn, isLocalReviewOn, isReadinessOn, pickOf, prReviewOf } from "./feature-readers.ts";
 import type { TicketSettings } from "./index.types.ts";
 import { instanceOf } from "./instance-identity.ts";
@@ -200,6 +201,7 @@ function limitsOf({ tickets }: Head, { providers, stackRequired }: Parts) {
   return {
     ...workerLimitsOf(tickets),
     fleetCommand: fleetCommandOf(tickets.fleetCommand),
+    competitive: competitiveOf(tickets.competitive),
     ...refuseUnservablePorts(settingOf(exposure, "tailnetPorts")),
     stackRequired,
     providers,

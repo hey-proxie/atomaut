@@ -1,0 +1,80 @@
+/** `atomaut improve` (HEY-642): `rank` the repeated problems and `list` the attempts on record, which only read, and `propose`, which tries a person's patch on one of them. */
+import { parseArgs } from "node:util";
+
+import { DAY_MS, DAYS_KEPT } from "../retro-figures/record.ts";
+import { tidyFolders } from "./folders.ts";
+import { attemptsOf, readLedger } from "./ledger.ts";
+import type { ProposalAsk } from "./propose.types.ts";
+import { rankingOf } from "./rank.ts";
+import { readRankInput } from "./sources.ts";
+import type { AnswerOptions, Board, BoardOf, Proposing, SpendWords } from "./sources.types.ts";
+import { listText, rankText } from "./text.ts";
+
+export const USAGE = `usage: atomaut improve rank [--days=<1 to ${DAYS_KEPT}, 28 when not given>]\n       atomaut improve list\n       atomaut improve propose --problem=<fingerprint> --patch=<file> --hypothesis=<text> [--days=<n>] [--plan=<plan.json>] [--repo=<atomaut checkout>] [--live --max-usd=<n>]`;
+
+const DEFAULT_DAYS = 28;
+
+/** What `atomaut improve` prints for `argv` over the files of `board` at `now`, where `proposing` is what `propose` runs with. THROWS the usage for what it does not take. */
+export async function improveAnswer(argv: readonly string[], board: BoardOf, { now = Date.now(), proposing = hostProposing }: AnswerOptions = {}): Promise<string> {
+  const [name, ...rest] = argv;
+  if (name === "list" && rest.length === 0) return list(tidied(board(), now));
+  if (name === "rank") return rank(daysOf(rest), tidied(board(), now), now);
+  if (name === "propose") return proposed(proposalOf(rest), tidied(board(), now), proposing);
+  throw new Error(USAGE);
+}
+
+/** `board`, with what is over at `now` of its proposals' folders removed. */
+function tidied(board: Board, now: number): Board {
+  tidyFolders(board.stateDir, now);
+  return board;
+}
+
+/** The host's own, over `board`. Loaded only by `propose`, so `rank` and `list` load neither the evaluator nor the compiler. */
+const hostProposing: Proposing = async (board) => {
+  const [{ runHost }, { hostEvaluator }] = await Promise.all([import("../../ticket-eval/run/host.ts"), import("./evaluator.ts")]);
+  const host = { ...runHost(), stateDir: board.stateDir };
+  return { board, now: Date.now, toolRoot: host.toolRoot, evaluator: hostEvaluator(host, (text) => { process.stdout.write(text); }) };
+};
+
+async function proposed(ask: ProposalAsk, board: Board, proposing: Proposing): Promise<string> {
+  const [{ propose }, dependencies] = await Promise.all([import("./propose.ts"), proposing(board)]);
+  return propose(ask, dependencies);
+}
+
+/** What `propose` is asked by `argv`. THROWS the usage on a word it does not take or one it needs and has not. */
+export function proposalOf(argv: string[]): ProposalAsk {
+  const text = { type: "string" } as const;
+  const { values } = parseArgs({ args: argv, options: { problem: text, patch: text, hypothesis: text, days: text, plan: text, repo: text, live: { type: "boolean" }, "max-usd": text } });
+  const { problem, patch, hypothesis = "", plan = null, repo: repository = null } = values;
+  if (problem === undefined || patch === undefined || hypothesis.trim() === "") throw new Error(`propose needs --problem, --patch and --hypothesis\n${USAGE}`);
+  return { fingerprint: problem, patch, hypothesis: hypothesis.trim(), days: daysFrom(values.days), plan, repo: repository, maxUsd: spendOf({ isLive: values.live === true, asked: values["max-usd"] }) };
+}
+
+/** The most an attempt may spend, as `asked` with `--max-usd`: null for a simulated one, which `isLive` is false for. */
+function spendOf({ isLive, asked }: SpendWords): number | null {
+  if (!isLive && asked === undefined) return null;
+  const maxUsd = Number(asked);
+  if (!isLive || !Number.isFinite(maxUsd) || maxUsd <= 0) throw new Error(`--live goes with --max-usd=<n>, the most the attempt may spend\n${USAGE}`);
+  return maxUsd;
+}
+
+function list({ stateDir }: Board): string {
+  const lines = readLedger(stateDir);
+  return listText(attemptsOf(lines));
+}
+
+function daysOf(argv: string[]): number {
+  const { values } = parseArgs({ args: argv, options: { days: { type: "string" } } });
+  return daysFrom(values.days);
+}
+
+function daysFrom(asked: string | undefined): number {
+  const days = Number(asked ?? DEFAULT_DAYS);
+  if (!Number.isSafeInteger(days) || days < 1 || days > DAYS_KEPT) throw new Error(`--days is a whole number from 1 to ${DAYS_KEPT}, the days the record keeps\n${USAGE}`);
+  return days;
+}
+
+async function rank(days: number, board: Board, now: number): Promise<string> {
+  const { input, notRead } = await readRankInput(board, now - days * DAY_MS, now);
+  return rankText(rankingOf(input), attemptsOf(readLedger(board.stateDir)), notRead);
+}

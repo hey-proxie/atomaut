@@ -78,6 +78,11 @@ test("a forced re-check of the plugins, timed apart, is no page's read", () => {
   assert.equal(judge({ minute: readAt(5, "/api/plugins?check", 1800) }).navigation.result, "passed");
 });
 
+test("HEY-636: the scorecard's read waits on the code host, so a slow one does not fail the page it is on", () => {
+  const verdict = judge({ minute: readAt(5, "/api/retro", 15_000) });
+  assert.deepEqual([verdict.navigation.result, slowestOf(verdict, "Outcomes")?.p99Ms], ["passed", 10]);
+});
+
 test("200 ms is not under 200 ms", () => {
   assert.equal(judge({ minute: readAt(5, "/api/outcomes", 200) }).navigation.result, "failed");
   assert.equal(judge({ minute: readAt(5, "/api/outcomes", 199.9) }).navigation.result, "passed");

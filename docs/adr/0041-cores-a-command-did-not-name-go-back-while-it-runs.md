@@ -20,3 +20,5 @@ A command under `budget run` with no `--jobs` booked every free core until it en
 - It grows by the rules of a wide lease, so a queued ticket's command stays small while a person's ask waits.
 - Memory does not follow the cores. ADR 0039 has its own rule.
 - After a restart of the board, a command has its first number of cores again until a window has passed.
+
+A lease whose caller named no jobs also gives busy cores back to an ask that has waited a minute ([ADR 0051](0051-a-caller-that-named-no-jobs-gives-back-to-a-fair-share.md)).

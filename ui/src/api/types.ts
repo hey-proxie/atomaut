@@ -22,6 +22,8 @@ export type { RunChoice } from "../../../src/ticket-mode/queue/queue-entries-and
 export type { RunEvent, RunEventKind } from "../../../src/ticket-mode/queue/run-log.types.ts";
 export type { RunWorker } from "../../../src/ticket-mode/queue/steps/queue-run-detail.types.ts";
 export type { AfterMergeCheck, TicketCheck, ViewConnection } from "../../../src/ticket-mode/queue-view/board-view.types.ts";
+export type { RetroAnswer } from "../../../src/ticket-mode/retro-figures/figures.types.ts";
+export type { Measure, Scorecard, ScorecardFigure, Unit } from "../../../src/ticket-mode/scorecard/scorecard.types.ts";
 export type { ChoiceView, ConfigView, PickView, ProjectView, QueueChildrenView, HeldEntryView as QueueEntryView, QueueListEntry, QueueView, RunDetailEntry, SavedChoice, TicketsPageView, TicketView, WritersView } from "../../../src/ticket-mode/server.ts";
 export type { Change, EditFile, Preview as SettingsPreview } from "../../../src/ticket-mode/settings-view/settings-edit.types.ts";
 export type { View as SettingsView } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";

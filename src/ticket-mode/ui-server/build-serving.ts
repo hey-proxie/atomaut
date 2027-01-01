@@ -11,10 +11,13 @@ import { runningToolVersion } from "../../install/tool-copy/tool-versions.ts";
 import { doesDeclareUiBuild } from "../../install/update/ui-asset.ts";
 import type { BuildOptions, HealBuildOptions, Scheduler, StopHealing } from "./build-serving.types.ts";
 import { missingBuildPage, updatingPage } from "./pages.ts";
-import { fileHeaders, findBuild, isPage, isReleaseFolder, locate } from "./ui-build.ts";
+import { fileHeaders, findBuild, isPage, isReleaseFolder, locate, sendNotFound } from "./ui-build.ts";
 
 /** The page's content security policy: its own origin's scripts and images, and inline styles and scripts, which the built UI's island bootstrap and its old-address redirect use. */
 export const PAGE_CSP = "default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:";
+
+/** The policy of the service's own small pages (no build, an update, an ended run): inline styles, and their own origin's images, which is the tab's icon. */
+export const SERVICE_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'";
 
 /**
  * What a request is answered with when no build is found at `root` (A11-284). A release version folder whose release declares a UI build is being updated and the build is on the way, so it shows the
@@ -96,13 +99,8 @@ async function sendLocated(response: ServerResponse, located: ReturnType<typeof 
  */
 function sendNoBuild(response: ServerResponse, searched: readonly string[], kind: "updating" | "missing"): void {
   const isUpdating = kind === "updating";
-  response.writeHead(503, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", ...(isUpdating && { "Retry-After": "5" }) });
+  response.writeHead(503, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": SERVICE_PAGE_CSP, ...(isUpdating && { "Retry-After": "5" }) });
   response.end(isUpdating ? updatingPage(runningToolVersion()) : missingBuildPage(searched));
-}
-
-function sendNotFound(response: ServerResponse): void {
-  response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
-  response.end("not found");
 }
 
 /**

@@ -9,7 +9,7 @@ import type { ClientOptions, HealthView, PluginRequest, QueueRequest, Read, Rece
 import { mutate } from "./mutate.ts";
 import { sendRequest } from "./request.ts";
 import type { Target } from "./request.types.ts";
-import type { Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ConfigView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, OutcomesView, ParkRequest, People, PickView, PluginActionDone, PluginsAnswer, ProjectView, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice, SavedChoice, SecretDone, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView } from "./types.ts";
+import type { Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ConfigView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, OutcomesView, ParkRequest, People, PickView, PluginActionDone, PluginsAnswer, ProjectView, QueueChildrenView, QueueEntryView, QueueView, RetroAnswer,RunAction, RunChoice, SavedChoice, SecretDone, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView } from "./types.ts";
 
 /**
  * One typed method per route the board calls on an instance: what `remote-proxy.ts` passes on, and `ticket:ui`'s own `/api/connections`. `connection` is the
@@ -91,6 +91,7 @@ function reviewReads(target: Target) {
     filings: read<FilingsView>("/api/filings"),
     ciWeeks: read<CiWeeksView>("/api/ci-weeks"),
     outcomes: (query: string) => read<OutcomesView>(`/api/outcomes${query}`),
+    retro: (query: string) => read<RetroAnswer>(`/api/retro${query}`),
     lessons: read<LessonsView>("/api/lessons"),
     suggestion: (keys: readonly string[], signal?: AbortSignal) => read<SuggestionView>(`/api/suggestion?${new URLSearchParams({ keys: keys.join(",") })}`)(signal),
     settings: read<SettingsView>("/api/settings"),

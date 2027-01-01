@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import type { Places, StagingGit } from "./judge.types.ts";
+import type { Places, Reader, ScratchUse, Staged, StagingGit, TreePatch } from "./judge.types.ts";
 
 const BIG_BUFFER = 64 * 1024 * 1024;
 const GIT_TIMEOUT_MS = 120_000;
@@ -19,28 +19,82 @@ const ATTRIBUTES = "* -text -eol -ident -filter -working-tree-encoding\n";
 /** No setting of the host's or the user's reaches the diff. */
 const SETTINGS = ["core.hooksPath=/dev/null", "core.fsmonitor=false", "core.autocrlf=false", "core.excludesFile=/dev/null", "core.attributesFile=/dev/null"];
 const GITLINK = "160000 ";
+/** A difference as it is, whatever a setting or an attribute would make of it. */
+const PLAIN = ["--no-ext-diff", "--no-textconv", "--no-renames", "--no-color"];
 
 /**
  * The diff of the files in `tree` against the `HEAD` of `base`, as text. Nothing is written to either folder.
  * @param base the task tree, as the run made it
  * @param tree the folder a builder left
  */
-export function treeDiff(base: string, tree: string): string {
+export const treeDiff = (base: string, tree: string): string =>
+  throughScratch(base, tree, ({ git, head }) => git(["diff", "--cached", "--text", ...PLAIN, head]));
+
+/**
+ * The change as a patch that `git apply` takes, binary files and modes included, and its size. Both folders are staged the same way and compared with
+ * each other, so what the copy leaves behind or reads as other bytes than the commit holds is no change of the builder's. Nothing is written to either.
+ * The patch is bytes, one character each (`latin1`), so a file that is not UTF-8 is not altered: write it with that encoding.
+ * @param base the task tree, as the run made it
+ * @param tree the folder a builder left
+ */
+export const treePatch = (base: string, tree: string): TreePatch => inScratch((scratch) => patchBetween({ scratch, base: resolve(base), tree: resolve(tree) }));
+
+/** The patch from the files of `base` to those of `tree`, staged in `scratch`: the builder's files are added over the index the starting tree was staged in. */
+function patchBetween({ scratch, base, tree }: Places): TreePatch {
+  const repository = repositoryOver(join(scratch, "repository"), base);
+  const start = join(scratch, "start");
+  copyOut(base, start);
+  const from = stagedIn(start, repository, headOf(scratch, base))(["write-tree"]).trim();
+  const files = join(scratch, "files");
+  copyOut(tree, files);
+  const git = gitOn(files, repository);
+  git(["add", "--all"]);
+  const between = ["--cached", ...PLAIN, from];
+  return { patch: git(["diff", "--binary", "--full-index", ...between], "latin1"), changedLines: linesOf(git(["diff", "--numstat", ...between])) };
+}
+
+/** The added and removed lines `numstat` counts. A file with none, such as a binary one or a changed mode, counts as one, so it is still a change. PURE. */
+function linesOf(numstat: string): number {
+  let lines = 0;
+  const counts = numstat.split("\n").filter(Boolean);
+  for (const counted of counts) {
+    const [added, removed] = counted.split("\t", 2);
+    lines += Math.max(1, (Number(added) || 0) + (Number(removed) || 0));
+  }
+  return lines;
+}
+
+/** What `read` answers of the files of `tree`, staged over the `HEAD` of `base`. */
+const throughScratch = <Read>(base: string, tree: string, read: Reader<Read>): Read => inScratch((scratch) => read(stagedThrough({ scratch, base: resolve(base), tree: resolve(tree) })));
+
+/** What `use` answers with a folder of its own, which is removed again. */
+function inScratch<Read>(use: ScratchUse<Read>): Read {
   const scratch = mkdtempSync(join(tmpdir(), "atomaut-judge-diff-"));
   try {
-    return diffThrough({ scratch, base: resolve(base), tree: resolve(tree) });
+    return use(scratch);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
 }
 
-/** Reads the diff of `tree` against `base` through a repository and a copy of the files in `scratch`. */
-function diffThrough({ scratch, base, tree }: Places): string {
+/** Stages `tree` against `base` through a repository and a copy of the files in `scratch`. */
+function stagedThrough({ scratch, base, tree }: Places): Staged {
   const files = join(scratch, "files");
   copyOut(tree, files);
   const repository = repositoryOver(join(scratch, "repository"), base);
-  const head = gitIn(scratch, [`--git-dir=${join(base, ".git")}`])(["rev-parse", "HEAD"]).trim();
-  return stagedDiff(gitIn(files, [`--git-dir=${repository}`, `--work-tree=${files}`]), head);
+  const head = headOf(scratch, base);
+  return { git: stagedIn(files, repository, head), head };
+}
+
+const headOf = (scratch: string, base: string): string => gitIn(scratch, [`--git-dir=${join(base, ".git")}`])(["rev-parse", "HEAD"]).trim();
+
+const gitOn = (files: string, repository: string): StagingGit => gitIn(files, [`--git-dir=${repository}`, `--work-tree=${files}`]);
+
+/** Git on the files in `files`, staged over `head` in the index of `repository`. */
+function stagedIn(files: string, repository: string, head: string): StagingGit {
+  const git = gitOn(files, repository);
+  stage(git, head);
+  return git;
 }
 
 /** Copies the builder's files from `tree` into `files`. A link stays a link, and a pipe or a socket, which would never end, is not read. */
@@ -67,16 +121,15 @@ function repositoryOver(folder: string, base: string): string {
 function gitIn(cwd: string, words: readonly string[]): StagingGit {
   const environment = sandboxGitEnvironment({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" });
   const settings = SETTINGS.flatMap((setting) => ["-c", setting]);
-  return (command) =>
-    execFileSync("git", [...settings, ...words, ...command], { cwd, env: environment, encoding: "utf8", maxBuffer: BIG_BUFFER, timeout: GIT_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
+  return (command, encoding = "utf8") =>
+    execFileSync("git", [...settings, ...words, ...command], { cwd, env: environment, encoding, maxBuffer: BIG_BUFFER, timeout: GIT_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
 }
 
-/** Stages every file with `git` over the commit `head`, and answers what differs. A submodule is taken out first, so what stands in its folder is read as files. */
-function stagedDiff(git: StagingGit, head: string): string {
+/** Stages every file with `git` over the commit `head`. A submodule is taken out first, so what stands in its folder is read as files. */
+function stage(git: StagingGit, head: string): void {
   git(["read-tree", head]);
   for (const path of submodules(git)) git(["update-index", "--force-remove", "--", path]);
   git(["add", "--all"]);
-  return git(["diff", "--cached", "--text", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", head]);
 }
 
 const submodules = (git: StagingGit): string[] =>

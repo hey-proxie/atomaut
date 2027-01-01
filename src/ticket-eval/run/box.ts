@@ -10,7 +10,7 @@ import type { ArmRequest } from "./arm-brief.types.ts";
 import { ARM_ENTRY } from "./arms.ts";
 import { copyAttachments } from "./cases.ts";
 import { storeEnvironment } from "./prepare.ts";
-import type { Box, RunContext, TrialAsk } from "./run.types.ts";
+import type { Box, Briefed, Laid, RunContext } from "./run.types.ts";
 import { TASK_AUTHOR } from "./task-tree.ts";
 import { inWall } from "./wall.ts";
 
@@ -20,7 +20,7 @@ const BOX_FOLDERS = ["folder", "ticket", "record", "home", "tmp"];
 const NO_REGISTRY = { npm_config_offline: "true", pnpm_config_offline: "true", pnpm_config_trust_lockfile: "true", pnpm_config_verify_deps_before_run: "false" };
 
 /** The name, without its owner, of the repository of the `ready` case, as the brief names its clone. */
-const repositoryOf = ({ ready }: Pick<TrialAsk, "ready">): string => nameOf(ready.input.repository as string);
+const repositoryOf = ({ ready }: Laid): string => nameOf(ready.input.repository as string);
 
 /**
  * Makes the folder `box` of one trial.
@@ -29,7 +29,7 @@ const repositoryOf = ({ ready }: Pick<TrialAsk, "ready">): string => nameOf(read
  * @param context what every trial shares
  * @param context.toolchain the host's programs the sandbox reads
  */
-export function layOut(box: string, ask: Pick<TrialAsk, "ready">, { toolchain }: RunContext): Box {
+export function layOut(box: string, ask: Laid, { toolchain }: Pick<RunContext, "toolchain">): Box {
   for (const folder of BOX_FOLDERS) mkdirSync(join(box, folder), { recursive: true });
   const tree = layTree(box, ask);
   const ticket = join(box, "ticket");
@@ -41,7 +41,7 @@ export function layOut(box: string, ask: Pick<TrialAsk, "ready">, { toolchain }:
 }
 
 /** Copies the task tree of the case of `ask` into `box`, and puts the stand-ins beside it. The tree stands where the brief's worktree command looks, so that command makes no worktree. */
-function layTree(box: string, ask: Pick<TrialAsk, "ready">): string {
+function layTree(box: string, ask: Laid): string {
   const name = repositoryOf(ask);
   const folder = join(box, "folder");
   const tree = join(folder, name);
@@ -56,7 +56,7 @@ function layTree(box: string, ask: Pick<TrialAsk, "ready">): string {
  * @param ask the case and the arm
  * @param context what starts the program and what time it is
  */
-export async function writeBrief(place: Box, ask: TrialAsk, context: RunContext): Promise<string | null> {
+export async function writeBrief(place: Box, ask: Briefed, context: Pick<RunContext, "host" | "launch">): Promise<string | null> {
   const { ticket, wall } = place;
   const { checkout } = ask.arm;
   const requestFile = join(ticket, "request.json");
@@ -69,7 +69,7 @@ export async function writeBrief(place: Box, ask: TrialAsk, context: RunContext)
 }
 
 /** What the arm is asked to write its brief from: the ticket of the case of `ask`, at the time `now`, and the places of the trial (`box`, its `tree` and its `ticket` folder). */
-function requestOf({ box, tree, ticket }: Box, ask: TrialAsk, now: number): ArmRequest {
+function requestOf({ box, tree, ticket }: Box, ask: Briefed, now: number): ArmRequest {
   const { input, branch } = ask.ready;
   const name = repositoryOf(ask);
   return {

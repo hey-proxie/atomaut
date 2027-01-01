@@ -1,12 +1,12 @@
 // @ts-check
 /** `budget acquire`, `budget release` and `budget share`: the verbs that take, give back or resize a lease and run no command. */
 import { attemptAsync } from "../../../lib/attempt.ts";
-import type { BudgetRequest, CommandDependencies } from "../index.types.ts";
+import type { Ask, BudgetRequest, CommandDependencies, Share } from "../index.types.ts";
 import { LOCAL_LEASE, onConnection, shareOf } from "../share/budget-share.ts";
 import { isUnderRun, shareVerb } from "../share/budget-share-verb.ts";
 import { askOf, namedWait } from "./lease-ask.ts";
 import { refused, usage } from "./replies.ts";
-import { shareWords } from "./share-words.ts";
+import { givesBackWords, shareWords } from "./share-words.ts";
 
 /** `budget acquire`, over `dependencies`: a lease that outlives this process, its id on stdout, for what `request` names. */
 export async function acquire(dependencies: CommandDependencies, request: BudgetRequest): Promise<number> {
@@ -14,12 +14,20 @@ export async function acquire(dependencies: CommandDependencies, request: Budget
   if (name === undefined || name === "") return usage(dependencies, "acquire needs --name=<what>");
   const refusal = refusedFlag(request);
   if (refusal !== null) return usage(dependencies, refusal);
-  const share = await namedWait(dependencies, () => shareOf(dependencies, { ...askOf(dependencies, request, name), wait, detached: true }));
+  const ask = { ...askOf(dependencies, request, name), wait, detached: true };
+  const share = await namedWait(dependencies, () => shareOf(dependencies, ask));
   if ("refused" in share) return refused(dependencies, share.refused);
-  dependencies.err(shareWords(share, askOf(dependencies, request, name)));
+  handOver(dependencies, share, ask);
+  return 0;
+}
+
+/** Say on the stderr of `dependencies` what the `share` granted for `ask` is, and that it is kept until release; give its lease id on stdout, and leave it standing. */
+function handOver(dependencies: CommandDependencies, share: Share, ask: Ask): void {
+  dependencies.err(shareWords(share, ask));
+  const kind = givesBackWords(ask);
+  if (kind !== null) dependencies.err(kind);
   dependencies.out(share.lease);
   share.close();
-  return 0;
 }
 
 /** Why `acquire` does not take one of the flags `elastic`, `suite` and `wide`, or null. PURE. */

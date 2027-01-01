@@ -2,6 +2,7 @@
 import "../styles.css";
 
 import { cacheKey } from "../api/session-cache.ts";
+import IconLinks from "./IconLinks.astro";
 import type { ShellProps } from "./Shell.types.ts";
 
 const { title } = Astro.props as ShellProps;
@@ -15,6 +16,7 @@ const keptList = cacheKey(null, "/api/connections");
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
+    <IconLinks />
     <!-- A tab that has drawn a page before holds back the island's static HTML, which is its skeleton, until the shell has drawn what the tab kept (`ShellProvider/use-listing.ts`, A11-270). -->
     <script is:inline define:vars={{ keptList }}>
       try {

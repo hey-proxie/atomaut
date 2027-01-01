@@ -76,7 +76,19 @@ export type TaskFolders = Readonly<{ base: string; tree: string }>;
 export type Reading = () => string;
 
 /** Runs git on a build's files, and answers what it printed. */
-export type StagingGit = (command: readonly string[]) => string;
+export type StagingGit = (command: readonly string[], encoding?: "utf8" | "latin1") => string;
+
+/** A builder's files, staged: the git that reads them, and the commit they are compared with. */
+export type Staged = Readonly<{ git: StagingGit; head: string }>;
+
+/** What is done in a folder made for it. */
+export type ScratchUse<Read> = (scratch: string) => Read;
+
+/** What is read from a builder's staged files. */
+export type Reader<Read> = (staged: Staged) => Read;
+
+/** A change as `git apply` takes it, and the lines it adds and removes. */
+export type TreePatch = Readonly<{ patch: string; changedLines: number }>;
 
 /** A script that stands for `claude`, and the switch it is asked under. */
 export type StandIn = Readonly<{ name: string; script: string; isLiveOn?: boolean }>;

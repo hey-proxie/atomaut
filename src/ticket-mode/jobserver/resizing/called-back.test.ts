@@ -13,10 +13,10 @@ import type { Caller, LeaseShape } from "./called-back.types.ts";
 /** An elastic lease of `jobs` under `id`, which may go down to `least` (0 for none); `over` changes the lease. */
 const lease = (id: string, jobs: number, { least = 1, over = {} }: LeaseShape = {}): Lease => {
   const elastic: Elastic = { startedJobs: jobs, perJobBytes: GB, ...(least !== 0 && { least }) };
-  return { id, unit: null, name: "break-check", jobs, memoryBytes: jobs * GB, pid: 10, at: 0, baselineBytes: 0, elastic, ...over };
+  return { id, unit: null, name: "break-check", jobs, memoryBytes: jobs * GB, pid: 10, at: 0, baselineBytes: 0, asked: jobs, elastic, ...over };
 };
 
-const fixed = (jobs: number): Lease => ({ id: "fixed", unit: null, name: "other", jobs, memoryBytes: GB, pid: 20, at: 0, baselineBytes: 0 });
+const fixed = (jobs: number): Lease => ({ id: "fixed", unit: null, name: "other", jobs, memoryBytes: GB, pid: 20, at: 0, baselineBytes: 0, asked: jobs });
 
 /** A calm host of 16 cores, 2 of which the runs hold and 2 of which are kept for short work, with `ledger` leased. */
 const look = (...ledger: Lease[]): ReadLook => ({ sample: hostSample(), state: { state: "calm", why: "", quiet: 0 }, ledger, runCores: 2 });
@@ -131,4 +131,11 @@ function callerNamed(pid: number): string | undefined {
 
 test("HEY-541: a lease that gives back names a waiting ask by its ticket, or by its service", () => {
   assert.deepEqual([callerNamed(2), callerNamed(5)], ["replay (HEY-2)", "replay (x.service)"]);
+});
+
+test("HEY-655: a caller short of memory leaves a wide lease of unnamed cores at an equal part for the caller that takes from it", () => {
+  const wide = lease("w", 8, { least: 0, over: { name: "eval", asked: undefined, elastic: { startedJobs: 8, perJobBytes: GB, workers: 8 } } });
+  const read = look(wide, lease("m", 4, { over: { name: "replay", at: 5 } }));
+  const beyondWhatIsFree = memoryRoom(read) + GB;
+  assert.deepEqual(most(read, caller("A", 4), caller("B", 1, beyondWhatIsFree)), [["A", "B"], { w: 4, m: 3 }]);
 });
