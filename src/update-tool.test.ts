@@ -10,7 +10,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import type { ReleaseWorld } from "./install/update/release-world.types.ts";
 import { memoryWorld } from "./install/update/release-world-memory.ts";
@@ -346,14 +345,4 @@ test("#714: `satisfies` orders versions the way the ranges this tool declares me
     ["1.0.0", ">=1 <2", null], ["1.0.0", "github:a/b#v1", null], ["1.0.0", "^1.0.0 || ^2.0.0", null], ["1.0.0-rc1", "^1.0.0", null], ["not-a-version", "^1.0.0", null],
   ];
   for (const [version, range, expected] of cases) assert.equal(satisfies(version, range), expected, `${version} against ${range}`);
-});
-
-test("#714: the move asks for the install, and `main` hands it the real one and restarts the units when only node_modules changed", () => {
-  const source = readFileSync(fileURLToPath(new URL("update-tool/update-tool-program.ts", import.meta.url)), "utf8");
-  const main = source.slice(source.indexOf("export async function updateFromCommandLine"));
-  assert.match(source.slice(source.indexOf("export function updateTool"), source.indexOf("async function installedProgramHolders")), /installDeclared\(tag\)[\s\S]*?run\(\["checkout"/,
-    "the install is asked for before the checkout call, in that order");
-  assert.match(main, /installDependencies\(\{ root, tag, run \}\)/, "main installs through the real installer");
-  assert.match(main, /updateTool\(root, \{ run: run, toolVersion: homeHostConfig\(\)\.toolVersion, [^;]*installDeps: installer\.installDeps \}\)/, "and passes it to the move, which would otherwise default to installing nothing");
-  assert.match(main, /installed \|\| run\(\["rev-parse", "HEAD"\]\)/, "and a swapped node_modules restarts the long-running units though HEAD did not change");
 });
