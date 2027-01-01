@@ -26,7 +26,8 @@ test("HEY-639: a lint rule is enforced only at error, and only when it reports t
     lint("off", "no-eval", "eval('1');"),
     lint("absent", "no-with", "debugger;"),
     lint("matching-name", "no-debugger", "const a = 1;"),
-  ]), { "error": "enforced", "warn": "unenforced", "off": "unenforced", "absent": "unenforced", "matching-name": "uncertain" });
+    entryFor("job-no-gate", { kind: "lint", rule: "no-debugger", file: "src/a.js", sample: "debugger;", job: "extra", command: "pnpm run extra" }),
+  ]), { "error": "enforced", "warn": "unenforced", "off": "unenforced", "absent": "unenforced", "matching-name": "uncertain", "job-no-gate": "unenforced" });
 });
 
 test("HEY-639: a lint rule that eslint-suppressions.json excuses a file from holds only in part", async () => {
@@ -49,10 +50,13 @@ test("HEY-639: a test is enforced only when it exists, is not skipped and is in 
     testTitled("excluded", "holds", "src/excluded/c.test.ts"),
     testTitled("skips-itself", "skips itself"),
     testTitled("sometimes", "registered sometimes"),
+    testTitled("short-circuit", "registered by a short circuit"),
+    testTitled("skips-by-name", "skips itself by name"),
+    entryFor("job-not-needed", { kind: "test", file: "src/a.test.ts", title: "holds", job: "extra" }),
     testTitled("no-such-file", "holds", "src/gone.test.ts"),
   ]), {
     "runs": "enforced", "skip-modifier": "unenforced", "skip-option": "unenforced", "skipped-suite": "unenforced",
-    "conditional": "uncertain", "unread-options": "uncertain", "spread-options": "uncertain", "timed": "enforced", "no-such-title": "uncertain", "outside-suite": "uncertain", "excluded": "uncertain", "skips-itself": "uncertain", "sometimes": "uncertain", "no-such-file": "uncertain",
+    "conditional": "uncertain", "unread-options": "uncertain", "spread-options": "uncertain", "timed": "enforced", "no-such-title": "uncertain", "outside-suite": "uncertain", "excluded": "uncertain", "skips-itself": "uncertain", "sometimes": "uncertain", "short-circuit": "uncertain", "skips-by-name": "uncertain", "job-not-needed": "uncertain", "no-such-file": "uncertain",
   });
 });
 
@@ -64,7 +68,8 @@ test("HEY-639: a CI job is enforced only when the required job needs it and read
     ciJob("result-unread", "unread"),
     ciJob("conditional", "drafts"),
     ciJob("no-such-job", "missing"),
-  ]), { "needed": "enforced", "not-needed": "unenforced", "failure-ignored": "unenforced", "result-unread": "unenforced", "conditional": "partially enforced", "no-such-job": "uncertain" });
+    ciJob("failure-not-ignored", "strict"),
+  ]), { "needed": "enforced", "not-needed": "unenforced", "failure-ignored": "unenforced", "result-unread": "unenforced", "conditional": "partially enforced", "no-such-job": "uncertain", "failure-not-ignored": "enforced" });
 });
 
 test("HEY-639: a refusal holds in part, on its one path, and only when the real function refuses the example", async () => {
@@ -107,6 +112,12 @@ test("HEY-639: an entry that lacks a field its kind needs reads uncertain, and t
   const entries = [{ ...ciJob("lacking", "lint"), enforcer: { kind: "ci-job", job: "lint" } }, ciJob("whole", "lint")];
   const { verdicts } = await auditInstructions(fixtureRepository(entries as Parameters<typeof fixtureRepository>[0]));
   assert.deepEqual(verdicts.filter(({ id }) => id !== undefined).map(({ id, class: ruleClass }) => [id, ruleClass]), [["lacking", "uncertain"], ["whole", "enforced"]]);
+});
+
+test("HEY-639: an entry classes only the rule of its own file, and one whose file is gone is stale", async () => {
+  const entries = [ciJob("here", "lint"), { ...ciJob("gone", "lint"), source: "GONE.md" }];
+  const { verdicts } = await auditInstructions(fixtureRepository(entries, { "sub/AGENTS.md": "- Always hold here." }));
+  assert.deepEqual(verdicts.map(({ rule, class: ruleClass }) => `${rule.source} ${ruleClass}`).toSorted((a, b) => a.localeCompare(b)), ["AGENTS.md enforced", "AGENTS.md uncertain", "GONE.md uncertain", "sub/AGENTS.md uncertain"]);
 });
 
 test("HEY-639: a quote of part of a sentence holds that part, and one that only fenced code keeps is stale", async () => {

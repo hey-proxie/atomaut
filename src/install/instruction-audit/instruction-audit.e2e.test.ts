@@ -18,4 +18,6 @@ test("HEY-639: doctor --instructions audits a folder that is no project, with no
   const { status, output } = runNode({ dir: folder, env: environment }, folder, [BIN, "doctor", "--instructions"]);
   assert.equal(status, 0, output);
   assert.match(output, /\[push\] {2}Never push\./v);
+  writeFileSync(join(folder, "instruction-enforcement.json"), "{");
+  assert.equal(runNode({ dir: folder, env: environment }, folder, [BIN, "doctor", "--instructions"]).status, 2);
 });

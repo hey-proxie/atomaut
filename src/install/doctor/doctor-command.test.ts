@@ -16,6 +16,12 @@ test("HEY-639: doctor with no new option prints the install report and exits by 
   assert.equal(ran.status, checks.every((check) => check.ok) ? 0 : 1);
 });
 
+test("HEY-639: --fix --dry-run is not refused, reports nothing and ends at once", async () => {
+  const ends: string[] = [];
+  await inProcess(async () => { ends.push(await doctorCommand(["--fix", "--dry-run"], () => dependencies())); });
+  assert.deepEqual(ends, ["now"]);
+});
+
 test("HEY-639: --instructions takes no --fix, --json needs --instructions, and --dry-run still needs --fix", async () => {
   for (const [options, message] of [[["--instructions", "--fix"], /only reads/v], [["--json"], /needs it/v], [["--dry-run"], /needs --fix/v]] as const) {
     await assert.rejects(doctorCommand([...options], () => dependencies()), (error: unknown) => error instanceof CommandStopError && error.exitCode === 2 && message.test(error.message));

@@ -28,6 +28,7 @@ test("HEY-639: the audit exits 0 whatever it finds, writes no file and runs no t
   const { status, stdout } = await inProcess(() => instructionAuditCommand(root, { format: "text" }));
   assert.equal(status, 0);
   assert.match(stdout, /^enforced 2, partially enforced 0, judgment-based 0, unenforced 1, uncertain 0$/mv);
+  assert.match(stdout, /^ {4}held by lint rule no-debugger at error for src\/a\.js; runs: CI job lint /mv);
   assert.deepEqual(snapshot(root), before);
 });
 

@@ -24,6 +24,10 @@ jobs:
   soft:
     steps:
       - run: pnpm run soft || true
+  strict:
+    continue-on-error: false
+    steps:
+      - run: pnpm run strict
   drafts:
     if: github.event_name == 'pull_request'
     steps:
@@ -32,10 +36,10 @@ jobs:
     steps:
       - run: pnpm run unread
   gate:
-    needs: [lint, suite, soft, drafts, unread]
+    needs: [lint, suite, soft, strict, drafts, unread]
     if: always()
     steps:
-      - run: test "\${{ needs.lint.result }} \${{ needs.suite.result }} \${{ needs.soft.result }} \${{ needs.drafts.result }}" = "success success success success"
+      - run: test "\${{ needs.lint.result }} \${{ needs.suite.result }} \${{ needs.soft.result }} \${{ needs.drafts.result }} \${{ needs.strict.result }}" = "success success success success success"
 `;
 
 const TESTS = `import { writeFileSync } from "node:fs";
@@ -51,6 +55,8 @@ test("options spread", { ...options }, () => {});
 test("only timed", { timeout: 5 }, () => {});
 test("skips itself", (context) => { context.skip(); });
 if (process.env.SOMETIMES) test("registered sometimes", () => {});
+process.env.SOMETIMES && test("registered by a short circuit", () => {});
+test("skips itself by name", ({ skip }) => { skip(); });
 describe.skip("a suite left out", () => { test("inside it", () => {}); });
 `;
 
