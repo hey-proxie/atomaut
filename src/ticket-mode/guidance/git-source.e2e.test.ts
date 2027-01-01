@@ -46,6 +46,7 @@ test("HEY-638: a branch git cannot list is said on the log, not taken for a repo
 
 /** Commits the link under `.atomaut/` of the checkout at `root` and makes it what `origin` holds. */
 function publish(root: string): void {
+  fixtureGit(root, "checkout", "-q", "trunk");
   fixtureGit(root, "add", ".atomaut/design-principles.md");
   fixtureGit(root, "commit", "-q", "-m", "link");
   fixtureGit(root, "update-ref", "refs/remotes/origin/trunk", "HEAD");
