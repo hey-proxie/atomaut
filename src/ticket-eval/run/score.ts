@@ -1,11 +1,11 @@
 /**
  * The checks of one trial, both inside the sandbox: the required check on the builder's own tree, then what decides whether it passed, with the held-out tests put in place. A case calibrated by its
- * tests is decided by its targets and guards (`judge-tests.ts`); any other by the same check again.
+ * tests is decided by its targets and guards (`passing-run.ts`); any other by the same check again.
  * The recipe's dependency install is left out: it was done before any builder ran, and the sandbox has no registry to repeat it from.
  */
 import { withoutInstall } from "../capture/code-host.ts";
-import { isPassingRun } from "./scoring/judge-tests.ts";
 import type { Accepted, Box, CheckAsk, Judged, Ran, ReadyCase, RunContext, ScoredBy } from "./run.types.ts";
+import { isPassingRun } from "./scoring/passing-run.ts";
 import { overlayScript, runTests } from "./scoring/test-run.ts";
 import { inWall } from "./wall.ts";
 

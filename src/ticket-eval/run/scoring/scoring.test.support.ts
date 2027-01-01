@@ -68,7 +68,7 @@ export function writeScoredCase(world: ScoringWorld, key: string, merged: "plain
   writeFileSync(join(held, "tests.diff"), diff("sum.test.mjs"));
 }
 
-/** A scoring of the plain case written by hand, as an earlier calibration would have left it. */
+/** Writes by hand a scoring of the plain case `key` of `world`, not scorable for `reason` when one is given, as an earlier calibration would have left it. */
 export function writeOldScoring(world: RunWorld, key: string, reason: string | null = null): void {
   const targets = [{ file: "sum.test.mjs", title: "sum adds" }];
   const guards = [{ file: "double.test.mjs", title: "double doubles" }];

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { sortTests } from "../../calibrate/sort-tests.ts";
-import { isPassingRun } from "./judge-tests.ts";
+import { isPassingRun } from "./passing-run.ts";
 import type { TestRun, TestStatus } from "./scoring.types.ts";
 import { parseTestReport } from "./test-report.ts";
 

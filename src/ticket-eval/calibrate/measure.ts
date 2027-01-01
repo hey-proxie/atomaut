@@ -7,10 +7,10 @@ import { dirname, join } from "node:path";
 
 import { withoutInstall } from "../capture/code-host.ts";
 import { layOut } from "../run/box.ts";
-import { isPassingRun } from "../run/scoring/judge-tests.ts";
 import { removeTree } from "../run/leftovers.ts";
 import { isMergedApplied } from "../run/prepare.ts";
 import type { Box, CaseInput, ReadyCase, RunContext } from "../run/run.types.ts";
+import { isPassingRun } from "../run/scoring/passing-run.ts";
 import type { TestRun } from "../run/scoring/scoring.types.ts";
 import { overlayScript, runTests, SUITE_CONFIG, TESTING } from "../run/scoring/test-run.ts";
 import { inWall } from "../run/wall.ts";

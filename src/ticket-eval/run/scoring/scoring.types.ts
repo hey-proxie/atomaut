@@ -49,3 +49,6 @@ export type Scoring = Expected & Readonly<{
   /** What the merged solution and the untouched base scored when the scoring was proved, null where no proof was run. */
   proof: Readonly<{ merged: Proof | null; base: Proof | null }>;
 }>;
+
+/** A runner config module, as it is imported. */
+export type LoadedSuite = Readonly<{ default: object }>;

@@ -11,21 +11,19 @@ import { layOut } from "../box.ts";
 import { selectedCases } from "../cases.ts";
 import { prepareCase } from "../prepare.ts";
 import { launcher } from "../processes.ts";
-import { openRecord } from "../run.ts";
 import { NO_SANDBOX } from "../run.test.support.ts";
+import { openRecord } from "../run.ts";
 import type { RunContext } from "../run.types.ts";
 import { score } from "../score.ts";
 import { git } from "../task-tree.ts";
 import { toolchainOf } from "../wall.ts";
 import { scoringWorld, writeOldScoring, writeScoredCase } from "./scoring.test.support.ts";
+import type { Judge, Work } from "./scoring.test.support.types.ts";
 
 const skip = NO_SANDBOX;
 
-/** What a builder does, given where a file of its tree is. */
-type Work = (at: (name: string) => string) => void;
-
 const fix: Work = (at) => writeFileSync(at("sum.mjs"), "export const sum = (a, b) => a + b;\n");
-/** Fixes `sum`, breaks the guard `double`, and weakens both the guard's test and the runner's config. */
+/** Where `at` says the files are: fixes `sum`, breaks the guard `double`, and weakens both the guard's test and the runner's config. */
 const breakAndHide: Work = (at) => {
   fix(at);
   writeFileSync(at("double.mjs"), "export const double = (a) => a;\n");
@@ -56,18 +54,23 @@ async function judging() {
   const outcomeOf = async (work: Work) => {
     const place = layOut(join(record.work, `trial-${++trials}`), { ready }, context);
     work((name) => join(place.tree, name));
-    return (await score(place, ready, context)).outcome;
+    const { outcome } = await score(place, ready, context);
+    return outcome;
   };
   return { outcomeOf, close: () => record.live.close() };
+}
+
+async function assertJudged(outcomeOf: Judge): Promise<void> {
+  assert.equal(await outcomeOf(fix), "passed");
+  assert.equal(await outcomeOf(() => {}), "failed");
+  assert.equal(await outcomeOf(breakAndHide), "failed");
+  assert.equal(await outcomeOf(failInTeardown), "failed");
 }
 
 test("the right solution passes and the unchanged code fails, and a solution that breaks a guard fails even with the guard's test removed or weakened", { skip }, async () => {
   const { outcomeOf, close } = await judging();
   try {
-    assert.equal(await outcomeOf(fix), "passed");
-    assert.equal(await outcomeOf(() => {}), "failed");
-    assert.equal(await outcomeOf(breakAndHide), "failed");
-    assert.equal(await outcomeOf(failInTeardown), "failed");
+    await assertJudged(outcomeOf);
   } finally {
     close();
   }
