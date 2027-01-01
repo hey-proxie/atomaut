@@ -5,8 +5,8 @@
  * `other` is every red the board handles as it always has, a fact it could not read included: it never says "nothing to do" on a guess. `unedited` is red on the description alone, with the check failed since the last edit;
  * `waiting` is edited since, with the rerun still to come; `not-rerun` is edited since, with no rerun started {@link BODY_RERUN_START_MS} after it could have.
  */
-import type { CiJob, FailingCheck } from "../../plugins/contracts/code-host.ts";
 import { isEndJobName } from "../../ci/newest-check-run.ts";
+import type { CiJob, FailingCheck } from "../../plugins/contracts/code-host.ts";
 import { runIdOf } from "../pr-state-machine/merge-queue-reruns.ts";
 import type { BodyFacts, BodyJob, BodyRed, EndedCheck } from "./body-rerun.types.ts";
 import type { BodyCheck, BodyChecks } from "./list.types.ts";
