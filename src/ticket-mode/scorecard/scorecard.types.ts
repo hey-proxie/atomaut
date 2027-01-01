@@ -10,7 +10,7 @@ export type Unit = "tickets per day" | "share" | "usd per ticket" | "rounds per 
 export type LeftOut = Readonly<{ why: string; count: number }>;
 
 /** One figure over one period: `value` is null when it cannot be known, and `unknown` then says why. `atLeast` marks a floor. */
-export type Measure = Readonly<{ value: number | null; numerator: number | null; denominator: number | null; leftOut: readonly LeftOut[]; unknown?: string; atLeast?: true }>;
+export type Measure = Readonly<{ value: number | null; numerator: number | null; denominator: number | null; leftOut: readonly LeftOut[]; unknown?: string; atLeast?: true; estimate?: string }>;
 
 /** A figure of the period, the tickets counted in its numerator, and the same figure of the period before: null when that is not covered. */
 export type ScorecardFigure = Measure & Readonly<{ name: string; unit: Unit; tickets: readonly string[]; before: Measure | null }>;
@@ -33,26 +33,46 @@ export type Standing = Readonly<{ kind: "success" | "unknown" | "nothing"; at: n
 /** A wait on another agent: from `from` to `to`, null for one whose end is not on record (`to` is then when it was last seen). */
 export type Blocked = Readonly<{ from: number | null; to: number }>;
 
+/** A card that asked a person for something; `fingerprint` is null for one that names no item of the escalation list. */
+export type Card = Readonly<{ at: number; fingerprint: string | null }>;
+
+/** A wait for a reply, `to` null for one with no end on record. */
+export type Reply = Readonly<{ from: number; to: number | null }>;
+
 /** All the scorecard reads of one ticket, across its runs, retries and pull requests. */
 export type TicketFacts = Readonly<{
   ticket: string; repositories: readonly string[]; standing: Standing; reviews: readonly OutcomeReview[]; spends: readonly Spend[];
   /** When it was queued or retried again after one of its merges. */
   reopenedAt: readonly number[]; mergedAt: readonly number[]; blocked: readonly Blocked[];
+  /** When the record or the outcome log first saw it. */
+  firstAt: number;
+  /** When a person acted on it. */
+  acts: readonly number[];
+  cards: readonly Card[]; replies: readonly Reply[];
 }>;
 
 /** What every figure of one period is worked out from. */
-export type Period = Readonly<{ window: Window; tickets: readonly TicketFacts[] }>;
+export type Period = Readonly<{
+  window: Window; tickets: readonly TicketFacts[];
+  /** From when the record holds what people did; Infinity when it holds none. */
+  personFrom: number;
+}>;
 
 /** One figure: its name and unit, the sources it cannot be known without, the ones that must reach back over a period for it to be whole, and how it is worked out. */
 export type FigureDefinition = Readonly<{
   name: string; unit: Unit; needs: readonly string[]; covers: readonly string[];
   /** Set on a figure that would read high where merges are missing: it is unknown when neither the record nor the code host holds every merge of the period. */
   needsEveryMerge?: true;
+  /** How far before a period its figure looks: a record that does not reach that far makes it a floor. */
+  lookbackMs?: number;
   measure: (period: Period) => Measured;
 }>;
 
 /** A figure as worked out, with the tickets behind its numerator. */
 export type Measured = Measure & Readonly<{ tickets?: readonly string[] }>;
+
+/** A figure of a period that begins at `since`. */
+export type FromSince = Readonly<{ since: number; measure: Measure }>;
 
 /** The merges of one ticket's pull requests by address: when each merged, and when the board had seen it. */
 export type Merges = ReadonlyMap<string, Readonly<{ at: number; seen: number }>>;

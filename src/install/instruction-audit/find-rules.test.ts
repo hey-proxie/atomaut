@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { findRules } from "./find-rules.ts";
+import { findRules, withoutFrontMatter } from "./find-rules.ts";
 
 const MARKDOWN = [
   "# Always a heading, never a rule",
@@ -26,4 +26,8 @@ test("HEY-639: a rule is a sentence with an order, at the line its block starts,
     [5, "Run it after each edit."],
     [7, "A test file starts no program, only through a helper."],
   ]);
+});
+
+test("HEY-639: a skill's front matter is left blank, so each later line keeps its number", () => {
+  assert.equal(withoutFrontMatter("---\nname: x\n---\nNever merge."), "\n\n\nNever merge.");
 });

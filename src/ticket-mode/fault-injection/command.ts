@@ -5,8 +5,8 @@ import type { Scenario } from "./scenarios.types.ts";
 import { report, stuckOf } from "./stuck-runs.ts";
 import type { ScenarioResult } from "./stuck-runs.types.ts";
 
-/** The exit code for `results`: 1 when any run is stuck with no reason shown, else 0. PURE. */
-export const exitCodeOf = (results: readonly ScenarioResult[]): 0 | 1 => (results.some((result) => stuckOf(result).length > 0) ? 1 : 0);
+/** The exit code for `results`: 1 when any run is stuck with no reason shown or any check after a recovery is breached, else 0. PURE. */
+export const exitCodeOf = (results: readonly ScenarioResult[]): 0 | 1 => (results.some((result) => stuckOf(result).length > 0 || result.violations.length > 0) ? 1 : 0);
 
 /**
  * Runs the scenarios `names` asks for, one after another, and answers the report and the exit code.

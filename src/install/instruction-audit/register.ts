@@ -32,5 +32,7 @@ function parseRegister(text: string): Register {
   if (!Array.isArray(register.entries)) throw new TypeError(`${REGISTER_FILE} has no "entries" list`);
   const broken = register.entries.findIndex((entry) => !isEntry(entry as Partial<Entry>));
   if (broken !== -1) throw new TypeError(`${REGISTER_FILE}: entry ${broken + 1} needs an id, a source, a quote and an enforcer kind`);
+  const { briefs } = register;
+  if (briefs !== undefined && ![briefs.renderer, briefs.writtenIn].every(isText)) throw new TypeError(`${REGISTER_FILE}: "briefs" needs a renderer and a writtenIn folder`);
   return register as Register;
 }

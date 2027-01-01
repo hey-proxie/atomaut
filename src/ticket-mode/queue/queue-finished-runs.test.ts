@@ -10,6 +10,7 @@ import { clearEdit, clearMove, enqueue, type Outcome, recordMove } from "./queue
 import { choice, endedWith, entryOfA, keys, pr, queuedA, ticket } from "./queue-fixture.ts";
 import { approve, completableRuns, finish, markResumed, markRunning, markStarting, park, recordRetargets, recordTrackerStates, recordVerdictNotPosted, unsettledKeys } from "./queue-transitions.ts";
 import { moveOutcomeHeads, recordOutcomeBlocks, recordOutcomeHeads, recordPullHeads } from "./review/queue-pull-heads.ts";
+import { logOf } from "./run-log.ts";
 
 test("A11-153: the board completes the ticket of a merged run whatever kind its outcome was, except one declared partial or already closed by the board", () => {
   const merged = (fields: Record<string, unknown>) => ({ review: [pr], pullStates: { [pr.url]: "merged" as const }, trackerState: "started", ...fields });
@@ -124,6 +125,18 @@ test("a review run that failed is retried as a review run, and a reviewed one is
   assert.deepEqual([retried?.phase, retried?.review, retried?.session], ["queued", [pr], "s1"]);
   const reviewed = endedWith({ kind: "reviewed", prs: [pr] });
   assert.deepEqual(retry(reviewed, "A", { now: 12 }), reviewed);
+});
+
+test("HEY-636: a retry the board made says so in the run's log, and a person's does not, in a round of the daily cycle too", () => {
+  const handed = endedWith({ kind: "needs-human", reason: "?" });
+  const cycled = { ...handed, entries: handed.entries.map((entry) => (entry.ticket.key === "A" ? { ...entry, cycleRound: { before: entry } } : entry)) } as typeof handed;
+  for (const queue of [handed, cycled]) {
+    const requeuedBy = (by?: "board") => {
+      const event = logOf(retry(queue, "A", { now: 4, by }), "A").at(-1);
+      return event?.kind === "requeued" ? event.by : "not requeued";
+    };
+    assert.deepEqual([requeuedBy("board"), requeuedBy()], ["board", undefined]);
+  }
 });
 
 test("a move the board made is recorded on its run once, the first one kept, and a retry carries it over", () => {

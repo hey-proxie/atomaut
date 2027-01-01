@@ -7,6 +7,7 @@
  */
 import { firstPassOf } from "../outcomes/rollup.ts";
 import type { Window } from "../retro-figures/figures.types.ts";
+import { activeMs, LEAD_MS, REPEAT_MS, SAME_SITTING_MS, waitedMs } from "./human-time.ts";
 import type { FigureDefinition, LeftOut, Measured, Period, PerTicket, TicketFacts } from "./scorecard.types.ts";
 
 const DAY_MS = 86_400_000;
@@ -14,6 +15,9 @@ const DAY_MS = 86_400_000;
 export const NO_PERSON_EVENTS = "the board does not yet keep what a person did";
 export const NO_FOLLOW_UP = "merged pull requests are not yet read for what they revert or were caused by";
 export const NO_SUCCESS = "no successful ticket in the period";
+export const PERSON_EVENTS_LATER = "the board kept nothing of what a person did before the period ended";
+/** What says that active human time is an estimate, and how it is made. */
+export const ESTIMATE = `from acts on the board: those at most ${SAME_SITTING_MS / 60_000} min apart are one stretch, counted from ${LEAD_MS / 60_000} min before its first`;
 
 const isWithin = (at: number, { since, until }: Window): boolean => at >= since && at < until;
 
@@ -26,8 +30,47 @@ const leftOutFor = (why: string, count: number): LeftOut[] => (count === 0 ? [] 
 
 const ratio = (numerator: number, denominator: number): number | null => (denominator === 0 ? null : numerator / denominator);
 
-/** A figure that nothing yet records, for the reason `why`. PURE. */
-const unrecorded = (why: string): FigureDefinition["measure"] => () => ({ value: null, numerator: null, denominator: null, leftOut: [], unknown: why });
+/** The share of successful tickets no card asked about and no person acted on, over those the record of people covers whole in `period`. PURE. */
+function withoutPerson(period: Period): Measured {
+  const done = successes(period);
+  const covered = done.filter(({ firstAt }) => firstAt >= period.personFrom);
+  const alone = covered.filter(({ acts, cards }) => acts.length === 0 && cards.length === 0);
+  const unknown = covered.length === 0 ? { unknown: done.length === 0 ? NO_SUCCESS : "no successful ticket started after the board began to keep what a person did" } : {};
+  return { value: ratio(alone.length, covered.length), numerator: alone.length, denominator: covered.length, leftOut: leftOutFor("started before the board kept what a person did", done.length - covered.length), tickets: keysOf(alone), ...unknown };
+}
+
+/** The estimated minutes people were at work in `period`, on every ticket, over its successful tickets. PURE. */
+function activeMinutes(period: Period): Measured {
+  const done = successes(period);
+  const acted = period.tickets.map(({ ticket, acts }) => ({ ticket, acts: acts.filter((at) => at >= period.personFrom && isWithin(at, period.window)) })).filter(({ acts }) => acts.length > 0);
+  const minutes = activeMs(acted.flatMap(({ acts }) => acts)) / 60_000;
+  const measured = { numerator: minutes, denominator: done.length, leftOut: [], tickets: acted.map(({ ticket }) => ticket), estimate: ESTIMATE };
+  return done.length === 0 ? { ...measured, value: null, unknown: NO_SUCCESS } : { ...measured, value: minutes / done.length };
+}
+
+/** The time `tickets` waited for a reply in `window`, added over them; the denominator is the tickets that waited. PURE. */
+function waitingForReply({ window, tickets }: Period): Measured {
+  const waited = tickets.map(({ ticket, replies }) => ({ ticket, ms: waitedMs(replies, window) })).filter(({ ms }) => ms > 0);
+  const total = waited.reduce((sum, { ms }) => sum + ms, 0);
+  const unended = tickets.flatMap(({ replies }) => replies).filter(({ from, to }) => to === null && from < window.until);
+  return { value: total, numerator: total, denominator: waited.length, leftOut: leftOutFor("waits with no reply on record", unended.length), tickets: waited.map(({ ticket }) => ticket) };
+}
+
+/** The cards of `window`, over `tickets`, whose question a card of the same repository asked within {@link REPEAT_MS} before. A batch's tickets share one card. PURE. */
+function repeatedEscalations({ window, tickets }: Period): Measured {
+  const cards = tickets.flatMap(({ ticket, repositories, cards: own }) => own.map((card) => ({ ...card, ticket, repositories })));
+  const shared = Map.groupBy(cards, (card) => `${card.at} ${card.fingerprint ?? card.ticket}`).values().toArray();
+  const once = shared.map((batch) => ({ ...batch[0], repositories: batch.flatMap((card) => card.repositories) })).toSorted((one, two) => one.at - two.at);
+  const named = once.filter(({ fingerprint }) => fingerprint !== null);
+  const asked = named.filter(({ at }) => isWithin(at, window));
+  const repeats = asked.filter((card) => named.slice(0, named.indexOf(card)).some((earlier) =>
+    earlier.fingerprint === card.fingerprint && card.at - earlier.at <= REPEAT_MS && earlier.repositories.some((repository) => card.repositories.includes(repository))));
+  const unnamed = once.filter(({ at, fingerprint }) => fingerprint === null && isWithin(at, window));
+  return { value: repeats.length, numerator: repeats.length, denominator: asked.length, leftOut: leftOutFor("names no item of the escalation list", unnamed.length), tickets: [...new Set(repeats.map(({ ticket }) => ticket))] };
+}
+
+/** A figure of quality, which nothing yet records. PURE. */
+const unfollowed = (): Measured => ({ value: null, numerator: null, denominator: null, leftOut: [], unknown: NO_FOLLOW_UP });
 
 /** A count of the `counted` tickets out of `of`. PURE. */
 const countOf = (counted: readonly TicketFacts[], of: readonly TicketFacts[]): Measured =>
@@ -97,20 +140,21 @@ function nothingToBuild({ window, tickets }: Period): Measured {
 }
 
 const SUCCESS_NEEDS = ["record", "queue"];
+const PERSON_SOURCES = ["record", "personEvents"];
 
 /** The figures, in the order the answer lists them. */
 export const DEFINITIONS: readonly FigureDefinition[] = [
   { name: "successful tickets per day", unit: "tickets per day", needs: SUCCESS_NEEDS, covers: ["record"], measure: perDay },
   { name: "first-pass approval", unit: "share", needs: [...SUCCESS_NEEDS, "outcomes"], covers: ["record", "outcomes"], measure: firstPass },
-  { name: "completed without a person", unit: "share", needs: [], covers: [], measure: unrecorded(NO_PERSON_EVENTS) },
-  { name: "active human minutes per successful ticket", unit: "minutes per ticket", needs: [], covers: [], measure: unrecorded(NO_PERSON_EVENTS) },
-  { name: "time waiting for a reply", unit: "ms", needs: [], covers: [], measure: unrecorded(NO_PERSON_EVENTS) },
+  { name: "completed without a person", unit: "share", needs: [...SUCCESS_NEEDS, "personEvents", "outcomes"], covers: PERSON_SOURCES, measure: withoutPerson },
+  { name: "active human minutes per successful ticket", unit: "minutes per ticket", needs: [...SUCCESS_NEEDS, "personEvents"], covers: PERSON_SOURCES, needsEveryMerge: true, measure: activeMinutes },
+  { name: "time waiting for a reply", unit: "ms", needs: PERSON_SOURCES, covers: PERSON_SOURCES, measure: waitingForReply },
   { name: "cost per successful ticket", unit: "usd per ticket", needs: [...SUCCESS_NEEDS, "outcomes", "prices"], covers: ["record", "outcomes"], needsEveryMerge: true, measure: costPerSuccess },
   { name: "review rounds per successful ticket", unit: "rounds per ticket", needs: [...SUCCESS_NEEDS, "outcomes"], covers: ["record", "outcomes"], measure: reviewRounds },
-  { name: "escaped defects", unit: "count", needs: [], covers: [], measure: unrecorded(NO_FOLLOW_UP) },
-  { name: "rollbacks", unit: "count", needs: [], covers: [], measure: unrecorded(NO_FOLLOW_UP) },
+  { name: "escaped defects", unit: "count", needs: [], covers: [], measure: unfollowed },
+  { name: "rollbacks", unit: "count", needs: [], covers: [], measure: unfollowed },
   { name: "time blocked by other agents", unit: "ms", needs: ["record", "waitDays"], covers: ["record", "waitDays"], measure: blockedByAgents },
-  { name: "repeated escalations", unit: "count", needs: [], covers: [], measure: unrecorded(NO_PERSON_EVENTS) },
+  { name: "repeated escalations", unit: "count", needs: PERSON_SOURCES, covers: PERSON_SOURCES, lookbackMs: REPEAT_MS, measure: repeatedEscalations },
   { name: "tickets reopened", unit: "tickets", needs: ["record"], covers: ["record"], measure: reopened },
   { name: "tickets with nothing to build", unit: "tickets", needs: ["outcomes"], covers: ["outcomes"], measure: nothingToBuild },
 ];

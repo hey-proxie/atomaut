@@ -181,7 +181,22 @@ function saidOn(line: string): SaidLine | null {
   const content = entry.message?.content;
   const text = typeof content === "string" ? content
     : (Array.isArray(content) ? content.map((c: ContentBlock | null) => (c?.type === "text" ? c.text : "")).join("") : "");
-  return { role: entry.type, text, at: Date.parse(String(entry.timestamp)) };
+  return { role: entry.type, text, at: Date.parse(String(entry.timestamp)), ...(isUnanswered(entry, text) && { unanswered: true as const }) };
+}
+
+/** The words of a failed request that reached no provider, or that the provider could not serve. */
+const UNANSWERED_WORDS = /^(?:API Error: (?:5\d\d|Overloaded|Connection)|Request timed out)/i;
+
+/**
+ * Whether the entry is Claude Code's own word that the provider did not answer: a server error, not a spent allowance or a refused request. PURE.
+ * @param entry the transcript's entry: whether it is Claude Code's error message (`isApiErrorMessage`), its `error` kind and the response's `apiErrorStatus`
+ * @param entry.isApiErrorMessage whether Claude Code wrote the entry for a failed request
+ * @param entry.error the kind of failure
+ * @param entry.apiErrorStatus the response's status
+ * @param text what the entry says
+ */
+function isUnanswered({ isApiErrorMessage, error, apiErrorStatus = 0 }: TranscriptEntry, text: string): boolean {
+  return isApiErrorMessage === true && (error === "server_error" || error === "overloaded" || apiErrorStatus >= 500 || UNANSWERED_WORDS.test(text));
 }
 
 function entryOf(line: string): TranscriptEntry | null {

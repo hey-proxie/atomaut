@@ -4,7 +4,6 @@ import type { ESLint } from "eslint";
 import type { Audit, Enforcer, Entry, Finding, NoEnforcer, Register, RequiredCheck, Rule, Verdict } from "./audit.types.ts";
 import { gateFinding, readWorkflow } from "./ci-gate.ts";
 import type { Classing, Instructions, Repository } from "./classify.types.ts";
-import { blocksOf } from "./find-rules.ts";
 import type { Block } from "./find-rules.types.ts";
 import { firstLine } from "./first-line.ts";
 import { lintFinding, loadEslint } from "./verify-lint.ts";
@@ -18,7 +17,7 @@ const NO_GATE: Finding = { state: "unverified", why: "the register names no requ
 /**
  * The audit of the rules found in the repository at `root` against its register.
  * @param root the repository's root
- * @param instructions the rules and texts of its instruction files
+ * @param instructions the rules and paragraphs of its instructions
  * @param register its register, or null when it has none
  */
 export async function classify(root: string, instructions: Instructions, register: Register | null): Promise<Audit> {
@@ -37,15 +36,15 @@ function repositoryAt(root: string, requiredCheck: RequiredCheck | null): Reposi
 /**
  * One verdict for each rule and entry that meet, one for a rule no entry quotes, and one for each other entry: for words the finder takes for no order, or for a quote its source no longer holds.
  * @param repository the audited repository
- * @param instructions the rules found and the files' texts
+ * @param instructions the rules found and the sources' paragraphs
  * @param instructions.rules the rules
- * @param instructions.texts each file's text, by its path
+ * @param instructions.blocks each source's paragraphs and list items, by its path
  * @param entries the register's entries
  */
-async function verdictsOf(repository: Repository, { rules, texts }: Instructions, entries: readonly Entry[]): Promise<Verdict[]> {
-  const isCurrent = (entry: Entry): boolean => proseBlock(texts, entry) !== undefined;
+async function verdictsOf(repository: Repository, { rules, blocks }: Instructions, entries: readonly Entry[]): Promise<Verdict[]> {
+  const isCurrent = (entry: Entry): boolean => proseBlock(blocks, entry) !== undefined;
   const current = entries.filter(isCurrent);
-  const unfound = current.filter((entry) => rules.every((rule) => !isQuoted(rule, entry))).map((entry) => quotedRule(texts, entry));
+  const unfound = current.filter((entry) => rules.every((rule) => !isQuoted(rule, entry))).map((entry) => quotedRule(blocks, entry));
   const verdicts = await Promise.all([...rules, ...unfound].map((rule) => ruleVerdicts(repository, rule, current)));
   return [...verdicts.flat(), ...entries.filter((entry) => !isCurrent(entry)).map(staleVerdict)];
 }
@@ -55,18 +54,18 @@ const isQuoted = (rule: Rule, entry: Entry): boolean => rule.source === entry.so
 
 /**
  * The rule an entry quotes where the finder found none, at the line its block starts.
- * @param texts each instruction file's text, by its path
+ * @param blocks each source's paragraphs, by its path
  * @param entry an entry whose source still holds its quote
  * @param entry.source the file it quotes
  * @param entry.quote the words quoted
  */
-function quotedRule(texts: ReadonlyMap<string, string>, entry: Entry): Rule {
-  return { source: entry.source, line: proseBlock(texts, entry)?.line ?? 0, text: entry.quote };
+function quotedRule(blocks: Instructions["blocks"], entry: Entry): Rule {
+  return { source: entry.source, line: proseBlock(blocks, entry)?.line ?? 0, text: entry.quote };
 }
 
-/** The paragraph or list item of `texts` that holds the `quote` of an entry, in its `source`. One that only fenced code, a heading or a table still holds is gone as a rule. */
-const proseBlock = (texts: ReadonlyMap<string, string>, { source, quote }: Entry): Block | undefined =>
-  blocksOf(texts.get(source) ?? "").find(({ text }) => flat(text).includes(flat(quote)));
+/** The paragraph or list item of `blocks` that holds the `quote` of an entry, in its `source`. One that only fenced code, a heading or a table still holds is gone as a rule. */
+const proseBlock = (blocks: Instructions["blocks"], { source, quote }: Entry): Block | undefined =>
+  blocks.get(source)?.find(({ text }) => flat(text).includes(flat(quote)));
 
 const staleVerdict = ({ id, source, quote }: Entry): Verdict => ({ rule: { source, line: 0, text: quote }, id, class: "uncertain", note: `stale: ${source} no longer holds this quote` });
 

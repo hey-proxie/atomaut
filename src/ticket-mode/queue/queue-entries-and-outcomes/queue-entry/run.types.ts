@@ -34,6 +34,11 @@ export type EntryRun = Readonly<{
    */
   allowance?: Readonly<{ text: string; until: number; since: number; untold?: true }>;
   /**
+   * Set while the model provider has not answered the run's last turn (HEY-640): when the board last held or told it, and how many times it has told it to carry on. The run is not ended for having no outcome while it
+   * waits. Dropped when the model answers again.
+   */
+  providerWait?: Readonly<{ at: number; tries: number }>;
+  /**
    * Set while the run's pane is at Claude Code's login screen (HEY-120): when the board first held it. The run reads Waiting: Claude login, and is never given a fresh agent or ended for it: the login is the host's, not the run's.
    * Dropped when its agent works again, or when the host's login works again and the run is queued again (`login-restored`).
    */

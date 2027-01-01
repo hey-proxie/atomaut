@@ -32,6 +32,26 @@ export async function transcriptAllowance(context: PoolContext, entry: Entry): P
   }
 }
 
+/**
+ * The last thing said in the run's transcript, or null when none can be read.
+ *
+ * @param context the pool's context, which finds the transcript
+ * @param entry the run's entry on the queue
+ */
+export async function transcriptSaid(context: PoolContext, entry: Entry): Promise<TranscriptRead["said"]> {
+  try {
+    const path = transcriptOf(context, entry);
+    return path === null ? null : await saidIn(context, path);
+  } catch {
+    return null;
+  }
+}
+
+async function saidIn(context: PoolContext, path: string): Promise<TranscriptRead["said"]> {
+  const { said } = await readTranscript(context, path);
+  return said;
+}
+
 function allowanceSaid(entry: Entry, { said }: TranscriptRead): AllowanceRead {
   if (said === null) return UNKNOWN;
   return said.spent !== null && said.at >= (entry.startedAt ?? 0) ? spentRead(said.spent) : CLEAR;
@@ -49,7 +69,7 @@ async function readTranscript(context: PoolContext, path: string): Promise<Trans
   const last = reads.get(path);
   if (last !== undefined && last.size === size && last.mtimeMs === mtimeMs) return last;
   const said = lastSaidInTail(await tailOf(path, size));
-  const read = { size, mtimeMs, said: said === null ? null : { spent: said.role === "assistant" ? spentIn(said) : null, at: said.at } };
+  const read = { size, mtimeMs, said: said === null ? null : { spent: said.role === "assistant" ? spentIn(said) : null, at: said.at, role: said.role, ...(said.unanswered && { unanswered: true as const }) } };
   remember(reads, path, read);
   return read;
 }

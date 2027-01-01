@@ -10,7 +10,7 @@ import { gaveUpLine } from "../file-holds/file-release.ts";
 import { movedLine } from "../file-holds/moved-paths.ts";
 import { cutListNote } from "../file-holds/overlap-hold.ts";
 import { conflictNote } from "../pull-requests/pull-conflict.ts";
-import { overrideNote, retargetNote, verdictNote, workingNote } from "../pull-status-and-notes/run-notes.ts";
+import { overrideNote, providerNote, retargetNote, verdictNote, workingNote } from "../pull-status-and-notes/run-notes.ts";
 import { rebaseNote, stackNote } from "../pull-status-and-notes/stack-notes.ts";
 import { stackedOn, waitsOn } from "../pull-status-and-notes/status-and-holds.ts";
 import { named, releasedNote, waitNote } from "../pull-status-and-notes/waits-text.ts";
@@ -73,7 +73,7 @@ function runLines(entry: QueueListEntry, context: CardNoteContext): (string | nu
   const { queue, publisher, now } = context;
   const update = queue.update ? { note: queue.update.note, instanceVersion: queue.update.version } : undefined;
   return [
-    publishingOffLine(entry, queue, publisher), entry.sessionNote ?? null, readoptNote(entry), overrideNote(entry), cutListNote(entry, queue.entries), movedLine(entry),
+    publishingOffLine(entry, queue, publisher), providerNote(entry), entry.sessionNote ?? null, readoptNote(entry), overrideNote(entry), cutListNote(entry, queue.entries), movedLine(entry),
     reasonOf(entry, now).line, settledDecisionsLine(entry), learnsLine(entry), ...updateLines(entry, update), ...reviewLinesOf(entry, queue.pulls ?? {}),
   ];
 }

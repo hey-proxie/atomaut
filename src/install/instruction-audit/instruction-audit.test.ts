@@ -44,7 +44,7 @@ test("HEY-639: it exits 2 when there is nothing to audit or the register cannot 
   const empty = temporaryDirectory("instruction-audit-empty-");
   writeFileSync(join(empty, ".git"), "gitdir: elsewhere");
   const nothing = await inProcess(() => instructionAuditCommand(empty, { format: "text" }));
-  assert.deepEqual([nothing.status, /no AGENTS\.md or CLAUDE\.md/v.test(nothing.stderr)], [2, true]);
+  assert.deepEqual([nothing.status, /no AGENTS\.md, CLAUDE\.md or SKILL\.md/v.test(nothing.stderr)], [2, true]);
   writeFileSync(join(empty, "AGENTS.md"), "- Never push.");
   writeFileSync(join(empty, "instruction-enforcement.json"), JSON.stringify({ entries: [{ id: "half" }] }));
   const broken = await inProcess(() => instructionAuditCommand(empty, { format: "text" }));
