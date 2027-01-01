@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { UnqueuedPull } from "../../plugins/contracts/code-host-unqueued.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
+import { changeQueueReturn } from "../queue-returns/store.ts";
 import { unqueuedRoute } from "./unqueued-route.ts";
 import type { UnqueuedReadAnswer } from "./unqueued-route.types.ts";
 
@@ -33,4 +35,16 @@ test("HEY-396: the route refuses a code host without the read (400), and says an
   const unasked = { ...createFakeCodeHost(), readApprovedUnqueued: async () => null };
   const [unaskedStatus] = await unqueuedRoute({ now: Date.now, codeHost: unasked, repositories: oneRepository });
   assert.equal(unaskedStatus, 503);
+});
+
+test("HEY-679: the list says of a pull request the queue's time ran out on what the board did about it, as of now", async () => {
+  const stateDir = temporaryDirectory("unqueued-returns-");
+  const codeHost = createFakeCodeHost();
+  codeHost.unqueued.set("o/r", [pull(null)]);
+  const { url, head, removal } = pull(null);
+  const at = Date.parse(present(removal, "the removal").at);
+  await changeQueueReturn(stateDir, url, { now: at, change: () => ({ head, at, timedOut: true, returned: { at, after: at }, putBack: [at] }) });
+  const [, answer] = await unqueuedRoute({ now: () => at + 60 * 60_000, codeHost, repositories: oneRepository, stateDir });
+  const told = (answer as { repositories: readonly { pulls: readonly { unstarted?: string }[] }[] }).repositories[0].pulls[0];
+  assert.match(told.unstarted ?? "", /^the merge queue's time for its checks ran out; the arm bot was asked at 06:12Z and it is still out: queue it by hand$/);
 });

@@ -9,7 +9,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
 import { asked, finishedRun, noRound, NOW, readyPr, removal, removedFrom, REPO, URL, watching } from "../pool-merge-queue/merge-queue-fixture.ts";
 import type { FakeHost, SeedHost } from "../pool-merge-queue/merge-queue-fixture.types.ts";
-import { mainVerdict } from "./causes.ts";
+import { causeWords, mainVerdict } from "./causes.ts";
 import { mainRedsOf, noteMainReds, RED_GAP_MS, RED_KEPT_MS } from "./main-reds.ts";
 import type { Run } from "./mended-on-main.types.ts";
 
@@ -33,9 +33,10 @@ function thrownOut(seed: SeedHost): Run {
   return run;
 }
 
-/** Make `host` say that every run it is asked about started at `at`. */
+/** Make `host` say that a run it is asked about by its id started at `at`. */
 function startedAt(host: FakeHost, at: number): void {
-  Object.assign(host, { readCiRun: async () => ({ startedAt: new Date(at).toISOString() }) as CiRun });
+  const readCiRun = async (_repository: string, runId?: number) => (runId === undefined ? null : ({ startedAt: new Date(at).toISOString() }) as CiRun);
+  Object.assign(host, { readCiRun });
 }
 
 const redOnMain = (host: FakeHost) => host.seedDefaultBranch(REPO, ["middleware"], RED);
@@ -172,4 +173,23 @@ test("HEY-679: a second removal held back by an unread main, then judged the cha
   run.host.seedDefaultBranch(REPO, [], GREEN);
   await watching(run.pool);
   assert.equal(asked(run.host, "rerunFailedChecks").length, 1, note(run));
+});
+
+test("HEY-679: a red first seen after the removal is not one the merge group had", () => {
+  const main = { failing: new Set<string>(), passing: new Set(["middleware"]), pending: new Set<string>(), branch: "main" };
+  const reds = { middleware: [{ first: 21, last: 30 }] };
+  assert.deepEqual(mainVerdict(["middleware"], { main, reds, queued: { from: 10, to: 20 } }), { kind: "own" });
+});
+
+test("HEY-679: nothing is said of a failure that is the change's own, though its failed jobs are kept", () => {
+  const failed = { names: ["middleware"], runId: 1, runUrl: "u" };
+  assert.equal(causeWords({ head: "h", at: 1, real: true, failed, own: true }), null);
+});
+
+test("HEY-679: two looks at once both record their red, and a red last seen exactly 14 days ago is kept", async () => {
+  const directory = temporaryDirectory("main-reds-");
+  const look = (names: readonly string[], now: number) => noteMainReds(directory, REPO, { failing: new Set(names), passing: null, now });
+  await Promise.all([look(["a"], NOW), look(["b"], NOW)]);
+  await look(["c"], NOW + RED_KEPT_MS);
+  assert.deepEqual(Object.keys(await mainRedsOf(directory, REPO)).toSorted(), ["a", "b", "c"]);
 });

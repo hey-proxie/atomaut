@@ -151,3 +151,12 @@ test("HEY-679: a put-back kept before they were listed still counts", () => {
   assert.equal(isSpent(earlier), false);
   assert.equal(isSpent({ ...earlier, unstarted: { jobs: ["suite"], cause: null, runUrl: "u" } }), true);
 });
+
+test("HEY-679: a second removal that is barred is named at once, though the first was asked for", async () => {
+  const run = thrownOut();
+  await watching(run.pool);
+  Object.assign(pullOf(run).feedback, { conflicting: true });
+  removed(run, timedOut(0), timedOut(1));
+  await watching(run.pool);
+  assert.equal(run.entry().queueHeads?.[URL]?.step, "named");
+});

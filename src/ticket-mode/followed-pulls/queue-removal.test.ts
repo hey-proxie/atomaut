@@ -435,3 +435,18 @@ test("HEY-679: a followed failure first held back, then judged the change's own,
   await run.sweep();
   assert.deepEqual(reasons(run), [`was thrown out of the merge queue: ${CAUSE}; the board queued it once more`]);
 });
+
+test("HEY-679: a run read only at the second try, held back and then judged the change's own, names the failed test", async () => {
+  const run = await approved();
+  run.host.seedDefaultBranch(run.repo, [], { passing: [], pending: ["ui"] });
+  const { readQueueFailure } = run.host;
+  run.host.readQueueFailure = async () => null;
+  removedBy(run, removal(1));
+  await run.sweep();
+  run.host.readQueueFailure = readQueueFailure;
+  run.clock.now += RETRY_MS;
+  await run.sweep();
+  run.host.seedDefaultBranch(run.repo, [], { passing: ["ui"] });
+  await run.sweep();
+  assert.match(reasons(run)[0], /^was thrown out of the merge queue: `ui` failed, first failing test: `opens the board`;/);
+});
