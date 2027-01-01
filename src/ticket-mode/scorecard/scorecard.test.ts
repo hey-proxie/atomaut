@@ -84,6 +84,13 @@ const SOURCES: ScorecardSources = {
 
 const READS = { queue: QUEUE, prices: PRICES };
 
+/** The merged pull request of a `merged` event as the code host gives it, reverting pull request 3 when it is number 20. */
+const hosted = ({ url: address = "", at: time }: RetroEvent) => {
+  const mergedAt = new Date(time).toISOString();
+  const reverts = address === url(20) ? [url(3)] : [];
+  return { url: address, repository: APP, number: 1, openedAt: mergedAt, mergedAt, firstReviewAt: null, approvedAt: null, removals: [], follows: { reverts, causedBy: [] } };
+};
+
 const cardOf = (more: Partial<ScorecardSources> = {}): Scorecard => scorecardOf({ ...SOURCES, ...more }, PERIOD);
 const figureOf = (card: Scorecard, name: string): ScorecardFigure => present(card.figures.find((figure) => figure.name === name), name);
 const shown = ({ value, numerator, denominator }: Pick<ScorecardFigure, "value" | "numerator" | "denominator">) => [value, numerator, denominator];
@@ -114,6 +121,15 @@ test("HEY-636: a successful ticket with no review or no round on record is left 
   assert.deepEqual(figureOf(card, "first-pass approval").leftOut, [{ why: "no review on record", count: 1 }]);
   const cost = figureOf(card, "cost per successful ticket");
   assert.deepEqual([cost.value, cost.atLeast, cost.leftOut], [6.5, true, [{ why: "no round on record", count: 1 }]]);
+});
+
+/** What the code host says of the fixture's merged pull requests, with one more, of no ticket, that reverts T-2's. */
+const HOSTED_WITH_REVERT = [{ repository: APP, pulls: [...EVENTS.filter(({ kind }) => kind === "merged"), merged("", 20, at(26, "12:00"))].map((each) => hosted(each)) }];
+
+test("HEY-636: the fixture with a rollback gives its totals beside those of its retries, two pull requests, missing cost and overlapping waits", () => {
+  const card = cardOf({ pulls: HOSTED_WITH_REVERT });
+  const totals = ["successful tickets per day", "cost per successful ticket", "time blocked by other agents", "rollbacks"].map((name) => shown(figureOf(card, name)));
+  assert.deepEqual(totals, [[1, 2, 2], [8, 16, 2], [3 * HOUR, 3 * HOUR, 2], [1, 1, 6]]);
 });
 
 testEach("HEY-636: figures nothing yet records read unknown, never 0", [
