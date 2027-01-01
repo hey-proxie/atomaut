@@ -2,7 +2,7 @@
 import type { Comparison } from "../../ticket-eval/verdict.types.ts";
 import type { Proposal } from "./propose.types.ts";
 
-const LIMITATIONS = [
+export const LIMITATIONS = [
   "The problem's figures are associations, not causes.",
   "Only the worker's brief is exercised: the evaluation says nothing of the reviewer, the hooks or a skill.",
   "Each use of the holdout set wears it, and a change can come to fit it.",

@@ -58,7 +58,7 @@ test("worse, a tie, a broken limit, a cancelled run and simulated results each e
     [{ passing: [] }, 100, /^inconclusive: no useful difference\n/],
     [{ candidateCost: 2 }, 100, /^rejected: a broken limit: the median cost/],
     [{ isCancelled: true }, 100, /^inconclusive: interrupted\n/],
-    [{}, null, /^simulated: simulated: better\n/],
+    [{}, null, /^simulated: better\n/],
   ];
   for (const [shown, maxUsd, expected] of ends) {
     const { board } = repeatedFailure(60);

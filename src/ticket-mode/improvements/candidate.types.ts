@@ -1,5 +1,5 @@
-/** The patch file a candidate is made of, the checkout it is tried on and the folder its clone goes in. */
-export type CandidateAsk = Readonly<{ source: string; patch: string; work: string }>;
+/** The patch file a candidate is made of, the checkout it is tried on and the folder its clone goes in; `at` is the base when it is not the checkout's `HEAD`. */
+export type CandidateAsk = Readonly<{ source: string; patch: string; work: string; at?: string }>;
 
 export type CloneAsk = Readonly<{ source: string; work: string }>;
 

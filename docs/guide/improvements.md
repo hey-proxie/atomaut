@@ -1,8 +1,8 @@
 # Improvements: the problems that repeat
 
-`atomaut improve` ranks the problems that keep coming back, tests a change to the worker's brief that is meant to lower one, and lists the attempts made. `rank` and `list` only read the board's files: they ask no model and no code host. Nothing on the board runs any of them.
+`atomaut improve` ranks the problems that keep coming back, tests a change to the worker's brief that is meant to lower one, publishes a change that qualified as a draft, and lists the attempts made. `rank` and `list` only read the board's files: they ask no model and no code host. Nothing on the board runs any of them.
 
-A model writes the patch only when the host file turns that on. Publishing a draft is not built yet. [The checklist](../continuous-improvement/HEY-642.md) says what is left.
+A model writes the patch, and a draft is published, only when the host file turns that on. [The checklist](../continuous-improvement/HEY-642.md) says what was built and what is not proven.
 
 ## Commands
 
@@ -12,6 +12,7 @@ atomaut improve rank --days=14  # 1 to 35, the days the record keeps
 atomaut improve list            # every attempt on record
 atomaut improve propose --problem=send-back:acceptance --patch=criteria.patch --hypothesis='Checking each criterion lowers acceptance misses.'
 atomaut improve propose --problem=send-back:acceptance --live --max-usd=20   # a model writes the patch
+atomaut improve publish 2027-01-01T00-00-00-000Z-4242   # a qualified proposal as a draft pull request
 ```
 
 A sample of `rank`, made up to show the form (no figure in it is a measurement):
@@ -68,7 +69,7 @@ Absent, everything it allows is off.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `false` | a model may write the patch. With it off, `--patch` still tests your own |
-| `draftPulls` | `false` | a qualified proposal may be published as a draft. Needs `enabled`. Nothing reads it yet |
+| `draftPulls` | `false` | a qualified proposal may be published as a draft. Needs `enabled`. See [publishing](#publishing-a-draft) |
 | `perWeek` | `1` | the live attempts that may start in any 7 days while `enabled` is true; with it off, 1 |
 | `maxUsd` | none, required with `enabled` | the most one attempt may spend. While `enabled` is true `--max-usd` can lower it, never raise it |
 
@@ -121,9 +122,54 @@ inconclusive: too few cases: 12 holdout cases are free of the evidence, and the 
 proposal: /home/me/.cache/atomaut/tickets/improvements/2027-01-01T00-00-00-000Z-4242
 ```
 
-(The lines above are made up to show the form.) It holds `proposal.md` (hypothesis, evidence, paired results, limitations, costs, rollback), `proposal.json`, `patch.diff`, `plan.json`, and, when trials ran, `results.json` and `report.md`. It can hold case names and run logs, so treat it as private. Nothing is published from it.
+(The lines above are made up to show the form.) It holds `proposal.md` (hypothesis, evidence, paired results, limitations, costs, rollback), `proposal.json`, `patch.diff`, `plan.json`, and, when trials ran, `results.json` and `report.md`. It can hold case names and run logs, so treat it as private. `publish` adds `pull-request.md`, the body it checked.
 
 Folders are removed 180 days after their last change, and the clone of a killed attempt, by the next `atomaut improve` command. The ledger stays. Removing `tickets/improvements/` forgets every attempt.
+
+## Publishing a draft
+
+```bash
+atomaut improve publish <id> --repo=<atomaut checkout>
+```
+
+`<id>` is the proposal's folder name, which `list` also shows. `--repo` is the atomaut checkout, needed when the installed tool is a release. It opens one draft pull request, and nothing marks it ready, requests a review, arms or merges it: a person reads it and does that. It is a person's act: it is refused where `ATOMAUT_TICKET`, `ATOMAUT_TICKET_HOST` or `ATOMAUT_RUN_UNIT` is set, as in a run the board started. That is a guard against a mistake, not against a program that unsets them. Read `patch.diff` first: the passage goes into a public diff.
+
+The setting needs both keys:
+
+```json
+{ "tickets": { "improvements": { "enabled": true, "draftPulls": true, "maxUsd": 20 } } }
+```
+
+The evaluation is judged again from `results.json` and `plan.json`, and the candidate is made again from `patch.diff` on the commit it was tried on. The commit adds the brief's passage, a changeset and an `.acceptance/` file that runs the brief's tests. Its body passes the check `pr:open` makes of one, which runs those tests in a throwaway clone with the checkout's `node_modules`. The setting is read again just before the push.
+
+The branch is `improve/<problem>-<patch>`. The body holds counts, ticket keys, figures and the cost. It holds no text of a ticket, a review or a lesson, and not the hypothesis; the added passage is in the diff and passes the leak patterns.
+
+| It refuses | It says |
+| --- | --- |
+| a run the board started | `publishing is a person's act` |
+| `enabled` or `draftPulls` off, also when turned off while it runs | `drafts are off` |
+| no trial | `no trial ran` |
+| a regression or a broken limit | `rejected: …` |
+| a tie or too little evidence | `inconclusive: …` |
+| simulated trials | `simulated: …` |
+| a plan changed since the trials | `plan.json is not the plan the results were made under` |
+| a changed patch | `patch.diff on its base is not the candidate the results were made from` |
+| a base that is not on the default branch, is over 14 days old, or whose brief has changed there | the base and the reason |
+| an open draft for the same problem | the pull request's number |
+| a patch that already had a pull request | the pull request's number |
+| a body that fails its check, such as a failed Acceptance | `the draft did not pass its check` |
+
+A patch is tried once on a problem, so a proposal whose base went stale cannot be made again with the same passage: propose it in other words. A branch an earlier try pushed can then be deleted.
+
+If the push worked and opening the pull request did not, run the same command again: it finds the branch with the same content and opens the draft.
+
+## The offline walkthrough
+
+```bash
+node scripts/trials/improvement-walkthrough.ts
+```
+
+From a clone, where `bwrap` is installed. It makes up send-backs, cases and a small repository in a temporary folder, ranks, tries one rule on 6 cases through the real runner and sandbox with a builder that passes a case only when its brief holds the rule, and shows `publish` refuse the result. It asks no model and no code host, and every line says `[simulated]`. [A sample](../continuous-improvement/walkthrough.md).
 
 ## Risks and rollback
 
@@ -131,4 +177,6 @@ Folders are removed 180 days after their last change, and the clone of a killed 
 - A ranked problem is an association, not a cause.
 - Added text can argue with a rule already in the brief. Only a person reading it can catch that.
 
-`propose` changes nothing outside its folder, the ledger and the holdout log, so there is nothing to roll back after it.
+- A draft is public when the repository is. What it holds is listed above.
+
+`propose` changes nothing outside its folder, the ledger and the holdout log, so there is nothing to roll back after it. `publish` also pushes one branch and opens one draft: close it and delete the branch. A merged one is one commit of the brief, so GitHub's Revert button takes it back, and the board counts that as a rollback. `"enabled": false` stops further drafts and model calls.
