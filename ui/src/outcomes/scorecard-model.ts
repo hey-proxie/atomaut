@@ -29,7 +29,7 @@ function askedPeriod(from: number | null, to: number | null, now: number): Score
   const end = to ?? now;
   const begin = from ?? end - DEFAULT_DAYS * DAY_MS;
   const until = Math.min(end, now);
-  const since = Math.max(begin, now - MAX_DAYS * DAY_MS, until - MAX_DAYS * DAY_MS);
+  const since = Math.max(begin, now - MAX_DAYS * DAY_MS);
   const isShortened = since > begin;
   if (until > since) return { query: `?${new URLSearchParams({ since: String(since), until: String(until) })}`, isShortened };
   return { query: null, why: begin >= now ? "This period has not begun." : `The scorecard reaches ${MAX_DAYS} days back, and this period ends before that.` };
