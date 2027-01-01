@@ -112,6 +112,15 @@ async function install({ folder, tree, context }: CasePlaces): Promise<CaseProbl
 function installWall(folder: string, tree: string, { toolchain }: RunContext): Wall {
   const home = join(folder, "home");
   mkdirSync(home, { recursive: true });
-  const environment = { ...toolchain.environment, HOME: home, PATH: toolchain.path.join(":"), CI: "1" };
+  const environment = { ...toolchain.environment, ...storeEnvironment(folder), HOME: home, PATH: toolchain.path.join(":"), CI: "1" };
   return { writable: folder, readable: toolchain.readable, cwd: tree, network: true, environment };
+}
+
+/**
+ * Where the packages of a case are stored, as the package managers read it from their environment. A trial is told the same place, so its package manager takes the installed tree as it is.
+ * @param caseFolder the folder the case was made ready in
+ */
+export function storeEnvironment(caseFolder: string): Record<string, string> {
+  const store = join(caseFolder, "store");
+  return { npm_config_store_dir: store, pnpm_config_store_dir: store };
 }
