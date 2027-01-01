@@ -48,11 +48,11 @@ describe("the Scorecard section (HEY-636)", () => {
 
   it("says a read that answers no scorecard could not be read, and Try again reads again", async () => {
     const answering = standOn();
-    const bare: Fetch = async (input, init) => (String(input).includes("/api/retro") ? Response.json({ since: 0, until: 1 }) : answering(input, init));
     const asked: string[] = [];
     const section = await sectionOn(async (input, init) => {
-      if (String(input).includes("/api/retro")) asked.push(String(input));
-      return bare(input, init);
+      if (!String(input).includes("/api/retro")) return answering(input, init);
+      asked.push(String(input));
+      return Response.json({ since: 0, until: 1 });
     });
     const alert = await section.findByRole("alert");
     expect(alert.textContent).toContain("The instance answered with none.");
