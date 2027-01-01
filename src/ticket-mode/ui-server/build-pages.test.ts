@@ -366,6 +366,7 @@ test("A11-190: a file that cannot be read is a plain 404, never a stack trace", 
 async function assertUnreadableAssetIs404(served: Served, cookie: string) {
   const answer = await fetch(`${served.base}/_astro/app.abc123.js`, { headers: { cookie } });
   assert.equal(answer.status, 404);
+  assert.equal(answer.headers.get("cache-control"), "no-store", "a file that is not there is asked for again");
   assert.equal(await answer.text(), "not found");
 }
 
