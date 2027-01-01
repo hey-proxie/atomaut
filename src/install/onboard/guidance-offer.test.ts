@@ -13,7 +13,7 @@ import { profileOf, seedProfile } from "./onboard-world-fixture/example-plugin.t
 /** A laptop with two checkouts whose person answers the offer with `wanted`, picks `documents`, gives a default, and with `cancels` stops the first question, or with `fails` breaks at it. */
 function machine({ wanted = false, cancels = false, fails = false }: InterviewChoices = {}) {
   const offers: Offer[] = [];
-  const answers = ["Small changes", "", "One more"];
+  const answers = ["Small changes"];
   const prompts: Prompts = {
     ...pressEnter(),
     confirm: async (question) => {
