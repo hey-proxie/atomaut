@@ -23,7 +23,7 @@ import { heldForFit, isWaitingOnFleetJob, phaseOfRun, tellRun } from "../host-pr
 import { noteCommandStopped } from "../host-pressure/pressure-watch/pool-stopped.ts";
 import type { CommandStoppedBody } from "../host-pressure/pressure-watch/pool-stopped.types.ts";
 import { readPersonHold } from "../merge-holds/person-read.ts";
-import { readAskHeads } from "../merge-holds/sweep.ts";
+import { readWatchedHeads } from "../merge-holds/round-reads.ts";
 import { typeIntoPane } from "../pane-screen/pool-pane-input.ts";
 import type { PaneInput } from "../pane-screen/pool-pane-input.types.ts";
 import { readPaneTail } from "../pane-screen/pool-pane-read.ts";
@@ -221,13 +221,13 @@ function runTells(context: PoolContext) {
 }
 
 /**
- * The board's look for green heads, then its read of the pull requests an ask holds, and its look at the pull requests a person handed it, which reads what the first has just read. The second is made when the first throws too.
+ * The board's look for green heads, then its read of the pull requests an ask holds or a round watches, and its look at the pull requests a person handed it, which reads what the first has just read. The second is made when the first throws too.
  * @param context the board
  */
 async function startGreenThenFollowed(context: PoolContext): Promise<void> {
   try {
     await startGreenReviewers(context);
-    await readAskHeads(context);
+    await readWatchedHeads(context);
   } finally {
     await lookAtFollowed(context);
   }

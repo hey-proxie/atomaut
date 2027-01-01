@@ -12,6 +12,7 @@ import { isCapPlanner } from "./queue-cap.ts";
 import type { DecisionsAddedAt, HeldAddedDecisions } from "./queue-decisions.types.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";
 import { isQueuedRound } from "./queue-round-pulls.ts";
+import { scopedRound, scopeWithDecisions } from "./round-scope.ts";
 
 /**
  * Whether two lists hold the same lines. PURE.
@@ -57,11 +58,11 @@ const isAnsweringWorkerRound = (entry: Entry): boolean => (entry.feedback !== un
 export function decisionsRound(queue: Queue, key: string, { added, now }: DecisionsAddedAt): Queue {
   const entry = find(queue, key);
   if (entry === undefined) return queue;
-  if (doesAwaitDecisionsPlace(entry)) return { ...queue, entries: withDecisionsRound(queue.entries, { ...entry, decisions: true, decisionsAsked: shortReason(added[0] ?? "") ?? "" }) };
+  if (doesAwaitDecisionsPlace(entry)) return { ...queue, entries: withDecisionsRound(queue.entries, { ...scopeWithDecisions(entry, added.join("\n")), decisions: true, decisionsAsked: shortReason(added[0] ?? "") ?? "" }) };
   if (entry.phase !== "finished") return queue;
   const why = roundRefusal(entry, key);
   if (why !== null) return holdDecision(queue, key, { added, why, now });
-  const round: Entry = { ...reviewRound(entry, openPulls(entry), now), decisions: true, ...(entry.rounds !== undefined && { rounds: entry.rounds }) };
+  const round: Entry = scopedRound({ ...reviewRound(entry, openPulls(entry), now), decisions: true, ...(entry.rounds !== undefined && { rounds: entry.rounds }) }, entry, added.join("\n"));
   const queued = { ...queue, entries: withDecisionsRound(queue.entries, round) };
   return logEvent(queued, key, { at: now, body: { kind: "round", cause: "decisions", reason: shortReason(added[0] ?? "") } });
 }

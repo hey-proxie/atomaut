@@ -18,14 +18,20 @@ import type { Hold, ReviewHold } from "./decide.types.ts";
 import { noteOf } from "./person.ts";
 import type { ReviewEnding, ReviewRecording, ReviewStanding } from "./review.types.ts";
 import { didTellIfMergedSentBack, reviewHeldPulls, sentBackBy, trustedVerdictsAt, writeReviewHoldSignals } from "./review-told.ts";
+import { reconcileRoundScope } from "./round-reads.ts";
 import { amendHolds, recordedHolds } from "./store.ts";
 import { reconcileAskHold, sweepAfterRunning } from "./sweep.ts";
 
-/** Bring what holds the open pull request at `url`, read as `state`, up to date on `context`: its review's reason ({@link reconcileReviewHold}) and a parked run's ask (`reconcileAskHold`). */
+/** Bring what holds the open pull request at `url`, read as `state`, up to date on `context`: a round's record of it (`reconcileRoundScope`), its review's reason ({@link reconcileReviewHold}) and a parked run's ask (`reconcileAskHold`). */
 export async function reconcileHolds(context: PoolContext, url: string, state: ReviewState): Promise<void> {
+  await reconcileRoundScope(context, url, { head: state.head, isApproved: isApprovedAtHead(context, url, state) });
   await reconcileReviewHold(context, url, state);
   await reconcileAskHold(context, url, state.head);
 }
+
+/** Whether the `head` of `url` has an approval among its `reviews`, or one carried to it on `context`. */
+const isApprovedAtHead = (context: PoolContext, url: string, { head, reviews }: ReviewState): boolean =>
+  reviews.some((review) => review.state === "APPROVED" && review.commit === head) || context.reviewerMemory.carried.has(`${url}@${head}`);
 
 /** Record or end, on the board `context`, the review's hold on the open pull request at `url`, read as `state`, and have the code host follow at once. */
 async function reconcileReviewHold(context: PoolContext, url: string, state: ReviewState): Promise<void> {

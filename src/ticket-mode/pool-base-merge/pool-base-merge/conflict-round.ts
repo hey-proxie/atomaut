@@ -8,6 +8,7 @@ import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { find } from "../../queue/queue-entries-and-outcomes.ts";
 import { reviewRound } from "../../queue/queue-entries-and-outcomes/resumed-rounds.ts";
 import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../../queue/rounds/queue-conflict-rounds.ts";
+import { scopedRound } from "../../queue/rounds/round-scope.ts";
 import { logEvent, shortReason } from "../../queue/run-log.ts";
 import { onStepBelow } from "../../queue/steps/queue-stacked-step.ts";
 import { conflictLine } from "../../worker-files/worker-files.ts";
@@ -54,7 +55,7 @@ export function keptPullRound(queue: Queue, key: string, given: Readonly<KeptRou
   const below = stepBase !== undefined && entry.phase === "queued" && stepBase.started !== true && pulls.some(({ url }) => url === stepBase.url);
   const review = [...(entry.phase === "finished" ? openPulls(entry) : []), ...pulls].filter(({ url }, at, all) => all.findIndex((pull) => pull.url === url) === at);
   const made: Entry = { ...reviewRound(entry, review, now), feedback: conflictRoundFeedback(queue, entry, { on, feedback }), ...conflictFields(entry, on), ...(entry.phase === "queued" && { afterRound: entry }) };
-  const round = below ? onStepBelow(made, stepBase) : made;
+  const round = scopedRound(below ? onStepBelow(made, stepBase) : made, entry, Object.keys(on).join("\n"));
   const queued = { ...queue, entries: [...queue.entries.filter((candidate) => candidate.ticket.key !== key), round] };
   return logEvent(queued, key, { at: now, body: { kind: "round", cause: "conflict", reason: shortReason(round.feedback ?? feedback) } });
 }

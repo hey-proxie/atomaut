@@ -35,8 +35,9 @@ function world(entry: Entry | null = round()) {
   host.seedPull(REPO, 2603);
   let queue = { entries: entry === null ? [] : [entry] } as unknown as Queue;
   const stateDirectory = temporaryDirectory("merge-holds-");
-  const context = { codeHost: host, store: { get: () => queue }, settings: { stateDir: stateDirectory }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
-  return { host, ctx: context, stateDir: stateDirectory, set: (next: Entry | null) => { queue = { entries: next === null ? [] : [next] } as unknown as Queue; }, pass: async () => { await sweepMergeHolds(context); return host.queues.holds.splice(0); } };
+  let now = 5;
+  const context = { codeHost: host, store: { get: () => queue }, settings: { stateDir: stateDirectory }, ownLogin: { value: null }, now: () => now } as unknown as PoolContext;
+  return { host, ctx: context, setClock: (time: number) => { now = time; }, stateDir: stateDirectory, set: (next: Entry | null) => { queue = { entries: next === null ? [] : [next] } as unknown as Queue; }, pass: async () => { await sweepMergeHolds(context); return host.queues.holds.splice(0); } };
 }
 
 test("HEY-305: a queued round holds its pull request, keeps it held while it runs, and releases it when it ends", async () => {
@@ -186,4 +187,60 @@ test("HEY-585: a lift records when the hold ended, and a refused one records non
   board.host.queues.holdRefusal = null;
   await board.pass();
   assert.equal(await holdEndOf(board.stateDir, URL), 5);
+});
+
+const SIBLING = `https://github.com/${REPO}/pull/17`;
+const BOTH = [PR, { repo: "atomaut", url: SIBLING }];
+
+/** A board whose round, queued at 1 000 and changed by `over`, has both pull requests open. */
+function scoped(over: Partial<Entry>) {
+  const board = world(round({ review: BOTH, queuedAt: 1000, ...over }));
+  board.host.seedPull(REPO, 17);
+  return board;
+}
+
+test("HEY-694: a round holds the pull requests it is for, not those it spares", async () => {
+  const board = scoped({ roundScope: { spares: { [SIBLING]: "h" }, unapproved: {} } });
+  assert.deepEqual(await board.pass(), [{ url: URL, on: true }]);
+  assert.deepEqual(await scoped({}).pass(), [{ url: URL, on: true }, { url: SIBLING, on: true }], "a round with no record holds all");
+});
+
+test("HEY-694: a round that spares a pull request leaves the hold an earlier unanswered round placed on it", async () => {
+  const board = scoped({});
+  await board.pass();
+  board.set(round({ review: BOTH, roundScope: { spares: { [SIBLING]: "h" }, unapproved: {} } }));
+  assert.deepEqual(await board.pass(), []);
+  assert.ok(readHolds(board.stateDir)[SIBLING], "the record stays");
+});
+
+test("HEY-694: a pull request known not to be approved is held once the round has lasted 3 minutes, and not before", async () => {
+  const board = scoped({ roundScope: { spares: {}, unapproved: { [URL]: "h" } } });
+  board.setClock(180_999);
+  assert.deepEqual(await board.pass(), [{ url: SIBLING, on: true }]);
+  assert.equal(sweepMergeHolds(board.ctx), null, "waiting makes no call");
+  board.setClock(181_000);
+  assert.deepEqual(await board.pass(), [{ url: URL, on: true }]);
+});
+
+test("HEY-694: a review's reason is not delayed", async () => {
+  const board = scoped({ roundScope: { spares: {}, unapproved: { [URL]: "h" } } });
+  writeHolds(board.stateDir, { [URL]: { key: "HEY-299", since: 1, refused: true, forPerson: true, review: { head: "h", by: "a" } } });
+  assert.deepEqual(await board.pass(), [{ url: URL, on: true }, { url: SIBLING, on: true }]);
+});
+
+test("HEY-694: a young round that ends with no answer is owed the hold it had not placed, and it is kept", async () => {
+  const roundScope = { spares: {}, unapproved: { [URL]: "h" } };
+  const board = scoped({ review: [PR], roundScope });
+  assert.deepEqual(await board.pass(), []);
+  board.set(finished("crashed", { roundScope }));
+  board.host.queues.holdRefusal = "HTTP 403";
+  await board.pass();
+  board.host.queues.holdRefusal = null;
+  assert.deepEqual(await board.pass(), [{ url: URL, on: true }]);
+  assert.equal(sweepMergeHolds(board.ctx), null);
+  board.set(finished("reviewed", { roundScope }));
+  assert.deepEqual(await board.pass(), [{ url: URL, on: false }]);
+  const answered = scoped({ review: [PR], roundScope });
+  answered.set(finished("ready-pr", { roundScope }));
+  assert.deepEqual(await answered.pass(), []);
 });

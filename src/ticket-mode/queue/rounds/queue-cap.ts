@@ -12,6 +12,7 @@ import { find, replace } from "../queue-entries-and-outcomes.ts";
 import { reviewRound } from "../queue-entries-and-outcomes/resumed-rounds.ts";
 import { logEvent, shortReason } from "../run-log.ts";
 import type { CapDecisionAt, CapPlannerFeedback, OpenTicketWait, TicketWaitEndAt, WaitingInput } from "./queue-cap.types.ts";
+import { scopedRound } from "./round-scope.ts";
 
 /** The most times the board asks the planner about one run at its round cap and lets it start one more round (A11-343): past it the planner may only mark the run as waiting on a ticket, or escalate. */
 export const MAX_CAP_PLANS = 3;
@@ -48,7 +49,7 @@ const queuedLast = (queue: Queue, round: Entry): Queue => ({ ...queue, entries: 
  * @param options.now the time of the routing
  */
 export function capPlannerRound(queue: Queue, entry: Entry, { feedback, now }: CapPlannerFeedback): Queue {
-  const round: Entry = { ...reviewRound(entry, openPulls(entry), now), feedback, rounds: entry.rounds ?? 0, capRound: { latest: feedback }, capPlans: (entry.capPlans ?? 0) + 1 };
+  const round: Entry = scopedRound({ ...reviewRound(entry, openPulls(entry), now), feedback, rounds: entry.rounds ?? 0, capRound: { latest: feedback }, capPlans: (entry.capPlans ?? 0) + 1 }, entry, feedback);
   return logEvent(queuedLast(queue, round), entry.ticket.key, { at: now, body: { kind: "round", cause: "cap-planner", reason: shortReason(feedback) } });
 }
 
@@ -75,7 +76,8 @@ export function capDecided(queue: Queue, key: string, { decision, now }: CapDeci
   if (entry === undefined || cap === undefined || entry.phase !== "finished") return queue;
   if (decision.decision === "waiting") return markedWaiting({ queue, key, entry, decision, now });
   const without = withoutKeys(entry, "capRound");
-  const round: Entry = { ...reviewRound(without, openPulls(without), now), feedback: afterDecision(cap.latest, decision.reason), rounds: entry.rounds ?? 0 };
+  const next: Entry = { ...reviewRound(without, openPulls(without), now), feedback: afterDecision(cap.latest, decision.reason), rounds: entry.rounds ?? 0 };
+  const round = entry.roundScope === undefined ? scopedRound(next, entry, cap.latest) : { ...next, roundScope: entry.roundScope };
   const decided = logEvent(queuedLast(queue, round), key, { at: now, body: { kind: "cap", step: "decided", detail: shortReason(decision.reason) ?? "no reason given" } });
   return logEvent(decided, key, { at: now, body: { kind: "round", cause: "cap-round", reason: shortReason(cap.latest) } });
 }

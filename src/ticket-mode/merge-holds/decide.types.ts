@@ -19,6 +19,9 @@ export type PurposeHold = Readonly<{ reason: string; who: string | null; at: str
 /** A hold `disarm` placed: who it was named for (null when nobody was named), and when (ISO). */
 export type HandHold = Readonly<{ who: string | null; at: string }>;
 
+/** A hold a round wants placed: the pull request, its ticket's key, the record that holds it already, if any, and the time. */
+export type RoundPlacement = Readonly<{ url: string; key: string; hold: Hold | undefined; now: number }>;
+
 /** The holds, by the pull request's address. */
 export type Holds = Readonly<Record<string, Hold>>;
 
