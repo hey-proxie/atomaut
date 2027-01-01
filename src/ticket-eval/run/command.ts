@@ -5,9 +5,9 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import type { Writer } from "../command.types.ts";
+import type { LazyRunHost, Writer } from "../command.types.ts";
 import { runEvaluation } from "./run.ts";
-import type { CancelHandler, RunHost, RunOptions, Words } from "./run.types.ts";
+import type { CancelHandler, RunOptions, Words } from "./run.types.ts";
 
 export const RUN_USAGE = [
   "       atomaut eval run --baseline <ref> --candidate <ref> [--case <KEY>]... [--set development|holdout] [--hypothesis <text>]",
@@ -22,11 +22,12 @@ const CANCELLING = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 /**
  * Runs what `argv` asks, ending it and removing what it made on Ctrl-C or a termination.
  * @param argv what follows `eval run`
- * @param host what the run reads and runs with
+ * @param hostOf builds what the run reads and runs with, once its words are read
  * @param write where the report is printed
  */
-export async function runCommand(argv: readonly string[], host: RunHost, write: Writer): Promise<number> {
-  const options = runOptions(argv, host.env);
+export async function runCommand(argv: readonly string[], hostOf: LazyRunHost, write: Writer): Promise<number> {
+  const options = runOptions(argv, process.env);
+  const host = await hostOf();
   const cancel = new AbortController();
   const onSignal = () => cancel.abort();
   for (const signal of CANCELLING) process.on(signal, onSignal);

@@ -17,7 +17,7 @@ import type { Scenario } from "./demo.types.ts";
 import { parsePlan } from "./plan.ts";
 import { renderJson, renderMarkdown, renderSummary } from "./report.ts";
 import { parseResults } from "./results.ts";
-import { RUN_USAGE,runCommand } from "./run/command.ts";
+import { RUN_USAGE, runCommand } from "./run/command.ts";
 import type { Comparison } from "./verdict.types.ts";
 
 export const USAGE = [
@@ -55,7 +55,7 @@ const realRunHost: LazyRunHost = async () => {
  */
 export function evalCommand(argv: readonly string[], write: Writer, { host = realHost, runHost = realRunHost }: Hosts = {}): number | Promise<number> {
   const [name, ...rest] = argv;
-  if (name === "run") return refusingLater(async () => runCommand(rest, await runHost(), write));
+  if (name === "run" && rest.length > 0) return refusingLater(async () => runCommand(rest, runHost, write));
   if (name === "capture") return refusingLater(async () => capture(rest, write, await host()));
   if (name === "compare") return refusing(() => compare(optionsOf(rest, ["results", "plan", "out"]), write));
   if (name === "demo") return refusing(() => demo(optionsOf(rest, ["out"]), write));

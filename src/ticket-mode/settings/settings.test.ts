@@ -87,6 +87,7 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     monitoring: null, operator: { enabled: true, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 },
     suggestMinSample: 20,
     evalTokenCap: 300_000_000,
+    evalLive: false,
     ciBudgetMinutes: 300,
     ciHoldPublic: false,
     updateMaxDeferHours: 2,
@@ -360,6 +361,11 @@ test("tickets.preflight: absent is none, and each command carries its name, its 
   assert.deepEqual(parseTicketSettings({ clones }, { home: "/home/me" }).preflight, []);
   const parsed = parseTicketSettings({ clones, tickets: { preflight: [{ name: "login", run: "check-login" }, { name: "disk", run: "df -h /", timeoutSeconds: 15 }] } }, { home: "/home/me" }).preflight;
   assert.deepEqual(parsed, [{ name: "login", run: "check-login", timeoutSeconds: 120 }, { name: "disk", run: "df -h /", timeoutSeconds: 15 }]);
+});
+
+test("HEY-637: a machine that says nothing of tickets.evalLive starts no live eval run", () => {
+  assert.equal(parseTicketSettings({ clones }, { home: "/home/me" }).evalLive, false);
+  assert.equal(parseTicketSettings({ clones, tickets: { evalLive: true } }, { home: "/home/me" }).evalLive, true);
 });
 
 test("A11-431: a machine names the tokens one worker eval run may spend, 300 million by default, and a cap that is not a whole number of 1 or more is refused by name", () => {
