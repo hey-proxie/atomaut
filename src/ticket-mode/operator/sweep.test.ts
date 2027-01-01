@@ -55,7 +55,7 @@ test("a red pull request gets respond: the board sends the round once, and the l
 test("a crashed run gets retry: the board sends it once", async () => {
   const { sweep, sent } = setup({ entries: [CRASHED], answer: { actions: [run(1, "retry")] } });
   await sweep();
-  assert.deepEqual(sent().map(({ path }) => path), ["/api/queue/A11-2/retry"]);
+  assert.deepEqual(sent().map(({ path, body }) => [path, body]), [["/api/queue/A11-2/retry", { by: "operator" }]]);
 });
 
 test("a red pull request's failed checks are rerun through the board's rerun route", async () => {

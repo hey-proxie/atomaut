@@ -1,4 +1,4 @@
-/** The rules of a Markdown instruction file: the sentences of its list items and paragraphs that give an order. Explanations are left alone. */
+/** The rules of a Markdown instruction text: the sentences of its list items and paragraphs that give an order. Explanations are left alone. */
 import type { Rule } from "./audit.types.ts";
 import type { Block } from "./find-rules.types.ts";
 
@@ -13,14 +13,35 @@ const SENTENCE_END = /(?<=[.!?])\s+(?=[*`"\(\[]*[A-Z])/v;
 /** A list item's bold lead-in, such as `**Lint:**`, which is its title and not its first words. */
 const LEAD_IN = /^\*\*[^*]+[.:]\*\*\s*/v;
 const CODE_SPAN = /`[^`]*`/gv;
+/** A skill's name and description ahead of its text, which say when to load it. */
+const FRONT_MATTER = /^---\n[\s\S]*?\n---(?=\n|$)/v;
+
+/**
+ * A skill's text with its front matter blank, each line still at its number.
+ * @param markdown the skill's text
+ */
+export const withoutFrontMatter = (markdown: string): string => markdown.replace(FRONT_MATTER, (matter) => matter.replaceAll(/[^\n]/gv, ""));
 
 /**
  * Every rule of the instruction file `source`, in the order written.
  * @param source the file's path from the repository's root
  * @param markdown the file's text
  */
-export const findRules = (source: string, markdown: string): Rule[] =>
-  blocksOf(markdown).flatMap(({ line, text }) => text.split(SENTENCE_END).filter(isOrder).map((sentence) => ({ source, line, text: sentence })));
+export const findRules = (source: string, markdown: string): Rule[] => rulesIn(source, blocksOf(markdown));
+
+/**
+ * The rules of the paragraphs and list items `blocks` of `source`.
+ * @param source the file's path from the repository's root
+ * @param blocks its paragraphs and list items
+ */
+export const rulesIn = (source: string, blocks: readonly Block[]): Rule[] =>
+  blocks.flatMap(({ line, text }) => sentencesOf(text).filter(isOrder).map((sentence) => ({ source, line, text: sentence })));
+
+/**
+ * The sentences of a block's text.
+ * @param text the block's text
+ */
+export const sentencesOf = (text: string): string[] => text.split(SENTENCE_END);
 
 /**
  * Whether `sentence` gives an order: it holds a word of obligation outside code, or starts with an imperative verb.

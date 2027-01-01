@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { delimiter, join } from "node:path";
 
 import { toolDirectory } from "../../src/install/tool-copy/tool-versions.ts";
+import { DOCTOR_ROWS_ENV } from "../../src/ticket-mode/doctor-rows/write.ts";
 import { HOST_FILE_ENV } from "../../src/ticket-mode/jobserver/ticket-state-directory.ts";
 import type { QueueFile, ServicePorts } from "./board-update-check-run.types.ts";
 
@@ -25,7 +26,7 @@ export function layoutOf(directory: string) {
 export type Layout = ReturnType<typeof layoutOf>;
 
 export const servicesEnvironment = (layout: Layout): NodeJS.ProcessEnv => ({
-  ...process.env, ATOMAUT_HOME: layout.org, [HOST_FILE_ENV]: layout.hostPath, HOME: join(layout.directory, "home"), XDG_CONFIG_HOME: join(layout.directory, "xdg"), PATH: `${layout.stub}${delimiter}${process.env.PATH ?? ""}`,
+  ...process.env, ATOMAUT_HOME: layout.org, [HOST_FILE_ENV]: layout.hostPath, HOME: join(layout.directory, "home"), XDG_CONFIG_HOME: join(layout.directory, "xdg"), [DOCTOR_ROWS_ENV]: "off", PATH: `${layout.stub}${delimiter}${process.env.PATH ?? ""}`,
 });
 
 export const portsOf = (layout: Layout): ServicePorts => JSON.parse(readFileSync(layout.ports, "utf8")) as ServicePorts;

@@ -53,10 +53,13 @@ const CALLS_OF: Readonly<Record<Action, EntryCalls>> = {
   comment: (entry, offered) => withKey(offered, (key) => commentCall(entry, key)),
 };
 
-/** `board`, with each queue request saying the operator sends it (HEY-324): the board queued the run, not a person. */
+/** The requests that say who sends them: a queue (HEY-324), and a run's retry or respond (HEY-636). */
+const SAYS_ITS_SENDER = /^\/api\/queue(\/[^/]+\/(retry|respond))?$/;
+
+/** `board`, with each such request saying the operator sends it: the board queued or retried the run, not a person. */
 const asOperator = (board: BoardClient): BoardClient => ({
   read: (path, options) => board.read(path, options),
-  send: (path, body, options) => board.send(path, path === "/api/queue" ? { ...body, by: OPERATOR } : body, options),
+  send: (path, body, options) => board.send(path, SAYS_ITS_SENDER.test(path) ? { ...body, by: OPERATOR } : body, options),
 });
 
 /** The chairman's tools the operator calls, by name, over `board`. */

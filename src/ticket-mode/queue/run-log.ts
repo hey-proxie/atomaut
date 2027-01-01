@@ -45,6 +45,22 @@ export function markQueuedBy(queue: Queue, keys: readonly string[], mark: Queued
   return { ...queue, runLog: logs };
 }
 
+/** The events an operator run's retry or respond logs that would else read as a person's. */
+const OPERATOR_MARKED: ReadonlySet<RunEvent["kind"]> = new Set<RunEvent["kind"]>(["round", "answered", "requeued"]);
+
+/**
+ * `queue` with each round, answer and requeue of ticket `key` logged at or after `since` marked as the operator run's (HEY-636): the board did it, not a person. PURE.
+ * @param queue the queue the operator acted on
+ * @param key the ticket's key
+ * @param since when the operator's action began
+ */
+export function markByOperator(queue: Queue, key: string, since: number): Queue {
+  const events = logOf(queue, key);
+  const isItsOwn = (event: RunEvent): boolean => event.at >= since && OPERATOR_MARKED.has(event.kind);
+  if (!events.some(isItsOwn)) return queue;
+  return { ...queue, runLog: { ...queue.runLog, [key]: events.map((event) => (isItsOwn(event) ? { ...event, operator: true as const } : event)) } };
+}
+
 /**
  * `queue` with the newest `queued` event of ticket `key` marked as taken over (HEY-632): a person has queued the ticket since, so it is a person's. Who queued it and why stay. A log with no such event is left as it is. PURE.
  * @param queue the queue the ticket is on

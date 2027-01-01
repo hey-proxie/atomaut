@@ -107,6 +107,7 @@ function assertThrowawayStart(call: Spawned, directory: string): void {
   assert.equal(call.file, process.execPath);
   assert.equal(call.args[0], "/work/agent-org/src/bin.ts", "the checkout the command runs from");
   assert.equal(call.env.XDG_CONFIG_HOME, join(directory, "xdg"), "no real connections file is read");
+  assert.equal(call.env.ATOMAUT_DOCTOR_ROWS, "off", "and no doctor is run for it");
   assert.equal(call.env.ATOMAUT_HOST, join(directory, "host.json"), "the throwaway host file");
   assert.equal(call.env.PATH, `${join(directory, "stub")}:/usr/bin:/bin`, "the stub herdr is first, and the rest of PATH is kept");
   assert.equal(call.env.HOME, "/home/me", "the rest of the environment is kept");
