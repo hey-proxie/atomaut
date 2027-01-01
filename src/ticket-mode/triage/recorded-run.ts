@@ -7,7 +7,7 @@ import { readAll } from "../board-filing/route/held-read.ts";
 import { record } from "../queue-store/triage-record.ts";
 import type { TriageRun } from "../queue-store/triage-runs.types.ts";
 import { heldNotesOf } from "./held-notes.ts";
-import { heldBack, holdOf } from "./hold.ts";
+import { heldBack, holdOf, isNothingStarted } from "./hold.ts";
 import type { Hold } from "./hold.types.ts";
 import { runTriage } from "./run.ts";
 import { foundIn, keptVerdicts } from "./run-found.ts";
@@ -15,12 +15,6 @@ import type { EndedRun, FailedRun, Judged, ResultAsk, Started, TriageSweepDepend
 import type { TriageResult } from "./triage.types.ts";
 
 const NOTHING: TriageResult = { verdicts: [], unjudged: [], closing: [], failures: [], groups: [], refused: [], usd: 0, readerTokens: 0 };
-
-/**
- * Whether the board starts nothing now: its queue is paused, or an allowance, a login or the host's load holds starts back.
- * @param dependencies what reads the queue and the hold
- */
-export const isNothingStarted = (dependencies: TriageSweepDependencies): boolean => dependencies.queue().paused || dependencies.held();
 
 /**
  * Records the run `started` names, runs it, and records how it ended.

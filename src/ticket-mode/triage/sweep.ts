@@ -13,7 +13,8 @@ import { SweepGate } from "../operator/sweep-gate.ts";
 import { record } from "../queue-store/triage-record.ts";
 import type { TriageSettings } from "../settings/index.types.ts";
 import { dueReason, waitingIn } from "./due.ts";
-import { isNothingStarted, recordedRun } from "./recorded-run.ts";
+import { isNothingStarted } from "./hold.ts";
+import { recordedRun } from "./recorded-run.ts";
 import type { Said, TriageSweep, TriageSweepDependencies } from "./sweep.types.ts";
 
 /**
@@ -54,11 +55,11 @@ async function runWhenDue(dependencies: TriageSweepDependencies, settings: Triag
   const kept = await record.triageRecord({ stateDir });
   if (kept === null) return;
   const { entries, held } = readAll(stateDir);
-  const { fresh, unlooked, stale } = waitingIn(groupHeld(held), kept.verdicts);
+  const { fresh, unsettled, stale } = waitingIn(groupHeld(held), kept.verdicts);
   await record.dropVerdicts({ stateDir }, stale);
   const at = now();
   const due = dueReason({ fresh, entries, settings, now: at, lastRun: kept.lastRun, idle: idleNow(dependencies, at) });
-  if (due !== null) await recordedRun(dependencies, { settings, at, due, groups: [...fresh, ...unlooked] });
+  if (due !== null) await recordedRun(dependencies, { settings, at, due, groups: [...fresh, ...unsettled] });
 }
 
 function idleNow({ queue, load }: TriageSweepDependencies, now: number): number {

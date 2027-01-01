@@ -2,10 +2,17 @@
  * No session and no second read of a run is asked once the board holds its starts back (HEY-675): the hold is read again before each.
  */
 import type { Hold, IsHeld } from "./hold.types.ts";
+import type { TriageSweepDependencies } from "./sweep.types.ts";
 import type { Seams } from "./triage.types.ts";
 
 /** What a session or a second read asked while starts are held back answers, without being asked. */
 const HELD = "starts are held back, so it was not asked";
+
+/**
+ * Whether the board starts nothing now: its queue is paused, or an allowance, a login or the host's load holds starts back.
+ * @param dependencies what reads the queue and the hold
+ */
+export const isNothingStarted = (dependencies: TriageSweepDependencies): boolean => dependencies.queue().paused || dependencies.held();
 
 /** The hold of one run over `isHeld`: once it was found held, it stays so. */
 export function holdOf(isHeld: IsHeld): Hold {

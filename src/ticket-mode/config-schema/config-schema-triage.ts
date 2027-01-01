@@ -24,7 +24,7 @@ export const TRIAGE_ROWS: readonly SchemaEntry[] = [
   { key: "tickets.triage.whenIdle", ...PART, type: "true or false", absent: "default", default: "true",
     explanation: "Whether a run is also due when the board has free places, nothing queued can start, and any note is unjudged.", breaks: "Not true or false is refused by name." },
   { key: "tickets.triage.minHoursBetween", ...PART, type: "hours, 0 or more", absent: "default", default: "4",
-    explanation: "The least time between the starts of two runs, read from the record, so a board restart does not reset it.", breaks: "Not a number of 0 or more is refused by name. Too low spends on a run that has little to judge." },
+    explanation: "The least time between the starts of two runs, read from the record, so a board restart does not reset it. After a run that spent money and judged no note it is at least 24.", breaks: "Not a number of 0 or more is refused by name. Too low spends on a run that has little to judge." },
   { key: "tickets.triage.maxUsd", ...PART, type: "dollars above 0", absent: "default", default: "12",
     explanation: "The most the Claude sessions of one run may spend. The second reader's tokens are recorded beside it and are not in it.", breaks: "Not a number above 0 is refused by name. Too low ends sessions before they answer, and their notes stay unjudged." },
 ];

@@ -37,13 +37,13 @@ export function waitingIn(groups: readonly HeldGroup[], verdicts: readonly Triag
   const standing = new Set(judged.flatMap(({ group, verdict }) => (verdict !== undefined && isCovering(verdict, group) ? group.id : [])));
   return {
     fresh: judged.filter(({ group }) => !standing.has(group.id)).map(({ group }) => group),
-    unlooked: judged.filter(({ group, verdict }) => standing.has(group.id) && isUnsettled(verdict as TriageVerdict)).map(({ group }) => group),
+    unsettled: judged.filter(({ group, verdict }) => standing.has(group.id) && isUnsettled(verdict as TriageVerdict)).map(({ group }) => group),
     stale: verdicts.filter(({ id }) => !standing.has(id)).map(({ id }) => id),
   };
 }
 
 /**
- * Why a run is due, or null when none is. Only a note never judged starts one; those that still want a second look go with it.
+ * Why a run is due, or null when none is. Only a note never judged starts one; those whose verdict is yet to be settled go with it.
  * @param ask the notes never judged, their held entries, the settings, the time, the last run and the idle places
  */
 export function dueReason(ask: DueAsk): string | null {
@@ -58,8 +58,8 @@ export function dueReason(ask: DueAsk): string | null {
   return settings.whenIdle && idle > 0 ? `${idle} places are idle and ${fresh.length} notes are unjudged` : null;
 }
 
-/** The hours no run starts after a run that started over `notes` notes and `found` this: `least`, or a day when it spent money and judged none of them. */
-function restHours({ notes, found }: TriageRun, least: number): number {
-  const isBarren = found !== undefined && found.usd > 0 && found.unjudged.length >= notes;
+/** The hours no run starts after a run in `state` that started over `notes` notes and `found` this: `least`, or a day when it finished, spent money and judged none of them. One a hold stopped says nothing of the next. */
+function restHours({ state, notes, found }: TriageRun, least: number): number {
+  const isBarren = state === "done" && found !== undefined && found.usd > 0 && found.unjudged.length >= notes;
   return isBarren ? Math.max(least, BARREN_HOURS) : least;
 }

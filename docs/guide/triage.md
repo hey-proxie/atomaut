@@ -29,7 +29,7 @@ It is off until you add the block to the host file and state a goal. With no goa
 | `tickets.triage.afterHours` | `12` | a run is due when a finding marked silent failure or defect has waited longer |
 | `tickets.triage.heldNotes` | `20` | a run is due when this many notes are unjudged |
 | `tickets.triage.whenIdle` | `true` | a run is also due when the board has free places, nothing can start and any note is unjudged |
-| `tickets.triage.minHoursBetween` | `4` | the least time between the starts of two runs |
+| `tickets.triage.minHoursBetween` | `4` | the least time between the starts of two runs, and at least 24 after a run that judged nothing |
 | `tickets.triage.maxUsd` | `12` | the most the Claude sessions of one run spend |
 
 The board reads the host file's settings when it starts.
