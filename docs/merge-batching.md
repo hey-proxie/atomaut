@@ -1,6 +1,6 @@
 # Merge queue batching
 
-Whether testing up to three pull requests in one merge group would pay is not yet known. This page starts with what the queue costs today. **Live batching does not exist:** nothing here arms, merges, pushes or changes a setting, and the board starts none of it.
+Whether testing up to three pull requests in one merge group would pay is not yet known. This page holds what the queue costs today, and a simulator of the rules a batching queue would follow. **Live batching does not exist:** nothing here arms, merges, pushes or changes a setting, and the board starts none of it.
 
 ## The baseline
 
@@ -38,6 +38,51 @@ hey-proxie/atomaut
 - A merge group is one head on a queue branch: a pull request queued again on an unmoved base takes the same branch.
 - A group whose runs could not be read, or that lists none, or that is still running, is counted on its own line and is in no figure. A repository whose list is refused is said with the host's reason.
 
-### Rollback
+## The simulator
+
+```bash
+node scripts/trials/merge-batch.ts simulate               # every named scenario
+node scripts/trials/merge-batch.ts simulate interaction   # one of them
+```
+
+The scenarios are `bad-middle`, `interaction`, `base-update`, `restart`, `flaky-runner`, `broken-runner`, `stale-approval` and `stack` (`src/merge-batch/scenarios.ts`). Their commits, checks and minutes are made up: what they print is an example, not a measurement.
+
+Sample output, `simulate bad-middle`, shortened:
+
+```text
+bad-middle
+    0 min  run 96d6fc704bab (m0 + #1@h1 + #2@h2 + #3@h3) on gate/ubuntu-latest, gate/macos-latest
+   12 min  gate/ubuntu-latest of 96d6fc704bab: fail
+  ...
+   36 min  returned #2: fails alone; gate/ubuntu-latest "two breaks the build" on 7029d4bfd0c2. Repeat: git checkout m0 && git merge --no-ff h2 && pnpm test
+   36 min  run fa70c7186fe8 (m0 + #1@h1 + #3@h3) on gate/ubuntu-latest, gate/macos-latest
+  ...
+   48 min  landed fa70c7186fe8
+  landed: #1 #3
+  waiting: #2, returned to its worker
+  88 runner minutes over 48 minutes
+```
+
+### The rules
+
+- **Candidate.** An exact commit: a base commit and the ordered heads on it. Its identity is their hash, and a pass belongs to that identity only.
+- **Landing.** One function, `landing.ts`, lets a commit land. It takes an identity and refuses it unless the live base and heads still make it, every head is approved, every required check passed on every platform, and what each change depends on is under it.
+- **Groups.** Up to three approved changes in queue order, on one branch, with no file in common. A change whose dependency is neither landed nor ahead of it in the group is passed over. The first change that cannot join ends the group, so none jumps ahead of it.
+- **A failed group** is split: each change is tested alone, then each pair, on the current base. A change that fails alone is returned. When all pass alone, the later of the first failing pair is returned and both are named; when every pair passes too, the last is returned and all are named. A stacked change is always tested with what it is stacked on.
+- **What a worker gets back:** the candidate, the failing check, platform and test, whether the change failed alone or only with others, and the commands that repeat it.
+- **A moved base or head** makes another candidate. A run that ends after the move is refused, and blames nothing.
+- **A runner that did not start a job** gets one rerun of the same candidate. A second time stops the group, returns nothing to a worker, and lets the others go on. A new head releases a stopped change.
+- **A push** makes the approval stale, and the change leaves the group. A new approval takes it to the back of the queue.
+- **A restart** keeps only the log. A run under way is lost and paid for, then run again. A landing begun and not recorded is looked up on the branch, and is not made again.
+
+### What the simulator leaves out
+
+- One candidate is under test at a time. GitHub's queue tests several merge groups at once, so the clock here is not its latency.
+- A failing test is taken as the change's fault. Only a job the runner did not start is treated as flaky: a test that fails at random is not told apart.
+- It reads no repository and no code host. It decides on what a scenario says of each commit.
+
+`src/merge-batch/landing.test.ts` runs 3000 seeded orders of pushes, approvals, base updates, restarts and failures, and checks every landing against the recorded results. It finds no commit landed without its own pass, and it does find one under two deliberately weakened rules. This is a search, not a proof of every order, and it speaks for the simulator only: the live path is GitHub's queue, which is unchanged.
+
+## Rollback
 
 Delete `src/merge-batch/` and `scripts/trials/merge-batch.ts`. Nothing else imports them, which `src/merge-batch/isolation.test.ts` checks.
