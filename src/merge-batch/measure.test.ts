@@ -63,3 +63,15 @@ test("the text says what was not read and what has no sample", () => {
   assert.match(text, /merge groups read: 1 since \S+; 1 not read, 0 still running/);
   assert.match(text, /o\/two\n(.*\n)*? {2}removals from the queue: none\n {2}last approval to first leaving the queue: no sample\n {2}last approval to merged: no sample\n {2}merge group cost: not read/);
 });
+
+test("a removal at the moment of the approval ends the first entry", () => {
+  const [{ delay }] = baselinesOf({ "2026-12-20": { [REPOSITORY]: [pull(1, [5, 9], [removal(5, "manual")])] } }, {});
+  assert.equal(delay.toFirstLeaving.median, 0);
+});
+
+test("removal reasons are said in order, and groups with none finished have no first date", () => {
+  const days: DayCache = { "2026-12-20": { [REPOSITORY]: [pull(1, [0, 9], [removal(1, "merge_conflict"), removal(2, "failed_checks"), removal(3, "manual")])] } };
+  const baselines = baselinesOf(days, { [REPOSITORY]: [{ branch: "a", runs: null }] });
+  assert.equal(baselines[0].cost?.since, null);
+  assert.match(textOf(baselines).join("\n"), /removals from the queue: failed_checks 1, manual 1, merge_conflict 1\n(.*\n)*? {2}merge groups read: 0; 1 not read/);
+});

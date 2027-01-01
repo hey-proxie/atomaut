@@ -5,7 +5,7 @@ import { stateEntryPath } from "../host/host-config.ts";
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
 import { activateCodeHost } from "../plugins/activation/activate-host.ts";
 import { activeCodeHost } from "../plugins/active.ts";
-import type { BranchCiRun } from "../plugins/contracts/code-host.ts";
+import type { BranchCiRun, CodeHost } from "../plugins/contracts/code-host.ts";
 import { rows } from "../plugins/rows.ts";
 import { loadDayCache } from "../ticket-mode/retro-figures/day-cache.ts";
 import { codeHostRun } from "../worktree/stranded-branches/code-host-run.ts";
@@ -85,12 +85,20 @@ function liveSeams(): Seams {
   return { out: (line) => void process.stdout.write(`${line}\n`), stateDir: () => stateEntryPath(""), days: loadDayCache, host: liveHost };
 }
 
-/** The code host the host file names. A host that reads no branch's runs answers each as not read. */
+/** The two reads of the code host the host file names. */
 async function liveHost(): Promise<QueueHost> {
   await activateCodeHost();
-  const codeHost = activeCodeHost();
-  return {
-    queueBranches: (repository) => rows().mergeGroupRunsOf({ repo: repository, withConclusion: false, run: codeHostRun() }).map((run) => run.head_branch),
-    branchRuns: async (repository, branch) => (await codeHost.readBranchCi?.(repository, branch, new Map())) ?? null,
-  };
+  return queueHostOf(activeCodeHost(), queueBranchesOf);
+}
+
+/** The head branch of each of the newest `merge_group` runs of `repository`, as the code host lists them. */
+function queueBranchesOf(repository: string): string[] {
+  return rows().mergeGroupRunsOf({ repo: repository, withConclusion: false, run: codeHostRun() }).map((run) => run.head_branch);
+}
+
+/**
+ * The reads of `codeHost`, its merge groups listed by `queueBranches`. Every run of a branch is asked with its jobs, and a host that reads no branch's runs answers each as not read.
+ */
+export function queueHostOf(codeHost: Pick<CodeHost, "readBranchCi">, queueBranches: QueueHost["queueBranches"]): QueueHost {
+  return { queueBranches, branchRuns: async (repository, branch) => (await codeHost.readBranchCi?.(repository, branch, new Map())) ?? null };
 }

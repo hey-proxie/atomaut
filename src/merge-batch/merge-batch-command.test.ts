@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import type { BranchCiRun } from "../plugins/contracts/code-host.ts";
 import type { DayCache } from "../ticket-mode/retro-figures/day-cache.types.ts";
-import { mergeBatchCommand } from "./merge-batch-command.ts";
+import { mergeBatchCommand, queueHostOf } from "./merge-batch-command.ts";
 import type { QueueHost, Seams } from "./merge-batch-command.types.ts";
 
 const DAYS: DayCache = { "2026-12-20": { "o/one": [], "o/two": [] } };
@@ -22,6 +22,7 @@ const runOn = (id: number, headSha: string): BranchCiRun => ({ id, headSha, crea
 
 /** `queue/pr-1` was queued twice, and `queue/pr-2` lists no run. */
 const BRANCHES: Readonly<Record<string, readonly BranchCiRun[]>> = { "queue/pr-1": [runOn(1, "first"), runOn(2, "first"), runOn(3, "second")], "queue/pr-2": [] };
+const LISTED = ["queue/pr-1", "queue/pr-1", "queue/pr-2", "queue/pr-3"];
 
 /** Seams over the stored `days` that keep what is printed and what is asked of the host; `o/two` refuses its list. */
 function standIn(days: DayCache = DAYS) {
@@ -31,11 +32,11 @@ function standIn(days: DayCache = DAYS) {
     queueBranches: (repository) => {
       asked.push(`list ${repository}`);
       if (repository === "o/two") throw new Error("refused");
-      return ["queue/pr-1", "queue/pr-1", "queue/pr-2"];
+      return LISTED;
     },
     branchRuns: async (repository, branch) => {
       asked.push(`runs ${repository} ${branch}`);
-      return BRANCHES[branch];
+      return BRANCHES[branch] ?? null;
     },
   };
   const seams: Seams = {
@@ -50,11 +51,11 @@ function standIn(days: DayCache = DAYS) {
   return { seams, asked, text: () => printed.join("\n") };
 }
 
-test("measure reads each branch once, counts a group for each head on it and none for a branch with no run, and says why a repository was refused", async () => {
+test("measure reads each branch once, counts a group for each head on it and none for a branch with no run or not read, and says why a repository was refused", async () => {
   const { seams, asked, text } = standIn();
   assert.equal(await mergeBatchCommand(["measure"], seams), 0);
-  assert.deepEqual(asked, ["days /live", "list o/one", "runs o/one queue/pr-1", "runs o/one queue/pr-2", "list o/two"]);
-  assert.match(text(), /o\/one\n(.*\n)*? {2}merge groups read: 2 since \S+; 1 not read, 0 still running/);
+  assert.deepEqual(asked, ["days /live", "list o/one", "runs o/one queue/pr-1", "runs o/one queue/pr-2", "runs o/one queue/pr-3", "list o/two"]);
+  assert.match(text(), /o\/one\n(.*\n)*? {2}merge groups read: 2 since \S+; 2 not read, 0 still running/);
   assert.match(text(), /o\/two: its merge_group runs were not read: refused/);
   assert.match(text(), /o\/two\n(.*\n)*? {2}merge group cost: not read/);
 });
@@ -75,4 +76,12 @@ test("a state folder with no stored day is said, and nothing is asked of the cod
 
 test("arguments that are not understood print the usage and read nothing", async () => {
   for (const argv of [[], ["shadow"], ["measure", "--offlin"], ["measure", "/one", "/two"]]) await assertUsage(argv);
+});
+
+test("a branch's runs are asked with every job, and a code host that cannot read them answers not read", async () => {
+  const asked: unknown[][] = [];
+  const reading = queueHostOf({ readBranchCi: async (...given) => (asked.push(given), []) }, () => []);
+  assert.deepEqual(await reading.branchRuns("o/one", "queue/pr-1"), []);
+  assert.deepEqual(asked, [["o/one", "queue/pr-1", new Map()]]);
+  assert.equal(await queueHostOf({}, () => []).branchRuns("o/one", "queue/pr-1"), null);
 });
