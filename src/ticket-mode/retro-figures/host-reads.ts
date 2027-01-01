@@ -87,18 +87,29 @@ async function readDay(ask: DayAsk, cache: HeldDays, day: number): Promise<Recor
   const held = { ...cache.days[name] };
   const missing = ask.repositories.filter((repository) => held[repository] === undefined || cache.stale.has(entryName(name, repository)));
   if (missing.length === 0) return held;
-  const answered = await askedDay(ask, { day, missing, isHeld: missing.every((repository) => held[repository] !== undefined) });
+  const answered = await answeredDay(ask, held, { day, repositories: missing });
   Object.assign(held, answered);
   for (const repository of Object.keys(answered)) cache.stale.delete(entryName(name, repository));
   if (ask.clock.now() - (day + DAY_MS) > DAY_MS) Object.assign(cache.days, { [name]: held });
   return held;
 }
 
-/** The pulls the code host of `ask` answers for the `missing` repositories of `day`; a day that `isHeld` already has until the stale deadline only. */
-async function askedDay(ask: DayAsk, { day, missing, isHeld }: AskedDay): Promise<Record<string, readonly MergedPull[]>> {
+/** What the code host of `ask` answers for the `asked` repositories of a day: those `held` already, read apart, have until the stale deadline only. */
+async function answeredDay(ask: DayAsk, held: Record<string, readonly MergedPull[]>, asked: AskedDay): Promise<Record<string, readonly MergedPull[]>> {
+  const { day, repositories } = asked;
+  const isHeld = (repository: string): boolean => held[repository] !== undefined;
+  const [again, first] = await Promise.all([
+    askedDay({ ...ask, deadline: ask.staleDeadline }, { day, repositories: repositories.filter(isHeld) }),
+    askedDay(ask, { day, repositories: repositories.filter((repository) => !isHeld(repository)) }),
+  ]);
+  return { ...again, ...first };
+}
+
+/** The pulls the code host of `ask` answers for the `repositories` of `day` by its deadline; none is asked for no repository. */
+async function askedDay(ask: DayAsk, { day, repositories }: AskedDay): Promise<Record<string, readonly MergedPull[]>> {
+  if (repositories.length === 0) return {};
   const window = { since: new Date(day).toISOString(), until: new Date(day + DAY_MS).toISOString() };
-  const limit = isHeld ? { clock: ask.clock, deadline: ask.staleDeadline } : ask;
-  const read = await byDeadline(() => ask.codeHost.readMergedPulls(missing, window), limit);
+  const read = await byDeadline(() => ask.codeHost.readMergedPulls(repositories, window), ask);
   return Object.fromEntries((read ?? []).flatMap(({ repository, pulls }) => (pulls === null ? [] : [[repository, pulls]])));
 }
 
