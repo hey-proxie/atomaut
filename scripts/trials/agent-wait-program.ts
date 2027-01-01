@@ -5,6 +5,8 @@
  *
  *     node scripts/trials/agent-wait.ts --cpus 0-3 --seconds 30 [--check "<command>"]
  *
+ * In a worker's shell, whose `DBUS_SESSION_BUS_ADDRESS` is `disabled:`, unset that variable first, or no scope can be made.
+ *
  * One run has 4 busy bare commands and the stand-in of an agent, which sleeps 10 ms and works 3 ms; 3 more have 2 busy bare commands each. The check runs in a scope of the same slice at a check's weight, 25. Linux with systemd.
  */
 import { spawn } from "node:child_process";
