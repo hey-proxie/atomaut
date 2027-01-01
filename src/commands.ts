@@ -36,7 +36,7 @@ export const COMMAND_TABLE = {
   "command:check": { program: "install/shell-command-cli.ts", description: "Check that the shell's `atomaut` is the installed tool (`--fix` replaces what is not)" },
   "doctor": { program: "install/doctor.ts", description: "Check this install, and give the fix for each thing that fails" },
   "dora": { program: "commands/readings/dora-cli.ts", description: "Show the four DORA metrics for each repository" },
-  "eval": { program: "commands/ticket-eval/eval-cli.ts", description: "Compare the runs of two versions of atomaut by a plan written first, or show the offline demo" },
+  "eval": { program: "commands/ticket-eval/eval-cli.ts", description: "Capture past tickets and compare two versions of atomaut on them, or show the demo" },
   "errors": { program: "commands/mcp/errors-cli.ts", description: "List the units that failed or restarted, and the errors that repeat" },
   "monitoring": { program: "commands/mcp/monitoring-cli.ts", description: "Read the monitoring store's log lines and figures" },
   "retro": { program: "commands/mcp/retro-cli.ts", description: "Show the board's retrospective for a period" },

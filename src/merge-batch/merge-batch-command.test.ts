@@ -8,6 +8,7 @@ import type { BranchCiRun } from "../plugins/contracts/code-host.ts";
 import type { DayCache } from "../ticket-mode/retro-figures/day-cache.types.ts";
 import { mergeBatchCommand, queueHostOf } from "./merge-batch-command.ts";
 import type { QueueHost, Seams } from "./merge-batch-command.types.ts";
+import { SCENARIOS } from "./scenarios.ts";
 
 const DAYS: DayCache = { "2026-12-20": { "o/one": [], "o/two": [] } };
 
@@ -84,4 +85,26 @@ test("a branch's runs are asked with every job, and a code host that cannot read
   assert.deepEqual(await reading.branchRuns("o/one", "queue/pr-1"), []);
   assert.deepEqual(asked, [["o/one", "queue/pr-1", new Map()]]);
   assert.equal(await queueHostOf({}, () => []).branchRuns("o/one", "queue/pr-1"), null);
+});
+
+test("simulate prints the named scenario, or every one, and reads nothing", async () => {
+  const one = standIn();
+  assert.equal(await mergeBatchCommand(["simulate", "interaction"], one.seams), 0);
+  assert.match(one.text(), /^interaction\n/);
+  assert.match(one.text(), /run [0-9a-f]{12} \(m0 \+ #1@h1 \+ #2@h2 \+ #3@h3\) on gate\/ubuntu-latest, gate\/macos-latest/);
+  assert.match(one.text(), /returned #2: fails only with #1; gate\/ubuntu-latest "one and two disagree" on [0-9a-f]{12}\. Repeat: git checkout m0 /);
+  assert.match(one.text(), /landed: #1 #3\n {2}waiting: #2, returned to its worker\n {2}\d+ runner minutes over \d+ minutes$/);
+  const all = standIn();
+  assert.equal(await mergeBatchCommand(["simulate"], all.seams), 0);
+  for (const name of Object.keys(SCENARIOS)) assert.match(all.text(), new RegExp(`^${name}$`, "m"));
+  assert.match(all.text(), /stopped [0-9a-f]{12} .*: the runner failed twice, no runner took the job/);
+  assert.match(all.text(), /refused [0-9a-f]{12}: the base or a head has changed/);
+  assert.match(all.text(), / restarted$/m);
+  assert.match(all.text(), /returned #2: fails alone;/);
+  assert.match(all.text(), / {2}landed: nothing$/m);
+  assert.deepEqual([...one.asked, ...all.asked], []);
+});
+
+test("simulate of a scenario that is not there, or of two, prints the usage", async () => {
+  for (const argv of [["simulate", "nothing"], ["simulate", "restart", "stack"]]) await assertUsage(argv);
 });

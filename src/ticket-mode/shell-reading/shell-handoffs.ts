@@ -3,6 +3,8 @@
  *
  * @module
  */
+import { singleQuoted } from "../../lib/text/single-quoted.ts";
+import { asOption, environmentSplit } from "./environment-split.ts";
 import type { Given, OptionFinder, RunnerScript, ScriptReader } from "./shell-handoffs.types.ts";
 import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
 
@@ -20,7 +22,7 @@ const valueOption = (short: string, long: string): RegExp => new RegExp(`^(?:-[^
 const WRAPPER_VALUE_OPTIONS: Readonly<Record<string, RegExp>> = {
   sudo: valueOption("ughpCDRTrtU", "user|group|host|prompt|close-from|chdir|chroot|role|type|other-user|command-timeout"),
   doas: valueOption("aCu", ""),
-  env: valueOption("uCSPa", "unset|chdir|split-string|argv0"),
+  env: valueOption("uCSPaf", "unset|chdir|split-string|argv0|file"),
   timeout: valueOption("ks", "kill-after|signal"),
   nice: valueOption("n", "adjustment"),
   exec: valueOption("a", ""),
@@ -53,7 +55,6 @@ const OPTION_RUNNERS: Readonly<Record<string, RegExp>> = {
   runuser: COMMAND_OPTION,
   script: COMMAND_OPTION,
   flock: COMMAND_OPTION,
-  env: /^(?:-\w*S|--split-string)$/,
   "nix-shell": /^(?:--run|--command)$/,
 };
 
@@ -90,7 +91,10 @@ function shellScriptOption(words: readonly string[]): string | null {
  */
 function* runnerScripts(words: readonly string[]): Generator<Given, void, undefined> {
   const scriptAt = scriptReader(words);
-  for (const at of runPositions(words)) yield* givenBy(scriptAt(at));
+  const wrappers = wrappersBefore(words);
+  const split = environmentSplit(words, runPositions(words.map(asOption)), (at) => baseName(words[wrappers[at]] ?? ""));
+  for (const at of runPositions(words)) if (at < split.at) yield* givenBy(scriptAt(at));
+  yield* givenBy(split.given);
 }
 
 /** Reads the script the program at a place of `words` is handed, with no text when it is handed none. */
@@ -186,7 +190,7 @@ export function wrappersBefore(words: readonly string[]): number[] {
 
 /** Where the nearest wrapper stands once the word of `words` at `at` is read, `previous` being the one before it: a word `previous`'s option takes as its value, as in `sudo -u time`, is none. */
 function nearestWrapper(words: readonly string[], at: number, previous: number): number {
-  if (!WRAPPERS.has(baseName(words[at]))) return previous;
+  if (!WRAPPERS.has(baseName(words[at])) || /^-|^\w+\+?=/.test(words[at])) return previous;
   const isValue = previous !== -1 && doesTakeValue(baseName(words[previous]), words[at - 1]);
   return isValue ? previous : at;
 }
@@ -282,7 +286,7 @@ function subcommandScript(subcommand: string, arguments_: readonly string[]): st
 function argumentsAfter(arguments_: readonly string[], verb: string): string {
   const at = arguments_.indexOf(verb);
   const given = at === -1 ? [] : operands(arguments_.slice(at + 1));
-  return given.length < 2 ? (given[0] ?? "") : given.map((word) => `'${word.replaceAll("'", String.raw`'\''`)}'`).join(" ");
+  return given.length < 2 ? (given[0] ?? "") : given.map(singleQuoted).join(" ");
 }
 
 /**
