@@ -37,7 +37,8 @@ test("a file that is not there reads as null, one that cannot be read throws, an
   const root = temporaryDirectory("journeys-files-");
   const host = journeyHost(root);
   assert.equal(host.read(join(root, "out", "results.json")), null);
-  host.write(join(root, "out", "results.json"), "{}");
-  assert.equal(host.read(join(root, "out", "results.json")), "{}");
+  const nested = join(root, "out", "deeper", "results.json");
+  host.write(nested, "{}");
+  assert.equal(host.read(nested), "{}");
   assert.throws(() => host.read(root), { code: "EISDIR" });
 });

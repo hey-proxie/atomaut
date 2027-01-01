@@ -1,4 +1,5 @@
 /** The readable report of a run's results. PURE. */
+import { present } from "../lib/present.ts";
 import type { Journey, JourneyResult, JourneyState, Results } from "./journeys.types.ts";
 
 /** The states in the order the report lists them: what is not proven first. */
@@ -31,7 +32,7 @@ function section(journeys: readonly Journey[], results: Results, state: JourneyS
 }
 
 function listed(journeys: readonly Journey[], result: JourneyResult): string {
-  const title = journeys.find(({ id }) => id === result.id)?.title ?? result.id;
+  const { title } = present(journeys.find(({ id }) => id === result.id), result.id);
   const why = result.reason === "" ? "" : `: ${result.reason}`;
   const repeat = result.state === "failed" ? `\n  Repeat: \`${repeatCommand(result)}\`` : "";
   return `- ${result.id} ${title}${why}${repeat}`;

@@ -20,6 +20,7 @@ const broken: Scenario = {
 };
 
 test("after a tracker outage every run ends on its worker's own outcome", async () => {
-  const { runs } = await runScenario(process.env[JOURNEY_FAULT_ENV] === "J-RECOVER-05" ? broken : outage);
+  const { runs, journal } = await runScenario(process.env[JOURNEY_FAULT_ENV] === "J-RECOVER-05" ? broken : outage);
+  assert.ok(journal.some((line) => line.includes("Linear answered 503")), "the board met the outage");
   assert.deepEqual(runs.map(({ key, status }) => [key, status]), KEYS.map((key) => [key, "checked"]));
 });

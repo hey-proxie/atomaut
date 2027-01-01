@@ -124,6 +124,7 @@ test("a journey with no test is unverified, runs nothing and does not fail the c
   assert.equal(run(world, [journey("A", { tests: [], gaps: ["nothing drives it"] })]).code, 0);
   assert.equal(found(world, "A").state, "unverified");
   assert.equal(found(world, "A").reason, "no test is linked");
+  assert.deepEqual([found(world, "A").lastRun, found(world, "A").lastVerified], [null, null]);
   assert.deepEqual(world.ran, []);
   assert.match(reportIn(world), /^Coverage gaps:\n- nothing drives it$/m);
 });
@@ -193,6 +194,9 @@ test("a test file that failed outside its tests, and an error no test owns, fail
   const hook = worldOf({ tests: [ended("A", "pass")], failedFiles: ["src/A.test.ts"] });
   assert.equal(run(hook, [journey("A")]).code, 1);
   assert.equal(found(hook, "A").reason, "src/A.test.ts failed outside its tests, in a hook or while it loaded");
+  const beside = worldOf({ tests: [ended("A", "pass"), ended("B", "fail", "no")], failedFiles: ["src/A.test.ts", "src/B.test.ts"] });
+  run(beside, [journey("A"), journey("B")]);
+  assert.equal(found(beside, "A").state, "failed", "another file's failed test does not explain this file's failure");
   const loose = worldOf({ tests: [ended("A", "pass")], unhandled: ["rejected\nat line 1"] });
   assert.equal(run(loose, [journey("A")]).code, 1);
   assert.equal(found(loose, "A").reason, "the test run had an unhandled error: rejected");
