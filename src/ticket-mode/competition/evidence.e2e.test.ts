@@ -17,7 +17,7 @@ const FINDINGS = {
   findings: [1, 2].flatMap((change) => [
     { change, summary: "no evidence", evidence: null },
     ...(change === 1 ? [{ change, summary: "fails everywhere", evidence: { kind: "command", command: "false" } }] : []),
-    ...(change === 1 ? [{ change, summary: "killed", evidence: { kind: "command", command: "test ! -f sum.mjs || kill -9 $$" } }] : []),
+    ...(change === 1 ? [{ change, summary: "killed", evidence: { kind: "command", command: "! grep -q numbers sum.mjs || kill -9 $$" } }] : []),
     { change, summary: "misquoted", evidence: { kind: "contract", ticketQuote: "Make sum subtract.", diffQuote: "numbers.reduce" } },
     { change, summary: "the sum of no numbers throws", evidence: { kind: "command", command: "node -e 'import(process.cwd() + \"/sum.mjs\").then(({ sum }) => sum())' || exit 3" } },
   ]),
