@@ -18,7 +18,7 @@
  * never `Status -> label`, so it reported clean while every row disagreed in the direction it did not
  * test. That is #1193's one-directional pin, six hours later, inside the thing watching for it.
  *
- * IMPORTS ONLY THE PURE MODULE, DELIBERATELY. `board-snapshot.ts` is where this classifier's sibling
+ * IMPORTS ONLY PURE MODULES, DELIBERATELY. `board-snapshot.ts` is where this classifier's sibling
  * lives, and its closure carries a `token` -- so a test importing it would make this row's own
  * acceptance command refused in the job that runs acceptance commands. #1009 records that; the remedy
  * is placement, and `deriveClosureRequirements` on the new module returns `[]`.
@@ -27,9 +27,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { boardItemsPageOf } from "../../../plugins/github/rows/board-rows/project-items.ts";
 import { RESTING_STATUS, statusCensus, statusContradictions, vocabularyDrift, WRITTEN_STATUSES }
   from "../../board-snapshot/board-status-health.ts";
-import { blankComments } from "../../lib/blank-comments.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 
@@ -81,8 +81,10 @@ test("#1219: the Status vocabulary is INJECTED, so a renamed column fails loudly
 });
 
 test("#1219: the board query REQUESTS state -- fixtures cannot witness what the query asks for", () => {
-  const source = blankComments(readFileSync(new URL("../../../plugins/github/rows/board-rows/project-items.ts", import.meta.url), "utf8"));
-  const selection = /content\s*\{[^}]*on Issue\s*\{([^}]*)\}/.exec(source);
+  const asked: string[] = [];
+  boardItemsPageOf({ owner: "a11ign", number: 9, cursor: null, run: (commandArguments) => { asked.push(...commandArguments); return "{}"; } });
+  const query = asked.find((argument) => argument.startsWith("query=")) ?? "";
+  const selection = /content\s*\{[^}]*on Issue\s*\{([^}]*)\}/.exec(query);
   assert.ok(selection, "the Issue selection set moved or was renamed -- update this to find it, not to pass");
   assert.match(selection[1], /\bstate\b/,
     "the query does not ask for `state`, so every item arrives without it and `statusContradictions` "
