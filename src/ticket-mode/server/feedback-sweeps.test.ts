@@ -113,6 +113,13 @@ test("A11-555: the operator run is scheduled on the feedback cadence after the r
   assert.deepEqual(said, ["ticket:serve: the operator run could not read the board or its ledger: operator-runs.json is not the operator's ledger\n"]);
 });
 
+test("HEY-675: the triage sweep is scheduled on the feedback cadence after the operator's, and a failure of it is said when it settles, without stopping the rest", async () => {
+  const scheduled = scheduledWith({ operator: () => {}, triage: () => Promise.reject(new Error("board.db is locked")) });
+  assert.deepEqual(scheduled.map(({ ms }) => ms), Array.from({ length: 7 }, () => FEEDBACK_MS), "a sweep of its own on the feedback cadence");
+  const said = await saidWhileRunning(scheduled[6].run);
+  assert.deepEqual(said, ["ticket:serve: the triage run could not read the board or record itself: board.db is locked\n"]);
+});
+
 test("A11-306: the first review of a green head is its own sweep, on a minute, beside the others on the feedback cadence", () => {
   const calls: string[] = [];
   const pool = { watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, reviewNewHeads: () => { calls.push("reviewNewHeads"); }, startGreenReviewers: () => { calls.push("startGreenReviewers"); } };

@@ -27,6 +27,7 @@ import type { Head, ParseGiven, Parts } from "./settings-parse.types.ts";
 import { TicketSettingsRefusalError } from "./settings-refusal.ts";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
 import { connectorPatterns, repositoryNameOf, takenStatesOf, ticketKeyOf } from "./tracker-readers.ts";
+import { triageOf } from "./triage-settings.ts";
 import { absolutePath, isObject, positiveInteger, settingOf, stateName } from "./value-readers.ts";
 
 /**
@@ -201,7 +202,7 @@ function limitsOf({ tickets }: Head, { providers, stackRequired }: Parts) {
   return {
     ...workerLimitsOf(tickets),
     fleetCommand: fleetCommandOf(tickets.fleetCommand),
-    competitive: competitiveOf(tickets.competitive),
+    competitive: competitiveOf(tickets.competitive), triage: triageOf(tickets.triage),
     improvements: improvementsOf(tickets.improvements),
     ...refuseUnservablePorts(settingOf(exposure, "tailnetPorts")),
     stackRequired,

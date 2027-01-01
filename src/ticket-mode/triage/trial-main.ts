@@ -10,13 +10,9 @@ import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { loadedCodeHost } from "../../plugins/activation/code-host-slot.ts";
-import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import { comparison } from "./comparison.ts";
+import { hostSeams } from "./host-seams.ts";
 import { runTriage } from "./run.ts";
-import { confinedReader } from "./second-reader.ts";
-import { claudeSessions } from "./sessions.ts";
-import { fileAt, layOut } from "./snapshot.ts";
 import type { Seams, TriageAsk, TriageResult } from "./triage.types.ts";
 import { handSortingIn, mergedIn, notesIn, repositoriesIn } from "./trial-inputs.ts";
 import type { Asked, TextOptions, TrialOptions } from "./trial-main.types.ts";
@@ -68,11 +64,6 @@ async function askOf(options: TrialOptions): Promise<TriageAsk> {
     notes: await notesIn(notes), goal: await readFile(goal, "utf8"), repositories, mergedBefore: at, maxUsd: Number(options["max-usd"]),
     merged: mergedIn(merged, repositories, at), openTickets: JSON.parse(openTickets) as TriageAsk["openTickets"],
   };
-}
-
-/** The run's seams, on this host's sessions, code host and clones. */
-function hostSeams(): Seams {
-  return { ...claudeSessions(realExecAsync), layOut, fileAt, secondRead: confinedReader(), readPullMerge: async (url) => (await loadedCodeHost().readPullMerge?.(url)) ?? null };
 }
 
 const options = optionsOf(process.argv.slice(2));

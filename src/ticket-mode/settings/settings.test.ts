@@ -91,6 +91,7 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     evalTokenCap: 300_000_000,
     evalLive: false,
     competitive: undefined,
+    triage: undefined,
     improvements: undefined,
     ciBudgetMinutes: 300,
     ciHoldPublic: false,
