@@ -18,8 +18,8 @@ import { documentParts } from "./guidance-text.ts";
  * @param today today, `YYYY-MM-DD`
  */
 export async function checkGuidance(root: string, today: string): Promise<Checked> {
-  const source = await folderSourceOf(root);
   if (await isLinked(root)) return { lines: [`${GUIDANCE_FOLDER} in ${root} is a symbolic link: no run reads through it.`], isSound: false };
+  const source = await folderSourceOf(root);
   if (source === null) return { lines: [`No ${GUIDANCE_FOLDER}/ folder in ${root}: nothing to check.`], isSound: true };
   return checkedOf(source, await documentParts({ source, left: ALL_BYTES }, { today, labels: null }));
 }

@@ -26,7 +26,6 @@ export type FlowParts = Readonly<{ onboard: typeof Onboard; clackPrompts: typeof
 /** A running `onboard()`: `ended` says whether it has returned or thrown, and `failure` is what it threw, or undefined. */
 export type Flow = Readonly<{ ended: () => boolean; failure: () => unknown }>;
 
-
 /** A flow run with the temp directory it is given, as a test runs one. */
 export type FlowInTemporary = (temporary: string) => Promise<unknown>;
 

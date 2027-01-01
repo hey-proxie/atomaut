@@ -8,21 +8,23 @@ import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { GUIDANCE_FOLDER } from "./git-source.ts";
 import type { Answered, Asked, Interview, Question, Write, Written } from "./guidance.types.ts";
+import { DOCUMENTS } from "./guidance-text.ts";
 
-export const DOCUMENTS_ASKED: readonly Asked[] = [
-  { file: "design-principles.md", title: "Design principles", questions: [
+/** The questions that fill each document a brief takes. */
+const QUESTIONS: Readonly<Record<(typeof DOCUMENTS)[number]["file"], readonly Question[]>> = {
+  "design-principles.md": [
     { heading: "Tradeoffs", ask: "When two qualities pull apart, such as speed and care, which wins here?" },
     { heading: "Defaults", ask: "What should be done when a ticket does not say?" },
     { heading: "Prohibited outcomes", ask: "What must never happen?" },
-  ] },
-  { file: "project-goals.md", title: "Project goals", questions: [
-    { heading: "Measurable priorities", ask: "What matters most, in terms that can be measured? Most important first." },
-  ] },
-  { file: "empirical-research.md", title: "Empirical research", questions: [
+  ],
+  "project-goals.md": [{ heading: "Measurable priorities", ask: "What matters most, in terms that can be measured? Most important first." }],
+  "empirical-research.md": [
     { heading: "Measured so far", ask: "What has already been measured here, and what did it show?" },
     { heading: "Evidence requirements", ask: "What evidence does a claim need before it is relied on?" },
-  ] },
-];
+  ],
+};
+
+const DOCUMENTS_ASKED: readonly Asked[] = DOCUMENTS.map(({ file, title }) => ({ file, title, questions: QUESTIONS[file] }));
 
 /**
  * Asks every question, then writes what was answered into `.atomaut/` of the checkout. Nothing is written until the last question and the last yes or no, so a cancelled interview leaves no trace; nothing is committed.

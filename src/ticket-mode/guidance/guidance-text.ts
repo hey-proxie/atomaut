@@ -10,7 +10,7 @@ import { GUIDANCE_FOLDER, guidanceSourceOf } from "./git-source.ts";
 import type { Bounded, Decision, DecisionContext, GuidanceRequest, GuidanceSource, GuidedRepository, Part, PartRequest, Section, TextContext, Unused } from "./guidance.types.ts";
 
 /** The documents a brief takes, in the order that ranks them. */
-const DOCUMENTS = [
+export const DOCUMENTS = [
   { file: "design-principles.md", title: "Design principles" },
   { file: "project-goals.md", title: "Project goals" },
   { file: "empirical-research.md", title: "Empirical research" },
