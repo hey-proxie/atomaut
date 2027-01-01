@@ -86,7 +86,7 @@ function isOldEntry(path: string, info: Stats, run: SweepRun): boolean {
 }
 
 /**
- * Whether `path` is the `run`'s user's own. The folders are asked too: another user who owns one could swap it for a link between the look and the removal,
+ * Whether `path` is the own of the run's user `uid`, as `owner` reads it, by `lstat` unless a test replaces it. The folders are asked too: another user who owns one could swap it for a link between the look and the removal,
  * and so have this user's old files removed from wherever the link leads.
  */
 function isOwn(path: string, { owner = statusOf, uid }: SweepRun): boolean {
