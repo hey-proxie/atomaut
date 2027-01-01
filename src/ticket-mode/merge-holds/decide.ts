@@ -35,7 +35,7 @@ function wantedByRounds(queue: Queue, held: Holds): ReadonlyMap<string, string> 
 }
 
 /**
- * The open pull requests of the run `entry` its round is to hold. A round that ended with no answer is owed the hold of one it had not yet held for want of an approval, when `held` has no hold of it or a refused one.
+ * The open pull requests of the run `entry` its round is to hold. A round that ended with no answer is owed the hold of one it was for and had not yet held for want of an approval, when `held` has no hold of it or a refused one.
  */
 function heldForRound(entry: Entry, held: Holds): string[] {
   const urls = openPulls(entry).map(({ url }) => url);
