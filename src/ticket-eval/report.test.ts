@@ -33,3 +33,9 @@ test("the spread between cases needs two of them", () => {
   assert.equal(compareResults(runOf({ cases: 1, baseline: 0, candidate: 1 }), PLAN).evidence.differenceSd, null);
   assert.equal(compareResults(runOf({ cases: 2, baseline: 0, candidate: 1 }), PLAN).evidence.differenceSd?.toFixed(3), "0.707");
 });
+
+test("the report says how often the holdout set was used, and nothing where it never was", () => {
+  const run = runOf({ cases: 1, baseline: 1, candidate: 1 });
+  assert.match(reportOf({ ...run, holdoutUses: 2 }), /The holdout set has been used 2 times on this host/);
+  for (const results of [run, { ...run, holdoutUses: 0 }]) assert.doesNotMatch(reportOf(results), /holdout set has been used/);
+});

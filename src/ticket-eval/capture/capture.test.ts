@@ -168,7 +168,7 @@ test("the split follows from the key alone", async () => {
 test("capture --check lists what is missing and held out, by key or folder", async () => {
   const { dependencies } = world();
   const printed: string[] = [];
-  const run = (...argv: string[]) => evalCommand(["capture", ...argv], (text) => { printed.push(text); }, () => dependencies);
+  const run = (...argv: string[]) => evalCommand(["capture", ...argv], (text) => { printed.push(text); }, { host: () => dependencies });
   assert.equal(await run(KEY), 0);
   assert.equal(await run("--check", KEY), 0);
   assert.equal(await run("--check", join(dependencies.stateDir, "evals", "cases", KEY)), 0);

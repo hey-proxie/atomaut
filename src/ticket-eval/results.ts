@@ -22,6 +22,7 @@ const RESULTS_FIELDS: Readonly<Record<keyof Results, Field>> = {
   effort: TEXT,
   cases: { isValid: (value) => Array.isArray(value) && value.every(isText) && new Set(value).size === value.length, wants: "a list of case names, each once" },
   trials: LIST,
+  holdoutUses: { isValid: (value) => value === undefined || (Number.isSafeInteger(value) && (value as number) >= 0), wants: "a whole number from 0" },
 };
 
 const REVISION_FIELDS: Readonly<Record<keyof Revision, Field>> = { ref: TEXT, sha: TEXT_OR_NULL };

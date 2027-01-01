@@ -38,4 +38,6 @@ export type Results = Readonly<{
   /** Every case the run set out to cover, so one that never started is shown and not lost. */
   cases: readonly string[];
   trials: readonly Trial[];
+  /** How often the holdout set had been used on the host when this run ended, this run included. Absent on results no run made. */
+  holdoutUses?: number;
 }>;

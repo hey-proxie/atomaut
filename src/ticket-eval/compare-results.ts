@@ -26,8 +26,8 @@ export function compareResults(results: Results, plan: RunPlan): Comparison {
   const totals = totalsOf(pairs);
   const brokenLimits = [...regressedChecks(pairs), ...costRise(results, pairs, plan)];
   const judged = invalid.length === 0 ? judge({ plan, pairs, unpaired: unpaired.length, evidence, totals, brokenLimits }) : { verdict: "invalid" as const, reasons: invalid };
-  const { mode, baseline, candidate, model, effort } = results;
-  return { ...judged, mode, plan, planSha: planHash(plan), provenance: { baseline, candidate, model, effort }, pairs, unpaired, totals, evidence, brokenLimits };
+  const { mode, baseline, candidate, model, effort, holdoutUses } = results;
+  return { ...judged, mode, plan, planSha: planHash(plan), provenance: { baseline, candidate, model, effort, ...(holdoutUses !== undefined && { holdoutUses }) }, pairs, unpaired, totals, evidence, brokenLimits };
 }
 
 function judge(found: Findings): Judgement {
