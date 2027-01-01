@@ -10,10 +10,10 @@ import type { InterviewChoices, Offer } from "./guidance-offer.types.ts";
 import { laptop, options, pressEnter } from "./onboard-world-fixture.ts";
 import { profileOf, seedProfile } from "./onboard-world-fixture/example-plugin.ts";
 
-/** A laptop with two checkouts whose person answers the offer with `wanted`, picks `documents`, gives one default, and with `cancels` stops the first question. */
-function machine({ wanted = false, cancels = false }: InterviewChoices = {}) {
+/** A laptop with two checkouts whose person answers the offer with `wanted`, picks `documents`, gives a default, and with `cancels` stops the first question, or with `fails` breaks at it. */
+function machine({ wanted = false, cancels = false, fails = false }: InterviewChoices = {}) {
   const offers: Offer[] = [];
-  const answers = ["Small changes"];
+  const answers = ["Small changes", "", "One more"];
   const prompts: Prompts = {
     ...pressEnter(),
     confirm: async (question) => {
@@ -24,6 +24,7 @@ function machine({ wanted = false, cancels = false }: InterviewChoices = {}) {
     pickMany: async ({ message, ticked }) => (message === "Which repositories?" ? ["documents"] as never : [...ticked]),
     text: async ({ message, initial }) => {
       if (cancels && message.startsWith("Tradeoffs")) throw new PromptCancelledError();
+      if (fails) throw new Error("the terminal is gone");
       return message.startsWith("Defaults:") ? answers.shift() ?? "" : initial;
     },
   };
@@ -50,6 +51,7 @@ test("HEY-638: Yes runs the interview in the repositories picked, and a reposito
   assert.equal(existsSync(made.principles("agent-org")), false);
   await onboard(options({ start: false }), made.deps);
   assert.match(made.offers[1].message, /about what agent-org prefers,/);
+  assert.equal(readFileSync(made.principles("agent-org"), "utf8"), "# Design principles\n\n## Defaults\n\n- One more\n", "the only one left is not picked from a list");
 });
 
 test("HEY-638: a cancelled interview writes nothing and onboard goes on to its ending", async () => {
@@ -57,6 +59,12 @@ test("HEY-638: a cancelled interview writes nothing and onboard goes on to its e
   await onboard(options({ start: false }), made.deps);
   assert.equal(existsSync(made.principles("docs-site")), false);
   assert.match(printed(made.printed), /The interview was stopped[\s\S]*atomaut ticket:pair/);
+});
+
+test("HEY-638: an interview that fails is a warning with what to run, and onboard goes on", async () => {
+  const made = machine({ wanted: true, fails: true });
+  await onboard(options({ start: false }), made.deps);
+  assert.match(printed(made.printed), /the guidance interview stopped: the terminal is gone[\s\S]*run `atomaut guidance interview` in the repository[\s\S]*atomaut ticket:pair/);
 });
 
 test("HEY-638: without a terminal, and with a profile, onboard says nothing of the interview", async () => {

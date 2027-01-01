@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
@@ -61,6 +61,7 @@ test("HEY-8: a declined offer makes nothing and leaves its row failing, with its
 
 test("HEY-8: a stopped question asks nothing more, and onboarding still ends with its report", async () => {
   const run = newTrackerTeam({ confirm: "cancel", over: { interactive: true, ask: async () => "" } });
+  mkdirSync(join(run.repo, ".git"), { recursive: true });
   await onboard(byFlags(run.repo), run.deps);
   assert.equal(run.offered.length, 1);
   assert.deepEqual(run.world.mutations(), []);

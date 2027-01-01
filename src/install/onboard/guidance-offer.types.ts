@@ -8,4 +8,4 @@ export type Clone = readonly [string, string];
 export type Offer = Readonly<{ message: string; initial: boolean }>;
 
 /** What the person in a test does with the offer: takes it or not, and stops the interview or not. */
-export type InterviewChoices = Readonly<{ wanted?: boolean; cancels?: boolean }>;
+export type InterviewChoices = Readonly<{ wanted?: boolean; cancels?: boolean; fails?: boolean }>;

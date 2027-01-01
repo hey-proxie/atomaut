@@ -64,5 +64,7 @@ test("HEY-638: check exits 0 with no .atomaut folder and 1 when something is not
     prompts: { text: () => assert.fail("asked"), confirm: () => assert.fail("asked") } };
   assert.equal(await runGuidance(["check", "--repo", checkout({})], command), 0);
   assert.match(said[0], /^No \.atomaut\/ folder/);
-  assert.equal(await runGuidance(["check", "--repo", checkout({ ".atomaut/decisions/a.md": "nothing" })], command), 1);
+  const stale = checkout({ ".atomaut/decisions/a.md": decision({ id: "a" }).replace("2027-06-30", "2026-12-31") });
+  assert.equal(await runGuidance(["check", "--repo", stale], command), 1);
+  assert.ok(said.some((line) => line.includes("it was to be reviewed by 2026-12-31")), said.join("\n"));
 });
