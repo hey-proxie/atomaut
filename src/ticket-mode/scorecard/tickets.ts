@@ -29,9 +29,9 @@ export function ticketsOf(sources: ScorecardSources): TicketFacts[] {
 function foundIn({ record, outcomes, queue }: ScorecardSources): ReadonlyMap<string, Found> {
   const events = Map.groupBy(record?.events ?? [], ({ ticket }) => ticket);
   const records = Map.groupBy(latestOutcomes(outcomes ?? []), ({ ticket }) => ticket);
-  const own = (ticket: string): RetroEvent[] => withReasons(events.get(ticket) ?? [], queue?.runLog?.[ticket] ?? []);
+  const eventsOf = (ticket: string): RetroEvent[] => withReasons(events.get(ticket) ?? [], queue?.runLog?.[ticket] ?? []);
   return new Map([...new Set([...events.keys(), ...records.keys()])].map((ticket) =>
-    [ticket, { events: own(ticket), records: records.get(ticket) ?? [], entry: queue?.entries.find((each) => each.ticket.key === ticket) }]));
+    [ticket, { events: eventsOf(ticket), records: records.get(ticket) ?? [], entry: queue?.entries.find((each) => each.ticket.key === ticket) }]));
 }
 
 /** The `events` of a ticket, a requeue written before the record kept why given the reason the queue's run log, `logged`, still holds for that time. PURE. */
