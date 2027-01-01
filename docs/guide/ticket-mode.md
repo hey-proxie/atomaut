@@ -704,11 +704,11 @@ The same answer ends with a scorecard: in words after the notes, as the `scoreca
 | tickets reopened, tickets with nothing to build | counts | |
 | completed without a person | a share | successes with no needs-you card and no act of a person, and the successes that started after the board began to keep what a person did. Older ones are left out and counted. |
 | active human minutes per successful ticket | minutes, an **estimate** | the estimated minutes of people on every ticket, failed ones included, and the period's successes |
-| time waiting for a reply | a length | from a needs-you card to the next answer or resume, cut to the period, joined per ticket, and the tickets that waited. A card with no reply on record is left out and counted. |
+| time waiting for a reply | a length | from a needs-you card to the next answer, resume or merge, cut to the period, joined per ticket, and the tickets that waited. A card with no reply on record is left out and counted. |
 | repeated escalations | a count | cards asking what a card of the same repository asked in the 30 days before, and the cards that name an item of the escalation list. Any other card is left out and counted. |
 | escaped defects, rollbacks | unknown | merged pull requests are not yet read for what they revert or were caused by |
 
-**What people did.** An **act** of a person is an answer (through the board, a run's terminal or a decision that answers a reviewer), something typed into a run's pane, a Respond, Approve or Talk, a changed Decision that starts a round, or a Retry. The board's own retries, rounds and typing are not acts. The board cannot tell who drives its API or MCP, so an act made there by an agent counts as a person's.
+**What people did.** An **act** of a person is an answer (through the board, a run's terminal or a decision that answers a reviewer), something typed into a run's pane, a Respond, Approve or Talk, a changed Decision that starts a round, or a Retry. The board's own retries, rounds and typing are not acts, and neither is what its operator run does. The board cannot tell who else drives its API or MCP, so an act made there by another agent counts as a person's. A wait that ends because a dialog closed, whoever closed it, is recorded as answered in the terminal and counts as one too.
 
 **Active human minutes are an estimate.** No time is logged, so they are worked out from the times of the acts: acts at most 10 minutes apart are one stretch, counted from 2 minutes before its first act to its last. The acts of all tickets are put in order before the stretches are made, so one person's time is not counted twice. Reading, reviewing and merging on the code host are not in it.
 

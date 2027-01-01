@@ -8,6 +8,7 @@ import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { markByOperator } from "../queue/run-log.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { at, holderAndWaiter, REPO } from "../wait-days/wait-days-fixture.ts";
 import { fingerprintKeyPath, fingerprintOf } from "./fingerprint.ts";
@@ -208,4 +209,12 @@ test("HEY-636: a record from before what a person did was kept says from when it
   noteRetro(pool, queueOf([], { "T-1": [{ kind: "resumed", at: NOW }] }), NOW);
   noteRetro(pool, queueOf([], { "T-2": [{ kind: "resumed", at: NOW + 37 * DAY_MS }] }), NOW + 37 * DAY_MS);
   assert.equal(loadRetroRecord(stateDirectory).personSince, NOW);
+});
+
+test("HEY-636: what the operator run did is kept as the board's", () => {
+  const stateDirectory = temporaryDirectory("retro-");
+  const queue = queueOf([entry("T-1")], { "T-1": [{ kind: "answered", by: "respond", at: NOW - 300 }, { kind: "round", cause: "asked", reason: null, at: NOW - 100 }] } as unknown as Queue["runLog"]);
+  noteRetro(poolOf(stateDirectory), markByOperator(queue, "T-1", NOW - 300), NOW);
+  assert.deepEqual(loadRetroRecord(stateDirectory).events.map(({ by }) => by), ["board", "board"]);
+  assert.equal(markByOperator(queue, "T-1", NOW), queue);
 });

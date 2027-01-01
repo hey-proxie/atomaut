@@ -15,13 +15,14 @@ export const LEAD_MS = 2 * MINUTE_MS;
 export const REPEAT_MS = 30 * 86_400_000;
 
 /** What ends a wait for a reply: an answer, or the run going on. */
-const ENDS_A_REPLY_WAIT: ReadonlySet<RetroEvent["kind"]> = new Set<RetroEvent["kind"]>(["answered", "auto-answered", "resumed", "pane-input", "round", "requeued", "queued"]);
+const ENDS_A_REPLY_WAIT: ReadonlySet<RetroEvent["kind"]> = new Set<RetroEvent["kind"]>(["answered", "auto-answered", "resumed", "pane-input", "round", "requeued", "queued", "merged"]);
 
 /** Whether an event of `kind`, done `by` whom and for `why`, is something a person did on the board: an answer, typing into a pane, a round their word queued, or their retry. PURE. */
 export function isPersonAct({ kind, by, why }: RetroEvent): boolean {
+  if (by === "board") return false;
   if (kind === "answered" || kind === "pane-input") return true;
   if (kind === "round") return by === "person";
-  return kind === "requeued" && why === "retry" && by !== "board";
+  return kind === "requeued" && why === "retry";
 }
 
 /** The cards among `events` that asked a person for something, each once. PURE. */

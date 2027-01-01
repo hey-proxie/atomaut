@@ -96,6 +96,7 @@ testEach("HEY-636: what is a person's act", [
   { name: "a round the board queued", more: { kind: "round" }, is: false },
   { name: "their retry", more: { kind: "requeued", why: "retry" }, is: true },
   { name: "the board's retry", more: { kind: "requeued", why: "retry", by: "board" }, is: false },
+  { name: "the operator run's answer", more: { kind: "answered", by: "board" }, is: false },
   { name: "a next step", more: { kind: "requeued", why: "next-step" }, is: false },
   { name: "the answerer's answer", more: { kind: "auto-answered" }, is: false },
 ], ({ more, is }) => {
@@ -140,4 +141,19 @@ test("HEY-636: repeated escalations are a floor where the record does not reach 
 test("HEY-636: the words call the minutes an estimate and say how it is made", () => {
   const words = scorecardLines(cardOf()).join("\n");
   assert.ok(words.includes("active human minutes per successful ticket: 3 min (12 min over 4), an estimate from acts on the board: those at most 10 min apart are one stretch, counted from 2 min before its first"), words);
+});
+
+test("HEY-636: a merge ends a wait for a reply, and a card still unanswered from before the period is counted as left out", () => {
+  const merge = [card("T-1", at(25, "09:00")), merged("T-1", at(25, "10:00")), event("T-1", "queued", { at: at(26, "10:00") })];
+  const scorecard = cardOf(merge);
+  assert.equal(figureOf(scorecard, "time waiting for a reply").value, HOUR);
+  const open = cardOf([card("T-2", at(23, "09:00"))]);
+  assert.deepEqual(figureOf(open, "time waiting for a reply").leftOut, [{ why: "waits with no reply on record", count: 1 }]);
+});
+
+test("HEY-636: a batch's card is asked in every repository of its tickets", () => {
+  const time = at(25, "09:00");
+  const batch = [card("T-1", time, "same"), { ...card("T-2", time, "same"), repos: ["web"] }];
+  const scorecard = cardOf([...batch, card("T-9", at(26, "09:00"), "same")]);
+  assert.equal(figureOf(scorecard, "repeated escalations").value, 1);
 });

@@ -117,8 +117,8 @@ export type EventBody =
 /** What a removed run held of its ticket's plan (HEY-248): the merged steps, none marked `open`, and the plan's step count, so that queueing the ticket again resumes at the next step. */
 export type PlanKept = Readonly<{ steps?: readonly MergedStep[]; planSteps?: number }>;
 
-/** One thing that happened to a run, at `at` (milliseconds). */
-export type RunEvent = EventBody & Readonly<{ at: number }>;
+/** One thing that happened to a run, at `at` (milliseconds). `operator` marks what the board's operator run did (HEY-636). */
+export type RunEvent = EventBody & Readonly<{ at: number; operator?: true }>;
 
 /** The kinds of event a log holds. */
 export type RunEventKind = RunEvent["kind"];

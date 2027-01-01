@@ -46,17 +46,25 @@ export const retroEventsPath = (stateDirectory: string): string => join(stateDir
  */
 export function noteRetro(context: PoolContext, queue: Queue, at: number): void {
   keeping(context, (held) => {
-    write(context, held, { events: [...copiedEvents(queue, fingerprinter(context)), ...declaredWaits(queue), ...fileWaits(queue), ...heldPrompts(held, queue, at)], now: at });
+    write(context, held, { events: [...copiedEvents(queue, fingerprinter(context, held)), ...declaredWaits(queue), ...fileWaits(queue), ...heldPrompts(held, queue, at)], now: at });
     Object.assign(held, { atDialog: new Set(waitingRuns(queue).map(({ ticket }) => ticket.key)) });
   });
 }
 
 const noFingerprint: Fingerprint = () => undefined;
 
-/** What fingerprints a card on the board of `context`: nothing where its key cannot be had, said once, and the rest of the record is kept all the same. */
-function fingerprinter(context: PoolContext): Fingerprint {
+/** The fingerprint under `key`, `held` for the passes to come. */
+function keptFingerprint(held: Held, key: string): Fingerprint {
+  const fingerprint: Fingerprint = (reason) => fingerprintOf(key, reason);
+  Object.assign(held, { fingerprint });
+  return fingerprint;
+}
+
+/** What fingerprints a card on the board of `context`, its key read once and `held`: nothing where the key cannot be had, said once, and the rest of the record is kept all the same. */
+function fingerprinter(context: PoolContext, held: Held): Fingerprint {
+  if (held.fingerprint !== null) return held.fingerprint;
   const key = attempt(() => fingerprintKey(context.settings.stateDir));
-  if (key.ok) return (reason) => fingerprintOf(key.value, reason);
+  if (key.ok) return keptFingerprint(held, key.value);
   if (!KEYLESS.has(context)) log(`repeated escalations are not counted in retro: ${messageOf(key.error).split("\n", 1)[0]}`);
   KEYLESS.add(context);
   return noFingerprint;
@@ -85,7 +93,7 @@ function heldOf(context: PoolContext): Held {
   if (known !== undefined) return known;
   const { begun, events, personSince = null } = loadRetroRecord(context.settings.stateDir);
   const lastDialog = new Map(events.filter(({ kind }) => kind === "held-prompt").map(({ ticket, at }) => [ticket, at]));
-  const held: Held = { keys: new Set(events.map(keyOf)), begun, oldest: oldestOf(events), atDialog: null, personSince, lastDialog };
+  const held: Held = { keys: new Set(events.map(keyOf)), begun, oldest: oldestOf(events), atDialog: null, personSince, fingerprint: null, lastDialog };
   HELD.set(context, held);
   return held;
 }
@@ -158,8 +166,11 @@ const isCopied = (event: RunEvent): boolean => COPIED.has(event.kind) && !(event
 function copiedEvents(queue: Queue, fingerprint: Fingerprint): RetroEvent[] {
   const repos = new Map(queue.entries.map((entry) => [entry.ticket.key, entry.repos]));
   return Object.entries(queue.runLog ?? {}).flatMap(([ticket, events]) => events.filter(isCopied).map((event): RetroEvent =>
-    ({ at: event.at, ticket, repos: repos.get(ticket) ?? [], kind: event.kind as RetroEvent["kind"], ...marksOn(event, fingerprint) })));
+    ({ at: event.at, ticket, repos: repos.get(ticket) ?? [], kind: event.kind as RetroEvent["kind"], ...marksOf(event, fingerprint) })));
 }
+
+/** What the line of the run log's `event` keeps, its card marked by `fingerprint`: what the operator run did is the board's. PURE. */
+const marksOf = (event: RunEvent, fingerprint: Fingerprint): Mark => (event.operator === true ? { ...marksOn(event, fingerprint), by: "board" } : marksOn(event, fingerprint));
 
 /** What the line of the run log's `event` keeps beside its time and kind, never its words: of a card, what `fingerprint` makes of them. PURE. */
 function marksOn(event: RunEvent, fingerprint: Fingerprint): Mark {

@@ -52,14 +52,15 @@ function activeMinutes(period: Period): Measured {
 function waitingForReply({ window, tickets }: Period): Measured {
   const waited = tickets.map(({ ticket, replies }) => ({ ticket, ms: waitedMs(replies, window) })).filter(({ ms }) => ms > 0);
   const total = waited.reduce((sum, { ms }) => sum + ms, 0);
-  const unended = tickets.flatMap(({ replies }) => replies).filter(({ from, to }) => to === null && isWithin(from, window));
+  const unended = tickets.flatMap(({ replies }) => replies).filter(({ from, to }) => to === null && from < window.until);
   return { value: total, numerator: total, denominator: waited.length, leftOut: leftOutFor("waits with no reply on record", unended.length), tickets: waited.map(({ ticket }) => ticket) };
 }
 
 /** The cards of `window`, over `tickets`, whose question a card of the same repository asked within {@link REPEAT_MS} before. A batch's tickets share one card. PURE. */
 function repeatedEscalations({ window, tickets }: Period): Measured {
   const cards = tickets.flatMap(({ ticket, repositories, cards: own }) => own.map((card) => ({ ...card, ticket, repositories })));
-  const once = new Map(cards.map((card) => [`${card.at} ${card.fingerprint ?? card.ticket}`, card])).values().toArray().toSorted((one, two) => one.at - two.at);
+  const shared = Map.groupBy(cards, (card) => `${card.at} ${card.fingerprint ?? card.ticket}`).values().toArray();
+  const once = shared.map((batch) => ({ ...batch[0], repositories: batch.flatMap((card) => card.repositories) })).toSorted((one, two) => one.at - two.at);
   const named = once.filter(({ fingerprint }) => fingerprint !== null);
   const asked = named.filter(({ at }) => isWithin(at, window));
   const repeats = asked.filter((card) => named.slice(0, named.indexOf(card)).some((earlier) =>

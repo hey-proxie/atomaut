@@ -4,7 +4,7 @@ export type RetroEvent = Readonly<{
   ticket: string;
   repos: readonly string[];
   kind: "queued" | "requeued" | "started" | "planned" | "round" | "wake" | "resumed" | "pr-opened" | "merged" | "finished" | "command-stopped" | "disk-search" | "held-prompt" | "wait" | "files-wait" | "needs-you" | "answered" | "auto-answered" | "pane-input";
-  /** Who did it (HEY-636): `person` on a `round` their word queued, `board` on a `requeued` retry the board made itself. */
+  /** Who did it (HEY-636): `person` on a `round` their word queued, `board` on what the board did itself, its operator run included. */
   by?: "person" | "board";
   /** On a `needs-you` card that names an item of the escalation list: a keyed hash of its words, never the words. */
   fingerprint?: string;
@@ -38,7 +38,7 @@ export type Fingerprint = (reason: string) => string | undefined;
 export type RetroLine = RetroEvent | Readonly<{ kind: "begun"; at: number; person?: true }>;
 
 /** What a pool holds of the record between passes. `atDialog` holds the tickets already noted as standing at a dialog; null before the first pass. */
-export type Held = { keys: Set<string>; begun: number | null; oldest: number; atDialog: Set<string> | null; personSince: number | null; readonly lastDialog: ReadonlyMap<string, number> };
+export type Held = { keys: Set<string>; begun: number | null; oldest: number; atDialog: Set<string> | null; personSince: number | null; fingerprint: Fingerprint | null; readonly lastDialog: ReadonlyMap<string, number> };
 
 /** What is done with the record of a pool. */
 export type HeldAct = (held: Held) => void;
