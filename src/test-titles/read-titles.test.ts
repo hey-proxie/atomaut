@@ -42,6 +42,8 @@ const STANDING = [
   { name: "nothing through a choice with one side that is no test", source: `const a = x ? test : noop; const b = x ? noop : test; a("a", f); b("b", f);`, titles: [] },
   { name: "nothing through constants that name each other", source: `const a = b; const b = a; a("a", f);`, titles: [] },
   { name: "nothing taken out that is no modifier, or out of no test", source: `const { each, after } = test; const { skip } = shape; const [only] = test; each("a", f); after("b", f); skip("c", f); only("d", f);`, titles: [] },
+  { name: "nothing for a modifier or a factory of something else", source: `shape.skip("a", f); list.each(rows)("b", f); shape.extend({})("c", f);`, titles: [] },
+  { name: "the title property of testEachWith alone", source: `const t = test; t({ title: "a" }, f);`, titles: ['~{ title: "a" }'] },
 ] as const;
 
 testEach("HEY-689: the reader follows", STANDING, ({ source, titles }) => assert.deepEqual(read(source), titles));
