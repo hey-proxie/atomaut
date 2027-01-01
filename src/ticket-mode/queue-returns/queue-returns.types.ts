@@ -19,8 +19,8 @@ export type Seen = Readonly<{ main: MainRead; reds: MainReds; queued: Stretch }>
 /** A removal kept with its failed jobs, and those jobs. */
 export type Failed = Readonly<{ entry: QueueReturn; failed: FailedJobs }>;
 
-/** What came of a removal, and whether the default branch still holds it back. */
-export type Came = Readonly<{ outcome: ReturnOutcome; isOnHold: boolean }>;
+/** What came of a removal the change did not cause, and whether the default branch still holds it back. */
+export type SparedOutcome = Readonly<{ outcome: ReturnOutcome; isOnHold: boolean }>;
 
 /** A removal to answer with no round, and why. */
 export type SparedRemoval = Readonly<{ entry: QueueReturn; spared: Spared }>;
@@ -29,7 +29,7 @@ export type SparedRemoval = Readonly<{ entry: QueueReturn; spared: Spared }>;
 export type Judging = Failed & Readonly<{ main: MainRead }>;
 
 /** Whose the failure of the removal `entry` is of has been judged to be. */
-export type Decision = Readonly<{ entry: QueueReturn; whose: Readonly<{ own: true }> | Readonly<{ mains: true }> }>;
+export type Decision = Readonly<{ entry: QueueReturn; whose: Readonly<{ own: true }> | Readonly<{ onMain: true }> }>;
 
 /** A stretch of time, in epoch milliseconds. */
 export type Stretch = Readonly<{ from: number; to: number }>;
@@ -45,16 +45,13 @@ export type Spared = Readonly<{ words: string; wait?: string }>;
 /**
  * What the board keeps of one pull request's newest judged removal (`at`, epoch milliseconds), at one `head`: `real` for a failure that is the code's to answer, `unstarted` for jobs GitHub could not start, or `unread` for a run that could not be read, asked again from `retryAt`.
  * `seen` is when the board last looked at the entry, to the day, which its age is counted from.
- * `timedOut` is a removal because the queue's time ran out. A `real` one keeps its `failed` jobs until the default branch has been asked about them: `mains` once it had them too, `own` once it is the change's to answer.
+ * `timedOut` is a removal because the queue's time ran out. A `real` one keeps its `failed` jobs until the default branch has been asked about them: `onMain` once it had them too, `own` once it is the change's to answer.
  * `returned` is the newest put-back of this head: when it was asked (`at`) and after which removal (`after`). `putBack` is every removal of this head it was put back after, `unstartedAsked` says one of those was for unstarted jobs, and `excused` every removal of this head for a failure the default branch had too. `why` is why the pull request was not put back, and `retryAt` then when a refused ask is made again.
  */
 export type QueueReturn = Readonly<{
-  head: string; at: number; seen?: number; real?: true; unread?: true; unstarted?: UnstartedCause; timedOut?: true; failed?: FailedJobs; mains?: true; own?: true;
+  head: string; at: number; seen?: number; real?: true; unread?: true; unstarted?: UnstartedCause; timedOut?: true; failed?: FailedJobs; onMain?: true; own?: true;
   returned?: Readonly<{ at: number; after: number }>; putBack?: readonly number[]; unstartedAsked?: true; excused?: readonly number[]; why?: string; retryAt?: number;
 }>;
-
-/** What is kept of a removal for jobs GitHub could not start. */
-export type UnstartedReturn = QueueReturn & Readonly<{ unstarted: UnstartedCause }>;
 
 /** The record of every pull request, by address. */
 export type QueueReturns = Readonly<Record<string, QueueReturn>>;

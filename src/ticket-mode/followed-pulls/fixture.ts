@@ -13,15 +13,21 @@ import { loadFollowed } from "./store.ts";
 /** The board, with pull request 12 at head `h1`, `over` laid on it, its checks still running unless `over` says otherwise; `dependencies` replaces parts of the pool's. */
 export async function followBoard({ dependencies = {}, ...over }: FollowBoardOptions = {}) {
   const clock = { now: 1000 };
-  const run = await board({ now: () => clock.now, ...dependencies });
-  run.host.seedDefaultBranch(run.repo, []);
+  const run = greenBoard(await board({ now: () => clock.now, ...dependencies }));
   const { url } = run.host.seedPull(run.repo, 12, { head: "h1", settled: false, trust: "inside", ...over });
   const { stateDir } = run.fixture.settings;
-  return { ...run, clock, url, stateDir, pull: present(run.host.pullAt(url), "the pull request at the followed url"), ...drivenBy(run, url, () => clock.now),
+  return {
+    ...run, clock, url, stateDir, pull: present(run.host.pullAt(url), "the pull request at the followed url"), ...drivenBy(run, url, () => clock.now),
     followed: () => loadFollowed(stateDir).map((pull) => pull.url),
     items: () => attentionItems({ asks: [], queue: { entries: [], paused: false, max: 3 }, health: null, signals: loadSignals(stateDir) }, clock.now),
     startedOn: () => run.reviewer.started.filter(({ pr }) => pr === url).map(({ head }) => head),
   };
+}
+
+/** `run`, with its default branch read and no check red on it. */
+function greenBoard(run: Awaited<ReturnType<typeof board>>): Awaited<ReturnType<typeof board>> {
+  run.host.seedDefaultBranch(run.repo, []);
+  return run;
 }
 
 /**

@@ -12,7 +12,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
 import { readRemovalFailure } from "./asks.ts";
 import { putBackOf } from "./causes.ts";
-import type { Came, ReturnAsk, ReturnOutcome, RunAnswer, RunPull, RunRemoval } from "./queue-returns.types.ts";
+import type { ReturnAsk, ReturnOutcome, RunAnswer, RunPull, RunRemoval, SparedOutcome } from "./queue-returns.types.ts";
 import { judgeRemoval, keptReturn, returnToQueue } from "./returns.ts";
 import { sparedOf } from "./spared.ts";
 import { loadQueueReturns } from "./store.ts";
@@ -67,7 +67,7 @@ function stillOut(context: PoolContext, { armed }: PullFeedback, outcome: Return
 }
 
 /** The record of a head (`head`) whose newest removal its change did not cause, by the `outcome`: the counts of the record `known` stand, since this removal is in none of them. One the default branch still holds back (`isOnHold`) leaves the step too, so a failure then judged the change's own is answered from where the head stood. PURE. */
-function returnedRecord(head: string, known: QueueHead | undefined, { outcome, isOnHold }: Came): QueueHead {
+function returnedRecord(head: string, known: QueueHead | undefined, { outcome, isOnHold }: SparedOutcome): QueueHead {
   const base: QueueHead = known ?? { head, step: "rearmed", removals: 0 };
   const rest = withoutKeys(base, "note", "refused", "retry", "rearmAskedAt");
   const step = isOnHold && known !== undefined && outcome.kind === "waiting" ? known.step : stepAfter(base.step, outcome);

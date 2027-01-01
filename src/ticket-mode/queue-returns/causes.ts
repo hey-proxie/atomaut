@@ -44,11 +44,11 @@ export function mendVerdict(jobs: readonly string[], { passing }: MainRead): Mai
 /** What is said of a failure the default branch had too, in the jobs (`names`) and the run (`runUrl`). */
 export const mainWords = ({ names, runUrl }: FailedJobs): string => `the merge queue's run failed in ${names.join(", ")}, which the default branch had red too (${runUrl})`;
 
-/** The sentence for the removal an entry is of, by whether it is for `unstarted` jobs, `timedOut`, or `failed` jobs that are the default branch's (`mains`); null when it is the change's own to answer. */
-export function causeWords({ unstarted, timedOut, mains, failed }: QueueReturn): string | null {
+/** The sentence for the removal an entry is of, by whether it is for `unstarted` jobs, `timedOut`, or `failed` jobs that are the default branch's (`onMain`); null when it is the change's own to answer. */
+export function causeWords({ unstarted, timedOut, onMain, failed }: QueueReturn): string | null {
   if (unstarted !== undefined) return unstartedWords(unstarted);
   if (timedOut === true) return TIMED_OUT_WORDS;
-  return mains === true && failed !== undefined ? mainWords(failed) : null;
+  return onMain === true && failed !== undefined ? mainWords(failed) : null;
 }
 
 /** Whether the head was already put back for unstarted jobs: by `unstartedAsked`, or by a `returned` kept before put-backs were listed (`putBack`), which only that cause made. */

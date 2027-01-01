@@ -31,12 +31,12 @@ async function sparedByMain(context: PoolContext, url: string, { entry, failed }
   const repository = repositorySlugOf(url);
   if (repository === null) return null;
   const main = await readMain(context, repository);
-  if (entry.mains === true) return mainAnswer(entry, failed, mendVerdict(failed.names, main));
+  if (entry.onMain === true) return mainAnswer(entry, failed, mendVerdict(failed.names, main));
   const verdict = await firstVerdict(context, repository, { entry, failed, main });
-  if (verdict.kind === "unsure") return context.now() - entry.at < RETRY_WAIT_MS ? untold(entry, failed) : decided(context, url, { entry, whose: { own: true } });
-  if (verdict.kind === "own") return decided(context, url, { entry, whose: { own: true } });
-  await decided(context, url, { entry, whose: { mains: true } });
-  return mainAnswer({ ...entry, mains: true }, failed, verdict);
+  if (verdict.kind === "unsure" && context.now() - entry.at < RETRY_WAIT_MS) return untold(entry, failed);
+  const isOwn = verdict.kind === "own" || verdict.kind === "unsure";
+  const judged = await decided(context, url, { entry, whose: isOwn ? { own: true } : { onMain: true } });
+  return isOwn ? null : mainAnswer(judged, failed, verdict);
 }
 
 /** The first judgement, on `context`, of the `failed` jobs of `entry` by `main` of `repository`: a job that is not red there now counts when it was seen red while the head was queued. */
@@ -47,11 +47,12 @@ async function firstVerdict(context: PoolContext, repository: string, { entry, f
   return mainVerdict(failed.names, { main, reds, queued: { from, to: entry.at } });
 }
 
-/** Keep on `context` whose (`whose`) the failure of the removal `entry` of `url` is of has been judged to be; answers null, which is the answer for the change's own. */
-async function decided(context: PoolContext, url: string, { entry, whose }: Decision): Promise<null> {
-  const excused = "mains" in whose ? { excused: [...(entry.excused ?? []), entry.at] } : {};
+/** Keep on `context` whose (`whose`) the failure of the removal `entry` of `url` is of has been judged to be, and answer the entry as judged. */
+async function decided(context: PoolContext, url: string, { entry, whose }: Decision): Promise<QueueReturn> {
+  const excused = "onMain" in whose ? { excused: [...(entry.excused ?? []), entry.at] } : {};
+  const judged: QueueReturn = { ...entry, ...whose, ...excused };
   await keep(context, url, (current = entry) => (current.at === entry.at ? { ...current, ...whose, ...excused } : undefined));
-  return null;
+  return judged;
 }
 
 /** The removal of `entry`, whose jobs (`names`) failed in the run at `runUrl`, held back while the default branch cannot say whether it had the failure too. */

@@ -418,6 +418,8 @@ test("HEY-679: a followed pull request thrown out for a check main has red too w
   removedBy(run, removal(1));
   await run.sweep();
   assert.equal(asks(run), 0);
+  assert.deepEqual(kinds(run), ["followed-pull-waiting"]);
+  assert.match(run.items()[0].act, /^nothing is needed: the board queues it once the default branch is mended/);
   assert.deepEqual(reasons(run), [`was thrown out of the merge queue: the merge queue's run failed in ui, which the default branch had red too (${RUN_URL}); not queued again: it waits for the default branch to mend ui`]);
   run.host.seedDefaultBranch(run.repo, [], { passing: ["ui"] });
   await run.sweep();

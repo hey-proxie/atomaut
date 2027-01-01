@@ -8,7 +8,7 @@ import type { HoldEvent } from "../../plugins/contracts/code-host-rows/record-sh
 import { isApprovedAtHead } from "../pr-state-machine/merge-queue-removals/head-records.ts";
 import { isByQueue, isFailedChecks, isTimedOut } from "../pr-state-machine/merge-queue-removals/removal-reading.ts";
 import { withoutRollUp } from "../pull-routes/without-roll-up.ts";
-import type { QueueReturn, UnstartedCause, UnstartedReturn } from "./queue-returns.types.ts";
+import type { UnstartedCause } from "./queue-returns.types.ts";
 
 const ARMING: ReadonlySet<string> = new Set(["AutoMergeEnabledEvent", "AutoSquashEnabledEvent", "AutoRebaseEnabledEvent"]);
 const DISARMING = "AutoMergeDisabledEvent";
@@ -29,9 +29,6 @@ export function unstartedCauseOf(failure: QueueFailure): UnstartedCause | null {
   if (jobs.length === 0 || unstarted.length < jobs.length) return null;
   return { jobs: jobs.map(({ name }) => name), cause: unstarted[0].cause, runUrl: failure.runUrl };
 }
-
-/** Whether `entry` is kept of a removal for jobs GitHub could not start. */
-export const isForUnstartedJobs = (entry: QueueReturn | undefined): entry is UnstartedReturn => entry?.unstarted !== undefined;
 
 /** The sentence every path says of a removal for jobs GitHub could not start: the `jobs`, the `cause` and the run's address (`runUrl`). */
 export function unstartedWords({ jobs, cause, runUrl }: UnstartedCause): string {

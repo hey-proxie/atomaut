@@ -16,11 +16,11 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readRemovalFailure } from "./asks.ts";
 import { ARMED_EVENTS, CAUSE, ejection, logOf, REAL, recordedFailure, RUN_URL, WORDS } from "./fixture.ts";
 import type { Looked } from "./fixture.types.ts";
-import type { QueueReturn, ReturnAsk, ReturnOutcome, UnstartedReturn } from "./queue-returns.types.ts";
+import type { QueueReturn, ReturnAsk, ReturnOutcome } from "./queue-returns.types.ts";
 import { judgeRemoval, keptReturn, RETURN_RETRY_MS, returnToQueue } from "./returns.ts";
 import { changeQueueReturn, KEEP_MS, loadQueueReturns, queueReturnsPath } from "./store.ts";
 import { toldOfReturn } from "./told.ts";
-import { isForUnstartedJobs, ownEjection, returnBlockedBy, unstartedCauseOf, unstartedWords, wasArmedAtEntry } from "./unstarted.ts";
+import { ownEjection, returnBlockedBy, unstartedCauseOf, unstartedWords, wasArmedAtEntry } from "./unstarted.ts";
 
 const URL = "https://github.com/hey-proxie/atomaut/pull/3070";
 const HEAD = "b".repeat(40);
@@ -67,8 +67,8 @@ async function answer(on: Board, over: Partial<ReturnAsk> = {}) {
 }
 
 /** The kept `entry`, which is of a removal for jobs GitHub could not start. */
-function unstartedReturn(entry: QueueReturn | undefined): UnstartedReturn {
-  assert.ok(isForUnstartedJobs(entry));
+function unstartedReturn(entry: QueueReturn | undefined): QueueReturn {
+  assert.ok(entry?.unstarted !== undefined);
   return entry;
 }
 
@@ -292,7 +292,7 @@ test("HEY-545: two looks at once ask once, and a new head is asked for although 
   const failure = await recordedFailure();
   await judge(on, failure);
   const [entry, other] = [await kept(on), await kept(on)];
-  const ask = (of: UnstartedReturn) => returnToQueue({ context: on.context, url: URL, read: approved(), entry: of, spared: { words: WORDS }, lead: "ticketless:" });
+  const ask = (of: QueueReturn) => returnToQueue({ context: on.context, url: URL, read: approved(), entry: of, spared: { words: WORDS }, lead: "ticketless:" });
   const both = await Promise.all([ask(unstartedReturn(entry)), ask(unstartedReturn(other))]);
   assert.deepEqual([both.map(({ kind }) => kind), on.state.asked], [["asked", "waiting"], 1]);
   const moved = "c".repeat(40);
