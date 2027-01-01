@@ -159,7 +159,7 @@ async function assertHashedAndMissingAssets(served: Served, cookie: string) {
   assert.deepEqual(typeAndCache(asset), { type: "text/javascript; charset=utf-8", cache: "public, max-age=31536000, immutable", sniff: "nosniff" });
   assert.equal(asset.headers.get("content-security-policy"), null, "a script is not a page");
   assert.deepEqual([asset.status, await asset.text()], [200, "console.log('app');"]);
-  const icon = await fetch(`${served.base}/favicon.svg`, { headers: { cookie } });
+  const icon = await fetch(`${served.base}/logo.svg`, { headers: { cookie } });
   assert.equal(icon.headers.get("content-type"), "image/svg+xml");
   assert.equal(icon.headers.get("cache-control"), "no-cache", "its name does not change when its content does");
   for (const path of ["/_astro/gone.js", "/_astro/", "/missing.png", "/board-view.js", "/label-filters.js"]) await assertGoneAsset(served, cookie, path);
@@ -193,7 +193,7 @@ test("A11-202: the pairing guards every page: an unpaired browser gets the pairi
 
 async function assertGuardsEveryPage(served: Served) {
   for (const path of ["/", "/tickets", "/runs/A11-1", "/settings/plugins", "/next/tickets"]) await assertPairingPageFor(served, path);
-  for (const path of ["/_astro/app.abc123.js", "/favicon.svg", "/board-view.js", "/api/connections", "/c/work/api/queue", "/api/nothing"]) {
+  for (const path of ["/_astro/app.abc123.js", "/board-view.js", "/api/connections", "/c/work/api/queue", "/api/nothing"]) {
     const fetchResult = await fetch(`${served.base}${path}`);
     assert.equal(fetchResult.status, 401, `${path}: nothing but a page is shown before pairing`);
   }
@@ -268,7 +268,7 @@ async function assertMissingBuildAnswer(served: Served, cookie: string, { path, 
   assert.equal(answer.status, 503, path);
   assert.equal(answer.headers.get("content-type"), "text/html; charset=utf-8", path);
   assert.equal(answer.headers.get("cache-control"), "no-store", path);
-  assert.equal(answer.headers.get("content-security-policy"), "default-src 'none'; style-src 'unsafe-inline'", path);
+  assert.equal(answer.headers.get("content-security-policy"), "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'", path);
   const text = await answer.text();
   assert.match(text, /The UI build is missing/);
   assert.match(text, /pnpm ui:build/);

@@ -6,7 +6,8 @@
  * instance with the instance's key (`connections.ts`, `remote-proxy.ts`). Each instance keeps its own queue, workers and limit. The page never
  * talks to an instance itself.
  *
- * IT IS REACHABLE FROM THIS MACHINE ONLY, AND ONLY BY WHAT HAS PAIRED. It binds 127.0.0.1, and nothing secret goes in a URL. A browser is
+ * IT IS REACHABLE FROM THIS MACHINE ONLY, AND ONLY BY WHAT HAS PAIRED, its icons apart (`ui-server/icons/`, HEY-657: six fixed paths, read only,
+ * which a browser also fetches with no cookie). It binds 127.0.0.1, and nothing secret goes in a URL. A browser is
  * shown a pairing page, where a one-time code that `ticket:pair` prints (`pairing.ts`) gets it a session of its own as an HttpOnly cookie that
  * lasts a year (`browser-sessions.ts`). `ticket:pair` asks for the code with this machine's board key. A request carrying the key is passed on
  * to no instance, but the key can pair a browser, which reaches every connection: whoever holds it is trusted as the person is. A `Host` that is
@@ -56,6 +57,7 @@ import type { BoardLog, BoardStart, FailedRequest, PairBody, UiDependencies } fr
 import { boardContext } from "./ui-server/board-context.ts";
 import type { BoardContext } from "./ui-server/board-context.types.ts";
 import { PAGE_CSP } from "./ui-server/build-serving.ts";
+import { isIconRead, sendIcon } from "./ui-server/icons/icon-files.ts";
 import { isCallPath, pairedFirst, pairedLast } from "./ui-server/paired-routes.ts";
 import type { Exchange } from "./ui-server/relay.types.ts";
 import { isAssetPath } from "./ui-server/ui-build.ts";
@@ -168,7 +170,7 @@ export function createUi(dependencies: UiDependencies) {
 }
 
 /**
- * Answers one request: a request that is refused by its `Host` or `Origin` is answered 403, a request that has not paired goes to the pairing page, and a paired one to its routes.
+ * Answers one request: a request that is refused by its `Host` or `Origin` is answered 403, a read of an icon is sent to anyone, a request that has not paired goes to the pairing page, and a paired one to its routes.
  * @param context the board's state
  * @param request the request as it came in from the socket
  * @param response the response the route answers with
@@ -177,6 +179,7 @@ async function handleRequest(context: BoardContext, request: IncomingMessage, re
   const refused = refusal(request, context.port, await servedFor(context.deps.exposure, request, context.port));
   if (refused !== null) return sendJson(response, 403, { value: { error: refused } });
   const url = new URL(request.url ?? "/", `http://127.0.0.1:${context.port}`);
+  if (isIconRead(request.method, url.pathname)) return sendIcon(response, url.pathname);
   const by = pairedBy(request, context.key, context.sessions);
   if (by === null) return pairBrowser(context, { request, response }, url.pathname);
   const exchange = { request, response, by };

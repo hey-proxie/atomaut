@@ -38,7 +38,7 @@ export const pairWith = (base: string, code: string) => fetch(`${base}/pair`, { 
 
 const BUILT_FILES: Record<string, string> = {
   "index.html": "<!doctype html><title>Next root</title>", "settings/index.html": "<!doctype html><title>Next settings</title>", "runs/index.html": "<!doctype html><title>Next runs</title>",
-  "_astro/app.abc123.js": "console.log('app');", "favicon.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+  "_astro/app.abc123.js": "console.log('app');", "logo.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
 };
 
 /** A built UI in a fresh folder, as Astro writes it under `base: "/"`, beside a file that is not the build's. */
