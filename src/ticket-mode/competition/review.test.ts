@@ -164,3 +164,17 @@ test("HEY-641: a command that cannot be started is a comment, an at sign is give
   assert.equal(claims.length, 10);
   assert.deepEqual(claims.slice(0, 3).map(({ evidence }) => evidence), [null, null, { kind: "command", command: "pnpm --filter @org/pkg test" }]);
 });
+
+test("HEY-641: a finding's evidence is read by the kind it says, and a command may be as long as an argument", () => {
+  const read = (evidence: object) => claimedIn(JSON.stringify({ findings: [{ change: 1, summary: "x", evidence }] }), ["a", "b"]).claims[0].evidence;
+  const quotes = { ticketQuote: "t", diffQuote: "d" };
+  assert.deepEqual(read({ kind: "check", check: "c", command: "x" }), { kind: "check", check: "c" });
+  assert.deepEqual(read({ kind: "contract", check: "c", ...quotes }), { kind: "contract", ...quotes });
+  assert.deepEqual(read({ kind: "command", command: "a".repeat(10_000) }), { kind: "command", command: "a".repeat(10_000) });
+});
+
+test("HEY-641: each preference is asked with both changes", async () => {
+  const { host, prompts } = reviewer({});
+  await reviewBy(host, asked());
+  assert.deepEqual(prompts.slice(1).map((prompt) => [prompt.includes("alpha"), prompt.includes("beta")]), [[true, true], [true, true]]);
+});

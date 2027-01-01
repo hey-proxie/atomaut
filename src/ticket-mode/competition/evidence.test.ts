@@ -59,6 +59,8 @@ test("HEY-641: a contract is quoted word for word from the task and the change, 
   assert.deepEqual([good.quote, good.isProven, good.shown], ["sum of no numbers is zero", false, "both quotes are there word for word"]);
   const acrossLines = await claimed(contract("sum of no numbers is zero", "(...numbers) => numbers.reduce"));
   assert.equal(acrossLines.quote, "sum of no numbers is zero");
+  const withMarks = await claimed(contract("sum of no numbers is zero", "-export const sum = (a, b)"));
+  assert.equal(withMarks.quote, "sum of no numbers is zero", "a quote may hold the diff's own line marks");
   const wrongTask = await claimed(contract("sum of no numbers is one", "numbers.reduce((a, b) => a + b);"));
   const wrongDiff = await claimed(contract("sum of no numbers is zero", "numbers.reduce((a, b) => a - b);"));
   assert.deepEqual([wrongTask.quote, wrongTask.shown], [undefined, "a quote is not in the task word for word"]);
@@ -67,6 +69,7 @@ test("HEY-641: a contract is quoted word for word from the task and the change, 
 
 test("HEY-641: a quote too short to name anything is none, and a full-width at sign is read as the reviewer saw it", () => {
   assert.deepEqual([isQuoted("is zero.", TASK), isQuoted("is zero.   ", "it is zero."), isQuoted("has ten  chars", "it has ten\nchars")], [false, false, true]);
+  assert.deepEqual([isQuoted("abcdefghij", "abcdefghij"), isQuoted("abcdefghi", "abcdefghi")], [true, false]);
   assert.equal(isQuoted(`${FULL_WIDTH_AT}types/node`, "add @types/node"), true);
 });
 
