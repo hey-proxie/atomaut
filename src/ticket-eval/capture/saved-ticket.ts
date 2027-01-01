@@ -32,7 +32,8 @@ function workTicket(brief: string, { start, files }: TicketBounds): SavedTicket 
 /** The ticket of a review brief, whose ticket section starts at `start` of `brief`, or null when it quotes none. */
 function reviewTicket(brief: string, start: number): SavedTicket | null {
   const end = brief.indexOf(PULLS_HEADING, start);
-  const body = brief.slice(start, end === -1 ? start : end);
+  if (end === -1) return null;
+  const body = brief.slice(start, end);
   const quoted = body.split("\n").filter((line) => line.startsWith(">")).map((line) => line.replace(/^> ?/, ""));
   if (quoted.length === 0) return null;
   const title = headingTitle(brief).replace(/^.*? for /, "");
