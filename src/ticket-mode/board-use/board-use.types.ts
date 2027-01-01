@@ -59,5 +59,11 @@ export type TallyParts = Readonly<{ name: string; root: string; err: (line: stri
 /** The profiles counted since the last line, in µs. */
 export type TallyTotals = { total: number; idle: number; collecting: number; readonly calls: Map<string, number> };
 
-/** Runs a collection, as `--expose-gc` gives it. */
+/** A call with nothing to say back: a collection as `--expose-gc` gives it, or a repeated run. */
 export type Collect = () => void;
+
+/** Runs `run` every `ms`. */
+export type Repeat = (run: Collect, ms: number) => void;
+
+/** What a test keeps of a repeated run it was asked for. */
+export type Repeated = Readonly<{ run: Collect; ms: number }>;

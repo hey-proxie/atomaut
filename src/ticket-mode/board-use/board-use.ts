@@ -5,7 +5,7 @@
  */
 import { PerformanceObserver } from "node:perf_hooks";
 
-import type { BoardUseReading, Collection, Measuring, ThreadSeams } from "./board-use.types.ts";
+import type { BoardUseReading, Collect, Collection, Measuring, Repeat, ThreadSeams } from "./board-use.types.ts";
 import { collectionTimes } from "./gc-time.ts";
 import { countProgramsOfThisThread, programStarts } from "./program-count.ts";
 import { liveThreadSeams, threadTimes } from "./thread-time.ts";
@@ -19,14 +19,19 @@ const measuring: Measuring = { threads: null };
 /**
  * Start measuring. Made once.
  * @param seams what the threads are read through
+ * @param repeat runs the next reading again and again
  */
-export function startBoardUse(seams: ThreadSeams = liveThreadSeams()): void {
+export function startBoardUse(seams: ThreadSeams = liveThreadSeams(), repeat: Repeat = unrefInterval): void {
   countProgramsOfThisThread();
   observeCollections();
   const measured = threadTimes(seams);
   measuring.threads = measured;
   void measured.look();
-  setInterval(() => void measured.look(), LOOK_MS).unref();
+  repeat(() => void measured.look(), LOOK_MS);
+}
+
+function unrefInterval(run: Collect, ms: number): void {
+  setInterval(run, ms).unref();
 }
 
 /** What has been measured, or null where nothing is. */
