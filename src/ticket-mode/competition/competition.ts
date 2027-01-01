@@ -22,9 +22,15 @@ const CANDIDATES: readonly CandidateName[] = ["a", "b"];
 export async function runCompetition(stage: Stage): Promise<Result> {
   const record = opened(stage);
   if ("unread" in record) return haltOf(stage) ?? { kind: "ordinary", reason: record.unread };
-  record.result = haltOf(stage) ?? record.result ?? (await resultOf(stage, record));
+  record.result ??= haltOf(stage) ?? (await reachedBy(stage, record));
   await saveRecord(stage.recordPath, record);
-  return record.result;
+  return haltOf(stage) ?? record.result;
+}
+
+/** The result of running `stage` on `record`, unless the ticket was removed or the strategy turned off while it ran. */
+async function reachedBy(stage: Stage, record: StageRecord): Promise<Result> {
+  const result = await resultOf(stage, record);
+  return haltOf(stage) ?? result;
 }
 
 /** The record at `recordPath`, new at the time `now` gives when none is there, or why it cannot be read. */

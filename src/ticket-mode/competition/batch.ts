@@ -43,11 +43,11 @@ async function started(stage: Stage, record: StageRecord, { toStart, shareUsd }:
   await saveRecord(stage.recordPath, record);
   const runs = await Promise.allSettled(toStart.map((ask, at) => ran(stage, record, { ask, program: programs[at] })));
   const lost = runs.find((run) => run.status === "rejected");
-  if (lost !== undefined) throw lost.reason;
+  if (lost !== undefined && haltOf(stage) === undefined) throw lost.reason;
 }
 
 /**
- * Runs one program to its end and writes what it answered and used.
+ * Runs one program to its end and writes what it answered and used. One the ticket's removal or the switch reaches first is not started, and costs nothing.
  * @param stage what runs the competition
  * @param record the competition's record
  * @param running the program's entry in the record, and what starts it
@@ -55,8 +55,14 @@ async function started(stage: Stage, record: StageRecord, { toStart, shareUsd }:
  * @param running.program its entry in the record
  */
 async function ran(stage: Stage, record: StageRecord, { ask, program }: Running): Promise<void> {
-  const from = stage.now();
-  const used = await ask.start(program.shareUsd);
-  Object.assign(program, { end: { ...used, ms: stage.now() - from } });
+  if (haltOf(stage) === undefined) await ended(stage, { ask, program });
+  else record.programs.splice(record.programs.indexOf(program), 1);
   await saveRecord(stage.recordPath, record);
+}
+
+/** Starts the program of `ask`, and puts what it answered, used and took by the clock `now` in its entry, `program`. */
+async function ended({ now }: Stage, { ask, program }: Running): Promise<void> {
+  const from = now();
+  const used = await ask.start(program.shareUsd);
+  Object.assign(program, { end: { ...used, ms: now() - from } });
 }

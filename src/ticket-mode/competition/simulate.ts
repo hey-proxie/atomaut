@@ -69,7 +69,7 @@ function playedIn(scratch: string, scenario: Scenario): Promise<Played> {
 
 /** The line of a scenario, by its `name` and what it `shows`, and of what was played: the `result`, `cost` and `programs`. */
 function lineOf({ name, shows }: Scenario, { result, cost, programs }: Played): string {
-  return `- ${name}: ${shows} -> ${resultText(result)}; ${programs.length} programs started, $${cost.usd.toFixed(2)} spent`;
+  return `- ${name}: ${shows} -> ${resultText(result)}; programs started: ${programs.length}, spent: $${cost.usd.toFixed(2)}`;
 }
 
 /** A `result` in one phrase: its kind, the winner's name and the reason. */

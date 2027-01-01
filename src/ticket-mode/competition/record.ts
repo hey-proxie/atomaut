@@ -39,11 +39,12 @@ export function costOf(record: StageRecord): Cost {
 }
 
 /**
- * The dollars spent by the programs whose name starts with `prefix`. One whose cost is unknown, or that never ended, counts at its whole share.
+ * The dollars spent by the programs whose name starts with `prefix`. One whose cost is unknown, or that never ended, counts at its whole share,
+ * as does a cost that is no number: counted as one, it would lift the cap.
  * @param record the competition's record
  * @param record.programs its programs
  * @param prefix "build", "review", or "" for all of them
  */
 export function spentUsd({ programs }: StageRecord, prefix: string): number {
-  return programs.filter(({ key }) => key.startsWith(prefix)).reduce((sum, { shareUsd, end }) => sum + (end?.usd ?? shareUsd), 0);
+  return programs.filter(({ key }) => key.startsWith(prefix)).reduce((sum, { shareUsd, end }) => sum + (Number.isFinite(end?.usd) ? (end?.usd as number) : shareUsd), 0);
 }

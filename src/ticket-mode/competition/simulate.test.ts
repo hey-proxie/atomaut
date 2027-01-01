@@ -14,6 +14,8 @@ test("HEY-641: the simulator prints each case and the comparison with the ordina
   assert.equal(await simulateCommand(["--out", out], (text) => { printed += text; }), 0);
   const lines = printed.trimEnd().split("\n");
   assert.deepEqual(lines.filter((line) => !line.startsWith("[simulated]")), []);
+  assert.match(printed, /- winner: .* -> winner b \(/);
+  assert.match(printed, /- equal-size: .* -> person \(/);
   for (const { name, shows } of SCENARIOS) assert.equal(lines.filter((line) => line.startsWith(`[simulated] - ${name}: ${shows} -> `)).length, 1, name);
   assert.ok(lines.includes("[simulated] The ordinary strategy: 20 of 40 cases passed, $40.00 in all"), printed);
   assert.ok(lines.includes("[simulated] The competitive strategy: 28 of 40 cases passed, $112.00 in all"), printed);
@@ -24,4 +26,10 @@ test("HEY-641: the simulator prints each case and the comparison with the ordina
   assert.deepEqual(JSON.parse(read("plan.json")), PLAN);
   assert.equal(PLAN.maxMedianCostRise, 2.5);
   assert.match(read("report.json"), /"mode": "simulated"/);
+});
+
+test("HEY-641: without --out the simulator prints the same comparison and keeps nothing", async () => {
+  let printed = "";
+  assert.equal(await simulateCommand([], (text) => { printed += text; }), 0);
+  assert.match(printed, /\[simulated\] Verdict: \*\*better\*\*/);
 });

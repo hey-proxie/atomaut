@@ -74,8 +74,8 @@ test("HEY-641: each case of the table ends as it says, within maxUsd and handing
     "broken-start": ["ordinary", "the starting tree fails its own check", 0],
     restart: ["winner a", "every reviewer with a preference prefers it", 5],
     "lost-twice": ["ordinary", "the competition was lost twice", 5],
-    cancelled: ["cancelled", "the ticket was removed", 2],
-    "turned-off": ["ordinary", "the competitive strategy is off", 2],
+    cancelled: ["cancelled", "the ticket was removed", 1],
+    "turned-off": ["ordinary", "the competitive strategy is off", 1],
   });
 });
 
@@ -136,7 +136,7 @@ test("HEY-641: a builder run again gets a share of what the builders' part has l
 });
 
 test("HEY-641: removing the ticket or turning the strategy off at any program starts nothing more and hands nothing on", async () => {
-  await Promise.all([assertStopsAt(1, 2), assertStopsAt(3, 4), assertStopsAt(4, 4)]);
+  await Promise.all([assertStopsAt(1, 1), assertStopsAt(3, 3), assertStopsAt(4, 4)]);
 });
 
 test("HEY-641: a result once reached is answered again with nothing started, and removal or the switch still overrides a winner", async () => {
@@ -162,7 +162,7 @@ test("HEY-641: the record holds a program's share before it runs", async () => {
 });
 
 test("HEY-641: a record that cannot be read starts nothing and is left as it was", async () => {
-  await Promise.all(["{", "null", "{\"version\":2}"].map((text) => assertRefused(text)));
+  await Promise.all(["{", "null", "{\"version\":2}", "{\"version\":1,\"starts\":0,\"programs\":[]}"].map((text) => assertRefused(text)));
 });
 
 test("HEY-641: a program that fails outright fails the stage once the others are recorded", async () => {
@@ -173,4 +173,53 @@ test("HEY-641: a program that fails outright fails the stage once the others are
   const broken = { ...stage, build: (ask: Parameters<typeof stage.build>[0]) => (ask.candidate === "a" ? Promise.reject(new Error("broken")) : stage.build(ask)) };
   await assert.rejects(runCompetition(broken), /broken/);
   assert.deepEqual(readRecord(path, 0).programs.map(({ key, end }) => [key, end !== null]), [["build-a", false], ["build-b", true]]);
+});
+
+test("HEY-641: the minute that reaches maxMinutes starts nothing more, and a record that is not JSON keeps its cause", async () => {
+  const { result, programs } = await played({ builds: GOOD, limits: { maxMinutes: 20 } });
+  assert.deepEqual([result.reason, programs.length], ["maxMinutes is spent", 2]);
+  const path = recordFile();
+  writeFileSync(path, "{");
+  assert.throws(() => readRecord(path, 0), (error: Error) => error.cause instanceof SyntaxError);
+});
+
+test("HEY-641: a made-up reviewer spends no more than its share, and play passes on a failure that is no lost stage", async () => {
+  const small = await played({ builds: GOOD, limits: { maxUsd: 0.4 } });
+  assert.equal(small.cost.usd.toFixed(3), "0.350");
+  await assert.rejects(played({ builds: GOOD, reviews: () => { throw new Error("broken reviewer"); } }), /broken reviewer/);
+});
+
+test("HEY-641: a stage lost while both builders run has no money left for them, and the ordinary run starts", async () => {
+  const { result, programs, cost } = await played({ builds: GOOD, lostAt: [1, 2] });
+  assert.deepEqual([outcome(result), result.reason, programs.length, cost.usd], ["ordinary", "maxUsd is spent", 2, 3]);
+});
+
+test("HEY-641: the ticket removed while the starting tree is checked ends as removed, whatever the check said", async () => {
+  const world = new World();
+  const stage = stageOf(preferred, world, recordFile());
+  const result = await runCompetition({ ...stage, checkStart: () => { world.removal.abort(); return Promise.resolve(false); } });
+  assert.equal(result.kind, "cancelled");
+});
+
+test("HEY-641: turning the strategy off after a winner keeps the winner in the record", async () => {
+  const world = new World();
+  const stage = stageOf(preferred, world, recordFile());
+  const first = await runCompetition(stage);
+  world.turnOff();
+  const off = await runCompetition(stage);
+  assert.equal(off.kind, "ordinary");
+  assert.deepEqual(readRecord(stage.recordPath, 0).result, first);
+});
+
+test("HEY-641: a program that fails because the ticket was removed ends the competition as removed", async () => {
+  const world = new World();
+  const stage = stageOf(preferred, world, recordFile());
+  const result = await runCompetition({ ...stage, build: () => { world.removal.abort(); return Promise.reject(new Error("aborted")); } });
+  assert.equal(result.kind, "cancelled");
+});
+
+test("HEY-641: a cost that is no number counts at the program's whole share", async () => {
+  const stage = stageOf(preferred, new World(), recordFile());
+  await runCompetition({ ...stage, build: async (ask) => ({ ...(await stage.build(ask)), usd: NaN }) });
+  assert.equal(spentUsd(readRecord(stage.recordPath, 0), "build"), 3);
 });
