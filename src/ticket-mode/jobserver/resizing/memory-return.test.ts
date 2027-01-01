@@ -7,6 +7,7 @@ import { hostSample, scopeSample } from "../../host-pressure/samples.test.suppor
 import { asked, madeUpDesk, UNIT_A } from "../desk.test.support.ts";
 import type { MadeDesk } from "../desk.test.support.types.ts";
 import type { Ask, Lease } from "../index.types.ts";
+import { couldHoldOf } from "./elastic.ts";
 
 const GB = 1024 ** 3;
 
@@ -56,6 +57,12 @@ test("HEY-658: a named lease is said to hold what fits by what it booked until s
   world.now += 700_000;
   desk.sweep();
   assert.equal(desk.small()[0].couldHold, 12);
+});
+
+test("HEY-658: a named lease from which some has gone back is said to hold what fits by what it named", () => {
+  const named: Lease = { id: "lease-1", unit: null, name: "tests", jobs: 2, memoryBytes: 2 * GB, allowedBytes: 16 * GB, pid: 1, at: 0, baselineBytes: 0, givesBack: true, namedMemory: true };
+  const read = { sample: hostSample({ availableBytes: 40 * GB }), state: null, ledger: [named], runCores: 0 };
+  assert.deepEqual([couldHoldOf(named, read), couldHoldOf({ ...named, startBytes: 2 * GB }, read)], [14, 6]);
 });
 
 test("HEY-658: a single command and a test run that named their memory give it back too", () => {

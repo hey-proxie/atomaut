@@ -433,3 +433,10 @@ test("HEY-658: a check taken on again by hold books and may use what it did, and
   assert.deepEqual([held.memoryBytes, held.allowedBytes, held.startBytes, held.isLimitBooked], [lease.memoryBytes, lease.allowedBytes, lease.allowedBytes, true]);
   assert.equal(next.desk.budget(null).memoryBytes, first.desk.budget(null).memoryBytes);
 });
+
+test("HEY-658: the log says what a check that waits for something else first needs, its room to grow with it", () => {
+  const made = deskOfChecks(5);
+  Object.assign(made.world, { state: { state: "pressure", why: "made up", quiet: 0 } });
+  asked(made.desk, check());
+  assert.match(made.world.logged.join("\n"), /and for memory; it needs 5\.3 GB/);
+});
