@@ -1,5 +1,6 @@
 /** Code host contract: reading pull requests. */
 
+import type { RefreshOptions } from "../allowances.types.ts";
 import type { DEPENDENCY_PULL_AUTHOR } from "../code-host.ts";
 import type { MergedPullsRepository, MergedPullsWindow } from "../code-host-merged-pulls.types.ts";
 import type { PullFeedback } from "../code-host-pull-feedback.types.ts";
@@ -107,10 +108,11 @@ export interface CodeHostPullReads {
    */
   readMergedPulls?(repositories: readonly string[], window: MergedPullsWindow): Promise<readonly MergedPullsRepository[]>;
   /**
-   * Drops what the host holds of the repository of the pull request at `url`, so the next read of any of its pull requests is a fresh one (contract 2.1). A host reads a repository's pull requests once per sweep and shares the reading, so a read can be as old
-   * as the sweep, and may remember one that merged for longer, which this forgets for the one named; a caller that writes what it read down to compare it with the pull request later (a head, a description) calls this first. A host that holds nothing back has nothing to drop, and is read as one that has it.
+   * Drops what the host holds of the pull request at `url`, so the next read of it is a fresh one (contract 2.1). `options` says how. A host shares its readings, so a read can be minutes old, and may remember one that merged for longer; a caller that writes what it read
+   * down to compare it with the pull request later (a head, a description) calls this first. A host that holds nothing back has nothing to drop, and is read as one that has it. Since contract 5.20 (HEY-692), `fromEvent` says an event named the pull
+   * request, which tells the host that events arrive, and a host that is short of its allowance may then leave it to its next list.
    */
-  refreshPull?(url: string): void;
+  refreshPull?(url: string, options?: RefreshOptions): void;
   /**
    * Listens to what happens to the pull request at `url` (contract 4.18, optional, HEY-287), telling `listener`, and returns what stops it. Events that happened before `attached`, or while the stream was detached, are not replayed.
    * It tells nothing before it has returned.

@@ -54,7 +54,7 @@ export async function described(result: ExecResult, call: MadeCall, { run, now =
 const numberOf = (text: string | undefined): number | null => (text === undefined ? null : Number(text));
 
 /** The response head `gh api -i` printed on `stdout`, or null when it printed none. PURE. */
-function responseOf(stdout: string): Response | null {
+export function responseOf(stdout: string): Response | null {
   const status = HEAD_STATUS.exec(stdout)?.[1];
   if (status === undefined) return null;
   const [head] = stdout.split(/\r?\n\r?\n/, 1);

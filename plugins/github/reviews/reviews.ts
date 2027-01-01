@@ -71,7 +71,7 @@ async function stateRead({ snapshots, url, policy, options, remember }: StateRea
   if (unheld.length > 0) throw new Error(`the reviewer's policy reads ${unheld.join(", ")} of a pull request, which the snapshot of its repository does not hold (plugins/github/reviews/reviews.ts VIEW_FIELDS)`);
   const pull = pullOf(url);
   if (pull === null) return null;
-  if (options?.fresh === true) snapshots.invalidate(pull.repository);
+  if (options?.fresh === true) snapshots.forget(pull.repository, pull.number);
   const got = await snapshots.pull(pull.repository, pull.number);
   if (got === null) return null;
   return stateOrNull({ url, pull, got, judge, snapshots, remember });

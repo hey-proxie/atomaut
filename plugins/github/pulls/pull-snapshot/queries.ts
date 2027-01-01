@@ -18,6 +18,9 @@ export const MAX_FILE_PAGES = 10;
 
 const AUTHOR = "author { login __typename }";
 
+/** What the query cost and what is left of the allowance, which GitHub does not charge for (`spend.ts`, HEY-692). */
+const SPENT = "rateLimit { cost remaining limit resetAt }";
+
 /** How many of the pull request's newest events a person's hold is read from. The work gate's read takes the same (`rows/pulls/armed-state.ts`). */
 export const HOLD_WINDOW = 100;
 
@@ -70,17 +73,17 @@ const PULL_SELECTION = `
 /** What is asked of the repository itself: whether it is private, and whether its default branch holds the merge bot (`merge-flow/merge-flow/merge-bot.ts`). */
 const REPOSITORY_SELECTION = `isPrivate ${MERGE_BOT_FILE}`;
 
-export const LIST_QUERY = `query($owner: String!, $repo: String!, $after: String) { repository(owner: $owner, name: $repo) { ${REPOSITORY_SELECTION}
+export const LIST_QUERY = `query($owner: String!, $repo: String!, $after: String) { ${SPENT} repository(owner: $owner, name: $repo) { ${REPOSITORY_SELECTION}
   pullRequests(states: OPEN, first: ${PAGE}, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) { pageInfo { hasNextPage endCursor } nodes {${PULL_SELECTION}
   } }
 } }`;
 
-export const ONE_QUERY = `query($owner: String!, $repo: String!, $number: Int!) { repository(owner: $owner, name: $repo) { ${REPOSITORY_SELECTION}
+export const ONE_QUERY = `query($owner: String!, $repo: String!, $number: Int!) { ${SPENT} repository(owner: $owner, name: $repo) { ${REPOSITORY_SELECTION}
   pullRequest(number: $number) {${PULL_SELECTION}
   }
 } }`;
 
 /** The page of changed files after `cursor`, read the same way as the first page of a pull request. */
-export const FILES_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $cursor: String!) { repository(owner: $owner, name: $repo) { pullRequest(number: $number) {
+export const FILES_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $cursor: String!) { ${SPENT} repository(owner: $owner, name: $repo) { pullRequest(number: $number) {
   files(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { path } }
 } } }`;

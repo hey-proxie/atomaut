@@ -172,6 +172,19 @@ The home page is **Hosts and failures**: the last 24 hours, with a host picker a
 - A terminal's `machine.local.failed` is stored at once as an ordinary line. When no `machine.local.recovered` of its episode follows within a minute, one more line says so, as an error.
 - Some lines say "error" and are no failure, and are not counted: a page server's access line (`announcement-emulator-frozen-pages`) with a status under 500; the kernel's AppArmor denial for `who`, for a headless browser under `unprivileged_userns`, and for the socket of a sandbox that a `locale` was started in; anything of a `*-frozen-pages-test-*` unit, which tests make fail; anything of a run's `agent-org-run-*.scope`, whose programs are not the board's (the run's record says when it failed); and a prune job's report of what it kept. The `/tmp` prune's report also states its own levels: ` level=info` on each line that names a path it kept or removed, and ` level=error` on the paths it could not remove, so those lines are read the same with no unit on them. This is decided on the host that writes the line, from the rules its last update left there; lines already stored keep their old mark.
 
+### GitHub's allowances
+
+Each App of `github.identity` has an hourly allowance for GraphQL and one for REST, and every worker on the host spends the same ones as the board (HEY-692). At most every 2 minutes, with a tracker refresh, the board reads each off a real call made as the App (about 30 calls an hour in each) and sends:
+
+| Figure | Labels | What it is |
+| --- | --- | --- |
+| `atomaut_github_allowance_left`, `_limit`, `_left_percent`, `_resets_at_seconds` | `host`, `app` (its slug, or its role), `pool` (`graphql`, `rest`) | what is left. One that could not be read is not sent. An App that shows two counters at once is sent as the one with the least left, until its reset |
+| `atomaut_github_points_last_hour` | `host`, `account`, `caller` (the script), `query` (what a GraphQL call reads) | the GraphQL points each caller spent in the last hour, the board's and the workers', from the `gh` wrapper's ledgers. The 20 largest of an account, the rest as `other`. The board's queries say their own cost; the rest share what the counter moved, which is an inference |
+
+Under 20% left, `needs_attention` lists it under health and `check_in` has a line, such as `GitHub allowance low: atomaut-workers GraphQL, 12% left (600 of 5000), resets 18:15Z`. An allowance that cannot be read is said as `not read`.
+
+**What the board spends on open pull requests.** It reads a repository's whole list (6 points for 10 pull requests) every 60 seconds, or every 5 minutes while GitHub's events of that repository arrive; an event reads the one pull request it names (1 point). With GraphQL under 20% left, or after it has spent 2,000 points on these reads in an hour, the list is read every 15 minutes and events wait for it. A read a merge decision or a person asks for is still made.
+
 ## What holds us back
 
 The dashboard **What holds us back** (linked at the top of Hosts and failures) has one line at the top that names what holds back each host whose board sends figures, then one row for each host: processor use beside the job slots in use, who holds the cores and the booked memory, the commands that wait for cores, the tickets that wait, queued tickets by reason, runs by state, pressure, the processor's temperature, drive activity and drive space. The board's figures come from the host's own board once a minute, so a host that has no board, or whose board has no `metrics` set, shows none of them. A host with no processor sensor reads "No sensor on this host".
