@@ -12,6 +12,9 @@ import type { HeldTexts, Person } from "./guidance.types.ts";
 import { put } from "./guidance-checkout.test.support.ts";
 import type { GuidanceCommand } from "./interview.types.ts";
 
+/** The filesystem's root: a temporary folder can itself lie inside a checkout. */
+const OUTSIDE_ANY_CHECKOUT = "/";
+
 /** A checkout holding `files`: a folder with a `.git`, which is all the command looks for. */
 function checkout(files: HeldTexts = {}): string {
   const root = temporaryDirectory("interview-");
@@ -117,6 +120,6 @@ test("HEY-638: the interview needs a terminal, and both actions a checkout and a
   await assert.rejects(runGuidance(["interview"], { ...command(root), interactive: false }), /needs a terminal/);
   await assert.rejects(runGuidance(["write"], command(root)), /usage/);
   await assert.rejects(runGuidance(["check", "twice"], command(root)), /usage/);
-  const elsewhere = command(temporaryDirectory("no-checkout-"));
+  const elsewhere = command(OUTSIDE_ANY_CHECKOUT);
   await assert.rejects(runGuidance(["check"], elsewhere), /in no git checkout/);
 });
