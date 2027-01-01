@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The merge queue's removal of a pull request no ticket holds and nobody follows, when its change did not cause it (HEY-545, HEY-679): it is put back, when it was armed as it entered the queue. A draft never reaches here, and a fork's is left out.
+ * The merge queue's removal of a pull request no ticket holds and nobody follows, when its change did not cause it: it is put back (HEY-679), and for jobs GitHub could not start only when it was armed as it entered the queue (HEY-545). A draft never reaches here, and a fork's is left out.
  */
 import { inPersonsHandsOf } from "../followed-pulls/following.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -19,7 +19,8 @@ export async function answerUnstartedRemoval(context: PoolContext, pull: PullSna
   const { entry } = await judgeRemoval(context, judged, () => readRemovalFailure(context, url, judged.removal));
   const spared = await sparedOf(context, { url, entry });
   if (spared === null) return;
-  const barred = spared.entry.returned?.after === spared.entry.at ? null : await unarmedWords(context, url);
+  const isForArmedOnly = spared.entry.unstarted !== undefined && spared.entry.returned?.after !== spared.entry.at;
+  const barred = isForArmedOnly ? await unarmedWords(context, url) : null;
   await returnToQueue({ context, url, read: feedback, ...spared, lead: "ticketless:", ...(barred !== null && { barred }) });
 }
 

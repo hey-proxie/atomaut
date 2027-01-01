@@ -87,7 +87,7 @@ test("HEY-545: an outside author's pull request is put back too", async () => {
 
 const timedOut = { queue: { queued: false, removals: [{ ...ejection(0), reason: "checks_timed_out" }] } };
 
-test("HEY-679: an armed pull request the queue's time ran out on is put back with no run read; one never armed is not", async () => {
+test("HEY-679: a pull request the queue's time ran out on is put back with no run read, armed or not when it entered", async () => {
   const armed = await board({ feedback: timedOut });
   const log = await armed.sweep();
   assert.match(log, /the merge queue's time for its checks ran out; the arm bot was asked to queue it again/);
@@ -95,8 +95,8 @@ test("HEY-679: an armed pull request the queue's time ran out on is put back wit
   await armed.sweep();
   assert.equal(armed.world.asked.length, 1);
   const unarmed = await board({ feedback: timedOut, events: ARMED_EVENTS.slice(1) });
-  assert.match(await unarmed.sweep(), /not queued again: it was not armed when it entered the queue/);
-  assert.deepEqual(unarmed.world.asked, []);
+  await unarmed.sweep();
+  assert.equal(unarmed.world.asked.length, 1, "one queued by hand goes back too");
 });
 
 test("HEY-545: a followed pull request is left to the following", async () => {

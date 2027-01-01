@@ -104,13 +104,13 @@ test("HEY-679: a failure already answered as the change's own stays so, though m
   assert.equal(asks(run), 0);
 });
 
-test("HEY-679: while main cannot say, nothing is decided; half an hour on it is answered as the change's own", async () => {
+test("HEY-679: while main cannot say, nothing is decided, however long; once it says the check passed all along, the failure is the change's own", async () => {
   const run = thrownOut((host) => host.seedDefaultBranch(REPO, [], { passing: [], pending: ["middleware"] }));
-  run.clock.at = removal(0).at + 30 * MINUTE - 1;
+  run.clock.at = removal(0).at + 120 * MINUTE;
   await watching(run.pool);
   assert.match(note(run), /whether the default branch has it too cannot be told yet/);
   assert.deepEqual([asks(run), asked(run.host, "rerunFailedChecks")], [0, []]);
-  run.clock.at += 1;
+  run.host.seedDefaultBranch(REPO, [], GREEN);
   await watching(run.pool);
   assertOwn(run);
 });

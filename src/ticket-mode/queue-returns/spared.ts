@@ -6,7 +6,6 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readMain } from "../pool-checks/pool-foreign-checks.ts";
-import { RETRY_WAIT_MS } from "../pr-state-machine/merge-queue-types.ts";
 import { causeWords, mainVerdict, mainWords, mendVerdict } from "./causes.ts";
 import { mainRedsOf } from "./main-reds.ts";
 import type { Decision, Failed, FailedJobs, Judging, MainVerdict, QueueReturn, SparedLook, SparedRemoval } from "./queue-returns.types.ts";
@@ -33,8 +32,8 @@ async function sparedByMain(context: PoolContext, url: string, { entry, failed }
   const main = await readMain(context, repository);
   if (entry.onMain === true) return mainAnswer(entry, failed, mendVerdict(failed.names, main));
   const verdict = await firstVerdict(context, repository, { entry, failed, main });
-  if (verdict.kind === "unsure" && context.now() - entry.at < RETRY_WAIT_MS) return untold(entry, failed);
-  const isOwn = verdict.kind === "own" || verdict.kind === "unsure";
+  if (verdict.kind === "unsure") return untold(entry, failed);
+  const isOwn = verdict.kind === "own";
   const judged = await decided(context, url, { entry, whose: isOwn ? { own: true } : { onMain: true } });
   return isOwn ? null : mainAnswer(judged, failed, verdict);
 }
