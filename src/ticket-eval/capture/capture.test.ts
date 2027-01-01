@@ -324,3 +324,14 @@ test("capture --check names the file of the case it cannot read", async () => {
   writeFileSync(join(folder, "held-out", "later-fixes.json"), "{ broken");
   assert.throws(() => checkCase(folder, dependencies.leakPatterns), /held-out\/later-fixes\.json/);
 });
+
+test("a parent ticket with no files ends where the next section starts, so the merged steps stay out", async () => {
+  const { ticketDirectory, dependencies } = world({ readAt: "2026-02-01T09:00:00.000Z" });
+  const saved = join(ticketDirectory, "brief.md");
+  const parent = "## The parent ticket\n\nABC-0: Lists\n\n> all lists\n\n## Steps already merged";
+  writeFileSync(saved, readFileSync(saved, "utf8").replace("## Steps already merged", () => parent));
+  const { folder } = await captureCase(KEY, dependencies);
+  const ticket = readFileSync(join(folder, "builder", "ticket.md"), "utf8");
+  assert.match(ticket, /> all lists/);
+  assert.doesNotMatch(ticket, /Steps already merged|step 1/);
+});

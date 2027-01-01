@@ -24,12 +24,12 @@ test("a past pull request is read with GETs: when, the parent of its oldest comm
     [PULL]: JSON.stringify({ created_at: "2026-02-01T10:00:00Z", merged_at: null }),
     [`${PULL}/commits`]: JSON.stringify([[{ parents: [{ sha: "start" }] }], [{ parents: [{ sha: "later" }] }]]),
     [`${PULL}/reviews`]: JSON.stringify([[{ body: "fix it", user: { login: "rev" }, submitted_at: "t1" }, { body: "" }, { body: null }]]),
-    [`${PULL}/comments`]: JSON.stringify([[{ body: "here", path: "a.ts", created_at: "t2" }]]),
+    [`${PULL}/comments`]: JSON.stringify([[{ body: "here", path: "a.ts", created_at: "t2" }, { body: "undated" }]]),
     diff: "diff --git a/a b/a",
   });
   assert.deepEqual(pastPullOf({ repo: "o/r", number: 7, run }), {
     createdAt: "2026-02-01T10:00:00Z", mergedAt: null, startSha: "start", diff: "diff --git a/a b/a",
-    comments: [{ author: "rev", at: "t1", path: null, body: "fix it" }, { author: "", at: "t2", path: "a.ts", body: "here" }],
+    comments: [{ author: "rev", at: "t1", path: null, body: "fix it" }, { author: "", at: "t2", path: "a.ts", body: "here" }, { author: "", at: "", path: null, body: "undated" }],
   });
   assert.ok(seen.every((arguments_) => arguments_[0] === "api" && !arguments_.includes("-X")));
 });
