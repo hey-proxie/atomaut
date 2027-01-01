@@ -91,13 +91,13 @@ export async function close(recording: Recording): Promise<object> {
   return { isClosed: true };
 }
 
-/** Closes the inspector of the board of `options`. One that ended with its board's process needs nothing, and a new board is not signalled for it. */
+/** Closes, through `inspection`, the inspector of the board of `options`. One that ended with its board's process needs nothing, and a new board is not signalled for it. */
 async function shut(inspection: Inspection, options: RecorderOptions): Promise<void> {
   const open = await reachable(inspection, options);
   if (open !== null) await closeInspector(open, options.port);
 }
 
-/** `inspection`, or when its connection has ended a new one to the inspector still open, or null when none is. */
+/** `inspection`, or when its connection has ended a new one to the inspector of the board of `options` still open, or null when none is. */
 async function reachable(inspection: Inspection, options: RecorderOptions): Promise<Inspection | null> {
   try {
     await inspection.targets[0].post("Runtime.evaluate", { expression: "1" });
