@@ -35,11 +35,13 @@ const readLedger = async (path: string): Promise<string> => {
   }
 };
 
+/** The call ledgers the points are counted from: the wrapper's, and the reviewer's in its own config directory. */
+export const ledgerPaths = (): string[] => [...ghLedgerFiles(), join(REVIEWER_GH_CONFIG_DIR, "gh-calls.tsv")];
+
 const liveSeams: AllowanceSeams = {
   accounts: () => accountsOf(hostFilePath(process.env, homedir())),
   ledgers: async () => {
-    const files = [...ghLedgerFiles(), join(REVIEWER_GH_CONFIG_DIR, "gh-calls.tsv")];
-    const texts = await Promise.all(files.map(readLedger));
+    const texts = await Promise.all(ledgerPaths().map((path) => readLedger(path)));
     return texts.flatMap((text) => parseLedger(text));
   },
   send: sendSamples,

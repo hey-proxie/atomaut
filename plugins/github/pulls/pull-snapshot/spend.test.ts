@@ -230,7 +230,7 @@ test("HEY-692: a low allowance stops counting at its reset, and a busy hour an h
   const low = spendOf(time.now);
   low.note(answer(1, 10), false);
   const busy = spendOf(time.now);
-  busy.note(answer(LIMIT / 2, LIMIT - 1), true);
+  busy.note(answer(LIMIT * 0.4, LIMIT - 1), true);
   assert.deepEqual([low.isTight(), busy.isTight()], [true, true]);
   time.advance(HOUR_MS);
   assert.deepEqual([low.isTight(), busy.isTight()], [false, false]);

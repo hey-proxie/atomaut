@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import type { AllowanceAccount, AllowanceReading } from "../../plugins/contracts/allowances.types.ts";
+import { REVIEWER_GH_CONFIG_DIR } from "../../reviewer/reviewer-gh-config-directory.ts";
 import { loadSignals } from "../board-signals/store.ts";
+import { SOURCES } from "../board-signals/sweep.ts";
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import { accountsOf } from "./accounts.ts";
 import type { Board, Points, Work } from "./github-allowances.types.ts";
-import { syncGithubAllowances } from "./sweep.ts";
+import { ledgerPaths, syncGithubAllowances } from "./sweep.ts";
 
 const NOW = Date.parse("2027-01-01T18:00:00Z");
 const appOf = (appId: string, over: Record<string, string> = {}) => ({ mode: "github-apps", appId, keyPath: "/k", ...over });
@@ -65,6 +67,12 @@ test("HEY-692: an allowance with nothing left is not asked again before its rese
   await syncGithubAllowances(board, seams);
   assert.deepEqual(asked, [["graphql", "rest"], ["rest"], ["graphql", "rest"]]);
 }));
+
+test("HEY-692: the board's refresh looks at the allowances, and counts the ledger of every account that calls", () => {
+  assert.ok(SOURCES.some(({ name }) => name === "github allowances"));
+  const directories = [join(homedir(), "workers", "gh"), join(homedir(), "leads", "gh"), join(homedir(), ".config", "gh"), REVIEWER_GH_CONFIG_DIR];
+  assert.deepEqual(ledgerPaths(), directories.map((directory) => join(directory, "gh-calls.tsv")));
+});
 
 test("HEY-692: an allowance that cannot be read is listed as not read", () => inDirectory(async (directory) => {
   const { board, seams } = boardIn(directory, () => 600);
