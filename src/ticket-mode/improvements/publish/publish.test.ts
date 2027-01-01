@@ -1,15 +1,16 @@
 /** HEY-642: what `publish` refuses before it reads a proposal or starts a program, the draft's words, and that nothing of the board reaches any of it. */
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { Results } from "../../../ticket-eval/results.types.ts";
+import { improveAnswer } from "../command.ts";
 import { askFor, NOW, repeatedFailure, standIn } from "../propose.test.support.ts";
 import { propose } from "../propose.ts";
 import type { Candidates } from "../propose.types.ts";
-import { ON as DRAFTS_ON, standInWorld, withChanged } from "./publish.test.support.ts";
+import { folderOf, ON as DRAFTS_ON, standInWorld, withChanged } from "./publish.test.support.ts";
 import type { Change, TrialChange } from "./publish.test.support.types.ts";
 import { publish } from "./publish.ts";
 import type { PublishDependencies, Qualified } from "./publish.types.ts";
@@ -112,6 +113,23 @@ test("a checkout named by a relative path is read from its whole path, which the
   };
   await publish({ id, repo: "a-checkout" }, { ...dependencies, tree: { ...tree, remake } });
   assert.deepEqual(sources, [join(process.cwd(), "a-checkout")]);
+});
+
+test("a proposal whose plan is gone is refused by the file's name", async () => {
+  const { board, id, dependencies } = await standInWorld();
+  rmSync(join(folderOf(board, id), "plan.json"));
+  await assert.rejects(publish({ id, repo: null }, dependencies), /plan\.json is not there \(folders are removed after 180 days\)/);
+});
+
+test("the command hands the checkout it is given to the publication", async () => {
+  const { board, id, dependencies, tree } = await standInWorld();
+  const sources: string[] = [];
+  const remake: typeof tree.remake = (ask) => {
+    sources.push(ask.source);
+    return tree.remake(ask);
+  };
+  await improveAnswer(["publish", id, "--repo=/a-checkout"], () => board, { now: NOW, publishing: () => Promise.resolve({ ...dependencies, tree: { ...tree, remake } }) });
+  assert.deepEqual(sources, ["/a-checkout"]);
 });
 
 test("an open draft of the problem and a branch that ever had a pull request are refused, so one patch gives one draft", async () => {

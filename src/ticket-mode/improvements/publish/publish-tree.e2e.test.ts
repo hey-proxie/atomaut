@@ -18,4 +18,7 @@ test("a draft's commit is pushed once, as the checkout's author, and a branch wi
   assert.equal(fixtureGit(source, "log", "--format=%an", "-1", "FETCH_HEAD").trim(), "A Person");
   fixtureGit(source, "push", "--quiet", "--force", "origin", "main:refs/heads/improve/a-b");
   assert.throws(() => pushDraft(draft), /is there already with other content/);
+  const onAnotherBase = fixtureGit(draft.made.clone, "commit-tree", "HEAD^{tree}", "-p", draft.made.candidate, "-m", "the same files on another base").trim();
+  fixtureGit(draft.made.clone, "push", "--quiet", "--force", target.url, `${onAnotherBase}:refs/heads/improve/a-b`);
+  assert.throws(() => pushDraft(draft), /is there already with other content/);
 });
