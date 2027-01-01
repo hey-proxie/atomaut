@@ -94,7 +94,7 @@ function preToolVerdict(ticketDirectory: string, tool: string, payload: ToolPayl
   return withNotes(gated, folder.notes);
 }
 
-/** The folder the call of `payload` is made in, when it names one. */
+/** The folder a call is made in, when the payload's `cwd` names one. */
 const cwdOf = ({ cwd }: ToolPayload): string | undefined => (typeof cwd === "string" ? cwd : undefined);
 
 function readFolderSettings(ticketDirectory: string): FolderSettings {
