@@ -44,7 +44,7 @@ test("HEY-692: a GraphQL refusal with a response head gives its status, message 
 test("HEY-692: a limit that printed no head asks one real call of its pool, as the same account", async () => {
   const { refusal, probes } = await refusalOf(failed(`GraphQL: ${EXCEEDED}\n`), { asked: ["pr", "list"] });
   assert.deepEqual(refusal, { kind: "gh pr list", pool: "graphql", status: null, message: EXCEEDED, reset: RESET * 1000, isSpent: true });
-  assert.deepEqual(probes, [{ arguments_: ["api", "-i", "graphql", "-f", "query={viewer{login}}"], options: { timeoutMs: PROBE_TIMEOUT_MS, countedByCaller: true, env: { GH_CONFIG_DIR: "/workers" } } }]);
+  assert.deepEqual(probes, [{ arguments_: ["api", "graphql", "-i", "-f", "query={viewer{login}}"], options: { timeoutMs: PROBE_TIMEOUT_MS, countedByCaller: true, env: { GH_CONFIG_DIR: "/workers" } } }]);
   const rest = await refusalOf(failed("gh: API rate limit exceeded (HTTP 403)\n"), { asked: ["api", "repos/a/b"] });
   assert.deepEqual([rest.refusal.status, rest.probes[0].arguments_], [403, ["api", "-i", "user"]]);
   const search = await refusalOf(failed("HTTP 403: API rate limit exceeded (https://api.github.com/search)\n"), { asked: ["search", "prs", "x"] });
@@ -163,7 +163,7 @@ test("HEY-692: through the board's runner one refusal holds GraphQL and not REST
   const refused = await failureOf(gh(["pr", "view", "1"]));
   assert.match(refused, /^GitHub is unavailable: its GraphQL limit is reached/);
   assert.equal(await gh(["api", "user"]), "ok");
-  assert.deepEqual(runs, ["pr list", "api -i graphql -f query={viewer{login}}", "api user"]);
+  assert.deepEqual(runs, ["pr list", "api graphql -i -f query={viewer{login}}", "api user"]);
   assert.equal([refused, ...lines].some((line) => line.includes(token)), false);
   assert.match(lines[0], /^GitHub is not answering GraphQL calls: gh pr list was refused \(no HTTP status, "message left out: it held a secret"/);
 });

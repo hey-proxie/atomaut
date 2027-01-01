@@ -87,7 +87,7 @@ function headsOf(context: PoolContext, url: string): string[] {
  * @param url the pull request's address
  */
 async function recordStanding(context: PoolContext, url: string): Promise<void> {
-  context.codeHost.refreshPull?.(url, { fromEvent: true });
+  context.codeHost.refreshPull?.(url);
   watchHoldersAtOnce(context, url);
   await recordPullStandingNow(context, url);
 }

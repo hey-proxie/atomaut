@@ -16,7 +16,7 @@ const PROBE_SHARED_MS = 10_000;
 
 /** One real call of each pool, whose response head says when the pool returns. `rate_limit` is not asked: its counts are wrong for these tokens. */
 const PROBES: Readonly<Record<CallPool, readonly string[]>> = {
-  graphql: ["api", "-i", "graphql", "-f", "query={viewer{login}}"],
+  graphql: ["api", "graphql", "-i", "-f", "query={viewer{login}}"],
   rest: ["api", "-i", "user"],
   search: ["api", "-i", "search/users?q=a&per_page=1"],
 };

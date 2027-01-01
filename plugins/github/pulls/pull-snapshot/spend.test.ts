@@ -5,7 +5,7 @@ import type { AsyncGh } from "../../index.types.ts";
 import { createPullSnapshots } from "../pull-snapshot.ts";
 import type { PullSnapshots } from "../pull-snapshot.types.ts";
 import { clock } from "../pull-snapshot-fixture.ts";
-import { EVENT_FED_TTL_MS, EVENT_HEARD_MS, LOW_ALLOWANCE_TTL_MS, SNAPSHOT_TTL_MS } from "./lifetimes.ts";
+import { EVENT_FED_TTL_MS, EVENT_HEARD_MS, FAILURE_TTL_MS, LOW_ALLOWANCE_TTL_MS, SNAPSHOT_TTL_MS } from "./lifetimes.ts";
 import type { Second } from "./spend.types.ts";
 
 const LIMIT = 5000;
@@ -145,4 +145,79 @@ test("HEY-692: below 20% left the list slows down and events wait for it, and a 
   snapshots.forget(REPOSITORY, 1);
   assert.equal(await titleOf(snapshots, 1), "second");
   assert.equal(world.charged.singles, 1);
+});
+
+test("HEY-692: a pull request whose read alone fails answers null and is not asked again for a while, and a newer event asks at once", async () => {
+  const world = github(1);
+  const time = clock();
+  let isDown = false;
+  const snapshots = createPullSnapshots({ gh: async (arguments_) => (isDown ? Promise.reject(new Error("HTTP 502")) : world.gh(arguments_)), now: time.now });
+  await snapshots.snapshot(REPOSITORY);
+  isDown = true;
+  snapshots.forget(REPOSITORY, 1);
+  assert.equal(await snapshots.pull(REPOSITORY, 1), null);
+  isDown = false;
+  assert.equal(await snapshots.pull(REPOSITORY, 1), null);
+  time.advance(FAILURE_TTL_MS);
+  assert.notEqual(await snapshots.pull(REPOSITORY, 1), null);
+  assert.equal(world.charged.singles, 1);
+});
+
+test("HEY-692: a slow read that a newer event overtook does not put its older answer back", async () => {
+  const world = github(1);
+  const slow = Promise.withResolvers<boolean>();
+  let isSlow = false;
+  const gh: AsyncGh = async (arguments_) => {
+    const answer = await world.gh(arguments_);
+    if (isSlow) await slow.promise;
+    return answer;
+  };
+  const snapshots = createPullSnapshots({ gh, now: clock().now });
+  await snapshots.snapshot(REPOSITORY);
+  snapshots.forget(REPOSITORY, 1);
+  isSlow = true;
+  const older = snapshots.pull(REPOSITORY, 1);
+  isSlow = false;
+  world.titles.set(1, "second");
+  snapshots.forget(REPOSITORY, 1);
+  assert.equal(await titleOf(snapshots, 1), "second");
+  slow.resolve(true);
+  await older;
+  assert.equal(await titleOf(snapshots, 1), "second");
+});
+
+test("HEY-692: a list that was being read when a pull request was read alone does not bury the newer answer", async () => {
+  const world = github(1);
+  const slow = Promise.withResolvers<boolean>();
+  const time = clock();
+  let isSlow = false;
+  const gh: AsyncGh = async (arguments_) => {
+    const answer = await world.gh(arguments_);
+    if (isSlow) await slow.promise;
+    return answer;
+  };
+  const snapshots = createPullSnapshots({ gh, now: time.now });
+  await snapshots.snapshot(REPOSITORY);
+  time.advance(SNAPSHOT_TTL_MS);
+  isSlow = true;
+  const listing = snapshots.snapshot(REPOSITORY);
+  isSlow = false;
+  world.titles.set(1, "second");
+  snapshots.forget(REPOSITORY, 1, { fromEvent: true });
+  assert.equal(await titleOf(snapshots, 1), "second");
+  slow.resolve(true);
+  await listing;
+  assert.equal(await titleOf(snapshots, 1), "second");
+});
+
+test("HEY-692: a list that fails to be read again is still served for a while after the life it had", async () => {
+  const world = github(1);
+  const time = clock();
+  let isDown = false;
+  const snapshots = createPullSnapshots({ gh: async (arguments_) => (isDown ? Promise.reject(new Error("HTTP 502")) : world.gh(arguments_)), now: time.now });
+  snapshots.forget(REPOSITORY, 1, { fromEvent: true });
+  await snapshots.snapshot(REPOSITORY);
+  isDown = true;
+  time.advance(EVENT_FED_TTL_MS);
+  assert.notEqual(await snapshots.snapshot(REPOSITORY), null);
 });

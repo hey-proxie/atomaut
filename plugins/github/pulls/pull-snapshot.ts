@@ -1,4 +1,4 @@
-import type { ForgottenPull, LoadedList, PlacedRead, PullNode, PullRead, PullSnapshotDependencies, PullSnapshots, RepositorySnapshot, SnapshotEntry, SnapshotState, SnapshotStateOptions, UnlistedPullRequest } from "./pull-snapshot.types.ts";
+import type { ForgottenPull, LoadedList, PlacedRead, PullNode, PullRead, PullSnapshotDependencies, PullSnapshots, RepositorySnapshot, SingleRead, SnapshotEntry, SnapshotState, SnapshotStateOptions, UnlistedPullRequest } from "./pull-snapshot.types.ts";
 import { setInBoundedMap } from "./pull-snapshot/bounded-map.ts";
 import { headBotReader } from "./pull-snapshot/head-bot.ts";
 import { EVENT_FED_TTL_MS, EVENT_HEARD_MS, FAILURE_TTL_MS, LOW_ALLOWANCE_TTL_MS, SNAPSHOT_TTL_MS, STALE_TTL_MS, TERMINAL_TTL_MS } from "./pull-snapshot/lifetimes.ts";
@@ -41,7 +41,7 @@ async function snapshotOfEntry(state: SnapshotState, repository: string): Promis
   if (entry === null) return null;
   const marked = marksOf(state, repository).map(([key]) => Number(key.slice(repository.length + 1)));
   await Promise.all(marked.map((number) => readMarked(state, { repository, number, entry })));
-  return entry.snapshot;
+  return (state.entries.get(repository) ?? entry).snapshot;
 }
 
 function snapshotStateOf({ gh, now, ttlMs }: SnapshotStateOptions): SnapshotState {
@@ -86,7 +86,7 @@ function listLifeOf(state: SnapshotState, repository: string): number {
 }
 
 function staleOf(state: SnapshotState, repository: string, kept: SnapshotEntry | undefined): SnapshotEntry | null {
-  if (kept !== undefined && state.now() < kept.snapshot.at + STALE_TTL_MS) return kept;
+  if (kept !== undefined && state.now() < kept.snapshot.at + listLifeOf(state, repository) + STALE_TTL_MS - SNAPSHOT_TTL_MS) return kept;
   state.entries.delete(repository);
   return null;
 }
@@ -138,15 +138,24 @@ async function readUnlisted(state: SnapshotState, { repository, number, entry }:
   return read;
 }
 
-/** Reads alone the pull request `number` of `repository` that an event or a caller marked as changed in `state`, and puts what it read in the place of what `entry` held. A read that fails keeps the mark. */
+/**
+ * Reads alone the pull request `number` of `repository` that an event or a caller marked as changed in `state`, and puts what it read in the place of what the list held (`entry`, or a newer list). A read that fails keeps the mark and is not made
+ * again for a while. One overtaken by a newer mark is not kept, and while a list is being read the mark stays, since that list may be older than this read.
+ */
 async function readMarked(state: SnapshotState, { repository, number, entry }: UnlistedPullRequest): Promise<PullRead | null> {
   const key = `${repository}#${number}`;
+  if (state.now() < (state.failedUntil.get(key) ?? 0)) return null;
   const mark = state.stale.get(key);
   const read = await oneOf(state, repository, number);
-  if (read === null) return null;
-  unmark(state, key, mark);
-  place(state, entry, { key, number, read });
+  if (read === null) state.failedUntil.set(key, state.now() + FAILURE_TTL_MS);
+  else if (state.stale.get(key) === mark) keepOne(state, { repository, number, read, entry, mark });
   return read;
+}
+
+function keepOne(state: SnapshotState, { repository, number, read, entry, mark }: SingleRead): void {
+  const key = `${repository}#${number}`;
+  if (!state.loading.has(repository)) unmark(state, key, mark);
+  place(state, state.entries.get(repository) ?? entry, { key, number, read });
 }
 
 function place(state: SnapshotState, entry: SnapshotEntry, { key, number, read }: PlacedRead): void {
@@ -176,14 +185,18 @@ function invalidateSnapshot(state: SnapshotState, repository: string): void {
  * to the list while the spend is tight.
  */
 function forgetPull(state: SnapshotState, { repository, number, isFromEvent }: ForgottenPull): void {
-  if (isFromEvent) {
-    state.heard.set(repository, state.now());
-    if (state.spend.isTight()) return;
-  }
+  if (isFromEvent && isLeftToList(state, repository)) return;
   const key = `${repository}#${number}`;
   state.notOpen.delete(key);
   state.oneLoading.delete(key);
+  state.failedUntil.delete(key);
   const count = (state.forgotten.get(key) ?? 0) + 1;
   setInBoundedMap(state.forgotten, key, count);
   setInBoundedMap(state.stale, key, count);
+}
+
+/** Notes in `state` that an event of `repository` arrived, and says whether the spend is so tight that what it names is left to the list. */
+function isLeftToList(state: SnapshotState, repository: string): boolean {
+  state.heard.set(repository, state.now());
+  return state.spend.isTight();
 }

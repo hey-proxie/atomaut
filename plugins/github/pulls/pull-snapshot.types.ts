@@ -109,6 +109,9 @@ export type LoadedList = { snapshot: RepositorySnapshot; covered: [string, numbe
 /** A pull request to forget, and whether an event named it. */
 export type ForgottenPull = { repository: string; number: number; isFromEvent: boolean };
 
+/** A read of one marked pull request, with the list it was looked for in and the mark it was made for. */
+export type SingleRead = { repository: string; number: number; read: PullRead; entry: SnapshotEntry; mark: number | undefined };
+
 /** A pull request read alone, to be placed in its repository's snapshot. */
 export type PlacedRead = { key: string; number: number; read: PullRead };
 

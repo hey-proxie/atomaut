@@ -66,6 +66,14 @@ test("HEY-692: an allowance with nothing left is not asked again before its rese
   assert.deepEqual(asked, [["graphql", "rest"], ["rest"], ["graphql", "rest"]]);
 }));
 
+test("HEY-692: an App the host file no longer declares loses its signal", () => inDirectory(async (directory) => {
+  const { board, seams, clock } = boardIn(directory, () => 600);
+  await syncGithubAllowances(board, seams);
+  clock.now += 120_000;
+  await syncGithubAllowances(board, { ...seams, accounts: async () => [] });
+  assert.deepEqual(loadSignals(directory), []);
+}));
+
 test("HEY-692: each App the host file declares is read once, by its slug or its role, and a user account is not", () => inDirectory(async (directory) => {
   const path = join(directory, "host.json");
   await writeFile(path, JSON.stringify({ github: { identity: { scheduler: appOf("1", { slug: "atomaut-scheduler" }), workers: appOf("2"), managers: appOf("2"), reviewer: appOf("3") } } }));

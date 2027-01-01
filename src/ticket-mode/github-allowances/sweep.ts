@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { ghLedgerFiles } from "../../gh-ledger/ledger-files.ts";
 import { parseLedger } from "../../gh-ledger/parse-ledger.ts";
-import type { AllowancePool, AllowanceReading } from "../../plugins/contracts/allowances.types.ts";
+import type { AllowanceAccount, AllowancePool, AllowanceReading } from "../../plugins/contracts/allowances.types.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../../reviewer/reviewer-gh-config-directory.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import { sendSamples } from "../failure-alerts/remote-write.ts";
@@ -30,8 +30,8 @@ const readLedger = async (path: string): Promise<string> => {
   try {
     return await readFile(path, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
-    throw error;
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") log(`github allowances: ${path} could not be read, so its calls are in no figure: ${messageOf(error)}`);
+    return "";
   }
 };
 
@@ -75,9 +75,17 @@ async function readInto(context: Board, known: Map<string, Known>, seams: Allowa
     return last?.left === 0 && now < last.resetsAt;
   };
   const accounts = await seams.accounts();
+  forgetUndeclared(known, accounts);
   const asked = accounts.map((account) => ({ ...account, pools: account.pools.filter((pool) => !isSpent(account.app, pool)) }));
   const readings = (await context.codeHost.readAllowances?.(asked)) ?? [];
   for (const read of readings) keep(known, read, now);
+}
+
+/** Drops from `known` what is held of an App that is not among the `accounts` the host file declares, so its signal clears. */
+function forgetUndeclared(known: Map<string, Known>, accounts: readonly AllowanceAccount[]): void {
+  const declared = new Set(accounts.map(({ app }) => app));
+  const gone = known.entries().filter(([, { app }]) => !declared.has(app)).toArray();
+  for (const [key] of gone) known.delete(key);
 }
 
 function keep(known: Map<string, Known>, read: AllowanceReading, now: number): void {

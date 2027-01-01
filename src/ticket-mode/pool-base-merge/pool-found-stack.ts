@@ -167,6 +167,7 @@ export async function isBaseOfAnother(context: PoolContext, entry: Entry, url: s
 
 /** Whether the pull request at `url` is open and merges into `branch`, or `context` cannot read it. */
 async function isMergingInto(context: PoolContext, url: string, branch: string): Promise<boolean> {
+  context.codeHost.refreshPull?.(url);
   const read = await context.codeHost.readPullFeedback(url, NO_ACCOUNT);
   const key = `merges-into ${url} ${branch}`;
   if (read !== null) {

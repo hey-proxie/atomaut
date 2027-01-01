@@ -6,3 +6,6 @@ export type Read = Readonly<{ run: PluginDependencies["execAsync"]; account: All
 
 /** One call a test saw: its arguments and the role it was made as. */
 export type Call = Readonly<{ arguments_: readonly string[]; role: string | undefined }>;
+
+/** What an allowance's call answered, as far as it tells whose head it is. */
+export type Answered = Readonly<{ status: number | undefined; body: string }>;
