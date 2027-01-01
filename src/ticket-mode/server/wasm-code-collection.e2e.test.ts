@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { REFUSED_EXIT } from "../../install/service/refused-exit.ts";
+import type { StagesAsk } from "../board-figures/flow-figures.types.ts";
 
 const moduleUrl = (path: string) => JSON.stringify(new URL(path, import.meta.url).href);
 
@@ -23,6 +24,9 @@ test("HEY-650: once the setting is made, the board's stage threads collect no We
   }
 });
 
+/** What a stage thread is asked, over an empty `stateDir`. Typed here, because the child's program is a string the typecheck does not read. */
+const askOver = (stateDir: string): StagesAsk => ({ stateDir, repositories: [], period: { from: 0, to: 1 } });
+
 /**
  * What V8 traces while a process of its own runs `first` and then starts stage threads over `stateDirectory`, under a flag that makes it collect as often as it can.
  * The program is given without `--input-type`: a thread inherits that option, and Node refuses it for a thread started from a file.
@@ -32,7 +36,7 @@ function stageThreadsTrace(stateDirectory: string, first: string): string {
     const { stopWasmCodeCollection } = await import(${moduleUrl("wasm-code-collection.ts")});
     const { ownAnswerOffThread } = await import(${moduleUrl("../board-figures/stages-off-thread.ts")});
     ${first}
-    const ask = { stateDir: ${JSON.stringify(stateDirectory)}, repos: [], period: { from: 0, to: 1 } };
+    const ask = ${JSON.stringify(askOver(stateDirectory))};
     for (let round = 0; round < 10; round += 1) await Promise.all(Array.from({ length: 4 }, () => ownAnswerOffThread(ask)));
   })();`;
   return outputOf(["--stress-wasm-code-gc", "--trace-wasm-code-gc", "-e", program], 0);
