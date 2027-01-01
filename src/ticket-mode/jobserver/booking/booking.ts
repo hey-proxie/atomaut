@@ -21,7 +21,7 @@ import type { Sample } from "../../host-pressure/sample.types.ts";
 import { BYTES_PER_GB, heldToHost } from "../budget.ts";
 import type { Ask, Elastic, Lease, NextAllowed, Wanted } from "../index.types.ts";
 import type { AskedAgain, ByWorkers, Fits, JobsOf, MeasuredPeak, NeededSizing, PerJob, TotalFor, TotalJobs } from "./booking.types.ts";
-import { heldToGrowBack, loanReturned, neededBytes } from "./ledger.ts";
+import { heldToGrowBack, loanReturned, roomNeeded } from "./ledger.ts";
 import { BOOKED_FROM, isSizedByWorkers, leastBytesOf, typicalWorkerBytes, workerBytes } from "./worker-memory.ts";
 
 /** What a measured peak is booked with over it. */
@@ -82,17 +82,17 @@ function sizedFromWorkers(peaks: Peaks, ask: Ask, { workers, size }: ByWorkers):
   return kept.length === 0 ? null : size(kept, { workers, margin: MARGIN, leastBytes: ask.leastBytes });
 }
 
-/** The memory that must be free for the jobs of `ask` that `sizing` names, beside its `ledger`: what `peaks` book them, and what they would add to the memory held to grow back ({@link neededBytes}). PURE. */
-export function neededFor(peaks: Peaks, ask: Ask, { ledger, ...sizing }: NeededSizing): number {
+/** The memory that must be free for the jobs of `ask` that `sizing` names, beside its `ledger`: what `peaks` book them, and what they would add to the memory held to grow back ({@link roomNeeded}). PURE. */
+export function roomNeededFor(peaks: Peaks, ask: Ask, { ledger, ...sizing }: NeededSizing): number {
   const memoryBytes = bookedBytes(peaks, ask, sizing);
   const allowedBytes = bytesByWorkers(peaks, ask, sizing.jobs) ?? memoryBytes;
-  return neededBytes({ jobs: sizing.jobs, memoryBytes, allowedBytes, isLimitBooked: true }, heldToGrowBack(ledger));
+  return roomNeeded({ jobs: sizing.jobs, memoryBytes, allowedBytes, isLimitBooked: true }, heldToGrowBack(ledger));
 }
 
-/** What marks what is given to `ask` when `peaks` size it by its workers, as a test run: the limit of its scope is its booking, with no headroom. PURE. */
+/** What marks what is given to `ask` when `peaks` size it by its workers, as a test run: the limit of its scope is what it is allowed, with no headroom. PURE. */
 export const limitedAt = (peaks: Peaks, ask: Ask): Pick<Wanted, "isLimitBooked"> => (bytesByWorkers(peaks, ask, 1) === null ? {} : { isLimitBooked: true });
 
-/** What `jobs` of `ask` are allowed together by `peaks`, a learnt total shared over `basis` jobs: a test run's workers what they are booked, and with no history of them never under the least it names (HEY-618). PURE. */
+/** What `jobs` of `ask` are allowed together by `peaks`, a learnt total shared over `basis` jobs: a test run's workers what their history says they may use, and with no history of them never under the least it names (HEY-618). PURE. */
 export const allowedTogether = (peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): number => bytesByWorkers(peaks, ask, jobs) ?? Math.max(leastBytesOf(ask), jobs * allowedPerJob(peaks, ask, basis));
 
 /** What the next run of the command `lease` holds will be allowed when it names no memory, by `peaks`, on the host of `sample`: a wide one is asked for again as its workers (HEY-528), and one that was fixed until it gave cores back as the fixed one it was (HEY-541). PURE. */

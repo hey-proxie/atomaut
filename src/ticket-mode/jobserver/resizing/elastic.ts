@@ -7,7 +7,7 @@
  * IT GROWS ONLY ON A HOST CALM FOR {@link CALM_BEFORE_GROWTH_MS}, since the load is a 1-minute average and a shorter wait would swing between growing and shrinking. Shrinking has no wait.
  */
 import { shortReason } from "../booking/floor.ts";
-import { growBackOf, heldToGrowBack, holderOf, isWide, lentBy, neededBytes, tokensLeft } from "../booking/ledger.ts";
+import { growBackOf, heldToGrowBack, holderOf, isWide, lentBy, roomNeeded, tokensLeft } from "../booking/ledger.ts";
 import { memoryRoom, reserveOf } from "../budget.ts";
 import type { Lease, ReadLook, SmallLease, Wanted } from "../index.types.ts";
 import type { CalledBack } from "./called-back.types.ts";
@@ -162,10 +162,10 @@ export function owedJobs(waiting: readonly Wanted[], look: ReadLook): number {
   return owed.jobs;
 }
 
-/** What `owed` becomes once the ask `wanted` is added, with its `jobs` and the memory it takes beside those counted ({@link neededBytes}), in the context of the host (`look`, `lent`, `cover` and `spare`), or `owed` again when the ask is passed over. PURE. */
+/** What `owed` becomes once the ask `wanted` is added, with its `jobs` and the memory it takes beside those counted ({@link roomNeeded}), in the context of the host (`look`, `lent`, `cover` and `spare`), or `owed` again when the ask is passed over. PURE. */
 function owedWith(owed: Owed, wanted: Wanted, { look, lent, cover, spare }: OwedContext): Owed {
   const { jobs } = wanted;
-  const memoryBytes = neededBytes(wanted, owed.heldBytes);
+  const memoryBytes = roomNeeded(wanted, owed.heldBytes);
   const short = Math.max(0, owed.bytes + memoryBytes - spare);
   if (short > lent.memoryBytes) return owed;
   const freeing = short === 0 ? 0 : Math.max(0, coresLeft(look)) + Math.ceil(short / lent.leastPerJobBytes);

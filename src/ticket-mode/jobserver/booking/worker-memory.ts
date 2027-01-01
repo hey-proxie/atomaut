@@ -17,7 +17,7 @@ import type { MeasuredPeak, PeakFigure, WorkerSizing } from "./booking.types.ts"
 /** What each worker more is booked: of 974 tests of this repository, 1, 4 and 8 workers peaked at 513, 715 and 1032 MiB, under 0.1 GiB for each (HEY-552). */
 export const ADDED_WORKER_BYTES = BYTES_PER_GB / 4;
 
-/** The least such a run is booked: its limit is its booking, and a history of runs that ended at once must not stop the next one as it starts. */
+/** The least such a run is booked and limited to: a history of runs that ended at once must not stop the next one as it starts. */
 const LEAST_BYTES = 2 * BYTES_PER_GB;
 
 /** The least peaks, each saying how many jobs made it, for a booking to be lowered. */

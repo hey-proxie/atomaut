@@ -2,7 +2,7 @@
 /** What a command is given as a whole, whatever jobs it could have (HEY-434, HEY-467): a `single` process takes its whole peak, and a command whose total was learnt is given it on any number of free cores. PURE. */
 import type { Peaks } from "../../host-pressure/resource-use/peaks.types.ts";
 import { unleasedServices } from "../../host-pressure/resource-use/services.ts";
-import { allowedTogether, bookedAt, bookedBytes, bytesByWorkers, cutTo, isElasticAsk, isTakingLearntTotal, learntTotal, limitedAt, mostThatFit, neededFor, totalBooking, totalFor } from "../booking/booking.ts";
+import { allowedTogether, bookedAt, bookedBytes, bytesByWorkers, cutTo, isElasticAsk, isTakingLearntTotal, learntTotal, limitedAt, mostThatFit, roomNeededFor, totalBooking, totalFor } from "../booking/booking.ts";
 import { leastBytesOf } from "../booking/worker-memory.ts";
 import { budgetFor, BYTES_PER_GB, heldToHost, memoryRoom, memoryWait, singleBytes } from "../budget.ts";
 import type { Sizing, Waiter } from "../desk.types.ts";
@@ -21,7 +21,7 @@ export function sizedByAsk(waiter: Waiter, look: Look, peaks: Peaks): Wanted {
   const free = Math.max(1, budget.jobs);
   const declared = isElasticAsk(ask) ? Math.max(ask.minJobs ?? 1, Math.min(ask.jobs ?? free, free)) : (ask.jobs ?? free);
   if (ask.jobs === undefined && ask.memoryBytes !== undefined) return totalFor(peaks, ask, { total: ask.memoryBytes, declared });
-  const fits = mostThatFit(declared, (jobs) => neededFor(peaks, ask, { jobs, basis: free, ledger: look.ledger }) <= room);
+  const fits = mostThatFit(declared, (jobs) => roomNeededFor(peaks, ask, { jobs, basis: free, ledger: look.ledger }) <= room);
   return fits >= 1 ? cutTo(peaks, ask, { jobs: fits, basis: free }) : oneThatDoesNotFit(ask, { peaks, budget, look, room });
 }
 
@@ -83,7 +83,7 @@ export function underLeast(waiter: Waiter, look: Look, peaks: Peaks): string | n
   const isUnbounded = minJobs === undefined || jobs === undefined || (minJobs === 1 && isElasticAsk(ask));
   if (isUnbounded || "unavailable" in look.sample) return null;
   const room = roomFor(budgetFor(waiter.asker, look), look);
-  const needed = neededFor(peaks, ask, { jobs: Math.min(minJobs, jobs), basis: jobs, ledger: look.ledger });
+  const needed = roomNeededFor(peaks, ask, { jobs: Math.min(minJobs, jobs), basis: jobs, ledger: look.ledger });
   return needed <= room ? null : memoryWait(needed, room, unleasedServices(look.ledger, look.sample.services));
 }
 

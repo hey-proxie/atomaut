@@ -40,12 +40,12 @@ export const heldToGrowBack = (ledger: Ledger): number => Math.max(0, ...ledger.
 export const growBackOf = ({ memoryBytes, allowedBytes = memoryBytes, isLimitBooked }: Wanted): number => (isLimitBooked === true ? Math.max(0, allowedBytes - memoryBytes) : 0);
 
 /** The memory that must be free to give what is `wanted` where `heldBytes` are held to grow back already: what it books, and what it could grow back over that, since one such amount is held for all ({@link heldToGrowBack}). PURE. */
-export const neededBytes = (wanted: Wanted, heldBytes: number): number => wanted.memoryBytes + Math.max(0, growBackOf(wanted) - heldBytes);
+export const roomNeeded = (wanted: Wanted, heldBytes: number): number => wanted.memoryBytes + Math.max(0, growBackOf(wanted) - heldBytes);
 
 /** `ledger` with nothing held for the leases `isEnded` says are ended, for a look at what their end would free. PURE. */
 export const owingNoneTo = (ledger: Ledger, isEnded: LeaseTest): Ledger => ledger.map((lease) => (isEnded(lease) ? { ...lease, startBytes: undefined } : lease));
 
-/** Whether a booking of `ledger` has come down while its run ran, so the host's reserve is not lent for as long as that lease lives (HEY-560). PURE. */
+/** Whether a booking of `ledger` has come down while its run ran, or began under the limit of its run (HEY-658), so the host's reserve is not lent for as long as that lease lives (HEY-560). PURE. */
 export const isAnyLowered = (ledger: Ledger): boolean => ledger.some((lease) => lease.startBytes !== undefined);
 
 /** The CPU tokens, of a `host`, that no lease of `ledger`, no live run's use (`runCores`) and no heavy service holds. PURE. */

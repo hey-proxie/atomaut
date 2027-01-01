@@ -8,7 +8,7 @@ import { GB, hostSample } from "../../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk } from "../desk.test.support.ts";
 import type { Ask, Lease } from "../index.types.ts";
 import { capOf } from "../leased-command/command-cap.ts";
-import { cutTo, isTakingLearntTotal, neededFor, nextAllowed } from "./booking.ts";
+import { cutTo, isTakingLearntTotal, nextAllowed,roomNeededFor } from "./booking.ts";
 
 const ROOMY = { totalBytes: 512 * GB, availableBytes: 400 * GB };
 
@@ -235,5 +235,5 @@ test("HEY-658: a test run's jobs are booked their typical figure, allowed the wo
   const booked = Math.ceil(2.6 * GB * 1.2);
   assert.deepEqual(cutTo(history, ask, sizing), { jobs: 8, memoryBytes: booked, allowedBytes: limit, isLimitBooked: true });
   const held = { id: "lease-1", unit: null, name: "suite", jobs: 1, memoryBytes: GB, startBytes: 2 * GB, pid: 2, at: 0, baselineBytes: 0 };
-  assert.deepEqual([neededFor(history, ask, { ...sizing, ledger: [] }), neededFor(history, ask, { ...sizing, ledger: [held] })], [limit, limit - GB]);
+  assert.deepEqual([roomNeededFor(history, ask, { ...sizing, ledger: [] }), roomNeededFor(history, ask, { ...sizing, ledger: [held] })], [limit, limit - GB]);
 });
