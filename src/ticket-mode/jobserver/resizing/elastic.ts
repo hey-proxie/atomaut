@@ -7,7 +7,7 @@
  * IT GROWS ONLY ON A HOST CALM FOR {@link CALM_BEFORE_GROWTH_MS}, since the load is a 1-minute average and a shorter wait would swing between growing and shrinking. Shrinking has no wait.
  */
 import { shortReason } from "../booking/floor.ts";
-import { holderOf, isWide, lentBy, tokensLeft } from "../booking/ledger.ts";
+import { growBackOf, heldToGrowBack, holderOf, isWide, lentBy, neededBytes, tokensLeft } from "../booking/ledger.ts";
 import { memoryRoom, reserveOf } from "../budget.ts";
 import type { Lease, ReadLook, SmallLease, Wanted } from "../index.types.ts";
 import type { CalledBack } from "./called-back.types.ts";
@@ -51,9 +51,10 @@ function smallOne(lease: Lease, read: ReadLook, { look, settled, now, owed, kept
   return [{ id, name, unit, jobs, heldMinutes: Math.floor((now - at) / MS_PER_MINUTE), couldHold, ...(service !== undefined && { service }) }];
 }
 
-/** The jobs a lease of `jobs` and `memoryBytes` could hold with the cores and memory free on `look`, no more than it `asked` for or can use from now on; an `elastic` one says what each takes. The workers of a wide one have their memory booked already, so only cores bound it. A booking that `givesBack` says what the command used so far, so one more job is taken to need its share of the `allowedBytes`. PURE. */
-export function couldHoldOf({ jobs, memoryBytes, allowedBytes = memoryBytes, givesBack, asked = Infinity, elastic }: Lease, look: ReadLook): number {
-  const perJob = elastic?.perJobBytes ?? (givesBack === true ? allowedBytes : memoryBytes) / jobs;
+/** The jobs a lease of `jobs` and `memoryBytes` could hold with the cores and memory free on `look`, no more than it `asked` for or can use from now on; an `elastic` one says what each takes. The workers of a wide one have their memory booked already, so only cores bound it. A booking that `givesBack`, but one of `namedMemory` from which none has gone (`startBytes`), says what the command used so far, so one more job is taken to need its share of the `allowedBytes`. PURE. */
+export function couldHoldOf({ jobs, memoryBytes, allowedBytes = memoryBytes, givesBack, namedMemory, startBytes, asked = Infinity, elastic }: Lease, look: ReadLook): number {
+  const isBookedByUse = givesBack === true && (namedMemory !== true || startBytes !== undefined);
+  const perJob = elastic?.perJobBytes ?? (isBookedByUse ? allowedBytes : memoryBytes) / jobs;
   const isBooked = elastic?.workers !== undefined;
   const more = Math.max(0, Math.min(coresLeft(look), isBooked ? Infinity : memoryJobs(look, perJob)));
   return Math.min(jobs + more, asked, elastic?.most ?? Infinity);
@@ -156,18 +157,20 @@ function evenParts(leases: readonly ElasticLease[], pool: number): ReadonlyMap<s
 export function owedJobs(waiting: readonly Wanted[], look: ReadLook): number {
   const lent = lentBy(look.ledger);
   const context: OwedContext = { look, lent, cover: coresLeft(look) + lent.jobs, spare: memoryRoom(look) };
-  let owed: Owed = { jobs: 0, bytes: 0 };
+  let owed: Owed = { jobs: 0, bytes: 0, heldBytes: heldToGrowBack(look.ledger) };
   for (const wanted of waiting) owed = owedWith(owed, wanted, context);
   return owed.jobs;
 }
 
-/** What `owed` becomes once the ask `wanted` is added, with its `jobs` and `memoryBytes`, in the context of the host (`look`, `lent`, `cover` and `spare`), or `owed` again when the ask is passed over. PURE. */
-function owedWith(owed: Owed, { jobs, memoryBytes }: Wanted, { look, lent, cover, spare }: OwedContext): Owed {
+/** What `owed` becomes once the ask `wanted` is added, with its `jobs` and the memory it takes beside those counted ({@link neededBytes}), in the context of the host (`look`, `lent`, `cover` and `spare`), or `owed` again when the ask is passed over. PURE. */
+function owedWith(owed: Owed, wanted: Wanted, { look, lent, cover, spare }: OwedContext): Owed {
+  const { jobs } = wanted;
+  const memoryBytes = neededBytes(wanted, owed.heldBytes);
   const short = Math.max(0, owed.bytes + memoryBytes - spare);
   if (short > lent.memoryBytes) return owed;
   const freeing = short === 0 ? 0 : Math.max(0, coresLeft(look)) + Math.ceil(short / lent.leastPerJobBytes);
   const total = Math.max(owed.jobs + jobs, freeing);
-  return total > cover ? owed : { jobs: total, bytes: owed.bytes + memoryBytes };
+  return total > cover ? owed : { jobs: total, bytes: owed.bytes + memoryBytes, heldBytes: Math.max(owed.heldBytes, growBackOf(wanted)) };
 }
 
 

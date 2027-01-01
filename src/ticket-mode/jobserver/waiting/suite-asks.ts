@@ -12,7 +12,7 @@ import { present } from "../../../lib/present.ts";
 import type { Peaks } from "../../host-pressure/resource-use/peaks.types.ts";
 import { unleasedServices } from "../../host-pressure/resource-use/services.ts";
 import type { Sample } from "../../host-pressure/sample.types.ts";
-import { bookedBytes, cutTo, isTakingLearntTotal } from "../booking/booking.ts";
+import { cutTo, isTakingLearntTotal, neededFor } from "../booking/booking.ts";
 import { isWide } from "../booking/ledger.ts";
 import { budgetFor, memoryWait, reserveOf } from "../budget.ts";
 import type { Reply, Waiter } from "../desk.types.ts";
@@ -104,7 +104,7 @@ export function underSuiteLeast(waiter: Waiter, look: Look, { least, peaks }: Om
   if (isJudgedElsewhere || "unavailable" in look.sample || isTotal(peaks, ask)) return null;
   const budget = budgetFor(waiter.asker, look);
   const room = roomFor(budget, look);
-  const needed = bookedBytes(peaks, ask, { jobs: least, basis: Math.max(least, budget.jobs) });
+  const needed = neededFor(peaks, ask, { jobs: least, basis: Math.max(least, budget.jobs), ledger: look.ledger });
   return needed <= room ? null : memoryWait(needed, room, unleasedServices(look.ledger, look.sample.services));
 }
 

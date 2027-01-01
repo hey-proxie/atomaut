@@ -162,15 +162,15 @@ async function oomWords(capped: Capped, figures: PeakAndCap, tell: TellStopped):
 /** The line for a command `name` killed for memory, when `what` says whether it reached its cap could not be read. PURE. */
 const memoryUnknownWords = (name: string, what: string): string => `budget: ${name} was killed for memory (exit code 137), but ${what} could not be read, so whether it reached its cap is not known`;
 
-/** What a stop of the command `capped` (its `name`, what it `leasedBytes`, `isLimitBooked` and `isMemoryNamed`) at the `cap`, having reached `peak`, says, once `tell` has said what its next run is allowed. */
-async function capWords({ name, leasedBytes, isMemoryNamed, isLimitBooked }: Capped, { peak, cap }: PeakAndCap, tell: TellStopped): Promise<string> {
+/** What a stop of the command `capped` (its `name`, what it `leasedBytes`, `isLimitBooked`, `bookedBytes` and `isMemoryNamed`) at the `cap`, having reached `peak`, says, once `tell` has said what its next run is allowed. */
+async function capWords({ name, leasedBytes, bookedBytes, isMemoryNamed, isLimitBooked }: Capped, { peak, cap }: PeakAndCap, tell: TellStopped): Promise<string> {
   const next = await tell({ peakBytes: peak, capBytes: cap });
-  return `budget: ${name} was stopped: it grew past ${gigabytes(cap)}${leaseWords({ leasedBytes, isLimitBooked }, cap)}. ${nextWords(next, { isMemoryNamed })}`;
+  return `budget: ${name} was stopped: it grew past ${gigabytes(cap)}${leaseWords({ leasedBytes, bookedBytes, isLimitBooked }, cap)}. ${nextWords(next, { isMemoryNamed })}`;
 }
 
-/** What made up the `cap` of a command that leased `leasedBytes`: just what it booked when `isLimitBooked`, else that and headroom. PURE. */
-function leaseWords({ leasedBytes, isLimitBooked }: Pick<Capped, "leasedBytes" | "isLimitBooked">, cap: number): string {
-  if (isLimitBooked === true) return ", what it booked";
+/** What made up the `cap` of a command that leased `leasedBytes`: just its limit when `isLimitBooked`, which is what it booked but for one booked at less (`bookedBytes`), else that and headroom. PURE. */
+function leaseWords({ leasedBytes, bookedBytes, isLimitBooked }: Pick<Capped, "leasedBytes" | "bookedBytes" | "isLimitBooked">, cap: number): string {
+  if (isLimitBooked === true) return bookedBytes === undefined ? ", what it booked" : `, its limit (${gigabytes(bookedBytes)} booked)`;
   return leasedBytes === null ? ", its lease and headroom" : ` (${gigabytes(leasedBytes)} leased and ${gigabytes(cap - leasedBytes)} of headroom)`;
 }
 

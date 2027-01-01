@@ -26,7 +26,7 @@ export async function killedWords(dependencies: CommandDependencies, share: Shar
   if (!scope.isCapped) return isTerminated ? uncappedOomWords(dependencies, scope.name, ask.name) : uncappedWords(ask.name);
   const oomAfter = sliceOomCount(dependencies);
   const rise = oomBefore === null || oomAfter === null ? {} : { oomRise: oomAfter - oomBefore };
-  const capped = { name: ask.name, scope: scope.name, leasedBytes: ask.elastic === true ? null : share.memoryBytes, isMemoryNamed: ask.memoryBytes !== undefined, ...(share.isLimitBooked === true && { isLimitBooked: true as const }), ...rise };
+  const capped = { name: ask.name, scope: scope.name, leasedBytes: ask.elastic === true ? null : share.memoryBytes, isMemoryNamed: ask.memoryBytes !== undefined, ...(share.isLimitBooked === true && { isLimitBooked: true as const }), ...(share.bookedBytes !== undefined && { bookedBytes: share.bookedBytes }), ...rise };
   const least = leastBytesOf({ ...ask, memoryBytes: undefined });
   return stoppedWords(dependencies, capped, (figures) => toldOfStop(dependencies, { pid: dependencies.pid, scope: scope.name, ...figures }, least));
 }

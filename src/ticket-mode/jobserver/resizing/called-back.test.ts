@@ -63,6 +63,17 @@ test("HEY-526: what is free beyond the claims may be grown into", () => {
   assert.deepEqual(most(read, caller("A", 1)), [["A"], { a: 9 }]);
 });
 
+test("HEY-658: what two waiting test runs could grow back is counted once, beside what is held already", () => {
+  const read = look(lease("a", 8), fixed(6));
+  const spare = memoryRoom(read);
+  const run = (label: string): Caller => ({ ...caller(label, 1, spare / 4), growBackBytes: spare / 2 });
+  assert.deepEqual(most(read, run("A"), run("B"))[0], ["A", "B"]);
+  const held = { ...fixed(1), id: "held", memoryBytes: 0, startBytes: spare };
+  const beside = look(lease("a", 8), held);
+  const room = memoryRoom(beside);
+  assert.deepEqual(most(beside, { ...caller("A", 1, room), growBackBytes: spare })[0], ["A"]);
+});
+
 test("HEY-526: a caller short of memory that the givers cannot free is passed over", () => {
   const read = look(lease("a", 8), fixed(6));
   assert.deepEqual(most(read, caller("A", 1, 100 * GB)), [[], {}]);

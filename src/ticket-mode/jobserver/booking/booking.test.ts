@@ -8,7 +8,7 @@ import { GB, hostSample } from "../../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk } from "../desk.test.support.ts";
 import type { Ask, Lease } from "../index.types.ts";
 import { capOf } from "../leased-command/command-cap.ts";
-import { cutTo, isTakingLearntTotal, nextAllowed } from "./booking.ts";
+import { cutTo, isTakingLearntTotal, neededFor, nextAllowed } from "./booking.ts";
 
 const ROOMY = { totalBytes: 512 * GB, availableBytes: 400 * GB };
 
@@ -225,4 +225,15 @@ test("HEY-610: a command with no scope is booked at all it is allowed, never at 
   assert.deepEqual(figures(leaseFor(SMALL, { ...unscoped, single: true, memoryBytes: 16 * GB })), [1, 16 * GB, undefined]);
   assert.equal(leaseFor(SMALL, { ...unscoped, memoryBytes: 64 * GB }).allowedBytes, undefined);
   assert.equal(leaseFor(SMALL, { ...unscoped, jobs: 8, memoryBytes: 16 * GB, elastic: true }).allowedBytes, undefined);
+});
+
+test("HEY-658: a test run's jobs are booked their typical figure, allowed the worst, and take room for the difference that nothing holds yet", () => {
+  const history: Peaks = { "cmd:suite": peaks([2.6, 8], [2.6, 8], [4.4, 8]) };
+  const ask: Ask = { pid: 1, name: "suite", wide: true, ...APART };
+  const sizing = { jobs: 8, basis: 8 };
+  const limit = Math.ceil(4.4 * GB * 1.2);
+  const booked = Math.ceil(2.6 * GB * 1.2);
+  assert.deepEqual(cutTo(history, ask, sizing), { jobs: 8, memoryBytes: booked, allowedBytes: limit, isLimitBooked: true });
+  const held = { id: "lease-1", unit: null, name: "suite", jobs: 1, memoryBytes: GB, startBytes: 2 * GB, pid: 2, at: 0, baselineBytes: 0 };
+  assert.deepEqual([neededFor(history, ask, { ...sizing, ledger: [] }), neededFor(history, ask, { ...sizing, ledger: [held] })], [limit, limit - GB]);
 });

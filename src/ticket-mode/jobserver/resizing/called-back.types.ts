@@ -4,8 +4,8 @@ import type { Lease, Wanted } from "../index.types.ts";
 import type { WaitingStart } from "../waiting/waiting-starts.types.ts";
 import type { ElasticLease } from "./elastic.types.ts";
 
-/** One that waits for cores a lease could give back: its name for a person (`label`), the cores it needs, and the memory. `isPaidBy` says which leases it takes from, all of them when it is left out. */
-export type Caller = Readonly<{ label: string; jobs: number; memoryBytes: number; isPaidBy?: (lease: Lease) => boolean }>;
+/** One that waits for cores a lease could give back: its name for a person (`label`), the cores it needs, the memory, and what it could grow back over that (`growBackBytes`, HEY-658). `isPaidBy` says which leases it takes from, all of them when it is left out. */
+export type Caller = Readonly<{ label: string; jobs: number; memoryBytes: number; growBackBytes?: number; isPaidBy?: (lease: Lease) => boolean }>;
 
 /** A caller that is counted, with the cores it and those counted before it take together. */
 export type Counted = Caller & Readonly<{ upTo: number }>;
@@ -14,7 +14,7 @@ export type Counted = Caller & Readonly<{ upTo: number }>;
 export type CalledBack = Readonly<{ most: ReadonlyMap<string, number>; waiting: readonly string[]; askers?: ReadonlyMap<string, readonly string[]>; rounds?: readonly string[] }>;
 
 /** The callers counted so far, the cores and memory they take together, and the `most` jobs each giver may hold beside them, by its id. */
-export type Claimed = Readonly<{ counted: readonly Counted[]; jobs: number; memoryBytes: number; most: ReadonlyMap<string, number> }>;
+export type Claimed = Readonly<{ counted: readonly Counted[]; jobs: number; memoryBytes: number; heldBytes: number; most: ReadonlyMap<string, number> }>;
 
 /** What callers are counted on: the leases that give, the cores free after the reserve (below 0 when the reserve is used up) and the memory free. */
 export type CallContext = Readonly<{ givers: readonly ElasticLease[]; free: number; spare: number }>;

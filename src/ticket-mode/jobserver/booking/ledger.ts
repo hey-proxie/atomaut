@@ -11,7 +11,7 @@
 import { groupBy } from "../../../lib/values/group-by.ts";
 import { serviceMemory, serviceTokens, unleasedServices } from "../../host-pressure/resource-use/services.ts";
 import type { HostSample, Sample } from "../../host-pressure/sample.types.ts";
-import type { Lease, Ledger } from "../index.types.ts";
+import type { Lease, Ledger, Wanted } from "../index.types.ts";
 import { floorOf } from "./floor.ts";
 import { isOfLease } from "./lease-parts.ts";
 import type { LeaseHolder, LeaseTest, Lent, WideOf } from "./ledger.types.ts";
@@ -35,6 +35,12 @@ export const unusedBooked = (ledger: Ledger, sample: HostSample): number => unus
 
 /** The most any one running lease of `ledger` could grow back: its `startBytes` less what it books now. A parked one runs nothing. PURE. */
 export const heldToGrowBack = (ledger: Ledger): number => Math.max(0, ...ledger.map(({ startBytes, memoryBytes, parked }) => (startBytes === undefined || parked !== undefined ? 0 : startBytes - memoryBytes)));
+
+/** What a lease given what is `wanted` could grow back: nothing but for one booked (`memoryBytes`) under the limit of its scope (`isLimitBooked`, `allowedBytes`, HEY-658). PURE. */
+export const growBackOf = ({ memoryBytes, allowedBytes = memoryBytes, isLimitBooked }: Wanted): number => (isLimitBooked === true ? Math.max(0, allowedBytes - memoryBytes) : 0);
+
+/** The memory that must be free to give what is `wanted` where `heldBytes` are held to grow back already: what it books, and what it could grow back over that, since one such amount is held for all ({@link heldToGrowBack}). PURE. */
+export const neededBytes = (wanted: Wanted, heldBytes: number): number => wanted.memoryBytes + Math.max(0, growBackOf(wanted) - heldBytes);
 
 /** `ledger` with nothing held for the leases `isEnded` says are ended, for a look at what their end would free. PURE. */
 export const owingNoneTo = (ledger: Ledger, isEnded: LeaseTest): Ledger => ledger.map((lease) => (isEnded(lease) ? { ...lease, startBytes: undefined } : lease));

@@ -147,8 +147,8 @@ test("HEY-525: a restarted board is told that what a command did not name goes b
   assert.equal(await main(["run", "--name=suite", "--", "make"], { ...deps, run, pause: shortPause }), 0);
 });
 
-test("HEY-525: the same from a local estimate, and not for one that named memory", async () => {
-  assert.deepEqual([await markAfterEstimate([]), await markAfterEstimate(["--memory=2G"])], [true, undefined]);
+test("HEY-658: the same from a local estimate, for one that named memory too", async () => {
+  assert.deepEqual([await markAfterEstimate([]), await markAfterEstimate(["--memory=2G"])], [true, true]);
 });
 
 /** The mark of the lease a board takes on from a local estimate, for a run with the flags `named`. */

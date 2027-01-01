@@ -4,6 +4,7 @@ import { bookedAt } from "../booking/booking.ts";
 import { usedNow } from "../booking/ledger.ts";
 import type { Waiter } from "../desk.types.ts";
 import type { HoldAsk, Lease, ShareAsk, Wanted } from "../index.types.ts";
+import { owedFromStart } from "../resizing/memory-return.ts";
 import { wideElastic } from "../resizing/wide.ts";
 import type { Maker } from "./desk-leases.types.ts";
 
@@ -13,8 +14,14 @@ export function heldLease(maker: Maker, ask: HoldAsk): Lease {
   const asker = { pid, unit: maker.seams.unitOf(pid) };
   const has = { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), ...(asked !== undefined && { jobs: asked }), ...(ask.ownJobs === true && { ownJobs: true }), ...(ask.minJobs !== undefined && { minJobs: ask.minJobs }), ...(single === true && { single }) };
   const made = leaseOf(maker, { asker, ask: has }, { jobs, memoryBytes, ...(allowedBytes !== undefined && { allowedBytes }) });
-  return { ...made, at, ...learntHeld(ask), ...(ask.givesBack === true && { givesBack: true as const }), ...(ask.suite !== undefined && { suite: ask.suite }), ...(baselineBytes !== undefined && { baselineBytes }), ...elasticHeld(elastic) };
+  return { ...made, at, ...learntHeld(ask), ...givingHeld(ask), ...limitHeld(ask), ...(ask.suite !== undefined && { suite: ask.suite }), ...(baselineBytes !== undefined && { baselineBytes }), ...elasticHeld(elastic) };
 }
+
+/** What a lease put back keeps of giving memory back: that it does (`givesBack`), and that its command named its memory (`namedMemory`). */
+const givingHeld = ({ givesBack, namedMemory }: HoldAsk): Pick<Lease, "givesBack" | "namedMemory"> => ({ ...(givesBack === true && { givesBack: true as const }), ...(namedMemory === true && { namedMemory: true as const }) });
+
+/** What a lease put back by `ask` keeps of a limit that is all its scope has, and what it owes of it when booked under it (HEY-658). */
+const limitHeld = (ask: HoldAsk): Pick<Lease, "isLimitBooked" | "startBytes"> => (ask.isLimitBooked === true ? { isLimitBooked: true, ...owedFromStart({ ...ask, isLimitBooked: true }) } : {});
 
 /** What a lease put back keeps of having booked what its command was seen to use (HEY-581): its `learnt` record, and that it was a fixed one (`wasFixed`) of the `jobs` it holds, by which its next memory is worked out. One whose command `runsBreakCheck` keeps its cores (HEY-655). */
 const learntHeld = ({ learnt, wasFixed, jobs, runsBreakCheck }: HoldAsk): Pick<Lease, "learnt" | "coresUsed"> => {

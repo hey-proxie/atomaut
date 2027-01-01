@@ -10,7 +10,7 @@
  *
  * A COMMAND'S HISTORY is that of what it is ({@link historyKey}), whatever its run named it, and that of its name while it has none.
  *
- * A TEST RUN with a history that says its jobs is booked, and allowed, a base and so much a worker ({@link bytesByWorkers}, HEY-560), and the rules above are not applied to it.
+ * A TEST RUN with a history that says its jobs is allowed a base and so much a worker ({@link bytesByWorkers}, HEY-560), and booked the typical such figure when it has a scope that holds it to the limit (HEY-658); the rules above are not applied to it.
  *
  * A HISTORY OF TOTALS ONLY is shared over the `basis`, the jobs the ask declared or the cores free to it, and not over the jobs tried: each would then be booked at the whole total.
  */
@@ -20,9 +20,9 @@ import type { Peak, Peaks } from "../../host-pressure/resource-use/peaks.types.t
 import type { Sample } from "../../host-pressure/sample.types.ts";
 import { BYTES_PER_GB, heldToHost } from "../budget.ts";
 import type { Ask, Elastic, Lease, NextAllowed, Wanted } from "../index.types.ts";
-import type { AskedAgain, Fits, JobsOf, MeasuredPeak, PerJob, TotalFor, TotalJobs } from "./booking.types.ts";
-import { loanReturned } from "./ledger.ts";
-import { BOOKED_FROM, isSizedByWorkers, leastBytesOf, workerBytes } from "./worker-memory.ts";
+import type { AskedAgain, ByWorkers, Fits, JobsOf, MeasuredPeak, NeededSizing, PerJob, TotalFor, TotalJobs } from "./booking.types.ts";
+import { heldToGrowBack, loanReturned, neededBytes } from "./ledger.ts";
+import { BOOKED_FROM, isSizedByWorkers, leastBytesOf, typicalWorkerBytes, workerBytes } from "./worker-memory.ts";
 
 /** What a measured peak is booked with over it. */
 export const MARGIN = 1.2;
@@ -69,11 +69,24 @@ export function historyKey(peaks: Peaks, { name, command }: Pick<Ask, "name" | "
 /** Whether `ask` is given its command's learnt total whatever cores are free: it names no memory and no jobs, is not elastic nor sized by its workers, names no least as a test run, and `peaks` have a history of its command, or of its name while it has none. PURE. */
 export const isTakingLearntTotal = (peaks: Peaks, ask: Ask): boolean => ask.memoryBytes === undefined && ask.jobs === undefined && !isElasticAsk(ask) && bytesByWorkers(peaks, ask, 1) === null && leastBytesOf(ask) === 0 && learntTotal(peaks, ask) !== undefined;
 
-/** What `workers` workers of the test run `ask` take together by `peaks`; null for an ask that is not sized by its workers, or with no peak that says its jobs. PURE. */
-export function bytesByWorkers(peaks: Peaks, ask: Ask, workers: number): number | null {
+/** What `workers` workers of the test run `ask` are allowed together by `peaks`; null for an ask that is not sized by its workers, or with no peak that says its jobs. PURE. */
+export const bytesByWorkers = (peaks: Peaks, ask: Ask, workers: number): number | null => sizedFromWorkers(peaks, ask, { workers, size: workerBytes });
+
+/** What `workers` of the test run `ask` are booked by `peaks`: the typical figure for one that may be booked under its limit and grows back into the difference, which a `detached` one cannot; else all they are allowed. PURE. */
+const bookedByWorkers = (peaks: Peaks, ask: Ask, workers: number): number | null => sizedFromWorkers(peaks, ask, { workers, size: isBookedByPeak(ask) && ask.detached !== true ? typicalWorkerBytes : workerBytes });
+
+/** What `size` makes of the `peaks` of the test run `ask` for `workers`; null as {@link bytesByWorkers} says. PURE. */
+function sizedFromWorkers(peaks: Peaks, ask: Ask, { workers, size }: ByWorkers): number | null {
   if (!isSizedByWorkers(ask)) return null;
   const kept = (peaks[historyKey(peaks, ask)] ?? []).filter(isMeasured);
-  return kept.length === 0 ? null : workerBytes(kept, { workers, margin: MARGIN, leastBytes: ask.leastBytes });
+  return kept.length === 0 ? null : size(kept, { workers, margin: MARGIN, leastBytes: ask.leastBytes });
+}
+
+/** The memory that must be free for the jobs of `ask` that `sizing` names, beside its `ledger`: what `peaks` book them, and what they would add to the memory held to grow back ({@link neededBytes}). PURE. */
+export function neededFor(peaks: Peaks, ask: Ask, { ledger, ...sizing }: NeededSizing): number {
+  const memoryBytes = bookedBytes(peaks, ask, sizing);
+  const allowedBytes = bytesByWorkers(peaks, ask, sizing.jobs) ?? memoryBytes;
+  return neededBytes({ jobs: sizing.jobs, memoryBytes, allowedBytes, isLimitBooked: true }, heldToGrowBack(ledger));
 }
 
 /** What marks what is given to `ask` when `peaks` size it by its workers, as a test run: the limit of its scope is its booking, with no headroom. PURE. */
@@ -122,7 +135,7 @@ export function allowedPerJob(peaks: Peaks, ask: Ask, basis: number): number {
 
 /** What `jobs` of `ask` are booked at together by `peaks`, a learnt total shared over `basis` jobs: all that they are allowed, unless the `ask` named more than its command's history says it takes. One that is elastic keeps a figure for each job. PURE. */
 export function bookedBytes(peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): number {
-  return bytesByWorkers(peaks, ask, jobs) ?? Math.max(leastBytesOf(ask), bookedByJobs(peaks, ask, { jobs, basis }));
+  return bookedByWorkers(peaks, ask, jobs) ?? Math.max(leastBytesOf(ask), bookedByJobs(peaks, ask, { jobs, basis }));
 }
 
 /** {@link bookedBytes} of `jobs` of an `ask` that no history of its workers sizes, by `peaks`, a learnt total shared over `basis` jobs. PURE. */

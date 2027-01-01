@@ -89,6 +89,8 @@ export const HOLD_PARTS: Readonly<Record<string, ValueTest>> = {
   elastic: optional(isElasticPart),
   baselineBytes: optional(isBytes),
   givesBack: optional((value) => typeof value === "boolean"),
+  namedMemory: optional((value) => typeof value === "boolean"),
+  isLimitBooked: optional((value) => typeof value === "boolean"),
   suite: optional(isCount),
   minJobs: optional(isCount),
   runsBreakCheck: optional((value) => typeof value === "boolean"),

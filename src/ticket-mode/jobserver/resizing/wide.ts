@@ -7,7 +7,7 @@
  */
 import type { Peaks } from "../../host-pressure/resource-use/peaks.types.ts";
 import { allowedPerJob, bytesByWorkers, cutTo, isTakingLearntTotal, totalFor } from "../booking/booking.ts";
-import { isWide } from "../booking/ledger.ts";
+import { heldToGrowBack, isWide, neededBytes } from "../booking/ledger.ts";
 import { ADDED_WORKER_BYTES } from "../booking/worker-memory.ts";
 import { budgetFor, memoryRoom } from "../budget.ts";
 import { WIDE_LEAST_WORKERS } from "../budget-arguments.ts";
@@ -98,7 +98,7 @@ export function owedBy(lease: Lease | undefined, claims: readonly Wanted[], look
 }
 
 /** Whether the memory that the ask `wanted` takes is free on `look`. PURE. */
-const isMemoryFree = (wanted: Wanted, look: Look): boolean => "unavailable" in look.sample || wanted.memoryBytes <= memoryRoom({ ...look, sample: look.sample });
+const isMemoryFree = (wanted: Wanted, look: Look): boolean => "unavailable" in look.sample || neededBytes(wanted, heldToGrowBack(look.ledger)) <= memoryRoom({ ...look, sample: look.sample });
 
 /** Whether any of the `claims` is short of memory on `look`. PURE. */
 export const isAnyShort = (claims: readonly Wanted[], look: Look): boolean => claims.some((wanted) => !isMemoryFree(wanted, look));
