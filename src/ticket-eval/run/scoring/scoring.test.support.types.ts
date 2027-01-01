@@ -2,8 +2,8 @@
 import type { RunWorld } from "../run.test.support.types.ts";
 
 export type ScoringWorld = RunWorld & Readonly<{
-  /** The merged work: plain, with a test only the host can pass, and with a test that passes only once. */
-  answers: Readonly<{ plain: string; withHostTest: string; withFlakyTest: string }>;
+  /** The merged work, with and without a test only the host can pass. */
+  answers: Readonly<{ plain: string; withHostTest: string }>;
 }>;
 
 /** What a builder does to its tree, given `at`: where a file of the tree is. */

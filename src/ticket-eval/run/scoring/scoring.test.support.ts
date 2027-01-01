@@ -66,9 +66,11 @@ export function writeScoredCase(world: ScoringWorld, key: string, merged: "plain
   writeCase(world, { key });
   const held = join(casesDirectory(world.stateDir), key, "held-out");
   const { preWork, repository } = world.target;
-  const diff = (...paths: string[]) => fixtureGit(repository, "diff", preWork, world.answers[merged], "--", ...paths);
+  const isFlaky = merged === "withFlakyTest";
+  const answer = isFlaky ? commit(repository, { "sum.test.mjs": SUM_TEST, "flaky.test.mjs": FLAKY_TEST }) : world.answers[merged];
+  const diff = (...paths: string[]) => fixtureGit(repository, "diff", preWork, answer, "--", ...paths);
   writeFileSync(join(held, "merged.diff"), diff());
-  writeFileSync(join(held, "tests.diff"), diff("sum.test.mjs", ...(merged === "withFlakyTest" ? ["flaky.test.mjs"] : [])));
+  writeFileSync(join(held, "tests.diff"), diff("sum.test.mjs", ...(isFlaky ? ["flaky.test.mjs"] : [])));
 }
 
 /** Writes by hand a scoring of the plain case `key` of `world`, not scorable for `reason` when one is given, as an earlier calibration would have left it. */
@@ -100,7 +102,7 @@ function scoringRepository(repository: string) {
   });
   const plain = commit(repository, { "sum.mjs": "export const sum = (a, b) => a + b;\n", "sum.test.mjs": SUM_TEST });
   const withHostTest = commit(repository, { "sum.test.mjs": `${SUM_TEST}test("sum adds on the host", () => assert.fail());\n` });
-  return { repository, preWork, answer: plain, testsDiff: "", answers: { plain, withHostTest, withFlakyTest: commit(repository, { "sum.test.mjs": SUM_TEST, "flaky.test.mjs": FLAKY_TEST }) } };
+  return { repository, preWork, answer: plain, testsDiff: "", answers: { plain, withHostTest } };
 }
 
 function commit(repository: string, files: Readonly<Record<string, string>>): string {
