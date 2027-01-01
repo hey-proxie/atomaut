@@ -49,7 +49,7 @@ async function askedRun(ended = "reviewed"): Promise<AskedRun> {
   const tracker = trackerWith(DESCRIPTION);
   const run = await standoffRun({ first: NEEDS_DECISION, login: APP_LOGIN, descriptions: { [KEY]: DESCRIPTION }, tracker });
   const queue = logEvent(run.fixture.store.get(), KEY, { at: clock.ms, body: { kind: "finished", outcome: ended } });
-  run.fixture.store.set({ ...queue, max: 0, entries: [{ ...queue.entries[0], briefedAgainst: ticketReadOf({ description: DESCRIPTION }, clock.ms) }] });
+  run.fixture.store.set({ ...queue, paused: true, entries: [{ ...queue.entries[0], briefedAgainst: ticketReadOf({ description: DESCRIPTION }, clock.ms) }] });
   return { ...run, tracker };
 }
 

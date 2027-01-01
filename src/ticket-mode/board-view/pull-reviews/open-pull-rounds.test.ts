@@ -24,7 +24,7 @@ testEach("HEY-450: what counts as a run on an open pull request", [
 
 testEach("HEY-450: what the room kept for a round holds back", [
   { name: "a new ticket", over: {}, held: true },
-  { name: "an urgent ticket", over: { ticket: { key: "A", priority: 1 } }, held: false },
+  { name: "an urgent ticket", over: { ticket: { key: "A", priority: 1 } }, held: true },
   { name: "a talk session", over: { talk: true }, held: false },
   { name: "another round", over: ROUND, held: false },
 ], ({ over, held }) => {
@@ -66,9 +66,9 @@ test("HEY-450: a released CI hold is no reason of its own", () => {
   assert.equal(roundKeptFor(held, [UNFIT, held]), UNFIT);
 });
 
-test("HEY-450: a batch with an urgent member that can start is not held for a round, and one whose urgent member cannot is", () => {
+test("HEY-450: a batch with a talk session that can start is not held for a round, and one whose talk session cannot is", () => {
   const low = entry("A", { batch: "b1" });
-  const urgent = (over: Record<string, unknown> = {}) => entry("B", { batch: "b1", ticket: { key: "B", priority: 1 }, ...over });
-  assert.equal(roundKeptFor(low, [UNFIT, low, urgent()]), null);
-  assert.equal(roundKeptFor(low, [UNFIT, low, urgent({ sessionWait: "held" })]), UNFIT);
+  const talk = (over: Record<string, unknown> = {}) => entry("B", { batch: "b1", talk: true, ...over });
+  assert.equal(roundKeptFor(low, [UNFIT, low, talk()]), null);
+  assert.equal(roundKeptFor(low, [UNFIT, low, talk({ sessionWait: "held" })]), UNFIT);
 });

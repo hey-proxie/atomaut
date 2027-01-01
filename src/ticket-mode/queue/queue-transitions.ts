@@ -159,11 +159,12 @@ export function setMax(queue: Queue, max: number): Queue {
  * @param options the time it starts, and the worker the run starts with when it has one
  * @param options.now the time it starts
  * @param options.worker the worker the run starts with, when it has one
+ * @param options.aboveLimit set when the run starts above the limit (HEY-679): an earlier start's mark is dropped either way
  */
-export function markStarting(queue: Queue, key: string, { now, worker }: StartingOptions): Queue {
+export function markStarting(queue: Queue, key: string, { now, worker, aboveLimit }: StartingOptions): Queue {
   const held = find(queue, key)?.ciHold;
-  const started = replace(queue, key, ({ sessionWait: _held, fitWait: _unfit, stoppedForUpdate: _stopped, stoppedForBlocker: _behind, stoppedForLogin: _login, ciHold: _ciHeld, ciTold: _ciTold, plannedSteps: _planned, currentStep: _step, approvedPulls: _approved, ...entry }) =>
-    withoutSlotMark({ ...entry, phase: "starting", startedAt: now, ciSince: entry.ciSince ?? now, ...(worker !== undefined && { worker }) }));
+  const started = replace(queue, key, ({ sessionWait: _held, fitWait: _unfit, stoppedForUpdate: _stopped, stoppedForBlocker: _behind, stoppedForLogin: _login, ciHold: _ciHeld, ciTold: _ciTold, plannedSteps: _planned, currentStep: _step, approvedPulls: _approved, aboveLimit: _above, ...entry }) =>
+    withoutSlotMark({ ...entry, phase: "starting", startedAt: now, ciSince: entry.ciSince ?? now, ...(worker !== undefined && { worker }), ...(aboveLimit && { aboveLimit }) }));
   return held === undefined ? started : logEvent(started, key, { at: now, body: { kind: "round", cause: "ci-budget", reason: shortReason(held.reason) } });
 }
 

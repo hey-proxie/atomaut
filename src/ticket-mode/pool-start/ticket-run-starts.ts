@@ -227,8 +227,9 @@ export async function startOne(context: PoolContext, queued: Entry): Promise<voi
   if (unsettled.length === 0 || isShutToStarts(context)) return;
   if (queued.batch !== undefined) update(context, (queue) => leaveBatch(queue, queued.ticket.key));
   const entry = withoutKeys(queued, "batch");
-  update(context, (queue) => recordToolPin(markStarting(queue, entry.ticket.key, { now: now(), worker: workerOf(context) }), [entry.ticket.key], toolPinOf(context)));
+  update(context, (queue) => recordToolPin(markStarting(queue, entry.ticket.key, { now: now(), worker: workerOf(context), aboveLimit: entry.aboveLimit }), [entry.ticket.key], toolPinOf(context)));
   noteRunStarted(context);
+  if (entry.aboveLimit) log(`${entry.ticket.key}: started above the limit of ${context.store.get().max}, as its pull request is open and every place is taken`);
   await startQueuedRun(context, entry);
 }
 

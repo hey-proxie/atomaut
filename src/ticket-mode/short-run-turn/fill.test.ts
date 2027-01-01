@@ -193,9 +193,11 @@ test("HEY-284: a higher-priority ticket run that is ready does not go before a d
   assert.deepEqual([decider, other, starts], ["running", "queued", 1]);
 });
 
-test("HEY-284: a deciding round that is not due keeps its place among the ticket runs", async () => {
+test("HEY-284: a deciding round that is not due keeps its place among the ticket runs: before a new urgent ticket (HEY-679), and held by a load past the cores", async () => {
   const { decider, other } = await decidingRound({ waited: MINUTE });
-  assert.deepEqual([decider, other], ["queued", "running"]);
+  assert.deepEqual([decider, other], ["running", "queued"]);
+  const loaded = await decidingRound({ waited: MINUTE, load: 40 });
+  assert.deepEqual([loaded.decider, loaded.other], ["queued", "queued"]);
 });
 
 testEach("HEY-284: a due deciding round is held by what holds it", [
@@ -207,8 +209,11 @@ testEach("HEY-284: a due deciding round is held by what holds it", [
   assert.deepEqual([read.decider, read.other], ["queued", other]);
 });
 
+/** `queue` with no place for anything: a run that started above a limit of none holds the one extra place (HEY-679). */
+const withNoPlaceLeft = (queue: Queue): Queue => ({ ...queue, max: 0, entries: [...queue.entries, { ...queue.entries[1], ticket: fakeTicket("NBF-3") as Entry["ticket"], phase: "starting", aboveLimit: true }] });
+
 test("HEY-284: a due deciding round on a board with no free slot asks no preflight, since it could not start", async () => {
-  const { decider, asked } = await decidingRound({ change: (queue) => ({ ...queue, max: 0 }), preflightFails: true });
+  const { decider, asked } = await decidingRound({ change: withNoPlaceLeft, preflightFails: true });
   assert.deepEqual([decider, asked], ["queued", 0]);
 });
 
