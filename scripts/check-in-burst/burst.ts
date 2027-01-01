@@ -38,7 +38,7 @@ async function measureOrEnd(settings: Settings, recorder: Recorder): Promise<voi
   }
 }
 
-/** Every burst of the run of `settings`, with `recorder`, then the caller's timings saved on the host. */
+/** Every burst of the run of `settings`, with `recorder`, which saves the caller's timings after each. */
 async function measure(settings: Settings, recorder: Recorder): Promise<void> {
   const { folder = "", pid = 0, keys: found = [] } = await recorder.ask("open");
   const keys = settings.keys.length === 0 ? found : settings.keys;

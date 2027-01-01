@@ -12,7 +12,7 @@ import { readHealth, readQueue } from "../../../src/mcp/board/board-reads.ts";
 import { loopMinutesPath } from "../../../src/ticket-mode/instance-health/loop-minutes.ts";
 import { isLive } from "../../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { readTicketSettings } from "../../../src/ticket-mode/settings/host-file-reading.ts";
-import { closeInspector, inspect, startProfiles, stopProfiles } from "./inspector.ts";
+import { closeInspector, inspect, isListening, startProfiles, stopProfiles } from "./inspector.ts";
 import type { Inspection } from "./inspector.types.ts";
 import type { Command, RecorderOptions, Recording } from "./record.types.ts";
 
@@ -86,19 +86,29 @@ export async function close(recording: Recording): Promise<object> {
   const { inspection, folder, options } = recording;
   if (inspection === null) return { isClosed: true };
   await segment(inspection, join(folder, "profile-last.json"));
-  await closeInspector(await reachable(inspection, options), options.port);
+  await shut(inspection, options);
   Object.assign(recording, { inspection: null });
   return { isClosed: true };
 }
 
-/** `inspection`, or when its connection has ended a new one to the board of `options`, through which the inspector can still be closed. */
-async function reachable(inspection: Inspection, options: RecorderOptions): Promise<Inspection> {
+/** Closes the inspector of the board of `options`. One that ended with its board's process needs nothing, and a new board is not signalled for it. */
+async function shut(inspection: Inspection, options: RecorderOptions): Promise<void> {
+  const open = await reachable(inspection, options);
+  if (open !== null) await closeInspector(open, options.port);
+}
+
+/** `inspection`, or when its connection has ended a new one to the inspector still open, or null when none is. */
+async function reachable(inspection: Inspection, options: RecorderOptions): Promise<Inspection | null> {
   try {
     await inspection.targets[0].post("Runtime.evaluate", { expression: "1" });
     return inspection;
   } catch {
-    return inspect(boardPid(options), options.port);
+    return reopened(options);
   }
+}
+
+async function reopened(options: RecorderOptions): Promise<Inspection | null> {
+  return await isListening(options.port) ? inspect(boardPid(options), options.port) : null;
 }
 
 /** Copies the board's minutes into a run's `folder`, once its bursts are over. A board under a minute old has written none. */

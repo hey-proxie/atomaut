@@ -72,6 +72,11 @@ async function addressAfterPause(port: number): Promise<string | null> {
   return addressOn(port);
 }
 
+/** Whether an inspector answers on `port`. */
+export async function isListening(port: number): Promise<boolean> {
+  return await addressOn(port) !== null;
+}
+
 /** The websocket address of the inspector on `port`, or null when nothing answers there. */
 async function addressOn(port: number): Promise<string | null> {
   try {
@@ -127,9 +132,9 @@ function posting(waiting: Map<number, Waiting>, send: Send, limitMs: number): Po
   });
 }
 
-/** What waits on `method`, its `done` and `fail` as given, failing by itself after `limitMs`. */
+/** What waits on `method`, its `done` and `fail` as given, failing by itself after `limitMs`. The limit alone keeps no process running: the open connection does. */
 function timed({ done, fail }: Waiting, method: string, limitMs: number): Waiting {
-  const limit = setTimeout(() => fail(new Error(`${method} was not answered within ${limitMs} ms`)), limitMs);
+  const limit = setTimeout(() => fail(new Error(`${method} was not answered within ${limitMs} ms`)), limitMs).unref();
   return {
     done: (result) => { clearTimeout(limit); done(result); },
     fail: (error) => { clearTimeout(limit); fail(error); },
@@ -218,11 +223,7 @@ async function startProfile({ post }: Target): Promise<void> {
 }
 
 /** Ends the profile of each of the `targets`. */
-export function stopProfiles({ targets }: Inspection): Promise<ThreadProfile[]> {
-  return everyProfile(targets);
-}
-
-async function everyProfile(targets: readonly Target[]): Promise<ThreadProfile[]> {
+export async function stopProfiles({ targets }: Inspection): Promise<ThreadProfile[]> {
   const profiles = await Promise.all(targets.map((target) => stopProfile(target)));
   return profiles.flat();
 }

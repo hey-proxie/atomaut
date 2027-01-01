@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The recorder on the board's host (HEY-660), asked on stdin by `burst.ts`. It closes the board's inspector when stdin ends, on a signal and after `LIMIT_MS`, so a run that fails leaves none open.
+ * The recorder on the board's host (HEY-660), asked on stdin by `burst.ts`. It closes the board's inspector when stdin ends, on a signal and after `LIMIT_MS` without a word, so a run that fails leaves none open.
  */
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
