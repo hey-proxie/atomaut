@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { SCHEMA } from "../config-schema/config-schema.ts";
 import { IMPROVEMENT_ROWS } from "../config-schema/config-schema-improvements.ts";
 import { clones } from "../settings-view/settings-fixture.ts";
+import type { ImprovementSettings } from "./index.types.ts";
 import { defaultInstance } from "./instance-identity.ts";
 import { hasPlansInBatches } from "./planning-readers.ts";
 import { parseTicketSettings } from "./settings-parse.ts";
