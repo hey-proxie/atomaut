@@ -105,7 +105,7 @@ function isLaidAlready(environment: NodeJS.ProcessEnv): boolean {
 }
 
 /**
- * `layTestHost` of `env` for the preload: a refused checkout is said in its one line, not as a stack, and ends the process before any test loads.
+ * `layTestHost` of `env` for the preload, once `env` has lost its session's memory folder: a refused checkout is said in its one line, not as a stack, and ends the process before any test loads.
  * @param environment the environment the run is laid in
  * @param git the git the fixture host is made with, when there is one
  */

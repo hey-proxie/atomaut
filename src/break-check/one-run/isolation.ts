@@ -1,7 +1,7 @@
 /**
  * What keeps a run of the tests from acting on this host (HEY-439). A fault can break the very code that keeps a test inside its own folder, so a run does not rely on that code.
  * Where bubblewrap can make one, a run is in a sandbox: everything is read-only but its copy and a temporary folder of its own, it has no network, and `/run`, where the sockets of the user's manager
- * and of other programs are, is empty. Everywhere it gets a stand-in that refuses to start a unit, and no variable that leads out: not the manager's, not the ssh agent's, and none of the tool's that
+ * and of other programs are, is empty. Everywhere it gets a stand-in that refuses to start a unit, and no variable that leads out: not the manager's, not the ssh agent's, none that signs `gh` in, and none of the tool's that
  * names a path. It is also told where the person's corepack cache and pnpm home are, which its own `HOME` would hide, and to fetch no package manager and not to check the install (HEY-505), so that `pnpm` runs with no network.
  */
 import { execFile } from "node:child_process";
