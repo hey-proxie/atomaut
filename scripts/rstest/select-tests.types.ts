@@ -10,11 +10,20 @@ export interface Readers { testFiles: readonly string[]; importers: ImporterMap;
 /** A test, or a file that reads the tree, and why it is selected: the reason it is shown to the person who runs the check. */
 export type TreeReader = Pick<SelectedTest, "file" | "why">;
 
+/** The tests that list a folder holding a changed path, and the changed paths so listed. */
+export type FolderReading = Readonly<{ readers: TreeReader[]; listed: ReadonlySet<string> }>;
+
+/** What one changed path reaches. */
+export type ReachOf = (path: string) => ReadonlyMap<string, Reach>;
+
 /** A rule that says which paths fall back to the whole suite, and why. */
 export interface FallbackRule { matches: (path: string) => boolean; why: string }
 
 /** What a change reaches by import or name, and by declaration. */
-export type Followed = Readonly<{ reached: Map<string, Reach>; byDeclaration: Map<string, Origin> }>;
+export type Followed = Readonly<{ reached: Map<string, Reach>; byDeclaration: Map<string, Origin>; tested: ReadonlySet<string> }>;
+
+/** What a change reaches, and the changed paths a test lists. */
+export type Accounting = Followed & Pick<FolderReading, "listed">;
 
 /** The inputs that decide what a test file reads of the tree. */
 export interface TestReachInput { wide: boolean; usesHelper: boolean; readingModules: readonly string[]; sourceAt: SourceAt }

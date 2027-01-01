@@ -79,8 +79,16 @@ export function readImportsOf(root: string, file: SourceText): string[] {
   const absolute = join(root, file.path);
   const text = file.text.replace(TYPE_ONLY_STATEMENT, "");
   const imported = text.matchAll(SPECIFIER).toArray().flatMap((match) => resolveSpecifier(absolute, match[1]));
-  const named = [...text.matchAll(RELATIVE_PATH_LITERAL), ...text.matchAll(FILE_URL)].map((match) => resolve(dirname(absolute), match[1])).filter(isFile);
+  const named = relativePathLiterals(text).map((literal) => resolve(dirname(absolute), literal)).filter(isFile);
   return [...new Set([...imported, ...named].map((target) => toRepositoryPath(root, target)))];
+}
+
+/**
+ * The paths `text` spells as relative string literals, or as the path of a file URL, as written.
+ * @param text a source's text, its comments blanked
+ */
+export function relativePathLiterals(text: string): string[] {
+  return [...text.matchAll(RELATIVE_PATH_LITERAL), ...text.matchAll(FILE_URL)].map((match) => match[1]);
 }
 
 /**
