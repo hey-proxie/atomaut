@@ -55,7 +55,7 @@ const isInLabels = (decision: Decision, labels: readonly string[]): boolean => d
  * Why `decision`, accepted and not superseded, is still not to be relied on `today`, its paths looked for in `source`; or null.
  */
 async function staleness(decision: Decision, source: GuidanceSource, today: string): Promise<string | null> {
-  if (decision.reviewBy !== undefined && decision.reviewBy < today) return `it was to be reviewed by ${decision.reviewBy}`;
+  if (decision.reviewBy < today) return `it was to be reviewed by ${decision.reviewBy}`;
   const paths = await Promise.all(decision.paths.map(async (path) => ({ path, isHeld: await source.exists(path) })));
   const gone = paths.find(({ isHeld }) => !isHeld);
   return gone === undefined ? null : `its scope names \`${gone.path}\`, which is gone`;

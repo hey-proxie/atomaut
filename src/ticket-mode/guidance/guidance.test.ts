@@ -9,8 +9,14 @@ import { isSameQuestion } from "./question-match.ts";
 
 const TODAY = "2026-12-31";
 
+const PROVENANCE = { source: "https://linear.app/x/NBF-1", date: "2026-10-01", "decided-by": "owner", "review-by": "2027-06-30" };
+
 const decision = ({ id, question = "Should lists page or scroll?", status = "accepted", extra = "", verdict = "Page them." }: DecisionFields): string =>
-  `---\nid: ${id}\ntitle: Title of ${id}\nstatus: ${status}\nquestion: ${question}\n${extra}---\n## Decision\n\n${verdict}\n`;
+  `---\nid: ${id}\ntitle: Title of ${id}\nstatus: ${status}\nquestion: ${question}\n${provenance(extra)}${extra}---\n## Decision\n\n${verdict}\n`;
+
+/** The fields every decision must have that `extra` does not word itself. */
+const provenance = (extra: string): string =>
+  Object.entries(PROVENANCE).filter(([key]) => !`\n${extra}`.includes(`\n${key}:`)).map(([key, value]) => `${key}: ${value}\n`).join("");
 
 const names = (document: string): string[] => sectionsOf(document).map(({ name }) => name);
 
@@ -126,6 +132,25 @@ test("HEY-638: a misspelled front-matter key is refused, and a byte-order mark, 
 test("HEY-638: a decision with every field the plan lists is used", async () => {
   const extra = "scope:\n  paths: [src]\n  labels: [ui]\nescalation: reserved\nsource: https://linear.app/x/NBF-1\ndate: 2026-12-01\ndecided-by: owner\nreview-by: 2027-06-30\nsupersedes: OLD\n";
   assert.deepEqual(await usableIds({ "decisions/a.md": decision({ id: "A", extra }) }, { tree: ["src"], labels: ["ui"] }), ["A"]);
+});
+
+test("HEY-638: a decision that does not say its source, its day, who decided or when to review it is not used", async () => {
+  const fields = Object.keys(PROVENANCE);
+  const files = Object.fromEntries(fields.map((key, index) => [`decisions/${String(index)}.md`, decision({ id: key, extra: `${key}:\n` })]));
+  const { usable, unused } = await decisionsIn(sourceOf(files), { today: TODAY, labels: [] });
+  assert.deepEqual(usable, []);
+  assert.deepEqual(unused.map(({ why }) => why), fields.map((key) => `it cannot be read: it has no \`${key}\``));
+});
+
+test("HEY-638: a decision keeps its source, day, decider, review date and escalation id", async () => {
+  const { usable } = await decisionsIn(sourceOf({ "decisions/a.md": decision({ id: "A", extra: "escalation: reserved\n" }) }), { today: TODAY, labels: [] });
+  const [{ source, date, decidedBy, reviewBy, escalation }] = usable;
+  assert.deepEqual({ source, date, decidedBy, reviewBy, escalation }, { source: PROVENANCE.source, date: "2026-10-01", decidedBy: "owner", reviewBy: "2027-06-30", escalation: "reserved" });
+});
+
+test("HEY-638: an escalation id that is not on the list makes the decision unreadable", async () => {
+  const { unused } = await decisionsIn(sourceOf({ "decisions/a.md": decision({ id: "A", extra: "escalation: reserve\n" }) }), { today: TODAY, labels: [] });
+  assert.match(unused[0].why, /`escalation` is not an id/);
 });
 
 test("HEY-638: a decision that names itself as superseded is still used", async () => {

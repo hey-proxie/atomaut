@@ -21,8 +21,16 @@ export type Decision = Readonly<{
   question: string;
   paths: readonly string[];
   labels: readonly string[];
-  date?: string;
-  reviewBy?: string;
+  /** Where it was settled, such as a link to a ticket. */
+  source: string;
+  /** The day it was settled, `YYYY-MM-DD`. */
+  date: string;
+  /** The role that decided. */
+  decidedBy: string;
+  /** The last day it is used without a review. */
+  reviewBy: string;
+  /** The escalation list id the question had, when it had one. */
+  escalation?: string;
   supersedes: readonly string[];
   /** The body: the decision and its rationale. */
   body: string;

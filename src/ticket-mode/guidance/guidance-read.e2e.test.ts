@@ -59,7 +59,7 @@ async function writtenBatchBrief(context: PoolContext): Promise<string> {
 }
 
 test("HEY-638: a ticket's labels scope the decisions its brief carries, and one due for review today still counts", async () => {
-  const context = poolContext(checkoutWith({ ".atomaut/decisions/ui.md": "---\nid: UI\ntitle: Paged\nstatus: accepted\nquestion: Page or scroll?\nreview-by: 1970-01-01\nscope:\n  labels: [ui]\n---\nPage it.\n" }));
+  const context = poolContext(checkoutWith({ ".atomaut/decisions/ui.md": "---\nid: UI\ntitle: Paged\nstatus: accepted\nquestion: Page or scroll?\nsource: https://linear.app/x/NBF-1\ndate: 1969-12-01\ndecided-by: owner\nreview-by: 1970-01-01\nscope:\n  labels: [ui]\n---\nPage it.\n" }));
   const labelled = { ...TICKET, labels: [{ name: "ui", group: null }] };
   const carried = await briefGuidance(context, ["app"], [labelled]);
   assert.ok(carried.includes("> Page it."), carried);

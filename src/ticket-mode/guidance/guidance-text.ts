@@ -101,7 +101,7 @@ async function decisionsPart({ source, left }: PartRequest, context: DecisionCon
  */
 function decisionSection(decision: Decision): Section {
   const { path, id, title, date, body } = decision;
-  return { name: path, text: `**${title}** (${id}, \`${path}\`${date === undefined ? "" : `, decided ${date}`}). Applies to: ${scopeText(decision)}.\n\n${body}` };
+  return { name: path, text: `**${title}** (${id}, \`${path}\`, decided ${date}). Applies to: ${scopeText(decision)}.\n\n${body}` };
 }
 
 function scopeText({ paths, labels }: Decision): string {

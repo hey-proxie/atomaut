@@ -4,6 +4,7 @@
  */
 import { parse } from "yaml";
 
+import { ESCALATION_IDS } from "../decisions/escalation.ts";
 import type { Decision, Fields, Scope } from "./guidance.types.ts";
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/;
@@ -21,7 +22,7 @@ export function decisionOf(path: string, text: string): Decision {
   if (match === null) throw new Error("it has no front matter");
   const fields = knownFields(parse(match[1]));
   return { path, id: required(fields, "id"), title: required(fields, "title"), status: statusOf(fields), question: required(fields, "question"), ...scopeOf(fields.scope),
-    ...datesOf(fields), supersedes: listOf(fields.supersedes), body: match[2].trim() };
+    ...provenanceOf(fields), supersedes: listOf(fields.supersedes), body: match[2].trim() };
 }
 
 /** The front matter `value`, refused when it has a key no decision has: a misspelled one would widen a scope or drop a review date. */
@@ -67,22 +68,30 @@ function scopeOf(value: unknown): Scope {
 
 const isScope = (scope: Fields): boolean => Object.keys(scope).length > 0 && Object.keys(scope).every((key) => SCOPE_KEYS.has(key));
 
-function datesOf(fields: Fields): Pick<Decision, "date" | "reviewBy"> {
-  const date = dayOf(fields, "date");
-  const reviewBy = dayOf(fields, "review-by");
-  return { ...(date !== undefined && { date }), ...(reviewBy !== undefined && { reviewBy }) };
+function provenanceOf(fields: Fields): Pick<Decision, "source" | "date" | "decidedBy" | "reviewBy" | "escalation"> {
+  return { source: required(fields, "source"), date: dayOf(fields, "date"), decidedBy: required(fields, "decided-by"), reviewBy: dayOf(fields, "review-by"), ...escalationOf(fields) };
 }
 
 /**
- * The day in the field `name`, or nothing when the file has none; anything else is refused, since a date that cannot be compared never expires.
+ * The day in the field `name`, which the file must have; anything else is refused, since a date that cannot be compared never expires.
  * @param fields the front matter
  * @param name the field's name
  */
-function dayOf(fields: Fields, name: string): string | undefined {
-  if (fields[name] === undefined || fields[name] === null) return undefined;
-  const value = String(fields[name]);
+function dayOf(fields: Fields, name: string): string {
+  const value = required(fields, name);
   if (!DAY.test(value)) throw new Error(`its \`${name}\` is not a YYYY-MM-DD date`);
   return value;
+}
+
+/**
+ * The escalation list id the question had, when it had one.
+ * @param fields the front matter
+ */
+function escalationOf(fields: Fields): Pick<Decision, "escalation"> {
+  if (fields.escalation === undefined || fields.escalation === null) return {};
+  const escalation = String(fields.escalation);
+  if (!ESCALATION_IDS.includes(escalation)) throw new Error("its `escalation` is not an id of the escalation list");
+  return { escalation };
 }
 
 /**

@@ -23,10 +23,10 @@ scope:                      # leave out for the whole repository
   paths: [src/ui]
   labels: [frontend]
 escalation: reserved        # optional, the escalation list id the question had
-source: https://linear.app/acme/issue/ACME-12   # optional, where it was settled
-decided-by: owner           # optional, the role that decided
+source: https://linear.app/acme/issue/ACME-12   # where it was settled
+decided-by: owner           # the role that decided
 date: 2026-12-31
-review-by: 2027-06-30       # optional
+review-by: 2027-06-30
 supersedes: D-old-lists     # optional, one id or a list
 ---
 ## Decision
@@ -42,11 +42,11 @@ A decision is put in a brief only when all of these hold:
 
 - its status is `accepted`, and no accepted decision names it in `supersedes`;
 - the ticket has one of its labels, when it names labels;
-- `review-by` is today or later, when it has one;
+- `review-by` is today or later;
 - every path of its scope exists;
 - no other such decision answers the same question differently for some of the same work.
 
-A decision that is stale, conflicting or unreadable is named in the brief with the reason, and in the board's log. A superseded decision stays superseded even when the one replacing it does not apply to a ticket, so give the newer one the scope of the older, or wider. The keys in the example are the ones a decision may have. Any other key makes the file unreadable, so a misspelled one cannot widen a scope.
+A decision that is stale, conflicting or unreadable is named in the brief with the reason, and in the board's log. A superseded decision stays superseded even when the one replacing it does not apply to a ticket, so give the newer one the scope of the older, or wider. `scope`, `escalation` and `supersedes` may be left out; every other key in the example must be there, or the file is not used. Any other key makes the file unreadable, so a misspelled one cannot widen a scope.
 
 ## Where it is read from
 
