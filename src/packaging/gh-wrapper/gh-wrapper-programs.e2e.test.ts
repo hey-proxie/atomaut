@@ -163,8 +163,8 @@ test("the ledger line names the caller, the account, the session and the reposit
 
 /** The caller field of the ledger line of a read whose parent is a shell started with `words`, and then that shell's command line on one line. */
 async function callerOf(words: string[]): Promise<string[]> {
-  const parent = ["-c", 'sh "$0" api repos/o/r >/dev/null; :', wrapper, ...words];
-  await runSh(parent, { env: environment, cwd: repository });
+  const parent = ["-c", 'sh "$W" api repos/o/r >/dev/null; :', ...words];
+  await runSh(parent, { env: { ...environment, W: wrapper }, cwd: repository });
   return [lastLine()[7], `sh ${parent.join(" ")} `];
 }
 
