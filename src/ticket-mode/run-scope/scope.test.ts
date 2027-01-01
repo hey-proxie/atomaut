@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { liftCapsArguments, paneIdsOf, PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell, shellPidOf, startScopeArguments } from "./scope.ts";
+import { paneIdsOf, shellPidOf } from "./herdr-answers.ts";
+import { liftCapsArguments, PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell, startScopeArguments } from "./scope.ts";
 import type { IsLoaded, RunShell } from "./scope.types.ts";
 import { fakeHost, HERDR_CGROUP, inHerdr } from "./scope-fixture.ts";
 

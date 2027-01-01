@@ -6,7 +6,7 @@
  *
  * systemd ends a scope with no process, so a KEEPER (`sleep infinity`) holds it open. It ends when the scope is stopped.
  */
-import type { BareScope } from "./bare-scope.types.ts";
+import type { BareScope, Keeper } from "./bare-scope.types.ts";
 import { COMMANDS_BYTES, COMMANDS_SWAP_BYTES, sliceCgroupOf } from "./commands-limit.ts";
 import { bareScopeName } from "./end-left-scopes/scope-names.ts";
 import type { ScopeSeams } from "./scope.types.ts";
@@ -33,10 +33,14 @@ export function hasBareScope(seams: ScopeSeams, cgroup: string): boolean {
   return name !== null && textOf(seams, `${CGROUP_ROOT}${sliceCgroupOf(cgroup)}/${name}/cgroup.procs`) !== "";
 }
 
-/** Make the bare scope `scope` around a keeper of its own. A keeper no scope took is ended. THROWS with what refused it. Seams with no `startKeeper` make none. */
+/** Make the bare scope `scope` with `start`, over `seams`, around a keeper of its own that names `session`. THROWS with what refused it. Seams with no `startKeeper` make none. */
 export async function makeBareScope({ seams, scope, session, start }: BareScope): Promise<void> {
   const keeper = await seams.startKeeper?.(session);
-  if (keeper === undefined) return;
+  if (keeper !== undefined) await hold(keeper, { seams, scope, start });
+}
+
+/** Start `scope` around `keeper` with `start`, over `seams`. A keeper no scope took is ended. */
+async function hold(keeper: Keeper, { seams, scope, start }: Omit<BareScope, "session">): Promise<void> {
   try {
     await start({ seams, scope, isLeft: () => false }, keeper.pid);
   } catch (error) {

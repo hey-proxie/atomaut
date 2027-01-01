@@ -13,7 +13,7 @@
  * One of the board's scopes is LEFT when
  * - for a run's own scope (`<unit>-<time>.scope`), no open pane's shell is in it;
  * - for a command's scope (`<unit>-cmd-<time><pid>.scope`, made by `atomaut budget run`), no scope of its unit has an open pane's shell, or the command's time is before the time in the name of the one that has (it belongs to an
- *   earlier run of the ticket).
+ *   earlier run of the ticket). A run's bare scope (`<unit>-bare-<time>.scope`, HEY-676) is judged as a command's: its time is that of its run's scope, so it is spared while that run lives.
  * A unit with an open pane whose shell is in no run scope yet (the scope is being made, or was refused) is not left: its pane's environment names it (`ATOMAUT_RUN_UNIT`). A parked run keeps its pane, so it is spared with no rule of its own.
  * A starting or running new-ticket or publish run counts as live. A run the queue holds as live or parked is spared whatever the panes show (herdr may list no pane while it restores them): its own scopes are never left, and its command scopes only when they are older than the scope its pane's shell is in.
  *

@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 
 import { present } from "../../lib/present.ts";
 import type { ScopeSeams } from "./scope.types.ts";
-import type { FakeProcess, MadeGroups, Refusing } from "./scope-fixture.types.ts";
+import type { FakeManager, FakeProcess, MadeGroups, Refusing } from "./scope-fixture.types.ts";
 
 export const HERDR_CGROUP = "/user.slice/app.slice/atomaut-herdr.service";
 const SLICE_CGROUP = "/user.slice/agent.slice/agent-org.slice/agent-org-runs.slice";
@@ -12,30 +12,33 @@ const SLICE_CGROUP = "/user.slice/agent.slice/agent-org.slice/agent-org-runs.sli
 /** A process of a pane that is still in herdr's cgroup, at the score every process of a user unit has, with these `children`. */
 export const inHerdr = (...children: number[]): FakeProcess => ({ cgroup: HERDR_CGROUP, score: 200, children });
 
-/** A host of `processes`, whose `busctl` refuses a call when `refuse` gives a reason, and which has every unit loaded unless `isLoaded` says otherwise. It makes no control group unless `hasGroups` asks for that, and then keeps in `files` what is written to each, refusing a write that `refuseWrite` gives a reason against. */
+/** A host of `processes`, with a keeper for a bare scope when `hasKeepers`, whose `busctl` refuses a call when `refuse` gives a reason, and which has every unit loaded unless `isLoaded` says otherwise. It makes no control group unless `hasGroups` asks for that, and then keeps in `files` what is written to each, refusing a write that `refuseWrite` gives a reason against. */
 export function fakeHost(processes: Record<number, FakeProcess>, { refuse, isLoaded = async () => true, hasGroups = false, refuseWrite, hasKeepers = false }: Refusing = {}) {
   const calls: (readonly string[])[] = [];
-  const busctl = async (commandArguments: readonly string[]) => {
-    calls.push(commandArguments);
-    const why = refuse?.(commandArguments);
-    if (why !== undefined) throw new Error(why);
-    weigh(weights, commandArguments);
-    move(processes, commandArguments);
-  };
   const weights = new Map<string, string>();
+  const busctl = fakeBusctl({ calls, weights, processes, refuse });
   const made: MadeGroups = { processes, files: new Map(), groups: [], weights, refuseWrite };
-  const keepers: number[] = [];
-  const ended: number[] = [];
-  const seams: ScopeSeams = { busctl, isLoaded, ...procOf(processes), wait: async () => {}, ...(hasKeepers && { startKeeper: keeperIn(processes, keepers, ended) }) };
+  const [keepers, ended]: number[][] = [[], []];
+  const keeper = hasKeepers ? { startKeeper: keeperIn(processes, keepers, ended) } : {};
+  const seams: ScopeSeams = { busctl, isLoaded, ...procOf(processes), ...keeper, wait: async () => {} };
   return { seams: hasGroups ? withGroups(seams, made) : seams, calls, processes, files: made.files, groups: made.groups, weights, keepers, ended };
 }
+
+/** A `busctl` that keeps each call in `calls`, refuses one `refuse` gives a reason against, and moves the `processes` as the manager does, keeping in `weights` what a scope is started with. */
+const fakeBusctl = ({ calls, weights, processes, refuse }: FakeManager) => async (commandArguments: readonly string[]) => {
+  calls.push(commandArguments);
+  const why = refuse?.(commandArguments);
+  if (why !== undefined) throw new Error(why);
+  weigh(weights, commandArguments);
+  move(processes, commandArguments);
+};
 
 /** Starts a made-up keeper among `processes`, and keeps in `keepers` the pid of each started and in `ended` of each ended. */
 const keeperIn = (processes: Record<number, FakeProcess>, keepers: number[], ended: number[]) => async () => {
   const pid = 9000 + keepers.length;
   keepers.push(pid);
-  processes[pid] = inHerdr();
-  return { pid, end: () => { ended.push(pid); delete processes[pid]; } };
+  Object.assign(processes, { [pid]: inHerdr() });
+  return { pid, end: () => { ended.push(pid); Reflect.deleteProperty(processes, pid); } };
 };
 
 /** Keep in `weights` the CPU weight a call of `commandArguments` starts a scope with, by the scope's cgroup. */
@@ -56,7 +59,7 @@ function withGroups(seams: ScopeSeams, tree: MadeGroups): ScopeSeams {
   };
 }
 
-/** The text of the cgroup file `path` of `tree`: a scope's weight, or else the processes of its group. PURE. */
+/** The text of the cgroup file `path` of a tree of `processes` and `weights`: a scope's weight, or else the processes of its group. PURE. */
 const groupFile = ({ processes, weights }: MadeGroups, path: string): string => (path.endsWith("/cpu.weight") ? `${weights.get(dirname(path)) ?? "100"}\n` : pidsAt(processes, dirname(path)));
 
 /** The `cgroup.procs` text of `group` among `processes`. PURE. */

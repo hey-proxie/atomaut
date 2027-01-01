@@ -41,7 +41,7 @@ export function cpuLimits({ leases, waiting, sample, now, runs = 0 }: LimitsLook
   const part = Math.floor(free / Math.max(1, growers));
   const starting = new Set(leases.filter((lease) => isWide(lease) && now - lease.at < WIDE_START_MS).map((lease) => lease.scope));
   const limits = shared.filter(({ scope }) => !starting.has(scope.scope)).map(({ scope, share, isTaken }) => limitOf(scope.scope, share + spareOf(scope.scope) + (isTaken === true ? 0 : part), sample.cores));
-  return [...limits, ...[...agents.keys()].map((scope) => limitOf(scope, AGENT_CORES, sample.cores))];
+  return [...limits, ...agents.keys().map((scope) => limitOf(scope, AGENT_CORES, sample.cores))];
 }
 
 /** The run's own scopes of `scopes` whose bare scope is among them, each by its name. PURE. */
@@ -56,11 +56,11 @@ function withAgentUse(shared: SharedScope, agents: ReadonlyMap<string, ScopeSamp
   return agent === undefined ? shared : { ...shared, agent };
 }
 
-/** The cores a scope gets beside its share: one for a review's, whose agent must not wait for its own command. PURE. */
+/** The cores `scope` gets beside its share: one for a review's, whose agent must not wait for its own command. PURE. */
 const spareOf = (scope: string): number => (isReviewScope(scope) ? 1 : 0);
 
 /** Whether `scope` is where a run's bare commands are: its bare scope, or its own. PURE. */
-const holdsBare = (scope: string): boolean => RUN_OWN_SCOPE.test(scope) || isBareScope(scope);
+const hasBareCommands = (scope: string): boolean => RUN_OWN_SCOPE.test(scope) || isBareScope(scope);
 
 /** `scope` held to `cores` of a host of `most`: no limit when that is all of them. PURE. */
 const limitOf = (scope: string, cores: number, most: number): ScopeLimit => ({ scope, cores: cores >= most ? null : cores });
@@ -72,17 +72,17 @@ function sharedScope(leases: Ledger, loans: ReadonlyMap<string, number>, scope: 
     const free = loans.get(lease.id) ?? 0;
     return [{ scope, share: Math.max(1, lease.jobs + free), ...(free < (lease.lent ?? 0) && { isTaken: true as const }) }];
   }
-  return holdsBare(scope.scope) ? [{ scope, share: Math.max(1, unscopedJobs(leases, scope.unit)) }] : [];
+  return hasBareCommands(scope.scope) ? [{ scope, share: Math.max(1, unscopedJobs(leases, scope.unit)) }] : [];
 }
 
 /** The host's `cores` that no lease of `leases` holds, nor has free of its loan (`loans`), less what each run's bare commands and agent, of `shared`, use up to one core; a run with no figure yet is counted as using it. Never under 0. PURE. */
 function freeCores(leases: Ledger, loans: ReadonlyMap<string, number>, { shared, cores }: SharedHost): number {
   const booked = leases.reduce((sum, lease) => sum + lease.jobs + (loans.get(lease.id) ?? 0), 0);
-  const own = shared.filter(({ scope }) => holdsBare(scope.scope)).reduce((sum, each) => sum + ownUse(each), 0);
+  const own = shared.filter(({ scope }) => hasBareCommands(scope.scope)).reduce((sum, each) => sum + ownUse(each), 0);
   return Math.max(0, cores - booked - own);
 }
 
-/** What the run of `shared` uses of one core: its scope and, beside a bare scope, its agent's. One with no figure counts as the whole core. PURE. */
+/** What a run uses of one core: its `scope` and, beside a bare scope, its `agent`'s. One with no figure counts as the whole core. PURE. */
 function ownUse({ scope, agent }: SharedScope): number {
   const beside = agent === undefined ? 0 : agent.cores ?? 1;
   return Math.min(1, (scope.cores ?? 1) + beside);

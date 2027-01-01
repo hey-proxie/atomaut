@@ -11,5 +11,6 @@ HEY-143 took every memory cap off a run's scope, because a cap there can kill th
 ## Consequences
 
 - The board and everything that reads a run's scope must follow the sub-groups.
+- Since [ADR 0053](0053-a-runs-bare-commands-have-a-scope-beside-the-runs.md) a run's bare commands are in a scope of their own, and the `commands` group is the fallback for a run with none.
 - A bare command sees a memory limit, so tools that size themselves from it (`test-workers.ts`, `lint-cache.ts`) take less.
 - Node takes a smaller default heap under a limit, so the command's shell sets the heap itself.

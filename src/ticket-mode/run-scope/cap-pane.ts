@@ -10,8 +10,9 @@ import { defaultHerdrCall, HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { ScopePane } from "../reviewer-gate/reviewer-start-async.types.ts";
 import type { CapHost, KeyedPane, Problem, RunPane, ScoperParts, StderrCarrier } from "./cap-pane.types.ts";
+import { paneIdsOf, shellPidOf } from "./herdr-answers.ts";
 import { liveScopeSeams } from "./live.ts";
-import { paneIdsOf, PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell, shellPidOf } from "./scope.ts";
+import { PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell } from "./scope.ts";
 import type { ScopeSeams } from "./scope.types.ts";
 
 /** The scopings under way, by herdr session and pane: one for the process, so the pool's sweep and a reviewer's start do not each make a scope for one pane. */
