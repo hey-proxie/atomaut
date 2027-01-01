@@ -6,6 +6,7 @@ import { createPullSnapshots } from "../pull-snapshot.ts";
 import type { PullSnapshots } from "../pull-snapshot.types.ts";
 import { clock } from "../pull-snapshot-fixture.ts";
 import { EVENT_FED_TTL_MS, EVENT_HEARD_MS, FAILURE_TTL_MS, LOW_ALLOWANCE_TTL_MS, SNAPSHOT_TTL_MS } from "./lifetimes.ts";
+import { spendOf } from "./spend.ts";
 import type { Second } from "./spend.types.ts";
 
 const LIMIT = 5000;
@@ -220,4 +221,17 @@ test("HEY-692: a list that fails to be read again is still served for a while af
   isDown = true;
   time.advance(EVENT_FED_TTL_MS);
   assert.notEqual(await snapshots.snapshot(REPOSITORY), null);
+});
+
+test("HEY-692: a low allowance stops counting at its reset, and a busy hour an hour later", () => {
+  const time = clock();
+  const resetsAt = time.now() + HOUR_MS;
+  const answer = (cost: number, remaining: number) => JSON.stringify({ data: { rateLimit: { cost, remaining, limit: LIMIT, resetAt: new Date(resetsAt).toISOString() } } });
+  const low = spendOf(time.now);
+  low.note(answer(1, 10), false);
+  const busy = spendOf(time.now);
+  busy.note(answer(LIMIT / 2, LIMIT - 1), true);
+  assert.deepEqual([low.isTight(), busy.isTight()], [true, true]);
+  time.advance(HOUR_MS);
+  assert.deepEqual([low.isTight(), busy.isTight()], [false, false]);
 });
