@@ -2,16 +2,18 @@
 
 `atomaut eval` says whether a candidate version of atomaut does better than a baseline on the same tickets. The rule is written in a plan before any run, and the answer is "insufficient evidence" whenever the runs do not show one.
 
-This version holds the rule and an offline demo. Capturing cases, running the two versions and the blind judge are not built yet, so there is no live evaluation: `compare` reads a results file, and the only program that writes one today is `demo`. The worker eval ([run-eval](../run-eval.md)) is unchanged.
+This version holds the rule, an offline demo and the capture of past tickets as cases. Running the two versions and the blind judge are not built yet, so there is no live evaluation: `compare` reads a results file, and the only program that writes one today is `demo`. The worker eval ([run-eval](../run-eval.md)) is unchanged.
 
 ## Commands
 
 ```sh
+atomaut eval capture <KEY>
+atomaut eval capture --check <KEY or case folder>
 atomaut eval demo [--out <folder>]
 atomaut eval compare --results <results.json> --plan <plan.json> [--out <folder>]
 ```
 
-Neither calls a model, the tracker or the code host, and nothing runs unless you type one of them.
+None calls a model, and nothing runs unless you type one of them. `demo` and `compare` reach neither the tracker nor the code host; `capture` only reads them.
 
 `demo` judges made-up runs: an improvement, a regression, a tie, a timeout and a missing revision. Every line it prints starts with `[simulated]`. With `--out`, each scenario's folder keeps `plan.json`, `results.json`, `report.md` and `report.json`.
 
@@ -26,6 +28,27 @@ The start of the demo's first scenario:
 [simulated] Verdict: **better**
 [simulated] - the pass rate changed by +20.0 points over 40 paired cases (8 better, 0 worse, sign test p = 0.0078)
 ```
+
+## Cases
+
+`capture` writes one past ticket to `<stateDir>/evals/cases/<KEY>/`. It reads the board's saved files of the ticket (the latest brief, the outcome log, the opened pull requests), the ticket's pull requests on the code host, and the tracker only when the board saved no text. A case is captured once: delete its folder to capture it again.
+
+| path | holds |
+|---|---|
+| `case.json` | `version` 1, the ticket, its set (`development` or `holdout`), where its text came from and what is missing |
+| `builder/` | all a builder is given: `ticket.md`, `files/` (the ticket's attachments) and `builder.json` (acceptance criteria, repository, pre-work commit, environment, provider, model, effort, budgets, check recipe) |
+| `held-out/` | the merged diff, the tests it changed (`tests.diff`), its pull requests, review comments and later fixes |
+
+- **The pre-work commit** is the parent of the oldest commit of the ticket's first pull request. Only that pull request's repository is captured.
+- **The ticket's text** is `as-started` when the saved brief was read before the first pull request was opened; `saved-later` when a later round rewrote it, in which case its comments are left out; and `as-now` when none was saved, in which case today's description is taken with no attachment. A later text can hold what was learnt during the work, so report cases that are not `as-started` apart.
+- **A later fix** is a commit made after the merge whose message names the ticket. A fix that does not name it is not found.
+- **Held-out addresses.** A pull request address or later commit named in the builder's files is replaced by `[held out]`. An answer described in other words is not detected.
+- **Secrets** (keys, tokens, private keys, assigned passwords, email addresses and the project's leak patterns) are replaced in every file, then each file is scanned again with its white space collapsed. A match that is left refuses the whole case. This finds secrets by their shape only.
+- **The split** is a hash of the ticket key: about a third of the cases are `holdout`.
+
+The folder is readable by its owner only (mode 700), and a case is never committed. The repository is public. Nothing deletes a case by itself.
+
+`--check` prints what a case is missing and holds out, and refuses one whose `builder/` holds a secret or a held-out address.
 
 ## The plan
 
@@ -64,4 +87,4 @@ The report pairs quality, interventions, elapsed time, tokens and cost. A case w
 
 ## Rollback
 
-The command writes only under `--out`. To roll back, remove the release that added it.
+`compare` and `demo` write only under `--out`, and `capture` only under `<stateDir>/evals/cases/`. To roll back, remove the release that added them and delete that folder.

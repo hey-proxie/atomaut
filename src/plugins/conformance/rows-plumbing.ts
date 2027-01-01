@@ -7,7 +7,7 @@ import { expect } from "./suite.ts";
 import type { Conditional } from "./suite.types.ts";
 
 /** The operations of this section, each a function of the rows. */
-export const PLUMBING_OPERATIONS = ["releasePublishedAtOf", "gatingCiRunOf", "ciRunLogOf", "restLabelNamesOf", "graphqlPoolProbeArgs", "answeringRunnerWith", "pullForReviewEvalOf", "rowForReviewEvalOf"] as const satisfies readonly (keyof RowsPlumbing & keyof CodeHostRows)[];
+export const PLUMBING_OPERATIONS = ["releasePublishedAtOf", "gatingCiRunOf", "ciRunLogOf", "restLabelNamesOf", "graphqlPoolProbeArgs", "answeringRunnerWith", "pullForReviewEvalOf", "rowForReviewEvalOf", "pastPullOf", "commitsNamingOf"] as const satisfies readonly (keyof RowsPlumbing & keyof CodeHostRows)[];
 
 /** The checks of this section: a refused read throws or answers null, a refused write throws. Each is `withRunRows(...)` or `withRows(...)` of `rows-support.ts`. */
 export const PLUMBING_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
@@ -17,6 +17,7 @@ export const PLUMBING_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
       releasePublishedAtOf: () => rows.releasePublishedAtOf({ repo: repository, tag: "v1.0.0", run: refused }), gatingCiRunOf: () => rows.gatingCiRunOf({ repo: repository, run: refused }),
       ciRunLogOf: () => rows.ciRunLogOf({ repo: repository, id: 1, run: refused }), restLabelNamesOf: () => rows.restLabelNamesOf({ repo: repository, number: 1, run: refused }),
       pullForReviewEvalOf: () => rows.pullForReviewEvalOf({ repo: repository, number: 1, run: refused }), rowForReviewEvalOf: () => rows.rowForReviewEvalOf({ repo: repository, number: 1, run: refused }),
+      pastPullOf: () => rows.pastPullOf({ repo: repository, number: 1, run: refused }), commitsNamingOf: () => rows.commitsNamingOf({ repo: repository, text: "A-1", run: refused }),
     };
     for (const [name, read] of Object.entries(reads)) expect(doesThrow(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
   }),
