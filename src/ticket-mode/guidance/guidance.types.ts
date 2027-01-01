@@ -1,5 +1,5 @@
 /** One file of a repository's `.atomaut/`, as the tree holds it. */
-export type GuidanceFile = Readonly<{ path: string; bytes: number }>;
+export type GuidanceFile = Readonly<{ path: string; bytes: number; isLink?: boolean }>;
 
 /** A repository's guidance as one commit holds it: `origin`'s default branch as last fetched, never a checkout's own files. */
 export type GuidanceSource = Readonly<{
@@ -38,7 +38,7 @@ export type Decisions = Readonly<{ usable: readonly Decision[]; unused: readonly
 export type DecisionContext = Readonly<{ today: string; labels: readonly string[] }>;
 
 /** One piece of a document that a brief takes whole or not at all, with the name it is left out by. */
-export type Section = Readonly<{ name: string; text: string }>;
+export type Section = Readonly<{ name: string; text: string; level?: number }>;
 
 /** What a document puts in a brief: the sections that fit, the names of those that do not, and the bytes left for the documents after it. */
 export type Bounded = Readonly<{ text: string; omitted: readonly string[]; left: number }>;
@@ -69,7 +69,10 @@ export type Meets<T> = (first: T, second: T) => boolean;
 export type Fence = Readonly<{ isFenced: boolean }>;
 
 /** A section being read: its name and its lines so far. */
-export type OpenSection = Readonly<{ name: string; lines: string[] }>;
+export type OpenSection = Readonly<{ name: string; level?: number; lines: string[] }>;
+
+/** The sections taken so far, the bytes free, and the level of the section left out whose subsections are being left out too. */
+export type Fitting = Readonly<{ taken: Set<Section>; free: number; dropped: number }>;
 
 /** The decision files read, and those that could not be. */
 export type ReadDecisions = Readonly<{ read: readonly Decision[]; unreadable: readonly Unused[] }>;

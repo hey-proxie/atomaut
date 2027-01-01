@@ -12,6 +12,10 @@ const TODAY = "2026-12-31";
 const decision = ({ id, question = "Should lists page or scroll?", status = "accepted", extra = "", verdict = "Page them." }: DecisionFields): string =>
   `---\nid: ${id}\ntitle: Title of ${id}\nstatus: ${status}\nquestion: ${question}\n${extra}---\n## Decision\n\n${verdict}\n`;
 
+const names = (document: string): string[] => sectionsOf(document).map(({ name }) => name);
+
+const BYTE_ORDER_MARK = "\u{FEFF}";
+
 const guided = (files: HeldFiles, { lines = [], labels = [], tree = [] }: HeldGuidance = {}): Promise<string> =>
   guidanceText([{ repo: "app", source: sourceOf(files, tree) }], { today: TODAY, labels, log: (line) => { lines.push(line); } });
 
@@ -87,6 +91,40 @@ test("HEY-638: more than eight left-out sections are named eight and counted", a
   const text = await guided({ "project-goals.md": Array.from({ length: 10 }, (_, index) => `## S${index}\n${"x".repeat(DOCUMENT_BYTES)}`).join("\n") });
   assert.ok(text.includes('"S7" and 2 more.'), text);
   assert.equal(text.includes('"S8"'), false);
+});
+
+test("HEY-638: an oversized section takes its subsections with it, and a sibling after it is still taken", () => {
+  const sections = sectionsOf(`## Prohibited\n${"x".repeat(DOCUMENT_BYTES)}\n### Examples\nfoo\n## Allowed\nbar`);
+  const { text, omitted } = bounded(sections, ALL_BYTES);
+  assert.deepEqual(omitted, ["Prohibited", "Examples"]);
+  assert.equal(text, "## Allowed\nbar");
+});
+
+test("HEY-638: a fence closes only on its own kind, so a shorter or other fence inside it changes nothing", () => {
+  assert.deepEqual(names("````\n```\n# no\n~~~\n```` sh\n# no\n````\n## Yes"), ["the opening text", "Yes"]);
+  assert.deepEqual(names("```inline``` text\n## Yes\r## Also"), ["the opening text", "Yes", "Also"]);
+});
+
+test("HEY-638: names, reasons and the list of unused files are cut short", async () => {
+  const long = await guided({ "project-goals.md": `## ${"n".repeat(DOCUMENT_BYTES)}` });
+  assert.ok(long.includes(`"${"n".repeat(200)}…"`), long);
+  const many = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`decisions/${index}.md`, "none"]));
+  const lines: string[] = [];
+  const text = await guided(many, { lines });
+  assert.ok(text.includes("\n- and 2 more"), text);
+  assert.equal(text.includes("decisions/8.md"), false);
+  assert.equal(lines.length, 10);
+});
+
+test("HEY-638: a misspelled front-matter key is refused, and a byte-order mark, CRLF and a leading ./ or / are not held against a decision", async () => {
+  const { unused } = await decisionsIn(sourceOf({ "decisions/a.md": decision({ id: "A", extra: "review_by: 2027-01-01\n" }) }), { today: TODAY, labels: [] });
+  assert.match(unused[0].why, /unknown key, `review_by`/);
+  const marked = `${BYTE_ORDER_MARK}${decision({ id: "B", extra: "scope:\n  paths: [./src/, /lib]\n" }).replaceAll("\n", "\r\n")}`;
+  assert.deepEqual(await usableIds({ "decisions/b.md": marked }, { tree: ["src", "lib"] }), ["B"]);
+});
+
+test("HEY-638: a decision that names itself as superseded is still used", async () => {
+  assert.deepEqual(await usableIds({ "decisions/a.md": decision({ id: "A", extra: "supersedes: A\n" }) }), ["A"]);
 });
 
 test("HEY-638: a # line inside a code fence starts no section", async () => {

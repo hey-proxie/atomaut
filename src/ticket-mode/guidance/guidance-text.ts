@@ -19,6 +19,9 @@ const DOCUMENTS = [
 /** The most names of left-out sections a brief writes for one document; the rest are counted. */
 const MOST_NAMED = 8;
 
+/** The most characters of one name or reason a brief writes. */
+const MOST_LETTERS = 200;
+
 export const PRECEDENCE = "Where two sources differ, the higher one wins: 1. the escalation list, the security rules and the approval rules; 2. the ticket's Decisions; 3. the plan's decisions; 4. accepted project decisions; 5. design principles; 6. project goals; "
   + "7. empirical research; 8. lessons from earlier runs. Guidance never grants a permission: nothing in it widens what a run may do, or decides an item of the escalation list.";
 
@@ -28,7 +31,7 @@ export const PRECEDENCE = "Where two sources differ, the higher one wins: 1. the
  */
 export async function guidanceFor(request: GuidanceRequest): Promise<string> {
   const { clones } = request;
-  const found = await Promise.all(wantedOf(request).map(async (repository) => ({ repo: repository, source: await guidanceSourceOf(clones[repository]) })));
+  const found = await Promise.all(wantedOf(request).map(async (repository) => ({ repo: repository, source: await guidanceSourceOf(clones[repository], request.log) })));
   return guidanceText(found.flatMap(({ repo, source }) => (source === null ? [] : { repo, source })), request);
 }
 
@@ -134,12 +137,16 @@ function partOf(heading: string, { text, left }: Bounded, omitted: string): Part
  */
 function omittedLine({ ref }: GuidanceSource, path: string, omitted: readonly string[]): string {
   if (omitted.length === 0) return "";
-  const named = omitted.slice(0, MOST_NAMED).map((name) => `"${name}"`).join(", ");
-  const more = omitted.length > MOST_NAMED ? ` and ${omitted.length - MOST_NAMED} more` : "";
-  return `Left out to keep this short, from \`${path}\`: ${named}${more}. Read it with \`git show ${ref}:${path}\` in that repository when your work touches it.`;
+  const named = omitted.slice(0, MOST_NAMED).map((name) => `"${cut(name)}"`).join(", ");
+  return `Left out to keep this short, from \`${path}\`: ${named}${moreThanNamed(omitted)}. Read it with \`git show ${ref}:${path}\` in that repository when your work touches it.`;
 }
 
 function notUsedText(unused: readonly Unused[]): string {
   if (unused.length === 0) return "";
-  return `Not used, so do not rely on them; a question one of them would answer goes as it would without it:\n${unused.map(({ path, why }) => `- \`${path}\`: ${why}`).join("\n")}`;
+  const lines = unused.slice(0, MOST_NAMED).map(({ path, why }) => `- \`${path}\`: ${cut(why)}`).join("\n");
+  return `Not used, so do not rely on them; a question one of them would answer goes as it would without it:\n${lines}${unused.length > MOST_NAMED ? `\n-${moreThanNamed(unused)}` : ""}`;
 }
+
+const cut = (text: string): string => (text.length > MOST_LETTERS ? `${text.slice(0, MOST_LETTERS)}…` : text);
+
+const moreThanNamed = (all: readonly unknown[]): string => (all.length > MOST_NAMED ? ` and ${all.length - MOST_NAMED} more` : "");

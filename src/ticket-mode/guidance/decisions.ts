@@ -20,7 +20,8 @@ const DECISIONS_FOLDER = `${GUIDANCE_FOLDER}/decisions/`;
 export async function decisionsIn(source: GuidanceSource, { today, labels }: DecisionContext): Promise<Decisions> {
   const { read, unreadable } = await readDecisions(source);
   const standing = standingOf(read).filter((decision) => isInLabels(decision, labels));
-  const judged = await Promise.all(standing.map(async (decision) => ({ decision, why: await staleness(decision, source, today) })));
+  const judged = [];
+  for (const decision of standing) judged.push({ decision, why: await staleness(decision, source, today) });
   const fresh = judged.filter(({ why }) => why === null).map(({ decision }) => decision);
   const stale = judged.flatMap(({ decision, why }) => (why === null ? [] : { path: decision.path, why }));
   const conflicts = conflictsOf(fresh);
@@ -33,7 +34,8 @@ export async function decisionsIn(source: GuidanceSource, { today, labels }: Dec
  */
 async function readDecisions(source: GuidanceSource): Promise<ReadDecisions> {
   const paths = source.files.map(({ path }) => path).filter((path) => isDecisionFile(path));
-  const found = await Promise.all(paths.map(async (path) => ({ path, got: await attemptAsync(async () => decisionOf(path, await source.read(path))) })));
+  const found = [];
+  for (const path of paths) found.push({ path, got: await attemptAsync(async () => decisionOf(path, await source.read(path))) });
   return { read: found.flatMap(({ got }) => (got.ok ? got.value : [])),
     unreadable: found.flatMap(({ path, got }) => (got.ok ? [] : { path, why: `it cannot be read: ${messageOf(got.error).split("\n", 1)[0]}` })) };
 }
@@ -43,7 +45,7 @@ const isDecisionFile = (path: string): boolean => path.startsWith(DECISIONS_FOLD
 /** Of the decisions `read`, the accepted ones no accepted one replaces. PURE. */
 function standingOf(read: readonly Decision[]): Decision[] {
   const accepted = read.filter((decision) => decision.status === "accepted");
-  const replaced = new Set(accepted.flatMap((decision) => decision.supersedes));
+  const replaced = new Set(accepted.flatMap((decision) => decision.supersedes.filter((id) => id !== decision.id)));
   return accepted.filter((decision) => !replaced.has(decision.id));
 }
 

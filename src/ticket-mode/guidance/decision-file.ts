@@ -9,6 +9,7 @@ import type { Decision, Fields, Scope } from "./guidance.types.ts";
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const SCOPE_KEYS: ReadonlySet<string> = new Set(["paths", "labels"]);
+const KEYS: ReadonlySet<string> = new Set(["id", "title", "status", "question", "scope", "escalation", "source", "date", "decided-by", "review-by", "supersedes"]);
 
 /**
  * The decision the file at `path` words; throws saying what is wrong with a file that words none.
@@ -16,11 +17,19 @@ const SCOPE_KEYS: ReadonlySet<string> = new Set(["paths", "labels"]);
  * @param text the file's text
  */
 export function decisionOf(path: string, text: string): Decision {
-  const match = FRONT_MATTER.exec(text);
+  const match = FRONT_MATTER.exec(text.replace(/^\u{FEFF}/u, "").replaceAll(/\r\n?/g, "\n"));
   if (match === null) throw new Error("it has no front matter");
-  const fields = fieldsOf(parse(match[1]));
+  const fields = knownFields(parse(match[1]));
   return { path, id: required(fields, "id"), title: required(fields, "title"), status: statusOf(fields), question: required(fields, "question"), ...scopeOf(fields.scope),
     ...datesOf(fields), supersedes: listOf(fields.supersedes), body: match[2].trim() };
+}
+
+/** The front matter `value`, refused when it has a key no decision has: a misspelled one would widen a scope or drop a review date. */
+function knownFields(value: unknown): Fields {
+  const fields = fieldsOf(value);
+  const unknown = Object.keys(fields).find((key) => !KEYS.has(key));
+  if (unknown !== undefined) throw new Error(`it has an unknown key, \`${unknown}\``);
+  return fields;
 }
 
 const fieldsOf = (value: unknown): Fields => (typeof value === "object" && value !== null && !Array.isArray(value) ? value as Fields : {});
@@ -53,7 +62,7 @@ function statusOf(fields: Fields): Decision["status"] {
 function scopeOf(value: unknown): Scope {
   const scope = fieldsOf(value);
   if (value !== undefined && value !== null && !isScope(scope)) throw new Error("its `scope` is not `paths` and `labels`");
-  return { paths: listOf(scope.paths).map((path) => path.replace(/\/+$/, "")), labels: listOf(scope.labels) };
+  return { paths: listOf(scope.paths).map((path) => path.replaceAll(/^(?:\.?\/)+|\/+$/g, "")), labels: listOf(scope.labels) };
 }
 
 const isScope = (scope: Fields): boolean => Object.keys(scope).length > 0 && Object.keys(scope).every((key) => SCOPE_KEYS.has(key));
