@@ -21,6 +21,9 @@ const isRefusal = (error: unknown): boolean => /HTTP 4(?!29)\d\d/.test(wholeMess
 /** Whether `error` is the outside client's breaker holding the read off, which the outage's own lines cover (HEY-503). Told by its name, as a plugin imports only types from core. PURE. */
 const isHeldOff = (error: unknown): boolean => (error as Error)?.name === "ServiceUnavailableError";
 
+/** Whether `error` left the read with no answer: one held off is, though its words quote the status of the call that was refused. PURE. */
+const isUnanswered = (error: unknown): boolean => isHeldOff(error) || !isRefusal(error);
+
 /**
  * What is logged of a log that could not be read.
  * @param detailsUrl the address the check reports for its job
@@ -77,7 +80,7 @@ export function jobOfDetails(detailsUrl: string): JobDetails | null {
 export async function readCheckLogAsync(detailsUrl: string, gh: AsyncGh, { log, onNoAnswer }: CheckLogSinks): Promise<string | null> {
   const job = jobOfDetails(detailsUrl);
   return job === null ? null : readJobLogAsync(job, gh, (error) => {
-    if (onNoAnswer !== undefined && !isRefusal(error)) return onNoAnswer(wholeMessage(error));
+    if (onNoAnswer !== undefined && isUnanswered(error)) return onNoAnswer(wholeMessage(error));
     if (isHeldOff(error)) return;
     log(unreadable(detailsUrl, error));
   });
