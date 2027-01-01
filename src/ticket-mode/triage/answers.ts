@@ -48,7 +48,8 @@ export function judgementsIn(text: string, ids: readonly string[]): JudgeAnswer 
   const valid = list.filter((each) => fits(each, JUDGEMENT) && asked.has(each.id as string)).map((each) => withoutNulls(each) as Judgement);
   const seen = list.flatMap((each) => (isRecord(each) ? [each.id] : []));
   const isOnce = ({ id }: Judgement): boolean => seen.indexOf(id) === seen.lastIndexOf(id);
-  return { judgements: valid.filter(isOnce), refused: list.length - valid.filter(isOnce).length };
+  const judgements = valid.filter(isOnce);
+  return { judgements, refused: list.length - judgements.length };
 }
 
 /**

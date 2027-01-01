@@ -60,12 +60,6 @@ const UNASKABLE: readonly [string, Partial<Seams>, RegExp][] = [
   ["cannot say", { readPullMerge: async () => null }, /could not be asked/],
 ];
 
-test("HEY-675: a run whose code host gives no answer says so among its failures", async () => {
-  const { seams } = fakeSeams({ verdicts: [fixed("a")], readPullMerge: async () => null });
-  const result = await runTriage(askOf([noteOf("a")]), seams);
-  assert.deepEqual(result.failures, ["notes-1.json: 1 proofs could not be checked, as the code host gave no answer"]);
-});
-
 for (const [how, over, why] of UNASKABLE) {
   test(`HEY-675: a code host that ${how} is never a yes`, async () => {
     const { seams } = fakeSeams({ verdicts: [fixed("a")], ...over });
@@ -74,6 +68,12 @@ for (const [how, over, why] of UNASKABLE) {
     assert.match(result.verdicts[0].refused ?? "", why);
   });
 }
+
+test("HEY-675: a run whose code host gives no answer says so among its failures", async () => {
+  const { seams } = fakeSeams({ verdicts: [fixed("a")], readPullMerge: async () => null });
+  const result = await runTriage(askOf([noteOf("a")]), seams);
+  assert.deepEqual(result.failures, ["notes-1.json: 1 proofs could not be checked, as the code host gave no answer"]);
+});
 
 test("HEY-675: a pull request merged after the time the code was read is no proof", async () => {
   const { seams } = fakeSeams({ verdicts: [fixed("a")] });

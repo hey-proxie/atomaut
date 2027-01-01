@@ -41,7 +41,7 @@ export function judgePrompt(goal: string, file: string, repositories: readonly s
 }
 
 /**
- * What the second reader is asked about one verdict that would close a serious note.
+ * What the second reader is asked about one verdict that would close a note.
  * @param ask the goal, the note and its verdict
  * @param ask.goal the stated goal
  * @param ask.note the note

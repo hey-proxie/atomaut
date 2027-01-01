@@ -29,7 +29,7 @@ export type Judgement = Readonly<{
   id: string; verdict: VerdictKind; impact: string; importance: Importance; escalation?: string; proof?: Proof; replacedBy?: string; duplicateOf?: string; settledBy?: string;
 }>;
 
-/** What the second reader says of a verdict that would close a serious note. */
+/** What the second reader says of a verdict that would close a note. */
 export type SecondLook = Readonly<{ answer: "agrees" | "disagrees" | "not-run"; reason: string }>;
 
 /** A judgement the board has checked: `refused` says why the judge's verdict was not accepted, and the verdict is then `unsure`. */
@@ -58,7 +58,7 @@ export type ReaderReply = Readonly<{ text: string; tokens: number | null }>;
 
 /** Everything a run reaches outside itself by, so that a test hands it fakes. */
 export type Seams = Readonly<{
-  /** Lays `notes.json` files and the code out in a new folder, and answers it with how to remove it. */
+  /** Lays the batches' `notes-N.json` files and the code out in a new folder, and answers it with how to remove it. */
   layOut: (ask: LayOutAsk) => Promise<LaidOut>;
   /** Asks a judging session started in `folder` to read outside it. */
   probe: (folder: string, maxUsd: number) => Promise<ProbeReply>;
