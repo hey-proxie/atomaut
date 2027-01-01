@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 
 import type { Git } from "../../run-eval/sandbox.types.ts";
 import { nameOf } from "../../run-eval/ticket-place.ts";
-import type { CaseInput, CasePlaces, CaseProblem, HeldOutTests, Prepared, RunContext, TaskBranch, TreeSource, Wall } from "./run.types.ts";
+import type { CaseInput, CasePlaces, CaseProblem, DependencyPlaces, HeldOutTests, Prepared, RunContext, TaskBranch, TreeSource, Wall } from "./run.types.ts";
 import { makeTaskTree } from "./task-tree.ts";
 import { inWall } from "./wall.ts";
 
@@ -60,7 +60,7 @@ function treeFrom({ repository, sha, branch }: TreeSource, { tree, context }: Pi
 async function readyWith(input: CaseInput, made: TaskBranch, places: CasePlaces): Promise<Prepared> {
   const held = heldOutTests(input, places);
   if ("reason" in held) return held;
-  const refused = await install(places);
+  const refused = await installDependencies(places);
   return refused ?? { input, tree: places.tree, ...made, heldOut: held.folder, removed: held.removed };
 }
 
@@ -99,8 +99,8 @@ function keep(from: string, to: string): void {
   cpSync(from, to, { verbatimSymlinks: true });
 }
 
-/** Installs the dependencies of `tree` inside a sandbox of `folder` that reaches the registry, before any builder runs, with a store of the case's own, started by `context`. */
-async function install({ folder, tree, context }: CasePlaces): Promise<CaseProblem | null> {
+/** Installs the dependencies of `tree` inside a sandbox of `folder` that reaches the registry, before any builder runs, with a store of the folder's own, started by `context`. Answers why it could not, or null. */
+export async function installDependencies({ folder, tree, context }: DependencyPlaces): Promise<CaseProblem | null> {
   const found = INSTALLS.find(([lockfile]) => existsSync(join(tree, lockfile)));
   if (found === undefined) return null;
   const [, command] = found;
@@ -109,7 +109,7 @@ async function install({ folder, tree, context }: CasePlaces): Promise<CaseProbl
 }
 
 /** The sandbox of an install: it writes the case's `folder`, starts in `tree` and reads the programs of its `toolchain`. */
-function installWall(folder: string, tree: string, { toolchain }: RunContext): Wall {
+function installWall(folder: string, tree: string, { toolchain }: Pick<RunContext, "toolchain">): Wall {
   const home = join(folder, "home");
   mkdirSync(home, { recursive: true });
   const environment = { ...toolchain.environment, ...storeEnvironment(folder), HOME: home, PATH: toolchain.path.join(":"), CI: "1" };

@@ -88,6 +88,7 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     suggestMinSample: 20,
     evalTokenCap: 300_000_000,
     evalLive: false,
+    competitive: undefined,
     ciBudgetMinutes: 300,
     ciHoldPublic: false,
     updateMaxDeferHours: 2,
@@ -401,4 +402,34 @@ test("HEY-609: tickets.filing reads the gather rules and staleDays, and neither 
   const gather = [{ name: "saved page", repository: "acme/shop", title: "page" }, { name: "other", repository: "r", description: "d" }];
   assert.deepEqual(parseTicketSettings({ clones, tickets: { filing: { gather, staleDays: 0.5 } } }, { home: "/home/me" }).filing, { afterHours: 6, dailyCap: 10, gather, staleDays: 0.5 });
   assert.deepEqual(Object.keys(parseTicketSettings({ clones }, { home: "/home/me" }).filing), ["afterHours", "dailyCap"]);
+});
+
+const competitive = (tickets: Record<string, unknown>) => parseTicketSettings({ clones, tickets }, { home: "/home/me" }).competitive;
+
+test("HEY-641: tickets.competitive is off when absent, and its keys default", () => {
+  assert.equal(competitive({}), undefined);
+  assert.deepEqual(competitive({ competitive: {} }), { enabled: false, builders: 2, reviewers: 2, maxReviewRounds: 2, maxUsd: null, maxMinutes: 120, models: null });
+  assert.deepEqual(competitive({ competitive: { enabled: true, builders: 2, reviewers: 3, maxReviewRounds: 1, maxUsd: 12.5, maxMinutes: 45, models: ["opus", "claude-sonnet-5-6"] } }),
+    { enabled: true, builders: 2, reviewers: 3, maxReviewRounds: 1, maxUsd: 12.5, maxMinutes: 45, models: ["opus", "claude-sonnet-5-6"] });
+});
+
+test("HEY-641: tickets.competitive refuses enabled without maxUsd, another number of builders and any key or value it does not know", () => {
+  const refused = (competitive: unknown) => {
+    try {
+      parseTicketSettings({ clones, tickets: { competitive } }, { home: "/home/me" });
+      return "accepted";
+    } catch (error) {
+      assert.ok(error instanceof TicketSettingsRefusalError, String(error));
+      return error.field;
+    }
+  };
+  const cases: readonly (readonly [unknown, string])[] = [
+    [true, ""], [{ enabled: true }, ".maxUsd"], [{ enabled: "yes" }, ".enabled"], [{ builders: 3 }, ".builders"], [{ builders: 1 }, ".builders"],
+    [{ reviewers: 0 }, ".reviewers"], [{ reviewers: 4 }, ".reviewers"], [{ reviewers: 1.5 }, ".reviewers"], [{ maxReviewRounds: 4 }, ".maxReviewRounds"],
+    [{ maxUsd: 0 }, ".maxUsd"], [{ maxUsd: "5" }, ".maxUsd"], [{ maxMinutes: 0 }, ".maxMinutes"], [{ models: ["opus"] }, ".models"],
+    [{ models: ["opus", "gpt-5"] }, ".models"], [{ models: "opus" }, ".models"], [{ blindReview: true }, ".blindReview"],
+  ];
+  for (const [value, key] of cases) assert.equal(refused(value), `tickets.competitive${key}`, JSON.stringify(value));
+  assert.equal(refused({ _why: "a note", reviewers: 1 }), "accepted");
+  assert.throws(() => competitive({ competitive: { builders: 3 } }), /not 3/, "the refusal says the value it was given");
 });

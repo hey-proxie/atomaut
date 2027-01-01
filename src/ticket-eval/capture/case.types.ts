@@ -109,6 +109,9 @@ export type OpenedPullLine = Readonly<{ url: string }>;
 /** The fields of a `package.json` a check recipe is read from. */
 export type Manifest = { engines?: { node?: string }; packageManager?: string; scripts?: Record<string, string> };
 
+/** A repository's check script, how its package manager installs what it needs and how it runs it. */
+export type CheckScript = Readonly<{ script: string; install: string; run: string }>;
+
 /** A read of one file of a repository. */
 export type FileRead = () => string;
 

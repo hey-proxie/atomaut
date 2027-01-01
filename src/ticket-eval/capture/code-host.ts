@@ -1,7 +1,7 @@
 /**
  * What `capture` makes of the code host's answers: the ticket's pull requests, its later fixes and the check recipe of the commit the work started from.
  */
-import type { CheckRecipe, Environment, LaterFix, Manifest, PastCodeHost, Pull, ReadFile, Recipe } from "./case.types.ts";
+import type { CheckRecipe, CheckScript, Environment, LaterFix, Manifest, PastCodeHost, Pull, ReadFile, Recipe } from "./case.types.ts";
 
 const PULL_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/;
 const MANAGERS = [
@@ -61,8 +61,14 @@ export function recipeAt(codeHost: PastCodeHost, repository: string, sha: string
  * The check of the commit `sha` whose manifest lists `scripts`, for a repository whose package manager is known: stated as `packageManager`, or shown by the lockfile `fileAt` finds. A command is never guessed.
  */
 function checkOf({ scripts = {}, packageManager }: Manifest, fileAt: ReadFile, sha: string): CheckRecipe | null {
+  const chosen = checkScriptOf({ scripts, packageManager }, fileAt);
+  return chosen === null ? null : { command: `${chosen.install} && ${chosen.run}`, from: `package.json's "${chosen.script}" script at ${sha}` };
+}
+
+/** The check script that a `package.json` states in `scripts` and how its package manager, named by `packageManager` or shown by the lockfile `fileAt` finds, installs and runs it; null when there is no such script or the manager is not known. */
+export function checkScriptOf({ scripts = {}, packageManager }: Manifest, fileAt: ReadFile): CheckScript | null {
   const script = ["check:changed", "test"].find((name) => scripts[name] !== undefined);
   if (script === undefined) return null;
   const manager = MANAGERS.find(({ name, lockfile }) => (packageManager === undefined ? fileAt(lockfile) !== null : packageManager.startsWith(`${name}@`)));
-  return manager === undefined ? null : { command: `${manager.install} && ${manager.name} run ${script}`, from: `package.json's "${script}" script at ${sha}` };
+  return manager === undefined ? null : { script, install: manager.install, run: `${manager.name} run ${script}` };
 }

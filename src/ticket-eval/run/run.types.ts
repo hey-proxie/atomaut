@@ -124,6 +124,15 @@ export type RunContext = Readonly<{
 
 export type TrialAsk = Readonly<{ ready: ReadyCase; arm: Extract<Arm, { checkout: string }>; armName: ArmName; trial: number; maxUsd: number | null }>;
 
+/** What a trial's folder is laid out from: the task tree, its branch and its repository. */
+export type Laid = Readonly<{ ready: Pick<ReadyCase, "tree" | "branch"> & { input: Pick<CaseInput, "repository"> } }>;
+
+/** What a brief is written from: the ticket, its files and the checkout whose version writes it. */
+export type Briefed = Readonly<{
+  ready: Pick<ReadyCase, "tree" | "branch"> & { input: Pick<CaseInput, "repository" | "key" | "title" | "description" | "folder"> };
+  arm: Readonly<{ checkout: string }>;
+}>;
+
 export type Job = Readonly<{ case: string; arm: ArmName; trial: number }>;
 
 /** What a run has spent, and what it may still start. */
@@ -156,6 +165,9 @@ export type CaseChoice = Readonly<{ cases: readonly string[]; set: string | null
 
 /** Where a case is made ready: its work folder, and its task tree before anything is installed in it. */
 export type CasePlaces = Readonly<{ tree: string; folder: string; context: RunContext }>;
+
+/** Where a tree's dependencies are installed, and what starts the install. */
+export type DependencyPlaces = Readonly<{ folder: string; tree: string; context: Pick<RunContext, "toolchain" | "launch"> }>;
 
 export type HeldOutTests = Readonly<{ folder: string; removed: readonly string[] }>;
 

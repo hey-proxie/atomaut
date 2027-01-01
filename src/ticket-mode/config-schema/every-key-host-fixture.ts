@@ -68,6 +68,7 @@ export const EVERY_KEY_HOST = {
     operator: { enabled: true, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 },
     evalTokenCap: 300_000_000,
     evalLive: false,
+    competitive: { enabled: true, builders: 2, reviewers: 2, maxReviewRounds: 2, maxUsd: 10, maxMinutes: 120, models: ["opus", "sonnet"] },
     updateMaxDeferHours: 2,
     reviewComments: [{ author: "ci-bot", startsWith: "Review finished" }],
     prices: [{ prefix: "claude-opus-5-5", input: 4, output: 20, cacheRead: 0.2, maxPrompt: 200_000 }, { model: "gpt-5.6-luna", input: 0.2, output: 1.2, cacheRead: 0.02 }],
