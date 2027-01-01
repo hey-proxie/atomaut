@@ -16,6 +16,33 @@ These were found while the work was planned, before the figures below existed.
 
 The three largest causes are named from the live figures below before any of them is mended.
 
+## The three largest causes, from the live figures
+
+Read on `agents` on 1 January 2027, with the figures of step 1 and before anything was mended. The board had sent them since about 18:42Z, with 3 to 10 runs. The counts are the 10 minutes to 19:09Z.
+
+| Programs the board's process started in those 10 minutes | Count | Share |
+|---|---|---|
+| all | 6,890 | |
+| `git ls-tree` | 3,176 | 46% |
+| `herdr` | 1,102 | 16% |
+| `git log` | 891 | 13% |
+| `gh` | 645 | 9% |
+| `busctl` | 559 | 8% |
+
+The service used 1.19 cores (1.09 to 1.50 over the readings). Of that the board's own threads were: main 0.40, libuv 0.07, worker 0.08, V8's helpers 0.07, profiler 0.007. The rest, about 0.57, is what it starts.
+
+**The main thread** (the profile's line at 19:01Z): busy 40.6% of 11 minutes, garbage collection 1.3%. Most in `execFile` under `worktree-ready/worktree.ts` (every `git`) 8.3%, no JavaScript frame 3.4%, `lstat` in `memory-folder/limits.ts` 2.4%, `canonicalPull` in `board-view/pull-url.ts` 1.8% (measured).
+
+**The helper threads:** the main thread's collections took about 0.009 of a core against the 0.07 of V8's helpers. The profile does not say what the helpers do, and collection is still only likely for part of it (not measured).
+
+So the three largest causes are:
+
+1. **The read of moved paths.** `git ls-tree` and `git log` were 59% of the counted starts, and starting `git` is the main thread's largest call.
+2. **The `gh` wrapper's helpers.** At 50 programs a read (cause 2 above), 645 calls are about 32,000 programs, more than everything counted here. This is an estimate: the count cannot see them.
+3. **Asking `herdr` about panes.** 16% of the counted starts.
+
+`busctl`, 8% of the counted starts, was not among the causes known before. Step 3 looks at it.
+
 ## The figures
 
 Sent once a minute with the board's other figures, each a counter with a `host` label. A restart shows as a reset.
