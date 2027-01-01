@@ -1,13 +1,12 @@
 /**
  * What a finding's evidence proves. The stage checks it itself: a reviewer's word blocks no candidate.
  */
+import { FULL_WIDTH_AT } from "../../ticket-eval/judge/claude-judge.ts";
 import type { CandidateName, Finding } from "./competition.types.ts";
 import type { Claim, ContractEvidence, Evidence, Facts, Proof, Report, Supporters } from "./review.types.ts";
 
 /** A quote shorter than this is in almost any text, so it names no contract. */
 const LEAST_QUOTE = 10;
-/** A reviewer's program reads every at sign as this one (`claude-judge.ts`), and may quote it so. */
-const FULL_WIDTH_AT = "\u{FF20}";
 const LINE_MARK = /^[+\- ]/gm;
 
 /**

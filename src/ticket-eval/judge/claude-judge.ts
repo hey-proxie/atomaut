@@ -11,7 +11,8 @@ import { failureOf } from "../../run-eval/worker-run.ts";
 import type { Ask, ClaudeHost, ClaudeJudgeAsk, Question } from "./judge.types.ts";
 
 const BIG_BUFFER = 16 * 1024 * 1024;
-const FULL_WIDTH_AT = "\u{FF20}";
+/** What every at sign of a judge's prompt is shown as, and what it may so quote or repeat. */
+export const FULL_WIDTH_AT = "\u{FF20}";
 
 /**
  * The arguments of the judge. PURE.

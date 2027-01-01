@@ -3,11 +3,10 @@
  */
 import { randomUUID } from "node:crypto";
 
+import { FULL_WIDTH_AT } from "../../ticket-eval/judge/claude-judge.ts";
 import type { CandidateName, Finding } from "./competition.types.ts";
 import type { Claim, Claimed, Evidence, FindingsAnswer, Shown } from "./review.types.ts";
 
-/** A live reviewer reads every at sign as this one (`claude-judge.ts`). */
-const FULL_WIDTH_AT = "\u{FF20}";
 const COMMAND_CHARACTERS = 10_000;
 /** The most findings of one answer that are checked: each command is run on up to three trees, and the rounds after need time too. */
 const MAX_CLAIMS = 10;

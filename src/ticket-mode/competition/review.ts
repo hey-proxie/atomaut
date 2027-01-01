@@ -92,15 +92,18 @@ async function findingsOf({ claims, confirms }: Claimed, earlier: readonly Findi
 function preferred(host: ReviewHost, { round, reviewer, candidates }: ReviewAsk, said: Asking): Promise<Judged> {
   const builds = candidates.map((label): Build => ({ label, tree: join(host.folder, `build-${label}.patch`), passed: true })) as [Build, Build];
   const record = join(host.folder, `review-${round}-${reviewer}.json`);
-  const diffOf = (_base: string, tree: string) => host.diffOf(tree === builds[0].tree ? builds[0].label as CandidateName : builds[1].label as CandidateName);
-  const ask = async ({ prompt }: Question): Promise<string> => {
-    const answer = await said(prompt);
-    if (answer === null) throw new Error("the reviewer gave no answer");
-    return answer;
-  };
+  const candidateAt = new Map(candidates.map((label, at) => [builds[at].tree, label]));
+  const diffOf = (_base: string, tree: string) => host.diffOf(candidateAt.get(tree) as CandidateName);
   const base = join(host.folder, randomBytes(8).toString("hex"));
-  return judgeBuilds({ base, builds, criteria: host.task, hide: host.hide, record }, { ask, diffOf, random: host.random });
+  return judgeBuilds({ base, builds, criteria: host.task, hide: host.hide, record }, { ask: judgeAsk(said), diffOf, random: host.random });
 }
+
+/** The judge's way of asking, by `said`. It THROWS on no answer, which leaves the preference inconclusive. */
+const judgeAsk = (said: Asking) => async ({ prompt }: Question): Promise<string> => {
+  const answer = await said(prompt);
+  if (answer === null) throw new Error("the reviewer gave no answer");
+  return answer;
+};
 
 function pickedIn({ verdict, winner }: Judged): Reviewed["picked"] {
   if (verdict === "inconclusive") return null;
