@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { reviewWords } from "../../../plugins/atomic-reviewer/prompt.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { briefText } from "../worker-files/work-brief.ts";
 import { batchPlanBriefText, planBriefText } from "../worker-files/worker-files.ts";
 

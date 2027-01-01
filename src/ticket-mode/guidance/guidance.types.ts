@@ -55,3 +55,45 @@ export type GuidanceRequest = Readonly<{
   today: string;
   log: (line: string) => void;
 }>;
+
+/** A decision's scope once its front matter is read. */
+export type Scope = Pick<Decision, "paths" | "labels">;
+
+/** The front matter of a decision file, not yet judged. */
+export type Fields = Readonly<Record<string, unknown>>;
+
+/** Whether two scope entries meet. */
+export type Meets<T> = (first: T, second: T) => boolean;
+
+/** Whether a line is inside a code fence. */
+export type Fence = Readonly<{ isFenced: boolean }>;
+
+/** A section being read: its name and its lines so far. */
+export type OpenSection = Readonly<{ name: string; lines: string[] }>;
+
+/** The decision files read, and those that could not be. */
+export type ReadDecisions = Readonly<{ read: readonly Decision[]; unreadable: readonly Unused[] }>;
+
+/** One part of a repository's guidance and the bytes it leaves for the parts after it. */
+export type Part = Readonly<{ text: string; left: number }>;
+
+/** What one repository's parts are read with: its guidance, the bytes left and the list its unused files go to. */
+export type PartRequest = Readonly<{ source: GuidanceSource; left: number; unused: Unused[] }>;
+
+/** What a brief's guidance is judged by, and where an unused file is said. */
+export type TextContext = DecisionContext & Pick<GuidanceRequest, "log">;
+
+/** The files a test's checkout holds, by path. */
+export type HeldTexts = Readonly<Record<string, string>>;
+
+/** A test's guidance files by name; null is one that cannot be read. */
+export type HeldFiles = Readonly<Record<string, string | null>>;
+
+/** What a test names a decision file with. */
+export type DecisionFields = Readonly<{ id: string; question?: string; status?: string; extra?: string; verdict?: string }>;
+
+/** A test's guidance: the files held, the paths of the tree, the ticket's labels and where the log goes. */
+export type HeldGuidance = Readonly<{ lines?: string[]; labels?: readonly string[]; tree?: readonly string[] }>;
+
+/** Whether a started run's brief is a planner's. */
+export type StartedBrief = Readonly<{ plan?: boolean }>;

@@ -3,8 +3,8 @@
  */
 import type { ReviewBrief, ReviewClosing, ReviewStep } from "../../plugins/contracts/reviewer.types.ts";
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
-import { partialLineOf, partialStepOf } from "../board-view/steps/plan-steps/declaration.ts";
 import { repositoryOfPull } from "../board-view/pull-status-and-notes/repository-labels.ts";
+import { partialLineOf, partialStepOf } from "../board-view/steps/plan-steps/declaration.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { closedWorkLines, closedWorkOf } from "../brief-text/closed-work-account.ts";
 import { closingWordOf, isLeavingTicketOpen } from "../brief-text/closing-word.ts";
@@ -22,7 +22,7 @@ import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { isWaitingOnlyForReview } from "./pool-approval-coverage/waiting-for-review.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
-import type { BriefClosing, ClosingRequest, PullAndHold, GuidedTicketPart, PullBody, TicketPart } from "./review-brief.types.ts";
+import type { BriefClosing, ClosingRequest, GuidedTicketPart, PullAndHold, PullBody, TicketPart } from "./review-brief.types.ts";
 
 
 /**

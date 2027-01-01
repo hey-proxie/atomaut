@@ -7,7 +7,7 @@ import { quoted } from "../brief-text/brief-common.ts";
 import { ALL_BYTES, bounded, sectionsOf } from "./bounded.ts";
 import { decisionsIn } from "./decisions.ts";
 import { GUIDANCE_FOLDER, guidanceSourceOf } from "./git-source.ts";
-import type { Decision, DecisionContext, GuidanceRequest, GuidanceSource, GuidedRepository, Section, Unused } from "./guidance.types.ts";
+import type { Bounded, Decision, DecisionContext, GuidanceRequest, GuidanceSource, GuidedRepository, Part, PartRequest, Section, TextContext, Unused } from "./guidance.types.ts";
 
 /** The documents a brief takes, in the order that ranks them. */
 const DOCUMENTS = [
@@ -19,55 +19,24 @@ const DOCUMENTS = [
 /** The most names of left-out sections a brief writes for one document; the rest are counted. */
 const MOST_NAMED = 8;
 
-export const PRECEDENCE = `Where two sources differ, the higher one wins: 1. the escalation list, the security rules and the approval rules; 2. the ticket's Decisions; 3. the plan's decisions; 4. accepted project decisions; 5. design principles; 6. project goals; 7. empirical research; 8. lessons from earlier runs. Guidance never grants a permission: nothing in it widens what a run may do, or decides an item of the escalation list.`;
+export const PRECEDENCE = "Where two sources differ, the higher one wins: 1. the escalation list, the security rules and the approval rules; 2. the ticket's Decisions; 3. the plan's decisions; 4. accepted project decisions; 5. design principles; 6. project goals; "
+  + "7. empirical research; 8. lessons from earlier runs. Guidance never grants a permission: nothing in it widens what a run may do, or decides an item of the escalation list.";
 
-/** One part of a repository's guidance and the bytes it leaves for the parts after it. */
-type Part = Readonly<{ text: string; left: number }>;
-
-/** The line that names what of `path` was left out, and how to read it. PURE. */
-function omittedLine({ ref }: GuidanceSource, path: string, omitted: readonly string[]): string {
-  const named = omitted.slice(0, MOST_NAMED).map((name) => `"${name}"`).join(", ");
-  const more = omitted.length > MOST_NAMED ? ` and ${omitted.length - MOST_NAMED} more` : "";
-  return `Left out to keep this short, from \`${path}\`: ${named}${more}. Read it with \`git show ${ref}:${path}\` in that repository when your work touches it.`;
+/**
+ * The guidance a brief carries for a run in these repositories: each one's, read now.
+ * @param request the host's clones, the run's repositories, its tickets' labels, today's date and the log
+ */
+export async function guidanceFor(request: GuidanceRequest): Promise<string> {
+  const { clones } = request;
+  const found = await Promise.all(wantedOf(request).map(async (repository) => ({ repo: repository, source: await guidanceSourceOf(clones[repository]) })));
+  return guidanceText(found.flatMap(({ repo, source }) => (source === null ? [] : { repo, source })), request);
 }
 
-async function documentPart(source: GuidanceSource, { file, title }: (typeof DOCUMENTS)[number], left: number, unused: Unused[]): Promise<Part> {
-  const path = `${GUIDANCE_FOLDER}/${file}`;
-  if (source.files.every((held) => held.path !== path)) return { text: "", left };
-  const read = await attemptAsync(() => source.read(path));
-  if (!read.ok) {
-    unused.push({ path, why: `it cannot be read: ${messageOf(read.error).split("\n", 1)[0]}` });
-    return { text: "", left };
-  }
-  const fit = bounded(sectionsOf(read.value), left);
-  const body = [fit.text === "" ? "" : quoted(fit.text), fit.omitted.length === 0 ? "" : omittedLine(source, path, fit.omitted)].filter((piece) => piece !== "");
-  return { text: body.length === 0 ? "" : `#### ${title} (\`${path}\`)\n\n${body.join("\n\n")}`, left: fit.left };
-}
-
-/** A decision as a section of the brief, taken whole or named by its file. PURE. */
-function decisionSection({ path, id, title, date, paths, labels, body }: Decision): Section {
-  const scope = [...paths.map((held) => `\`${held}\``), ...labels.map((label) => `the label ${label}`)].join(", ");
-  return { name: path, text: `**${title}** (${id}, \`${path}\`${date === undefined ? "" : `, decided ${date}`}). Applies to: ${scope === "" ? "the whole repository" : scope}.\n\n${body}` };
-}
-
-async function decisionsPart(source: GuidanceSource, context: DecisionContext, left: number, unused: Unused[]): Promise<Part> {
-  const found = await decisionsIn(source, context);
-  unused.push(...found.unused);
-  const fit = bounded(found.usable.map(decisionSection), left);
-  const folder = `${GUIDANCE_FOLDER}/decisions`;
-  const body = [fit.text === "" ? "" : quoted(fit.text), fit.omitted.length === 0 ? "" : omittedLine(source, folder, fit.omitted)].filter((piece) => piece !== "");
-  return { text: body.length === 0 ? "" : `#### Accepted project decisions\n\n${body.join("\n\n")}`, left: fit.left };
-}
-
-/** One repository's guidance, in the order that ranks it, and the bytes it leaves. */
-async function repositoryPart({ repo, source }: GuidedRepository, context: DecisionContext & Pick<GuidanceRequest, "log">, left: number): Promise<Part> {
-  const unused: Unused[] = [];
-  const parts = [await decisionsPart(source, context, left, unused)];
-  for (const document of DOCUMENTS) parts.push(await documentPart(source, document, parts.at(-1)?.left ?? left, unused));
-  for (const { path, why } of unused) context.log(`${repo}: ${path} is left out of the brief: ${why}`);
-  const notUsed = unused.length === 0 ? "" : `Not used, so do not rely on them; a question one of them would answer goes as it would without it:\n${unused.map(({ path, why }) => `- \`${path}\`: ${why}`).join("\n")}`;
-  const texts = [...parts.map(({ text }) => text), notUsed].filter((text) => text !== "");
-  return { text: texts.length === 0 ? "" : `### ${repo}\n\n${texts.join("\n\n")}`, left: parts.at(-1)?.left ?? left };
+/** The repositories whose guidance the run is given: the ones `repos` names that `clones` has, or, with none named, the only clone there is. PURE. */
+function wantedOf({ clones, repos }: GuidanceRequest): string[] {
+  const only = Object.keys(clones);
+  if (only.length === 1 && repos.every((repository) => repository === null)) return only;
+  return [...new Set(repos.filter((repository): repository is string => repository !== null && Object.hasOwn(clones, repository)))];
 }
 
 /**
@@ -75,14 +44,8 @@ async function repositoryPart({ repo, source }: GuidedRepository, context: Decis
  * @param repositories each repository and its guidance
  * @param context today's date, the tickets' labels and the log
  */
-export async function guidanceText(repositories: readonly GuidedRepository[], context: DecisionContext & Pick<GuidanceRequest, "log">): Promise<string> {
-  let left = ALL_BYTES;
-  const texts: string[] = [];
-  for (const repository of repositories) {
-    const part = await repositoryPart(repository, context, left);
-    left = part.left;
-    if (part.text !== "") texts.push(part.text);
-  }
+export async function guidanceText(repositories: readonly GuidedRepository[], context: TextContext): Promise<string> {
+  const texts = await repositoryTexts(repositories, context);
   if (texts.length === 0) return "";
   return `
 ## Project guidance
@@ -93,16 +56,90 @@ ${texts.join("\n\n")}
 `;
 }
 
+/** Each of the `repositories`' text under this `context`, in turn, since the bytes one takes are gone for the next. */
+async function repositoryTexts(repositories: readonly GuidedRepository[], context: TextContext): Promise<string[]> {
+  const parts: Part[] = [];
+  for (const repository of repositories) parts.push(await repositoryPart(repository, context, parts.at(-1)?.left ?? ALL_BYTES));
+  return parts.map(({ text }) => text).filter((text) => text !== "");
+}
+
 /**
- * The guidance a brief carries for a run in these repositories: each one's, read now.
- * @param request the host's clones, the run's repositories, its tickets' labels, today's date and the log
+ * One repository's guidance, in the order that ranks it, and the bytes it leaves.
+ * @param guided the repository and its guidance
+ * @param guided.repo its name
+ * @param guided.source its guidance
+ * @param context today's date, the labels and the log
+ * @param left the bytes left
  */
-export async function guidanceFor(request: GuidanceRequest): Promise<string> {
-  const { clones, repos } = request;
-  const named = [...new Set(repos.filter((repository): repository is string => repository !== null && Object.hasOwn(clones, repository)))];
-  const only = Object.keys(clones);
-  const wanted = repos.every((repository) => repository === null) && only.length === 1 ? only : named;
-  const sources = await Promise.all(wanted.map(async (repo) => ({ repo, source: await guidanceSourceOf(clones[repo]) })));
-  const found = sources.flatMap(({ repo, source }) => (source === null ? [] : [{ repo, source }]));
-  return guidanceText(found, request);
+async function repositoryPart({ repo, source }: GuidedRepository, context: TextContext, left: number): Promise<Part> {
+  const unused: Unused[] = [];
+  const parts = await documentParts({ source, left, unused }, context);
+  for (const { path, why } of unused) context.log(`${repo}: ${path} is left out of the brief: ${why}`);
+  const texts = [...parts.map(({ text }) => text), notUsedText(unused)].filter((text) => text !== "");
+  return { text: texts.length === 0 ? "" : `### ${repo}\n\n${texts.join("\n\n")}`, left: parts.at(-1)?.left ?? left };
+}
+
+/** The decisions, then each document, read as `request` says under `context`, each taking from what the ones before it left. */
+async function documentParts(request: PartRequest, context: DecisionContext): Promise<Part[]> {
+  const parts = [await decisionsPart(request, context)];
+  for (const document of DOCUMENTS) parts.push(await documentPart({ ...request, left: parts.at(-1)?.left ?? request.left }, document));
+  return parts;
+}
+
+async function decisionsPart({ source, left, unused }: PartRequest, context: DecisionContext): Promise<Part> {
+  const found = await decisionsIn(source, context);
+  unused.push(...found.unused);
+  const fit = bounded(found.usable.map((decision) => decisionSection(decision)), left);
+  return partOf("Accepted project decisions", fit, omittedLine(source, `${GUIDANCE_FOLDER}/decisions`, fit.omitted));
+}
+
+/**
+ * A decision as a section of the brief, taken whole or named by its file. PURE.
+ * @param decision the decision, whose `path`, `id`, `title`, `date`, `paths`, `labels` and `body` are written
+ */
+function decisionSection(decision: Decision): Section {
+  const { path, id, title, date, body } = decision;
+  return { name: path, text: `**${title}** (${id}, \`${path}\`${date === undefined ? "" : `, decided ${date}`}). Applies to: ${scopeText(decision)}.\n\n${body}` };
+}
+
+function scopeText({ paths, labels }: Decision): string {
+  const scope = [...paths.map((held) => `\`${held}\``), ...labels.map((label) => `the label ${label}`)].join(", ");
+  return scope === "" ? "the whole repository" : scope;
+}
+
+async function documentPart({ source, left, unused }: PartRequest, { file, title }: (typeof DOCUMENTS)[number]): Promise<Part> {
+  const path = `${GUIDANCE_FOLDER}/${file}`;
+  if (source.files.every((held) => held.path !== path)) return { text: "", left };
+  const read = await attemptAsync(() => source.read(path));
+  if (!read.ok) {
+    unused.push({ path, why: `it cannot be read: ${messageOf(read.error).split("\n", 1)[0]}` });
+    return { text: "", left };
+  }
+  const fit = bounded(sectionsOf(read.value), left);
+  return partOf(`${title} (\`${path}\`)`, fit, omittedLine(source, path, fit.omitted));
+}
+
+/** What fitted of a document, its `text` and the bytes `left`, under `heading`, quoted so its own headings are not the brief's, then the `omitted` line. PURE. */
+function partOf(heading: string, { text, left }: Bounded, omitted: string): Part {
+  const body = [text === "" ? "" : quoted(text), omitted].filter((piece) => piece !== "");
+  return { text: body.length === 0 ? "" : `#### ${heading}\n\n${body.join("\n\n")}`, left };
+}
+
+/**
+ * The line that names what of `path` was left out, and how to read it; nothing when all of it fitted. PURE.
+ * @param source the guidance, whose `ref` the command reads
+ * @param source.ref the branch that was read
+ * @param path the file or folder
+ * @param omitted the names left out
+ */
+function omittedLine({ ref }: GuidanceSource, path: string, omitted: readonly string[]): string {
+  if (omitted.length === 0) return "";
+  const named = omitted.slice(0, MOST_NAMED).map((name) => `"${name}"`).join(", ");
+  const more = omitted.length > MOST_NAMED ? ` and ${omitted.length - MOST_NAMED} more` : "";
+  return `Left out to keep this short, from \`${path}\`: ${named}${more}. Read it with \`git show ${ref}:${path}\` in that repository when your work touches it.`;
+}
+
+function notUsedText(unused: readonly Unused[]): string {
+  if (unused.length === 0) return "";
+  return `Not used, so do not rely on them; a question one of them would answer goes as it would without it:\n${unused.map(({ path, why }) => `- \`${path}\`: ${why}`).join("\n")}`;
 }

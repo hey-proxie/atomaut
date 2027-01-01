@@ -6,19 +6,22 @@
 /** The share of the two questions' words they must have in common. */
 const SAME_AT = 0.8;
 
-/** The words of `question` once case, numbers and ticket keys are gone. PURE. */
-function wordsOf(question: string): ReadonlySet<string> {
-  const unkeyed = question.replaceAll(/\b[A-Z][A-Z0-9]*-\d+\b/g, " ");
-  return new Set(unkeyed.toLowerCase().split(/[^\p{L}]+/u).filter((word) => word !== ""));
-}
-
 /**
  * Whether the two questions overlap enough to be one: the words both have, over the words either has.
  * @param first one question
  * @param second the other
  */
 export function isSameQuestion(first: string, second: string): boolean {
-  const [a, b] = [wordsOf(first), wordsOf(second)];
-  const shared = a.intersection(b).size;
-  return shared > 0 && shared / a.union(b).size >= SAME_AT;
+  const [ours, theirs] = [wordsOf(first), wordsOf(second)];
+  const shared = ours.intersection(theirs).size;
+  return shared > 0 && shared / ours.union(theirs).size >= SAME_AT;
+}
+
+/**
+ * The words of `question` once case, numbers and ticket keys are gone. PURE.
+ * @param question the question as it was asked
+ */
+function wordsOf(question: string): ReadonlySet<string> {
+  const unkeyed = question.replaceAll(/\b[A-Z][A-Z0-9]*-\d+\b/g, " ");
+  return new Set(unkeyed.toLowerCase().split(/[^\p{L}]+/u).filter((word) => word !== ""));
 }

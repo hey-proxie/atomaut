@@ -3,14 +3,29 @@ import { test } from "node:test";
 
 import { ALL_BYTES, bounded, DOCUMENT_BYTES, sectionsOf } from "./bounded.ts";
 import { decisionsIn } from "./decisions.ts";
+import type { DecisionFields, GuidanceSource, HeldFiles, HeldGuidance } from "./guidance.types.ts";
 import { guidanceFor, guidanceText, PRECEDENCE } from "./guidance-text.ts";
-import type { GuidanceSource } from "./guidance.types.ts";
 import { isSameQuestion } from "./question-match.ts";
 
 const TODAY = "2026-12-31";
 
-/** A repository's guidance held in memory: a null text is a file that cannot be read. */
-function sourceOf(files: Readonly<Record<string, string | null>>, tree: readonly string[] = []): GuidanceSource {
+const decision = ({ id, question = "Should lists page or scroll?", status = "accepted", extra = "", verdict = "Page them." }: DecisionFields): string =>
+  `---\nid: ${id}\ntitle: Title of ${id}\nstatus: ${status}\nquestion: ${question}\n${extra}---\n## Decision\n\n${verdict}\n`;
+
+const guided = (files: HeldFiles, { lines = [], labels = [], tree = [] }: HeldGuidance = {}): Promise<string> =>
+  guidanceText([{ repo: "app", source: sourceOf(files, tree) }], { today: TODAY, labels, log: (line) => { lines.push(line); } });
+
+async function usableIds(files: HeldFiles, { tree = [], labels = [] }: HeldGuidance = {}): Promise<string[]> {
+  const { usable } = await decisionsIn(sourceOf(files, tree), { today: TODAY, labels });
+  return usable.map(({ id }) => id);
+}
+
+/**
+ * A repository's guidance held in memory: a null text in `files` is a file that cannot be read, and `tree` is the paths that exist.
+ * @param files each file's text, by its name under the guidance folder
+ * @param tree the paths the commit holds
+ */
+function sourceOf(files: HeldFiles, tree: readonly string[] = []): GuidanceSource {
   return {
     ref: "origin/main",
     files: Object.entries(files).map(([path, text]) => ({ path: `.atomaut/${path}`, bytes: text?.length ?? 0 })),
@@ -23,16 +38,8 @@ function sourceOf(files: Readonly<Record<string, string | null>>, tree: readonly
   };
 }
 
-type Fields = Readonly<{ id: string; question?: string; status?: string; extra?: string; verdict?: string }>;
-
-const decision = ({ id, question = "Should lists page or scroll?", status = "accepted", extra = "", verdict = "Page them." }: Fields): string =>
-  `---\nid: ${id}\ntitle: Title of ${id}\nstatus: ${status}\nquestion: ${question}\n${extra}---\n## Decision\n\n${verdict}\n`;
-
-const guided = (files: Readonly<Record<string, string | null>>, lines: string[] = [], labels: readonly string[] = [], tree: readonly string[] = []): Promise<string> =>
-  guidanceText([{ repo: "app", source: sourceOf(files, tree) }], { today: TODAY, labels, log: (line) => lines.push(line) });
-
-const usableIds = async (files: Readonly<Record<string, string>>, tree: readonly string[] = [], labels: readonly string[] = []): Promise<string[]> =>
-  (await decisionsIn(sourceOf(files, tree), { today: TODAY, labels })).usable.map(({ id }) => id);
+/** Two decisions on one question, the second worded by `second` and the first scoped by `first`. */
+const pair = (second: Omit<DecisionFields, "id">, first = "") => ({ "decisions/a.md": decision({ id: "A", extra: first }), "decisions/b.md": decision({ id: "B", ...second }) });
 
 test("HEY-638: a repository with no guidance adds nothing, and one with a document says the order it ranks in", async () => {
   assert.equal(await guidanceText([], { today: TODAY, labels: [], log: assert.fail }), "");
@@ -88,7 +95,7 @@ test("HEY-638: a # line inside a code fence starts no section", async () => {
 
 test("HEY-638: a file that cannot be read is named in the brief, said on the log and left out", async () => {
   const lines: string[] = [];
-  const text = await guided({ "project-goals.md": null, "design-principles.md": "Plain.", "decisions/a.md": null }, lines);
+  const text = await guided({ "project-goals.md": null, "design-principles.md": "Plain.", "decisions/a.md": null }, { lines });
   assert.ok(text.includes("- `.atomaut/project-goals.md`: it cannot be read: fatal: bad object"), text);
   assert.ok(text.includes("- `.atomaut/decisions/a.md`: it cannot be read"), text);
   assert.ok(text.includes("> Plain."));
@@ -115,42 +122,45 @@ test("HEY-638: a decision file that words no decision is not used, and says why"
 test("HEY-638: a superseded decision is silently not used, by its status or by a newer one that names it", async () => {
   const files = { "decisions/a.md": decision({ id: "A", status: "superseded" }), "decisions/b.md": decision({ id: "B" }), "decisions/c.md": decision({ id: "C", extra: "supersedes: B\n", verdict: "Scroll." }) };
   assert.deepEqual(await usableIds(files), ["C"]);
-  assert.equal((await guided(files)).includes("Not used"), false);
+  const held1 = await guided(files);
+  assert.equal(held1.includes("Not used"), false);
 });
 
 test("HEY-638: a decision past its review date is not used and is named, and one due today is used", async () => {
   const files = { "decisions/a.md": decision({ id: "A", extra: "review-by: 2026-12-30\n" }) };
-  assert.ok((await guided(files)).includes("- `.atomaut/decisions/a.md`: it was to be reviewed by 2026-12-30"));
+  const held2 = await guided(files);
+  assert.ok(held2.includes("- `.atomaut/decisions/a.md`: it was to be reviewed by 2026-12-30"));
   assert.deepEqual(await usableIds({ "decisions/a.md": decision({ id: "A", extra: `review-by: ${TODAY}\n` }) }), ["A"]);
 });
 
 test("HEY-638: a decision is used only while every path of its scope is still there", async () => {
   const files = { "decisions/a.md": decision({ id: "A", extra: "scope:\n  paths: [src/ui/, src/api]\n" }) };
-  assert.deepEqual(await usableIds(files, ["src/ui", "src/api"]), ["A"]);
-  assert.deepEqual(await usableIds(files, ["src/ui"]), []);
-  assert.ok((await guided(files, [], [], ["src/ui"])).includes("its scope names `src/api`, which is gone"));
+  assert.deepEqual(await usableIds(files, { tree: ["src/ui", "src/api"] }), ["A"]);
+  assert.deepEqual(await usableIds(files, { tree: ["src/ui"] }), []);
+  const held3 = await guided(files, { tree: ["src/ui"] });
+  assert.ok(held3.includes("its scope names `src/api`, which is gone"));
 });
 
 test("HEY-638: a decision scoped to a label reaches a ticket with that label and no other", async () => {
   const files = { "decisions/a.md": decision({ id: "A", extra: "scope:\n  labels: [ui]\ndate: 2026-10-01\n" }) };
-  assert.deepEqual(await usableIds(files, [], ["ui"]), ["A"]);
-  assert.deepEqual(await usableIds(files, [], ["api"]), []);
+  assert.deepEqual(await usableIds(files, { labels: ["ui"] }), ["A"]);
+  assert.deepEqual(await usableIds(files, { labels: ["api"] }), []);
   assert.equal(await guided(files), "");
-  assert.ok((await guided(files, [], ["ui"])).includes("(A, `.atomaut/decisions/a.md`, decided 2026-10-01). Applies to: the label ui."));
+  const held4 = await guided(files, { labels: ["ui"] });
+  assert.ok(held4.includes("(A, `.atomaut/decisions/a.md`, decided 2026-10-01). Applies to: the label ui."));
 });
 
 test("HEY-638: two decisions that answer one question differently in one scope are both unused and named", async () => {
   const files = { "decisions/a.md": decision({ id: "A", extra: "scope:\n  paths: [src]\n" }), "decisions/b.md": decision({ id: "B", verdict: "Scroll them.", extra: "scope:\n  paths: [src/ui]\n" }) };
-  assert.deepEqual(await usableIds(files, ["src", "src/ui"]), []);
-  const text = await guided(files, [], [], ["src", "src/ui"]);
+  assert.deepEqual(await usableIds(files, { tree: ["src", "src/ui"] }), []);
+  const text = await guided(files, { tree: ["src", "src/ui"] });
   assert.ok(text.includes("- `.atomaut/decisions/a.md`: it disagrees with `.atomaut/decisions/b.md`"), text);
 });
 
 test("HEY-638: decisions that agree, or answer in separate scopes, or answer other questions, are all used", async () => {
-  const pair = (second: Omit<Fields, "id">, first = "") => ({ "decisions/a.md": decision({ id: "A", extra: first }), "decisions/b.md": decision({ id: "B", ...second }) });
   assert.deepEqual(await usableIds(pair({})), ["A", "B"]);
-  assert.deepEqual(await usableIds(pair({ verdict: "Scroll.", extra: "scope:\n  paths: [srcx]\n" }, "scope:\n  paths: [src]\n"), ["src", "srcx"]), ["A", "B"]);
-  assert.deepEqual(await usableIds(pair({ verdict: "Scroll.", extra: "scope:\n  labels: [api]\n" }, "scope:\n  labels: [ui]\n"), [], ["ui", "api"]), ["A", "B"]);
+  assert.deepEqual(await usableIds(pair({ verdict: "Scroll.", extra: "scope:\n  paths: [srcx]\n" }, "scope:\n  paths: [src]\n"), { tree: ["src", "srcx"] }), ["A", "B"]);
+  assert.deepEqual(await usableIds(pair({ verdict: "Scroll.", extra: "scope:\n  labels: [api]\n" }, "scope:\n  labels: [ui]\n"), { labels: ["ui", "api"] }), ["A", "B"]);
   assert.deepEqual(await usableIds(pair({ verdict: "Scroll.", question: "Which colour is the header?" })), ["A", "B"]);
 });
 
