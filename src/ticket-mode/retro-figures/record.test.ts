@@ -133,3 +133,10 @@ test("HEY-440: a read notice is kept for each live run of its unit", () => {
   noteDiskSearch(pool, runUnitName("T-1"));
   assert.deepEqual(loadRetroRecord(stateDirectory).events.map(({ ticket, kind }) => [ticket, kind]), [["T-1", "disk-search"]]);
 });
+
+test("HEY-636: a requeue's line says why, and no other line does", () => {
+  const stateDirectory = temporaryDirectory("retro-");
+  const log = { "T-1": [{ kind: "requeued", why: "retry", at: NOW - 100 }, { kind: "resumed", at: NOW }] } as unknown as Queue["runLog"];
+  noteRetro(poolOf(stateDirectory), queueOf([entry("T-1")], log), NOW);
+  assert.deepEqual(loadRetroRecord(stateDirectory).events.map(({ kind, why }) => [kind, why]), [["requeued", "retry"], ["resumed", undefined]]);
+});

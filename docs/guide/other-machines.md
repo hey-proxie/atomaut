@@ -32,7 +32,7 @@ shows its reason without affecting the others. The connections file is `~/.confi
   tracker: when an open ticket, or one closed in the last 7 days, already names its title, that instance files nothing and this board
   records that ticket instead. An open ticket whose title is only like a worker's finding covers it too, as does one at the same place,
   however it is worded: both name one file (a path with a folder and an extension), quote one name of three words or more, and name one other path.
-  A ticket that already holds another finding of the same worker does not cover by place. That instance writes the
+  A ticket that already holds another finding of the same worker does not cover it in either way, by title or by place. That instance writes the
   finding on it as a comment (not for a finding a person released, nor on a tracker that takes no comments). A ticket a person files
   there is filed as asked. This machine's own connection takes no `repos`.
 - A worker names the repository each finding is about (`repository` in `found-on-path.json`); without it, a title that names exactly one
