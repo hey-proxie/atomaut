@@ -2,6 +2,7 @@
 /** module: the board's writes of a ticket's Decisions that a person asks for over the API: `decision`, and a `start-anyway` that gives a reason (HEY-297) */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { markOverruled } from "../auto-answers/record.ts";
+import { decideWithFindings } from "../board-filing/into-ticket/decide-findings.ts";
 import { decisionLanded } from "../pool-ticket-text/pool-decisions-change.ts";
 import { boardRecorderOf } from "./board-records.ts";
 import { decisionRoute } from "./decision-route.ts";
@@ -27,11 +28,27 @@ export async function decisionWritingRoute(board: DecisionBoard, request: Writin
   const { source, now, store } = board;
   const dependencies: DecisionDependencies = { source, now, landed: (written) => store.set(decisionLanded(store.get(), written, now())),
     recorded: boardRecorderOf(store) };
-  if (verb === "decision") return tellSession(board, key, noteOverrule(board, request, await decisionRoute(dependencies, key, body)));
+  if (verb === "decision") return tellSession(board, key, noteOverrule(board, request, await decided(board, dependencies, request)));
   const [status, done] = await startAnywayRoute({ ...dependencies, queue: () => store.get(), start: board.start }, key, body);
   if (status !== 200) return [status, done];
   board.wake();
   return [200, { ...board.view(), ...(done as object) }];
+}
+
+/**
+ * The decision of `request` recorded, with the held findings its body names when it names any (HEY-674).
+ * @param board what holds the state directory, the clock and the queue
+ * @param board.settings the board's settings, for its state directory
+ * @param board.now the board's clock
+ * @param board.store the queue
+ * @param dependencies what the decision is recorded through
+ * @param request the ticket's key and the JSON body
+ * @param request.key the ticket's key
+ * @param request.body the request's JSON body
+ */
+function decided({ settings, now, store }: DecisionBoard, dependencies: DecisionDependencies, { key, body }: WritingRequest): Promise<[number, unknown]> {
+  if (body.findings === undefined) return decisionRoute(dependencies, key, body);
+  return decideWithFindings({ decisions: dependencies, board: { stateDir: settings.stateDir, now, queue: () => store.get() } }, key, body);
 }
 
 /**

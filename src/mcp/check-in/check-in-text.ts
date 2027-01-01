@@ -19,6 +19,7 @@ import { autoAnswersPart } from "./check-in-auto-answers.ts";
 import type { Part } from "./check-in-reads.types.ts";
 import type { CheckIn, RunningRow } from "./check-in-record.types.ts";
 import type { PressureWithState, Said } from "./check-in-text.types.ts";
+import { heldFindingsLine } from "./held-findings.ts";
 import { storeLines } from "./store-line.ts";
 
 /** The most bytes a list takes. The items that need a person have no such limit: they are given whole, to be acted on. */
@@ -43,11 +44,12 @@ export function checkInText(said: Said): string {
 /** The lanes' counts, then each item that needs a person, whole: from the `record`, the `reads` that failed, and ages told at `now`. PURE. */
 function lanesPart({ record, reads, now }: Said): string[] {
   const { attention } = record;
-  if (attention === null) return [...unread("Lanes", reads.queue), ...unread("Lanes", reads.asks)].slice(0, 1);
+  const held = heldFindingsLine(reads.filings, now);
+  if (attention === null) return [...[...unread("Lanes", reads.queue), ...unread("Lanes", reads.asks)].slice(0, 1), ...held];
   const { counts, items } = attention;
   const head = `needs you: ${counts["needs-you"]} · watching: ${counts.watching} · health: ${counts.health} · held filings: ${counts["findings-waiting"]}${gatheredWords(counts.gathered)}`;
   const blocks = items.filter(({ lane }) => lane === "needs-you").map((item) => itemBlock(item, now));
-  return [`${head}${unreadWords(reads.health.failure, reads.signals.failure, reads.filings.failure)}`, ...blocks];
+  return [`${head}${unreadWords(reads.health.failure, reads.signals.failure, reads.filings.failure)}`, ...held, ...blocks];
 }
 
 /** One `item` with its whole reason, which holds the question and its options, what acts on it, and its age at `now`. PURE. */

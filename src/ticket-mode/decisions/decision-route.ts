@@ -194,7 +194,7 @@ async function isShown(dependencies: DecisionDependencies, key: string, before: 
  * Why the request itself is refused, or null: `text` is a string of at most {@link ANSWER_CHARS} characters with something in it, and `who`, when given, one line of at most {@link WHO_CHARS}. PURE.
  * @param body the request's JSON body
  */
-function requestRefusal(body: Readonly<Record<string, unknown>>): string | null {
+export function requestRefusal(body: Readonly<Record<string, unknown>>): string | null {
   const { text, who } = body;
   if (typeof text !== "string" || text.trim() === "") return "text must be the decision, and it is empty";
   if (text.trim().length > ANSWER_CHARS) return `the decision is over ${ANSWER_CHARS} characters`;

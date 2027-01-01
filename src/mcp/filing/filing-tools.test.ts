@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
+import type { ListedView, OmittingAnswer } from "../../ticket-mode/board-filing/into-ticket/into-ticket.test.types.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes } from "../board/fake-board.test.support.types.ts";
 import type { SchemaWithRequired } from "../tool-arguments.types.ts";
@@ -62,7 +63,7 @@ test("HEY-160: filings with state all lists the held, the released and the dismi
 });
 
 test("HEY-160: filings with detail: true answers the board's record as JSON", async () => {
-  const { text } = await call("filings", { detail: true }, { "GET /api/filings?state=held": view("held", [group()]) });
+  const { text } = await call("filings", { detail: true }, { "GET /api/filings?state=held&text=1": view("held", [group()]) });
   assert.equal((JSON.parse(text) as FilingsDetail).groups[0].id, ID);
 });
 
@@ -185,4 +186,20 @@ test("HEY-523: the tools say that a finding seen once is a person's to decide, t
   const described = new Map(filingTools({ board: {} as never }).map(({ name, description }) => [name, description]));
   assert.match(described.get("filings") ?? "", /seen on one page or in one reading only \(a person decides\)/);
   assert.match(described.get("filing_release") ?? "", /or one seen on one page or in one reading only, is the person's yes to it: call this only on their decision/);
+});
+
+test("HEY-674: filings asks the board for the ids named", async () => {
+  const { calls } = await call("filings", { ids: [ID] }, { [`GET /api/filings?state=held&id=${encodeURIComponent(ID)}`]: view("held", [group()]) });
+  assert.deepEqual(calls.map(({ path }) => path), [`/api/filings?state=held&id=${encodeURIComponent(ID)}`]);
+});
+
+test("HEY-674: a detail answer over its size names the ids of the groups left out, and filings with those ids gives them whole", async () => {
+  const groups = Array.from({ length: 30 }, (_, at) => group({ id: `found:HEY-${at}:x`, members: [{ ...member(`HEY-${at}`, `found:HEY-${at}:x`), text: "z".repeat(19_000) }] }));
+  const { text } = await call("filings", { detail: true }, { "GET /api/filings?state=held&text=1": view("held", groups) });
+  const answer = JSON.parse(text) as FilingsDetail & OmittingAnswer;
+  const left = answer.omitted.groups.keys;
+  assert.ok(left.length > 0, "some groups are left out");
+  assert.deepEqual([...answer.groups.map(({ id }) => id), ...left], groups.map(({ id }) => id));
+  assert.match(answer.omitted.groups.get, /filings with detail: true and ids/);
+  assert.ok(answer.groups.every((listed) => (listed as unknown as ListedView["groups"][number]).members[0].text?.length === 19_000), "no text is cut");
 });
