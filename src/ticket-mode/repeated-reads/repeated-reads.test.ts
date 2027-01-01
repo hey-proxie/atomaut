@@ -143,6 +143,16 @@ test("HEY-692: a read held off by a limit hands its error to the outage lines wh
   assert.deepEqual([said.errors, board.lines.filter((line) => line.endsWith("level=error"))], [1, []]);
 });
 
+test("HEY-692: reads held off in an outage of their own service stay one outage, with one line at its end", () => {
+  const outages = { isOn: () => true, sayError: () => {}, isEndSaidSince: () => true } as unknown as OutageLines;
+  const board = world(outages);
+  const held = { ...CI, words: `A-1: CI could not be read: ${readRefusalWords("GitHub", 12, 0)}` };
+  every3Minutes(board, 5, () => board.down(held));
+  board.up();
+  board.reads.answered(held.key);
+  assert.deepEqual(board.lines, [`${held.words} level=info`]);
+});
+
 /** Plays `seen` `times` times over `board`, three minutes apart. */
 function every3Minutes(board: ReturnType<typeof world>, times: number, seen: Seen): void {
   for (let at = 0; at < times; at += 1) {

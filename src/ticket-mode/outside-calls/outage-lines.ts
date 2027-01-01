@@ -75,7 +75,7 @@ export class GitHubOutageLines implements OutageLines {
   limited(service: string, pool: string, hold: PoolHold): void {
     if (service !== "github") return;
     const limit = this.#limits.get(pool);
-    if (limit === undefined) this.#openLimit(pool, hold);
+    if (limit === undefined || this.#isOver(limit)) this.#openLimit(pool, hold);
     else limit.until = hold.until;
     this.#sayErrorWhenDue();
   }
@@ -135,6 +135,11 @@ export class GitHubOutageLines implements OutageLines {
     this.#endSaidAt = this.#now();
     const what = calls === undefined ? "" : ` ${calls}`;
     this.#say(`GitHub answers${what} again, after ${this.#away(outage)}; ${counted(outage.waited, "read")} waited`, "info");
+  }
+
+  /** Whether a limit's hold passed (`until`) so long ago, with no call of it since, that a new one is another outage. */
+  #isOver({ until }: LimitOutage): boolean {
+    return this.#now() - until > OUTAGE_ERROR_MS;
   }
 
   #sayErrorWhenDue(): void {

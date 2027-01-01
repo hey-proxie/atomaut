@@ -174,6 +174,14 @@ test("HEY-692: a limit whose hold has passed with no call since is not going on,
   assert.deepEqual(made.lines.filter((line) => line.endsWith("level=error")), []);
 });
 
+test("HEY-692: a limit met long after an earlier hold passed is a new one, with its own warning and its own age", async () => {
+  const made = board();
+  await made.call({ exit: limit(START + MINUTE), pool: "search" });
+  made.advance(2 * 60 * MINUTE);
+  await made.call({ exit: limit(), pool: "search" });
+  assert.deepEqual(made.lines.map((line) => line.split(" level=").at(-1)), ["warn", "warn"]);
+});
+
 test("HEY-692: a due error is written for the outage that is 10 minutes old, and for no younger one", async () => {
   const made = board();
   await made.call({ exit: limit(START + 30 * MINUTE) });

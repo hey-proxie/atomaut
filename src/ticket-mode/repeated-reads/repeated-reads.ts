@@ -111,15 +111,15 @@ export class RepeatedReads {
   #sayIfLong(held: Failing): void {
     const { key, service } = held.miss;
     if (held.isSaid || !this.hasFailedLong(key)) return;
-    if (this.#isHeldByLimit(held)) return this.#sayHeld(held);
     const outage = service === undefined ? undefined : this.#outages.get(service);
     if (service !== undefined && outage !== undefined && !this.#hasAnsweredSince(service, held.firstAt)) return this.#sayOutage(service, outage);
+    if (this.#isSaidByOutageLines(held)) return this.#sayHeld(held);
     this.#failing.set(key, { ...held, isSaid: true });
     this.#error(`${held.miss.words}; it has failed for ${minutes(this.#dependencies.now() - held.firstAt)}`);
   }
 
   /** Whether the read is refused by an outage the outage lines say themselves: its `words` quote the refusal, and their outage of its `service` is going on. */
-  #isHeldByLimit({ miss: { service, words } }: Failing): boolean {
+  #isSaidByOutageLines({ miss: { service, words } }: Failing): boolean {
     return service !== undefined && this.#dependencies.outages?.isOn(service) === true && quietRefusedRead(words) !== words;
   }
 
