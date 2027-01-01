@@ -186,7 +186,12 @@ test("while an attempt is under way another is refused", async () => {
 
 test("a live attempt that ran no trial is not made again until its patch, cases or plan change, while a simulated one still is", async () => {
   const { root, board } = repeatedFailure(19);
-  const again = (changes = {}) => over(board, { now: () => NOW + 1, ...changes }).dependencies;
+  let later = NOW;
+  const again = (changes = {}) => {
+    later += 1;
+    const at = later;
+    return over(board, { now: () => at, ...changes }).dependencies;
+  };
   await propose(askFor({ maxUsd: null }), over(board).dependencies);
   assert.match(await propose(askFor(), again()), /^inconclusive: too few cases/);
   await assert.rejects(propose(askFor(), again()), /nothing has changed since attempt \S+, which ran no trial: too few cases: 19/);
@@ -199,5 +204,5 @@ test("a live attempt that ran no trial is not made again until its patch, cases 
   writeFileSync(plan, JSON.stringify(stricter));
   assert.match(await propose(askFor({ plan }), again()), /^inconclusive: too few cases/);
   writeCase(board.stateDir, "H-20", "holdout");
-  assert.match(await propose(askFor(), again({ now: () => NOW + 2 })), /^qualified/);
+  assert.match(await propose(askFor(), again()), /^qualified/);
 });
