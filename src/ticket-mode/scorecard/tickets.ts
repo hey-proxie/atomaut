@@ -55,9 +55,7 @@ function pullsIn({ events, records }: Found, queued: readonly string[], merged: 
   return [...new Set(named)].filter((url) => !superseded.has(url) || merged.has(url));
 }
 
-/**
- * The pull requests only an earlier run of `records` named, with no merge on record later read for them: a retry replaced them, so they hold the ticket no longer. One the queue still names, in `queued`, is not replaced. PURE.
- */
+/** The pull requests only an earlier run of `records` named, which a retry replaced. One the queue still names, in `queued`, is not replaced. PURE. */
 function supersededOf(records: readonly OutcomeRecord[], queued: ReadonlySet<string>): ReadonlySet<string> {
   const latest = records.toSorted((one, two) => one.at - two.at).at(-1);
   const current = new Set([...queued, ...(latest?.prs ?? [])]);
