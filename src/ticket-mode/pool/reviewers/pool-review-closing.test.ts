@@ -30,7 +30,7 @@ function holdingThree(states: Partial<Record<string, "open" | "merged" | "closed
   const host = createFakeCodeHost("worker-bot");
   for (const [at, repository] of REPOS.entries()) host.seedPull(repository, 1, { state: states[URLS[at]] ?? "open" });
   const entry = { ticket: { key: "A11-253", description: "" }, review: REPOS.map((repository, at) => ({ repo: repository, url: URLS[at] })), ...(pullStates !== undefined && { pullStates }) } as unknown as Entry;
-  const context = { codeHost: host, settings: { plan: null, stateDir: temporaryDirectory("brief-closing-") }, store: { get: () => ({ entries: [entry] }) } } as unknown as PoolContext;
+  const context = { codeHost: host, now: () => 0, settings: { plan: null, stateDir: temporaryDirectory("brief-closing-"), clones: {} }, store: { get: () => ({ entries: [entry] }) } } as unknown as PoolContext;
   return { ctx: context, host };
 }
 

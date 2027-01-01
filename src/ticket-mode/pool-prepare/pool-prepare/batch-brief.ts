@@ -47,7 +47,7 @@ export async function writeBatchBrief({ context, members, tickets, dir: director
   const claims = heldClaims(context.store.get().entries, members);
   const uncloned = await unclonedNames(context);
   const notes = notesFile(context.settings.brief, "tickets.brief");
-  writeFileSync(join(directory, BRIEF_FILE), batchBrief(context, { members, tickets, planner, dir: directory, planDir: planDirectory, claims, uncloned, notes }));
+  writeFileSync(join(directory, BRIEF_FILE), await batchBrief(context, { members, tickets, planner, dir: directory, planDir: planDirectory, claims, uncloned, notes }));
   writeClaimsGiven(directory, claims);
   writeFindingsGiven(directory, tickets.map(({ ticket, findings = [] }) => ({ key: ticket.key, planDir: join(planDirectory, ticket.key), urls: findings.map(({ url }) => url) })));
   for (const { ticket, read, findings } of tickets) {

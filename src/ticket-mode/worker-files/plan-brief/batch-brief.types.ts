@@ -6,4 +6,6 @@ import type { BatchTicket } from "../plan-brief.types.ts";
 export type BatchBriefInputs = {
   tickets: readonly BatchTicket[]; runDir: string; planDir: string; clones: Readonly<Record<string, string>>; uncloned?: readonly string[]; run: string; notes?: string; connectors?: readonly string[]; claims?: readonly HeldClaim[];
   lessons?: readonly RepositoryLessons[];
+  /** The project guidance section, empty when the repositories have none. */
+  guidance?: string;
 };
