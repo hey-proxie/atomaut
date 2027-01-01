@@ -47,7 +47,7 @@ export function reportOf(results: TrialResults, memoryBytes: number, notes: read
   return [...notes, ...unknown, ...failing, ...problems, ...waitLineOf(results.waits ?? []), ...choiceLineOf(results.choice), ...skippedLines(results.tried), ...tableOf(results, memoryBytes), countWords(results.tried, results.choice)].join("\n");
 }
 
-/** What is said above the table of the tests that the faults `tried` and not caught ran without: which were skipped with no fault, and that some output could not be counted. */
+/** What is said above the table of the tests that the faults `tried` and not caught ran without: which were skipped with no fault, and that some output could not be counted. Only a command given whole has unnamed ones, and its faults share one run without a fault, so the most of any is their number. */
 function skippedLines(tried: readonly Tried[]): string[] {
   const uncaught = tried.flatMap(({ outcome }) => (outcome.kind === "not-caught" || outcome.kind === "partial" ? [outcome.already] : []));
   const names = [...new Set(uncaught.flatMap((already) => already.names))];
