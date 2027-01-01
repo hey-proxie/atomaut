@@ -6,6 +6,8 @@ import { blockRoundLine } from "../../board-view/pull-reviews/stale-block.ts";
 import { approvedAt, CONTROL, EMULATOR, entryIn, finishedRun, inPhase, KEY, roundEnded, unapprovedAt } from "../../merge-holds/round-scope-fixture.ts";
 import { keptPullRound } from "../../pool-base-merge/pool-base-merge/conflict-round.ts";
 import { retry } from "../person-actions/queue-retry.ts";
+import { replace } from "../queue-entries-and-outcomes.ts";
+import { talkRound } from "../queue-entries-and-outcomes/resumed-rounds.ts";
 import { feedbackRound, finish, respond } from "../queue-transitions.ts";
 import { standoffRound } from "../review/queue-standoff.ts";
 import { ticketTextRead } from "../ticket-reads/queue-held-text.ts";
@@ -104,4 +106,21 @@ test("HEY-694: a retried round keeps its record, and a Respond holds every pull 
   assert.deepEqual(entryIn(retried).roundScope, ABOUT_CONTROL);
   const answered = respond(ended(), KEY, { now: 2 });
   assert.equal(entryIn(answered).roundScope, undefined);
+});
+
+test("HEY-694: a Decision already read does not widen the round again, and a run that is over or has no record is left as it is", () => {
+  const first = `${DECIDED}\n* **Decision:** rebase announcement-emulator#552.`;
+  const known = replace(feedbackRound(ended(), KEY, { feedback: CONTROL, now: 2, heads: undefined }), KEY, (entry) => ({ ...entry, ticket: { ...entry.ticket, description: first } }));
+  const later = { description: `${first}\n* **Decision:** rebase control#300.`, updatedAt: null };
+  assert.deepEqual(entryIn(ticketTextRead(known, KEY, later)).roundScope?.spares, { [EMULATOR]: "e1" });
+  const over = replace(known, KEY, (entry) => ({ ...entry, phase: "finished" as const }));
+  assert.deepEqual(entryIn(ticketTextRead(over, KEY, { description: "## Decisions\n\n* **Decision:** both.", updatedAt: null })).roundScope, ABOUT_CONTROL);
+  assert.equal(entryIn(ticketTextRead(ended(), KEY, later)).roundScope, undefined);
+});
+
+test("HEY-694: a talk session on a run keeps its round's record", () => {
+  const queued = feedbackRound(ended(), KEY, { feedback: CONTROL, now: 2, heads: undefined });
+  const crashed = finish(inPhase(queued, "running"), KEY, { outcome: { kind: "crashed", reason: "r" }, now: 3 });
+  const entry = entryIn(crashed);
+  assert.deepEqual(talkRound(entry, 4).roundScope, ABOUT_CONTROL);
 });

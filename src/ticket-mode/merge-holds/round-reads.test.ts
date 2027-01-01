@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { feedbackRound, finish } from "../queue/queue-transitions.ts";
 import { moveOutcomeHeads } from "../queue/review/queue-pull-heads.ts";
 import { reconcileHolds } from "./review.ts";
@@ -86,4 +87,30 @@ test("HEY-694: a push and an approval are read where nobody reviews", async () =
   await readWatchedHeads(board.context);
   assert.deepEqual(board.host.queues.holds, [{ url: EMULATOR, on: true }]);
   assert.deepEqual(scopeOf(board)?.unapproved, { [CONTROL]: "c1" });
+});
+
+test("HEY-694: a read of a pull request no record names changes nothing, and neither does one of a round that has no record", async () => {
+  const board = boardWithRound();
+  const before = board.queue();
+  await reconcileRoundScope(board.context, "https://github.com/a11ign/other/pull/1", { head: "x", isApproved: true });
+  assert.equal(board.queue(), before);
+  board.change((queue) => replace(queue, KEY, ({ roundScope: _none, ...entry }) => entry));
+  await readWatchedHeads(board.context);
+  assert.deepEqual(board.host.queues.holds, []);
+});
+
+test("HEY-694: an approval of an earlier head, read where nobody reviews, is none", async () => {
+  const board = boardWithRound();
+  board.host.seedPull("a11ign/announcement-emulator", 552, { head: "e1" });
+  board.host.seedPull("a11ign/control", 300, { head: "c1", record: { reviews: [{ author: "a", state: "APPROVED", commit: "c0", at: 1 }] } } as never);
+  await readWatchedHeads(board.context);
+  assert.deepEqual(scopeOf(board)?.unapproved, { [CONTROL]: "c1" });
+});
+
+test("HEY-694: a run that ended with no answer is owed nothing new for a spared pull request read at the same head", async () => {
+  const board = boardWithRound();
+  board.change((queue) => finish(queue, KEY, { outcome: { kind: "crashed", reason: "r" }, now: 2 }));
+  const before = board.queue();
+  await reconcileRoundScope(board.context, EMULATOR, { head: "e1", isApproved: true });
+  assert.equal(board.queue(), before);
 });
