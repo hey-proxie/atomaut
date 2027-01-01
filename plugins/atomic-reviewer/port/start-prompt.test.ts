@@ -180,6 +180,18 @@ test("A11-213: the ticket's decisions in the brief reach the prompt a reviewer i
   assert.ok(again.prompted().startsWith("This is a re-review of #7") && again.prompted().includes(decisions) && again.prompted().includes(DECISION_RULE), "the re-review carries them too");
 });
 
+test("HEY-638: the project's guidance reaches the prompt a reviewer is started with and the re-review's", async () => {
+  await loadReviewerGate();
+  const guidance = "## Project guidance\n\nKeep it plain.";
+  const { port, prompted } = startingPort();
+  assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, { doneWhen: DONE_WHEN, guidance }), { label: "reviewer-7" });
+  assert.ok(prompted().includes(guidance), prompted());
+  const block = review({ login: "a11ign-reviewer", state: "CHANGES_REQUESTED", commit: "h1", ms: Date.now() - 30 * 60_000 });
+  const again = startingPort({ reviews: [block], statuses: [FIRST_CLAIM(), BLOCK_STATUS()] });
+  assert.deepEqual(await again.port.start({ pr: PR_URL, head: "h1" }, { doneWhen: DONE_WHEN, guidance, rereview: { replies: [REPLY] } }), { label: "reviewer-7" });
+  assert.ok(again.prompted().startsWith("This is a re-review of #7") && again.prompted().includes(guidance), again.prompted());
+});
+
 test("A11-274: the word that names the ticket reaches the prompt a reviewer is started with and the re-review's", async () => {
   await loadReviewerGate();
   const closing = { key: "A11-253", word: "refs", open: ["https://github.com/a11ign/one/pull/4"], merged: [] } as const;

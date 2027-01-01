@@ -4,6 +4,8 @@ export type RetroEvent = Readonly<{
   ticket: string;
   repos: readonly string[];
   kind: "queued" | "requeued" | "started" | "planned" | "round" | "wake" | "resumed" | "pr-opened" | "merged" | "finished" | "command-stopped" | "disk-search" | "held-prompt" | "wait" | "files-wait";
+  /** Why a `requeued` ticket was queued again (HEY-636): a person's `retry` after a merge reopens it, a next plan step does not. Absent on lines written before. */
+  why?: string;
   /** Set on a `wake` whose prompt herdr refused: it ended no wait. */
   refused?: true;
   /** The pull request of `pr-opened` and `merged`. */

@@ -139,7 +139,8 @@ function copiedEvents(queue: Queue): RetroEvent[] {
 function copyOf(event: RunEvent, ticket: string, repos: readonly string[]): RetroEvent {
   const url = event.kind === "pr-opened" || event.kind === "merged" ? { url: event.url } : {};
   const refused = event.kind === "wake" && !event.accepted ? { refused: true as const } : {};
-  return { at: event.at, ticket, repos, kind: event.kind as RetroEvent["kind"], ...url, ...refused };
+  const why = event.kind === "requeued" ? { why: event.why } : {};
+  return { at: event.at, ticket, repos, kind: event.kind as RetroEvent["kind"], ...url, ...refused, ...why };
 }
 
 /** The waits the live runs of `queue` have declared, each begun when its worker wrote it. PURE. */

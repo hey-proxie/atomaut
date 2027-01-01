@@ -61,7 +61,7 @@ test("A11-161: where the gate does not load, a sweep with reviews required and t
 
 const HELD_PR = "https://github.com/o/r/pull/7";
 const DESCRIPTION = "## Problem\n\nThe policy must reach the second repository.\n\nThis step widens the policy by the chairman's decision on 2026-10-24.\n\n## Done-when\n\n### Before merge\n\n- applied";
-const holding = (description: string): PoolContext => ({ settings: { plan: null, stateDir: temporaryDirectory("brief-held-") }, store: { get: () => ({ entries: [{ ticket: { key: "A11-203", description }, review: [{ repo: "r", url: HELD_PR }] } as unknown as Entry] }) } }) as unknown as PoolContext;
+const holding = (description: string): PoolContext => ({ now: () => 0, settings: { plan: null, stateDir: temporaryDirectory("brief-held-"), clones: {} }, store: { get: () => ({ entries: [{ ticket: { key: "A11-203", description }, review: [{ repo: "r", url: HELD_PR }] } as unknown as Entry] }) } }) as unknown as PoolContext;
 const state = { view: { body: "" } } as unknown as ReviewState;
 
 test("A11-213: a brief carries the decisions of the ticket whose run holds the pull request, with its Done-when", async () => {
@@ -112,7 +112,7 @@ const PLAN = "# Plan\n\n## Approach\n\nDo it.\n\n## Decisions made without a per
  * @param plans the plan files, by file name, with each one's text
  */
 function holdingWithPlan(description: string, plans: Record<string, string>): PoolContext {
-  const settings = { plan: "plan", stateDir: temporaryDirectory("brief-plan-") };
+  const settings = { plan: "plan", stateDir: temporaryDirectory("brief-plan-"), clones: {} };
   const directory = join(ticketDirectory(settings as never, "A11-203"), "paths");
   mkdirSync(directory, { recursive: true });
   for (const [name, text] of Object.entries(plans)) writeFileSync(join(directory, name), text);
