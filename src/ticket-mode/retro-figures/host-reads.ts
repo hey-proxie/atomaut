@@ -8,14 +8,16 @@ import type { MergedPull, MergedPullsRepository } from "../../plugins/contracts/
 import type { UnqueuedPull, UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
 import { jobFailureOf } from "../check-failures/job-failure.ts";
-import { loadDayCache, saveDayCache } from "./day-cache.ts";
-import type { DayCache } from "./day-cache.types.ts";
+import { entryName, loadDayCache, loadStaleEntries, saveDayCache } from "./day-cache.ts";
+import type { HeldDays } from "./day-cache.types.ts";
 import type { QueueRemoval, Window } from "./figures.types.ts";
-import type { Act, DaysRead, FoundTest, HostAsk, HostRead, Limit, MergedPullsAsk, RawRemoval, Read, Removals } from "./host-reads.types.ts";
+import type { Act, AskedDay, DayAsk, DaysRead, FoundTest, HostAsk, HostRead, Limit, MergedPullsAsk, RawRemoval, Read, Removals } from "./host-reads.types.ts";
 import { DAY_MS } from "./record.ts";
 
 /** The most reads at once, of days and of the tests behind removals. */
 const AT_ONCE = 8;
+/** How long the reading of stale days has: the rest is for the days not held, the removals and their tests. */
+const STALE_MS = 5000;
 /** The share of the reading that the tests behind removals have. */
 const TESTS_MS = 8000;
 
@@ -59,9 +61,10 @@ export function daysOf(from: number, to: number): number[] {
 
 /** Each of `days` of `ask`, the newest first, and by repository the days not read. */
 async function readDays(ask: MergedPullsAsk, days: readonly number[]): Promise<DaysRead> {
-  const cache = loadDayCache(ask.stateDir);
+  const cache = { days: loadDayCache(ask.stateDir), stale: loadStaleEntries(ask.stateDir) };
+  const staleDeadline = Math.min(ask.deadline, ask.clock.now() + STALE_MS);
   const read = new Map<number, Record<string, readonly MergedPull[]>>();
-  await inTurns(days.toReversed(), async (day) => { read.set(day, await readDay(ask, cache, day)); });
+  await inTurns(days.toReversed(), async (day) => { read.set(day, await readDay({ ...ask, staleDeadline }, cache, day)); });
   saveDayCache(ask.stateDir, cache, ask.clock.now());
   const unread = new Map(ask.repositories.map((repository) => [repository, days.filter((day) => read.get(day)?.[repository] === undefined)] as const));
   return { days: read, unread };
@@ -76,17 +79,38 @@ async function inTurns<T>(items: readonly T[], act: Act<T>): Promise<void> {
   await Promise.all(Array.from({ length: AT_ONCE }, turn));
 }
 
-/** Read `day` of the repositories of `ask` that `cache` lacks; what stays unread is absent from the answer. A day ended more than 24 hours ago is kept. */
-async function readDay(ask: MergedPullsAsk, cache: DayCache, day: number): Promise<Record<string, readonly MergedPull[]>> {
+/**
+ * Read `day` of the repositories of `ask` that the `cache` lacks or holds stale; what stays unread is absent from the answer, or stale in it. A day ended more than 24 hours ago is kept.
+ */
+async function readDay(ask: DayAsk, cache: HeldDays, day: number): Promise<Record<string, readonly MergedPull[]>> {
   const name = new Date(day).toISOString().slice(0, 10);
-  const held = { ...cache[name] };
-  const missing = ask.repositories.filter((repository) => held[repository] === undefined);
+  const held = { ...cache.days[name] };
+  const missing = ask.repositories.filter((repository) => held[repository] === undefined || cache.stale.has(entryName(name, repository)));
   if (missing.length === 0) return held;
-  const window = { since: new Date(day).toISOString(), until: new Date(day + DAY_MS).toISOString() };
-  const read = await byDeadline(() => ask.codeHost.readMergedPulls(missing, window), ask);
-  Object.assign(held, Object.fromEntries((read ?? []).flatMap(({ repository, pulls }) => (pulls === null ? [] : [[repository, pulls]]))));
-  if (ask.clock.now() - (day + DAY_MS) > DAY_MS) Object.assign(cache, { [name]: held });
+  const answered = await answeredDay(ask, held, { day, repositories: missing });
+  Object.assign(held, answered);
+  for (const repository of Object.keys(answered)) cache.stale.delete(entryName(name, repository));
+  if (ask.clock.now() - (day + DAY_MS) > DAY_MS) Object.assign(cache.days, { [name]: held });
   return held;
+}
+
+/** What the code host of `ask` answers for the `asked` repositories of a day: those `held` already, read apart, have until the stale deadline only. */
+async function answeredDay(ask: DayAsk, held: Record<string, readonly MergedPull[]>, asked: AskedDay): Promise<Record<string, readonly MergedPull[]>> {
+  const { day, repositories } = asked;
+  const isHeld = (repository: string): boolean => held[repository] !== undefined;
+  const [reread, fresh] = await Promise.all([
+    askedDay({ ...ask, deadline: ask.staleDeadline }, { day, repositories: repositories.filter(isHeld) }),
+    askedDay(ask, { day, repositories: repositories.filter((repository) => !isHeld(repository)) }),
+  ]);
+  return { ...reread, ...fresh };
+}
+
+/** The pulls the code host of `ask` answers for the `repositories` of `day` by its deadline; none is asked for no repository. */
+async function askedDay(ask: DayAsk, { day, repositories }: AskedDay): Promise<Record<string, readonly MergedPull[]>> {
+  if (repositories.length === 0) return {};
+  const window = { since: new Date(day).toISOString(), until: new Date(day + DAY_MS).toISOString() };
+  const read = await byDeadline(() => ask.codeHost.readMergedPulls(repositories, window), ask);
+  return Object.fromEntries((read ?? []).flatMap(({ repository, pulls }) => (pulls === null ? [] : [[repository, pulls]])));
 }
 
 /** What `read` answers, or null when it fails or is not back by the `limit`. */

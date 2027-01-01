@@ -17,7 +17,7 @@ export type ConnectionName = "reviews" | "approvals" | "timelineItems";
 export type MergedEntryNode = TimelineNode & { author?: ActorNode; submittedAt?: string };
 
 /** A pull request as the search of the merged ones gives it, with each of its lists under {@link ConnectionName}. */
-export type SearchedNode = AuthoredNode & { id: string; number: number; url: string; createdAt: string; mergedAt: string } & Partial<Record<ConnectionName, NodeConnection<MergedEntryNode>>>;
+export type SearchedNode = AuthoredNode & { id: string; number: number; url: string; createdAt: string; mergedAt: string; body?: string } & Partial<Record<ConnectionName, NodeConnection<MergedEntryNode>>>;
 
 /** GraphQL's `data` for one page of the search. */
 export type SearchData = { repository?: unknown; search?: { issueCount: number; nodes?: SearchedNode[]; pageInfo?: { hasNextPage?: boolean; endCursor: string } } };

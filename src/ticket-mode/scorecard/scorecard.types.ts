@@ -1,3 +1,4 @@
+import type { MergedPullFollows } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
 import type { OutcomeRecord, OutcomeReview } from "../outcomes/index.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ScorecardReads, Sources, Window } from "../retro-figures/figures.types.ts";
@@ -39,11 +40,26 @@ export type Card = Readonly<{ at: number; fingerprint: string | null }>;
 /** A wait for a reply, `to` null for one with no end on record. */
 export type Reply = Readonly<{ from: number; to: number | null }>;
 
+/** One merged pull request of a ticket and when it merged. */
+export type TicketMerge = Readonly<{ url: string; at: number }>;
+
+/** What one merged pull request, at `url` and merged `at`, says it follows. */
+export type FollowUp = TicketMerge & MergedPullFollows;
+
+/** What merged pull requests say they follow: null when the code host says it of none, and `isWhole` when it says it of every one. */
+export type FollowUps = Readonly<{ list: readonly FollowUp[] | null; isWhole: boolean }>;
+
+/** A merge of a ticket, `url`, charged for the later pull request `by`. */
+export type Charged = Readonly<{ ticket: string; url: string; by: string }>;
+
+/** Whether what a pull request says it follows names this merge of a ticket. */
+export type IsNaming = (followUp: FollowUp, merge: TicketMerge & Readonly<{ ticket: string }>) => boolean;
+
 /** All the scorecard reads of one ticket, across its runs, retries and pull requests. */
 export type TicketFacts = Readonly<{
   ticket: string; repositories: readonly string[]; standing: Standing; reviews: readonly OutcomeReview[]; spends: readonly Spend[];
   /** When it was queued or retried again after one of its merges. */
-  reopenedAt: readonly number[]; mergedAt: readonly number[]; blocked: readonly Blocked[];
+  reopenedAt: readonly number[]; merged: readonly TicketMerge[]; blocked: readonly Blocked[];
   /** When the record or the outcome log first saw it. */
   firstAt: number;
   /** When a person acted on it. */
@@ -53,7 +69,7 @@ export type TicketFacts = Readonly<{
 
 /** What every figure of one period is worked out from. */
 export type Period = Readonly<{
-  window: Window; tickets: readonly TicketFacts[];
+  window: Window; tickets: readonly TicketFacts[]; followUps: FollowUps;
   /** From when the record holds what people did; Infinity when it holds none. */
   personFrom: number;
 }>;
@@ -84,7 +100,7 @@ export type Found = Readonly<{ events: readonly RetroEvent[]; records: readonly 
 export type Own = Found & Readonly<{ merges: Merges; pulls: readonly string[] }>;
 
 /** The periods figures are worked out for, the sources, and from when each holds records. */
-export type Ground = Readonly<{ sources: ScorecardSources; window: Window; before: Window; coverage: Readonly<Record<string, number | null>> }>;
+export type Ground = Readonly<{ sources: ScorecardSources; followUps: FollowUps; window: Window; before: Window; coverage: Readonly<Record<string, number | null>> }>;
 
 /** What one figure counts of one ticket. */
 export type PerTicket = (ticket: TicketFacts) => number;
