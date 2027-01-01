@@ -43,7 +43,7 @@ function assertReport({ stdout, code }: CommandRun, expected: number, lines: rea
   for (const line of lines) assert.match(stdout, line);
 }
 
-const NAMES = ["linear-5xx", "herdr-killed", "check-cancelled", "merge-queue-ejection", "update-during-run", "worker-crash", "provider-outage", "merge-conflict"];
+const NAMES = ["linear-5xx", "herdr-killed", "check-cancelled", "merge-queue-ejection", "update-during-run", "worker-crash", "provider-outage", "merge-conflict", "queue-to-closure"];
 
 /**
  * The kinds of a run's log, in order.

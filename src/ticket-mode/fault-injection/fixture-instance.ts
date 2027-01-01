@@ -21,25 +21,30 @@ import { workersOf } from "./fixture-instance/workers.ts";
 /** The model and effort every run of the fixture is queued with. */
 const RUN_CHOICE = { model: "sonnet", effort: "high" } as const;
 
+/** The model and effort a run queued with plan first is planned on. */
+const PLAN_CHOICE = { model: "opus", effort: "max" } as const;
+
 /**
  * The fixture instance: its board, its fakes, its faults, its clock and its scripted workers. The pool's git is refused, the throwaway clone answers that it is no repository when asked for its `origin`, and there is no fleet client. The clock's pass reads the board as a person would see it after that pass, so the reads it began and the sweeps due run within it.
- * @param options the keys the workers serve, how many runs may go at once, and the tracker, if not the default fake
+ * @param options the keys the workers serve, how many runs may go at once, the tracker, if not the default fake, and whether the runs are planned first
  * @param options.keys the ticket keys the scripted workers serve
  * @param options.max how many runs may go at once, which is the number of keys by default
  * @param options.tracker the tracker the board reads in place of the default fake
+ * @param options.planFirst whether the keys are queued to be planned first, on a host that plans
  */
-export function fixtureInstance({ keys, max = keys.length, tracker: chosen }: FixtureOptions) {
-  const files = fixtureFiles(chosen);
+export function fixtureInstance({ keys, max = keys.length, tracker: chosen, planFirst = false }: FixtureOptions) {
+  const files = fixtureFiles(chosen, { isPlanning: planFirst });
   const clock = fixtureClock();
   const switches = fixtureSwitches();
   const fakes = fixtureFakes({ keys, chosen, files });
-  const held = fixtureHold({ max, fakes, clock });
+  const held = fixtureHold({ max, planFirst, fakes, clock });
   const runtime = fixtureRuntime({ files, clock, switches, fakes, queueFile: held.queueFile });
   return fixtureApi({ keys, files, clock, switches, fakes, held, runtime });
 }
 
-function fixtureHold({ max, fakes, clock }: HoldParts): HeldQueue {
-  const hold: QueueHold = { current: resumeQueue(enqueue(emptyQueue(max), fakes.queued, { choice: RUN_CHOICE, now: clock.time.now })) };
+function fixtureHold({ max, planFirst, fakes, clock }: HoldParts): HeldQueue {
+  const planned = planFirst ? { planFirst: { keys: new Set(fakes.queued.map(({ key }) => key)), choice: PLAN_CHOICE, batch: false } } : {};
+  const hold: QueueHold = { current: resumeQueue(enqueue(emptyQueue(max), fakes.queued, { choice: RUN_CHOICE, now: clock.time.now, ...planned })) };
   const queueFile: QueueStore = { get: () => hold.current, set: (next) => { hold.current = next; } };
   const queueTickets = (tickets: readonly Ticket[]): void => {
     hold.current = enqueue(hold.current, tickets, { choice: RUN_CHOICE, now: clock.time.now });

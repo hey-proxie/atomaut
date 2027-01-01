@@ -15,9 +15,14 @@ const IDS = [
   "J-RECOVER-01", "J-RECOVER-02", "J-RECOVER-03", "J-RECOVER-04", "J-RECOVER-05",
 ];
 
-/** Whether `file` declares a test of exactly this `title`, written as a double-quoted string. */
-const isDeclared = ({ file, title }: CatalogueTest): boolean =>
-  existsSync(join(root, file)) && [`test(${JSON.stringify(title)}`, `it(${JSON.stringify(title)}`].some((call) => readFileSync(join(root, file), "utf8").replaceAll(String.raw`\'`, "'").includes(call));
+/** Whether `file` declares a test of exactly this `title`, written as a double-quoted string; `<group> > <title>` is a test inside a `describe` of that name. */
+const isDeclared = ({ file, title }: CatalogueTest): boolean => {
+  if (!existsSync(join(root, file))) return false;
+  const source = readFileSync(join(root, file), "utf8").replaceAll(String.raw`\'`, "'");
+  const groups = title.split(" > ");
+  const name = JSON.stringify(groups.pop());
+  return [`test(${name}`, `it(${name}`].some((call) => source.includes(call)) && groups.every((group) => source.includes(`describe(${JSON.stringify(group)}`));
+};
 
 test("the catalogue lists the twelve journeys and the five recoveries, each id once", () => {
   assert.deepEqual(journeys.map(({ id }) => id), IDS);
