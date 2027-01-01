@@ -1,7 +1,7 @@
 /**
  * module: the cancel of workflow runs that are still in progress (HEY-278, code host contract 4.17)
  *
- * GitHub refuses to rerun a run that has not completed, so a check that runs far too long is stopped first. A cancel stops the run's other jobs too; the rerun of its failed jobs (`rerunFailedChecks`) repeats the ones it cut and leaves the ones that passed.
+ * GitHub refuses to rerun a run that has not completed, so a check that runs far too long is stopped first. A cancel stops the run's other jobs too; the run then concludes `cancelled`, so its rerun (`rerunFailedChecks`) is the whole run (HEY-680).
  */
 import { refusalLine, runsOf } from "../checks/check-runs.ts";
 import { GhFailureError } from "../gh.ts";

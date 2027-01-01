@@ -2,7 +2,7 @@
 /**
  * module: the board stops a check that runs far too long, reruns it once, and asks the pull request's worker when it runs too long again (HEY-278) -- it makes the reads, cancels and reruns the pure `overrun-step.ts` names
  *
- * #2572's `ui` ran for 28 minutes where it usually takes 4, and nothing noticed. GitHub reruns only a run that has completed, so the board cancels the run first, waits until the workflow is quiet at the head, and reruns its failed and cancelled jobs. The jobs that passed are not run again.
+ * #2572's `ui` ran for 28 minutes where it usually takes 4, and nothing noticed. GitHub reruns only a run that has completed, so the board cancels the run first, waits until the workflow is quiet at the head, and reruns it. A run that concluded `cancelled` is rerun whole (`rerunFailedChecks`, HEY-680), the jobs that had passed included.
  */
 import type { CheckProgress, PullFeedback, RunningCheck } from "../../plugins/contracts/code-host.ts";
 import type { OverlongCheck, Overrun } from "../board-view/check-rerun-record.types.ts";
@@ -198,7 +198,7 @@ function writeRecord(watched: WatchedPull, head: OverrunHead): void {
   update(ctx, (queue) => keepCheckHeads(queue, entry.ticket.key, { [url]: head }));
 }
 
-/** Reruns the failed and cancelled jobs of the runs of `held` on the pull request `watched`, once, or asks the worker when the code host refuses. */
+/** Reruns the runs of `held` on the pull request `watched`, once, or asks the worker when the code host refuses. */
 async function rerunOnce(watched: WatchedPull, held: OverrunHead): Promise<OverrunAnswer> {
   const { ctx, url, read } = watched;
   const { overrun } = held.rerun;

@@ -142,7 +142,7 @@ async function isHeadBusy(context: PoolContext, detailsUrl: string, head: string
 }
 
 /**
- * Asks the pool `ctx`'s code host to rerun the failed jobs of the run `detailsUrl` names: why it refused, or null once they are rerun. A call that threw is a refusal.
+ * Asks the pool `ctx`'s code host to rerun what failed of the run `detailsUrl` names (`rerunFailedChecks`): why it refused, or null once they are rerun. A call that threw is a refusal.
  * @param context The pool context.
  */
 async function rerunOf(context: PoolContext, detailsUrl: string): Promise<string | null> {

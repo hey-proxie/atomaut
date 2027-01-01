@@ -3,6 +3,7 @@ import type { RunResult, ServiceName, ServiceState } from "../../install/service
 import type { StatusFile } from "../../install/update/update-safety.types.ts";
 import type { BoardShare } from "../board-load/share.types.ts";
 import type { ReadWindows } from "../claude-limits/reading.types.ts";
+import type { GithubLine } from "../github-line/line.types.ts";
 import type { Psi } from "../host-pressure/host-readings/psi.types.ts";
 import type { ForcedSavesRead } from "../host-pressure/pressure-watch/forced-saves.types.ts";
 import type { Resource, Sample } from "../host-pressure/sample.types.ts";
@@ -46,10 +47,10 @@ export type PressureFigures = Readonly<{
 export type PressureRead = Readonly<{ held: readonly HeldStart[]; frozen: readonly FrozenHost[] }> & (Readonly<{ unavailable: string }> | PressureFigures);
 
 /** What `GET /api/host` answers: the 1, 5 and 15 minute load, the cores `fill` counts, every service of `SERVICE_NAMES`, the update status file as read, the compile cache's status file as read (an older board serves none), the limits of the reviewer's Codex plan (none from an older board, or one with no atomic reviewer), Claude's allowance as the live runs last said it (none from an older board, or when no run has said it), and the pressure. A board with no jobserver serves no `pressure`. */
-export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; compileCache?: CompileCacheRead; pressure?: PressureRead; reviewLimits?: ReviewLimits; claudeLimits?: ReadWindows }>;
+export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; compileCache?: CompileCacheRead; pressure?: PressureRead; reviewLimits?: ReviewLimits; claudeLimits?: ReadWindows; githubLine?: GithubLine }>;
 
 /** What the read reads through. `pressure` is absent on a board with no jobserver. */
-export type HostDependencies = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; compileCache: () => Promise<CompileCacheRead>; pressure?: PressureReader; reviewLimits?: ReviewLimitsReader; claudeLimits?: ClaudeLimitsReader }>;
+export type HostDependencies = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; compileCache: () => Promise<CompileCacheRead>; pressure?: PressureReader; reviewLimits?: ReviewLimitsReader; claudeLimits?: ClaudeLimitsReader; githubLine?: () => Promise<GithubLine | undefined> }>;
 
 /** A reader of Claude's allowance, null when no run has said it. */
 export type ClaudeLimitsReader = () => Promise<ReadWindows | null>;

@@ -6,7 +6,7 @@ import type { Fetched, Kept, ParsedReply, PlainRead, ReadThrough } from "./condi
 /** The status GitHub answers a conditional read with when nothing changed. */
 const NOT_MODIFIED = 304;
 
-/** The most ETags kept; the oldest is dropped for a new one. */
+/** The most ETags kept, unless a reader asks for more; the oldest is dropped for a new one. */
 const KEPT = 200;
 
 /**
@@ -21,13 +21,14 @@ const isPath = (path: string | undefined): path is string => path !== undefined 
  * The kept ETags live in this process's memory, so a restart asks for the body once and is given the ETag again.
  * @param gh the runner the reads go through
  * @param counter told of each read GitHub answered with 304
+ * @param most the most ETags kept: a reader that asks its lists in turn needs room for all of them, or none is ever unchanged
  */
-export function conditionalReads(gh: AsyncGh, counter?: Pick<CallCounter, "notModified">): AsyncGh {
+export function conditionalReads(gh: AsyncGh, counter?: Pick<CallCounter, "notModified">, most: number = KEPT): AsyncGh {
   const kept = new Map<string, Kept>();
-  return (arguments_) => readConditionally(arguments_, { gh, kept, counter });
+  return (arguments_) => readConditionally(arguments_, { gh, kept, counter, most });
 }
 
-async function readConditionally(arguments_: Parameters<AsyncGh>[0], { gh, kept, counter }: ReadThrough): Promise<string> {
+async function readConditionally(arguments_: Parameters<AsyncGh>[0], { gh, kept, counter, most }: ReadThrough): Promise<string> {
   const read = plainRead(arguments_);
   if (read === null) return gh(arguments_);
   const key = `${read.headers.join(" ")} ${read.path}`;
@@ -36,20 +37,20 @@ async function readConditionally(arguments_: Parameters<AsyncGh>[0], { gh, kept,
     counter?.notModified();
     return fetched.notModified;
   }
-  return keptBodyOf(fetched.text, kept, key) ?? gh(arguments_);
+  return keptBodyOf(fetched.text, { kept, most }, key) ?? gh(arguments_);
 }
 
-function keptBodyOf(text: string, kept: Map<string, Kept>, key: string): string | null {
+function keptBodyOf(text: string, into: Pick<ReadThrough, "kept" | "most">, key: string): string | null {
   const reply = parseReply(text);
   if (reply === null) return null;
-  if (reply.etag !== null) keep(kept, key, { etag: reply.etag, body: reply.body });
+  if (reply.etag !== null) keep(into, key, { etag: reply.etag, body: reply.body });
   return reply.body;
 }
 
-function keep(kept: Map<string, Kept>, key: string, value: Kept): void {
+function keep({ kept, most }: Pick<ReadThrough, "kept" | "most">, key: string, value: Kept): void {
   kept.delete(key);
   kept.set(key, value);
-  if (kept.size > KEPT) kept.delete(kept.keys().next().value as string);
+  if (kept.size > most) kept.delete(kept.keys().next().value as string);
 }
 
 /**

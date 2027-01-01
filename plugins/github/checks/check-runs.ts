@@ -107,17 +107,41 @@ async function readJobLogAsync(job: JobAddress, gh: AsyncGh, onRefused: RefusalH
 export const refusalLine = (error: unknown): string => String((error as Error)?.message ?? error).split("\n", 1)[0];
 
 /**
- * Reruns the failed jobs of the runs `detailsUrls` name. Answers why GitHub refused (the first line it gave), or null once they are rerun.
+ * The `gh` arguments that read how `run` concluded, fresh: a list served from a cache could still hold the conclusion of the attempt before.
+ * @param run the run: its repository and id
+ * @param run.repo the repository, as owner/name
+ * @param run.runId the id of the run
+ */
+export const conclusionArguments = ({ repo, runId }: RunRef): string[] => ["api", "-H", "Cache-Control: no-cache", `repos/${repo}/actions/runs/${runId}`, "--jq", ".conclusion"];
+
+/**
+ * The `gh` arguments that rerun what failed of `run`. A run that concluded `cancelled` is rerun whole: where it was ended at its first failure (HEY-680) the job that failed reads `cancelled`, so `--failed` can pick up the `gate` alone.
+ * @param run the run: its repository and id
+ * @param run.repo the repository, as owner/name
+ * @param run.runId the id of the run
+ * @param conclusion what {@link conclusionArguments} printed
+ */
+export const rerunArguments = ({ repo, runId }: RunRef, conclusion: string): string[] =>
+  ["run", "rerun", String(runId), ...(conclusion.trim() === "cancelled" ? [] : ["--failed"]), "-R", repo];
+
+/**
+ * Reruns what failed of the runs `detailsUrls` name ({@link rerunArguments}). Answers why GitHub refused (the first line it gave), or null once they are rerun.
  * @param detailsUrls the details addresses of the checks to rerun
  * @param gh runs `gh` and answers what it printed
  */
 export function rerunFailedChecks(detailsUrls: readonly string[], gh: Gh): string | null {
   try {
-    for (const { repo, runId } of runsOf(detailsUrls)) gh(["run", "rerun", String(runId), "--failed", "-R", repo]);
+    for (const run of runsOf(detailsUrls)) rerunWhatFailed(run, gh);
     return null;
   } catch (error) {
     return refusalLine(error);
   }
+}
+
+/** Reads how `run` concluded with `gh` and reruns what failed of it. THROWS what `gh` throws. */
+function rerunWhatFailed(run: RunRef, gh: Gh): void {
+  const conclusion = gh(conclusionArguments(run));
+  gh(rerunArguments(run, conclusion));
 }
 
 /**
@@ -140,9 +164,15 @@ export function runsOf(detailsUrls: readonly string[]): RunRef[] {
  */
 export async function rerunFailedChecksAsync(detailsUrls: readonly string[], gh: AsyncGh): Promise<string | null> {
   try {
-    for (const { repo, runId } of runsOf(detailsUrls)) await gh(["run", "rerun", String(runId), "--failed", "-R", repo]);
+    for (const run of runsOf(detailsUrls)) await rerunWhatFailedAsync(run, gh);
     return null;
   } catch (error) {
     return refusalLine(error);
   }
+}
+
+/** {@link rerunWhatFailed} of `run` with `gh`, without holding the process still. */
+async function rerunWhatFailedAsync(run: RunRef, gh: AsyncGh): Promise<void> {
+  const conclusion = await gh(conclusionArguments(run));
+  await gh(rerunArguments(run, conclusion));
 }

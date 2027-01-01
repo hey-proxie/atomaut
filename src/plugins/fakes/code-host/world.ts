@@ -3,7 +3,7 @@
  * The empty world of one fake host: what it keeps, before a test seeds it.
  */
 
-import type { DefaultBranchRed } from "../../contracts/code-host/ci.types.ts";
+import type { DefaultBranchRed, JobLine } from "../../contracts/code-host/ci.types.ts";
 import type { MergeFlow } from "../../contracts/code-host/merge-queue.types.ts";
 import type { PullListener } from "../../contracts/code-host/pull-reads.types.ts";
 import type { FakeBranchCi, FakeWorkflowRuns, FakeWorkflowStandings } from "../checks/code-host-ci.types.ts";
@@ -76,5 +76,6 @@ function ciWorldOf() {
   const releases: FakeReleases = { releases: new Map() };
   const queues: FakeQueues = { failures: new Map(), holdRefusal: null, held: new Set(), holds: [] };
   const repositoryPaths: FakeRepositoryPaths = { answers: new Map(), asked: [] };
-  return { ciRuns, branchCi, workflowRuns, workflowStandings, stackSettles, releases, queues, repoPaths: repositoryPaths, rowsWorld: emptyRowsWorld() };
+  const jobLines = new Map<string, JobLine | null>();
+  return { jobLines, ciRuns, branchCi, workflowRuns, workflowStandings, stackSettles, releases, queues, repoPaths: repositoryPaths, rowsWorld: emptyRowsWorld() };
 }

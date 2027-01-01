@@ -37,7 +37,7 @@ function exposedStateOf(world: FakeWorld) {
 
 function exposedCiOf(world: FakeWorld) {
   return {
-    branchCi: world.branchCi, workflowRuns: world.workflowRuns, workflowStandings: world.workflowStandings, stackSettles: world.stackSettles, releases: world.releases,
+    branchCi: world.branchCi, workflowRuns: world.workflowRuns, workflowStandings: world.workflowStandings, stackSettles: world.stackSettles, releases: world.releases, jobLines: world.jobLines,
     queues: world.queues, repoPaths: world.repoPaths, repositoriesWorld: world.repositoriesWorld, wrapperState: world.wrapperState,
   };
 }

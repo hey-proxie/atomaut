@@ -8,7 +8,9 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import type { PullRead } from "../board-view/pull-reviews/pull-review-state.types.ts";
 import { filledRunsOf } from "../filled-tickets/filled.ts";
 import { filledHolding, giveWayReading, hasPendingFleetJob, isNewFilledStart, placeCheckOf } from "../filled-tickets/give-way.ts";
-import type { Asked, IsFilled, LineOf } from "../filled-tickets/give-way.types.ts";
+import type { HasPlace, IsFilled, LineOf } from "../filled-tickets/give-way.types.ts";
+import { githubGate } from "../github-line/gate.ts";
+import type { GithubGate } from "../github-line/gate.types.ts";
 import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, updateEach } from "../pool/pool-state.ts";
@@ -20,7 +22,7 @@ import { keptSlots } from "../queue-store/queue/held-back.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { admit } from "./admission.ts";
 import type { Candidate } from "./admission.types.ts";
-import type { FilledStarts, FitGate, FitState, RunWait, Start, Wait, WaitOf, WithFitWait } from "./pool-fit.types.ts";
+import type { Answers, FilledStarts, FitGate, FitState, PassSoFar, RunWait, Start, Wait, WaitOf, WithFitWait } from "./pool-fit.types.ts";
 import { roleOf, ticketRunKeys } from "./run-keys.ts";
 
 
@@ -90,23 +92,28 @@ export function reviewersUnderWay({ pullReads, reviewerRereviewed }: PoolContext
 
 /** The admission of one pass over the queue of `context`: `fits` says whether the run of an entry starts, and keeps in `waiting` why the others do not, by their key. A filled run that gives way (HEY-523) claims nothing. `already` are the runs an earlier gate of the pass has admitted. */
 export function fitGate(context: PoolContext, already: readonly Entry[] = []): Readonly<FitGate> {
-  const waiting = new Map<string, Wait>();
-  const starts = filledStartsOf(context, already);
+  const waiting = new Map<string, Wait>(), github = githubGate(context), starts = filledStartsOf(context, already, github);
   const doesFit = (entry: Entry): boolean => {
-    const wait = givingWay(entry, starts) ?? waitFor(context, runOf(entry), candidateOf(context, entry)) ?? crowding(context, entry, starts);
+    const wait = github.waitOf(entry) ?? givingWay(entry, starts) ?? waitFor(context, runOf(entry), candidateOf(context, entry)) ?? crowding(context, entry, starts);
     starts.asked.set(runOf(entry), wait);
-    if (wait !== null) waiting.set(entry.ticket.key, wait);
+    noteAnswer(entry, wait, { waiting, github });
     return wait === null;
   };
   return { fits: doesFit, waiting };
 }
 
-/** What a pass of `context` keeps for its filled starts, with the runs `already` admitted: the queue is read for them once, when the first is asked about. */
-function filledStartsOf(context: PoolContext, already: readonly Entry[]): FilledStarts {
+/** Note the answer `wait` for the run of `entry`: why it does not start is kept in `waiting`, and the `github` gate is told of one that does. */
+function noteAnswer(entry: Entry, wait: Wait | null, { waiting, github }: Answers): void {
+  if (wait === null) github.passes(entry);
+  else waiting.set(entry.ticket.key, wait);
+}
+
+/** What a pass of `context` keeps for its filled starts, with the runs `already` admitted and its `github` gate: the queue is read for them once, when the first is asked about. */
+function filledStartsOf(context: PoolContext, already: readonly Entry[], github: GithubGate): FilledStarts {
   const isFilled = filledRunsOf(context.store.get());
   const asked = new Map<string, Wait | null>(already.map((entry) => [runOf(entry), null]));
   let reading: LineOf | null = null;
-  return { isFilled, asked, lineOf: (entry) => (reading ??= readingOf(context, isFilled, asked))(entry) };
+  return { isFilled, asked, lineOf: (entry) => (reading ??= readingOf(context, isFilled, { asked, github }))(entry) };
 }
 
 /** The wait of `entry` when it gives way to other work, as the one reading of the pass in `starts` has it; null otherwise. */
@@ -137,13 +144,16 @@ function waitForAPerson(context: PoolContext, label: string): Wait | null {
   return { wait, brief: wait, givesWay: true };
 }
 
-/** What answers the filled starts of a pass of `context`, read now, with `isFilled` and what the pass has `asked`. On a host nobody has looked at, nothing gives way. */
-function readingOf(context: PoolContext, isFilled: IsFilled, asked: Asked): LineOf {
+/** What answers the filled starts of a pass of `context`, read now, with `isFilled`, what the pass has `asked` and its `github` gate. On a host nobody has looked at, nothing gives way. */
+function readingOf(context: PoolContext, isFilled: IsFilled, { asked, github }: PassSoFar): LineOf {
   const host = context.deps.hostView?.();
   if (host === undefined) return () => null;
-  const queue = context.store.get();
-  return giveWayReading({ queue, ledger: host.ledger, waiting: context.deps.budgetWaits?.() ?? [], isFilled, canPlace: placeCheckOf(queue, context.now()), asked, kept: keptSlots(queue, context.now()) });
+  const queue = context.store.get(), hasPlace = placeCheckOf(queue, context.now());
+  return giveWayReading({ queue, ledger: host.ledger, waiting: context.deps.budgetWaits?.() ?? [], isFilled, canPlace: placeCheckWith(github, hasPlace), asked, kept: keptSlots(queue, context.now()) });
 }
+
+/** `hasPlace`, but for a start the `github` gate holds: it waits for GitHub and claims no place, so no filled run gives way to it (HEY-690). */
+const placeCheckWith = (github: GithubGate, hasPlace: HasPlace): HasPlace => (entry) => github.waitOf(entry) === null && hasPlace(entry);
 
 /** What the run of `entry` is, to admission, under the `settings` of the board. */
 function candidateOf({ settings }: PoolContext, entry: Entry): Candidate {

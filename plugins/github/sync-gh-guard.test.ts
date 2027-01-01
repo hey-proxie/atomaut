@@ -79,6 +79,7 @@ const ASYNCHRONOUS_EVENT_OPERATIONS: Readonly<Record<string, HostOperation>> = {
   cancelRuns: (host) => host.cancelRuns([`${RUN}/job/2`]),
   readUsualDurations: (host) => host.readUsualDurations(`${RUN}/job/2`),
   readCheckProgress: (host) => host.readCheckProgress(`${RUN}/job/2`),
+  readJobLine: (host) => host.readJobLine("owner"),
   updateBranch: (host) => host.updateBranch(PULL, "abc"),
   closePull: (host) => host.closePull(PULL, "closed"),
   commentOnPull: (host) => host.commentOnPull(PULL, "a comment"),
