@@ -3,15 +3,15 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { MAX_DIFF_CHARACTERS } from "../../ticket-eval/judge/judge.ts";
-import { runCompetition } from "./competition.ts";
-import type { Finding, ReviewAsk } from "./competition.types.ts";
-import { built, play, stageOf, World } from "./fakes.ts";
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
+import { MAX_DIFF_CHARACTERS } from "../../../ticket-eval/judge/judge.ts";
+import { runCompetition } from "../competition.ts";
+import type { Finding, ReviewAsk } from "../competition.types.ts";
+import { built, play, stageOf, World } from "../fakes.ts";
+import type { OrdersKept } from "../stage.test.support.types.ts";
 import { claimedIn, findingsPrompt } from "./findings.ts";
 import { reviewBy } from "./review.ts";
 import type { Answers, Claiming, ReviewHost, Said } from "./review.types.ts";
-import type { OrdersKept } from "./stage.test.support.types.ts";
 
 const GOOD = [built("a", 40), built("b", 60)] as const;
 const PROMPTS_PER_REVIEWER = 3;

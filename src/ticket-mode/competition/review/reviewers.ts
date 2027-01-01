@@ -5,10 +5,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { resultOf, tokensOfResult } from "../../run-eval/worker.ts";
-import { judgeArguments, judgeEnvironment, withoutMentions } from "../../ticket-eval/judge/claude-judge.ts";
-import type { Launcher, RunHost } from "../../ticket-eval/run/run.types.ts";
-import { inWall } from "../../ticket-eval/run/wall.ts";
+import { resultOf, tokensOfResult } from "../../../run-eval/worker.ts";
+import { judgeArguments, judgeEnvironment, withoutMentions } from "../../../ticket-eval/judge/claude-judge.ts";
+import type { Launcher, RunHost } from "../../../ticket-eval/run/run.types.ts";
+import { inWall } from "../../../ticket-eval/run/wall.ts";
 import type { Asker, Prompted, Reviewer } from "./review.types.ts";
 
 const QUESTION = "question.txt";

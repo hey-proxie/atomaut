@@ -7,9 +7,9 @@ import { messageOf } from "../../lib/attempt.ts";
 import { answersTo, haltOf } from "./batch.ts";
 import { choiceOfBuilds, choiceOfRound, choiceWhenSpent, qualifying, unblocked } from "./choose.ts";
 import type { Ask, Batch, Built, CandidateName, Part, Result, Reviewed, RoundAsked, Stage, StageRecord, Unread } from "./competition.types.ts";
-import { contractedBy } from "./evidence.ts";
 import { readRecord, saveRecord, spentUsd } from "./record.ts";
-import type { Report } from "./review.types.ts";
+import { contractedBy } from "./review/evidence.ts";
+import type { Report } from "./review/review.types.ts";
 
 /** The stage is started once more when it is lost, and not a third time. */
 const MAX_STARTS = 2;

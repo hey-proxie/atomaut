@@ -6,8 +6,8 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import type { CandidateName, ReviewAsk, Reviewed, Used } from "./competition.types.ts";
-import { reviewBy } from "./review.ts";
-import type { Facts, ReviewHost } from "./review.types.ts";
+import { reviewBy } from "./review/review.ts";
+import type { Facts, ReviewHost } from "./review/review.types.ts";
 import type { StageRun, Start } from "./stage.types.ts";
 import { outcomeOf } from "./stage-start.ts";
 

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { Launch, Ran, RunHost } from "../../ticket-eval/run/run.types.ts";
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
+import type { Launch, Ran, RunHost } from "../../../ticket-eval/run/run.types.ts";
 import { fakeReviewer, liveReviewer } from "./reviewers.ts";
 
 const ENDED: Ran = { status: 0, isTimedOut: false, stdout: "ANSWER: tie", stderr: "" };

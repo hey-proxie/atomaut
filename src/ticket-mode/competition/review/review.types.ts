@@ -1,8 +1,8 @@
 /**
  * Types of one reviewer of a competition: what it is asked, what it claims, and what its evidence is checked against.
  */
-import type { Launcher } from "../../ticket-eval/run/run.types.ts";
-import type { CandidateName, Finding } from "./competition.types.ts";
+import type { Launcher } from "../../../ticket-eval/run/run.types.ts";
+import type { CandidateName, Finding } from "../competition.types.ts";
 
 /** What a reviewer offers as evidence of one finding, as it wrote it. */
 export type Evidence =

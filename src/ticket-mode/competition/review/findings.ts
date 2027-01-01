@@ -3,8 +3,8 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { FULL_WIDTH_AT } from "../../ticket-eval/judge/claude-judge.ts";
-import type { CandidateName, Finding } from "./competition.types.ts";
+import { FULL_WIDTH_AT } from "../../../ticket-eval/judge/claude-judge.ts";
+import type { CandidateName, Finding } from "../competition.types.ts";
 import type { Claim, Claimed, Evidence, FindingsAnswer, Shown } from "./review.types.ts";
 
 const COMMAND_CHARACTERS = 10_000;

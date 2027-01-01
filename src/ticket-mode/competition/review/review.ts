@@ -6,10 +6,10 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { blinded } from "../../ticket-eval/judge/blind.ts";
-import { judgeBuilds, MAX_DIFF_CHARACTERS } from "../../ticket-eval/judge/judge.ts";
-import type { Build, Judged, Question } from "../../ticket-eval/judge/judge.types.ts";
-import type { CandidateName, Finding, ReviewAsk, Reviewed, Used } from "./competition.types.ts";
+import { blinded } from "../../../ticket-eval/judge/blind.ts";
+import { judgeBuilds, MAX_DIFF_CHARACTERS } from "../../../ticket-eval/judge/judge.ts";
+import type { Build, Judged, Question } from "../../../ticket-eval/judge/judge.types.ts";
+import type { CandidateName, Finding, ReviewAsk, Reviewed, Used } from "../competition.types.ts";
 import { findingOf } from "./evidence.ts";
 import { claimedIn, findingsPrompt } from "./findings.ts";
 import type { Asking, Claimed, Facts, ReviewHost, Said, Tally } from "./review.types.ts";

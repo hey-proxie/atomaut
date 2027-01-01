@@ -13,7 +13,7 @@ import { fakeBuilder, liveBuilder } from "../../ticket-eval/run/builders.ts";
 import { runHost } from "../../ticket-eval/run/host.ts";
 import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import { budgeted } from "./budgeted.ts";
-import { fakeReviewer, liveReviewer } from "./reviewers.ts";
+import { fakeReviewer, liveReviewer } from "./review/reviewers.ts";
 import { runStage } from "./stage.ts";
 import { requestOf } from "./stage-request.ts";
 import { settingsReader } from "./stage-settings.ts";

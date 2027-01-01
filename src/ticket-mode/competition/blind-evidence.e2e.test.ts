@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import type { Reviewer } from "./review.types.ts";
+import type { Reviewer } from "./review/review.types.ts";
 import { kept, NO_SANDBOX, SETTINGS, stageHost, stageWorld } from "./stage.test.support.ts";
 import type { FindingsKept } from "./stage.test.support.types.ts";
 import { runStage } from "./stage.ts";

@@ -2,7 +2,7 @@
  * Types of `stage.test.support.ts`.
  */
 import type { CompetitiveSettings } from "../settings/index.types.ts";
-import type { Reviewer } from "./review.types.ts";
+import type { Reviewer } from "./review/review.types.ts";
 import type { StageRequest } from "./stage.types.ts";
 
 /** What a test waits to be so. */

@@ -12,7 +12,7 @@ import { fakeBuilder, liveBuilder } from "../../ticket-eval/run/builders.ts";
 import type { RunHost } from "../../ticket-eval/run/run.types.ts";
 import { wallRefusal } from "../../ticket-eval/run/wall.ts";
 import type { CompetitiveSettings } from "../settings/index.types.ts";
-import { fakeReviewer, liveReviewer } from "./reviewers.ts";
+import { fakeReviewer, liveReviewer } from "./review/reviewers.ts";
 import type { StageWorld, WorldOptions } from "./stage.test.support.types.ts";
 import type { StageHost, StageRequest } from "./stage.types.ts";
 

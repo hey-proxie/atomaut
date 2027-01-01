@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Reviewer } from "./review.types.ts";
+import type { Reviewer } from "./review/review.types.ts";
 import { NO_SANDBOX, stageHost, stageWorld } from "./stage.test.support.ts";
 import { runStage } from "./stage.ts";
 

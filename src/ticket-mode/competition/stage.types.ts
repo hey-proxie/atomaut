@@ -3,7 +3,7 @@
  */
 import type { Box, Builder, Built as Ran, Launch, Launcher, ReadyCase, RunHost, Toolchain } from "../../ticket-eval/run/run.types.ts";
 import type { CompetitiveSettings } from "../settings/index.types.ts";
-import type { ReviewerOf } from "./review.types.ts";
+import type { ReviewerOf } from "./review/review.types.ts";
 
 /** What one stage is started with, as its request file holds it. */
 export type StageRequest = Readonly<{

@@ -14,7 +14,7 @@ import { installDependencies } from "../../ticket-eval/run/prepare.ts";
 import type { Ran } from "../../ticket-eval/run/run.types.ts";
 import { git, makeTaskTree } from "../../ticket-eval/run/task-tree.ts";
 import { inWall } from "../../ticket-eval/run/wall.ts";
-import type { Outcome } from "./review.types.ts";
+import type { Outcome } from "./review/review.types.ts";
 import type { Base, CheckAsk, CommandAsk, StageRequest, StageRun,Start,UnmarkedAsk } from "./stage.types.ts";
 
 /** Where the starting commit is kept: a stage that is started again builds from the same one, and the patches apply to it. */
