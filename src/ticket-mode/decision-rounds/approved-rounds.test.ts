@@ -1,4 +1,4 @@
-/** module: HEY-325 -- a queued review round is marked while its pull requests are approved, so the start order can put it ahead of new tickets */
+/** module: HEY-325 -- a queued review round is marked while its pull requests are approved, so the words for its place can say so */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

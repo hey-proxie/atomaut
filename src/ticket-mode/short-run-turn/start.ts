@@ -3,6 +3,7 @@
  * The starts of the short runs, as the pool's `fill` asks for them (HEY-284): the due ones before the ticket runs choose, and the other publish, new-ticket and check runs after them. How each run opens is the pool's, given as
  * {@link Starters}.
  */
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { startsAfterLoginCheck } from "../claude-account/claude-login-hold.ts";
 import { fitGate, waitKept } from "../host-pressure/pool-fit.ts";
 import { PUBLISH_KEYS, roleRunKeys } from "../host-pressure/run-keys.ts";
@@ -75,7 +76,7 @@ function offerSlot(offering: Offering, turn: ShortRunTurn): boolean {
 function takeForRound({ ctx, at, preflight, gate, deciders }: Offering, queue: Queue, key: string): void {
   if (preflight?.hold || ctx.removing.has(key) || ctx.rebasing.has(key)) return;
   const round = readyDecidingRound(queue, key, at);
-  if (round !== null && gate.fits(round)) deciders.push(round);
+  if (round !== null && gate.fits(round)) deciders.push(withoutKeys(round, "aboveLimit"));
 }
 
 /** `queue` with the deciding rounds `deciders` as they are once their start is recorded, so each holds its slot and its files against what is chosen after it. PURE. */

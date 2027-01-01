@@ -4,12 +4,13 @@ import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { overlapWait } from "../../board-view/file-holds/overlap-hold.ts";
 import { reservedBy } from "../../board-view/file-holds/overlap-reserve.ts";
 import { overlapRecordOf, overlapStackOf } from "../../board-view/file-holds/overlap-stack.ts";
-import { isOpenPullRound } from "../../board-view/pull-reviews/open-pull-rounds.ts";
+import { isOnOpenPull, isOpenPullRound } from "../../board-view/pull-reviews/open-pull-rounds.ts";
 import { keysWithStackAbove } from "../../board-view/steps/stack-wait.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { isLive } from "../../queue/queue-entries-and-outcomes.ts";
 import { runOf, slotsHeld } from "../../queue/queue-transitions.ts";
 import { afterPriority, isSelfQueuedFinding } from "../../self-queued/after-priority.ts";
+import { shortRunTurns } from "../../short-run-turn/turn.ts";
 import { inStartOrder } from "../../start-order/order.ts";
 import { isPassedOver } from "../passed-over.ts";
 import type { LimitMark, Offer, Offering, StartGiven, StartWalk, WalkReading } from "../queue.types.ts";
@@ -63,13 +64,18 @@ function asChosen(entry: Entry, stacks: StartWalk["stacks"], mark: LimitMark): E
 
 /**
  * What a walk comes to when every place is taken (HEY-679): the first round on an open pull request that may start and fits the host takes one place above the limit, unless a run that started there still holds it. A talk session, a plan's next
- * step and new work never do. PURE.
+ * step and new work never do. A PERSON KEEPS THEIR TURN: while a due short run waits, or a talk session is ahead of every round in the order, no round starts above the limit, so the next place that comes free is theirs. PURE.
  * @param queue the board's queue of runs
  * @param reading the pool's clock and whether a run fits the host
  */
-function walkAboveLimit(queue: Queue, reading: Omit<WalkReading, "free">): StartWalk {
-  return walkStarts(queue, { ...reading, free: isExtraPlaceTaken(queue) ? 0 : 1, only: isOpenPullRound });
+function walkAboveLimit(queue: Queue, { now, fits }: Omit<WalkReading, "free">): StartWalk {
+  const free = isExtraPlaceTaken(queue) || isShortRunDue(queue, now) ? 0 : 1;
+  const walk = walkStarts(queue, { free, now, fits: (entry) => entry.talk === true || fits(entry), only: isOnOpenPull });
+  return { ...walk, walked: walk.walked.filter(isOpenPullRound) };
 }
+
+/** Whether a short run of `queue` has waited long enough at `now` to take the next free place (HEY-284). Without a clock none has. PURE. */
+const isShortRunDue = (queue: Queue, now: number | undefined): boolean => now !== undefined && shortRunTurns(queue, now).some(({ due }) => due);
 
 /** Whether the one place above the limit of `queue` is in use: a run that started there is live, and more places are held than the limit. PURE. */
 const isExtraPlaceTaken = (queue: Queue): boolean => slotsHeld(queue) > queue.max && queue.entries.some((entry) => entry.aboveLimit === true && isLive(entry));
