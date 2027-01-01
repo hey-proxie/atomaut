@@ -135,6 +135,7 @@ test("the cache key names the branch `git` names, and `git` is asked only where 
   mkdirSync(join(folder, "plain"));
   const old = join(folder, "symref");
   fixtureGit(folder, "init", "--quiet", "--initial-branch=trunk", old);
+  fixtureGit(old, "commit", "--quiet", "--allow-empty", "--message=first");
   unlinkSync(join(old, ".git", "HEAD"));
   symlinkSync("refs/heads/trunk", join(old, ".git", "HEAD"));
 
@@ -158,6 +159,22 @@ test("the ledger line names the caller, the account, the session and the reposit
   assert.equal(sessionWritten, `badid${"y".repeat(59)}`);
   assert.match(note, /:Owner_Re_po$/);
   assert.ok(readdirSync(join(config, "read-cache", "e")).some((name) => name.startsWith("owner_re_po~")));
+});
+
+/** The caller field of the ledger line of a read whose parent is a shell started with `words`, and then that shell's command line on one line. */
+async function callerOf(words: string[]): Promise<string[]> {
+  const parent = ["-c", 'sh "$0" api repos/o/r >/dev/null; :', wrapper, ...words];
+  await runSh(parent, { env: environment, cwd: repository });
+  return [lastLine()[7], `sh ${parent.join(" ")} `];
+}
+
+test("a short command line is written whole, and a long one with other bytes than ASCII is cut as `cut` cuts it", async () => {
+  const [short, shortLine] = await callerOf(["x"]);
+  const [long, longLine] = await callerOf(["é".repeat(200)]);
+
+  assert.equal(short, shortLine);
+  const cut = await runSh(["-c", 'printf %s "$0" | cut -c1-160', longLine], { env: environment });
+  assert.equal(long, cut.stdout.trimEnd());
 });
 
 test("a body with no final newline and a NUL in it is stored and replayed byte for byte", async () => {
@@ -192,7 +209,7 @@ test("a call waits for the minute's budget, and the starts outside the window ar
   const old = now - 3_600_000;
   writeFileSync(join(own, "account", "starts"), `${old}\nnot-a-time\n\n${now}\n`);
 
-  const ran = await read(repository, { A11Y_GH_PACE_DIR: own, A11Y_GH_PACE_PER_MINUTE: "1", A11Y_GH_PACE_WINDOW_MS: "1500" });
+  const ran = await read(repository, { A11Y_GH_PACE_DIR: own, A11Y_GH_PACE_PER_MINUTE: "1", A11Y_GH_PACE_WINDOW_MS: "1500", A11Y_GH_READ_CACHE: "off" });
 
   assert.equal(ran.status, 0, ran.stderr);
   assert.ok(ran.programs.includes("sleep"), ran.programs.join(" "));
