@@ -113,10 +113,13 @@ test("HEY-694: a Decision already read does not widen the round again, and a run
   const queued = feedbackRound(ended(), KEY, { feedback: CONTROL, now: 2, heads: undefined });
   const known = replace(queued, KEY, (entry) => ({ ...entry, ticket: { ...entry.ticket, description: first } }));
   const later = { description: `${first}\n* **Decision:** rebase control#300.`, updatedAt: null };
-  assert.deepEqual(entryIn(ticketTextRead(known, KEY, later)).roundScope?.spares, { [EMULATOR]: "e1" });
+  const read = ticketTextRead(known, KEY, later);
+  assert.deepEqual(entryIn(read).roundScope?.spares, { [EMULATOR]: "e1" });
   const over = replace(known, KEY, (entry) => ({ ...entry, phase: "finished" as const }));
-  assert.deepEqual(entryIn(ticketTextRead(over, KEY, { description: "## Decisions\n\n* **Decision:** both.", updatedAt: null })).roundScope, ABOUT_CONTROL);
-  assert.equal(entryIn(ticketTextRead(ended(), KEY, later)).roundScope, undefined);
+  const readOver = ticketTextRead(over, KEY, { description: "## Decisions\n\n* **Decision:** both.", updatedAt: null });
+  assert.deepEqual(entryIn(readOver).roundScope, ABOUT_CONTROL);
+  const readEnded = ticketTextRead(ended(), KEY, later);
+  assert.equal(entryIn(readEnded).roundScope, undefined);
 });
 
 test("HEY-694: a talk session on a run keeps its round's record", () => {
