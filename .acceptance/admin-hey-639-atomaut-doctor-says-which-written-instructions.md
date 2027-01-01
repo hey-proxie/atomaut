@@ -1,8 +1,8 @@
-The instruction audit also reads skills and the generated planner, worker and reviewer briefs, and a script plants five faults in disposable copies (HEY-639, step 2 of 3).
+`atomaut doctor --instructions` says which written rules of a repository are enforced, and tells a real gate from advice, a disabled check and a rule that needs judgment (HEY-639, step 1 of 3). It only reads, and `doctor` without it reports as before.
 
 Acceptance:
 ```bash
 npx rstest run --config scripts/rstest/rstest.config.ts src/install/instruction-audit src/install/doctor/doctor-command.test.ts
 ```
 
-Mutation: in `chosenOf` (`src/install/instruction-audit/brief-rules.ts`) drop the sort by count, and `HEY-639: a brief's rule is listed at the line that writes it, a tie going to the file that writes more of the brief` fails.
+Mutation: in `atGate` (`src/install/instruction-audit/classify.ts`) return `own` whatever the job does with its failure, and `HEY-639: a lint rule is enforced only at error, and only when it reports the entry's sample` fails.
