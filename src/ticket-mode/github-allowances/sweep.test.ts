@@ -66,6 +66,13 @@ test("HEY-692: an allowance with nothing left is not asked again before its rese
   assert.deepEqual(asked, [["graphql", "rest"], ["rest"], ["graphql", "rest"]]);
 }));
 
+test("HEY-692: an allowance that cannot be read is listed as not read", () => inDirectory(async (directory) => {
+  const { board, seams } = boardIn(directory, () => 600);
+  const codeHost = { readAllowances: async () => [{ app: ACCOUNT.app, pool: "rest" as const, left: null }] };
+  await syncGithubAllowances({ ...board, codeHost }, seams);
+  assert.deepEqual(loadSignals(directory).map(({ kind, reason }) => [kind, reason]), [["github-allowance-unread", "GitHub allowance not read: atomaut-workers REST"]]);
+}));
+
 test("HEY-692: an App the host file no longer declares loses its signal", () => inDirectory(async (directory) => {
   const { board, seams, clock } = boardIn(directory, () => 600);
   await syncGithubAllowances(board, seams);

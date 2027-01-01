@@ -383,3 +383,8 @@ test("HEY-692: with little of the allowance left, `refreshPull` for an event lea
   host.refreshPull?.(URL);
   assert.equal(await read(), "second");
 });
+
+test("HEY-692: the code host reads the allowances it is asked for", async () => {
+  const host = createCodeHost(fake({ exec: () => ({ status: 1, stdout: "", stderr: "no network" }) }));
+  assert.deepEqual(await host.readAllowances?.([{ app: "workers", env: {}, pools: ["rest"] }]), [{ app: "workers", pool: "rest", left: null }]);
+});
