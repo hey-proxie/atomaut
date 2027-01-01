@@ -132,7 +132,8 @@ test("HEY-636: a period before that looks further back than the record keeps its
 });
 
 test("HEY-636: a revert merged as the period ends is not of the period", () => {
-  assert.equal(rollbacksWith([pull(10, PERIOD.until, reverts(4))]), 0);
+  const later = [pull(10, PERIOD.until, reverts(4))];
+  assert.equal(rollbacksWith(later), 0);
 });
 
 test("HEY-636: a period in which nothing merged has no rollback, and is not unknown", () => {
