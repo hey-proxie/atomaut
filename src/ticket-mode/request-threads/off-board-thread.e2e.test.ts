@@ -62,8 +62,17 @@ async function assertStartedElsewhere(directory: string): Promise<void> {
   assert.deepEqual(await scopes?.(), []);
   assert.match(await defaultGit(directory, ["--version"]), /^git version /);
   await assert.rejects(defaultGit(directory, ["rev-parse", "HEAD"]), (error: GitFailure) => error.code === 128 && error.stdout === "" && /not a git repository/.test(error.stderr ?? ""));
+  await assertKeepsGitScrubbed(directory);
   const journal = await journalReader({ env: process.env }).read({ sinceMs: 0 });
   assert.deepEqual(journal.errors, []);
+}
+
+/** A `GIT_DIR` of this process does not reach `git`, as it did not before it was started elsewhere: `directory` is still no repository. */
+async function assertKeepsGitScrubbed(directory: string): Promise<void> {
+  await defaultGit(directory, ["init", "--quiet", "other"]);
+  process.env.GIT_DIR = join(directory, "other", ".git");
+  await assert.rejects(defaultGit(directory, ["rev-parse", "--git-dir"]), /not a git repository/);
+  delete process.env.GIT_DIR;
 }
 
 function standIn(directory: string, program: string, body: string): void {
