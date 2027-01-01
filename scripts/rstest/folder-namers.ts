@@ -1,4 +1,4 @@
-/** Who reads a data file through its folder: a module that names the folder in a relative path literal, `"../../evals/review/"` say (HEY-662). Part of `select-tests.ts`. */
+/** Who reads a file under the data roots (HEY-662): a module that names a folder holding it in a relative path literal, `"../../evals/review/"` say, and which of those files a test reaches. Part of `select-tests.ts`. */
 import { posix } from "node:path";
 
 import { relativePathLiterals } from "./import-graph.ts";

@@ -25,5 +25,8 @@ export type Followed = Readonly<{ reached: Map<string, Reach>; byDeclaration: Ma
 /** What a change reaches, and the changed paths a test lists. */
 export type Accounting = Followed & Pick<FolderReading, "listed">;
 
+/** The changed files something was found to read: by any import or name, by a test, or by a listing. */
+export type Known = Readonly<{ reachedFrom: ReadonlySet<string>; tested: ReadonlySet<string>; listed: ReadonlySet<string> }>;
+
 /** The inputs that decide what a test file reads of the tree. */
 export interface TestReachInput { wide: boolean; usesHelper: boolean; readingModules: readonly string[]; sourceAt: SourceAt }

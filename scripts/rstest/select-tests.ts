@@ -10,7 +10,7 @@ import type { Declarations, Fallback, ImporterMap, LintScope, Origin, Reach, Sel
 import { moduleSourcePlaces } from "./module-source-reads.ts";
 import { folderReaders, whyRead } from "./page-readers.ts";
 import { listedPlaces } from "./repository-listings.ts";
-import type { Accounting, FallbackRule, Followed, ReachOf, Readers, SelectionInput, TestReachInput, TreeReach, TreeReader } from "./select-tests.types.ts";
+import type { Accounting, FallbackRule, Followed, Known, ReachOf, Readers, SelectionInput, TestReachInput, TreeReach, TreeReader } from "./select-tests.types.ts";
 export type { TestSelection } from "./index.types.ts";
 
 const MODULE_FILE = /\.(ts|tsx|mjs|js)$/;
@@ -168,7 +168,7 @@ function addTreeReaders(tests: SelectedTest[], { changed, testFiles, importers, 
 
 function judgeCoverage({ changed, testFiles }: SelectionInput, { reached, byDeclaration, tested, listed }: Accounting, tests: SelectedTest[]): TestSelection {
   const reachedFrom = new Set(reached.values().map((reach) => reach.changed));
-  const opaque = changed.filter((path) => isOpaqueData(path) && !(isUnderDataRoot(path) ? tested.has(path) || listed.has(path) : reachedFrom.has(path)));
+  const opaque = changed.filter((path) => isOpaqueData(path) && !isAccountedFor(path, { reachedFrom, tested, listed }));
   if (opaque.length > 0) {
     return { kind: "fallback", fallbacks: opaque.map((path) => ({ path, why: "no test imports or names it, and it is data the suite may read by a path it builds" })) };
   }
@@ -178,6 +178,9 @@ function judgeCoverage({ changed, testFiles }: SelectionInput, { reached, byDecl
   const unreached = changed.filter((path) => !suite.has(path) && !reachedFrom.has(path));
   return { kind: "selected", tests: tests.toSorted((a, b) => a.file.localeCompare(b.file)), unreached };
 }
+
+/** Whether `path` has its reader: under a data root a test that reaches or lists it, elsewhere any file that imports or names it, one of those `known` as `reachedFrom`. */
+const isAccountedFor = (path: string, known: Known): boolean => (isUnderDataRoot(path) ? known.tested.has(path) || known.listed.has(path) : known.reachedFrom.has(path));
 
 /** Add to `tests` those of `readers` that are not selected for another reason. */
 function addReaders(tests: SelectedTest[], readers: ReadonlyArray<TreeReader>): void {
