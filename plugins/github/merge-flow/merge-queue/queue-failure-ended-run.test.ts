@@ -68,7 +68,9 @@ test("HEY-680: a job whose end-run step the cancel cut is found by the annotatio
   assert.deepEqual(without.map(([name]) => name), ["changeset / changeset", "gate"], "no mark in the annotations: a job the cancel stopped");
   const { gh, calls } = ghOf(jobs);
   readQueueFailure(URL_OF_PULL, GROUP, gh);
-  assert.deepEqual(calls.filter((call) => call.includes("/annotations")), [`repos/${REPO}/check-runs/164617851638/annotations`]);
+  const awaited = ghOf(jobs);
+  await readQueueFailureAsync(URL_OF_PULL, GROUP, awaited.async);
+  for (const asked of [calls, awaited.calls]) assert.deepEqual(asked.filter((call) => call.includes("/annotations")), [`repos/${REPO}/check-runs/164617851638/annotations`]);
 });
 
 test("HEY-680: in a cancelled run no annotation of a job with no step is read, and a run nothing failed in names nothing", async () => {
@@ -87,4 +89,39 @@ test("HEY-680: a job that failed before the cancel, as beside a must-finish job,
 test("HEY-680: a gate that failed over a run somebody cancelled names nothing", async () => {
   const jobs = JSON.stringify({ jobs: [{ id: 1, name: "gate", conclusion: "failure", steps: [{ name: "Every job ran", number: 2, conclusion: "failure" }] }] });
   assert.deepEqual(await namedIn(jobs), []);
+});
+
+const END_RUN = "Run hey-proxie/toolchain/actions/end-run@0dd8c87";
+
+/** One step of a job: the step `number`, called `name`, concluded `conclusion`. */
+const step = (number: number, conclusion: string, name?: string) => ({ number, conclusion, name });
+
+test("HEY-680: only a cancelled job is asked about its annotations, and a job or step the answer does not name is passed over", async () => {
+  const jobs = JSON.stringify({ jobs: [
+    { id: 1, name: "passed", conclusion: "success", steps: [step(1, "cancelled", END_RUN)] },
+    { id: 2, name: "waits", conclusion: "cancelled", steps: [step(1, "cancelled")] },
+    { name: "no id", conclusion: "failure", steps: [] },
+    { id: 4, conclusion: "failure", steps: [] },
+    { id: 5, name: "allowed to fail", conclusion: "success", steps: [step(1, "failure", "Run lint")] },
+  ] });
+  const { gh, calls } = ghOf(jobs, "failure");
+  assert.deepEqual(readQueueFailure(URL_OF_PULL, GROUP, gh)?.jobs, []);
+  assert.deepEqual(calls.filter((call) => call.includes("/annotations")), []);
+});
+
+test("HEY-680: a job's own failed step is named before one the cancel cut, and end-run's step only where no other failed", async () => {
+  const jobs = JSON.stringify({ jobs: [
+    { id: 1, name: "unit", conclusion: "cancelled", steps: [step(1, "failure", "Run pnpm test"), step(2, "cancelled", "Run upload"), step(3, "failure", END_RUN)] },
+    { id: 2, name: "changeset-failed", conclusion: "failure", steps: [step(1, "failure", END_RUN)] },
+  ] });
+  assert.deepEqual(await namedIn(jobs), [["unit", "Run pnpm test"], ["changeset-failed", END_RUN]]);
+});
+
+/** One run of a merge group: the run `id`, concluded `conclusion`. */
+const listedRun = (id: number, conclusion: string) => ({ id, html_url: `https://github.com/${REPO}/actions/runs/${id}`, conclusion });
+
+test("HEY-680: the failure is listed under the first run that is part of it, not under one somebody only cancelled", () => {
+  const runs = JSON.stringify({ workflow_runs: [listedRun(1, "cancelled"), listedRun(2, "failure")] });
+  const gh = (arguments_: string[]): string => (arguments_[1].includes("/jobs") ? JSON.stringify({ jobs: [] }) : runs);
+  assert.equal(readQueueFailure(URL_OF_PULL, GROUP, gh)?.runId, 2);
 });
