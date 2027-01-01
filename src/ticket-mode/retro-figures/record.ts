@@ -53,13 +53,6 @@ export function noteRetro(context: PoolContext, queue: Queue, at: number): void 
 
 const noFingerprint: Fingerprint = () => undefined;
 
-/** The fingerprint under `key`, `held` for the passes to come. */
-function keptFingerprint(held: Held, key: string): Fingerprint {
-  const fingerprint: Fingerprint = (reason) => fingerprintOf(key, reason);
-  Object.assign(held, { fingerprint });
-  return fingerprint;
-}
-
 /** What fingerprints a card on the board of `context`, its key read once and `held`: nothing where the key cannot be had, said once, and the rest of the record is kept all the same. */
 function fingerprinter(context: PoolContext, held: Held): Fingerprint {
   if (held.fingerprint !== null) return held.fingerprint;
@@ -68,6 +61,13 @@ function fingerprinter(context: PoolContext, held: Held): Fingerprint {
   if (!KEYLESS.has(context)) log(`repeated escalations are not counted in retro: ${messageOf(key.error).split("\n", 1)[0]}`);
   KEYLESS.add(context);
   return noFingerprint;
+}
+
+/** The fingerprint under `key`, `held` for the passes to come. */
+function keptFingerprint(held: Held, key: string): Fingerprint {
+  const fingerprint: Fingerprint = (reason) => fingerprintOf(key, reason);
+  Object.assign(held, { fingerprint });
+  return fingerprint;
 }
 
 /** Keep that the board of `context` told the run scoped under `unit` that it stalls the disk. A run the queue does not name is kept nowhere. */
