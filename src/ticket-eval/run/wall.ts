@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { singleQuoted } from "../../lib/text/single-quoted.ts";
 import type { Launch, Programs, Toolchain, Wall } from "./run.types.ts";
@@ -13,6 +14,8 @@ import type { Launch, Programs, Toolchain, Wall } from "./run.types.ts";
 const SYSTEM = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc/alternatives", "/etc/ld.so.cache", "/etc/passwd", "/etc/group", "/etc/nsswitch.conf", "/etc/localtime"];
 /** What a program needs to reach a registry, given to the dependency install alone. */
 const NETWORK = ["/etc/resolv.conf", "/etc/hosts", "/etc/ssl", "/etc/ca-certificates", "/etc/pki", "/run/systemd/resolve"];
+/** A sandbox with no network still has its own loopback, which a test finds by the name `localhost`. The host's own names are not given to it. */
+const LOOPBACK_NAMES = fileURLToPath(new URL("loopback-hosts", import.meta.url));
 const PACKAGE_MANAGERS = ["pnpm", "npm", "yarn"];
 /** `bwrap` by its whole path: a live builder's shell commands start outside the sandbox, where no name is looked up on a `PATH`. */
 export const BWRAP = ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"].find((path) => existsSync(path)) ?? "bwrap";
@@ -29,6 +32,7 @@ function wallArguments(wall: Wall): string[] {
     "--die-with-parent", "--unshare-all", ...(network ? ["--share-net"] : []), "--clearenv",
     "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
     ...readOnly("--ro-bind-try", network ? [...SYSTEM, ...NETWORK] : SYSTEM),
+    ...(network ? [] : ["--ro-bind", LOOPBACK_NAMES, "/etc/hosts"]),
     ...readOnly("--ro-bind", readable),
     "--bind", writable, writable,
     ...Object.entries(environment).flatMap(([name, value]) => ["--setenv", name, value]),

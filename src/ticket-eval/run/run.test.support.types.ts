@@ -23,7 +23,7 @@ export type Port = Readonly<{ port: number }>;
 export type LoggedBuild = Readonly<{ output: string }>;
 
 /** One case to write. */
-export type CaseFixture = Readonly<{ key: string; split?: "development" | "holdout"; isWithoutPreWork?: boolean; trialMinutes?: number }>;
+export type CaseFixture = Readonly<{ key: string; split?: "development" | "holdout"; isWithoutPreWork?: boolean; check?: string; trialMinutes?: number }>;
 
 export type CaseWorld = Pick<RunWorld, "stateDir" | "target">;
 
