@@ -12,10 +12,10 @@ import { runUnitOf, scopeFor } from "./command-scope.ts";
 import { askOf } from "./lease-ask.ts";
 
 /**
- * The least the changed-files check is booked (HEY-618). Its peak follows the change, not the command, so a history of small runs says nothing of a broad one. Its lint and its typecheck run one after the other (HEY-633),
- * and alone on 2026-12-31 a whole-program typecheck with no incremental state peaked at 3.3 GiB and a whole-tree ESLint with no cache at 2.5 GiB; this is 37% over the larger, for the check's own processes and for growth.
+ * The least the changed-files check is limited at (HEY-618, HEY-659). Its peak follows the change, not the command, so a history of small runs says nothing of a broad one. Its stages run apart (HEY-633), and the test stage,
+ * rstest's process and its workers together, sets this: on 2027-01-01 two checks were stopped at 4.5 GiB during their tests, holding 4.3 and 4.4 GiB before file cache. No check seen to then passed 5.5 GiB.
  */
-const CHANGED_CHECK_BYTES = 4.5 * BYTES_PER_GB;
+const CHANGED_CHECK_BYTES = 5.5 * BYTES_PER_GB;
 
 /** A word of a command, or a part of a shell's, that runs break check. One that a script runs is told to the board by break check itself, once it starts. */
 const RUNS_BREAK_CHECK = /(^|[\s/])break-check($|\s)/;
