@@ -116,7 +116,8 @@ function noteOwed(changed: readonly RuleFile[], owed: string): PreviousFile[] {
 function keepBackups(changed: readonly RuleFile[], before: readonly PreviousFile[], directory: string): void {
   for (const file of before) keepBackup(file, directory);
   const proven = new Map(before.map(({ path, installed }) => [path, installed]));
-  for (const file of changed.filter(({ path, installed }) => installed !== proven.get(path))) keepBackup(file, directory, ".replaced");
+  const unproven = changed.filter(({ path, installed }) => installed !== proven.get(path));
+  for (const file of unproven) keepBackup(file, directory, ".replaced");
 }
 
 /** Keeps the `installed` text of the file at `path` under its name and `suffix`, in the backups under the store's folder `directory` of the folder it is in; a new file has none. */
