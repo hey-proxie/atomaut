@@ -23,7 +23,7 @@ const BASE_FILE = "base.json";
  * Applies the candidate's patch and leaves no sign that one was applied: the patch is removed and the change is part of the one commit, as the starting
  * tree's files are. Without this a command that only looks for the patch would fail on a candidate and pass on the starting tree.
  */
-const UNMARKED = 'git update-index -q --refresh && git apply --binary --whitespace=nowarn --index "$EVAL_TICKET_DIR/candidate.patch" && rm "$EVAL_TICKET_DIR/candidate.patch" && git commit --quiet --amend --no-edit --no-verify --allow-empty && ';
+const UNMARKED = 'git update-index -q --refresh && git apply --binary --whitespace=nowarn --index "$EVAL_TICKET_DIR/candidate.patch" && rm "${EVAL_TICKET_DIR:?}/candidate.patch" && git commit --quiet --amend --no-edit --no-verify --allow-empty && ';
 /** Exits 0 when every script of its argument stands in `package.json` as it was. */
 const SCRIPTS_KEPT = 'const now=require("./package.json").scripts??{};process.exit(Object.entries(JSON.parse(process.argv[1])).every(([name,text])=>now[name]===text)?0:1)';
 
