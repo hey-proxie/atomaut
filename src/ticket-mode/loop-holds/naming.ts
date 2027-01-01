@@ -29,6 +29,19 @@ export function runningIn(profile: CpuProfile, stretch: ProfileStretch, root: st
   return frames === "" ? call : `${call} at ${frames}`;
 }
 
+/**
+ * The call each of a profile's `nodes` is counted as, with the nearest frame of ours under `root`, by node id. A node that is idle has none. PURE.
+ */
+export function callsOf(nodes: readonly ProfileNode[], root: string): Map<number, string> {
+  const tree = treeOf(nodes);
+  return new Map(nodes.flatMap(({ id }) => {
+    const named = namedStack(stackOf(tree, id), root);
+    if (named === null) return [];
+    const [nearest] = named.frames.split(" < ", 1);
+    return [[id, nearest === "" ? named.call : `${named.call} at ${nearest}`] as const];
+  }));
+}
+
 /** How long of the held `stretch` of a `profile` the thread was idle, in µs. PURE. */
 export function idleIn(profile: CpuProfile, stretch: ProfileStretch): number {
   const idle = new Set(profile.nodes.filter(({ callFrame }) => callFrame.functionName === "(idle)").map(({ id }) => id));

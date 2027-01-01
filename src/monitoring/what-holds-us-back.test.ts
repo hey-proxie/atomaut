@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { parse } from "yaml";
 
 import { present } from "../lib/present.ts";
+import { boardUseFigures } from "../ticket-mode/board-figures/board-use-figures.ts";
 import { ask, lease } from "../ticket-mode/board-figures/budget-figures.test.support.ts";
 import { boardFigures } from "../ticket-mode/board-figures/figures.ts";
 import { flowFigures } from "../ticket-mode/board-figures/flow-figures.ts";
@@ -32,7 +33,8 @@ function boardSends(): string[] {
   const host = { sample, state: null, ledger: [lease({ scope: "build.scope" })], peaks: {}, runs: 1, couldHold: { cores: { wide: 0, fixed: 0 }, seconds: { wide: 0, fixed: 0 } } };
   const reads = { queue: { entries: [], max: 1, paused: false }, now: 0, load: 0, cores: 1, reviewing: 0, isStartShut: false, host, waits: [ask({ freeJobs: 0 })], earlier: new Map() };
   const flow = flowFigures("h", { own: null, github: null, repositories: [], limits: null, claude: null, deploy: { version: "v1.0.0", at: 0 }, now: 0 });
-  return [...boardFigures("h", reads), ...flow].map((sample) => sample.labels.__name__);
+  const own = boardUseFigures("h", 1, { threads: { main: 1 }, gc: { minor: 1 }, programs: { git: 1 } });
+  return [...boardFigures("h", reads), ...flow, ...own].map((sample) => sample.labels.__name__);
 }
 
 /** The metrics the dashboard queries. */
@@ -132,3 +134,23 @@ test("HEY-581: a panel directly under booked and used memory shows booked and us
   const overlapping = dashboard.panels.filter((each) => each !== panel && each.gridPos.y < panel.gridPos.y + panel.gridPos.h && panel.gridPos.y < each.gridPos.y + each.gridPos.h);
   assert.deepEqual(overlapping.map(({ title }) => title), []);
 });
+
+test("HEY-677: two panels straight under processor use show the board's own, and the programs it starts", () => {
+  const above = present(panelTitled("Processor use and job slots"), "the panel titled Processor use and job slots").gridPos;
+  const cpu = present(panelTitled("The board's own processor use"), "the panel of the board's own processor use");
+  const programs = present(panelTitled("Programs the board starts"), "the panel of the programs the board starts");
+  assert.deepEqual([cpu.gridPos, programs.gridPos], [{ x: 0, y: above.y + above.h, w: 12, h: 8 }, { x: 12, y: above.y + above.h, w: 12, h: 8 }]);
+  assert.deepEqual((cpu.targets ?? []).map(({ expr }) => expr), ['sum by (host) (rate(atomaut_board_cpu_seconds_total{host=~"$host"}[5m]))', 'sum by (thread) (rate(atomaut_board_thread_cpu_seconds_total{host=~"$host"}[5m]))']);
+  assert.deepEqual((programs.targets ?? []).map(({ expr }) => expr), ['60 * topk(10, sum by (program) (rate(atomaut_board_programs_total{host=~"$host"}[5m])))']);
+  for (const panel of [cpu, programs]) assertPlacedAlone(panel);
+});
+
+/** That `panel` says when no figure comes, and covers no other panel. */
+function assertPlacedAlone(panel: Panel): void {
+  assert.equal(present(panel.fieldConfig, "the field config of a board use panel").defaults.noValue, "This host's board sends no figures");
+  const overlapping = dashboard.panels.filter((each) => each !== panel && areOverlapping(each.gridPos, panel.gridPos));
+  assert.deepEqual(overlapping.map(({ title }) => title), []);
+}
+
+const areOverlapping = (one: Panel["gridPos"], other: Panel["gridPos"]): boolean =>
+  one.y < other.y + other.h && other.y < one.y + one.h && one.x < other.x + other.w && other.x < one.x + one.w;

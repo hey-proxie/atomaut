@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { levelLine } from "../../lib/text/level-line.ts";
+import { busyTally } from "../board-use/busy-tally.ts";
 import type { CpuProfile, HeldStretch, Hold, HoldWatcher, Look, StopTicks, Tick, Unsaid, WatcherDependencies, WatcherParts } from "./loop-holds.types.ts";
 import { idleIn, runningIn } from "./naming.ts";
 import { inspectorSampler } from "./sampler.ts";
@@ -37,8 +38,9 @@ export function startHoldWatcher(dependencies: WatcherDependencies): HoldWatcher
 }
 
 function partsOf(dependencies: WatcherDependencies): WatcherParts {
-  return { sampler: inspectorSampler(), now: () => performance.now(), wall: Date.now, cpu: () => process.threadCpuUsage(), repeat: unrefInterval,
-    err: (line) => process.stderr.write(line), root: CHECKOUT, ...dependencies };
+  const parts = { sampler: inspectorSampler(), now: () => performance.now(), wall: Date.now, cpu: () => process.threadCpuUsage(), repeat: unrefInterval,
+    err: (line: string) => process.stderr.write(line), root: CHECKOUT, ...dependencies };
+  return { tally: busyTally(parts), ...parts };
 }
 
 function unrefInterval(run: Tick, ms: number): StopTicks {
@@ -109,7 +111,16 @@ class Watcher {
   async #restart(): Promise<CpuProfile | null> {
     const profile = await this.#stopProfile();
     await this.startProfile();
+    if (profile !== null) this.#tally(profile);
     return profile;
+  }
+
+  #tally(profile: CpuProfile): void {
+    try {
+      this.parts.tally(profile);
+    } catch {
+      // A profile that cannot be read is left out of the tally; its hold is still counted.
+    }
   }
 
   async #stopProfile(): Promise<CpuProfile | null> {

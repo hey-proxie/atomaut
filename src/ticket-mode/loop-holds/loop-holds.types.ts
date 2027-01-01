@@ -51,6 +51,8 @@ export type WatcherDependencies = Readonly<{
   repeat?: (run: Tick, ms: number) => StopTicks;
   err?: (line: string) => void;
   root?: string;
+  /** Takes each profile the watcher ends (HEY-677). */
+  tally?: (profile: CpuProfile) => void;
 }>;
 
 /** Reads the thread's processor time. */

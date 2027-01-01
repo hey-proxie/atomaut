@@ -25,6 +25,9 @@
  * on its own terms rather than passing quietly.
  */
 export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
+  "src/ticket-mode/board-use/program-count.test.ts":
+    'passes the string "git" to `programName()` and into a made channel message, to check what a start is counted under -- the file imports no node:child_process, '
+    + "so nothing here can spawn (HEY-677)",
   "src/packaging/git-reads/git-reads-name-their-checkout.test.ts":
     'holds `execFileSync("git", ...)` only as fixture TEXT that its own call-site parser reads (the pre-#3363 `defaultGit`, and a wrapped call); '
     + "the file imports no node:child_process, and its repositories are in `git-reads-name-their-checkout.e2e.test.ts`",
