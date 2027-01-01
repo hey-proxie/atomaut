@@ -38,6 +38,7 @@ function runTests(root: string, files: readonly string[], fault: string | null):
 
 const NOTHING_RUN: TestRun = { report: { tests: [], files: [], unhandledErrors: [] }, output: "" };
 
+/** The machine as the UI's tests need it: the packages and Chromium of the checkout at `root`, its build, and its runner with `fault`. */
 function uiMachine(root: string, fault: string | null): UiMachine {
   const cwd = join(root, "ui");
   const binary = (name: string): string => join(cwd, "node_modules", ".bin", name);

@@ -15,7 +15,7 @@ const IDS = [
   "J-RECOVER-01", "J-RECOVER-02", "J-RECOVER-03", "J-RECOVER-04", "J-RECOVER-05",
 ];
 
-/** Whether `file` declares a test of exactly this `title`, written as a double-quoted string. */
+/** Whether `file` declares a test of exactly this `title`, written as a double-quoted string; `<group> > <title>` is a test inside a `describe` of that name. */
 const isDeclared = ({ file, title }: CatalogueTest): boolean => {
   if (!existsSync(join(root, file))) return false;
   const source = readFileSync(join(root, file), "utf8").replaceAll(String.raw`\'`, "'");

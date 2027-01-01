@@ -1,5 +1,5 @@
 /** J-FEEDBACK-01 on the page a person acts on: Respond to review on a run's page, over the built site in Chromium. */
-import { serveInstance } from "../instance-routes.ts";
+import { answeredAfter, serveInstance } from "../instance-routes.ts";
 import { detailStand, queueOf, RUNS_OF } from "../run-detail/run-detail-stand.ts";
 import { launchBrowser, startSite } from "../site.ts";
 import type { SharedSite } from "../site.types.ts";
@@ -19,7 +19,7 @@ it("Respond to review on a run's page posts one respond call for that run", asyn
   const asked = await serveInstance(context, { stand: detailStand("ready", { post: () => queueOf([RUNS_OF.ready.runs[0]]) }) });
   const page = await context.newPage();
   await page.goto(`${shared.site.origin}/runs/A11-180`);
-  await Promise.all([page.waitForResponse((answer) => answer.request().method() === "POST"), page.getByRole("button", { name: "Respond to review" }).click()]);
+  await answeredAfter(page, "/respond", () => page.getByRole("button", { name: "Respond to review" }).click());
   expect(asked.requests.filter(({ method, path }) => method === "POST" && path.includes("/queue")).map(({ path }) => path)).toEqual(["/c/personal/api/queue/A11-180/respond"]);
   await context.close();
 });
