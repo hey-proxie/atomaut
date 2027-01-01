@@ -73,6 +73,21 @@ function sourceFiles(directory: string, base: string = directory): string[] {
   });
 }
 
+/** The labels the queue was asked to deliver to, in order, when it answers each with `code`: for `text` sent as a message, and for `text` as a button's order. */
+async function askedToTake(text: string, code: number): Promise<Record<"message" | "button", string[]>> {
+  const asked: string[] = [];
+  const promptOrQueue = ({ label }: HerdrOrder) => {
+    asked.push(label);
+    if (code !== fakeQueue.EXIT.OK) process.stderr.write(`${fakeQueue.NOT_QUEUED_PREFIX}refused\n`);
+    return code;
+  };
+  const run = harness({ queue: { ...fakeQueue, promptOrQueue } });
+  await run.converse.forward(run.accept(chairmanUpdate(1, { text })));
+  const message = asked.splice(0);
+  await run.converse.orderLiaison({ text, messageRef: "601" });
+  return { message, button: asked };
+}
+
 describe("done-when 1: no queue entry is ever addressed to anyone but the liaison by this module (one caller, one label)", () => {
   const callers = queueCallersIn(MESSAGING);
 
@@ -105,20 +120,12 @@ describe("done-when 1: no queue entry is ever addressed to anyone but the liaiso
     for (const file of parts) assert.doesNotMatch(codeOf(file), /\blabel:|"ceo"|"liaison"/, file);
   });
 
-  test("its one call names the recipient by a constant: the liaison first, ceo only as the fallback, each written once and no other label anywhere in its code", () => {
-    const code = withoutComments(readFileSync(join(MESSAGING, "converse.ts"), "utf8"));
-    assert.equal(RECIPIENT, "liaison");
-    assert.equal(FALLBACK_RECIPIENT, "ceo");
-    assert.match(code, /export const RECIPIENT = "liaison";/);
-    assert.match(code, /export const FALLBACK_RECIPIENT = "ceo";/);
-    assert.equal((code.match(/\.promptOrQueue\(/g) ?? []).length, 1, "one call to the queue: `promptOrQueue`, which delivers to an idle seat and queues for a busy one");
-    assert.deepEqual(code.match(/\blabel: [^,;]+,/g), ["label: recipient,"], "the call's label is a parameter; no other `label:` is passed anywhere");
-    assert.equal(code.matchAll(/(?<!function )\bdispatch\(queuePort, delivery, /g).toArray().length, 1, "dispatch is reached only through attempt");
-    const attempts = code.matchAll(/(?<!function )\battempt\(queuePort, \{ recipient: (\w+), /g).map((match) => match[1]).toArray();
-    assert.deepEqual(attempts, ["RECIPIENT", "FALLBACK_RECIPIENT"], "attempt is reached twice, the liaison first and the fallback second, by the constants");
-    assert.equal(code.matchAll(/(?<!function )\bsubmit\(await port\(\), /g).toArray().length, 2, "submit is reached twice: once for a message, once for a button, and neither names a recipient");
-    assert.equal((code.match(/"ceo"/g) ?? []).length, 1, "ceo is named once, as the fallback constant, and nowhere else");
-    assert.equal((code.match(/"liaison"/g) ?? []).length, 1, "and the liaison once, as its own");
+  test("its one call names the recipient by a constant: the liaison first, ceo only as the fallback, whatever the order says and whichever way it came", async () => {
+    assert.deepEqual([RECIPIENT, FALLBACK_RECIPIENT], ["liaison", "ceo"]);
+    for (const order of ["for worker-7", "reviewer-3: look at this", "@product-manager hello"]) {
+      assert.deepEqual(await askedToTake(order, fakeQueue.EXIT.OK), { message: ["liaison"], button: ["liaison"] }, `${order}: the liaison took it, so nobody else is asked`);
+      assert.deepEqual(await askedToTake(order, fakeQueue.EXIT.REFUSED), { message: ["liaison", "ceo"], button: ["liaison", "ceo"] }, `${order}: the liaison refused, so ceo is asked, once, and nobody after him`);
+    }
   });
 });
 
