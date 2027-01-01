@@ -3,7 +3,7 @@
  */
 import { isAmountOrUnknown, isText, isWholeFromOne, jsonOf, objectOf } from "./fields.ts";
 import type { Field } from "./fields.types.ts";
-import type { Results, Revision, Trial } from "./results.types.ts";
+import type { Results, Revision, ScoringTotals, Trial } from "./results.types.ts";
 
 const OUTCOMES = new Set(["passed", "failed", "timeout", "crashed", "missing-revision", "not-started"]);
 const AMOUNT: Field = { isValid: isAmountOrUnknown, wants: "a number from 0, or null when unknown" };
@@ -23,7 +23,11 @@ const RESULTS_FIELDS: Readonly<Record<keyof Results, Field>> = {
   cases: { isValid: (value) => Array.isArray(value) && value.every(isText) && new Set(value).size === value.length, wants: "a list of case names, each once" },
   trials: LIST,
   holdoutUses: { isValid: (value) => value === undefined || (Number.isSafeInteger(value) && (value as number) >= 0), wants: "a whole number from 0" },
+  scoring: { isValid: (value) => value === undefined || OBJECT.isValid(value), wants: "an object" },
 };
+
+const COUNT: Field = { isValid: (value) => Number.isSafeInteger(value) && (value as number) >= 0, wants: "a whole number from 0" };
+const SCORING_FIELDS: Readonly<Record<keyof ScoringTotals, Field>> = { calibrated: COUNT, scorable: COUNT, setAside: COUNT };
 
 const REVISION_FIELDS: Readonly<Record<keyof Revision, Field>> = { ref: TEXT, sha: TEXT_OR_NULL };
 
@@ -49,6 +53,7 @@ export function parseResults(text: string): Results {
   const results = objectOf(jsonOf(text, "the results"), RESULTS_FIELDS, "the results") as Results;
   objectOf(results.baseline, REVISION_FIELDS, "baseline");
   objectOf(results.candidate, REVISION_FIELDS, "candidate");
+  if (results.scoring !== undefined) objectOf(results.scoring, SCORING_FIELDS, "scoring");
   for (const [at, trial] of results.trials.entries()) objectOf(trial, TRIAL_FIELDS, `trial ${at + 1}`);
   return results;
 }

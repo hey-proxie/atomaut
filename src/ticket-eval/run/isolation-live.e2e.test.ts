@@ -26,7 +26,7 @@ const standIn = (marker: string) => [
 
 test("what a live builder's commands write is never run, read or started in by its program", { skip }, async () => {
   const world = runWorld();
-  writeCase(world, { key: "ABC-1" });
+  writeCase(world, { isCalibrated: true, key: "ABC-1" });
   const marker = join(world.root, "escaped");
   const claude = join(world.root, "stand-in-claude");
   writeFileSync(claude, standIn(marker));

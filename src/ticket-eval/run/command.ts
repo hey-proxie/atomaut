@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 
 import type { LazyRunHost, Writer } from "../command.types.ts";
 import { runEvaluation } from "./run.ts";
-import type { CancelHandler, RunOptions, Words } from "./run.types.ts";
+import type { CancelHandler, Cancellable, RunOptions, Words } from "./run.types.ts";
 
 export const RUN_USAGE = [
   "       atomaut eval run --baseline <ref> --candidate <ref> [--case <KEY>]... [--set development|holdout] [--hypothesis <text>]",
@@ -28,10 +28,7 @@ const CANCELLING = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 export async function runCommand(argv: readonly string[], hostOf: LazyRunHost, write: Writer): Promise<number> {
   const options = runOptions(argv, process.env);
   const host = await hostOf();
-  const cancel = new AbortController();
-  const onSignal = () => cancel.abort();
-  for (const signal of CANCELLING) process.on(signal, onSignal);
-  return untilDone(runEvaluation(options, host, { write, cancelled: cancel.signal }), onSignal);
+  return untilCancelled((cancelled) => runEvaluation(options, host, { write, cancelled }));
 }
 
 /**
@@ -76,8 +73,8 @@ function builderOf(words: Words): Pick<RunOptions, "fake" | "isLive" | "maxUsd" 
 
 const pathOrNull = (path: string | undefined): string | null => (path === undefined ? null : resolve(path));
 
-/** The trials at a time: the `asked` number, never more than the cores `leased` from the budget. */
-function jobsOf(asked: string | undefined, leased: string | undefined): number {
+/** The jobs at a time: the `asked` number, never more than the cores `leased` from the budget. */
+export function jobsOf(asked: string | undefined, leased: string | undefined): number {
   const cores = Number(leased) >= 1 ? Math.floor(Number(leased)) : null;
   if (asked === undefined) return cores ?? 1;
   const jobs = Number(asked);
@@ -91,6 +88,14 @@ function dollarsOf(text: string | undefined): number | null {
   const dollars = Number(text);
   if (!(dollars > 0 && Number.isFinite(dollars))) throw new Error("--max-usd is a number above 0");
   return dollars;
+}
+
+/** The exit code of what `start` runs. Until it ends, Ctrl-C or a termination aborts the signal it is given; then the signals are the process's own again. */
+export async function untilCancelled(start: Cancellable): Promise<number> {
+  const cancel = new AbortController();
+  const onSignal = () => cancel.abort();
+  for (const signal of CANCELLING) process.on(signal, onSignal);
+  return untilDone(start(cancel.signal), onSignal);
 }
 
 /** The exit code of `run`, after which its cancelling signals, which call `onSignal`, are the process's own again. */

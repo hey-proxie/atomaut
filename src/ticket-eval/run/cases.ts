@@ -8,6 +8,7 @@ import { BUILDER_DIR, CASE_FILE, casesDirectory, HELD_OUT_DIR } from "../capture
 import type { Builder, CaseRecord } from "../capture/case.types.ts";
 import { jsonOf } from "../fields.ts";
 import type { CaseChoice, CaseInput } from "./run.types.ts";
+import { readScoring } from "./scoring/scoring-file.ts";
 
 /**
  * The cases a run covers under `stateDirectory`: those named in `cases`, else every case of the `set`. THROWS when there is none, and on a name with no case.
@@ -26,7 +27,7 @@ export function selectedCases(stateDirectory: string, { cases, set }: CaseChoice
   return selected;
 }
 
-const capturedKeys = (directory: string): string[] =>
+export const capturedKeys = (directory: string): string[] =>
   existsSync(directory) ? readdirSync(directory).filter((name) => !name.startsWith(".")).toSorted((a, b) => a.localeCompare(b)) : [];
 
 /** The case `key` in `folder`: what its `builder/` says, and its held-out tests. */
@@ -39,6 +40,7 @@ function readCaseInput(folder: string, key: string): CaseInput {
     key, split: record.split, folder, description: ticket.slice(ticket.indexOf("\n") + 1).trim(),
     ...builderFacts(jsonIn(folder, join(BUILDER_DIR, "builder.json")) as Builder),
     testsDiff: readFileSync(join(folder, HELD_OUT_DIR, "tests.diff"), "utf8"),
+    scoring: readScoring(folder),
   };
 }
 

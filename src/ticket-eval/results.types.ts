@@ -40,4 +40,8 @@ export type Results = Readonly<{
   trials: readonly Trial[];
   /** How often the holdout set had been used on the host when this run ended, this run included. Absent on results no run made. */
   holdoutUses?: number;
+  /** Of the cases that were calibrated: how many are scorable, and how many tests were set aside. Absent when none was. */
+  scoring?: ScoringTotals;
 }>;
+
+export type ScoringTotals = Readonly<{ calibrated: number; scorable: number; setAside: number }>;
