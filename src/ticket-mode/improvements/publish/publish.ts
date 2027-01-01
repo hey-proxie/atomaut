@@ -116,12 +116,12 @@ function refuseAlreadyOpen({ attempt, target, head }: Remade, dependencies: Publ
 }
 
 /**
- * The file of the body of `draft`, once it passes the check `pr:open` makes of one: its Acceptance run in the clone by `accept`, with the dependencies of `toolRoot`, and the `added` files read as
- * the commit holds them. THROWS what the check says otherwise.
+ * The file of the body of `draft`, once it passes the check `pr:open` makes of one: its Acceptance run in the clone by `accept`, with the dependencies of the checkout the draft is made from, and
+ * the `added` files read as the commit holds them. THROWS what the check says otherwise.
  */
-function checkedBody(draft: Remade, added: readonly Added[], { toolRoot, accept }: PublishDependencies): string {
-  const { made: { clone, path }, folder } = draft;
-  linkModules(toolRoot, clone);
+function checkedBody(draft: Remade, added: readonly Added[], { accept }: PublishDependencies): string {
+  const { made: { clone, path }, folder, target } = draft;
+  linkModules(target.source, clone);
   const body = draftBody(draft);
   const { ok, lines } = checkBody(body, { run: (command) => accept(command, clone), ...changeOf(path, added) });
   if (!ok) throw new Error(`not published: the draft did not pass its check:\n${lines.join("\n")}`);
@@ -137,14 +137,16 @@ function changeOf(path: string, added: readonly Added[]) {
   return { diff: { ok: true as const, files: [path, ...adds], added: adds }, readFile };
 }
 
-/** Gives `clone` the dependencies of `toolRoot`, which the Acceptance runs with. */
-function linkModules(toolRoot: string, clone: string): void {
-  const modules = join(toolRoot, "node_modules");
+/** Gives `clone` the dependencies of the checkout `source`, which the Acceptance runs with. */
+function linkModules(source: string, clone: string): void {
+  const modules = join(source, "node_modules");
   if (existsSync(modules) && !existsSync(join(clone, "node_modules"))) symlinkSync(modules, join(clone, "node_modules"));
 }
 
+/** Opens the draft. What `pr:open`'s sender says is written for a run the board watches, so it is kept, and shown only when the create fails. */
 function send({ target: { repository, branch }, head }: Remade, bodyFile: string, { codeHost }: PublishDependencies): void {
   const rest = ["--repo", repository, "--head", head, "--base", branch, "--draft", "--title", TITLE, "--body-file", bodyFile];
-  const code = sendToGitHub("create", rest, { run: codeHost.gh, git: () => head, owner: () => null, arm: false });
-  if (code !== 0) throw new Error(`the draft was not opened. ${head} is pushed, so the same command again opens it`);
+  const said: string[] = [];
+  const code = sendToGitHub("create", rest, { run: codeHost.gh, git: () => head, owner: () => null, arm: false, err: (line) => said.push(line) });
+  if (code !== 0) throw new Error(`the draft was not opened. ${head} is pushed, so the same command again opens it\n${said.join("")}`);
 }

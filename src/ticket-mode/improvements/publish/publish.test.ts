@@ -83,7 +83,7 @@ test("a regression, a tie, too small a sample, a broken limit, simulated results
   assert.deepEqual([done, host.calls], [[], []]);
 });
 
-test("another patch, a secret in the passage, a code host that is not named and a failed Acceptance are refused, with nothing committed or pushed", async () => {
+test("another patch, a code host that is not named and a failed Acceptance are refused, with nothing committed or pushed", async () => {
   const { id, dependencies, tree, host, done } = await standInWorld();
   const refused = (changes: Partial<PublishDependencies>, why: RegExp) => assert.rejects(publish({ id, repo: null }, { ...dependencies, ...changes }), why);
   const made = tree.remake({ source: "", patch: "", work: "" });
@@ -92,6 +92,13 @@ test("another patch, a secret in the passage, a code host that is not named and 
   await refused({ codeHost: { ...host.codeHost, repositoryOf: () => undefined } }, /is no repository of the code host/);
   await refused({ accept: () => 1 }, /did not pass its check/);
   assert.deepEqual([done, host.calls], [["commit"], []]);
+});
+
+test("a passage that holds what may not be published is refused by name, with nothing committed or pushed", async () => {
+  const address = ["10", "20", "30", "40"].join(".");
+  const { id, dependencies, host, done } = await standInWorld(`Ask ${address} first.`);
+  await assert.rejects(publish({ id, repo: null }, dependencies), /not published: REFUSING[\s\S]*private LAN IPv4/);
+  assert.deepEqual([done, host.calls], [[], []]);
 });
 
 test("an open draft of the problem and a branch that ever had a pull request are refused, so one patch gives one draft", async () => {
@@ -124,6 +131,6 @@ test("a switch turned off before the push stops it, and a draft that was not ope
   await assert.rejects(publish({ id, repo: null }, { ...dependencies, settings: turnedOff }), /drafts are off/);
   assert.deepEqual(done, ["commit"]);
   const down = { ...host.codeHost, gh: () => { throw new Error("the code host is down"); } };
-  await assert.rejects(publish({ id, repo: null }, { ...dependencies, codeHost: down }), /is pushed, so the same command again opens it/);
+  await assert.rejects(publish({ id, repo: null }, { ...dependencies, codeHost: down }), /is pushed, so the same command again opens it\n[\s\S]*the code host is down/);
   assert.match(await publish({ id, repo: null }, dependencies), /^a draft pull request is opened/);
 });

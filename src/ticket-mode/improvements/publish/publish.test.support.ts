@@ -18,15 +18,16 @@ import type { DraftTree, PublishDependencies } from "./publish.types.ts";
 export const ON = { enabled: true, draftPulls: true, perWeek: 5, maxUsd: 100 } as const;
 
 const MADE = { clone: "/clone", base: "b", candidate: "c", path: "src/ticket-mode/worker-files/work-brief.ts", passage: "Check each one.", diff: "the diff\n" };
-const STILL: Candidates = { make: () => MADE, open: () => ({ clone: "/clone", base: "b", brief: "" }), insert: () => MADE, writesAnotherBrief: () => Promise.resolve(true) };
+/** Candidates that answer `made` and make nothing. */
+const candidatesOf = (made: typeof MADE): Candidates => ({ make: () => made, open: () => ({ clone: "/clone", base: "b", brief: "" }), insert: () => made, writesAnotherBrief: () => Promise.resolve(true) });
 
 /** A qualified proposal, and what publishes it with its git and code host standing in: no program is started. */
-export async function standInWorld(): Promise<StandInWorld> {
+export async function standInWorld(passage = MADE.passage): Promise<StandInWorld> {
   const { board } = repeatedFailure(60);
-  const id = await qualifiedId({ board, now: () => NOW, toolRoot: "/tool", evaluator: standIn().evaluator, candidates: STILL, settings: () => ON }, "example.patch");
+  const id = await qualifiedId({ board, now: () => NOW, toolRoot: "/tool", evaluator: standIn().evaluator, candidates: candidatesOf({ ...MADE, passage }), settings: () => ON }, "example.patch");
   const host = fakeHost();
   const done: string[] = [];
-  const tree = standInTree(done);
+  const tree = standInTree(done, { ...MADE, passage });
   const dependencies: PublishDependencies = { board, now: () => NOW, toolRoot: "/tool", environment: {}, codeHost: host.codeHost, accept: () => 0, settings: () => ON, tree };
   return { board, id, host, done, tree, dependencies };
 }
@@ -49,9 +50,9 @@ export function fakeHost(): FakeHost {
   return { calls, pulls, codeHost: { repositoryOf: () => "o/atomaut", pullsOf: (_repository, branch) => pulls.get(branch) ?? [], gh } };
 }
 
-/** Git that does nothing but note in `done` what was committed and pushed. */
-const standInTree = (done: string[]): DraftTree => ({
-  remake: () => MADE, originOf: () => ({ url: "/origin", branch: "main" }), refuseStale: () => {}, branchesOf: () => [],
+/** Git that answers `made` as the candidate, and does nothing but note in `done` what was committed and pushed. */
+const standInTree = (done: string[], made: typeof MADE): DraftTree => ({
+  remake: () => made, originOf: () => ({ url: "/origin", branch: "main" }), refuseStale: () => {}, branchesOf: () => [],
   commit: () => {
     done.push("commit");
     return Promise.resolve();
@@ -65,7 +66,7 @@ export async function publishWorld(): Promise<PublishWorld> {
   const { source, origin } = checkoutWithOrigin();
   const patch = join(root, "the.patch");
   writeFileSync(patch, CRITERION_PASS);
-  const candidates: Candidates = { ...STILL, make: makeCandidate };
+  const candidates: Candidates = { ...candidatesOf(MADE), make: makeCandidate };
   const id = await qualifiedId({ board, now: () => NOW, toolRoot: source, evaluator: standIn().evaluator, candidates, settings: () => ON }, patch);
   const host = fakeHost();
   const dependencies: PublishDependencies = { board, now: Date.now, toolRoot: source, environment: {}, codeHost: host.codeHost, accept: () => 0, settings: () => ON };
