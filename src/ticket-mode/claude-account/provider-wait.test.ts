@@ -8,8 +8,8 @@ import { cardNoteLines } from "../board-view/run-view/card-note.ts";
 import { type FixtureInstance, fixtureInstance } from "../fault-injection/fixture-instance.ts";
 import { shownReason } from "../fault-injection/stuck-runs.ts";
 import { herdrName } from "../pool/pool.ts";
-import { listEntry } from "../queue-view/queue-view.ts";
 import { markResumed } from "../queue/queue-transitions.ts";
+import { listEntry } from "../queue-view/queue-view.ts";
 import { PROVIDER_BACK_PROMPT, PROVIDER_WAITS_MS } from "./provider-wait.ts";
 
 const KEY = "FIX-1";
@@ -126,7 +126,7 @@ test("HEY-640: a run herdr's restart interrupted is not also told to carry on af
   await passUntil(fixture, fixture.now() + 2 * MINUTE);
   fixture.restartHerdr();
   await fixture.pass(PASS);
-  const prompts = [...fixture.herdr.prompts.values()].flat();
+  const prompts = fixture.herdr.prompts.values().toArray().flat();
   assert.equal(entryOf(fixture).pane, "w2:p1", "the restart reached the run in that pass");
   assert.equal(prompts.includes(PROVIDER_BACK_PROMPT), false);
 });
@@ -138,4 +138,35 @@ test("HEY-640: a parked run a person answers is not still waiting for the provid
   await fixture.pass(PASS);
   assert.equal(markResumed(fixture.queue(), KEY).entries[0]?.providerWait, undefined);
   assert.equal(markResumed(fixture.queue(), KEY).entries[0]?.phase, "running");
+});
+
+/** One run at work whose turn has failed and that the board has not read since. */
+async function failedUnread(): Promise<FixtureInstance> {
+  const fixture = fixtureInstance({ keys: [KEY] });
+  await fixture.pass();
+  fixture.working(KEY);
+  await fixture.pass(PASS);
+  fixture.modelFails(KEY);
+  return fixture;
+}
+
+test("HEY-640: a talk session is a person's, and is not held for the provider", async () => {
+  using fixture = await failedUnread();
+  Object.assign(entryOf(fixture), { talk: true });
+  await fixture.pass(PASS);
+  assert.equal(entryOf(fixture).providerWait, undefined);
+});
+
+test("HEY-640: a failed turn from before the run started was an earlier agent's, and holds nothing", async () => {
+  using fixture = await failedUnread();
+  Object.assign(entryOf(fixture), { startedAt: fixture.now() + 1 });
+  await fixture.pass(PASS);
+  assert.equal(entryOf(fixture).providerWait, undefined);
+});
+
+test("HEY-640: a held run whose agent reads working is not prompted", async () => {
+  using fixture = await unansweredRun();
+  fixture.herdr.status.set(herdrName(KEY), "working");
+  await passUntil(fixture, fixture.now() + 2 * MINUTE);
+  assert.equal(toldTimes(fixture), 0);
 });
