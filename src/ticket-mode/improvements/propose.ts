@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { messageOf } from "../../lib/attempt.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { compareResults } from "../../ticket-eval/compare-results.ts";
 import { parsePlan } from "../../ticket-eval/plan.ts";
 import { renderMarkdown } from "../../ticket-eval/report.ts";
@@ -17,7 +18,7 @@ import { lockAttempt, makeFolder, removeFolder, removeWork, WORK_DIR } from "./f
 import { appendLedger, attemptsOf, readLedger, refusalOf, weeklyRefusal } from "./ledger.ts";
 import type { Attempt, Candidate as CandidatePatch, Mode } from "./ledger.types.ts";
 import { proposalText } from "./proposal-text.ts";
-import type { Attempting, Candidates, Chosen, Found, Judged, Outcome, Place, Proposal, ProposalAsk, ProposeDependencies, Started, Trials, Tried } from "./propose.types.ts";
+import type { Attempting, Candidates, Chosen, Judged, Outcome, Place, Proposal, ProposalAsk, ProposeDependencies, Started, Trials } from "./propose.types.ts";
 import { rankingOf } from "./rank.ts";
 import type { RankedProblem, RankInput } from "./rank.types.ts";
 import { readRankInput } from "./sources.ts";
@@ -48,7 +49,9 @@ async function attemptingOf(ask: ProposalAsk, dependencies: ProposeDependencies)
   if (refusal !== null) throw new Error(refusal);
   const planText = readFileSync(ask.plan ?? DEFAULT_PLAN_FILE, "utf8");
   const plan = parsePlan(planText);
-  return { ask, dependencies, plan, planText, chosen: await chosenProblem(ask, dependencies) };
+  const chosen = await chosenProblem(ask, dependencies);
+  const evidence = evidenceTickets(chosen.problem, chosen.input);
+  return { ask, dependencies, plan, planText, chosen, evidence, cases: heldOutCases(dependencies.board.stateDir, evidence) };
 }
 
 /** The ranked problem `fingerprint` of the `days` before `now` on `board`, with what the ranking was worked out from. THROWS when it is not one. */
@@ -97,7 +100,7 @@ const modeOf = ({ maxUsd }: ProposalAsk): Mode => (maxUsd === null ? "simulated"
 function startAttempt(attempting: Attempting, { id, folder }: Place): Started {
   const { ask, dependencies, chosen } = attempting;
   const made = candidatesOf(dependencies).make({ source: ask.repo ?? dependencies.toolRoot, patch: ask.patch, work: join(folder, WORK_DIR) });
-  const candidate = { fingerprint: chosen.problem.fingerprint, patchHash: createHash("sha256").update(made.passage.trim()).digest("hex") };
+  const candidate = { fingerprint: chosen.problem.fingerprint, patchHash: wordsHash(made.passage) };
   const { board: { stateDir }, now } = dependencies;
   const mode = modeOf(ask);
   const refusal = mode === "live" ? liveRefusal(attemptsOf(readLedger(stateDir)), candidate, now()) : null;
@@ -106,30 +109,35 @@ function startAttempt(attempting: Attempting, { id, folder }: Place): Started {
   return { id, folder, made };
 }
 
+/**
+ * The name of an added `passage`. Where in a text it was added turns its characters round (`a. Check ` for `Check a. `), so the hash is of the turn that sorts first.
+ */
+function wordsHash(passage: string): string {
+  const turns = Array.from(passage, (_, at) => `${passage.slice(at)}${passage.slice(0, at)}`.trim());
+  return createHash("sha256").update(turns.toSorted(compareCodeUnits)[0]).digest("hex");
+}
+
 const liveRefusal = (attempts: readonly Attempt[], candidate: CandidatePatch, now: number): string | null =>
   refusalOf(attempts, candidate, now) ?? weeklyRefusal(attempts, now, LIVE_PER_WEEK);
 
-/** Runs what is left of `attempting` after the start line of `tried`, writes its folder and its end line, and answers them in words. */
+/** Runs what is left of `attempting` after the start line of `tried`, writes its end line and then its folder, and answers them in words. */
 async function finishAttempt(attempting: Attempting, tried: Started): Promise<string> {
-  const { dependencies, chosen, planText } = attempting;
+  const { dependencies, planText } = attempting;
   const { folder, made } = tried;
   writeTried(folder, planText, made.diff);
-  const evidence = evidenceTickets(chosen.problem, chosen.input);
-  const cases = heldOutCases(dependencies.board.stateDir, evidence);
-  const outcome = await outcomeOf(attempting, { ...tried, cases });
-  const proposal = proposalOf(attempting, { ...tried, cases }, { outcome, evidence });
-  writeProposal(folder, proposal, { outcome, plan: attempting.plan });
+  const outcome = await outcomeOf(attempting, tried);
+  const proposal = proposalOf(attempting, tried, outcome);
   endAttempt(dependencies.board.stateDir, proposal, { isRun: outcome.ran });
+  writeProposal(folder, proposal, { outcome, plan: attempting.plan });
   return `${proposal.verdict}: ${proposal.reason}\nproposal: ${folder}`;
 }
 
 /**
- * What `proposal.json` says of an attempt: what was asked (`ask`) of the problem `chosen`, through `dependencies`, the candidate `made` of the attempt `id` on its `cases`, and its `outcome`
- * with the `evidence` left out.
+ * What `proposal.json` says of an attempt: what was asked (`ask`) of the problem `chosen`, through `dependencies`, on its `cases` with the `evidence` left out, the candidate `made` of the
+ * attempt `id`, and what the outcome says: `verdict`, `reason` and `costUsd`.
  */
-function proposalOf({ ask, dependencies, chosen }: Attempting, { id, made, cases }: Tried, { outcome, evidence }: Found): Proposal {
+function proposalOf({ ask, dependencies, chosen, cases, evidence }: Attempting, { id, made }: Started, { verdict, reason, costUsd }: Outcome): Proposal {
   const { fingerprint, label, tickets } = chosen.problem;
-  const { verdict, reason, costUsd } = outcome;
   return {
     v: 1, id, at: dependencies.now(), problem: { fingerprint, label, tickets: tickets.length }, hypothesis: ask.hypothesis,
     base: made.base, candidate: made.candidate, path: made.path, mode: modeOf(ask), verdict, reason, costUsd, cases, evidence,
@@ -158,13 +166,17 @@ function writeProposal(folder: string, proposal: Proposal, { outcome, plan }: Ju
 }
 
 /** What the candidate `tried` came to in the attempt `attempting`: stopped before any trial, or judged by the evaluation. */
-async function outcomeOf(attempting: Attempting, tried: Tried): Promise<Outcome> {
-  const { minimumCases } = attempting.plan;
-  const { length } = tried.cases;
+async function outcomeOf(attempting: Attempting, tried: Started): Promise<Outcome> {
+  const { plan: { minimumCases }, cases: { length } } = attempting;
   return length < minimumCases ? notRun(`too few cases: ${length} holdout cases are free of the evidence, and the plan asks at least ${minimumCases}`) : evaluatedOrFailed(attempting, tried);
 }
 
-async function evaluatedOrFailed(attempting: Attempting, tried: Tried): Promise<Outcome> {
+async function evaluatedOrFailed(attempting: Attempting, tried: Started): Promise<Outcome> {
+  const stopped = await stoppedByBriefs(attempting, tried);
+  return stopped ?? evaluationOrFailure(attempting, tried);
+}
+
+async function evaluationOrFailure(attempting: Attempting, tried: Started): Promise<Outcome> {
   try {
     return await evaluated(attempting, tried);
   } catch (error) {
@@ -172,11 +184,19 @@ async function evaluatedOrFailed(attempting: Attempting, tried: Tried): Promise<
   }
 }
 
-/** Compares the two briefs of the candidate `made` in `folder`, then has the evaluator of `attempting` run its `cases`. */
-async function evaluated(attempting: Attempting, { folder, made, cases }: Tried): Promise<Outcome> {
-  const { ask, dependencies } = attempting;
-  const isAnother = await candidatesOf(dependencies).writesAnotherBrief({ made, work: join(folder, WORK_DIR), modules: join(dependencies.toolRoot, "node_modules") });
-  if (!isAnother) return notRun("not exercised: both versions write the same brief");
+/** Why no trial is run on the candidate `made` in `folder`, asked with `dependencies`: its two briefs are the same, or could not be written; null when they differ. */
+async function stoppedByBriefs({ dependencies }: Attempting, { folder, made }: Started): Promise<Outcome | null> {
+  try {
+    const isAnother = await candidatesOf(dependencies).writesAnotherBrief({ made, work: join(folder, WORK_DIR), modules: join(dependencies.toolRoot, "node_modules") });
+    return isAnother ? null : notRun("not exercised: both versions write the same brief");
+  } catch (error) {
+    return notRun(`the briefs could not be written: ${messageOf(error)}`);
+  }
+}
+
+/** Has the evaluator of `attempting` run its `cases` on the candidate `made`, keeping the results in `folder`. */
+async function evaluated(attempting: Attempting, { folder, made }: Started): Promise<Outcome> {
+  const { ask, dependencies, cases } = attempting;
   const { results, isCancelled } = await dependencies.evaluator.run({
     repo: made.clone, base: made.base, candidate: made.candidate, cases, hypothesis: ask.hypothesis, plan: join(folder, "plan.json"), folder, maxUsd: ask.maxUsd,
   });

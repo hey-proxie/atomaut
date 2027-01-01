@@ -76,7 +76,7 @@ One passage of at most 600 characters, added inside one text of `src/ticket-mode
 | `inconclusive` | no useful difference, insufficient evidence, too few cases, not exercised, interrupted, or a failed evaluation |
 | `simulated` | the trials were simulated |
 
-An attempt that stopped before any trial makes nothing wait and counts against no limit. One attempt is under way on a host at a time, and one live attempt may start in any 7 days.
+An attempt that stopped before any trial (too few cases, not exercised, or briefs that could not be written) makes nothing wait and counts against no limit. One attempt is under way on a host at a time, and one live attempt may start in any 7 days.
 
 Until the sandbox can run merged work on a repository (HEY-654), a live attempt on atomaut's own cases ends inconclusive.
 

@@ -118,7 +118,7 @@ test("propose is simulated unless it says --live with a limit, and needs a probl
   assert.deepEqual(proposalOf(NAMED), { fingerprint: "send-back:acceptance", patch: "p.patch", hypothesis: "Fewer misses.", days: 28, plan: null, repo: null, maxUsd: null });
   const live = proposalOf([...NAMED, "--live", "--max-usd=5", "--days=7", "--plan=a.json", "--repo=/r"]);
   assert.deepEqual([live.maxUsd, live.days, live.plan, live.repo], [5, 7, "a.json", "/r"]);
-  for (const words of [["--live"], ["--max-usd=5"], ["--live", "--max-usd=0"]]) assert.throws(() => proposalOf([...NAMED, ...words]), /--live goes with --max-usd/);
+  for (const words of [["--live"], ["--max-usd=5"], ["--live", "--max-usd=0"], ["--live", "--max-usd=Infinity"]]) assert.throws(() => proposalOf([...NAMED, ...words]), /--live goes with --max-usd/);
   for (let at = 0; at < NAMED.length; at += 1) assert.throws(() => proposalOf(NAMED.toSpliced(at, 1)), /propose needs/);
   assert.throws(() => proposalOf(["--problem=a", "--patch=b", "--hypothesis=  "]), /propose needs/);
 });

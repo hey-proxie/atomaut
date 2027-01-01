@@ -17,7 +17,7 @@ export type Candidates = Readonly<{ make: (ask: CandidateAsk) => Candidate; writ
 
 export type Chosen = Readonly<{ problem: RankedProblem; input: RankInput }>;
 
-export type Attempting = Readonly<{ ask: ProposalAsk; dependencies: ProposeDependencies; chosen: Chosen; plan: RunPlan; planText: string }>;
+export type Attempting = Readonly<{ ask: ProposalAsk; dependencies: ProposeDependencies; chosen: Chosen; plan: RunPlan; planText: string; evidence: readonly string[]; cases: readonly string[] }>;
 
 /** How an attempt ended, what it cost and whether any trial was run; `results` are there when the evaluator answered. */
 export type Outcome = Ending & Readonly<{ costUsd: number | null; ran: boolean; results?: Results }>;
@@ -45,12 +45,6 @@ export type Place = Readonly<{ id: string; folder: string }>;
 
 /** An attempt whose start line is written. */
 export type Started = Place & Readonly<{ made: Candidate }>;
-
-/** A started attempt with the cases it is tried on. */
-export type Tried = Started & Readonly<{ cases: readonly string[] }>;
-
-/** What an attempt showed, and the tickets left out of it. */
-export type Found = Readonly<{ outcome: Outcome; evidence: readonly string[] }>;
 
 /** An outcome with the plan that judges its results. */
 export type Judged = Readonly<{ outcome: Outcome; plan: RunPlan }>;

@@ -1,9 +1,11 @@
 /** HEY-642: what `propose` refuses, how an attempt ends and what it leaves, with the candidate and the evaluator standing in. */
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { casesDirectory } from "../../ticket-eval/capture/capture.ts";
+import type { EvaluationAsk } from "./evaluator.types.ts";
 import { improvementsDirectory } from "./folders.ts";
 import { attemptsOf, readLedger } from "./ledger.ts";
 import { askFor, EVIDENCE, heldElsewhere, NOW, repeatedFailure, standIn } from "./propose.test.support.ts";
@@ -69,6 +71,57 @@ test("a plan laxer than the default never qualifies", async () => {
   const plan = join(root, "plan.json");
   writeFileSync(plan, JSON.stringify({ version: 1, primaryMetric: "held-out-pass-rate", minimumImprovement: 0.1, minimumCases: 19, trialsPerCase: 3, maxMedianCostRise: 0.2 }));
   assert.match(await propose(askFor({ plan }), over(board).dependencies), /^inconclusive: better, under a plan laxer than default-plan\.json\n/);
+});
+
+/** What an attempt under the plan `fields` answers. */
+async function triedUnder(fields: object): Promise<string> {
+  const { root, board } = repeatedFailure();
+  const plan = join(root, "plan.json");
+  writeFileSync(plan, JSON.stringify(fields));
+  return propose(askFor({ plan }), over(board).dependencies);
+}
+
+test("each field of a plan is held to the default's, a ceiling from above and a floor from below", async () => {
+  const strictest = { version: 1, primaryMetric: "held-out-pass-rate", minimumImprovement: 0.1, minimumCases: 20, trialsPerCase: 3, maxMedianCostRise: 0.2 };
+  const ends: [Partial<typeof strictest>, RegExp][] = [
+    [{ maxMedianCostRise: 0.1 }, /^qualified/], [{ maxMedianCostRise: 100 }, /^inconclusive/], [{ minimumImprovement: 0.05 }, /^inconclusive/], [{ trialsPerCase: 2 }, /^inconclusive/],
+  ];
+  for (const [change, expected] of ends) assert.match(await triedUnder({ ...strictest, ...change }), expected, JSON.stringify(change));
+});
+
+test("briefs that cannot be written end the attempt with no trial, so nothing waits or counts", async () => {
+  const { board } = repeatedFailure();
+  const broken = { ...candidates(), writesAnotherBrief: () => Promise.reject(new Error("no arm")) };
+  assert.match(await propose(askFor(), over(board, { candidates: broken }).dependencies), /^inconclusive: the briefs could not be written: no arm\n/);
+  assert.equal(endOf(board)?.ran, false);
+  assert.match(await propose(askFor(), over(board, { now: () => NOW + 1 }).dependencies), /^qualified/);
+});
+
+test("a case that cannot be read refuses the attempt before its start line", async () => {
+  const { board } = repeatedFailure();
+  mkdirSync(join(casesDirectory(board.stateDir), "half"));
+  await assert.rejects(propose(askFor(), over(board).dependencies), /there is no case half/);
+  assert.deepEqual(readLedger(board.stateDir), []);
+});
+
+test("the end line is on the ledger even when the folder's files cannot be written", async () => {
+  const { board } = repeatedFailure();
+  const { dependencies } = over(board);
+  const evaluator = { ...dependencies.evaluator, run: async (ask: EvaluationAsk) => {
+    mkdirSync(join(ask.folder, "proposal.md"));
+    return dependencies.evaluator.run(ask);
+  } };
+  await assert.rejects(propose(askFor(), { ...dependencies, evaluator }), /EISDIR/);
+  assert.equal(endOf(board)?.verdict, "qualified");
+});
+
+test("the same words are the same patch wherever they are added", async () => {
+  const { board } = repeatedFailure();
+  await propose(askFor(), over(board, { candidates: candidates({ passage: "Check a. " }) }).dependencies);
+  for (const passage of ["a. Check ", " Check a."]) {
+    const again = over(board, { now: () => NOW + 8 * 86_400_000, candidates: candidates({ passage }) }).dependencies;
+    await assert.rejects(propose(askFor(), again), /already tried/, passage);
+  }
 });
 
 test("too few cases and equal briefs stop before any trial, and make nothing wait or count", async () => {

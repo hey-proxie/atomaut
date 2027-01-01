@@ -54,7 +54,7 @@ export function proposalOf(argv: string[]): ProposalAsk {
 function spendOf({ isLive, asked }: SpendWords): number | null {
   if (!isLive && asked === undefined) return null;
   const maxUsd = Number(asked);
-  if (!isLive || !(maxUsd > 0)) throw new Error(`--live goes with --max-usd=<n>, the most the attempt may spend\n${USAGE}`);
+  if (!isLive || !Number.isFinite(maxUsd) || maxUsd <= 0) throw new Error(`--live goes with --max-usd=<n>, the most the attempt may spend\n${USAGE}`);
   return maxUsd;
 }
 

@@ -65,8 +65,11 @@ function overIn(stateDirectory: string, now: number): string[] {
   const directory = improvementsDirectory(stateDirectory);
   if (!existsSync(directory)) return [];
   const folders = readdirSync(directory, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map(({ name }) => join(directory, name));
-  return folders.flatMap((folder) => (now - statSync(folder).mtimeMs > KEPT_MS ? [folder] : [join(folder, WORK_DIR)].filter((work) => existsSync(work))));
+  return folders.flatMap((folder) => (now - modifiedAt(folder, now) > KEPT_MS ? [folder] : [join(folder, WORK_DIR)].filter((work) => existsSync(work))));
 }
+
+/** When `folder` was last changed; `now` for one an attempt under way has removed since it was listed. */
+const modifiedAt = (folder: string, now: number): number => statSync(folder, { throwIfNoEntry: false })?.mtimeMs ?? now;
 
 /** Removes the work folder of `folder`. */
 export const removeWork = (folder: string): void => rmSync(join(folder, WORK_DIR), { recursive: true, force: true });
