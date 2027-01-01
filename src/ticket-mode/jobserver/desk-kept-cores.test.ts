@@ -74,3 +74,26 @@ test("HEY-655: a lease that named its jobs, one of budget acquire and a process 
   asked(made.desk, { pid: 2, name: "held", jobs: 2, detached: true });
   assert.deepEqual([made.desk.keepCores(3), made.desk.keepCores(2), made.desk.keepCores(9), made.desk.leases().map(({ coresUsed }) => coresUsed)], [null, null, null, [undefined, undefined]]);
 });
+
+test("HEY-655: a share put back with no admission check keeps its cores only where its command runs a break check", () => {
+  const { desk } = madeUpDesk();
+  const held = { name: "verify", jobs: 5, memoryBytes: 1024 ** 3, at: 0 };
+  desk.hold({ ...held, pid: 1, runsBreakCheck: true });
+  desk.hold({ ...held, pid: 2, wasFixed: true });
+  assert.deepEqual(desk.leases().map(({ coresUsed }) => coresUsed), [{ jobs: 5, hasParts: true }, { jobs: 5, wasFixed: true }]);
+});
+
+test("HEY-655: a parked lease and a break check's own are left as they are", () => {
+  const made = host(0);
+  taken(made.desk, { name: "break-check" });
+  asked(made.desk, { pid: 2, name: "parked", jobs: undefined });
+  made.desk.park(2, {});
+  assert.deepEqual([made.desk.keepCores(3), made.desk.keepCores(2)], [null, null]);
+});
+
+test("HEY-655: on a host that cannot be read, no lease is cut to half", () => {
+  const readable = host(0);
+  const unreadable = host(1);
+  for (const { world } of [readable, unreadable]) world.sample = { at: 0, unavailable: "no /proc", cores: 2, freeBytes: 16 * 1024 ** 3 };
+  assert.equal(taken(unreadable.desk, { detached: true }).jobs, taken(readable.desk, { detached: true }).jobs);
+});

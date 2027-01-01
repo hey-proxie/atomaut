@@ -47,7 +47,7 @@ const isHeldWhole = ({ detached, name, coresUsed }: Lease): boolean => detached 
 /** Whether `lease` took what was free and cannot give it back: its caller named no cores, and it is one of `budget acquire` or a break check runs inside it. PURE. */
 export const isKeeping = (lease: Lease): boolean => !isNamed(lease) && (lease.detached === true || lease.coresUsed?.hasParts === true);
 
-/** `lease`, inside which a break check runs, which keeps the cores it holds from now on; null for one that the board does not make smaller: one of named cores, of `budget acquire`, a break check's own, a parked one, or an elastic one that is not wide, whose holder asks for its share. PURE. */
+/** `lease`, inside which a break check runs, which keeps the cores it holds from now on; null for one that the board does not make smaller: one of named cores, a break check's own, a parked one, or an elastic one that is not wide, whose holder asks for its share. PURE. */
 export function keptFor(lease: Lease): Lease | null {
   const { elastic, ...fixed } = lease;
   const isAsking = elastic !== undefined && !isWide(lease);
@@ -55,11 +55,11 @@ export function keptFor(lease: Lease): Lease | null {
   return { ...fixed, coresUsed: { jobs: lease.jobs, hasParts: true } };
 }
 
-/** Whether the board makes `lease` no smaller whatever runs inside it: it is of named cores, of `budget acquire` as `detached` says, a break check's own by its `name`, or `parked`. PURE. */
+/** Whether the board makes `lease` no smaller whatever runs inside it: it is of named cores, a break check's own by its `name`, or `parked`. A `detached` one, of `budget acquire`, has no process that could run one inside it. PURE. */
 const isNeverShrunk = (lease: Lease): boolean => isNamed(lease) || isHeldElsewhere(lease);
 
-/** Whether `lease` is `detached`, a break check's own by its `name`, or `parked`. PURE. */
-const isHeldElsewhere = ({ detached, name, parked }: Lease): boolean => detached === true || name === BREAK_CHECK_LEASE || parked !== undefined;
+/** Whether `lease` is a break check's own by its `name`, or `parked`. PURE. */
+const isHeldElsewhere = ({ name, parked }: Lease): boolean => name === BREAK_CHECK_LEASE || parked !== undefined;
 
 /** Whether `lease` is elastic and names a least. PURE. */
 const isNamingLeast = (lease: Lease): boolean => lease.elastic?.least !== undefined;
