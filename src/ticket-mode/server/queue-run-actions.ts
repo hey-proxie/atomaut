@@ -8,6 +8,7 @@ import { paneInputRoute } from "../pane-screen/pane-input-route.ts";
 import { AnswerNotDeliveredError } from "../pool/pool.ts";
 import { amend } from "../queue/queue-entries-and-outcomes.ts";
 import { approve, startAnyway } from "../queue/queue-transitions.ts";
+import { markByOperator } from "../queue/run-log.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import { recordRemoval, UNNAMED_REMOVER } from "../removals/removals.ts";
 import type { Board } from "./board-types.types.ts";
@@ -27,8 +28,17 @@ const QUEUE_MUTATIONS: ReadonlyMap<string, QueueMutation> = new Map<string, Queu
   ["discard-edit", ({ board: { pool }, key }) => { pool.discardEdit(key); }],
 ]);
 
+/** What one queued run's action does before the board's answer, as `given`; what the operator run asked is marked as its own in the run's log (HEY-636). */
+export async function queueActionOf(given: QueueActionGiven): Promise<[number, unknown] | undefined> {
+  const { board: { store, now }, key, body } = given;
+  const since = now();
+  const answer = await actionOf(given);
+  if (body.by === "operator") store.set(markByOperator(store.get(), key, since));
+  return answer;
+}
+
 /**
- * What one queued run's action does before the board's answer: the verbs that answer at once, the remove's refusal, and the retry's. Undefined when the run's own change is the one
+ * What {@link queueActionOf} does, whoever asks: the verbs that answer at once, the remove's refusal, and the retry's. Undefined when the run's own change is the one
  * left to make, and the route answers the queue's view. A person's decision appended to the ticket's Decisions with no run waiting on one (A11-467): the tracker is written, and the queue is not.
  * The pool's, like Dismiss: a queued run's ticket is put back before the run leaves the queue, and a run that is not queued is a 409 that says why, not a 200 over an unchanged run (HEY-107).
  * The pool's, like Respond: a parked run's workspace is closed first, a `wrong-repo` naming the organisation's repository is queued there, and a run that cannot be retried is a 409 that says why, not a 200 (A11-355).
@@ -39,7 +49,7 @@ const QUEUE_MUTATIONS: ReadonlyMap<string, QueueMutation> = new Map<string, Queu
  * @param parts.key the run's key
  * @param parts.body the request's body
  */
-export async function queueActionOf({ board, verb, key, body }: QueueActionGiven): Promise<[number, unknown] | undefined> {
+async function actionOf({ board, verb, key, body }: QueueActionGiven): Promise<[number, unknown] | undefined> {
   const { store, pool } = board;
   if (verb === "answer") return answerRoute(board, key, body);
   if (verb === "input") return paneInputRoute(pool.typeIntoPane, key, body);

@@ -12,7 +12,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { flakesPath, recordFlakes } from "../pull-reading/flakes.ts";
 import type { FlakesView } from "../pull-reading/flakes.types.ts";
 import type { InterventionsView } from "../queue/interventions.types.ts";
-import { logEvent } from "../queue/run-log.ts";
+import { logEvent, logOf } from "../queue/run-log.ts";
 import type { ConfigView } from "../read-routes/page-reads.ts";
 import { board, queueFinished, ticket } from "./board-fixture.ts";
 import type { ErrorBody } from "./http-access.types.ts";
@@ -84,6 +84,19 @@ test("Respond to review queues a review round of a run whose pull requests are r
   const [entry] = served.store.get().entries;
   assert.deepEqual([entry.phase, entry.review, entry.asked], ["queued", [READY_PR], true]);
   assert.ok(served.ticks.includes("tick"), "responding wakes the pool");
+});
+
+test("HEY-636: a respond the operator run sends is marked as its own in the run's log, and a person's is not", async () => {
+  const served = board();
+  const roundOf = async (body: Record<string, string>) => {
+    served.store.set({ ...served.store.get(), entries: [] });
+    await queueFinished(served, { kind: "reviewed", prs: [READY_PR] });
+    await served.api("POST", "/api/queue/NBF-1/respond", { body });
+    return present(logOf(served.store.get(), "NBF-1").findLast(({ kind }) => kind === "round"), "the round's event");
+  };
+  const operators = await roundOf({ by: "operator" });
+  const persons = await roundOf({});
+  assert.deepEqual([operators.operator, persons.operator], [true, undefined]);
 });
 
 test("A11-154: Respond to review goes through the pool: a run that ended needs-human with a pull request open gets its round, and a press that cannot act answers why", async () => {

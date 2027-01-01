@@ -706,9 +706,19 @@ The same answer ends with a scorecard: in words after the notes, as the `scoreca
 | review rounds per successful ticket | a mean | reviews, successes with a review on record |
 | time blocked by other agents | a length | waits on a ticket, at work or queued behind it, and on files, joined per ticket so an overlap counts once, and the tickets that waited. The record of queued waits keeps one for each pair of tickets a day. |
 | tickets reopened, tickets with nothing to build | counts | |
-| completed without a person, active human minutes, time waiting for a reply, escaped defects, rollbacks, repeated escalations | unknown | the board does not yet record what they are worked out from |
+| completed without a person | a share | successes with no needs-you card and no act of a person, and the successes that started after the board began to keep what a person did. Older ones are left out and counted. |
+| active human minutes per successful ticket | minutes, an **estimate** | the estimated minutes of people on every ticket, failed ones included, and the period's successes |
+| time waiting for a reply | a length | from a needs-you card to the next answer or resume, cut to the period, joined per ticket, and the tickets that waited. A card with no reply on record, as of a pull request merged first, is left out and counted. |
+| repeated escalations | a count | cards asking what a card of the same repository asked in the 30 days before, and the cards that name an item of the escalation list. Any other card is left out and counted. |
+| escaped defects, rollbacks | unknown | merged pull requests are not yet read for what they revert or were caused by |
 
-"At least" marks a floor: tokens that could not be read or priced, a successful ticket with no round on record, or a record that begins inside the period. Each repository has its own figures; a ticket with work in two counts whole in each, so they do not add up to the total. The period before is shown only where the sources reach back over it, and is otherwise null. The sources are those above, so the record's 35 days bound what can be compared, and an older record still reads.
+**What people did.** An **act** of a person is an answer (through the board, a run's terminal or a decision that answers a reviewer), something typed into a run's pane, a Respond, Approve or Talk, a changed Decision that starts a round, or a Retry. The board's own retries, rounds and typing are not acts, and neither is what its operator run does. The board cannot tell who else drives its API or MCP, so an act made there by another agent counts as a person's. A wait that ends because a dialog closed, whoever closed it, is recorded as answered in the terminal and counts as one too.
+
+**Active human minutes are an estimate.** No time is logged, so they are worked out from the times of the acts: acts at most 10 minutes apart are one stretch, counted from 2 minutes before its first act to its last. The acts of all tickets are put in order before the stretches are made, so one person's time is not counted twice. Reading, reviewing and merging on the code host are not in it.
+
+**What is kept for it.** `tickets/retro-events.jsonl` gets a line for a needs-you card, an answer, an automatic answer and what a person typed: its kind, time, ticket and repositories. No question, answer, typed text, name or address is kept. A card that names an item of the escalation list also gets a **fingerprint**: a keyed hash of its first line (the item included) with case, spacing, ticket keys and numbers removed. The key is made on the host in `tickets/retro-fingerprint.key`, readable by its owner alone, and stays there. Lines are kept 35 days, as the rest of the record is. A line says when this record of people began, and the figures above read unknown for a period before it, and are floors for one it began inside.
+
+"At least" marks a floor: tokens that could not be read or priced, a successful ticket with no round on record, or a record that begins inside the period (for repeated escalations, inside the 30 days before it too). Each repository has its own figures; a ticket with work in two counts whole in each, so they do not add up to the total. The period before is shown only where the sources reach back over it, and is otherwise null. The sources are those above, so the record's 35 days bound what can be compared, and an older record still reads.
 
 Sample, from the test fixture (not a measurement):
 
@@ -717,10 +727,11 @@ Scorecard (a floor reads "at least"; a figure that cannot be known reads "unknow
   successful tickets per day: 1 (2 in 2 days), was 0.5, 1 left out: the state of a pull request is not known
   first-pass approval: 50% (1 of 2), was unknown
   cost per successful ticket: at least $8 ($16 over 2 successful), was $4
+  active human minutes per successful ticket: 3 min (12 min over 4), an estimate from acts on the board: those at most 10 min apart are one stretch, counted from 2 min before its first
   rollbacks: unknown: merged pull requests are not yet read for what they revert or were caused by
 ```
 
-To roll back, run an earlier release: it reads the same files and ignores the one new field of the record, why a ticket was queued again.
+To roll back, run an earlier release: it reads the same files and ignores the new lines and fields of the record. What a person does while it runs is not kept. If it ran long enough to drop old lines, it also drops the line that says when the record of people began, and the next newer release starts that anew; else delete the record (`tickets/retro-events.jsonl`) to start it anew, which also starts the other figures again. The key file may be deleted at any time: questions asked before are then no longer recognised.
 
 ## The project checkout follows main (HEY-247)
 

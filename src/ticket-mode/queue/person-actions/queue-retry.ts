@@ -19,15 +19,16 @@ import { retryRefusal } from "./queue-retry-refusal.ts";
  * @param options the clock the retried run is queued at, and the reason for the requeue
  * @param options.now the clock the retried run is queued at
  * @param options.why the reason for the requeue
+ * @param options.by `board` when the board retries of its own
  */
-export function retry(queue: Queue, key: string, { now, why = "retry" }: RetryOptions): Queue {
+export function retry(queue: Queue, key: string, { now, why = "retry", by }: RetryOptions): Queue {
   const entry = find(queue, key);
   if (entry === undefined || retryRefusal(entry) !== null) return queue;
-  if (entry.cycleRound !== undefined) return logEvent({ ...queue, entries: [...queue.entries.filter((entry) => entry.ticket.key !== key), { ...withoutKeys(entry.cycleRound.before, ...WAIT_FIELDS), queuedAt: now }] }, key, { at: now, body: { kind: "requeued", why } });
+  if (entry.cycleRound !== undefined) return logEvent({ ...queue, entries: [...queue.entries.filter((entry) => entry.ticket.key !== key), { ...withoutKeys(entry.cycleRound.before, ...WAIT_FIELDS), queuedAt: now }] }, key, { at: now, body: { kind: "requeued", why, ...(by && { by }) } });
   const round = resumedRound(entry);
   const retried = retriedEntry({ entry, round, now, why });
   const entries = retried.decisions === true ? withDecisionsRound(queue.entries, retried) : [...queue.entries.filter((entry) => entry.ticket.key !== key), retried];
-  return logEvent({ ...queue, entries }, key, { at: now, body: { kind: "requeued", why } });
+  return logEvent({ ...queue, entries }, key, { at: now, body: { kind: "requeued", why, ...(by && { by }) } });
 }
 
 /**
