@@ -10,9 +10,11 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { defaultRowBody, defaultVerifyStamp } from "../../pr-open/git-and-row-reads.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { checkRegion, EXIT_NOTHING_SENT, main, outsideRegionDeclarations, REGION_EXEMPT, standingAgainstRegion }
+import { checkRegion, EXIT_NOTHING_SENT, main, outsideRegionDeclarations, REGION_EXEMPT, runFromCli, standingAgainstRegion }
   from "../../pulls/pr-open.ts";
+import type { MainOptions } from "../../pulls/pr-open.types.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import type { Drive, RegionDriveOptions, ReplayCase } from "./pr-open-region.types.ts";
 
@@ -297,16 +299,16 @@ test("#2417: a body whose `Closes` is missing is left to checkBody's own refusal
   assert.deepEqual(verdict, { refusal: null, note: null });
 });
 
-test("#2417 WIRING: the shipped entry hands `main` the real row reader, and `main` runs the check before checkBody", () => {
-  assert.match(PR_OPEN_SOURCE, /return run\(\{ argv: process\.argv\.slice\(2\), dependencies: \{ rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,/,
-    "without it the guard is off in the CLI, which is the only place it matters (the row seams are `runFromCli`'s, A11-74)");
-  const start = PR_OPEN_SOURCE.indexOf("export function main(");
-  assert.ok(start > 0 && PR_OPEN_SOURCE.indexOf("checksBeforeSend({ named, given }", start) > start, "main() makes the checks of checks-before-send.ts");
-  const before = CHECKS_SOURCE.indexOf("beforeBodyCheck({ mode, rest, body");
-  const check = CHECKS_SOURCE.indexOf("checkBody(body");
-  assert.ok(before > 0 && check > before, "the checks made before the body is read precede checkBody inside main()");
-  const row = CHECKS_SOURCE.indexOf("function beforeBodyCheck(");
-  assert.ok(row > 0 && CHECKS_SOURCE.indexOf("regionStep(body", row) > row, "and for a row they are the region step (A11-74 moved it out of main)");
+test("#2417 WIRING: the shipped entry hands `main` the real row reader, and `main` runs the check before checkBody", async () => {
+  const given: MainOptions[] = [];
+  await runFromCli({}, { run: (options) => { given.push(options); return 0; } });
+  assert.equal(given[0]?.dependencies?.rowBody, defaultRowBody, "without it the guard is off in the CLI, which is the only place it matters");
+  assert.equal(given[0]?.dependencies?.verifyStamp, defaultVerifyStamp);
+  const refused = drive(create(prBody("Closes #2417")), { rows: ROW, changed: [...IN_REGION, "docs/x.md"] });
+  assert.equal(refused.code, EXIT_NOTHING_SENT);
+  assert.doesNotMatch(refused.out, /^ACCEPTANCE/m, "the region step refuses before checkBody prints a line");
+  const passed = drive(create(prBody("Closes #2417")), { rows: ROW, changed: IN_REGION });
+  assert.match(passed.out, /^REGION: [\s\S]*^ACCEPTANCE/m, "control: inside the Region, checkBody's lines follow the region step's");
 });
 
 /** The Region paths of a row filed in one repository's tree; `agentOrgRow` puts them under a sentence saying whose root they are relative to. */
