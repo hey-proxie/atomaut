@@ -11,7 +11,7 @@ import type { ArmRequest } from "../../ticket-eval/run/arm-brief.types.ts";
 import { ARM_ENTRY } from "../../ticket-eval/run/arms.ts";
 import { git } from "../../ticket-eval/run/task-tree.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
-import type { BriefAsk, CandidateAsk, GitFailure,MadeCandidate } from "./candidate.types.ts";
+import type { BriefAsk, CandidateAsk, GitFailure, MadeCandidate } from "./candidate.types.ts";
 import { CHANGEABLE, checkedPassage } from "./patch-check.ts";
 
 const BRIEF_MS = 120_000;
