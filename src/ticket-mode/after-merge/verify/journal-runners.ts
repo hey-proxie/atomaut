@@ -5,6 +5,7 @@
  * read from the store before the sweep routes parked checks, and kept for the board's other uses of the runners; `capability.ts` does no I/O and is given them.
  * @module
  */
+import { attemptAsync } from "../../../lib/attempt.ts";
 import { readDoctorHosts, readShippingHosts } from "../../failure-alerts/journal.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { messageOf } from "../../pool/pool-state.ts";
@@ -32,16 +33,21 @@ export async function refreshJournalHosts(context: PoolContext): Promise<void> {
 
 async function readHosts(context: PoolContext, logs: string): Promise<void> {
   try {
-    memory.set(context, await hostsRead(logs, context.now()));
+    await keepHosts(context, logs);
     readAnswered(context, READ_KEY);
   } catch (error) {
-    readMissed(context, { key: READ_KEY, words: `the hosts the monitoring store has lines from could not be read: ${messageOf(error)}`, undone: "After-merge checks that wait for a journal keep the hosts last read" });
+    readMissed(context, { key: READ_KEY, words: `the hosts the monitoring store has lines from could not be read: ${messageOf(error)}`, undone: "After-merge checks that wait for a journal or a doctor keep the hosts last read" });
   }
 }
 
-async function hostsRead(logs: string, at: number): Promise<HostsRead> {
-  const [hosts, doctorHosts] = await Promise.all([readShippingHosts(logs, at), readDoctorHosts(logs, at)]);
-  return { at, hosts, doctorHosts };
+/** Keep for `context` the hosts of the store at `logs`. The two lists are read apart: a doctor list that cannot be read keeps the one last read, is asked for again at the next sweep, and then THROWS. */
+async function keepHosts(context: PoolContext, logs: string): Promise<void> {
+  const at = context.now();
+  const doctorRead = attemptAsync(() => readDoctorHosts(logs, at));
+  const hosts = await readShippingHosts(logs, at);
+  const doctors = await doctorRead;
+  memory.set(context, doctors.ok ? { at, hosts, doctorHosts: doctors.value } : { at: -Infinity, hosts, doctorHosts: memory.get(context)?.doctorHosts });
+  if (!doctors.ok) throw doctors.error;
 }
 
 /** The runners of the board of `context`: the ones it starts with, and those of the journals its store was last read to hold. */
@@ -69,6 +75,9 @@ export function verdictRunnersOf(context: PoolContext, capability: string): Chec
 }
 
 /** Whether `capability` is a journal or a doctor the board of `context` cannot yet say it lacks: it has a store whose hosts were never read, so no ticket is filed for it. */
-export const isJournalUnread = (context: PoolContext, capability: string): boolean => [JOURNAL, DOCTOR].some((suffix) => capability.endsWith(suffix)) && logsOf(context) !== null && !memory.has(context);
+export const isJournalUnread = (context: PoolContext, capability: string): boolean => logsOf(context) !== null && isListUnread(memory.get(context), capability);
+
+const isListUnread = (held: HostsRead | undefined, capability: string): boolean =>
+  (capability.endsWith(JOURNAL) && held === undefined) || (capability.endsWith(DOCTOR) && held?.doctorHosts === undefined);
 
 const logsOf = (context: PoolContext): string | null => context.settings.monitoring?.logs ?? null;

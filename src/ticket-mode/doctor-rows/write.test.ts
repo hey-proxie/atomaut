@@ -103,6 +103,14 @@ test("the pass does not wait for the doctor, and starts no second one while it r
   assert.deepEqual(await logged(async () => { pending.resolve(ROWS); await doctorRowsSettled(context); }), WRITTEN);
 });
 
+test("rows of a doctor that ran over midnight are dropped, and the next pass writes the new day's", async () => {
+  const { context, clock, pass } = board();
+  const doctor = context.deps.doctorRows as DoctorRun;
+  Object.assign(context.deps, { doctorRows: async () => { clock.at = Date.parse("2027-01-04T00:01:00Z"); return doctor(); } });
+  assert.deepEqual(await pass(Date.parse("2027-01-03T23:58:00Z")), []);
+  assert.deepEqual(await pass(Date.parse("2027-01-04T00:02:00Z")), WRITTEN);
+});
+
 test("a failing row is no error of the board's", async () => {
   const written = await board().pass();
   const failing = written.at(-1) ?? "";
@@ -135,7 +143,7 @@ test("a day that cannot be kept is said, and the rows are still written once by 
   mkdirSync(doctorRowsPath(stateDirectory), { recursive: true });
   const written = await pass();
   assert.deepEqual(written.slice(0, 3), WRITTEN);
-  assert.match(written[3], /cannot be kept, so a restart writes them again/);
+  assert.match(written[3], /cannot be saved, so a restart may ask the doctor and write them again/);
   assert.deepEqual(await pass(NOW + HOUR), []);
 });
 

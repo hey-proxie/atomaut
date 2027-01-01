@@ -1,6 +1,7 @@
 /** HEY-582: a check parked on another host's journal is given to a verifier run when the board's store has that host's lines */
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
@@ -21,7 +22,7 @@ import { poolFixture } from "../pool-fixture.ts";
 const HOUR = 60 * 60_000;
 const OTHER = "a11ign/screenreader-worker";
 const NOW = 100 * HOUR;
-const stores: StandInStore[] = [];
+const stores: Pick<StandInStore, "close">[] = [];
 after(() => { for (const each of stores) each.close(); });
 
 async function storeOf(hosts: readonly string[]) {
@@ -167,4 +168,28 @@ test("HEY-653: a store that has never been read files no ticket for a doctor", a
   gone.close();
   const board = await swept(gone.url, "agents-doctor");
   assert.deepEqual(modes(board.writers()), []);
+});
+
+/** A store that lists its hosts, `agents` alone, and answers every search for doctor rows with a 500. */
+async function storeWithoutDoctorRows(): Promise<string> {
+  const server = createServer((request, response) => void answerHostsOnly(request, response));
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  stores.push({ close: () => server.close() });
+  const address = server.address();
+  assert.ok(address !== null && typeof address === "object");
+  return `http://127.0.0.1:${address.port}`;
+}
+
+async function answerHostsOnly(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  let body = "";
+  for await (const chunk of request) body += chunk;
+  const isRows = new URLSearchParams(body).get("query")?.startsWith("unit:=") === true;
+  response.writeHead(isRows ? 500 : 200).end(isRows ? "too slow" : `${JSON.stringify({ host: "agents" })}\n`);
+}
+
+test("HEY-653: a doctor list that cannot be read stops no journal, and files no ticket for a doctor", async () => {
+  const logs = await storeWithoutDoctorRows();
+  const journal = await swept(logs);
+  const doctor = await swept(logs, "agents-doctor");
+  assert.deepEqual([modes(journal.writers()), modes(doctor.writers())], [["verify"], []]);
 });

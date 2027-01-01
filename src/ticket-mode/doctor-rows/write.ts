@@ -1,7 +1,8 @@
 // @ts-check
 /**
  * The host's doctor rows, written to the board's journal once a UTC day (HEY-653). The monitoring store collects that journal, so a verifier run on another host reads them with `atomaut ticket:journal`.
- * The doctor takes minutes, so the pass starts it and does not wait. The day written is kept in a file of the state folder, so a restart writes no row twice. A doctor that gives no rows is asked again after an hour at the earliest.
+ * The doctor takes minutes, so the pass starts it and does not wait. Rows of a doctor that ran over midnight are dropped, and the next pass asks again: logged after that midnight, they would read as the whole of the day before.
+ * The day written is kept in a file of the state folder, so a restart writes no row twice. A doctor that gives no rows is asked again after an hour at the earliest.
  * @module
  */
 import { join } from "node:path";
@@ -63,9 +64,10 @@ const isDue = ({ written, failedAt }: KeptRows, now: number): boolean => written
 const dayOf = (at: number): string => new Date(at).toISOString().slice(0, "2027-01-01".length);
 
 async function readAndWrite(context: PoolContext, doctor: DoctorRun): Promise<void> {
+  const startedOn = dayOf(context.now());
   const read = await readRows(doctor);
-  if ("lines" in read) await writeRows(context, read.lines);
-  else await noteFailure(context, read.failure);
+  if (!("lines" in read)) await noteFailure(context, read.failure);
+  else if (dayOf(context.now()) === startedOn) await writeRows(context, read.lines);
 }
 
 /** What `doctor` gives, with a doctor that throws as one that failed. */
@@ -89,5 +91,5 @@ async function noteFailure(context: PoolContext, why: string): Promise<void> {
 async function keep(context: PoolContext, kept: KeptRows): Promise<void> {
   stateOf(context).kept = kept;
   const saved = await attemptAsync(() => writeKept(doctorRowsPath(context.settings.stateDir), `${JSON.stringify(kept)}\n`));
-  if (!saved.ok) log(`the day the doctor rows were written cannot be kept, so a restart writes them again: ${messageOf(saved.error)}`);
+  if (!saved.ok) log(`what the board keeps of its doctor rows cannot be saved, so a restart may ask the doctor and write them again: ${messageOf(saved.error)}`);
 }
