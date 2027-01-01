@@ -108,3 +108,19 @@ const refused = async (): Promise<string> => { throw new Error("HTTP 502"); };
 test("HEY-690: a call that fails leaves the line unknown", async () => {
   assert.equal(await readJobLine("a11ign", { run: refused, rest: refused }), null);
 });
+
+test("HEY-690: the next page of repositories is asked after the cursor the last one ended at", async () => {
+  const asked: string[] = [];
+  const gh = async (arguments_: readonly string[]): Promise<string> => {
+    if (arguments_[1] !== "graphql") return JSON.stringify(runs([]));
+    const isFirst = !arguments_.includes("after=next");
+    asked.push(isFirst ? "first" : "after next");
+    return JSON.stringify({ data: listed([repository(isFirst ? "one" : "two", 0)], isFirst ? "next" : null) });
+  };
+  const line = await readJobLine("a11ign", { run: gh, rest: gh });
+  assert.deepEqual([asked, Object.keys(line?.openPulls ?? {})], [["first", "after next"], ["a11ign/one", "a11ign/two"]]);
+});
+
+test("HEY-690: a check suite GraphQL answers as missing leaves the line unknown", async () => {
+  assert.equal(await reading({ runs: () => runs(["S1"]), suite: () => null }).read(), null);
+});
