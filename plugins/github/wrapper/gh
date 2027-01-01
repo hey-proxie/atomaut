@@ -164,7 +164,7 @@ session_id() {
 # Sets `upper` to `$1` in capitals.
 upper_of() {
   upper=$1
-  case $1 in *[a-z]*) upper=$(printf %s "$1" | tr 'a-z' 'A-Z') ;; esac
+  case $1 in *[!A-Z]*) upper=$(printf %s "$1" | tr 'a-z' 'A-Z') ;; esac
 }
 
 # The clock after the call, read once for the ledger line and the stored answer: `after_s` in epoch seconds, `after_iso` as the ledger writes it.
@@ -187,9 +187,12 @@ login_of() { # hosts.yml
 
 # The calling process's command line on one line, its `--import` preloads taken out, cut to 160 bytes. Empty where there is no `/proc`.
 caller_line() {
+  # `sed` cuts where the first 160 bytes are plain ASCII, which every `cut` counts alike; a longer line with other bytes in them is left to `cut`,
+  # whose `-c` counts bytes in one implementation and characters in another.
   # shellcheck disable=SC2016 # `$!` is sed's
-  LC_ALL=C sed -z -E -e ':join' -e '$!{N' -e 'b join' -e '}' -e 's/\x00/ /g' -e 'y/\t\n/  /' -e 's/$/ /' \
-    -e 's/--import(=|[[:space:]]+)[^[:space:]]+//g' -e 's/^(.{160}).*/\1/' < "/proc/$PPID/cmdline"
+  line=$(LC_ALL=C sed -z -E -e ':join' -e '$!{N' -e 'b join' -e '}' -e 's/\x00/ /g' -e 'y/\t\n/  /' -e 's/$/ /' \
+    -e 's/--import(=|[[:space:]]+)[^[:space:]]+//g' -e 's/^([\x01-\x7f]{160}).*/\1/' < "/proc/$PPID/cmdline")
+  if [ "${#line}" -gt 160 ]; then printf %s "$line" | cut -c1-160; else printf %s "$line"; fi
 }
 
 pool_used=; pool_reset=
@@ -587,7 +590,7 @@ etag_settle() {
   read_head "$copy"
   [ -n "$code" ] || return 0 # no header block: gh failed before it spoke, and what it printed is the answer
   if [ "$code" = 304 ] && [ -f "$cond_file" ]; then
-    tail -n +2 "$cond_file" > "$copy" && status=0 && : > "$errcopy" && LEDGER_RESOURCE=etag
+    if [ -r "$cond_file" ]; then replay=1; status=0; : > "$errcopy"; LEDGER_RESOURCE=etag; else : > "$copy"; fi
     return 0
   fi
   stripped=$copy.body
@@ -651,16 +654,18 @@ read_cache_fresh() {
   cache_why=snapshot
 }
 
-answer_and_store() { # the stdout copy, the generation read BEFORE the call ran: prints the copy, and keeps it as the read's answer
-  [ -d "$RC/e" ] || mkdir -p "$RC/e" 2>/dev/null || { cat "$1"; return 0; }
+# The body of the answer: the kept one a 304 stands for, read where it is, else the copy of what the call printed.
+replay=
+print_answer() {
+  if [ -n "$replay" ]; then tail -n +2 "$cond_file"; else cat "$copy"; fi
+}
+
+read_cache_store() { # the generation read BEFORE the call ran
+  [ -d "$RC/e" ] || mkdir -p "$RC/e" 2>/dev/null || return 0
   after_clock
   # stderr is redirected FIRST (A11-482): a cache folder this process cannot write (the reviewer's sandbox) made the shell print "cannot create" before a later `2>/dev/null` applied. The store is best effort and says nothing.
-  if ( printf '%s %s\n' "$after_s" "$2" 2>/dev/null > "$entry.$$" ) 2>/dev/null; then
-    # one `tee` prints and stores; an answer it did not finish writing is not kept
-    tee -a "$entry.$$" 2>/dev/null < "$1" && mv "$entry.$$" "$entry" 2>/dev/null
-  else
-    cat "$1"
-  fi
+  # One redirect for the stamp and the body: a write that drops the entries meanwhile unlinks this file, and the `mv` then fails.
+  { printf '%s %s\n' "$after_s" "$1"; print_answer; } 2>/dev/null > "$entry.$$" && mv "$entry.$$" "$entry" 2>/dev/null
   [ "$(($$ % 16))" -eq 0 ] && find "$RC/e" -type f -mmin +60 -exec rm -f {} + 2>/dev/null
   return 0
 }
@@ -1167,6 +1172,7 @@ head_ref() {
           case $link in "gitdir: /"*) git_dir=${link#gitdir: } ;; "gitdir: "*) git_dir=$at/${link#gitdir: } ;; *) break ;; esac
         fi
         head=
+        [ -L "$git_dir/HEAD" ] && break
         { IFS= read -r head || [ -n "$head" ]; } 2>/dev/null < "$git_dir/HEAD"
         case $head in
           *.invalid) break ;;
@@ -1289,10 +1295,11 @@ pace_release
 [ "$cond_on" = 1 ] && etag_settle
 [ "$pool_i" = 1 ] && pool_counter "$copy"
 [ "$pool_dbg" = 1 ] && pool_debug "$errcopy" "$own_dbg"
-if [ "$cache_on" = 1 ] && [ -n "$copy" ] && [ "$status" -eq 0 ]; then answer_and_store "$copy" "$gen0"; elif [ -n "$copy" ]; then cat "$copy"; fi
+[ -n "$copy" ] && print_answer
 [ -s "$errcopy" ] && cat "$errcopy" >&2
 ledger_record "$status" "$copy" "$ledger_a" "$ledger_b" 2>/dev/null || :
 if [ "$watch_refusal" = 1 ] && [ "$status" -ne 0 ] && rate_limit_kind "$errcopy"; then say_not_sent; fi
+[ "$cache_on" = 1 ] && [ -n "$copy" ] && [ "$status" -eq 0 ] && read_cache_store "$gen0"
 [ "$class" = write ] && [ "${A11Y_GH_READ_CACHE:-}" != off ] && drop_read_cache "$@"
 [ -n "$scratch" ] && rm -rf "${scratch:?}"
 [ -n "$attr_dir" ] && rm -rf "${attr_dir:?}"

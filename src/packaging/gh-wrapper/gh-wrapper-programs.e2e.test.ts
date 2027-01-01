@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -15,7 +15,7 @@ import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { renderedWrapper, runSh } from "./gh-wrapper-run.test.support.ts";
 
-const PROGRAMS = "awk cat chmod cut date find flock git grep head mkdir mktemp mv rm sed sha1sum sleep tail tee timeout tr wc".split(" ");
+const PROGRAMS = "awk cat chmod cut date find flock git grep head mkdir mktemp mv rm sed sha1sum sleep tail timeout tr wc".split(" ");
 const BOUND = 16;
 const BODY = '{"full_name":"o/r"}';
 const ETAG = '"e1"';
@@ -133,10 +133,14 @@ test("the cache key names the branch `git` names, and `git` is asked only where 
   fixtureGit(main, "worktree", "add", "--quiet", "--detach", join(folder, "detached"));
   symlinkSync(join(main, "inside"), join(folder, "link"));
   mkdirSync(join(folder, "plain"));
+  const old = join(folder, "symref");
+  fixtureGit(folder, "init", "--quiet", "--initial-branch=trunk", old);
+  unlinkSync(join(old, ".git", "HEAD"));
+  symlinkSync("refs/heads/trunk", join(old, ".git", "HEAD"));
 
-  const asked = await whetherGitWasAsked(folder, ["main", "main/inside", "linked", "detached", "plain", "link", "main/.git"]);
+  const asked = await whetherGitWasAsked(folder, ["main", "main/inside", "linked", "detached", "plain", "link", "main/.git", "symref"]);
 
-  assert.deepEqual(asked, { main: false, "main/inside": false, linked: false, detached: false, plain: false, link: true, "main/.git": true });
+  assert.deepEqual(asked, { main: false, "main/inside": false, linked: false, detached: false, plain: false, link: true, "main/.git": true, symref: true });
 });
 
 test("the ledger line names the caller, the account, the session and the repository as the programs it replaced did", async () => {
@@ -195,4 +199,40 @@ test("a call waits for the minute's budget, and the starts outside the window ar
   const starts = readFileSync(join(own, "account", "starts"), "utf8").split("\n").filter(Boolean).map(Number);
   assert.equal(starts.length, 1, `only its own start is left: ${starts}`);
   assert.ok(starts[0] >= now + 1500, `it started ${starts[0] - now} ms after the one before`);
+});
+
+const BIG = "x".repeat(300_000);
+
+/** A `gh` that answers any call with 200, an `ETag` and `BIG`, with a config folder of its own called `name`; the environment that names both. */
+function bigAnswer(name: string): NodeJS.ProcessEnv {
+  const own = join(root, name);
+  mkdirSync(own);
+  const body = join(own, "body");
+  writeFileSync(body, BIG);
+  const realGh = join(own, "gh");
+  writeFileSync(realGh, `#!/bin/sh\nprintf '${head("HTTP/2.0 200 OK", 'ETag: "big"')}'\ncat '${body}'\n`, { mode: 0o755 });
+  return { GH_CONFIG_DIR: own, A11Y_GH_REAL: realGh };
+}
+
+const entries = (changed: NodeJS.ProcessEnv): string[] => readdirSync(join(String(changed.GH_CONFIG_DIR), "read-cache", "e"));
+
+test("a reader that stops early leaves the whole answer stored", async () => {
+  const changed = bigAnswer("early");
+
+  await runSh(["-c", 'sh "$0" api repos/o/r | head -c 1', wrapper], { env: { ...environment, ...changed, PATH: `${bin}:/usr/bin:/bin` }, cwd: repository });
+
+  assert.deepEqual(entries(changed).map((name) => onlyFile(join(String(changed.GH_CONFIG_DIR), "read-cache", "e")).endsWith(`\n${BIG}`) && !name.includes(".")), [true]);
+});
+
+test("an entry dropped by a write while it is being stored is not kept without its stamp", async () => {
+  const changed = bigAnswer("dropped");
+  const path = join(root, "dropping");
+  mkdirSync(path);
+  const drop = `${realPath("rm")} -f '${String(changed.GH_CONFIG_DIR)}'/read-cache/e/*`;
+  writeFileSync(join(path, "cat"), `#!/bin/sh\n${drop}\nexec '${realPath("cat")}' "$@"\n`, { mode: 0o755 });
+
+  const ran = await read(repository, { ...changed, PATH: `${path}:${bin}` });
+
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.deepEqual(entries(changed), []);
 });
