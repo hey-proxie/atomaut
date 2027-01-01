@@ -19,7 +19,7 @@ test("the command ranks the board its variables name, and refuses what it does n
   const ranked = runNode(shell, directory, [CLI, "rank"]);
   assert.equal(ranked.status, 0, ranked.output);
   assert.match(ranked.output, /No repeated problem in the period\./);
-  const refused = runNode(shell, directory, [CLI, "publish"]);
+  const refused = runNode(shell, directory, [CLI, "apply"]);
   assert.equal(refused.status, 1, refused.output);
   assert.match(refused.output, /atomaut improve: usage: atomaut improve rank/);
 });

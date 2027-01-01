@@ -8,7 +8,7 @@ import type { Ending } from "./verdict.types.ts";
 /** The verdict of `comparison`, with `floor` the plan its own may be no laxer than. */
 export function endingOf(comparison: Comparison, floor: RunPlan): Ending {
   const { mode, verdict, reasons, brokenLimits } = comparison;
-  if (mode !== "live") return { verdict: "simulated", reason: `simulated: ${verdict}` };
+  if (mode !== "live") return { verdict: "simulated", reason: verdict };
   if (verdict === "invalid") return { verdict: "inconclusive", reason: `invalid results: ${reasons.join("; ")}` };
   if (brokenLimits.length > 0) return { verdict: "rejected", reason: `a broken limit: ${brokenLimits.join("; ")}` };
   if (verdict === "worse") return { verdict: "rejected", reason: verdict };

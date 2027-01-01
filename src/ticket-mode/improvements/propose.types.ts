@@ -28,6 +28,9 @@ export type Candidates = Readonly<{
   writesAnotherBrief: (ask: BriefAsk) => Promise<boolean>;
 }>;
 
+/** What the setting is read through: an attempt's, or a publication's. */
+export type SettingsAsk = Readonly<{ dependencies: Pick<ProposeDependencies, "board" | "settings"> }>;
+
 export type Chosen = Readonly<{ problem: RankedProblem; input: RankInput }>;
 
 /** `maxUsd` is what the attempt may spend, the setting's when it is lower than what was asked; `perWeek` the live attempts that may start in 7 days. */

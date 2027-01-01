@@ -19,10 +19,10 @@ const run = promisify(execFile);
 /** A regular file that was changed and neither renamed, linked nor given another mode, as `git diff --raw` writes it, with its path. */
 const PLAIN_CHANGE = /^:100644 100644 \S+ \S+ M\t(?<path>.+)$/;
 
-/** Makes the commit that `patch` is on the `HEAD` of `source`, in a clone under `work`. THROWS on a patch that may not be proposed. */
-export function makeCandidate({ source, patch, work }: CandidateAsk): MadeCandidate {
+/** Makes the commit that `patch` is on the commit `at` of `source`, its `HEAD` when not given, in a clone under `work`. THROWS on a patch that may not be proposed. */
+export function makeCandidate({ source, patch, work, at }: CandidateAsk): MadeCandidate {
   const clone = join(work, "repo");
-  const base = cloneAtHead(source, clone);
+  const base = cloneAtHead(source, clone, at);
   applyTo(clone, resolve(patch));
   return committed({ clone, base });
 }
@@ -54,10 +54,10 @@ function committed({ clone, base }: Pick<OpenClone, "clone" | "base">): MadeCand
   return { clone, base, candidate, path, passage: checked.passage, diff: git(["diff", base, candidate], clone) };
 }
 
-/** Makes `clone` a repository of its own at the `HEAD` of `source`, and answers that commit. */
-function cloneAtHead(source: string, clone: string): string {
+/** Makes `clone` a repository of its own at `at`, the `HEAD` of `source` when not given, and answers that commit. */
+function cloneAtHead(source: string, clone: string, at?: string): string {
   mkdirSync(clone, { recursive: true });
-  const base = headOf(source);
+  const base = at ?? headOf(source);
   git(["init", "--quiet", "."], clone);
   git(["fetch", "--quiet", "--no-tags", resolve(source), base], clone);
   git(["checkout", "--quiet", "-B", "candidate", base], clone);
