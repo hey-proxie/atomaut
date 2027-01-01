@@ -4,13 +4,16 @@
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { confinedReader } from "./second-reader.ts";
 
 /** What the stand-in's `sandbox ... -- cat <path>` does with the path, by how far it keeps in. */
 const SANDBOXES = { kept: 'case "$path" in /*) exit 1;; esac; cat "$path"', open: 'cat "$path"', shut: "exit 1" };
+
+const PATH_BEFORE = process.env.PATH;
+afterEach(() => { process.env.PATH = PATH_BEFORE; });
 
 /** A run's folder, with a `codex` first on the PATH whose sandbox behaves as `sandbox`. */
 function standIn(sandbox: string): string {
@@ -24,7 +27,7 @@ echo '{"answer":"agrees","reason":"ok"}' > "$2"
 `);
   chmodSync(codex, 0o755);
   writeFileSync(join(root, "titles.json"), "[]");
-  process.env.PATH = `${join(root, "bin")}${delimiter}${process.env.PATH}`;
+  process.env.PATH = `${join(root, "bin")}${delimiter}${PATH_BEFORE}`;
   return root;
 }
 
