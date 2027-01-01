@@ -1,8 +1,8 @@
-HEY-641 step 2 of 4: the setting `tickets.competitive`, the two sandboxed builders of one ticket, the check of the starting tree and of each candidate, and the patch. The board does not start it, so it behaves as before. The sandbox cases are skipped where `bwrap` cannot make a sandbox.
+HEY-641 step 1 of 4: the rules of a competition between two builds of one ticket, its record and limits, and an offline simulator. Nothing starts a competition yet, so the board behaves as before.
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/competition src/ticket-mode/settings/settings.test.ts
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-eval/judge src/ticket-eval/run
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/competition
 node scripts/trials/competition.ts
+bash -c '! git grep -l "ticket-mode/competition/\|\.\./competition/" -- src ":!src/ticket-mode/competition"'
 ```
