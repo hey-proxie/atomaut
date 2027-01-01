@@ -120,6 +120,8 @@ testEach("a run may not start atomaut mcp from Bash, however it is spelled", [
   { name: "a quoted script", command: "bash -c 'atomaut mcp'" },
   { name: "eval", command: "eval 'atomaut mcp'" },
   { name: "env -S with a quoted value", command: "env -S 'atomaut mcp'" },
+  { name: "env -S with env's word separator", command: String.raw`env -S 'atomaut\_mcp'` },
+  { name: "env -S with a value env ends early", command: String.raw`env -S 'atomaut mcp\c'` },
   { name: "env --split-string=", command: "env --split-string='-i atomaut mcp'" },
   { name: "quoted over ssh", command: "ssh h 'atomaut mcp'" },
   { name: "node with an option that takes a value", command: "node --import tsx src/bin.ts mcp" },

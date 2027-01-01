@@ -154,7 +154,36 @@ testEach("HEY-645: a push env -S runs with the words after its value is a push",
   { name: "a substitution before -S", command: "env `true` -S git push", expected: [ONE_PUSH] },
 ], ({ command, expected }) => assert.deepEqual(pushesOf(command, "/x"), expected));
 
-testEach("HEY-645: a push env -S only mentions is no push", ["env -S echo 'git push'", "env -S echo 'a; git push'", "env -S grep -rn 'git push' docs"].map((command) => ({ name: command, command })), ({ command }) =>
+testEach("HEY-663: env -S's value is read by env's rules, so the push it runs is a push", [
+  { name: String.raw`\_ separates words`, command: String.raw`env -S 'git\_push'` },
+  { name: String.raw`\c ends the value`, command: String.raw`env -S 'git push\c'` },
+  { name: String.raw`\c ends the value alone`, command: String.raw`env -S 'git push\c ignored' origin` },
+  { name: String.raw`\_ is a space in double quotes`, command: String.raw`env -S 'sh -c "git\_push"'` },
+  { name: String.raw`\t in double quotes`, command: String.raw`env -S 'sh -c "git\tpush"'` },
+  { name: String.raw`\t in a word`, command: String.raw`env -S 'sh -c git\tpush'` },
+  { name: String.raw`# opens a comment after \_`, command: String.raw`env -S 'git\_#x' push` },
+  { name: "an escaped quote in single quotes", command: String.raw`env -S "git -c 'a=\' b' push"` },
+  { name: "a line break", command: "env -S 'git\npush'" },
+  { name: "a ; is no operator", command: "env -S 'git -c a=;b push'" },
+  { name: "an & is no operator", command: "env -S 'git -c a=&b push'" },
+  { name: "a | is no operator", command: "env -S 'git -c a=|b push'" },
+  { name: "a < is no operator", command: "env -S 'git -c a=<b push'" },
+  { name: "a > is no operator", command: "env -S 'git -c a=>b push'" },
+  { name: "a ( is no operator", command: "env -S 'git -c a=(b push'" },
+  { name: "a ) is no operator", command: "env -S 'git -c a=)b push'" },
+  { name: "an escaped backslash is a pair", command: String.raw`env -S 'git -c a=\\_#b push'` },
+  { name: "--split-string=", command: String.raw`env --split-string='git\_push'` },
+  { name: "a joined value", command: String.raw`env -S'git\_push'` },
+  { name: "env -S inside env -S", command: String.raw`env -S 'env -S git\\_push'` },
+], ({ command }) => assert.deepEqual(pushesOf(command, "/x"), [ONE_PUSH]));
+
+testEach("HEY-663: a substitution in env -S's value is kept whole, so its push is read both where the shell fills it in and in the value handed on", [
+  { name: "after a ;", command: 'env -S "$(true; git push)"' },
+  { name: "over two lines", command: 'env -S "$(true\ngit push)"' },
+  { name: "in backticks", command: "env -S \"`true; git push`\"" },
+], ({ command }) => assert.deepEqual(pushesOf(command, "/x"), [ONE_PUSH, ONE_PUSH]));
+
+testEach("HEY-645: a push env -S only mentions is no push", ["env -S echo 'git push'", "env -S echo 'a; git push'", "env -S grep -rn 'git push' docs", String.raw`env -S 'echo "git\_push"'`].map((command) => ({ name: command, command })), ({ command }) =>
   assert.deepEqual(pushesOf(command, "/x"), []));
 
 test("HEY-645: the calls env -S runs are listed", () => {

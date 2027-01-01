@@ -7,6 +7,7 @@ import { readCurrentPlanText } from "../pool-ticket-text/pool-ticket-text.ts";
 import { answerToReview, bodyAt, firstAsks } from "./past-cases.ts";
 import type { BodyRead, PastAnswer, PlanOf, PostedAsk } from "./past-cases.types.ts";
 import type { AnsweredAsk, AskOutcome, ReviewAsk, ReviewCases, ReviewReads } from "./past-review-cases.types.ts";
+import { REVIEWER_VERDICT_LABEL } from "./review-prompt.ts";
 
 /**
  * Each of `asks`, repeats of one question taken as one, as a case to replay, or left out with why: one that cannot be read leaves only itself out, never the whole set.
@@ -85,7 +86,7 @@ async function answeredAsk({ posted, isPlanRead }: ReviewAsk, reads: ReviewReads
  */
 function caseOf({ posted, planDecisions, answer, stood }: AnsweredAsk, { body, edits }: BodyRead): ReviewCase {
   const { ticket, url, at, verdict } = posted;
-  const extra = [{ label: "the reviewer's verdict", url, text: verdict }, { label: "the pull request's description", url, text: bodyAt(body, edits, at) }];
+  const extra = [{ label: REVIEWER_VERDICT_LABEL, url, text: verdict }, { label: "the pull request's description", url, text: bodyAt(body, edits, at) }];
   return {
     kind: "review", ticket, askedAt: new Date(at).toISOString(), url, verdict, planDecisions, personAnswer: answer,
     description: stood.description, sources: [...extra.filter(({ text }) => text.trim() !== ""), ...stood.sources],

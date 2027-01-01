@@ -3,6 +3,9 @@
 import type { Source } from "../decisions/auto-answer.types.ts";
 import { NEVER_LINES, promptOf } from "../decisions/auto-answer/prompt.ts";
 
+/** The label of the reviewer's verdict among the sources, which an answer to a reviewer's ask must cite (HEY-663). */
+export const REVIEWER_VERDICT_LABEL = "the reviewer's verdict";
+
 /** What the model is told before a reviewer's question and its sources. Changing a word changes what the replay's stored score measured: replay again. */
 const REVIEW_RULES = [
   "A reviewer of an unattended worker's pull request asks the question below. Answer it \"yes\" or \"no\" by judging the evidence in the sources: the reviewer's verdict and the pull request's description say what was found, and the ticket, its parent and their files say what was asked for.",

@@ -96,6 +96,25 @@ for (const [which, decision, reading2] of [["a contract number another ticket to
   });
 }
 
+for (const label of ["the pull request's description", "the ticket NBF-1"]) {
+  test(`HEY-663: a yes that cites only ${label} is not answered, so the card is raised and nothing is written`, async () => {
+    const run = await asked({ answer: reply({ sources: [label] }) });
+    await run.watch();
+
+    assert.equal(hasCard(run), true);
+    assert.equal(await run.written(), DESCRIPTION);
+    assert.equal(run.entry().autoAnswer, undefined);
+  });
+}
+
+test("HEY-663: a yes that cites the reviewer's verdict beside the description is answered", async () => {
+  const run = await asked({ answer: reply({ sources: ["the pull request's description", "the reviewer's verdict"] }) });
+  await run.watch();
+
+  assert.equal(hasCard(run), false, run.entry().handedBack);
+  assert.equal(run.entry().autoAnswer?.answer, READING_2);
+});
+
 test("HEY-52: the entry has the head reviewed again with it, starts no worker round, and counts none of the run's rounds", async () => {
   const run = await asked();
   await run.watch();

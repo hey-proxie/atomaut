@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
+import { threadCpuMs } from "../../lib/thread-cpu-fixture.ts";
 import { canWriteBoardFile, isGivenPath } from "./board-file-writes.ts";
 import { pushesOf } from "./git-commands.ts";
 import { handedScripts, programAt } from "./shell-handoffs.ts";
@@ -97,6 +98,21 @@ test("HEY-645: a word with a single quote after env -S's value is read back as i
   const [given] = [...handedScripts(["env", "-S", "echo", "it's; git push"])];
   assert.equal(given?.text, String.raw`echo 'it'\''s; git push'`);
   assert.deepEqual(readCommand(given.text).commands, [{ words: ["echo", "it's; git push"], remote: false }]);
+});
+
+testEach("HEY-663: a value is handed on as shell text that means what env makes of it", [
+  { name: "control escapes in a word", value: String.raw`a\fb\nc\rd\te\vf`, text: "a'\f'b'\n'c'\r'd'\t'e'\v'f" },
+  { name: "the escapes a shell reads otherwise, in double quotes", value: String.raw`"a\_b\#c\'d\te"`, text: "\"a b#c'd\te\"" },
+  { name: "the escapes both read alike, and one env refuses", value: String.raw`\#\$\"\'\\\q "\"\$\\\q\c"`, text: String.raw`\#\$\"\'\\\q "\"\$\\\q\c"` },
+  { name: "single quotes, where two escapes count", value: String.raw`'a\\b\'c\_d;e'`, text: String.raw`'a\b'\''c\_d;e'` },
+  { name: "the line breaks between words", value: "a\nb\vc\fd\re", text: "a b c d e" },
+], ({ value, text }) => assert.deepEqual([...handedScripts(["env", "-S", value])].map((given) => given.text), [text]));
+
+test("HEY-663: a long value of escapes is read at once", () => {
+  const value = String.raw`a\_\t"\_"'\'';`.repeat(20_000);
+  let scripts = 0;
+  assert.ok(threadCpuMs(() => { scripts = [...handedScripts(["env", "-S", value])].length; }) < 1000);
+  assert.equal(scripts, 1);
 });
 
 test("HEY-645: a value's comment is cut from its # on, and the words after it are kept", () => {

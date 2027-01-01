@@ -6,3 +6,6 @@ export type EnvironmentSplit = { at: number; given: Given };
 
 /** The name of the nearest wrapper before a place in a command's words, empty when there is none. */
 export type WrapperName = (at: number) => string;
+
+/** The group of `ENV_VALUE_TOKEN` that matched one token of `env -S`'s value. The one that ends the value is cut before any is read. */
+export type EnvironmentValueToken = Readonly<Partial<Record<"escaped" | "single" | "double" | "lineBreak" | "operator", string>>>;

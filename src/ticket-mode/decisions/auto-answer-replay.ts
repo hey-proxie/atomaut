@@ -2,7 +2,7 @@
 import { answerQuestion } from "../auto-answers/answer-question.ts";
 import { barredQuestion } from "../auto-answers/never.ts";
 import { isAccepting, isTicketDecision, planDecisionIn, reviewQuestion } from "../auto-answers/review-gate.ts";
-import { reviewPrompt } from "../auto-answers/review-prompt.ts";
+import { REVIEWER_VERDICT_LABEL, reviewPrompt } from "../auto-answers/review-prompt.ts";
 import { readVerdictForAnswer } from "../auto-answers/verdict.ts";
 import { firstLine } from "./auto-answer/first-line.ts";
 import { answerPrompt } from "./auto-answer/prompt.ts";
@@ -141,7 +141,7 @@ export async function replayCase(each: ReplayCase, dependencies: ReplayDependenc
  * @param each.ticket the ticket's key
  */
 function runGate({ question, escalation, description, sources, ticket }: RunCase): GateResult {
-  const asked = { question, escalation, sources, prompt: answerPrompt, ticket: description ?? sources.find(({ label }) => label === `the ticket ${ticket}`)?.text ?? "" };
+  const asked = { question, escalation, sources, prompt: answerPrompt, evidence: null, ticket: description ?? sources.find(({ label }) => label === `the ticket ${ticket}`)?.text ?? "" };
   const barred = barredQuestion(asked) ?? (escalation === undefined ? ITEM_NOT_STORED : null);
   return barred === null ? { asked } : { barred };
 }
@@ -160,7 +160,7 @@ function reviewGate({ verdict, planDecisions, description, sources }: ReviewCase
   const decision = planDecisions === null ? null : planDecisionIn(planDecisions, read);
   if (decision === null) return { barred: "it quotes no line of the plan's decisions" };
   if (isTicketDecision(description, decision)) return { barred: "it quotes a line of the ticket's own Decisions" };
-  const asked = { question: reviewQuestion(decision, read.reading2), ticket: description, sources, prompt: reviewPrompt };
+  const asked = { question: reviewQuestion(decision, read.reading2), ticket: description, sources, prompt: reviewPrompt, evidence: REVIEWER_VERDICT_LABEL };
   const barred = barredQuestion(asked);
   return barred === null ? { asked, recorded: read.reading2 } : { barred };
 }

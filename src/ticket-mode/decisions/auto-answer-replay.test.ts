@@ -124,9 +124,12 @@ test("HEY-52: each switch is on by default exactly when its own kind's replay me
   assert.deepEqual(shown, [String(run.score.meetsBar), String(review.score.meetsBar)], "the Settings page shows the same defaults");
 });
 
+const verdictSource = { label: "the reviewer's verdict", text: "needs a decision" };
+const citingVerdict = (answer: string) => async () => JSON.stringify({ answer, confidence: 0.95, sources: ["the reviewer's verdict"], never: null });
+const reviewDependencies = (answer: string) => ({ ...dependencies(answer), ask: citingVerdict(answer) });
 const planDecision = "The parser reads only the first line of a file";
 const reviewed = (over: Partial<ReviewCase> = {}): ReviewCase => ({
-  kind: "review", ticket: "HEY-1", askedAt: "2026-12-01T00:00:00Z", url: "https://github.com/o/r/pull/1", personAnswer: "Accept the departure.", sources, description: "Do it.",
+  kind: "review", ticket: "HEY-1", askedAt: "2026-12-01T00:00:00Z", url: "https://github.com/o/r/pull/1", personAnswer: "Accept the departure.", sources: [verdictSource, ...sources], description: "Do it.",
   planDecisions: `- ${planDecision}`,
   verdict: `needs a decision\n> "${planDecision}"\nReading 1 (hold the plan): read one line.\nReading 2 (accept the departure): read every line.\nI recommend Reading 2.`,
   ...over,
@@ -135,10 +138,10 @@ const reviewed = (over: Partial<ReviewCase> = {}): ReviewCase => ({
 test("HEY-52: a reviewer's past ask goes through the live gates, and its Reading 2 is what is judged once the model accepts", async () => {
   const judged: string[] = [];
   const judge: Judge = async (_question, _person, auto) => { judged.push(auto); return { agrees: true, why: "same" }; };
-  const accepted = await replayCase(reviewed(), { ...dependencies("Yes."), judge });
+  const accepted = await replayCase(reviewed(), { ...reviewDependencies("Yes."), judge });
   assert.deepEqual([accepted.kind, accepted.result, judged], ["review", "answered", ["read every line."]]);
   assert.equal(accepted.result === "answered" && accepted.answer, "read every line.", "what would be recorded, not the model's yes");
-  const refused = await replayCase(reviewed(), dependencies("No."));
+  const refused = await replayCase(reviewed(), reviewDependencies("No."));
   assert.equal(refused.result === "parked" && refused.why, "the answerer did not accept the departure");
   const barred: readonly [Partial<ReviewCase>, string][] = [
     [{ verdict: "no readings" }, "the verdict does not give both readings"],
@@ -147,8 +150,15 @@ test("HEY-52: a reviewer's past ask goes through the live gates, and its Reading
     [{ description: `## Decisions (Ann, 2026-11-01)\n\n* **Decision:** ${planDecision}` }, "it quotes a line of the ticket's own Decisions"],
     [{ verdict: reviewed().verdict.replace("read every line.", "publish every line.") }, "the question is about publishing, releasing or announcing, which a person answers"],
   ];
-  const results = await Promise.all(barred.map(([over]) => replayCase(reviewed(over), dependencies("Yes."))));
+  const results = await Promise.all(barred.map(([over]) => replayCase(reviewed(over), reviewDependencies("Yes."))));
   assert.deepEqual(results.map((each) => [each.ticket, each.kind, each.result === "not-tried" && each.why]), barred.map(([, why]) => ["HEY-1", "review", why]));
+});
+
+test("HEY-663: a replayed review case that does not cite the reviewer's verdict is parked, and a run's own question that cites only its parent is answered", async () => {
+  const uncited = await replayCase(reviewed(), dependencies("Yes."));
+  assert.equal(uncited.result === "parked" && uncited.why, "the answerer did not cite the reviewer's verdict, and the rest may be the worker's own words");
+  const run = await replayCase(asked(), dependencies("agent-org"));
+  assert.equal(run.result, "answered");
 });
 
 test("HEY-52: a replay of several at once keeps the cases' order and scores each kind apart", async () => {
@@ -159,7 +169,7 @@ test("HEY-52: a replay of several at once keeps the cases' order and scores each
     most = Math.max(most, running);
     await new Promise((resolve) => setImmediate(resolve));
     running -= 1;
-    return JSON.stringify({ answer: "yes, agent-org", confidence: 0.95, sources: ["the parent ticket A11-429"], never: null });
+    return JSON.stringify({ answer: "yes, agent-org", confidence: 0.95, sources: ["the parent ticket A11-429", "the reviewer's verdict"], never: null });
   };
   const results = await replay([asked(), reviewed(), asked({ ticket: "A11-3" })], { ...dependencies("x"), ask }, { jobs: 2 });
   assert.equal(most, 2);
@@ -171,9 +181,9 @@ test("HEY-52: a replay of several at once keeps the cases' order and scores each
 test("HEY-52: a reviewer's past ask is put to the model with the ticket, and judged over the question it was asked", async () => {
   const prompts: string[] = [];
   const judged: string[] = [];
-  const ask = async (prompt: string) => { prompts.push(prompt); return JSON.stringify({ answer: "yes", confidence: 0.95, sources: ["the parent ticket A11-429"], never: null }); };
+  const ask = async (prompt: string) => { prompts.push(prompt); return citingVerdict("yes")(); };
   const judge: Judge = async (question) => { judged.push(question); return { agrees: true, why: "" }; };
-  const marked = [...sources, { label: "a note", text: "nothing marked" }];
+  const marked = [verdictSource, ...sources, { label: "a note", text: "nothing marked" }];
   await replay([reviewed({ sources: marked })], { ...dependencies("x"), ask, judge });
   for (const part of ["A reviewer found that a pull request departs from this decision", `The plan decision: "${planDecision}"`, "A plan decision is not a person's decision"]) {
     assert.ok(prompts[0].includes(part), part);
@@ -181,7 +191,7 @@ test("HEY-52: a reviewer's past ask is put to the model with the ticket, and jud
   assert.ok(judged[0].includes(planDecision));
   const quoting = `## Decisions (Ann, 2026-11-01)\n\n* **Decision:** read every line of the file today`;
   const verdict = reviewed().verdict.replace("read every line.", "read every line of the file today.");
-  const quoted = await replayCase(reviewed({ description: quoting, verdict }), dependencies("yes"));
+  const quoted = await replayCase(reviewed({ description: quoting, verdict }), reviewDependencies("yes"));
   assert.equal(quoted.result === "not-tried" && quoted.why, "the question quotes a decision of a person", "the ticket given to the never list is the case's own");
 });
 

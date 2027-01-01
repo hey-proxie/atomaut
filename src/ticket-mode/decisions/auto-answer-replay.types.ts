@@ -65,7 +65,7 @@ export type PublicResult = Omit<ReplayResult, "results"> & Readonly<{ results: r
 export type SpentCheck = () => boolean;
 
 /** A past question the gates let through: what the model is asked, and against what. */
-export type Gated = Readonly<{ question: string; escalation?: string; ticket: string; sources: readonly Source[]; prompt: Prompt }>;
+export type Gated = Readonly<{ question: string; escalation?: string; ticket: string; sources: readonly Source[]; prompt: Prompt; evidence: string | null }>;
 
 /** A past question ready for the model, or why it is never put to it. */
 export type GateResult = Readonly<{ asked: Gated; recorded?: string }> | Readonly<{ barred: string }>;
