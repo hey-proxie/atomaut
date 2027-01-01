@@ -15,7 +15,7 @@ import type { LoopMinute } from "../../instance-health/loop-minute.types.ts";
 import type { StoredDraw } from "../../page-reports/page-draws.types.ts";
 import type { SidebarPage } from "./index.types.ts";
 import type { Half, Hour, LoopHourVerdict, LoopReadings, PageReading, PathRead, Result } from "./loop-hour.types.ts";
-import { PAGE_OWN_READS, SIDEBAR_PAGE_READS } from "./sidebar-reads.ts";
+import { PAGE_OWN_READS, SIDEBAR_PAGE_READS, UNTIMED_READS } from "./sidebar-reads.ts";
 
 const MINUTE_MS = 60_000;
 /** How many minutes make the hour. */
@@ -88,7 +88,7 @@ function loopHalf(minutes: readonly LoopMinute[]): Half {
 
 /** The `page`'s slowest read over `minutes`, those the request thread answered and those it forwarded alike; null when none of its reads, or none of its own ({@link hasOwnTiming}), was timed. PURE. */
 function readingOf(page: SidebarPage, minutes: readonly LoopMinute[]): PageReading {
-  const reads = SIDEBAR_PAGE_READS[page].map((path) => ({ path, durations: minutes.flatMap((minute) => [...(minute.reads[path] ?? []), ...(minute.forwarded?.[path] ?? [])]) }))
+  const reads = SIDEBAR_PAGE_READS[page].filter((path) => !UNTIMED_READS.has(path)).map((path) => ({ path, durations: minutes.flatMap((minute) => [...(minute.reads[path] ?? []), ...(minute.forwarded?.[path] ?? [])]) }))
     .filter(({ durations }) => durations.length > 0)
     .map(({ path, durations }) => ({ path, p99Ms: nearestRank(durations, 0.99) }));
   return { page, slowest: hasOwnTiming(page, reads) ? (reads.toSorted((a, b) => b.p99Ms - a.p99Ms)[0] ?? null) : null };

@@ -5,12 +5,18 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { MergedPull } from "../../../src/plugins/contracts/code-host-merged-pulls.types.ts";
 import type { OutcomeRecord, OutcomeReview, OutcomeRound, PriceRow } from "../../../src/ticket-mode/outcomes/index.types.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../../../src/ticket-mode/outcomes/outcome-record.ts";
+import { pricesOf } from "../../../src/ticket-mode/outcomes/prices-config.ts";
 import { outcomesAnswer } from "../../../src/ticket-mode/outcomes/route.ts";
+import type { RetroEvent } from "../../../src/ticket-mode/retro-figures/record.types.ts";
+import { scorecardOf } from "../../../src/ticket-mode/scorecard/scorecard.ts";
+import type { ScorecardSources } from "../../../src/ticket-mode/scorecard/scorecard.types.ts";
+import type { RetroAnswer } from "../../src/api/types.ts";
 import { standFetch } from "../fixtures.ts";
 import { HERE } from "../fixtures/stand-defaults.ts";
-import type { OutcomesFetch, OutcomesFetchOptions, OutcomesFiles, Run } from "./outcomes-stand.types.ts";
+import type { MergedAt, OutcomesFetch, OutcomesFetchOptions, OutcomesFiles, OwnRoutes, Run, ScorecardState } from "./outcomes-stand.types.ts";
 
 export const DAY = 24 * 60 * 60 * 1000;
 /** The instance's clock: the end of the week the page opens on. */
@@ -54,18 +60,64 @@ export function outcomesFiles(records: readonly OutcomeRecord[] = WEEK, prices?:
   return { stateDir: stateDirectory, hostPath, setPrices, setLog: (text) => writeFileSync(outcomesPath(stateDirectory), text) };
 }
 
+const SITE_PR = "https://github.com/a11ign/site/pull/1";
+
+const merge = (ticket: string, at: number, { url, repository = "agent-org" }: MergedAt): RetroEvent => ({ ticket, repos: [repository], kind: "merged", url, at });
+
+/** What the scorecard's week holds merged: A11-1 to A11-3 in agent-org and A11-4 in site. */
+const MERGES: readonly RetroEvent[] = [
+  merge("A11-1", NOW - DAY + 2, { url: `${PR}1` }),
+  merge("A11-2", NOW - 2 * DAY + 2, { url: `${PR}2` }),
+  merge("A11-3", NOW - 4 * DAY + 2, { url: `${PR}3` }),
+  merge("A11-4", NOW - 5 * DAY, { url: SITE_PR, repository: "site" }),
+];
+
+const hosted = ({ url = "", at }: RetroEvent): MergedPull => {
+  const mergedAt = new Date(at).toISOString();
+  return { url, repository: "a11ign/agent-org", number: 1, openedAt: mergedAt, mergedAt, firstReviewAt: null, approvedAt: null, removals: [], follows: { reverts: [], causedBy: [] } };
+};
+
+/** The sources of each scorecard the stand answers with: a week of merges, a board that reads nothing, and a week in which nothing finished. */
+const SOURCES: Readonly<Record<ScorecardState, Partial<ScorecardSources>>> = {
+  full: { record: { begun: NOW - 30 * DAY, personSince: NOW - 30 * DAY, events: [...MERGES] }, outcomes: WEEK, pulls: [{ repository: "a11ign/agent-org", pulls: MERGES.map((each) => hosted(each)) }], queue: { entries: [], max: 1, paused: false }, prices: pricesOf(undefined) },
+  unknown: { record: null, outcomes: null, pulls: null, queue: null, prices: null },
+  empty: { record: { begun: NOW - 30 * DAY, personSince: NOW - 30 * DAY, events: [] }, outcomes: [], pulls: [], queue: { entries: [], max: 1, paused: false }, prices: pricesOf(undefined) },
+};
+
 /**
- * A `fetch` whose `/api/outcomes` is the real route over `files` at {@link NOW}, or `fails`, and whose every other call is the shell's stand-in over `stand`. A price changed in the host file is in the next read, as on an instance.
+ * A `fetch` whose `/api/outcomes` is the real route over `files` at {@link NOW}, or `fails`, whose `/api/retro` answers for `scorecard`, and whose every other call is the shell's stand-in over `stand`. A price changed in the host file is in the next read, as on an instance.
  */
-export function outcomesFetch(files: OutcomesFiles, { stand = { connections: [HERE] }, fails }: OutcomesFetchOptions = {}): OutcomesFetch {
+export function outcomesFetch(files: OutcomesFiles, { stand = { connections: [HERE] }, fails, scorecard = "full" }: OutcomesFetchOptions = {}): OutcomesFetch {
   const shell = standFetch(stand);
   const serve = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const path = String(input);
-    const [, query = ""] = /\/api\/outcomes(?:\?(.*))?$/.exec(path) ?? [];
-    if (!/\/api\/outcomes(\?|$)/.test(path)) return shell(input, init);
+    const answer = answerOwn(path, { files, fails, scorecard });
+    if (answer === null) return shell(input, init);
     shell.paths.push(path);
-    const [status, body] = fails === undefined ? outcomesAnswer({ stateDir: files.stateDir, hostPath: files.hostPath, now: NOW }, new URLSearchParams(query)) : [fails.status, { error: fails.error }];
-    return Response.json(body, { status, headers: { "Content-Type": "application/json" } });
+    return answer;
   };
   return Object.assign(serve as OutcomesFetch, { paths: shell.paths });
+}
+
+/** The stand's own answer to `path`, its outcomes over `files` or as `fails` and its retro for `scorecard`, or null for a route the shell's stand-in answers. */
+function answerOwn(path: string, { files, fails, scorecard }: OwnRoutes): Response | null {
+  const [, route, query = ""] = /\/api\/(outcomes|retro)(?:\?(.*))?$/.exec(path) ?? [];
+  if (route === undefined) return null;
+  const asked = new URLSearchParams(query);
+  if (route === "retro") return Response.json(retroAnswerOf(scorecard, asked));
+  const [status, body] = fails === undefined ? outcomesAnswer({ stateDir: files.stateDir, hostPath: files.hostPath, now: NOW }, asked) : [fails.status, { error: fails.error }];
+  return Response.json(body, { status, headers: { "Content-Type": "application/json" } });
+}
+
+/**
+ * What `/api/retro` answers for `state`: the instance's own scorecard of the week before {@link NOW}, or of the period the query names.
+ * @param state which sources the instance holds
+ * @param query the query of the read
+ */
+export function retroAnswerOf(state: ScorecardState, query: URLSearchParams): RetroAnswer {
+  const since = Number(query.get("since") ?? NOW - 7 * DAY);
+  const until = Number(query.get("until") ?? NOW);
+  const window = { since, until };
+  const sources: ScorecardSources = { record: null, outcomes: null, sendBacks: [], waitDays: { since: "2026-10-01", days: {} }, stalls: [], pulls: null, removals: [], pullsBeforeRead: true, repositories: ["a11ign/agent-org"], notRead: [], queue: null, prices: null, ...SOURCES[state] };
+  return { since, until, previousSince: since - (until - since), time: [], inTwoRepositories: 0, tallies: [], isWhole: true, notes: [], scorecard: scorecardOf(sources, window) };
 }

@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 
 import { ticketsBlock } from "../settings/value-readers.ts";
+import { momentOf } from "./moment.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "./outcome-record.ts";
 import { PRICED_AT, PRICES_KEY, pricesOf } from "./prices-config.ts";
 import { rollupOf } from "./rollup.ts";
@@ -78,7 +79,7 @@ export function windowOf(query: URLSearchParams, now: number): OutcomeWindow {
 function timeOf(query: URLSearchParams, name: string, fallback: number): number {
   const text = query.get(name);
   if (text === null || text === "") return fallback;
-  const at = /^\d+$/.test(text) ? Number(text) : Date.parse(text);
+  const at = momentOf(text);
   if (Number.isNaN(at)) throw new RangeError(`${name} must be an ISO date or time, or a number of ms, not ${JSON.stringify(text)}`);
   return at;
 }

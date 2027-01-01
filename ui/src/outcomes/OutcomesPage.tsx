@@ -11,23 +11,31 @@ import { countText, isSameChoice, outcomesQueryOf, TABLES, weekAfter, weekBefore
 import type { Choice } from "./outcomes-model.types.ts";
 import type { HeaderProps, LoadedProps, OutcomesLifecycleProps, OutcomesTitleProps, WindowNavProps } from "./OutcomesPage.types.ts";
 import { OutcomeTable } from "./OutcomeTable.tsx";
+import { Scorecard } from "./Scorecard.tsx";
 
 /**
- * The Outcomes page (A11-430): what the runs of a window cost and how they went, by model and effort, by repository and by label, from `/api/outcomes`. The window is the page's own `?from=&to=`,
+ * The Outcomes page (A11-430): what the runs of a window cost and how they went, by model and effort, by repository and by label, from `/api/outcomes`, under the scorecard of the period (`Scorecard.tsx`). The window is the page's own `?from=&to=`,
  * passed on to the instance, or the last seven days. A log or price table the instance cannot read is its sentence in the shared banner, never an empty week.
  * Only the default week is kept in the tab, since each chosen week is its own address and keeping every week a person steps through would fill the tab's storage.
  */
 export function OutcomesPage() {
+  const { outcomes, connection } = useOutcomes();
+  return (
+    <>
+      <Header view={outcomes.data} loading={outcomes.state === "loading"} />
+      {outcomes.state === "loading" ? null : <Scorecard />}
+      <OutcomesLifecycle outcomes={outcomes} connection={connection} />
+    </>
+  );
+}
+
+/** The page's own read of the window its address names, and the name of the connection it is read over. */
+function useOutcomes() {
   const { client, connection, connectionsReady } = useShell();
   const query = useMemo(() => outcomesQueryOf(globalThis.location?.search ?? ""), []);
   const read = useMemo(() => client.outcomes(query), [client, query]);
   const outcomes = usePoll(read, { connection, enabled: connectionsReady, keep: query === "", isEmpty: (view) => view.runs.length === 0 });
-  return (
-    <>
-      <Header view={outcomes.data} loading={outcomes.state === "loading"} />
-      <OutcomesLifecycle outcomes={outcomes} connection={connection?.name ?? ""} />
-    </>
-  );
+  return { outcomes, connection: connection?.name ?? "" };
 }
 
 function OutcomesLifecycle({ outcomes, connection }: OutcomesLifecycleProps) {

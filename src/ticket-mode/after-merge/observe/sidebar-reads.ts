@@ -19,11 +19,14 @@ const withShell = (...more: readonly string[]): readonly string[] => [...SHELL_R
 /** A section of Settings reads the plugins too, for the attention badge of its sub-navigation. */
 const SETTINGS_READS = ["/api/settings", "/api/plugins"] as const;
 
+/** Reads a page sends that `loop-hour` does not time it by: `/api/retro` (HEY-636) waits on the code host for up to 15 s, and the Outcomes page is drawn without it. Work it does on the event loop is judged by the loop half. */
+export const UNTIMED_READS: ReadonlySet<string> = new Set(["/api/retro"]);
+
 /** The reads a page sends whenever it opens and the shell does not: what tells a visit to it from the reads every page makes. Tickets has none, since what it reads on each visit is the shell's. */
 export const PAGE_OWN_READS: Readonly<Record<SidebarPage, readonly string[]>> = {
   Tickets: [],
   Runs: ["/api/interventions", "/api/flakes", "/api/ci-weeks", "/api/filings"],
-  Outcomes: ["/api/outcomes"],
+  Outcomes: ["/api/outcomes", "/api/retro"],
   Lessons: ["/api/lessons"],
   "Settings, Models": SETTINGS_READS,
   "Settings, Workers": SETTINGS_READS,

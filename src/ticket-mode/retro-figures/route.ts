@@ -13,15 +13,13 @@ import { byDeadline } from "./host-reads.ts";
 import { keepAnswer } from "./kept-answers.ts";
 import { newsOf, shownNews } from "./news.ts";
 import type { NewsRead } from "./news.types.ts";
+import { DEFAULT_DAYS, MAX_DAYS } from "./reach.ts";
 import { DAY_MS } from "./record.ts";
 import type { News, Refused, RetroRouteDependencies, RetroRouteRequest, ScorecardAsk, Served } from "./route.types.ts";
 import { readSources } from "./sources.ts";
 
 /** How long the code host has of the 20 seconds the whole answer ends within. */
 export const HOST_MS = 15_000;
-export const DEFAULT_DAYS = 7;
-/** The furthest `since` reaches back, so that the period before is still in the record. */
-export const MAX_DAYS = 17;
 /** For a caller that asked for exactly the limit, a moment before this clock was read. */
 const SLACK_MS = 300_000;
 /** How often the news is worked out. */
