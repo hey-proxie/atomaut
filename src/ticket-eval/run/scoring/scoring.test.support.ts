@@ -100,8 +100,7 @@ function scoringRepository(repository: string) {
   });
   const plain = commit(repository, { "sum.mjs": "export const sum = (a, b) => a + b;\n", "sum.test.mjs": SUM_TEST });
   const withHostTest = commit(repository, { "sum.test.mjs": `${SUM_TEST}test("sum adds on the host", () => assert.fail());\n` });
-  const withFlakyTest = commit(repository, { "sum.test.mjs": SUM_TEST, "flaky.test.mjs": FLAKY_TEST });
-  return { repository, preWork, answer: plain, testsDiff: "", answers: { plain, withHostTest, withFlakyTest } };
+  return { repository, preWork, answer: plain, testsDiff: "", answers: { plain, withHostTest, withFlakyTest: commit(repository, { "sum.test.mjs": SUM_TEST, "flaky.test.mjs": FLAKY_TEST }) } };
 }
 
 function commit(repository: string, files: Readonly<Record<string, string>>): string {
