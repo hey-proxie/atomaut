@@ -13,6 +13,7 @@ import { readRun, report } from "../../../scripts/check-in-burst/host/analyse-pr
 import { CHECKOUT } from "../../../scripts/loop/loop-load-stand-ins.ts";
 import { startThrowawayInstance } from "../../../scripts/loop-load-program/instance.ts";
 import { freePorts } from "../../../scripts/loop-load-program/ports.ts";
+import { timedRead } from "../../../scripts/loop-load-program/reads.ts";
 import { waitFor } from "../../../scripts/loop-load-program/wait.ts";
 import type { Asserted, BurstRun, Form } from "./check-in-burst.e2e.types.ts";
 
@@ -76,6 +77,12 @@ function isLauncherOf(pid: string, directory: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** No inspector answers on `port`. The port was let go before the board started, so the board may have taken it: that it refuses is not asked. */
+export async function assertUninspectedPort(port: number): Promise<void> {
+  const { status } = await timedRead(port, "/json/list");
+  assert.notEqual(status, 200, "an inspector answers");
 }
 
 /** The run of `folder` timed each call's requests, and its report says what `verdict` does. */
