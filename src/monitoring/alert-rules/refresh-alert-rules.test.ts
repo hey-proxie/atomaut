@@ -181,10 +181,10 @@ test("a replaced data source file is kept in datasources.bak, and a rule file st
   assert.deepEqual([["datasources", "datasources.yaml"], ["alerting", "rules.yaml"]].map(([folder, name]) => readFileSync(join(place.dir, `${folder}.bak`, name), "utf8")), [OLD, OLD]);
 });
 
-test("a file written by a cut-off update does not take the backup of the one Grafana ran on", () => {
+test("a file changed since an update that is still owed is kept beside the backup of the one Grafana ran on", () => {
   const { refresh, folder, place } = store();
-  writeFileSync(join(folder, "rules.yaml"), "never seen to run");
+  writeFileSync(join(folder, "rules.yaml"), "edited by hand");
   writeFileSync(join(place.dir, "alerts.owed"), JSON.stringify([{ path: join(folder, "rules.yaml"), installed: OLD }]));
   refresh();
-  assert.equal(readFileSync(join(place.dir, "alerting.bak/rules.yaml"), "utf8"), OLD);
+  assert.deepEqual(["rules.yaml", "rules.yaml.replaced"].map((name) => readFileSync(join(place.dir, "alerting.bak", name), "utf8")), [OLD, "edited by hand"]);
 });

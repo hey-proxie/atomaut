@@ -90,7 +90,7 @@ function hasGrafana({ compose, seams }: AlertStore): boolean {
 /** Puts the `changed` files in place and restarts the Grafana of `store` on them, or puts the files before them back. */
 function apply(changed: readonly RuleFile[], store: AlertStore): void {
   const before = noteOwed(changed, store.owed);
-  keepBackups(before, store.directory);
+  keepBackups(changed, before, store.directory);
   for (const { path, rendered } of changed) replaceFile(path, rendered);
   startOrPutBack(before, store);
 }
@@ -109,17 +109,22 @@ function noteOwed(changed: readonly RuleFile[], owed: string): PreviousFile[] {
   return before;
 }
 
-/** Keeps what each file of `before` held under the store's folder `directory`, for a person whose own change a release's file replaces. A text Grafana was never seen to run on is not one of them. */
-function keepBackups(before: readonly PreviousFile[], directory: string): void {
+/**
+ * Keeps under the store's folder `directory` what a release's file replaces, for a person whose own change it was. The backup is what each file of `before` held, which Grafana last ran on; where one of
+ * the `changed` files holds something else by now (a cut-off update wrote it, or a person did since), that is kept beside it as `.replaced`.
+ */
+function keepBackups(changed: readonly RuleFile[], before: readonly PreviousFile[], directory: string): void {
   for (const file of before) keepBackup(file, directory);
+  const proven = new Map(before.map(({ path, installed }) => [path, installed]));
+  for (const file of changed.filter(({ path, installed }) => installed !== proven.get(path))) keepBackup(file, directory, ".replaced");
 }
 
-/** Keeps the `installed` text of the file at `path` under its name, in the backups under the store's folder `directory` of the folder it is in; a new file has none. */
-function keepBackup({ path, installed }: PreviousFile, directory: string): void {
+/** Keeps the `installed` text of the file at `path` under its name and `suffix`, in the backups under the store's folder `directory` of the folder it is in; a new file has none. */
+function keepBackup({ path, installed }: PreviousFile, directory: string, suffix = ""): void {
   if (installed === null) return;
   const backups = join(directory, `${basename(dirname(path))}.bak`);
   mkdirSync(backups, { recursive: true });
-  writeFileSync(join(backups, basename(path)), installed);
+  writeFileSync(join(backups, `${basename(path)}${suffix}`), installed);
 }
 
 /** Starts the Grafana of `store` on the files in place; when it does not stay up, puts back what `before` holds and throws. */
