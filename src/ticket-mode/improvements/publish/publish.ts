@@ -1,13 +1,14 @@
 /**
  * `atomaut improve publish` (HEY-642): one qualified proposal as one draft pull request, and no more than a draft: nothing here marks it ready, approves, arms or merges it. It is a person's
- * act, refused in a ticket's run, and works only while the setting allows drafts.
+ * act, refused where the variables of a run the board started are set, and works only while the setting allows drafts.
  */
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { leakRefusalReason } from "../../../lib/leak-patterns.ts";
 import { checkBody } from "../../../pr-open/body-check-and-verify-stamp.ts";
 import { sendToGitHub } from "../../../pr-open/create-send-and-labels.ts";
+import { RUN_UNIT_ENV } from "../../run-scope/scope.ts";
 import { TICKET_ENV } from "../../worktree-command.ts";
 import { makeCandidate } from "../candidate.ts";
 import { lockAttempt, removeWork, WORK_DIR } from "../folders.ts";
@@ -25,7 +26,7 @@ const treeOf = ({ tree = REAL_TREE }: PublishDependencies): DraftTree => tree;
 
 /** Opens the draft of the proposal `ask` names, with `dependencies`, and says so. THROWS why it may not be published. */
 export async function publish(ask: PublishAsk, dependencies: PublishDependencies): Promise<string> {
-  refuseTicketRun(dependencies);
+  refuseBoardRun(dependencies);
   refuseSwitchedOff(dependencies);
   return publishAlone(ask, dependencies);
 }
@@ -40,9 +41,12 @@ async function publishAlone(ask: PublishAsk, dependencies: PublishDependencies):
   }
 }
 
-function refuseTicketRun({ environment }: PublishDependencies): void {
-  const ticket = environment[TICKET_ENV.key];
-  if (ticket !== undefined && ticket !== "") throw new Error(`not published: this is the run of ticket ${ticket}, and publishing is a person's act`);
+/** What the shell of a run the board started carries: a worker's ticket, the host file a batch or check run reads, and the unit of any run's pane. */
+const RUN_VARIABLES = [TICKET_ENV.key, TICKET_ENV.host, RUN_UNIT_ENV];
+
+function refuseBoardRun({ environment }: PublishDependencies): void {
+  const set = RUN_VARIABLES.find((name) => (environment[name] ?? "") !== "");
+  if (set !== undefined) throw new Error(`not published: this is a run the board started (${set} is set), and publishing is a person's act`);
 }
 
 function refuseSwitchedOff(dependencies: PublishDependencies): void {
@@ -74,7 +78,7 @@ function remade(found: Qualified, ask: PublishAsk, dependencies: PublishDependen
 
 /** Where the draft of `ask` goes, from the checkout its `repo` names, by the code host and git of `dependencies`. */
 function targetOf({ repo }: PublishAsk, dependencies: PublishDependencies): Target {
-  const source = repo ?? dependencies.toolRoot;
+  const source = resolve(repo ?? dependencies.toolRoot);
   const repository = dependencies.codeHost.repositoryOf(source);
   if (repository === undefined) throw new Error(`not published: the origin of ${source} is no repository of the code host: name an atomaut checkout with --repo`);
   return { source, repository, ...treeOf(dependencies).originOf(source) };

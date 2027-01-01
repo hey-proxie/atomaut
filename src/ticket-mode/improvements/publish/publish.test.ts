@@ -25,8 +25,10 @@ const over = (changes: Partial<PublishDependencies> = {}): PublishDependencies =
   return { board, now: () => NOW, toolRoot: "/tool", environment: {}, codeHost: { repositoryOf: unreachable, pullsOf: unreachable, gh: unreachable }, accept: unreachable, settings: () => ON, ...changes };
 };
 
-test("a ticket's run cannot publish, and an installation with nothing configured publishes nothing", async () => {
-  await assert.rejects(publish({ id: "x", repo: null }, over({ environment: { ATOMAUT_TICKET: "ABC-1" } })), /run of ticket ABC-1, and publishing is a person's act/);
+test("a run the board started cannot publish, and an installation with nothing configured publishes nothing", async () => {
+  for (const name of ["ATOMAUT_TICKET", "ATOMAUT_TICKET_HOST", "ATOMAUT_RUN_UNIT"]) {
+    await assert.rejects(publish({ id: "x", repo: null }, over({ environment: { [name]: "set" } })), new RegExp(String.raw`the board started \(${name} is set\), and publishing is a person's act`));
+  }
   await assert.rejects(publish({ id: "x", repo: null }, over({ settings: undefined })), /drafts are off/);
   await assert.rejects(publish({ id: "x", repo: null }, over({ settings: () => ({ ...ON, draftPulls: false }) })), /drafts are off/);
   await assert.rejects(publish({ id: "x", repo: null }, over({ settings: () => ({ ...ON, enabled: false }) })), /drafts are off/);
@@ -99,6 +101,17 @@ test("a passage that holds what may not be published is refused by name, with no
   const { id, dependencies, host, done } = await standInWorld(`Ask ${address} first.`);
   await assert.rejects(publish({ id, repo: null }, dependencies), /not published: REFUSING[\s\S]*private LAN IPv4/);
   assert.deepEqual([done, host.calls], [[], []]);
+});
+
+test("a checkout named by a relative path is read from its whole path, which the Acceptance's link to its dependencies needs", async () => {
+  const { id, dependencies, tree } = await standInWorld();
+  const sources: string[] = [];
+  const remake: typeof tree.remake = (ask) => {
+    sources.push(ask.source);
+    return tree.remake(ask);
+  };
+  await publish({ id, repo: "a-checkout" }, { ...dependencies, tree: { ...tree, remake } });
+  assert.deepEqual(sources, [join(process.cwd(), "a-checkout")]);
 });
 
 test("an open draft of the problem and a branch that ever had a pull request are refused, so one patch gives one draft", async () => {

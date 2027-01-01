@@ -132,7 +132,7 @@ Folders are removed 180 days after their last change, and the clone of a killed 
 atomaut improve publish <id> --repo=<atomaut checkout>
 ```
 
-`<id>` is the proposal's folder name, which `list` also shows. `--repo` is the atomaut checkout, needed when the installed tool is a release. It opens one draft pull request, and nothing marks it ready, requests a review, arms or merges it: a person reads it and does that. Only a person runs it: it is refused in a ticket's run.
+`<id>` is the proposal's folder name, which `list` also shows. `--repo` is the atomaut checkout, needed when the installed tool is a release. It opens one draft pull request, and nothing marks it ready, requests a review, arms or merges it: a person reads it and does that. It is a person's act: it is refused where `ATOMAUT_TICKET`, `ATOMAUT_TICKET_HOST` or `ATOMAUT_RUN_UNIT` is set, as in a run the board started. That is a guard against a mistake, not against a program that unsets them. Read `patch.diff` first: the passage goes into a public diff.
 
 The setting needs both keys:
 
@@ -146,7 +146,7 @@ The branch is `improve/<problem>-<patch>`. The body holds counts, ticket keys, f
 
 | It refuses | It says |
 | --- | --- |
-| a ticket's run | `publishing is a person's act` |
+| a run the board started | `publishing is a person's act` |
 | `enabled` or `draftPulls` off, also when turned off while it runs | `drafts are off` |
 | no trial | `no trial ran` |
 | a regression or a broken limit | `rejected: …` |
@@ -154,10 +154,12 @@ The branch is `improve/<problem>-<patch>`. The body holds counts, ticket keys, f
 | simulated trials | `simulated: …` |
 | a plan changed since the trials | `plan.json is not the plan the results were made under` |
 | a changed patch | `patch.diff on its base is not the candidate the results were made from` |
-| a base that is not on the default branch, is over 14 days old, or whose brief has changed there | the base and the reason. Make the proposal again |
+| a base that is not on the default branch, is over 14 days old, or whose brief has changed there | the base and the reason |
 | an open draft for the same problem | the pull request's number |
 | a patch that already had a pull request | the pull request's number |
 | a body that fails its check, such as a failed Acceptance | `the draft did not pass its check` |
+
+A patch is tried once on a problem, so a proposal whose base went stale cannot be made again with the same passage: propose it in other words. A branch an earlier try pushed can then be deleted.
 
 If the push worked and opening the pull request did not, run the same command again: it finds the branch with the same content and opens the draft.
 

@@ -15,6 +15,9 @@ import { CHANGEABLE } from "../patch-check.ts";
 import type { Added, Remade, Target } from "./publish.types.ts";
 
 const run = promisify(execFile);
+/** What to do about a stale base: the ledger does not let the same passage be tried on its problem twice. */
+const REMAKE = "a patch is tried once on a problem, so propose the passage in other words";
+
 /** A base older than this is stale. */
 export const BASE_AGE_MS = 14 * DAY_MS;
 const COMMIT_MESSAGE = "fix(brief): add one passage against a repeated problem";
@@ -33,8 +36,8 @@ export function refuseStale({ clone, base }: MadeCandidate, { url, branch }: Tar
   const tip = `refs/remotes/origin/${branch}`;
   if (git(["merge-base", base, tip], clone).trim() !== base) throw new Error(`not published: the base ${base} is not on ${branch}, so a draft would carry other commits`);
   const age = now - Number(git(["show", "--no-patch", "--format=%ct", base], clone).trim()) * 1000;
-  if (age > BASE_AGE_MS) throw new Error(`not published: a stale base, over 14 days old: try the patch again on ${branch}`);
-  if (git(["diff", "--name-only", base, tip, "--", CHANGEABLE[0]], clone) !== "") throw new Error(`not published: a stale base, ${CHANGEABLE[0]} has changed on ${branch}: try the patch again`);
+  if (age > BASE_AGE_MS) throw new Error(`not published: a stale base, ${base} is over 14 days old: ${REMAKE}`);
+  if (git(["diff", "--name-only", base, tip, "--", CHANGEABLE[0]], clone) !== "") throw new Error(`not published: a stale base, ${CHANGEABLE[0]} has changed on ${branch} since ${base}: ${REMAKE}`);
 }
 
 /** The branches at `url` that start with `prefix`, by their names, asked from the checkout `source`. */
