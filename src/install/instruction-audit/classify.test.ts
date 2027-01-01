@@ -103,6 +103,12 @@ test("HEY-639: a rule with no entry is listed as uncertain, and a quote its sour
   assert.match(noteOf(verdicts, "stale"), /^stale: /v);
 });
 
+test("HEY-639: an entry that lacks a field its kind needs reads uncertain, and the rest of the audit goes on", async () => {
+  const entries = [{ ...ciJob("lacking", "lint"), enforcer: { kind: "ci-job", job: "lint" } }, ciJob("whole", "lint")];
+  const { verdicts } = await auditInstructions(fixtureRepository(entries as Parameters<typeof fixtureRepository>[0]));
+  assert.deepEqual(verdicts.filter(({ id }) => id !== undefined).map(({ id, class: ruleClass }) => [id, ruleClass]), [["lacking", "uncertain"], ["whole", "enforced"]]);
+});
+
 test("HEY-639: a quote of part of a sentence holds that part, and one that only fenced code keeps is stale", async () => {
   const entries = [{ ...ciJob("part", "lint"), quote: "keep it short" }, { ...ciJob("fenced", "lint"), quote: "Never push." }];
   const root = fixtureRepository(entries, { "AGENTS.md": "- Always keep it short and tidy.\n\n```\nNever push.\n```" });

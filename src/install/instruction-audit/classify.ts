@@ -6,6 +6,7 @@ import { gateFinding, readWorkflow } from "./ci-gate.ts";
 import type { Classing, Instructions, Repository } from "./classify.types.ts";
 import { blocksOf } from "./find-rules.ts";
 import type { Block } from "./find-rules.types.ts";
+import { firstLine } from "./first-line.ts";
 import { lintFinding, loadEslint } from "./verify-lint.ts";
 import { refusalFinding } from "./verify-refusal.ts";
 import { testFinding } from "./verify-test.ts";
@@ -77,7 +78,7 @@ async function ruleVerdicts(repository: Repository, rule: Rule, entries: readonl
 
 async function verdictOf(repository: Repository, rule: Rule, entry: Entry): Promise<Verdict> {
   const { id, enforcer } = entry;
-  return { rule, id, ...(isUnchecked(enforcer) ? unchecked(enforcer) : classOf(await findingFor(repository, enforcer), partOf(rule, entry))) };
+  return { rule, id, ...(isUnchecked(enforcer) ? unchecked(enforcer) : classOf(await checkedFinding(repository, enforcer), partOf(rule, entry))) };
 }
 
 /**
@@ -118,6 +119,19 @@ function classOf(finding: Finding, part: string | undefined): Classing {
   const note = [part, finding.limit].filter(Boolean).join("; ");
   const { cites, runs } = finding;
   return note === "" ? { class: "enforced", cites, runs } : { class: "partially enforced", cites, runs, note };
+}
+
+/**
+ * The finding of an enforcer, where an entry that lacks a field its kind needs is one entry unverified and not a stopped audit.
+ * @param repository the audited repository
+ * @param enforcer what the entry names
+ */
+async function checkedFinding(repository: Repository, enforcer: Exclude<Enforcer, NoEnforcer>): Promise<Finding> {
+  try {
+    return await findingFor(repository, enforcer);
+  } catch (error) {
+    return { state: "unverified", why: `the entry could not be checked: ${firstLine(error)}` };
+  }
 }
 
 /**
