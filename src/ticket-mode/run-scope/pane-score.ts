@@ -9,7 +9,7 @@ import type { ScopeSeams } from "./scope.types.ts";
 /** A pane's processes, a run's among them, are killed before the board's services (100) and before any other user process (200). */
 export const PANE_OOM_SCORE = 500;
 
-/** The floor in a command's own limited scope: still killed after the board's services, and before a browser's tab (300). */
+/** The floor in a command's own limited scope: a process at it is still killed before the board's services (100), and after a browser's tab (300) of a similar size. */
 const SPARED_OOM_SCORE = 200;
 
 /** A scope the board makes, whose order against the rest of the host is the board's to set. */

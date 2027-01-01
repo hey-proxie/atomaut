@@ -1,7 +1,7 @@
-The board no longer raises a process to `oom_score_adj` 500 in a memory-limited scope that a command made for itself, so a browser's tab is ended before the test runner there (HEY-673, step 2 of 2).
+The board asks the fleet for its idle-trial notices once a minute, also when no run waits for boxes, and delivers each as it does a question (HEY-673, step 1 of 2).
 
 Acceptance:
 
 ```bash
-node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/run-scope/pane-score.test.ts src/ticket-mode/run-scope/scope.test.ts src/ticket-mode/review-cap/review-cap.test.ts
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/fleet-trial-waits/notices.e2e.test.ts src/ticket-mode/fleet-trial-waits/notices-off.e2e.test.ts src/ticket-mode/fleet-trial-waits/sync.e2e.test.ts src/ticket-mode/fleet-trial-waits/failures.e2e.test.ts src/ticket-mode/fleet-trial-waits/call.e2e.test.ts src/ticket-mode/fleet-trial-waits/pure.test.ts
 ```
