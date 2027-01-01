@@ -1,6 +1,7 @@
 /**
  * Types of a competition: two builds of one ticket in sandboxes, and the rules that choose between them.
  */
+import type { Field } from "../../ticket-eval/fields.types.ts";
 
 export type CandidateName = "a" | "b";
 
@@ -82,3 +83,9 @@ export type Unread = Readonly<{ unread: string }>;
 
 /** What a competition used, the loser's included. */
 export type Cost = Readonly<{ usd: number; tokens: number; ms: number }>;
+
+/** A value read from the record that says which kind it is. */
+export type Kinded = Readonly<{ kind?: unknown }> | null;
+
+/** The fields each kind of a value holds. */
+export type Shapes = Readonly<Record<string, Readonly<Record<string, Field>>>>;

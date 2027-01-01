@@ -51,7 +51,7 @@ async function assertRefused(text: string): Promise<void> {
   const world = new World();
   const result = await runCompetition(stageOf(preferred, world, path));
   assert.equal(result.kind, "ordinary");
-  assert.match(result.reason, /record\.json is not/);
+  assert.match(result.reason, /record\.json/);
   assert.deepEqual([world.programs, readFileSync(path, "utf8")], [[], text]);
 }
 

@@ -1,9 +1,10 @@
 /**
  * A competition's record on disk, and what it says was spent.
  */
-import { messageOf } from "../../lib/attempt.ts";
 import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
+import { isAmountOrUnknown, jsonOf } from "../../ticket-eval/fields.ts";
 import type { Cost, StageRecord } from "./competition.types.ts";
+import { recordOf } from "./record-shape.ts";
 
 /**
  * The record at a path, or a new one when none is there. THROWS on a file that cannot be read as a record: starting over would forget what was spent.
@@ -13,18 +14,7 @@ import type { Cost, StageRecord } from "./competition.types.ts";
 export function readRecord(path: string, now: number): StageRecord {
   const text = readKept(path);
   if (text === null) return { version: 1, starts: 0, startedAt: now, programs: [], result: null };
-  const record = parsed(text, path);
-  const isRecord = record?.version === 1 && Number.isSafeInteger(record.starts) && Number.isFinite(record.startedAt) && Array.isArray(record.programs);
-  if (!isRecord) throw new Error(`${path} is not a competition record`);
-  return record;
-}
-
-function parsed(text: string, path: string): StageRecord | null {
-  try {
-    return JSON.parse(text) as StageRecord | null;
-  } catch (error) {
-    throw new Error(`${path} is not JSON (${messageOf(error)})`, { cause: error });
-  }
+  return recordOf(jsonOf(text, path), path);
 }
 
 /** Writes the `record` to `path`, and answers once it is there. */
@@ -40,11 +30,16 @@ export function costOf(record: StageRecord): Cost {
 
 /**
  * The dollars spent by the programs whose name starts with `prefix`. One whose cost is unknown, or that never ended, counts at its whole share,
- * as does a cost that is no number: counted as one, it would lift the cap.
+ * as does a cost that is no number from 0: counted as one, it would lift the cap.
  * @param record the competition's record
  * @param record.programs its programs
  * @param prefix "build", "review", or "" for all of them
  */
 export function spentUsd({ programs }: StageRecord, prefix: string): number {
-  return programs.filter(({ key }) => key.startsWith(prefix)).reduce((sum, { shareUsd, end }) => sum + (Number.isFinite(end?.usd) ? (end?.usd as number) : shareUsd), 0);
+  return programs.filter(({ key }) => key.startsWith(prefix)).reduce((sum, { shareUsd, end }) => sum + (isCost(end?.usd) ? (end?.usd as number) : shareUsd), 0);
+}
+
+/** Whether a program's `usd` is a cost it can have had. */
+function isCost(usd: unknown): boolean {
+  return usd !== null && isAmountOrUnknown(usd);
 }
