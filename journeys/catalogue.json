@@ -129,6 +129,10 @@
         {
           "file": "src/ticket-mode/server/queue-requests.test.ts",
           "title": "the settings save the part of the choice they name, keep the other part, refuse an unknown or empty change, and wake nothing"
+        },
+        {
+          "file": "ui/test/settings/settings.page.test.ts",
+          "title": "the page in Chromium, over the built site > saves a model on change with one /api/choice call carrying only that part, and says Saved beside it"
         }
       ],
       "paths": [
@@ -136,10 +140,16 @@
         "src/ticket-mode/settings",
         "src/ticket-mode/server",
         "src/plugins",
-        "plugins"
+        "plugins",
+        "ui/src",
+        "ui/test",
+        "ui/astro.config.ts",
+        "ui/package.json",
+        "ui/pnpm-lock.yaml",
+        "ui/*rstest.config.ts"
       ],
       "gaps": [
-        "The Settings page in a browser is not run by this command"
+        "The Settings page is driven for a model choice only, over a stand-in instance"
       ]
     },
     {
@@ -164,15 +174,25 @@
         {
           "file": "src/ticket-mode/pool/blockers/ticket-completion-and-blockers.test.ts",
           "title": "a run waits on its blocker: its blockers are read before anything starts, a later unblocked run starts first, and it starts once the blocker is done"
+        },
+        {
+          "file": "ui/test/tickets.page.test.ts",
+          "title": "queueing from the Run options popover, end to end > posts the keys, model, effort and plan the popover chose, then clears the selection and reads the queue again"
         }
       ],
       "paths": [
         "src/ticket-mode/server",
         "src/ticket-mode/queue",
-        "src/ticket-mode/pool*"
+        "src/ticket-mode/pool*",
+        "ui/src",
+        "ui/test",
+        "ui/astro.config.ts",
+        "ui/package.json",
+        "ui/pnpm-lock.yaml",
+        "ui/*rstest.config.ts"
       ],
       "gaps": [
-        "The tickets page in a browser is not run by this command"
+        "The page runs over a stand-in instance, not a running board"
       ]
     },
     {
@@ -186,7 +206,8 @@
       ],
       "outcomes": [
         "It is queued to be planned on the planning model and effort",
-        "A refused plan goes back to its planner and is attached once fixed"
+        "A refused plan goes back to its planner and is attached once fixed",
+        "The planned ticket is then worked on its own model"
       ],
       "tests": [
         {
@@ -196,16 +217,21 @@
         {
           "file": "src/ticket-mode/pool-ticket-text/pool-plan-send-back.test.ts",
           "title": "A11-288: an over-long Evidence line is sent back to the planner, which fixes it and has the plan attached, with no Needs you"
+        },
+        {
+          "file": "src/journeys/whole-journey.test.ts",
+          "title": "a ticket goes from the queue through its plan, a pull request, feedback and a revision to its merge and closure"
         }
       ],
       "paths": [
         "src/ticket-mode/server",
         "src/ticket-mode/pool*",
-        "src/ticket-mode/plan-checks"
+        "src/ticket-mode/plan-checks",
+        "src/ticket-mode/fault-injection",
+        "src/journeys/whole-journey.test.ts"
       ],
       "gaps": [
-        "The planner is scripted: no model writes the plan",
-        "That a planner is started on the planning model is not checked"
+        "The planner is scripted: no model writes the plan"
       ]
     },
     {
@@ -282,14 +308,30 @@
         {
           "file": "src/ticket-mode/pool/checks/main-green-and-respond.test.ts",
           "title": "A11-154: Respond to review on a run that ended needs-human queues a round that resumes its worker, whatever the run ended on"
+        },
+        {
+          "file": "src/journeys/whole-journey.test.ts",
+          "title": "a ticket goes from the queue through its plan, a pull request, feedback and a revision to its merge and closure"
+        },
+        {
+          "file": "ui/test/journeys/feedback.page.test.ts",
+          "title": "Respond to review on a run's page posts one respond call for that run"
         }
       ],
       "paths": [
         "src/ticket-mode/pool*",
-        "src/ticket-mode/review-rounds"
+        "src/ticket-mode/review-rounds",
+        "src/ticket-mode/fault-injection",
+        "src/journeys/whole-journey.test.ts",
+        "ui/src",
+        "ui/test",
+        "ui/astro.config.ts",
+        "ui/package.json",
+        "ui/pnpm-lock.yaml",
+        "ui/*rstest.config.ts"
       ],
       "gaps": [
-        "The run page in a browser is not run by this command"
+        "The page runs over a stand-in instance, not a running board"
       ]
     },
     {
@@ -302,21 +344,29 @@
         "The round resumes the worker, which pushes a new head"
       ],
       "outcomes": [
-        "The reviewer reviews the new head"
+        "The reviewer reviews the new head",
+        "A round for a red check ends in a merge"
       ],
       "tests": [
         {
           "file": "src/ticket-mode/pool/checks/main-green-and-respond.test.ts",
           "title": "A11-154 Done-when: a stacked pull request whose checks fail after its base merges is fixed by a round that starts by itself, and the reviewer then reviews the new head"
+        },
+        {
+          "file": "src/journeys/whole-journey.test.ts",
+          "title": "a ticket goes from the queue through its plan, a pull request, feedback and a revision to its merge and closure"
         }
       ],
       "paths": [
         "src/ticket-mode/pool*",
         "src/ticket-mode/review-rounds",
-        "src/ticket-mode/stacked-pulls"
+        "src/ticket-mode/stacked-pulls",
+        "src/ticket-mode/fault-injection",
+        "src/journeys/whole-journey.test.ts"
       ],
       "gaps": [
-        "Only a stacked pull request fixed after a red check is followed to its new review"
+        "The review of the new head is checked for a stacked pull request only",
+        "The reviewer is a fake"
       ]
     },
     {
@@ -340,15 +390,21 @@
         {
           "file": "src/ticket-mode/fault-injection/scenarios.test.ts",
           "title": "merge-queue ejection: the board puts FIX-1's pull request back in the queue for a registry error with no round, and it merges; FIX-2's card names its removal by a person and says a person decides"
+        },
+        {
+          "file": "src/journeys/whole-journey.test.ts",
+          "title": "a ticket goes from the queue through its plan, a pull request, feedback and a revision to its merge and closure"
         }
       ],
       "paths": [
         "src/ticket-mode",
-        "plugins/github/merge-flow"
+        "plugins/github/merge-flow",
+        "src/ticket-mode/fault-injection",
+        "src/journeys/whole-journey.test.ts"
       ],
       "gaps": [
         "The merge queue is a fake",
-        "Only a merge after a cancelled check or a queue removal is tested, not one with nothing wrong"
+        "A merge with no check, removal or round before it is not tested"
       ]
     },
     {
@@ -371,10 +427,16 @@
         {
           "file": "src/ticket-mode/pool/blockers/ticket-completion-and-blockers.test.ts",
           "title": "A11-92: a run with two pull requests completes its ticket only when both have settled and one merged"
+        },
+        {
+          "file": "src/journeys/whole-journey.test.ts",
+          "title": "a ticket goes from the queue through its plan, a pull request, feedback and a revision to its merge and closure"
         }
       ],
       "paths": [
-        "src/ticket-mode/pool*"
+        "src/ticket-mode/pool*",
+        "src/ticket-mode/fault-injection",
+        "src/journeys/whole-journey.test.ts"
       ],
       "gaps": [
         "The tracker is a fake"

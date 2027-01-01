@@ -1,7 +1,7 @@
 // @ts-check
 /** The scripted workers of a scenario: when each starts a turn, how it ends it, and what a fault does to them. */
 import type { FixtureInstance } from "./fixture-instance.ts";
-import type { Crew, CrewWorkers, WorkerState } from "./scenarios.types.ts";
+import type { Crew, CrewWorkers, WorkerEnd, WorkerState } from "./scenarios.types.ts";
 
 /** The `checked` outcome a scripted worker ends with unless the scenario gives it another: nothing to change, so its run is settled once the board reads it. */
 const CHECKED = { kind: "checked", reason: "fault-injection fixture: the scripted worker looked and found nothing to change" } as const;
@@ -12,7 +12,7 @@ const CHECKED = { kind: "checked", reason: "fault-injection fixture: the scripte
  * @param keys the tickets they serve
  */
 export function crewOf(fixture: FixtureInstance, keys: readonly string[]): Crew {
-  const workers: CrewWorkers = { fixture, keys, states: new Map<string, WorkerState>(), outcomes: new Map<string, Readonly<Record<string, unknown>>>(), provider: { isDown: false }, unanswered: new Map<string, number>() };
+  const workers: CrewWorkers = { fixture, keys, states: new Map<string, WorkerState>(), outcomes: new Map<string, WorkerEnd>(), provider: { isDown: false }, unanswered: new Map<string, number>() };
   return {
     step: () => stepRuns(workers),
     interrupt: () => interruptWorkers(workers),
@@ -38,9 +38,12 @@ function stepOne(workers: CrewWorkers, key: string, prompted: ReadonlySet<string
 
 function startTurnOf(workers: CrewWorkers, key: string, pane: string): void {
   workers.fixture.working(key);
-  workers.fixture.commit(key);
+  if (!isPlanning(workers, key)) workers.fixture.commit(key);
   workers.states.set(pane, "working");
 }
+
+/** Whether the run of `key` in the fixture of `workers` is a planner's: it has its plan to write, and commits nothing. */
+const isPlanning = (workers: CrewWorkers, key: string): boolean => workers.fixture.entry(key)?.plan !== undefined;
 
 /**
  * Whether an unanswered worker has been prompted since its turn failed.
@@ -68,16 +71,22 @@ function failTurnOf(workers: CrewWorkers, key: string, pane: string): void {
 }
 
 /**
- * The turn ends on the worker's outcome, with its conflict resolved first when this is a round.
+ * The turn ends: a planner's with its plan written, a worker's on its outcome, with what is wrong with its pull request fixed first when this is a round.
  * @param workers the crew
  * @param key the worker's ticket
  * @param pane the worker's pane
  */
 function answerTurnOf(workers: CrewWorkers, key: string, pane: string): void {
   workers.fixture.modelAnswers(key);
-  if (workers.fixture.entry(key)?.rounds !== undefined) workers.fixture.pulls.resolveConflict(key);
-  workers.fixture.finish(key, workers.outcomes.get(key) ?? CHECKED);
+  if (isPlanning(workers, key)) workers.fixture.plan(key);
+  else workOn(workers, key);
   workers.states.set(pane, "done");
+}
+
+function workOn(workers: CrewWorkers, key: string): void {
+  if (workers.fixture.entry(key)?.rounds !== undefined) workers.fixture.pulls.pushFix(key);
+  const end = workers.outcomes.get(key) ?? CHECKED;
+  workers.fixture.finish(key, typeof end === "function" ? end() : end);
 }
 
 function isWorkNeeded(key: string, state: WorkerState, prompted: ReadonlySet<string>): boolean {
@@ -93,6 +102,6 @@ function wedgeWorker(workers: CrewWorkers, key: string): void {
   if (pane !== undefined) workers.states.set(pane, "wedged");
 }
 
-function endWorkerWith(workers: CrewWorkers, key: string, outcome: Readonly<Record<string, unknown>>): void {
+function endWorkerWith(workers: CrewWorkers, key: string, outcome: WorkerEnd): void {
   workers.outcomes.set(key, outcome);
 }

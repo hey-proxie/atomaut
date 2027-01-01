@@ -5,7 +5,7 @@ import { QUEUE_ACTOR, readyPr } from "./fault-pulls.ts";
 import { type FixtureInstance, fixtureInstance } from "./fixture-instance.ts";
 import { brokenInvariants } from "./invariants.ts";
 import { observedOf } from "./observed.ts";
-import type { AsyncWork, Crew, JournaledValue, Scenario } from "./scenarios.types.ts";
+import type { AsyncWork, Crew, JournaledValue, Scenario, WorkerEnd } from "./scenarios.types.ts";
 import { verdicts } from "./stuck-runs.ts";
 import type { RunVerdict, ScenarioResult } from "./stuck-runs.types.ts";
 
@@ -44,6 +44,18 @@ function openPulls(fixture: FixtureInstance, crew: Crew): string[] {
     crew.endWith(key, readyPr(url));
     return url;
   });
+}
+
+/** How the worker of `key`, on `fixture`, ends each turn: its first opens a pull request whose required check is red, and every one answers with it. */
+function redPullOf(fixture: FixtureInstance, key: string): WorkerEnd {
+  let url: string | undefined;
+  return () => {
+    if (url === undefined) {
+      url = fixture.pulls.open(key, fixture.now());
+      fixture.pulls.failCheck(url, fixture.now());
+    }
+    return readyPr(url);
+  };
 }
 
 /** The account a person removes a pull request from the merge queue as, in its scenario. */
@@ -140,11 +152,19 @@ export const SCENARIOS: readonly Scenario[] = [
       fixture.pulls.conflict(first);
     },
   },
+  {
+    name: "queue-to-closure",
+    faults: "none in the machinery: each ticket is planned first, its worker opens a pull request whose required check is red, and the board's round fixes it",
+    planFirst: true,
+    inject: async (fixture, crew) => {
+      for (const key of KEYS) crew.endWith(key, redPullOf(fixture, key));
+    },
+  },
 ];
 
 /** Runs `scenario` on a fixture instance of its own, which is removed afterwards whatever happens, and reads every run as its card shows it. */
 export async function runScenario(scenario: Scenario): Promise<ScenarioResult> {
-  using fixture = fixtureInstance({ keys: KEYS });
+  using fixture = fixtureInstance({ keys: KEYS, planFirst: scenario.planFirst });
   const { value: runs, journal } = await journalDuring(() => runAndRead(fixture, scenario));
   return { name: scenario.name, faults: scenario.faults, runs, journal, violations: brokenInvariants(observedOf(fixture, KEYS)) };
 }

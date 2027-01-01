@@ -1,12 +1,15 @@
 /** The machine as the journeys command reads it: git, the test runner and the files. */
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { chromium } from "playwright-core";
+
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { JOURNEY_FAULT_ENV, JOURNEY_REPORT_ENV } from "./journey-environment.ts";
-import type { JourneyHost, RunnerAsk, TestReport, TestRun } from "./journeys.types.ts";
+import type { JourneyHost, Runner, RunnerAsk, TestReport, TestRun, UiMachine } from "./journeys.types.ts";
+import { isUiTest, mergedRun, uiRunOf } from "./ui-tests.ts";
 
 /** How much of the runner's output is kept when it wrote no report. */
 const OUTPUT_KEPT = 2000;
@@ -25,26 +28,57 @@ export const journeyHost = (root: string): JourneyHost => ({
   },
 });
 
-/** Runs `files` with the runner of `root`, which is off the network and off the live host, breaking `fault`'s journey, and reads its JSON report. */
+/** Runs `files` of the checkout at `root`, each with the runner of its package, which is off the network and off the live host, breaking `fault`'s journey, and reads the JSON reports. */
 function runTests(root: string, files: readonly string[], fault: string | null): TestRun {
+  const suite = files.filter((file) => !isUiTest(file));
+  const ui = files.filter(isUiTest);
+  const suiteRun = suite.length === 0 ? NOTHING_RUN : runWith({ cwd: root, config: "scripts/journeys/rstest.config.ts" }, suite, fault);
+  return ui.length === 0 ? suiteRun : mergedRun(suiteRun, uiRunOf(ui, uiMachine(root, fault)));
+}
+
+const NOTHING_RUN: TestRun = { report: { tests: [], files: [], unhandledErrors: [] }, output: "" };
+
+function uiMachine(root: string, fault: string | null): UiMachine {
+  const cwd = join(root, "ui");
+  const binary = (name: string): string => join(cwd, "node_modules", ".bin", name);
+  return {
+    isInstalled: existsSync(binary("rstest")) && existsSync(binary("astro")),
+    hasChromium: existsSync(chromium.executablePath()),
+    build: () => buildFailure(binary("astro"), cwd),
+    run: (files) => runWith({ cwd, config: "journeys.rstest.config.ts" }, files, fault),
+  };
+}
+
+/** Builds the UI in `cwd` with `astro`: the end of its output when it fails, else null. */
+function buildFailure(astro: string, cwd: string): string | null {
+  const { status, stdout, stderr, error } = spawnSync(astro, ["build"], { cwd, env: offlineEnvironment(), encoding: "utf8", maxBuffer: Number.MAX_SAFE_INTEGER });
+  return status === 0 ? null : outputEnd(error, `${stdout}${stderr}`);
+}
+
+function runWith(runner: Runner, files: readonly string[], fault: string | null): TestRun {
   const folder = mkdtempSync(join(tmpdir(), "journeys-"));
   try {
-    return runInto(root, files, { reportPath: join(folder, "tests.json"), fault });
+    return runInto(runner, files, { reportPath: join(folder, "tests.json"), fault });
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 }
 
-function runInto(root: string, files: readonly string[], ask: RunnerAsk): TestRun {
-  const arguments_ = ["run", "--config", "scripts/journeys/rstest.config.ts", ...files];
-  const { stdout, stderr, error } = spawnSync(join(root, "node_modules", ".bin", "rstest"), arguments_, { cwd: root, env: runnerEnvironment(ask), encoding: "utf8", maxBuffer: Number.MAX_SAFE_INTEGER });
+function runInto({ cwd, config }: Runner, files: readonly string[], ask: RunnerAsk): TestRun {
+  const arguments_ = ["run", "--config", config, ...files];
+  const { stdout, stderr, error } = spawnSync(join(cwd, "node_modules", ".bin", "rstest"), arguments_, { cwd, env: runnerEnvironment(ask), encoding: "utf8", maxBuffer: Number.MAX_SAFE_INTEGER });
   const report = textAt(ask.reportPath);
-  return { report: report === null ? null : (JSON.parse(report) as TestReport), output: (error?.message ?? `${stdout}${stderr}`).slice(-OUTPUT_KEPT) };
+  return { report: report === null ? null : (JSON.parse(report) as TestReport), output: outputEnd(error, `${stdout}${stderr}`) };
 }
 
-/** This process's environment with `reportPath`, and `fault` only when this run asks for one. */
+const outputEnd = (error: Error | undefined, output: string): string => (error?.message ?? output).slice(-OUTPUT_KEPT);
+
+/** This process's environment, with Astro's telemetry off: it would reach the network. */
+const offlineEnvironment = (): NodeJS.ProcessEnv => ({ ...process.env, ASTRO_TELEMETRY_DISABLED: "1" });
+
+/** The offline environment with `reportPath`, and `fault` only when this run asks for one. */
 function runnerEnvironment({ reportPath, fault }: RunnerAsk): NodeJS.ProcessEnv {
-  return { ...process.env, [JOURNEY_REPORT_ENV]: reportPath, [JOURNEY_FAULT_ENV]: fault ?? "" };
+  return { ...offlineEnvironment(), [JOURNEY_REPORT_ENV]: reportPath, [JOURNEY_FAULT_ENV]: fault ?? "" };
 }
 
 /** Whether one of `paths` of `root` changed since `revision`, or a new file is under one; true when git cannot say. */

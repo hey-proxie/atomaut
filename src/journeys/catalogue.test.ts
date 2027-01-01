@@ -16,8 +16,13 @@ const IDS = [
 ];
 
 /** Whether `file` declares a test of exactly this `title`, written as a double-quoted string. */
-const isDeclared = ({ file, title }: CatalogueTest): boolean =>
-  existsSync(join(root, file)) && [`test(${JSON.stringify(title)}`, `it(${JSON.stringify(title)}`].some((call) => readFileSync(join(root, file), "utf8").replaceAll(String.raw`\'`, "'").includes(call));
+const isDeclared = ({ file, title }: CatalogueTest): boolean => {
+  if (!existsSync(join(root, file))) return false;
+  const source = readFileSync(join(root, file), "utf8").replaceAll(String.raw`\'`, "'");
+  const groups = title.split(" > ");
+  const name = JSON.stringify(groups.pop());
+  return [`test(${name}`, `it(${name}`].some((call) => source.includes(call)) && groups.every((group) => source.includes(`describe(${JSON.stringify(group)}`));
+};
 
 test("the catalogue lists the twelve journeys and the five recoveries, each id once", () => {
   assert.deepEqual(journeys.map(({ id }) => id), IDS);
