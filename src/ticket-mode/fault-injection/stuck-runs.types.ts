@@ -5,4 +5,4 @@ import type { RunEvent } from "../queue/run-log.ts";
 export type RunVerdict = Readonly<{ key: string; status: RunStatus; explained: boolean; reason: string | null; log: readonly RunEvent[] }>;
 
 /** One scenario's result: its name, what it injected, every run as it left it, and the lines the board wrote to its journal (stderr) while it ran. */
-export type ScenarioResult = Readonly<{ name: string; faults: string; runs: readonly RunVerdict[]; journal: readonly string[] }>;
+export type ScenarioResult = Readonly<{ name: string; faults: string; runs: readonly RunVerdict[]; journal: readonly string[]; /** Each breach of the four things that hold after a recovery (`invariants.ts`). */ violations: readonly string[] }>;

@@ -138,3 +138,16 @@ test("an operation whose caller hands no run runs on the plugin's own; the runne
   assert.deepEqual(answering.answeringRunnerWith({ cwd: "/x", timeoutMs: 5 })(["a"], { input: "i" }), { status: 0, stdout: "ok", stderr: "" });
   assert.deepEqual(asked, [{ cwd: "/x", timeoutMs: 5 }], "the request the caller made is the runner's policy, whole");
 });
+
+test("the capture's two reads name the repository they were asked of", () => {
+  const seen: string[][] = [];
+  const own = (arguments_: string[]): string => {
+    seen.push([...arguments_]);
+    return arguments_.includes("search/commits") ? JSON.stringify({ items: [] }) : (arguments_.includes("--paginate") ? "[[]]" : "{}");
+  };
+  const rows = plumbingRowsOf({ own, queue: () => "" }, NO_HELPERS);
+  rows.pastPullOf({ repo: "o/r", number: 7 });
+  rows.commitsNamingOf({ repo: "o/r", text: "ABC-1" });
+  assert.deepEqual(seen[0], ["api", "repos/o/r/pulls/7"]);
+  assert.ok(seen.at(-1)?.includes('q=repo:o/r "ABC-1"'));
+});

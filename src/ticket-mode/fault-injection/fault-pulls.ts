@@ -26,6 +26,9 @@ const jobUrl = (number: number, run: number): string => `https://github.com/${FI
 /** The pull request number of `key`'s run: the digits of its key. PURE. */
 const numberOf = (key: string): number => Number(key.replaceAll(/\D/g, ""));
 
+/** What sets the head a resolved conflict was pushed as apart from every pull request's first head. */
+const RESOLVED_HEAD_OFFSET = 5000;
+
 /** The head commit of pull request `number`: a full commit id, so the card's short form names the pull request. PURE. */
 const headOf = (number: number): string => `f1c5${String(number).padStart(4, "0")}`.padEnd(40, "0");
 
@@ -47,7 +50,19 @@ export function pullWorld(host: FixtureCodeHost, tracker: PullLinks) {
     cancelCheck: (url: string, cancelling: Cancelling): void => cancelCheckOf(world, url, cancelling),
     eject: (url: string, removal: Pick<QueueRemoval, "reason" | "actor">, now: number): void => ejectPull(world, { url, removal, now }),
     step: (): void => stepWorld(world),
+    conflict: (url: string): void => conflictPull(world, url),
+    resolveConflict: (key: string): void => resolveConflictOf(world, key),
+    ...answersOf(world),
+  };
+}
+
+/** What the fixture, the checks and the ledger read of the pull requests of `world`: `keyOf` is the ticket whose run opened an address, `stateOf` what a write on it answers (the head, the check's attempt, the merge queue's removals). */
+function answersOf(world: FixtureWorld) {
+  return {
     allMerged: (): boolean => isAllMerged(world),
+    keyOf: (url: string): string => pullOfAddress(world, url)?.key ?? url,
+    stateOf: (url: string): string => stateOfAddress(world, url),
+    opened: () => world.pulls.values().map(({ key, url }) => ({ key, url, isMerged: pullAt(world.host, url).state === "merged" })).toArray(),
   };
 }
 
@@ -61,6 +76,60 @@ function openPull({ host, tracker, pulls }: FixtureWorld, key: string, now: numb
   pulls.set(url, { key, url });
   tracker.linkPull(key, url, "open");
   return url;
+}
+
+/**
+ * The base moved under a pull request: it conflicts, and updating its branch from the base conflicts too.
+ * @param world the pull requests and their code host
+ * @param world.host the code host
+ * @param url the pull request
+ */
+function conflictPull({ host }: FixtureWorld, url: string): void {
+  Object.assign(pullAt(host, url).feedback, { conflicting: true, mergeable: false, blocked: true });
+  host.branchUpdates.answers.set(url, { kind: "conflict" });
+}
+
+/**
+ * The worker of `key` merged the base into its branch and pushed. Nothing for a pull request with no conflict.
+ * @param world the pull requests and their code host
+ * @param world.host the code host
+ * @param world.pulls the pull requests the fixture opened
+ * @param key the ticket of the worker
+ */
+function resolveConflictOf({ host, pulls }: FixtureWorld, key: string): void {
+  const own = pulls.values().filter((each) => each.key === key);
+  for (const { url } of own) resolvePull(host, url);
+}
+
+/**
+ * A new head, approved, that merges cleanly.
+ * @param host the code host
+ * @param url the conflicting pull request
+ */
+function resolvePull(host: FixtureCodeHost, url: string): void {
+  const held = pullAt(host, url);
+  if (held.feedback.conflicting !== true) return;
+  held.head = headOf(held.number + RESOLVED_HEAD_OFFSET);
+  held.reviews = held.reviews.map((review) => ({ ...review, commit: held.head }));
+  Object.assign(held.feedback, { conflicting: false, mergeable: true, blocked: false });
+  host.branchUpdates.answers.delete(url);
+}
+
+/**
+ * The pull request an address is of: its own address, or a check run's job page under the fixture's repository.
+ * @param world the pull requests the fixture opened
+ * @param world.pulls the pull requests, by their address
+ * @param address the pull request's or the job page's `address`
+ */
+function pullOfAddress({ pulls }: FixtureWorld, address: string): Pull | undefined {
+  return pulls.get(address) ?? pulls.values().find(({ key }) => address.includes(`/actions/runs/${numberOf(key)}00`));
+}
+
+function stateOfAddress(world: FixtureWorld, address: string): string {
+  const pull = pullOfAddress(world, address);
+  if (pull === undefined) return "";
+  const { head, queue } = pullAt(world.host, pull.url);
+  return `head ${head}, attempt ${pull.attempt ?? 1}, ${queue?.removals.length ?? 0} removals`;
 }
 
 function cancelCheckOf({ host, pulls }: FixtureWorld, url: string, cancelling: Cancelling): void {
@@ -90,12 +159,22 @@ function stepWorld(world: FixtureWorld): void {
 function stepPull({ host, tracker, seen }: FixtureWorld, pull: Pull): void {
   const held = pullAt(host, pull.url);
   if (held.state !== "open") return;
-  if (pull.cancelling === "once" && isRerunAsked(host, pull.url, seen.reruns)) Object.assign(held.feedback, { blocked: false, cancelledRequired: [] });
+  if (pull.cancelling !== undefined && isRerunAsked(host, pull.url, seen.reruns)) rerun(pull, held);
   if (isRearmAsked(host, pull.url, seen.rearms)) held.queue = { queued: true, removals: held.queue?.removals ?? [] };
-  const isBlocked = held.feedback.blocked === true || held.queue?.queued === false;
+  const isBlocked = held.feedback.blocked === true || held.queue?.queued === false || host.queues.held.has(pull.url);
   if (isBlocked) return;
   held.state = "merged";
   tracker.linkPull(pull.key, pull.url, "merged");
+}
+
+/**
+ * The rerun the board asked for: it goes green, or is cancelled again, which is the check's next attempt.
+ * @param pull the run's pull request, `pull`
+ * @param held the code host's own record of it
+ */
+function rerun(pull: Pull, held: ReturnType<typeof pullAt>): void {
+  if (pull.cancelling === "once") Object.assign(held.feedback, { blocked: false, cancelledRequired: [] });
+  else Object.assign(pull, { attempt: (pull.attempt ?? 1) + 1 });
 }
 
 function isAllMerged({ host, pulls }: FixtureWorld): boolean {

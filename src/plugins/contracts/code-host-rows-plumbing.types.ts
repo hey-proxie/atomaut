@@ -12,6 +12,15 @@ export type EvalPullRead = { title: string; body: string; baseRefOid: string; he
 /** A row as the review eval reads it: its title and body. */
 export type EvalRowRead = { title: string; body: string };
 
+/** One comment or review of a past pull request; `path` is the file an inline comment is on. */
+export type PastComment = { author: string; at: string; path: string | null; body: string };
+
+/** A pull request as the ticket eval captures it: `startSha` is the parent of its oldest commit, null when the code host lists none. */
+export type PastPull = { createdAt: string; mergedAt: string | null; startSha: string | null; diff: string; comments: PastComment[] };
+
+/** A commit whose message names what was searched for. */
+export type NamingCommit = { sha: string; at: string; message: string };
+
 /**
  * The code host's rows operations a caller asks for. A read that is refused THROWS (or answers `null` where its name says so): none returns an empty list for "could not ask".
  */
@@ -72,4 +81,20 @@ export interface RowsPlumbing {
    * @param request.run the runner to read with, when the caller has its own
    */
   rowForReviewEvalOf(request: { repo: string; number: number; run?: RowsRun }): EvalRowRead;
+  /**
+   * Pull request `number` of `repo` as a past piece of work: when it was opened and merged, the commit it started from, its diff and every comment and review that says something. THROWS when a read is refused.
+   * @param request the pull request asked about
+   * @param request.repo the repo the pull request is in
+   * @param request.number the pull request's number
+   * @param request.run the runner to read with, when the caller has its own
+   */
+  pastPullOf(request: { repo: string; number: number; run?: RowsRun }): PastPull;
+  /**
+   * The commits of `repo`'s default branch whose message holds `text`, the first hundred the code host's search gives. THROWS when the read is refused or is not JSON.
+   * @param request what is searched
+   * @param request.repo the repo searched
+   * @param request.text the words a message holds
+   * @param request.run the runner to read with, when the caller has its own
+   */
+  commitsNamingOf(request: { repo: string; text: string; run?: RowsRun }): NamingCommit[];
 }

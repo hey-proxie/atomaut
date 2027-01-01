@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { settleHereRuns } from "../check-here/settle.ts";
+import { waitOnProvider } from "../claude-account/provider-wait.ts";
 import { tellOwedDecisions } from "../decision-telling/tell-decision.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { worktreesIn } from "../pool/pool-paths.ts";
@@ -37,7 +38,7 @@ import { answerRunDialogs } from "./run-stops/run-dialogs.ts";
 import { pauseRunForHold } from "./run-stops/run-hold.ts";
 import { watchStall } from "./run-stops/run-stall.ts";
 import { isPromptBehindWorking } from "./run-stops/working-screens.ts";
-import type { ObserveWorkReads, RunFinish, RunPass, RunSettle } from "./running-watch.types.ts";
+import type { LeftAloneRead,ObserveWorkReads, RunFinish, RunPass, RunSettle } from "./running-watch.types.ts";
 
 /**
  * Read each live and parked run's status once: record any live run that has ended, and resume any parked one a person has answered.
@@ -180,12 +181,25 @@ async function finishRunWatch(context: PoolContext, finish: RunFinish): Promise<
   const current = observeRunWork(context, { run, seen, dialogs });
   if (!dialogs.lane && isStoppedWorking(seen) && isOutcomeWritten(run.dir)) return settleRunOutcome(context, { run, seen, current, outOfAllowance });
   reportLostDecline(context, current);
-  if (outOfAllowance || dialogs.lane || run.quick) return;
+  if (await isLeftAlone(context, current, { seen, isHeld: outOfAllowance || dialogs.lane || run.quick, isResumed: run.resumed.has(run.name) })) return;
   const justTold = await tellWhatIsOwed(context, current, { run, seen });
   if (!isStillRunning(context, run.entry.ticket.key)) return;
   if (seen === "working") await watchStall(context, latestOf(context, run), seen);
   else if (!justTold && !run.resumed.has(run.name) && hasStoppedWithNoOutcome(context, latestOf(context, run), seen)) endWithNoOutcome(context, latestOf(context, run));
   await watchIdle(context, latestOf(context, run), seen);
+}
+
+/**
+ * Whether this pass does nothing more with a run: it is held, or it waits for the model provider. A run a restart has just handled is not told to carry on in the same pass.
+ * @param context the pool
+ * @param run the run as the queue holds it
+ * @param read the pane's status, and what already holds the run
+ * @param read.seen the pane's status as it was read
+ * @param read.isHeld whether something else already holds the run
+ * @param read.isResumed whether this pass resumed the run after a restart
+ */
+async function isLeftAlone(context: PoolContext, run: Entry, { seen, isHeld, isResumed = false }: LeftAloneRead): Promise<boolean> {
+  return isHeld || (!isResumed && await waitOnProvider(context, run, { place: runPlace(context, run), seen }));
 }
 
 /**
@@ -217,8 +231,8 @@ async function settleRunOutcome(context: PoolContext, after: RunSettle): Promise
   const outcome = parseOutcome(readFileSync(join(run.dir, OUTCOME_FILE), "utf8"), { talk: current.talk === true });
   settle(context, current, outcome);
   if (sameRun(context, current)) reportLostDecline(context, current);
-  const held = run.quick || run.resumed.has(run.name) || outOfAllowance;
-  if (held || !sameRun(context, current) || isRoundBeingChecked(context, current)) return;
+  const isHeld = run.quick || run.resumed.has(run.name) || outOfAllowance || !sameRun(context, current) || isRoundBeingChecked(context, current);
+  if (await isLeftAlone(context, latestOf(context, run), { seen, isHeld })) return;
   if (!context.attachRetries.has(run.name) && !context.writeRetries.has(run.name)) await watchStall(context, current, seen);
   watchWaitedPulls(context, latestOf(context, run), seen);
   await tellWhatIsOwed(context, latestOf(context, run), { run, seen });

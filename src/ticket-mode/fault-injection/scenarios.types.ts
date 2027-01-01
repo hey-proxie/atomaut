@@ -1,7 +1,7 @@
 import type { FixtureInstance } from "./fixture-instance.ts";
 
-/** Where a run's scripted worker is: not started yet, at work, interrupted by herdr's restart, done with its turn, or wedged (it never moves again). */
-export type WorkerState = "fresh" | "working" | "interrupted" | "done" | "wedged";
+/** Where a run's scripted worker is: not started yet, at work, interrupted by herdr's restart, its turn unanswered by the model provider, done with its turn, or wedged (it never moves again). */
+export type WorkerState = "fresh" | "working" | "interrupted" | "unanswered" | "done" | "wedged";
 
 /** The scripted workers of one fixture, by pane, so a run started again in a new pane gets a fresh worker. */
 export type Crew = Readonly<{
@@ -13,13 +13,24 @@ export type Crew = Readonly<{
   wedge: (key: string) => void;
   /** `key`'s worker ends its turn with `outcome` in place of `checked`. */
   endWith: (key: string, outcome: Readonly<Record<string, unknown>>) => void;
+  /** From now on the model provider answers no worker's turn. */
+  providerGoesDown: () => void;
+  providerComesBack: () => void;
 }>;
 
 /** One fault-injection scenario: its name, the faults it injects in words, and what it does to a fixture instance once its runs are queued. */
 export type Scenario = Readonly<{ name: string; faults: string; inject: (fixture: FixtureInstance, crew: Crew) => Promise<void> }>;
 
 /** The crew's state: the fixture it works on, each pane's worker state, and the outcome each run's worker ends with. */
-export type CrewWorkers = Readonly<{ fixture: FixtureInstance; states: Map<string, WorkerState>; outcomes: Map<string, Readonly<Record<string, unknown>>> }>;
+export type CrewWorkers = Readonly<{
+  fixture: FixtureInstance;
+  keys: readonly string[];
+  states: Map<string, WorkerState>;
+  outcomes: Map<string, Readonly<Record<string, unknown>>>;
+  provider: { isDown: boolean };
+  /** How many prompts each unanswered worker's pane had when its turn failed. */
+  unanswered: Map<string, number>;
+}>;
 
 /** Work that runs on its own and answers a value once it settles. */
 export type AsyncWork<T> = () => Promise<T>;

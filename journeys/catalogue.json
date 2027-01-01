@@ -387,18 +387,33 @@
         "A run at work"
       ],
       "actions": [
-        "The worker dies"
+        "The worker dies at work",
+        "A person presses Retry"
       ],
       "outcomes": [
-        "The run is started again after its back-off, at most three times in a day"
+        "The run ends crashed with its reason",
+        "A Retry starts it again, its commit kept, and it ends on the worker's own outcome",
+        "Nothing is made twice, lost, left claimed or read as complete when it is not"
       ],
-      "tests": [],
+      "tests": [
+        {
+          "file": "src/journeys/recovery.test.ts",
+          "title": "after a worker crash a Retry ends every run on its worker's own outcome, with the four checks holding"
+        },
+        {
+          "file": "src/ticket-mode/fault-injection/scenarios.test.ts",
+          "title": "worker crash: FIX-1's run ends crashed and stays so until a person's Retry, which keeps its commit and ends on the new worker's outcome"
+        }
+      ],
       "paths": [
-        "src/ticket-mode/pool*"
+        "src/ticket-mode",
+        "src/journeys/recovery.test.ts"
       ],
       "gaps": [
-        "No test kills a worker and follows its run to the end: the crash-recovery tests crash a run on a network error while it starts"
-      ]
+        "herdr and the worker are fakes: no process is killed",
+        "A worker that dies at work is not started again by itself: only a start that failed is"
+      ],
+      "fault": "the board's comment is posted twice in the scenario, which the check for actions made twice reports"
     },
     {
       "id": "J-RECOVER-02",
@@ -411,7 +426,8 @@
       ],
       "outcomes": [
         "Every run ends on its worker's own outcome",
-        "A run adopted after an update is not started a second time"
+        "A run adopted after an update is not started a second time",
+        "Nothing is made twice, lost, left claimed or read as complete when it is not"
       ],
       "tests": [
         {
@@ -427,8 +443,7 @@
         "src/ticket-mode"
       ],
       "gaps": [
-        "Only one run of the update scenario is checked for a second start",
-        "Stale claims and duplicated external writes are not checked after it"
+        "herdr is a fake: no service is restarted"
       ]
     },
     {
@@ -438,19 +453,42 @@
         "Runs at work"
       ],
       "actions": [
-        "The model provider stops answering"
+        "The model provider stops answering a worker's turns, then answers again"
       ],
       "outcomes": [
-        "Runs wait and carry on once it answers"
+        "The run keeps its agent and is told to carry on after growing waits",
+        "It ends on its worker's own outcome",
+        "Nothing is made twice, lost, left claimed or read as complete when it is not"
       ],
-      "tests": [],
+      "tests": [
+        {
+          "file": "src/journeys/recovery.test.ts",
+          "title": "after a provider outage every run ends on its worker's own outcome, with the four checks holding"
+        },
+        {
+          "file": "src/ticket-mode/fault-injection/scenarios.test.ts",
+          "title": "provider outage: both runs keep their agents, are told to carry on until the provider answers, and end on their workers' outcomes"
+        },
+        {
+          "file": "src/ticket-mode/claude-account/provider-wait.test.ts",
+          "title": "HEY-640: the waits grow, and once the last is used the run is judged as any stopped run is"
+        },
+        {
+          "file": "src/ticket-mode/claude-account/provider-wait.test.ts",
+          "title": "HEY-640: a refused request is not the provider's silence: the run is judged as before, with one fresh agent"
+        }
+      ],
       "paths": [
-        "src/ticket-mode/claude-account",
-        "src/ticket-mode/pool*"
+        "src/ticket-mode",
+        "src/accounts",
+        "src/journeys/recovery.test.ts"
       ],
       "gaps": [
-        "No test drives an outage and the recovery from it"
-      ]
+        "The failed turn is a transcript the fixture writes: no provider is called",
+        "An outage of more than five hours ends as a stopped run does",
+        "Ticket runs only: reviewers, the ticket writer and publishing runs are not driven"
+      ],
+      "fault": "the board's comment is posted twice in the scenario, which the check for actions made twice reports"
     },
     {
       "id": "J-RECOVER-04",
@@ -462,9 +500,19 @@
         "The base moves so the pull request conflicts"
       ],
       "outcomes": [
-        "A conflict round is queued for the run"
+        "A conflict round is queued for the run",
+        "The resolved pull request merges and its ticket reads completed",
+        "Nothing is made twice, lost, left claimed or read as complete when it is not"
       ],
       "tests": [
+        {
+          "file": "src/journeys/recovery.test.ts",
+          "title": "after a merge conflict every pull request merges and its ticket reads completed, with the four checks holding"
+        },
+        {
+          "file": "src/ticket-mode/fault-injection/scenarios.test.ts",
+          "title": "merge conflict: the board starts a conflict round for FIX-1, its worker resolves it, and both pull requests merge"
+        },
         {
           "file": "src/ticket-mode/pool/checks/main-green-and-respond.test.ts",
           "title": "A11-215: a held pull request whose update conflicts gets the conflict round, and the other is still updated"
@@ -476,12 +524,13 @@
       ],
       "paths": [
         "src/ticket-mode/pool*",
-        "src/ticket-mode/review-rounds"
+        "src/ticket-mode/review-rounds",
+        "src/journeys/recovery.test.ts"
       ],
       "gaps": [
-        "No scenario on the fixture instance, and the resolved pull request is not followed to its merge",
-        "Duplicated external actions, lost work, stale claims and false completion are not checked after it"
-      ]
+        "The code host is a fake: it states the conflict, and no file is merged"
+      ],
+      "fault": "the board's comment is posted twice in the scenario, which the check for actions made twice reports"
     },
     {
       "id": "J-RECOVER-05",
@@ -493,7 +542,8 @@
         "The tracker answers 5xx, then answers again"
       ],
       "outcomes": [
-        "Every run ends on its worker's own outcome"
+        "Every run ends on its worker's own outcome",
+        "Nothing is made twice, lost, left claimed or read as complete when it is not"
       ],
       "tests": [
         {
@@ -510,7 +560,7 @@
         "src/journeys/tracker-outage.test.ts"
       ],
       "gaps": [
-        "Stale claims and duplicated external writes are not checked after it"
+        "The tracker is a fake"
       ],
       "fault": "one run's worker never ends, so that run has no outcome"
     }

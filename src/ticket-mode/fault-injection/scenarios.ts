@@ -1,7 +1,11 @@
 // @ts-check
+import { FEEDBACK_MS, TRACKER_MS } from "../server.ts";
+import { crewOf } from "./crew.ts";
 import { QUEUE_ACTOR, readyPr } from "./fault-pulls.ts";
 import { type FixtureInstance, fixtureInstance } from "./fixture-instance.ts";
-import type { AsyncWork, Crew, CrewWorkers, JournaledValue, Scenario, WorkerState } from "./scenarios.types.ts";
+import { brokenInvariants } from "./invariants.ts";
+import { observedOf } from "./observed.ts";
+import type { AsyncWork, Crew, JournaledValue, Scenario } from "./scenarios.types.ts";
 import { verdicts } from "./stuck-runs.ts";
 import type { RunVerdict, ScenarioResult } from "./stuck-runs.types.ts";
 
@@ -17,28 +21,11 @@ export const SETTLE_MS = 4 * 3_600_000;
 /** The tickets every scenario queues: two, so a fault that reaches one run and not the other shows. */
 export const KEYS = ["FIX-1", "FIX-2"] as const;
 
-/** The `checked` outcome a scripted worker ends with unless the scenario gives it another: nothing to change, so its run is settled once the board reads it. */
-const CHECKED = { kind: "checked", reason: "fault-injection fixture: the scripted worker looked and found nothing to change" } as const;
-
 /**
  * Whether every run of the fixture has finished and every pull request it opened has merged.
  * @param fixture the fixture instance whose runs and pull requests are read
  */
 const isAllSettled = (fixture: FixtureInstance): boolean => fixture.queue().entries.every((entry) => entry.phase === "finished") && fixture.pulls.allMerged();
-
-/**
- * Passes for `ms` of the fixture's clock, as the board runs while a fault is on; the workers step after each when `crew` is given, and are gone (herdr's server with them) when it is not.
- * @param fixture the fixture instance to pass
- * @param ms how much of the fixture's clock to pass
- * @param crew the scripted workers, or none once herdr's server is gone
- */
-async function passFor(fixture: FixtureInstance, ms: number, crew?: Crew): Promise<void> {
-  const until = fixture.now() + ms;
-  while (fixture.now() < until) {
-    await fixture.pass(PASS_MS);
-    crew?.step();
-  }
-}
 
 /** How long Linear answers 5xx in its scenario: through the start of both runs and both of the board's quick retries (30 s, then 2 min). */
 const LINEAR_DOWN_MS = 5 * 60_000;
@@ -61,6 +48,12 @@ function openPulls(fixture: FixtureInstance, crew: Crew): string[] {
 
 /** The account a person removes a pull request from the merge queue as, in its scenario. */
 const MAINTAINER = "fixture-maintainer";
+
+/** How long the model provider does not answer in its scenario: past the board's first two waits, and into its third. */
+const PROVIDER_DOWN_MS = 20 * 60_000;
+
+/** How long after a worker dies the scenario passes before a person presses Retry: the board needs a few passes to find it gone. */
+const CRASH_SEEN_MS = 2 * 60_000;
 
 /** The scenarios, in the order the command runs them. */
 export const SCENARIOS: readonly Scenario[] = [
@@ -116,13 +109,44 @@ export const SCENARIOS: readonly Scenario[] = [
       await fixture.restart();
     },
   },
+  {
+    name: "worker-crash",
+    faults: "FIX-1's worker dies at work, with a commit made, and a person presses Retry once its card says so",
+    inject: async (fixture, crew) => {
+      await fixture.pass();
+      crew.step();
+      crew.wedge(KEYS[0]);
+      fixture.killWorker(KEYS[0]);
+      await passFor(fixture, CRASH_SEEN_MS, crew);
+      await fixture.pool().retry(KEYS[0]);
+    },
+  },
+  {
+    name: "provider-outage",
+    faults: `the model provider does not answer either run's turns for ${PROVIDER_DOWN_MS / 60_000} minutes`,
+    inject: async (fixture, crew) => {
+      await fixture.pass();
+      crew.step();
+      crew.providerGoesDown();
+      await passFor(fixture, PROVIDER_DOWN_MS, crew);
+      crew.providerComesBack();
+    },
+  },
+  {
+    name: "merge-conflict",
+    faults: "the base moves under FIX-1's approved pull request before the board reads it, so it conflicts and the board cannot merge the base itself",
+    inject: async (fixture, crew) => {
+      const [first] = openPulls(fixture, crew);
+      fixture.pulls.conflict(first);
+    },
+  },
 ];
 
 /** Runs `scenario` on a fixture instance of its own, which is removed afterwards whatever happens, and reads every run as its card shows it. */
 export async function runScenario(scenario: Scenario): Promise<ScenarioResult> {
   using fixture = fixtureInstance({ keys: KEYS });
   const { value: runs, journal } = await journalDuring(() => runAndRead(fixture, scenario));
-  return { name: scenario.name, faults: scenario.faults, runs, journal };
+  return { name: scenario.name, faults: scenario.faults, runs, journal, violations: brokenInvariants(observedOf(fixture, KEYS)) };
 }
 
 /**
@@ -131,7 +155,7 @@ export async function runScenario(scenario: Scenario): Promise<ScenarioResult> {
  * @param scenario the scenario to run
  */
 async function runAndRead(fixture: FixtureInstance, scenario: Scenario): Promise<RunVerdict[]> {
-  const crew = crewOf(fixture);
+  const crew = crewOf(fixture, KEYS);
   await scenario.inject(fixture, crew);
   await settle(fixture, crew);
   return verdicts(fixture.queue(), fixture.now());
@@ -167,6 +191,7 @@ function keepStderrLines(journal: string[]): typeof process.stderr.write {
 
 /**
  * Passes, each followed by the workers' step, until every run has finished and every pull request has merged, or `SETTLE_MS` has gone by.
+ * Then one watch more: a merge is read on the board's next watch of the tracker and the pull requests, not in the pass it happens in.
  * @param fixture the fixture instance to pass
  * @param crew the scripted workers, which step after each pass
  */
@@ -176,50 +201,19 @@ async function settle(fixture: FixtureInstance, crew: Crew): Promise<void> {
     await fixture.pass(PASS_MS);
     crew.step();
   }
+  await passFor(fixture, Math.max(TRACKER_MS, FEEDBACK_MS) + PASS_MS, crew);
 }
 
-/** The crew of `fixture`'s runs. */
-function crewOf(fixture: FixtureInstance): Crew {
-  const workers: CrewWorkers = { fixture, states: new Map<string, WorkerState>(), outcomes: new Map<string, Readonly<Record<string, unknown>>>() };
-  return {
-    step: () => stepRuns(workers),
-    interrupt: () => interruptWorkers(workers),
-    wedge: (key) => wedgeWorker(workers, key),
-    endWith: (key, outcome) => endWorkerWith(workers, key, outcome),
-  };
-}
-
-function stepRuns(workers: CrewWorkers): void {
-  const prompted = new Set(workers.fixture.prompted());
-  for (const key of KEYS) stepOne(workers, key, prompted);
-}
-
-function stepOne(workers: CrewWorkers, key: string, prompted: ReadonlySet<string>): void {
-  const entry = workers.fixture.entry(key);
-  if (entry?.pane === undefined || entry.phase === "finished") return;
-  const state = workers.states.get(entry.pane) ?? "fresh";
-  if (isWorkNeeded(key, state, prompted)) {
-    workers.fixture.working(key);
-    workers.states.set(entry.pane, "working");
-  } else if (state === "working") {
-    workers.fixture.finish(key, workers.outcomes.get(key) ?? CHECKED);
-    workers.states.set(entry.pane, "done");
+/**
+ * Passes for `ms` of the fixture's clock, as the board runs while a fault is on; the workers step after each when `crew` is given, and are gone (herdr's server with them) when it is not.
+ * @param fixture the fixture instance to pass
+ * @param ms how much of the fixture's clock to pass
+ * @param crew the scripted workers, or none once herdr's server is gone
+ */
+async function passFor(fixture: FixtureInstance, ms: number, crew?: Crew): Promise<void> {
+  const until = fixture.now() + ms;
+  while (fixture.now() < until) {
+    await fixture.pass(PASS_MS);
+    crew?.step();
   }
-}
-
-function isWorkNeeded(key: string, state: WorkerState, prompted: ReadonlySet<string>): boolean {
-  return state === "fresh" || (state === "interrupted" && prompted.has(key));
-}
-
-function interruptWorkers(workers: CrewWorkers): void {
-  for (const [pane, state] of workers.states) if (state === "working") workers.states.set(pane, "interrupted");
-}
-
-function wedgeWorker(workers: CrewWorkers, key: string): void {
-  const pane = workers.fixture.entry(key)?.pane;
-  if (pane !== undefined) workers.states.set(pane, "wedged");
-}
-
-function endWorkerWith(workers: CrewWorkers, key: string, outcome: Readonly<Record<string, unknown>>): void {
-  workers.outcomes.set(key, outcome);
 }

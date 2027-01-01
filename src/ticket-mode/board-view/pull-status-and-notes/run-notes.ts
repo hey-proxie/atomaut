@@ -1,4 +1,5 @@
 /** The notes the board shows on a run's row: its worker's working note, a verdict or a retarget still owed, and the override of an overlap. */
+import { currentProviderWait } from "../../claude-account/current-provider-wait.ts";
 import { openPulls, type ViewEntry } from "../view-types-and-filters.ts";
 import { untilOf } from "../waits/wait-deadline.ts";
 import type { WorkingNote } from "./run-notes.types.ts";
@@ -24,6 +25,17 @@ export function workingNote(entry: ViewEntry, now?: number): WorkingNote | null 
   if (note.waitText !== undefined) return { text: `${note.waitText}${untilOf(note)}`, stalled: false, waiting: true };
   const lasted = now === undefined || note.at === undefined ? "" : ` for ${waitedFor(now - note.at)}`;
   return { text: `Waiting on background work${lasted}: ${note.waitingOn ?? note.reason}${untilOf(note)}`, stalled: false, waiting: true };
+}
+
+/**
+ * The line a running run shows while the model provider has not answered it, or null. PURE.
+ * @param entry the run
+ */
+export function providerNote(entry: ViewEntry): string | null {
+  const wait = currentProviderWait(entry);
+  if (wait === undefined || entry.phase !== "running") return null;
+  const told = wait.tries === 0 ? "" : `, ${wait.tries} so far, the last at ${new Date(wait.at).toISOString().slice(11, 16)}Z`;
+  return `Waiting for the model provider: the worker is told to carry on after a wait${told}`;
 }
 
 /**

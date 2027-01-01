@@ -5,7 +5,7 @@ import type { WorldRead } from "../checks/code-host-gate.types.ts";
 import type { FakeRow, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
 import type { FakePlumbing } from "./code-host-plumbing.types.ts";
 
-export const emptyPlumbing = (): FakePlumbing => ({ releases: new Map(), ciRuns: new Map(), runLogs: new Map(), evalPulls: new Map() });
+export const emptyPlumbing = (): FakePlumbing => ({ releases: new Map(), ciRuns: new Map(), runLogs: new Map(), evalPulls: new Map(), pastPulls: new Map(), namingCommits: new Map() });
 
 /** The probe the fake's callers send to read the GraphQL pool: nothing runs it, so it only has to be told from the core pool's. */
 const FAKE_GRAPHQL_POOL_PROBE: readonly string[] = Object.freeze(["fake", "graphql-pool"]);
@@ -52,8 +52,18 @@ export function plumbingOperations(world: FakeRowsWorld): Pick<CodeHostRows, key
     restLabelNamesOf: ({ repo, number }) => noted(world, `restLabelNamesOf ${repo}#${number}`, () => [...rowOf(world, repo, number).labels]),
     graphqlPoolProbeArgs: () => FAKE_GRAPHQL_POOL_PROBE,
     answeringRunnerWith: () => noProgram("a runner of the code host's program that never throws"),
-    pullForReviewEvalOf: ({ repo, number }) => noted(world, `pullForReviewEvalOf ${repo}#${number}`, () => ({ ...seeded("pull request", world.tail.plumbing.evalPulls.get(`${repo}#${number}`), `${repo}#${number}`) })),
+    ...evalOperations(world),
+  };
+}
+
+/** The reads of both evals, from the pull requests, commits and rows `world` is seeded with. */
+function evalOperations(world: FakeRowsWorld): Pick<CodeHostRows, "pullForReviewEvalOf" | "rowForReviewEvalOf" | "pastPullOf" | "commitsNamingOf"> {
+  const { evalPulls, pastPulls, namingCommits } = world.tail.plumbing;
+  return {
+    pullForReviewEvalOf: ({ repo, number }) => noted(world, `pullForReviewEvalOf ${repo}#${number}`, () => ({ ...seeded("pull request", evalPulls.get(`${repo}#${number}`), `${repo}#${number}`) })),
     rowForReviewEvalOf: ({ repo, number }) => noted(world, `rowForReviewEvalOf ${repo}#${number}`, () => reviewRowOf(world, repo, number)),
+    pastPullOf: ({ repo, number }) => noted(world, `pastPullOf ${repo}#${number}`, () => ({ ...seeded("pull request", pastPulls.get(`${repo}#${number}`), `${repo}#${number}`) })),
+    commitsNamingOf: ({ repo, text }) => noted(world, `commitsNamingOf ${repo} ${text}`, () => [...seeded("commit search", namingCommits.get(`${repo} ${text}`), `${repo} ${text}`)]),
   };
 }
 
