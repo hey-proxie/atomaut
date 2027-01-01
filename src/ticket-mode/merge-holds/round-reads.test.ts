@@ -6,6 +6,7 @@ import type { ReviewState } from "../../plugins/contracts/code-host/review.types
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { feedbackRound, finish } from "../queue/queue-transitions.ts";
 import { moveOutcomeHeads } from "../queue/review/queue-pull-heads.ts";
+import { ticketTextRead } from "../queue/ticket-reads/queue-held-text.ts";
 import { reconcileHolds } from "./review.ts";
 import { readWatchedHeads, reconcileRoundScope } from "./round-reads.ts";
 import { approvedAt, CONTROL, EMULATOR, entryIn, finishedRun, holdingBoard, inPhase, KEY, roundEnded, unapprovedAt } from "./round-scope-fixture.ts";
@@ -114,4 +115,26 @@ test("HEY-694: a run that ended with no answer is owed nothing new for a spared 
   await reconcileRoundScope(board.context, EMULATOR, { head: "e1", isApproved: true });
   await reconcileRoundScope(board.context, CONTROL, { head: "c2", isApproved: true });
   assert.equal(board.queue(), before, "nor for one the round did not spare");
+});
+
+/** A board with a round running, queued at 1 for feedback on #300, that spares #552, which nobody has approved. */
+function boardSparingUnapproved() {
+  const board = holdingBoard(finishedRun([EMULATOR, CONTROL], { [EMULATOR]: unapprovedAt("e1"), [CONTROL]: approvedAt("c1") }));
+  board.change((queue) => inPhase(feedbackRound(queue, KEY, { feedback: CONTROL, now: 1, heads: undefined }), "running"));
+  return board;
+}
+
+test("HEY-694: an unapproved pull request that a later Decision takes out of sparing waits the three minutes", async () => {
+  const board = boardSparingUnapproved();
+  assert.deepEqual(await board.pass(), [{ url: CONTROL, on: true }]);
+  board.change((queue) => ticketTextRead(queue, KEY, { description: "## Decisions\n\n* **Decision:** rebase announcement-emulator#552.", updatedAt: null }));
+  assert.deepEqual(await board.pass(180_000), []);
+  assert.deepEqual(await board.pass(180_001), [{ url: EMULATOR, on: true }]);
+});
+
+test("HEY-694: a round that ends with no answer owes no hold to an unapproved pull request it spared", async () => {
+  const board = boardSparingUnapproved();
+  await board.pass();
+  board.change((queue) => finish(queue, KEY, { outcome: { kind: "crashed", reason: "r" }, now: 2 }));
+  assert.deepEqual(await board.pass(2), []);
 });

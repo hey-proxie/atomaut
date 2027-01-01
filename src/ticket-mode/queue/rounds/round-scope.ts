@@ -32,7 +32,7 @@ export function roundScopeOf(entry: Entry, text: string): RoundScope | null {
     return read === undefined ? [] : { url, ...read };
   });
   const spared = named.length === 0 ? [] : heads.filter(({ url }) => !named.includes(url));
-  const unapproved = heads.filter((each) => !each.approved && !spared.includes(each));
+  const unapproved = heads.filter((each) => !each.approved);
   return spared.length + unapproved.length === 0 ? null : { spares: byUrl(spared), unapproved: byUrl(unapproved) };
 }
 

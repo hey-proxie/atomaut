@@ -41,7 +41,7 @@ function heldForRound(entry: Entry, held: Holds): string[] {
   const urls = openPulls(entry).map(({ url }) => url);
   if (hasRound(entry)) return urls.filter((url) => !isSpared(entry, url));
   if (!hasUnansweredRound(entry)) return [];
-  return urls.filter((url) => entry.roundScope?.unapproved[url] !== undefined && isOwedHold(held[url]));
+  return urls.filter((url) => !isSpared(entry, url) && entry.roundScope?.unapproved[url] !== undefined && isOwedHold(held[url]));
 }
 
 const isSpared = (entry: Entry, url: string): boolean => entry.roundScope?.spares[url] !== undefined;
