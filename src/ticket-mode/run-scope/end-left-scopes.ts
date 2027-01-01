@@ -37,7 +37,7 @@ import { log,messageOf, publishPlace, writerPlace } from "../pool/pool-state.ts"
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import type { Board, ListScopes, Memory, OpenPanes, PhasedRun } from "./end-left-scopes.types.ts";
 import { openPanes } from "./end-left-scopes/open-panes.ts";
-import { nameOf } from "./end-left-scopes/scope-names.ts";
+import { isBareScope, nameOf } from "./end-left-scopes/scope-names.ts";
 import { endScope } from "./end-scope.ts";
 import { forgetFailedScopes } from "./forget-failed-scopes.ts";
 import { runUnitName } from "./scope.ts";
@@ -207,12 +207,15 @@ export async function stopLeft(context: PoolContext, seams: ScopeSeams, scope: S
   const label = labelOf(scope.name);
   const killed = (what: string): void => sayOnce(context, `killed ${scope.name}`, `${label}: its left scope ${scope.name} ${what}`);
   try {
-    if (await endScope(seams, scope.name, killed) === "gone") return;
+    if (await endScope(seams, scope.name, killed) === "gone" || isKeeperAlone(scope)) return;
     sayOnce(context, `ended ${scope.name}`, `${label}: ended its left scope ${scope.name}, which held ${heldBy(scope)}`);
   } catch (error) {
     sayOnce(context, scope.name, `${label}: its left scope ${scope.name} (${heldBy(scope)}) was not ended (${messageOf(error)}); tried again at the next pass`);
   }
 }
+
+/** Whether the scope called `name` is a bare one whose `processes`, by their `commands`, are its keeper alone, as every finished run's is: ending it is no news. PURE. */
+const isKeeperAlone = ({ name, processes, commands = [] }: SliceScope): boolean => isBareScope(name) && processes === 1 && commands[0] === "sleep";
 
 /** How many `processes` a scope held, and their `commands`, the names alone, when they were read: never arguments, which can hold secrets. PURE. */
 function heldBy({ processes, commands = [] }: SliceScope): string {

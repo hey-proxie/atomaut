@@ -1,5 +1,5 @@
 // @ts-check
-/** What the open panes show: the run scope each shell is in, or the unit its environment names when it is in none yet. */
+/** What the open panes show: the run scope each shell is in, with its run's bare scope (HEY-676), or the unit its environment names when it is in none yet. */
 
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { HERDR_CALL_MS } from "../../pool/pool-herdr.ts";
@@ -10,7 +10,7 @@ import { paneIdsOf } from "../herdr-answers.ts";
 import { cgroupOf, RUN_UNIT_ENV } from "../scope.ts";
 import type { ScopeSeams } from "../scope.types.ts";
 import type { PaneShell } from "./open-panes.types.ts";
-import { nameOf } from "./scope-names.ts";
+import { bareScopeName, nameOf } from "./scope-names.ts";
 
 /**
  * Read every open pane's shell and its cgroup; a pane that closed since it was listed is not open. THROWS when the panes cannot be listed or an open one's shell cannot be read: the pass then stops nothing.
@@ -27,8 +27,11 @@ export async function openPanes(context: PoolContext, seams: ScopeSeams): Promis
       shells.push(closedPane(error));
     }
   }
-  return { scopes: new Set(shells.flatMap(({ scope }) => (scope === null ? [] : [scope]))), unscopedUnits: new Set(shells.flatMap(({ units }) => units)) };
+  return { scopes: new Set(shells.flatMap(({ scope }) => (scope === null ? [] : withBare(scope)))), unscopedUnits: new Set(shells.flatMap(({ units }) => units)) };
 }
+
+/** `scope` and, for a run's own, the name of its bare scope: what runs there is the pane's run too. PURE. */
+const withBare = (scope: string): string[] => [scope, bareScopeName(scope)].filter((name) => name !== null);
 
 /**
  * What a pane that closed after the listing shows, which is nothing. THROWS `error` when it says anything but that herdr has no such pane. PURE.
