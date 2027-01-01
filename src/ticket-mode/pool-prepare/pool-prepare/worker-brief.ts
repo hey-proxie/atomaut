@@ -15,6 +15,7 @@ import { readTicketComments } from "../../ticket-source/ticket-comments.ts";
 import { briefText } from "../../worker-files/worker-files.ts";
 import { toolCommandOf } from "../pool-pin.ts";
 import type { GatheredRun } from "../pool-prepare.types.ts";
+import { briefGuidance } from "./brief-guidance.ts";
 import { lessonsFor } from "./brief-lessons.ts";
 
 /**
@@ -33,7 +34,7 @@ export async function workerBrief(context: PoolContext, entry: Entry, run: Gathe
     stackedOn: stackedOn(entry, snapshot.entries), ...(entry.overlapStack !== undefined && { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues !== undefined && { continues: entry.continues }), ...(entry.stepBase !== undefined && { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repositoryOf(entry) ?? undefined, unpushable: unpushableClones(snapshot),
     notes, connectors, planned: entry.planned === true, drafts: settings.drafts, designTools: settings.designTools, capture: settings.capture, prReview: settings.prReview ?? undefined, keywords: source.keywords ?? DEFAULT_KEYWORDS,
     read, ...(await lateReadsOf(context, entry, ticket.key)), findings, closed: isClosed, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, lost: lostBeforeThisStart(entry), replaced, ...localReviewCommand,
-    lessons: lessonsFor(context, lessonRepos) });
+    lessons: lessonsFor(context, lessonRepos), guidance: await briefGuidance(context, lessonRepos, [ticket]) });
 }
 
 /**

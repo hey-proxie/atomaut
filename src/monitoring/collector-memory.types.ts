@@ -18,3 +18,9 @@ export type ServedDashboard = { dashboard: { panels: { title: string }[] } };
 
 /** What the tests read of the rendered Vector configuration's sinks. */
 export type MetricsSink = { sinks: { metrics: { inputs: string[] } } };
+
+/** The parts of a data source the tests read, in Grafana's provisioning file and in its answer. */
+export type DataSources = { datasources: DataSource[] };
+
+/** One data source, by its name. */
+export type DataSource = { name: string };

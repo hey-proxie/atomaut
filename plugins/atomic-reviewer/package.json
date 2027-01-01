@@ -10,7 +10,7 @@
   "agentOrg": {
     "name": "atomic",
     "concern": "reviewer",
-    "contract": "2.8",
+    "contract": "2.9",
     "description": "The gate's codex reviewer, started for each ready pull request.",
     "setUp": "Codex reviewer ready",
     "entry": "index.ts",

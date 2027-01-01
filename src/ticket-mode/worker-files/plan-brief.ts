@@ -54,6 +54,7 @@ export const PLANNING_DENY: readonly DenyRule[] = Object.freeze([
  * @param brief.claims the paths other tickets hold
  * @param brief.replan the replan the board asked for, when it did
  * @param brief.lessons the lessons of the repository the ticket is planned for, read as the run starts while tickets.lessons is on; none otherwise
+ * @param brief.guidance the project guidance of that repository, or empty
  * @param brief.replaced why the board replaced the planner with this fresh one, when it did
  */
 export function planBriefText(brief: PlanBriefInputs): string {
@@ -76,7 +77,7 @@ ${ticketCommentsText({ comments, ticket, audience: "plan" })}
 `;
 }
 
-function planContextText({ attachments, parent, blockers = [], findings = [], closed = [], replan, clones, uncloned = [], claims = [], lessons = [] }: PlanBriefInputs): string {
+function planContextText({ attachments, parent, blockers = [], findings = [], closed = [], replan, clones, uncloned = [], claims = [], lessons = [], guidance = "" }: PlanBriefInputs): string {
   const repos = reposText(clones);
   return `## Files from the ticket
 
@@ -88,7 +89,7 @@ Read them to plan, but never change them, commit in them or change their branche
 
 ${repos}${unclonedText(uncloned)}
 
-${claimsSection(claims)}${lessonsText(lessons, "planner")}
+${claimsSection(claims)}${guidance}${lessonsText(lessons, "planner")}
 `;
 }
 

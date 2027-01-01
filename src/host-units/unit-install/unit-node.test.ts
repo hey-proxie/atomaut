@@ -14,6 +14,7 @@ import { after, test } from "node:test";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { writeStoreFiles } from "../../monitoring/install-program/store-files.ts";
 import { secretPatterns } from "../../monitoring/journal.ts";
 import { defaultPlace } from "../../monitoring/place.ts";
 import { collectorUnit, vectorConfig } from "../../monitoring/render.ts";
@@ -184,8 +185,24 @@ test("an update's upkeep step delivers the release's alert rules to a store (HEY
   const ran: string[] = [];
   const alerts = { docker: (commandArguments: readonly string[]) => { ran.push(commandArguments.join(" ")); return commandArguments.includes("ps") ? "a\n" : "a grafana running 0"; }, say: () => {}, settle: () => {} };
   const seams = { run: () => {}, say: () => {}, settle: () => {} };
-  const steps = upkeepSteps({ monitoring: { place, seams, alerts } }).filter(({ name }) => name === "the alert rules");
+  const steps = upkeepSteps({ monitoring: { place, seams, alerts } }).filter(({ name }) => name === "Grafana's provisioning files");
   assert.deepEqual(hostInstallUnattended({ steps }), []);
   assert.ok(existsSync(join(place.dir, "grafana/provisioning/alerting/collector-memory.yaml")));
   assert.ok(ran.some((words) => words.endsWith("restart grafana")), ran.join("\n"));
+});
+
+test("an update's upkeep step delivers a changed data source file to a store (HEY-648)", () => {
+  const place = defaultPlace(temporaryDirectory("unit-node-datasources-"));
+  mkdirSync(place.dir, { recursive: true });
+  mkdirSync(place.unitDir, { recursive: true });
+  writeFileSync(join(place.unitDir, "monitoring-vector.service"), "unit");
+  writeStoreFiles(place.dir, 1000);
+  const installed = join(place.dir, "grafana/provisioning/datasources/datasources.yaml");
+  const released = readFileSync(installed, "utf8");
+  writeFileSync(installed, "apiVersion: 1\n");
+  const alerts = { docker: (commandArguments: readonly string[]) => commandArguments.includes("ps") ? "a\n" : "a grafana running 0", say: () => {}, settle: () => {} };
+  const seams = { run: () => {}, say: () => {}, settle: () => {} };
+  const steps = upkeepSteps({ monitoring: { place, seams, alerts } }).filter(({ name }) => name === "Grafana's provisioning files");
+  assert.deepEqual(hostInstallUnattended({ steps }), []);
+  assert.equal(readFileSync(installed, "utf8"), released);
 });

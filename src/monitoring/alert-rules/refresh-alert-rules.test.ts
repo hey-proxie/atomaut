@@ -1,4 +1,4 @@
-/** HEY-542: an update delivers the release's alert rules to the running store. */
+/** HEY-542, HEY-648: an update delivers all of the release's Grafana provisioning files, the alert rules among them, to the running store. */
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,6 +14,8 @@ import { refreshAlertRules } from "./refresh-alert-rules.ts";
 
 const NEW_RULE = "collector-memory.yaml";
 const OLD = "the rules before";
+const DATASOURCES = "datasources/datasources.yaml";
+const DASHBOARDS = "dashboards/dashboards.yaml";
 
 /** Checks that a refresh of the store `options` describe writes, restarts and says nothing. */
 function assertLeftAlone(options: Parameters<typeof store>[0]): void {
@@ -57,6 +59,17 @@ function store({ unit = true, container = true } = {}) {
 }
 
 const released = (name: string) => readFileSync(join(MONITORING_DIR, "grafana/provisioning/alerting", name), "utf8");
+const releasedProvisioning = (path: string) => readFileSync(join(MONITORING_DIR, "grafana/provisioning", path), "utf8");
+
+/** The text of the provisioning file at `path` of the store installed in `directory`. */
+const installedFile = (directory: string, path: string) => readFileSync(join(directory, "grafana/provisioning", path), "utf8");
+
+/** A store as `store()` makes it, whose data source and dashboard provider files are also older than the release's. */
+function storeWithOldProvisioning() {
+  const made = store();
+  for (const path of [DATASOURCES, DASHBOARDS]) writeFileSync(join(made.place.dir, "grafana/provisioning", path), OLD);
+  return made;
+}
 
 test("a new and a changed rule file are written and Grafana alone is restarted, and a second update runs nothing", () => {
   const { refresh, read, files, ran, said, place } = store();
@@ -86,7 +99,7 @@ test("a host that is no store, and a store whose containers were removed, are le
 test("a Grafana that is not running after the wait gets the files before back, and the step throws", () => {
   const { refresh, read, files, answers, restarts, said, place, commands } = store();
   answers.status = (restart) => restart === 1 ? "exited" : "running";
-  assert.throws(refresh, /did not stay up on this release's alert rules; the files before them are back\. not running: grafana/);
+  assert.throws(refresh, /did not stay up on this release's provisioning files; the files before them are back\. not running: grafana/);
   assert.ok(commands.every((command) => command.startsWith(`compose --project-name atomaut-monitoring --project-directory ${place.dir} `) || command.startsWith("inspect ")), commands.join("\n"));
   assert.equal(read("rules.yaml"), OLD);
   assert.equal(files().includes(NEW_RULE), false);
@@ -133,4 +146,50 @@ test("a replaced file is kept outside the folder Grafana reads", () => {
   refresh();
   assert.equal(readFileSync(join(place.dir, "alerting.bak/rules.yaml"), "utf8"), OLD);
   assert.deepEqual(readdirSync(join(place.dir, "alerting.bak")), ["rules.yaml"]);
+});
+
+test("a changed data source file and a changed dashboard provider file are written with one restart, and a second update runs nothing", () => {
+  const { refresh, place, restarts, ran } = storeWithOldProvisioning();
+  refresh();
+  assert.deepEqual([DATASOURCES, DASHBOARDS].map((path) => installedFile(place.dir, path)), [DATASOURCES, DASHBOARDS].map(releasedProvisioning));
+  assert.equal(restarts(), 1);
+  ran.length = 0;
+  refresh();
+  assert.deepEqual(ran, []);
+});
+
+test("a store with no folder for a file the release ships gets the folder and the file", () => {
+  const { refresh, place } = store();
+  rmSync(join(place.dir, "grafana/provisioning/datasources"), { recursive: true });
+  refresh();
+  assert.equal(installedFile(place.dir, DATASOURCES), releasedProvisioning(DATASOURCES));
+});
+
+test("a Grafana that does not stay up gets the old data source and rule files back, and loses a new one", () => {
+  const { refresh, place, answers, files } = storeWithOldProvisioning();
+  rmSync(join(place.dir, "grafana/provisioning", DASHBOARDS));
+  const startedOn: string[] = [];
+  answers.status = (restart) => {
+    startedOn.push(installedFile(place.dir, DATASOURCES));
+    return restart === 1 ? "exited" : "running";
+  };
+  assert.throws(refresh, /the files before them are back/);
+  assert.equal(startedOn[0], releasedProvisioning(DATASOURCES), "the new data source file was in place when Grafana was refused");
+  assert.deepEqual([installedFile(place.dir, DATASOURCES), installedFile(place.dir, "alerting/rules.yaml")], [OLD, OLD]);
+  assert.equal(files().includes(NEW_RULE), false);
+  assert.equal(existsSync(join(place.dir, "grafana/provisioning", DASHBOARDS)), false);
+});
+
+test("a replaced data source file is kept in datasources.bak, and a rule file still in alerting.bak", () => {
+  const { refresh, place } = storeWithOldProvisioning();
+  refresh();
+  assert.deepEqual([["datasources", "datasources.yaml"], ["alerting", "rules.yaml"]].map(([folder, name]) => readFileSync(join(place.dir, `${folder}.bak`, name), "utf8")), [OLD, OLD]);
+});
+
+test("a file changed since an update that is still owed is kept beside the backup of the one Grafana ran on", () => {
+  const { refresh, folder, place } = store();
+  writeFileSync(join(folder, "rules.yaml"), "edited by hand");
+  writeFileSync(join(place.dir, "alerts.owed"), JSON.stringify([{ path: join(folder, "rules.yaml"), installed: OLD }]));
+  refresh();
+  assert.deepEqual(["rules.yaml", "rules.yaml.replaced"].map((name) => readFileSync(join(place.dir, "alerting.bak", name), "utf8")), [OLD, "edited by hand"]);
 });

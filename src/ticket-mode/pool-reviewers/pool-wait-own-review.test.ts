@@ -10,7 +10,7 @@ import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.t
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { poolWorkSettled, releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
+import { poolWorkSettled, releasingAfter, until, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { OPENED_FILE } from "../worker-files/worker-files.ts";
@@ -159,6 +159,7 @@ test("HEY-155: a start that never answers does not hold back the trouble prompt 
   const reviewer = reviewerStartingWith(async () => { asks += 1; return started.promise; });
   await releasingAfter(() => started.resolve({ refusal: "the test is over" }), async () => {
     const run = await waitingOnOwn({ feedback: { conflicting: true }, reviewer, holdsAsk: true });
+    await until(() => asks > 0, "the reviewer is asked to start");
     await run.passes(8);
     assert.deepEqual(run.pool.workNames(), ["NBF-1: the ask for the review it waits on"]);
     assert.equal(run.prompts().length, 1, "a conflict at a green head is told to the worker though a start is under way");

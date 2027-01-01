@@ -112,7 +112,7 @@ function monitoringSteps(dependencies: UnitsInstallDependencies): UpkeepStep[] {
     { name: "the monitoring rules", run: () => refreshRules({ place, seams }) },
     { name: "the read door", run: () => refreshDoor({ place, seams }) },
     { name: "the store's settings", run: () => refreshStoreSettings({ place, seams: store }) },
-    { name: "the alert rules", run: () => refreshAlertRules({ place, seams: alerts }) },
+    { name: "Grafana's provisioning files", run: () => refreshAlertRules({ place, seams: alerts }) },
     { name: "the monitoring tunnel's release script", run: () => refreshReleaseScript(place, seams) },
     { name: "the dashboards", run: () => refreshDashboards({ place, seams: dashboards }) },
   ];

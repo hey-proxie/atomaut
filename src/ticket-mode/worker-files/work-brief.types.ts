@@ -21,6 +21,8 @@ export type WorkBriefInputs = {
   replaced?: string;
   localReviewCommand?: string;
   lessons?: readonly RepositoryLessons[];
+  /** The project guidance section, empty when the repositories have none. */
+  guidance?: string;
 };
 
 /** Whether the ticket was planned. */

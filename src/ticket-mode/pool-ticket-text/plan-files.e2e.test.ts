@@ -57,7 +57,7 @@ function board(entry: Readonly<Record<string, unknown>> = {}): Board {
   const stateDirectory = temporaryDirectory("plan-files-");
   let queue = { entries: [{ ticket: { key: "A-1", description: "" }, ...entry }], runLog: {} } as unknown as Queue;
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
-  const context = { settings: { stateDir: stateDirectory, plan: "plan" }, store, now: () => 1000 } as unknown as PoolContext;
+  const context = { settings: { stateDir: stateDirectory, plan: "plan", clones: {} }, store, now: () => 1000 } as unknown as PoolContext;
   const paths = join(ticketDirectory({ stateDir: stateDirectory } as never, "A-1"), "paths");
   mkdirSync(paths, { recursive: true });
   const held = (): Entry => queue.entries[0];
