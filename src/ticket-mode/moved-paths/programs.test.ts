@@ -8,6 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { present } from "../../lib/present.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { followOverlaps } from "../pool-start/pool-overlap.ts";
+import { inTurn } from "./clone-memory.ts";
 import { emptyHistory, removalSince } from "./history.ts";
 import { branchWith, land, movedPool, REPO } from "./moved.test.support.ts";
 import type { Branch, Commit, Pool } from "./moved.test.support.types.ts";
@@ -225,6 +226,17 @@ test("HEY-677: a read whose git never ends is given up on, and the next one star
   await sleep(200);
   Object.assign(pool.clock, { at: pool.clock.at + MOVED_TTL_MS });
   assert.deepEqual(takeMovedToRead(pool.context).keys().toArray(), [REPO]);
+});
+
+test("HEY-677: a read given up on shares no history with the reads after it", async () => {
+  const memory = { history: emptyHistory(), diffs: new Map(), turn: Promise.resolve(), isReading: false };
+  const { history } = memory;
+  await inTurn(memory, async () => "read", 10_000);
+  await memory.turn;
+  assert.equal(memory.history, history, "a read that ended in time hands its history on");
+  void inTurn(memory, () => Promise.withResolvers<null>().promise, 2);
+  await memory.turn;
+  assert.notEqual(memory.history, history);
 });
 
 test("HEY-677: a start waits for the read under way and then asks at the commit the branch is at by then", async () => {

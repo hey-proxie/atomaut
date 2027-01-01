@@ -2,7 +2,7 @@
 /**
  * What a pool's reads of moved paths keep of each clone between them (HEY-677): what git said of its default branch, and the order of the reads, one of which at a time asks its git.
  */
-import { withinTime } from "../../install/time-limit.ts";
+import { TimeLimitError, withinTime } from "../../install/time-limit.ts";
 import { defaultRef } from "../generated-files/read.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Clone } from "./find.types.ts";
@@ -65,7 +65,7 @@ async function unmarkAfter(memory: CloneMemory, turn: Promise<unknown>): Promise
  */
 export function inTurn<T>(memory: CloneMemory, read: CloneRead<T>, abandonMs: number): Promise<T> {
   const done = after(memory.turn, read);
-  Object.assign(memory, { turn: ended(done, memory.turn, abandonMs) });
+  Object.assign(memory, { turn: ended(memory, done, abandonMs) });
   return done;
 }
 
@@ -76,11 +76,13 @@ async function after<T>(turn: Promise<unknown>, read: CloneRead<T>): Promise<T> 
 }
 
 /**
- * The end of the turn of `read`, which began after `turn`: however the read ends, its failure being its own caller's, or `abandonMs` after it began, since a git that never exits would otherwise stop the clone being read.
+ * The end of the turn of `read`, which began after the turn `memory` holds now: however the read ends, its failure being its own caller's, or `abandonMs` after it began, since a git that never exits would otherwise stop the clone being read.
+ * A read given up on may still resume, so the reads after it keep a history of their own, which it cannot write answers of an older commit into.
  */
-async function ended(read: Promise<unknown>, turn: Promise<unknown>, abandonMs: number): Promise<void> {
-  await turn;
-  await Promise.allSettled([withinTime(abandonMs, "a read of moved files that was given up on", read)]);
+async function ended(memory: CloneMemory, read: Promise<unknown>, abandonMs: number): Promise<void> {
+  await memory.turn;
+  const [outcome] = await Promise.allSettled([withinTime(abandonMs, "a read of moved files that was given up on", read)]);
+  if (outcome.status === "rejected" && outcome.reason instanceof TimeLimitError) Object.assign(memory, { history: emptyHistory() });
 }
 
 /** Drop what is kept of the paths the read of a clone did not ask about, from its `history`: none in `asked`, so no run claims them now. */

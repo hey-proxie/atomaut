@@ -16,7 +16,7 @@ export type Found = Readonly<{ to: string | null; pull: number; commit: string; 
 export type Searched = Readonly<{ since: number; removal: Removal | null }>;
 
 /** What a `log` of one commit of a clone needs: its git, folder and that commit. */
-export type Asked = Pick<Clone, "git" | "folder" | "head">;
+export type AtCommit = Pick<Clone, "git" | "folder" | "head">;
 
 /** A path and the time from which its removal matters. */
 export type Dated = readonly [path: string, since: number];

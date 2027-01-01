@@ -6,7 +6,7 @@
 import { posix } from "node:path";
 
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { Asked, Clone, Dated, History, LoggedCommit, Removal, Removed, Search, Searched } from "./find.types.ts";
+import type { AtCommit, Clone, Dated, History, LoggedCommit, Removal, Removed, Search, Searched } from "./find.types.ts";
 import { parseLog } from "./git-output.ts";
 import type { Claims } from "./read.types.ts";
 
@@ -88,7 +88,7 @@ async function search({ git, folder, head, history }: Clone, paths: readonly Dat
 }
 
 /** The last removal of each of the `paths` in `clone` by one `log` of all of them, or one path at a time when that lists more than git's output is taken. */
-async function searchTogether(clone: Asked, paths: readonly Dated[]): Promise<Removed[]> {
+async function searchTogether(clone: AtCommit, paths: readonly Dated[]): Promise<Removed[]> {
   const earliest = Math.min(...paths.map(([, since]) => since));
   const logged = await attemptAsync(() => removalsLog(clone, { since: earliest, paths: paths.map(([path]) => path) }));
   if (!logged.ok) return searchOneByOne(clone, paths, logged.error);
@@ -97,7 +97,7 @@ async function searchTogether(clone: Asked, paths: readonly Dated[]): Promise<Re
 }
 
 /** The last removal of each of the `paths` in `clone` by a `log` of its own that lists no file, when `error` says the log of them all was too long. Throws any other `error`. */
-async function searchOneByOne(clone: Asked, paths: readonly Dated[], error: unknown): Promise<Removed[]> {
+async function searchOneByOne(clone: AtCommit, paths: readonly Dated[], error: unknown): Promise<Removed[]> {
   if ((error as NodeJS.ErrnoException).code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") throw error;
   const found: Removed[] = [];
   for (const [path, since] of paths) {
@@ -108,7 +108,7 @@ async function searchOneByOne(clone: Asked, paths: readonly Dated[], error: unkn
 }
 
 /** The `log` of the commits of the line of `head` (`git` in `folder`) that removed something of the asked `paths` since `since`, cut short by `limit`. */
-function removalsLog({ git, folder, head }: Asked, { since, paths, limit = [] }: Search): Promise<string> {
+function removalsLog({ git, folder, head }: AtCommit, { since, paths, limit = [] }: Search): Promise<string> {
   return git(folder, ["--literal-pathspecs", ...LOG, ...limit, "--diff-filter=D", `--since=${new Date(since).toISOString()}`, head, "--", ...paths]);
 }
 
@@ -132,7 +132,7 @@ async function didCarry({ git, folder, head, history }: Clone): Promise<boolean>
  * The commits of the line of `head` (`git` in `folder`) that are newer than `old`, newest first, or null when `old` is not on it or git cannot say, as of a commit the clone no longer has.
  * The whole line is then searched again, which says what is wrong if anything is.
  */
-async function commitsSince({ git, folder, head }: Asked, old: string): Promise<readonly LoggedCommit[] | null> {
+async function commitsSince({ git, folder, head }: AtCommit, old: string): Promise<readonly LoggedCommit[] | null> {
   const logged = await attemptAsync(() => git(folder, [...LOG, head, "--not", `${old}^@`]));
   if (!logged.ok) return null;
   const commits = parseLog(logged.value);

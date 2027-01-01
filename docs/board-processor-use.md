@@ -55,6 +55,22 @@ At the same commit only a claim not asked before starts a program, beside the `g
 
 The listing is not of the whole tree: `atomaut`'s is 847 KB, close to the 1 MB of output the board's `git` takes.
 
+## The before reading
+
+The 50 minutes to 19:33Z on 1 January 2027 on `agents`, which is all the figures held then, with 4 to 10 runs. Steps 2 and 3 are measured against it.
+
+| | Before |
+|---|---|
+| Processor use of the service | 1.12 cores on average, 1.50 over the highest 10 minutes |
+| Main thread, V8's helpers | 0.36 and 0.07 cores |
+| Programs the board's process started | 25,603, about 512 a minute |
+| `git ls-tree` | 11,158 |
+| `herdr` | 3,721 |
+| `gh` | 3,538 |
+| `git log` | 3,052 |
+| `busctl` | 1,928 |
+| `git rev-parse` | 652 |
+
 ## The figures
 
 Sent once a minute with the board's other figures, each a counter with a `host` label. A restart shows as a reset.
