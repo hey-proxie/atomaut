@@ -56,8 +56,11 @@ function appenderTo(path: string, lead: string): Append {
 /** The outcomes of the lines of `text`; a line that was torn by a kill is ignored. */
 function keptIn(text: string): Map<string, Outcome> {
   const lines = text.split("\n").map((line) => attempt(() => JSON.parse(line) as JournalLine));
-  return new Map(lines.flatMap((line) => (line.ok ? [[line.value.fault, line.value.outcome] as const] : [])));
+  return new Map(lines.flatMap((line) => (line.ok && isWhole(line.value.outcome) ? [[line.value.fault, line.value.outcome] as const] : [])));
 }
+
+/** Whether `outcome` can be taken over: a `not-caught` one of an older journal does not say what was skipped, so its fault is tried again (HEY-671). */
+const isWhole = (outcome: Outcome): boolean => outcome.kind !== "not-caught" || "already" in outcome;
 
 async function removeOld(directory: string): Promise<void> {
   const names = await readdir(directory);

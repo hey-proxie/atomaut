@@ -28,7 +28,7 @@ async function keepingA(directory: string): Promise<void> {
 test("HEY-489: caught, limit and not-caught faults are kept, by their path, place and text; not-run and partial ones are tried again", async () => {
   const directory = temporaryDirectory("journal-");
   const first = await openJournal(directory, parts, KEPT);
-  const outcomes: Outcome[] = [CAUGHT, { kind: "limit", limit: "time", limitMs: 3 }, { kind: "not-caught", isSkipped: false }, { kind: "not-run", why: "x" }, { kind: "partial", ran: 1, of: 2, isSkipped: false, unverdicted: 0 }];
+  const outcomes: Outcome[] = [CAUGHT, { kind: "limit", limit: "time", limitMs: 3 }, { kind: "not-caught", isSkipped: false, already: { names: ["a > b"], unnamed: 1 } }, { kind: "not-run", why: "x" }, { kind: "partial", ran: 1, of: 2, isSkipped: false, unverdicted: 0, already: { names: [], unnamed: 0 } }];
   for (const [at, outcome] of outcomes.entries()) first.keep({ fault: fault(String(at)), outcome });
   const second = await openJournal(directory, parts, KEPT);
   assert.deepEqual(outcomes.map((_, at) => second.outcomeOf({ ...fault(String(at)), words: "renamed" })), [...outcomes.slice(0, 3), undefined, undefined]);
@@ -59,4 +59,14 @@ test("HEY-489: a changed tree, command or folder starts afresh, as `--fresh` doe
   utimesSync(old, new Date(0), new Date(0));
   await openJournal(directory, parts, KEPT);
   assert.ok(!readdirSync(directory).includes("old.jsonl"));
+});
+
+/** The line of a journal that has `outcome` for the fault of `text`. */
+const line = (text: string, outcome: object): string => `${JSON.stringify({ fault: JSON.stringify(["a.py", 0, 1, text]), outcome })}\n`;
+
+test("HEY-671: a not-caught line that does not say what was skipped is tried again, and an older caught one is taken over", async () => {
+  const directory = temporaryDirectory("journal-");
+  writeFileSync(join(directory, journalName(parts)), line("old", { kind: "not-caught", isSkipped: false }) + line("a", CAUGHT));
+  const journal = await openJournal(directory, parts, KEPT);
+  assert.deepEqual([fault("old"), fault("a")].map(journal.outcomeOf), [undefined, CAUGHT]);
 });

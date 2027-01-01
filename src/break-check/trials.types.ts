@@ -3,7 +3,7 @@ import type { RunWait } from "./copies/copy-watch.types.ts";
 import type { Choice } from "./faults/chosen-faults.types.ts";
 import type { GaveWay } from "./host-share/give-way.types.ts";
 import type { Clock, Fault, OnSettled, Outcome, Run, RunEnd, Selection, Tried } from "./index.types.ts";
-import type { Observed, Verdict } from "./index/verdict.types.ts";
+import type { Observed, Unrun, Verdict } from "./index/verdict.types.ts";
 
 /** What one job does until it has no more to do. */
 export type Working = (shared: SharedTrials, job: number) => Promise<void>;
@@ -63,8 +63,11 @@ export type SharedTrials = Trials & Readonly<{
   problems: Set<string>;
 }>;
 
-/** One fault under trial: `of` test files reach it, `ran` of them have passed with it, `isSkipped` says one was skipped, and `unverdicted` of the change's own have given no verdict yet. `setAside` is why a run of those could not be used. */
-export type Attempt = Readonly<{ fault: Fault; of: number; ran: number; isSkipped: boolean; unverdicted: number; setAside?: string }>;
+/** One fault under trial: `of` test files reach it, `ran` of them have passed with it, `isSkipped` says one of those was skipped with it, `already` has the tests skipped without it, `isFailing` says one failed without it where none passed, and `unverdicted` of the change's own have given no verdict yet. `setAside` is why a run of those could not be used. */
+export type Attempt = Readonly<{ fault: Fault; of: number; ran: number; isSkipped: boolean; already: Unrun; isFailing?: boolean; unverdicted: number; setAside?: string }>;
+
+/** A verdict of a run that said nothing against its fault. */
+export type Silent = Extract<Verdict, { kind: "passed" | "blind" }>;
 
 /** What puts a source's tests in order: the source `file`, and the test files the change adds or changes. */
 export type Ordering = Readonly<{ file?: string; changed?: ReadonlySet<string> }>;

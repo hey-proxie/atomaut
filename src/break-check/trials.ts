@@ -1,9 +1,8 @@
 /** Each fault against the tests that reach its file, the change's own first and then nearest first, until one fails or the time of the whole run ends. It runs nothing itself: `Trials.run` does. */
 import { attemptAsync } from "../lib/attempt.ts";
 import type { Fault, Outcome, ReachingTest, RunEnd, Tried } from "./index.types.ts";
-import type { Skipping } from "./index/table.types.ts";
-import type { Verdict } from "./index/verdict.types.ts";
-import type { Attempt, Batch, BatchRun, Broken, Crowded, Further, Helpers, LiveJobs, Ordering, Passing, Settled, SharedTrials, TrialResults, Trials, Turn, Unbroken, Unmade, Waiting, Working } from "./trials.types.ts";
+import type { Unrun, Verdict } from "./index/verdict.types.ts";
+import type { Attempt, Batch, BatchRun, Broken, Crowded, Further, Helpers, LiveJobs, Ordering, Passing, Settled, SharedTrials, Silent, TrialResults, Trials, Turn, Unbroken, Unmade, Waiting, Working } from "./trials.types.ts";
 import { observedOf, verdictOf } from "./verdict.ts";
 
 /** The most test files of one run: the first in order are tried before the rest are loaded. */
@@ -15,6 +14,8 @@ const TIME_FACTOR = 3;
 
 const TIME_ENDED = "the time for the whole run ended";
 const NONE_PASSES = "no test that reaches it passes without the fault";
+const ALL_SKIPPED = "every test that reaches it is skipped, also with no fault";
+const NONE_SKIPPED: Unrun = { names: [], unnamed: 0 };
 const TOO_BUSY = "the host was too busy for its time limit";
 
 /** Why a run that did not end by itself says nothing of a fault. */
@@ -56,7 +57,7 @@ function waitingOf(trials: Trials, fault: Fault, at: number): Waiting {
   const tests = trials.tests[fault.file] ?? [];
   const changed = trials.changed ?? new Set<string>();
   const unverdicted = tests.filter(({ test }) => changed.has(test)).length;
-  return { at, attempt: { fault, of: tests.length, ran: 0, isSkipped: false, unverdicted }, batches: batchesOf(tests, { file: fault.file, changed }) };
+  return { at, attempt: { fault, of: tests.length, ran: 0, isSkipped: false, already: NONE_SKIPPED, unverdicted }, batches: batchesOf(tests, { file: fault.file, changed }) };
 }
 
 /** The jobs of a trial: the first ones, as many as it asked for, and the further ones that its helpers start while there is room for them. */
@@ -176,22 +177,31 @@ function onward(shared: SharedTrials, attempt: Attempt, { files, verdict }: Batc
 }
 
 /** `attempt` once the run of `files` has said nothing against its fault, as `verdict` has it; `isOfChanged` when they are the change's own. */
-function afterPassing(attempt: Attempt, { files, isOfChanged }: Passing, verdict: Skipping & Pick<Verdict, "kind">): Attempt {
-  const isSkipped = attempt.isSkipped || verdict.isSkipped;
-  if (verdict.kind !== "passed") return { ...attempt, isSkipped };
+function afterPassing(attempt: Attempt, { files, isOfChanged }: Passing, verdict: Silent): Attempt {
+  const already = togetherOf(attempt.already, verdict.already);
+  if (verdict.kind === "blind") return { ...attempt, already, ...(verdict.isFailing && { isFailing: true }) };
   const unverdicted = isOfChanged ? attempt.unverdicted - files.length : attempt.unverdicted;
-  return { ...attempt, isSkipped, ran: attempt.ran + files.length, unverdicted };
+  return { ...attempt, already, isSkipped: attempt.isSkipped || verdict.isSkipped, ran: attempt.ran + files.length, unverdicted };
+}
+
+/** The skipped tests of the `first` run and the `second`, each named one once. */
+function togetherOf(first: Unrun, second: Unrun): Unrun {
+  const isUncounted = first.isUncounted === true || second.isUncounted === true;
+  return { names: [...new Set([...first.names, ...second.names])], unnamed: first.unnamed + second.unnamed, ...(isUncounted && { isUncounted }) };
 }
 
 /** What is said of the fault of `attempt`, which no batch is left for. */
 function exhausted(attempt: Attempt): Outcome {
-  const { of, ran, isSkipped, setAside } = attempt;
+  const { of, ran, isSkipped, already, setAside } = attempt;
   if (of === 0) return { kind: "no-test" };
-  if (ran === 0) return { kind: "not-run", why: setAside ?? NONE_PASSES };
-  return setAside === undefined ? { kind: "not-caught", isSkipped } : partialOf(attempt);
+  if (ran === 0) return { kind: "not-run", why: setAside ?? nonePassWhy(attempt) };
+  return setAside === undefined ? { kind: "not-caught", isSkipped, already } : partialOf(attempt);
 }
 
-const partialOf = ({ ran, of, isSkipped, unverdicted }: Attempt): Outcome => ({ kind: "partial", ran, of, isSkipped, unverdicted });
+/** Why no test passed without the fault: all were skipped, where `isFailing` does not say one failed and `already` has one. */
+const nonePassWhy = ({ isFailing, already }: Attempt): string => (isFailing !== true && already.names.length + already.unnamed > 0 ? ALL_SKIPPED : NONE_PASSES);
+
+const partialOf = ({ ran, of, isSkipped, unverdicted, already }: Attempt): Outcome => ({ kind: "partial", ran, of, isSkipped, unverdicted, already });
 
 /** The test files of `tests` in the runs they are tried in: those of `changed`, then the near ones and the one named after `file` beside it, then the rest, each nearest first and no run of two of these. */
 export function batchesOf(tests: readonly ReachingTest[], { file, changed }: Ordering = {}): string[][] {
@@ -267,6 +277,7 @@ function unusable(shared: SharedTrials, end: RunEnd, files: readonly string[]): 
 const tailWords = ({ tail }: RunEnd): string => (tail === undefined ? "" : `; the last lines it printed:\n\n\`\`\`\n${tail}\n\`\`\``);
 
 function unbrokenWhy(end: RunEnd, files: readonly string[]): string {
+  if (end.stopped === null && end.report?.isAllSkipped === true) return `every test of ${files.join(", ")} was skipped`;
   if (end.stopped === "memory") return `the unbroken run of ${files.join(", ")} reached the memory limit: pass a larger --memory`;
   if (end.stopped !== null) return STOPPED[end.stopped] ?? "the unbroken run was stopped";
   if (end.tail !== undefined) return `the unbroken run of ${files.join(", ")} failed or ran no test`;

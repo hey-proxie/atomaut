@@ -1,5 +1,7 @@
 /** What every part of a break check speaks of: the fault, a run of the tests, how that run ended and what the fault came to. What one part alone speaks of is in its own `.types.ts`, or under `index/`. */
 
+import type { Unrun } from "./index/verdict.types.ts";
+
 /** One small fault: replace `source.slice(start, end)` of `file` with `text`. `words` says what it does, and `line` where. */
 export type Fault = Readonly<{
   file: string;
@@ -33,8 +35,8 @@ export type Selection = Readonly<{
   isByExitCode?: boolean;
 }>;
 
-/** The part of rstest's JSON report that is read. */
-export type TestReport = Readonly<{ tests?: ReadonlyArray<Readonly<{ testPath: string; fullName: string; status: string }>> }>;
+/** The part of rstest's JSON report that is read. The rest is said only of a command judged by its exit code: tests it counts as skipped and does not name, that every test was skipped, and that its output cannot be counted. */
+export type TestReport = Readonly<{ tests?: ReadonlyArray<Readonly<{ testPath: string; fullName: string; status: string }>>; unnamedSkipped?: number; isAllSkipped?: boolean; isUncounted?: boolean }>;
 
 /** Why a run ended before its command did: one of its own two limits, or something else. */
 export type Stop = "memory" | "time" | "host" | "deadline" | "paused" | "changed";
@@ -67,8 +69,8 @@ export type Clock = () => number;
 export type Outcome =
   | Readonly<{ kind: "caught"; exit?: number; isUnknownRunner?: boolean }>
   | Readonly<{ kind: "limit"; limit: "memory" | "time"; limitMs: number }>
-  | Readonly<{ kind: "not-caught"; isSkipped: boolean }>
-  | Readonly<{ kind: "partial"; ran: number; of: number; isSkipped: boolean; unverdicted: number }>
+  | Readonly<{ kind: "not-caught"; isSkipped: boolean; already: Unrun }>
+  | Readonly<{ kind: "partial"; ran: number; of: number; isSkipped: boolean; unverdicted: number; already: Unrun }>
   | Readonly<{ kind: "no-test" }>
   | Readonly<{ kind: "not-run"; why: string }>;
 

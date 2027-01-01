@@ -33,11 +33,11 @@ async function outcomeOf({ run, tests = [NEAR], now = () => 0 }: TrialOf) {
 
 test("HEY-439: a test that passed and now fails is a catch, and every test passing is not caught", async () => {
   assert.deepEqual(await outcomeOf({ run: running(({ files }) => ended({ report: report(files, "fail") })) }), { kind: "caught" });
-  assert.deepEqual(await outcomeOf({ run: running(({ files }) => ended({ report: report(files) })) }), { kind: "not-caught", isSkipped: false });
+  assert.deepEqual(await outcomeOf({ run: running(({ files }) => ended({ report: report(files) })) }), { kind: "not-caught", isSkipped: false, already: { names: [], unnamed: 0 } });
 });
 
 test("HEY-439: a test skipped with the fault is not a catch, and is said", async () => {
-  assert.deepEqual(await outcomeOf({ run: running(({ files }) => ended({ report: report(files, "skip") })) }), { kind: "not-caught", isSkipped: true });
+  assert.deepEqual(await outcomeOf({ run: running(({ files }) => ended({ report: report(files, "skip") })) }), { kind: "not-caught", isSkipped: true, already: { names: [], unnamed: 0 } });
 });
 
 test("HEY-439: a file no test reaches is NO TEST", async () => {
@@ -91,7 +91,7 @@ test("HEY-439: a test that fails with no fault is left out and named, and the ru
   const run = oneRed(bails);
   const { tried, alreadyFailing } = await runTrials({ faults: [FAULT], tests: { "src/a.ts": two }, jobs: 1, deadline: 10, now: () => 0, run });
   assert.deepEqual(alreadyFailing, ["src/red.test.ts > t"]);
-  assert.deepEqual(tried[0].outcome, { kind: "not-caught", isSkipped: false });
+  assert.deepEqual(tried[0].outcome, { kind: "not-caught", isSkipped: false, already: { names: [], unnamed: 0 } });
   assert.deepEqual(bails, [false]);
 });
 
@@ -102,7 +102,7 @@ test("HEY-439: the nearest tests passing before the time ends is NOT CAUGHT by K
     return ended({ report: report(files) });
   });
   const tests = [NEAR, { test: "src/far.test.ts", distance: 3 }];
-  assert.deepEqual(await outcomeOf({ run, tests, now: () => clock }), { kind: "partial", ran: 1, of: 2, isSkipped: false, unverdicted: 0 });
+  assert.deepEqual(await outcomeOf({ run, tests, now: () => clock }), { kind: "partial", ran: 1, of: 2, isSkipped: false, unverdicted: 0, already: { names: [], unnamed: 0 } });
 });
 
 test("HEY-439: the changed and directly importing tests run first, then the rest by distance, eight to a run", () => {
@@ -234,14 +234,14 @@ async function changedOutcome({ unbroken = "pass", ends = Infinity, tests = [NEA
 test("HEY-515: a row cut short says how many changed tests gave no verdict, and none once they all did", async () => {
   const more = [FAR, ...nears(9)];
   const { outcome } = await changedOutcome({ ends: 1, tests: more });
-  assert.deepEqual(outcome, { kind: "partial", ran: 1, of: 10, isSkipped: false, unverdicted: 0 });
+  assert.deepEqual(outcome, { kind: "partial", ran: 1, of: 10, isSkipped: false, unverdicted: 0, already: { names: [], unnamed: 0 } });
   const blind = await changedOutcome({ unbroken: "skip", ends: 2, tests: more });
-  assert.deepEqual(blind.outcome, { kind: "partial", ran: 8, of: 10, isSkipped: true, unverdicted: 1 });
+  assert.deepEqual(blind.outcome, { kind: "partial", ran: 8, of: 10, isSkipped: false, unverdicted: 1, already: { names: ["src/far.test.ts > t"], unnamed: 0 } });
 });
 
 test("HEY-515: a changed test whose run without the fault cannot be used does not settle the fault: the others are still tried", async () => {
   const { outcome, problems } = await changedOutcome({ unbroken: "none" });
-  assert.deepEqual(outcome, { kind: "partial", ran: 1, of: 2, isSkipped: false, unverdicted: 1 });
+  assert.deepEqual(outcome, { kind: "partial", ran: 1, of: 2, isSkipped: false, unverdicted: 1, already: { names: [], unnamed: 0 } });
   assert.deepEqual(problems, ["the unbroken run of src/far.test.ts gave no test result"]);
 });
 
@@ -350,7 +350,7 @@ const CROWDED: Partial<RunEnd> = { stopped: "time", report: null, isCrowded: tru
 
 test("HEY-533: a time limit on a crowded host is tried once more, and a second one is NOT RUN", async () => {
   assert.deepEqual(await crowdedOutcome([CROWDED, CROWDED]), { outcome: { kind: "not-run", why: "the host was too busy for its time limit" }, count: 2 });
-  assert.deepEqual(await crowdedOutcome([CROWDED, {}]), { outcome: { kind: "not-caught", isSkipped: false }, count: 2 });
+  assert.deepEqual(await crowdedOutcome([CROWDED, {}]), { outcome: { kind: "not-caught", isSkipped: false, already: { names: [], unnamed: 0 } }, count: 2 });
 });
 
 test("HEY-533: a time limit on a host that was not crowded is caught as before", async () => {
@@ -362,7 +362,7 @@ test("HEY-533: after a crowded run, the next batch of tests has its own second t
   let count = 0;
   const ends = [CROWDED, {}, CROWDED, {}];
   const run = running(({ files }) => ended({ report: report(files), ...ends[count++] }));
-  assert.deepEqual(await outcomeOf({ run, tests }), { kind: "not-caught", isSkipped: false });
+  assert.deepEqual(await outcomeOf({ run, tests }), { kind: "not-caught", isSkipped: false, already: { names: [], unnamed: 0 } });
   assert.equal(count, 4);
 });
 
@@ -371,4 +371,37 @@ test("HEY-533: a further job that is no longer wanted by the time its copy is ma
   const { helpers } = helping({ adding: 1, isWanted: () => asked.shift() === true });
   const { jobs, tried } = await jobsWith(3, helpers);
   assert.deepEqual([[...new Set(jobs)], tried.length], [[0], 3]);
+});
+
+/** The test named `t` of each of `files` passes, and beside it `src/own.test.ts > needs home` is skipped, with a fault or without. */
+const withSkipped: Run = async ({ files }) => ended({ report: { tests: [...(report(files).tests ?? []), { testPath: "src/own.test.ts", fullName: "needs home", status: "skip" }] } });
+const NINE = nears(9);
+const SKIPPED_ONCE = { names: ["src/own.test.ts > needs home"], unnamed: 0 };
+
+test("HEY-671: a test skipped with no fault reaches the not-caught outcome, once over every batch", async () => {
+  assert.deepEqual(await outcomeOf({ run: withSkipped, tests: NINE }), { kind: "not-caught", isSkipped: false, already: SKIPPED_ONCE });
+});
+
+test("HEY-671: it reaches a partial outcome too", async () => {
+  let count = 0;
+  const run: Run = async (request) => (request.fault !== null && count++ > 0 ? ended({ stopped: "host", report: null }) : withSkipped(request));
+  assert.deepEqual(await outcomeOf({ run, tests: NINE }), { kind: "partial", ran: 8, of: 9, isSkipped: false, unverdicted: 0, already: SKIPPED_ONCE });
+});
+
+/** Every run has one test of each of `statuses`, named by it. */
+const endingAs = (...statuses: string[]): Run => async ({ files }) => ended({ report: { tests: statuses.map((status) => ({ testPath: files[0], fullName: status, status })) } });
+
+test("HEY-671: where every test that reaches the file is skipped, that is why it is not run; one that fails is not skipped", async () => {
+  assert.deepEqual(await outcomeOf({ run: endingAs("skip") }), { kind: "not-run", why: "every test that reaches it is skipped, also with no fault" });
+  for (const run of [endingAs("skip", "fail"), endingAs("todo")]) assert.deepEqual(await outcomeOf({ run }), { kind: "not-run", why: "no test that reaches it passes without the fault" });
+});
+
+test("HEY-671: a command whose tests are all skipped cannot run, and says so", async () => {
+  const { results } = await wholeCommand({ end: { report: { tests: [], isAllSkipped: true }, tail: "ℹ skipped 1" } });
+  assert.deepEqual(results.broken, { why: "every test of src/a.test.ts was skipped", tail: "ℹ skipped 1" });
+});
+
+test("HEY-671: output that could not be counted in one batch is still said after one that could", async () => {
+  const run: Run = async ({ files }) => ended({ report: { ...report(files), isUncounted: files.includes(NINE[0].test) } });
+  assert.deepEqual(await outcomeOf({ run, tests: NINE }), { kind: "not-caught", isSkipped: false, already: { names: [], unnamed: 0, isUncounted: true } });
 });
