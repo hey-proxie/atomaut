@@ -165,8 +165,10 @@ test("HEY-641: a command that cannot be started is a comment, an at sign is give
   assert.deepEqual(claims.slice(0, 3).map(({ evidence }) => evidence), [null, null, { kind: "command", command: "pnpm --filter @org/pkg test" }]);
 });
 
+/** The evidence read from a finding that gives `evidence`. */
+const read = (evidence: object) => claimedIn(JSON.stringify({ findings: [{ change: 1, summary: "x", evidence }] }), ["a", "b"]).claims[0].evidence;
+
 test("HEY-641: a finding's evidence is read by the kind it says, and a command may be as long as an argument", () => {
-  const read = (evidence: object) => claimedIn(JSON.stringify({ findings: [{ change: 1, summary: "x", evidence }] }), ["a", "b"]).claims[0].evidence;
   const quotes = { ticketQuote: "t", diffQuote: "d" };
   assert.deepEqual(read({ kind: "check", check: "c", command: "x" }), { kind: "check", check: "c" });
   assert.deepEqual(read({ kind: "contract", check: "c", ...quotes }), { kind: "contract", ...quotes });
@@ -177,4 +179,18 @@ test("HEY-641: each preference is asked with both changes", async () => {
   const { host, prompts } = reviewer({});
   await reviewBy(host, asked());
   assert.deepEqual(prompts.slice(1).map((prompt) => [prompt.includes("alpha"), prompt.includes("beta")]), [[true, true], [true, true]]);
+});
+
+test("HEY-641: a reviewer asked again after a lost stage is shown no finding of its own round", async () => {
+  const seen: number[] = [];
+  const stage = stageOf({ name: "x", shows: "x", builds: GOOD }, new World(), join(temporaryDirectory("atomaut-test-competition-resumed-"), "record.json"));
+  const reviews = split(() => [{ ...broken("a"), quote: undefined }]);
+  const review: typeof stage.review = (ask) => {
+    seen.push(ask.earlier.length);
+    if (seen.length === 4) return Promise.reject(new Error("the stage is lost"));
+    return Promise.resolve({ answer: reviews(ask.round, ask.reviewer), usd: 0, tokens: 0 });
+  };
+  await assert.rejects(runCompetition({ ...stage, review }), /the stage is lost/);
+  await runCompetition({ ...stage, review });
+  assert.deepEqual(seen, [0, 0, 2, 2, 2]);
 });

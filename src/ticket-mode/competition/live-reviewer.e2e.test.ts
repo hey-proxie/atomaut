@@ -14,7 +14,7 @@ test("HEY-641: a live reviewer is given no tool, its share of maxUsd and its que
   const asked = join(world.root, "asked.txt");
   const claude = `case "$*" in
 *"--tools Bash"*) "$CLAUDE_CODE_SHELL_PREFIX" 'echo "// changed $EVAL_TREE" >> "$EVAL_TREE/sum.mjs"'; ${prints({})};;
-*) echo "$*" >> '${asked}'
+*) echo "$PWD $*" >> '${asked}'
   case "$(cat)" in *"Review each one"*) ${prints({ result: '{"findings":[]}', total_cost_usd: 0.2, usage: { input_tokens: 7, output_tokens: 3 } })};; *) ${prints({ result: "ANSWER: tie", total_cost_usd: 0.1 })};; esac ;;
 esac`;
   const result = await runStage(world.request, stageHost(world, { claude }));
@@ -24,4 +24,5 @@ esac`;
   const arguments_ = kept({ ...world, request: { ...world.request, folder: world.root } }, "asked.txt").trim().split("\n");
   assert.equal(arguments_.length, 6);
   for (const line of arguments_) assert.match(line, FIRST_ROUND_SHARE);
+  assert.equal(new Set(arguments_.map((line) => line.split(" ", 1)[0])).size, 6, "each program starts in a folder of its own");
 });

@@ -17,6 +17,7 @@ const FINDINGS = {
   findings: [1, 2].flatMap((change) => [
     { change, summary: "no evidence", evidence: null },
     ...(change === 1 ? [{ change, summary: "fails everywhere", evidence: { kind: "command", command: "false" } }] : []),
+    ...(change === 1 ? [{ change, summary: "killed", evidence: { kind: "command", command: "test ! -f sum.mjs || kill -9 $$" } }] : []),
     { change, summary: "misquoted", evidence: { kind: "contract", ticketQuote: "Make sum subtract.", diffQuote: "numbers.reduce" } },
     { change, summary: "the sum of no numbers throws", evidence: { kind: "command", command: "node -e 'import(process.cwd() + \"/sum.mjs\").then(({ sum }) => sum())' || exit 3" } },
   ]),
@@ -27,12 +28,12 @@ const reviewer: Reviewer = ({ prompt }) => Promise.resolve({ said: prompt.includ
 
 const oneReviewer = () => ({ ...SETTINGS, reviewers: 1 });
 
-test("HEY-641: a finding without evidence, a command that fails everywhere and a misquoted contract block nothing, and a real reproduction blocks", { skip: NO_SANDBOX }, async () => {
+test("HEY-641: a finding without evidence, a command that fails everywhere or is killed, and a misquoted contract, block nothing, and a real reproduction blocks", { skip: NO_SANDBOX }, async () => {
   const world = stageWorld();
   const result = await runStage(world.request, stageHost(world, { fake: BUILDERS, reviewer, settings: oneReviewer }));
   assert.deepEqual([result.kind, result.kind === "winner" && result.candidate, result.reason], ["winner", "b", "the other candidate has a proven blocking finding"]);
   const { findings } = JSON.parse(kept(world, "review-1-1-findings.json")) as FindingsKept;
   assert.deepEqual(findings.filter(({ isProven }) => isProven).map(({ candidate, summary }) => [candidate, summary]), [["a", "the sum of no numbers throws"]]);
   assert.deepEqual(findings.filter(({ quote }) => quote !== undefined), []);
-  assert.equal(findings.length, 7);
+  assert.equal(findings.length, 8);
 });
