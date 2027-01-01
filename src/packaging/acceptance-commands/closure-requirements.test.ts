@@ -156,8 +156,7 @@ function classifyAgainstScript(body: string, commands: Record<string, string> = 
 }
 
 function enterScriptProject(project: string, body: string): void {
-  writeFileSync(join(project, "package.json"), JSON.stringify({ scripts: { "ready:audit": body } }));
-  process.chdir(project);
+  enterProject(project, { scripts: { "ready:audit": body } });
 }
 
 test("#3063 singleNodeInvocation: `atomaut <command>` resolves to the PROGRAM the table names, under the tool's "
@@ -311,4 +310,33 @@ test("#3103 deriveClosureRequirements: the tool is followed through a dynamic im
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+function enterProject(project: string, manifest: object): void {
+  writeFileSync(join(project, "package.json"), JSON.stringify(manifest));
+  process.chdir(project);
+}
+
+/**
+ * Classify `command` from a directory whose root `package.json` is `manifest`, every program taken to exist.
+ * @param command the command line to classify
+ * @param manifest the whole content of that `package.json`
+ */
+function classifyInProject(command: string, manifest: object) {
+  const project = mkdtempSync(join(tmpdir(), "no-scripts-"));
+  const before = process.cwd();
+  try {
+    enterProject(project, manifest);
+    return classifyCommand(command, { capabilities: NO_TOKEN, commandExists: () => true });
+  } finally {
+    process.chdir(before);
+    rmSync(project, { recursive: true, force: true });
+  }
+}
+
+test("HEY-670: a `run <script>` line is runnable where the root package.json has no `scripts`, or a null one", () => {
+  const lines = ["cd middleware && pnpm run build && pnpm exec rstest run a.test.ts", "cd middleware && pnpm run lint",
+    "pnpm run typecheck"];
+  for (const line of lines) assert.equal(classifyInProject(line, { name: "x" }).verdict, "runnable", line);
+  assert.equal(classifyInProject("pnpm run typecheck", { scripts: null }).verdict, "runnable");
 });

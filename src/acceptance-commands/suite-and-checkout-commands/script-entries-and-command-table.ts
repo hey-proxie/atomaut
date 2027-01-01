@@ -47,7 +47,7 @@ export function operationalScriptEntries(command: string, commands: CommandTable
 
 function readableScripts() {
   try {
-    return { scripts: JSON.parse(readFileSync("package.json", "utf8")).scripts };
+    return { scripts: JSON.parse(readFileSync("package.json", "utf8")).scripts ?? {} };
   } catch {
     return null;
   }
