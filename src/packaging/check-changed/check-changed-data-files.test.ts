@@ -65,8 +65,8 @@ test("a data file that one test names by a relative path keeps it beside the tes
 });
 
 test("a data file selects no test that reads the whole tree", () => {
-  const files: Tree = { "src/x/tracked.test.ts": 'const command = "ls-files";\ncommand;\n', "src/x/lists.test.ts": lists("./") };
-  assert.deepEqual(testsFor(files, "src/x/data.json"), ["src/x/lists.test.ts"]);
+  const files: Tree = { "src/x/tracked.test.ts": 'const command = "ls-files";\ncommand;\n', "src/x/names.test.ts": 'const data = "src/x/data.json";\ndata;\n' };
+  assert.deepEqual(testsFor(files, "src/x/data.json"), ["src/x/names.test.ts"]);
 });
 
 test("data outside the source and data roots that nothing reads runs no test", () => {
