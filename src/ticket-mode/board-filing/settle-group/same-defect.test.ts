@@ -6,12 +6,12 @@ import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
 import { testEach } from "../../../lib/test-each.ts";
-import type { SearchOptions } from "../../../plugins/contracts/tracker-records.types.ts";
+import type { SearchOptions, Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { REAL_HELD } from "../held/held-titles.test.support.ts";
 import { placeOf } from "../held/place.ts";
 import type { Searching } from "./covering.types.ts";
-import { alikeTicket, commentFoundOnce, coveringOf } from "./same-defect.ts";
+import { alikeTickets, commentFoundOnce, coveringOf } from "./same-defect.ts";
 import type { Answers, Commenting, Compared } from "./same-defect.types.ts";
 
 const PNPM_RUNS = new Set(["HEY-28", "HEY-110", "HEY-128", "HEY-130"]);
@@ -19,20 +19,21 @@ const ticketsOf = (skipped: number) => REAL_HELD.map(({ title }, index) => ({ ke
 const isPnpm = (runKey: string | null): boolean => runKey !== null && PNPM_RUNS.has(runKey);
 const heldTitles = REAL_HELD.map(({ title }) => title);
 const TITLE = "fix(sweep): the page sweep skips the first element of every page";
+const keyOfFirst = (compared: Compared, open: readonly Pick<Ticket, "key" | "title">[]): string | null => alikeTickets(compared, open).at(0)?.key ?? null;
 const REWORDED = "The page sweep skips a page's first element on every run";
 
 test("HEY-265: no real title covers another, but within the known group of the pnpm 12 findings, whether all are weighed or the two alone", () => {
   const wrong = REAL_HELD.flatMap(({ title, runKey }, index) => {
-    const alone = ticketsOf(index).map((ticket) => alikeTicket({ title, runKeys: [], heldTitles: [] }, [ticket]));
-    const found = [alikeTicket({ title, runKeys: [], heldTitles }, ticketsOf(index)), ...alone].filter((key) => key !== null);
+    const alone = ticketsOf(index).map((ticket) => keyOfFirst({ title, runKeys: [], heldTitles: [] }, [ticket]));
+    const found = [keyOfFirst({ title, runKeys: [], heldTitles }, ticketsOf(index)), ...alone].filter((key) => key !== null);
     return found.filter((key) => !(isPnpm(runKey) && isPnpm(REAL_HELD[Number(key.slice(2))].runKey))).map((key) => `${title} ~ ${key}`);
   });
   assert.deepEqual(wrong, []);
 });
 
 test("HEY-265: a reworded title is alike, and the finder's own ticket never is", () => {
-  assert.equal(alikeTicket({ title: REWORDED, runKeys: ["A-1"], heldTitles }, [{ key: "A-2", title: TITLE }]), "A-2");
-  assert.equal(alikeTicket({ title: REWORDED, runKeys: ["A-2"], heldTitles }, [{ key: "A-2", title: TITLE }]), null);
+  assert.equal(keyOfFirst({ title: REWORDED, runKeys: ["A-1"], heldTitles }, [{ key: "A-2", title: TITLE }]), "A-2");
+  assert.equal(keyOfFirst({ title: REWORDED, runKeys: ["A-2"], heldTitles }, [{ key: "A-2", title: TITLE }]), null);
 });
 
 const say = (): void => {};
@@ -134,4 +135,29 @@ test("HEY-628: a finding with no place is searched for by its title alone, and a
   assert.deepEqual(bare.asked, [REWORDED]);
   const failing = searching((words) => { if (words !== REWORDED) throw new Error("503"); return []; });
   assert.deepEqual(await coveringOf(failing.tracker, say, atPlace), { state: "unknown" });
+});
+
+const untitledPlace: Compared = { title: REWORDED, runKeys: ["A-1"], heldTitles: [] };
+const liked = fakeTicket("A-2", { title: TITLE });
+const FOUND_BY_A1 = "Found by A-1's worker outside its ticket's Region.";
+
+testEach("HEY-644: a ticket that holds another finding of the same worker does not cover by a like title", [
+  { name: "its text says the worker found it", found: { ...liked, description: FOUND_BY_A1 }, comments: [] },
+  { name: "a comment keeps another finding of that worker", found: liked, comments: [`**another**\n\n${FOUND_BY_A1}`] },
+], async ({ found, comments }) => {
+  const { tracker } = searching(() => [found], comments);
+  assert.deepEqual(await coveringOf(tracker, say, untitledPlace), { state: "clear" });
+});
+
+testEach("HEY-644: a ticket with a like title still covers when no other finding of this worker is on it", [
+  { name: "another worker found it", found: { ...liked, description: "Found by B-7's worker." }, comments: ["**another**\n\nFound by B-7's worker."] },
+  { name: "the worker's only comment is this very finding's", found: liked, comments: [`**${REWORDED}**\n\n${FOUND_BY_A1}`] },
+], async ({ found, comments }) => {
+  const { tracker } = searching(() => [found], comments);
+  assert.deepEqual(await coveringOf(tracker, say, untitledPlace), { state: "covered", key: "A-2", alike: true });
+});
+
+test("HEY-644: a refused like ticket does not end the look: the next one that holds no finding of the worker covers", async () => {
+  const { tracker } = searching(() => [{ ...liked, description: FOUND_BY_A1 }, fakeTicket("A-3", { title: TITLE })]);
+  assert.deepEqual(await coveringOf(tracker, say, untitledPlace), { state: "covered", key: "A-3", alike: true });
 });
