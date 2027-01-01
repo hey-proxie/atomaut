@@ -31,7 +31,7 @@ function shownText({ cases, costUsd }: Proposal, comparison: Comparison | null):
   return [
     `\n## Paired results\n\n${pairedText(comparison, cases.length)}`,
     `\n## Limitations\n\n${LIMITATIONS.map((line) => `- ${line}`).join("\n")}`,
-    `\n## Costs\n\n${costUsd === null ? "Unknown: a trial's cost was not reported." : `$${costUsd.toFixed(2)}`}`,
+    `\n## Costs\n\n${costUsd === null ? "Unknown: a trial or the model did not say what it cost." : `$${costUsd.toFixed(2)}`}`,
     `\n## Rollback\n\nNothing was changed outside this folder. Once the change is merged, revert its one commit with GitHub's Revert button, whose line the board counts as a rollback.\n`,
   ];
 }

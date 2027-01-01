@@ -25,7 +25,7 @@ import type { RankedProblem, RankInput } from "./rank.types.ts";
 import { readRankInput } from "./sources.ts";
 import { costOf, endingOf } from "./verdict.ts";
 import type { Ending } from "./verdict.types.ts";
-import { ceilingNow, settingsNow, SWITCHED_OFF, tooFewCases, writtenPatch } from "./written.ts";
+import { ceilingNow, settingsNow, tooFewCases, writtenPatch } from "./written.ts";
 
 const REAL_CANDIDATES: Candidates = { make: makeCandidate, open: openClone, insert: insertedCandidate, writesAnotherBrief };
 
@@ -165,7 +165,7 @@ async function finishAttempt(attempting: Attempting, started: Started): Promise<
   const finished = await finishedOf(attempting, started);
   const { outcome } = finished;
   const proposal = proposalOf(attempting, started, finished);
-  endAttempt(dependencies.board.stateDir, proposal, { isRun: outcome.ran, ...(!outcome.isRepeatable && { inputs }) });
+  endAttempt(dependencies.board.stateDir, proposal, { isRun: outcome.ran, inputs });
   keepProposal(folder, proposal, { outcome, plan: attempting.plan });
   return `${proposal.verdict}: ${proposal.reason}\nproposal: ${folder}`;
 }
@@ -208,7 +208,7 @@ function proposalOf({ ask, dependencies, chosen, cases, evidence }: Attempting, 
 
 /** Writes the end line under `stateDirectory` from a proposal's `id`, `at`, `verdict`, `reason` and `costUsd`; `isRun` is whether anything was spent, and `inputs` is kept when nothing was. */
 function endAttempt(stateDirectory: string, { id, at, verdict, reason, costUsd }: Proposal, { isRun, inputs }: Trials): void {
-  appendLedger(stateDirectory, { v: 1, kind: "end", id, at, verdict, reason, costUsd, ...(!isRun && { ran: false, ...(inputs !== undefined && { inputs }) }) });
+  appendLedger(stateDirectory, { v: 1, kind: "end", id, at, verdict, reason, costUsd, ...(!isRun && { ran: false, inputs }) });
 }
 
 /** What the candidate of `trying` came to in the attempt `attempting`: stopped before any trial, or judged by the evaluation. */
@@ -223,7 +223,7 @@ async function judgedByTrials(attempting: Attempting, trying: Trying): Promise<O
   const { assumedUsd } = trying;
   if (assumedUsd === undefined) return evaluationOrFailure(attempting, trying, attempting.maxUsd);
   const ceiling = ceilingNow(attempting);
-  if (ceiling === null) return notRun(SWITCHED_OFF);
+  if (typeof ceiling === "string") return notRun(ceiling);
   return ceiling <= assumedUsd ? notRun("the model's question used all the attempt may spend") : evaluationOrFailure(attempting, trying, ceiling - assumedUsd);
 }
 

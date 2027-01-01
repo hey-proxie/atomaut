@@ -36,7 +36,7 @@ export type Attempting = Readonly<{
 }>;
 
 /** How an attempt ended, what it cost and whether any trial was run; `results` are there when the evaluator answered. */
-export type Outcome = Ending & Readonly<{ costUsd: number | null; ran: boolean; results?: Results; isRepeatable?: true }>;
+export type Outcome = Ending & Readonly<{ costUsd: number | null; ran: boolean; results?: Results }>;
 
 /** `proposal.json`. */
 export type Proposal = Readonly<{
@@ -97,8 +97,8 @@ export type Finished = Readonly<{ made: MadeCandidate | null; hypothesis: string
 /** An outcome with the plan that judges its results. */
 export type Judged = Readonly<{ outcome: Outcome; plan: RunPlan }>;
 
-/** Whether an attempt spent anything, and what it was made of, absent when the same may be tried again. */
-export type Trials = Readonly<{ isRun: boolean; inputs?: string }>;
+/** Whether an attempt spent anything, and what it was made of. */
+export type Trials = Readonly<{ isRun: boolean; inputs: string }>;
 
 /** What the limits judge a live attempt by: its patch on its problem, and all it is made of. */
 export type LiveCandidate = Candidate & Readonly<{ inputs: string }>;

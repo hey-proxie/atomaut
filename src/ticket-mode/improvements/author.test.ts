@@ -178,18 +178,53 @@ async function assertStoppedBySwitch(off: object): Promise<void> {
 
 test("turning the switch off after the question stops the evaluation, and the attempt counts", async () => {
   await assertStoppedBySwitch({ enabled: false });
-  await assertStoppedBySwitch({ perweek: 1 });
 });
 
-test("turning the switch off before the question asks nothing, and the same may be tried once it is on", async () => {
+test("turning the switch off before the question asks nothing, and the same is not tried again until the inputs change", async () => {
   const { board } = repeatedFailure();
   let reads = 0;
   const settings = () => (reads++ === 0 ? { ...ON, draftPulls: false, perWeek: 1 } : undefined);
   const off = over(board, { settings });
   assert.match(await propose(modelAsk(), off.dependencies), /was turned off/);
   assert.equal(off.questions.length, 0);
-  assert.deepEqual([lastEnd(board)?.ran, lastEnd(board)?.inputs], [false, undefined]);
-  assert.match(await propose(modelAsk(), over(board, { now: soon }).dependencies), /^qualified/);
+  assert.equal(lastEnd(board)?.ran, false);
+  const again = over(board, { now: soon });
+  await assert.rejects(propose(modelAsk(), again.dependencies), /nothing has changed since attempt/);
+  assert.equal(again.questions.length, 0);
+});
+
+/** That a run of the model which answers `answer` spent nothing: the attempt counts against no limit. */
+async function assertSpentNothing(answer: ExecResult): Promise<void> {
+  const { board } = repeatedFailure();
+  assert.match(await propose(modelAsk(), over(board, { answer }).dependencies), /^inconclusive: the model could not be asked/);
+  assert.deepEqual([lastEnd(board)?.ran, lastEnd(board)?.costUsd], [false, 0]);
+  assert.match(await propose(askFor(), over(board, { now: soon }).dependencies), /^qualified/);
+}
+
+test("a run that never started or says it cost nothing makes nothing wait and counts against no limit", async () => {
+  await assertSpentNothing({ status: null, stdout: "", stderr: "", spawnError: "spawn claude ENOENT" });
+  await assertSpentNothing(printed("no json", 0));
+});
+
+test("a run that was cut may have spent, so it counts and its cost is unknown", async () => {
+  const { board } = repeatedFailure();
+  const answer = { status: null, stdout: "", stderr: "", spawnError: "spawnSync claude ETIMEDOUT" };
+  assert.match(await propose(modelAsk(), over(board, { answer }).dependencies), /no answer that could be read/);
+  assert.deepEqual([lastEnd(board)?.ran, lastEnd(board)?.costUsd], [undefined, null]);
+});
+
+test("the model is started in an empty folder outside the board's, which is removed", async () => {
+  const { board, root } = repeatedFailure();
+  const { dependencies, questions } = over(board);
+  await propose(modelAsk(), dependencies);
+  const [{ cwd }] = questions;
+  assert.ok(!cwd.startsWith(root) && !existsSync(cwd), cwd);
+});
+
+test("a setting that cannot be read after the question is named as that, not as turned off", async () => {
+  const { board } = repeatedFailure();
+  const { dependencies } = over(board, { whenAsked: () => modelled(board, { perweek: 1 }) });
+  assert.match(await propose(modelAsk(), dependencies), /^inconclusive: tickets\.improvements could not be read: .*perweek/);
 });
 
 test("too few cases asks no model, and is not tried again until the cases change", async () => {

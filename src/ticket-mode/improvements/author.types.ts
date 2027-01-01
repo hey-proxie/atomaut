@@ -16,5 +16,8 @@ export type Draft = Readonly<{ after: string; add: string; hypothesis: string }>
 /** The field of a run's result that says what it cost. */
 export type Billed = Readonly<{ total_cost_usd?: unknown }>;
 
+/** An answer, and whether the run spent nothing. */
+export type Asking = Answered & Readonly<{ isUnspent: boolean }>;
+
 /** What one run answered: the draft, null when it cannot be read, and what the run cost, null when it did not say. */
 export type Answered = Readonly<{ draft: Draft | null; costUsd: number | null }>;

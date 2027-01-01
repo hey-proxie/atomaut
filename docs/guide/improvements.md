@@ -82,6 +82,8 @@ With `enabled` true, `propose` with no `--patch` asks a model for the patch. Ask
 - It answers with a sentence of the brief, the text to add after it and a hypothesis. The tool makes the patch, which passes the same check as yours. The sentence must be in the file exactly once.
 - The question may spend $2 at most, out of the attempt's limit; the evaluation gets what is left. A question that does not say what it cost is taken to have used its limit, and the attempt's cost reads unknown.
 - Once asked, the attempt counts against the weekly limit and makes its problem wait like any other live one, also when no trial ran: an answer that cannot be read, a passage that may not be proposed, equal briefs.
+- A run that never started, or says it cost 0, spent nothing: it counts against no limit, and the same inputs are not tried again.
+- The model starts in an empty temporary folder, since `claude` is told the folder it is in.
 - `enabled` is read again before the model is asked and before the evaluation, so setting it false stops the next stage. `tickets.evalLive` still stops a live run between trials.
 
 The folder keeps what the model printed in `answer.txt`.
