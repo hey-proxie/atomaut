@@ -65,6 +65,7 @@ function realDoctorOf({ home, world, rows, machine }: RealDoctorParts): Diagnose
 
 function offeringPrompts(offered: string[], confirm: boolean | "cancel" | undefined): Prompts {
   return { ...NO_PROMPTS, confirm: async ({ message, initial }) => {
+    if (message.startsWith("Answer a short interview")) return false;
     offered.push(`${message} [${initial ? "yes" : "no"}]`);
     if (confirm === "cancel") throw new PromptCancelledError();
     if (confirm === undefined) throw new Error(`nothing is asked of this run: ${message}`);

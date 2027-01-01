@@ -48,6 +48,49 @@ A decision is put in a brief only when all of these hold:
 
 A decision that is stale, conflicting or unreadable is named in the brief with the reason, and in the board's log. A superseded decision stays superseded even when the one replacing it does not apply to a ticket, so give the newer one the scope of the older, or wider. `scope`, `escalation` and `supersedes` may be left out; every other key in the example must be there, or the file is not used. Any other key makes the file unreadable, so a misspelled one cannot widen a scope.
 
+## Writing them by interview
+
+```
+atomaut guidance interview [--repo <path>]
+```
+
+It needs a terminal. It asks about tradeoffs, defaults, prohibited outcomes, measurable priorities, what has been measured and what evidence a claim needs. Each answer is one line, and an empty line goes on to the next question, so every question can be skipped. It writes only what was typed: a skipped question leaves no text, and a document with no answer is not created. An existing file is never replaced: the new answers are shown, and added to its end only after a yes (the default is No). A symbolic link is left alone. Nothing is written before the last question, so stopping with Ctrl-C writes nothing, and nothing is committed or pushed. It writes the three documents, not `decisions/`.
+
+A new document looks like this:
+
+```markdown
+# Design principles
+
+## Tradeoffs
+
+- Care over speed
+
+## Prohibited outcomes
+
+- Data loss
+```
+
+`atomaut onboard` offers the interview at a terminal for the repositories whose checkout has no `.atomaut/`, with No as the default. With no terminal or with a profile it says nothing of it, and neither does a run in which you stopped an earlier question.
+
+## Checking them
+
+```
+atomaut guidance check [--repo <path>]
+```
+
+It reads the files of the checkout, so you can check before you commit; briefs read `origin`'s default branch. It lists each file with its size, then what a brief would not carry: a decision that is stale, conflicting or unreadable (whatever label it names), and the sections left out to stay within the limits.
+
+```
+.atomaut/decisions/lists.md  412 bytes
+.atomaut/project-goals.md  7034 bytes
+Not used: .atomaut/decisions/lists.md: it was to be reviewed by 2026-12-31
+Left out of a brief, from .atomaut/project-goals.md: Long
+A brief takes at most 6144 bytes of each document (the decisions count as one) and 12288 in all.
+These are the checkout's files. Briefs read origin's default branch, as last fetched: commit and push a change for runs to see it.
+```
+
+It exits 0 when everything is used whole, 1 when something is not, and 2 when it cannot run.
+
 ## Where it is read from
 
 `origin`'s default branch (`origin/HEAD`, else `origin/main`) in the host file's clone, as last fetched. A symbolic link there is not followed. A file only in a working tree or a pull request is not read, so a change cannot rewrite the guidance it is reviewed against. The board reads the repositories a run is planned for or works in. When none is known yet and the host has one clone, it reads that one.

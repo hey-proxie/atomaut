@@ -8,3 +8,6 @@ export type Consent = (creates: string) => Promise<boolean>;
 
 /** What a repair said when it ran: whether it worked, and the line that says so. */
 export type RepairOutcome = { ok: boolean; line: string };
+
+/** Told that the person stopped a question. */
+export type Stop = () => void;

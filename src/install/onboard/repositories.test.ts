@@ -86,7 +86,8 @@ test("A11-186: a repository picked from the code host and not yet cloned is clon
   await onboard(options({ start: false }), onboardDependencies);
   assert.deepEqual(host.repositoriesWorld.cloned, [{ fullName: "octo/dotfiles", path: join(home, "repos", "dotfiles") }]);
   assert.equal(hostOf(home).clones.dotfiles, join(home, "repos", "dotfiles"));
-  assert.deepEqual(questions, ["Found 2 repositories in ~/repos", "Add repositories not cloned here?", "Organisations to add repositories from", "Repositories to add (type to filter)", "Clone into", "Clone 1 repository into ~/repos?"]);
+  assert.deepEqual(questions, ["Found 2 repositories in ~/repos", "Add repositories not cloned here?", "Organisations to add repositories from", "Repositories to add (type to filter)", "Clone into", "Clone 1 repository into ~/repos?",
+    "Answer a short interview about what agent-org, documents, dotfiles prefer, for planners, workers and reviewers to read? Every question can be skipped.", "Which repositories?"]);
 });
 
 const ESCAPE = "\u{1B}";
@@ -123,6 +124,7 @@ test("A11-222: the whole flow reads as a setup wizard: Space ticks in both lists
   await answerWhenShown("Clone into", [ENTER]);
   await answerWhenShown("Clone 2 repositories into ~/repos?", [ENTER]);
   await answerWhenShown("Let the board clone every other repository of a11ign", [ENTER]);
+  await answerWhenShown("Answer a short interview about", [ENTER]);
   await flow;
 
   assert.deepEqual(host.repositoriesWorld.cloned.map(({ fullName }) => fullName), ["a11ign/plugin", "a11ign/toolchain"], "space ticked both in the filtered list");

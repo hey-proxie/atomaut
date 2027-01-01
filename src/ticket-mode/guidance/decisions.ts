@@ -15,7 +15,7 @@ const DECISIONS_FOLDER = `${GUIDANCE_FOLDER}/decisions/`;
  * @param source the repository's guidance
  * @param context today's date and the tickets' labels
  * @param context.today today, `YYYY-MM-DD`
- * @param context.labels the labels of the tickets the work is for
+ * @param context.labels the labels of the tickets the work is for, or null for every decision
  */
 export async function decisionsIn(source: GuidanceSource, { today, labels }: DecisionContext): Promise<Decisions> {
   const { read, unreadable } = await readDecisions(source);
@@ -49,7 +49,7 @@ function standingOf(read: readonly Decision[]): Decision[] {
   return accepted.filter((decision) => !replaced.has(decision.id));
 }
 
-const isInLabels = (decision: Decision, labels: readonly string[]): boolean => decision.labels.length === 0 || decision.labels.some((label) => labels.includes(label));
+const isInLabels = (decision: Decision, labels: DecisionContext["labels"]): boolean => labels === null || decision.labels.length === 0 || decision.labels.some((label) => labels.includes(label));
 
 /**
  * Why `decision`, accepted and not superseded, is still not to be relied on `today`, its paths looked for in `source`; or null.

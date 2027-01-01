@@ -10,8 +10,9 @@ import type { Ran } from "../../lib/stand-ins/in-process-command.test.support.ty
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hostMachine, KEYCHAIN_LINE, PRIVATE_FILE_LINE, snapshot, transcripts } from "./onboard-transcript.test.support.ts";
 import { cli, isTranscriptFailure, main, transcriptOf } from "./onboard-transcript.ts";
-import type { EnsuredBun, FlowInTemporary, LeftInTemporary, TemporaryFlow } from "./onboard-transcript.types.ts";
+import type { FlowInTemporary, LeftInTemporary, TemporaryFlow } from "./onboard-transcript.types.ts";
 import { FAKE_KEY } from "./onboard-transcript/scratch-machine.ts";
+import type { ServiceOutcome } from "./service-starts.types.ts";
 
 const SIGNED_IN = "  ✓ Linear key works: signed in as Casey Chairman";
 const SET_UP = "atomaut is set up on this machine.";
@@ -175,14 +176,14 @@ test("HEY-18: a question that is never drawn ends the command after the limit, n
 });
 
 test("HEY-18: a flow that does not end after its last answer fails the command after the limit instead of hanging it, and when it ends late it makes no scratch home again", async () => {
-  const stall = Promise.withResolvers<EnsuredBun>();
+  const stall = Promise.withResolvers<ServiceOutcome[]>();
   const temps: string[] = [];
-  const { failure, left } = await leftInTemporary((temporary) => { temps.push(temporary); return transcriptOf({ platform: "linux", arch: "x64" }, { ensureBun: () => stall.promise }); });
+  const { failure, left } = await leftInTemporary((temporary) => { temps.push(temporary); return transcriptOf({ platform: "linux", arch: "x64" }, { startServices: () => stall.promise }); });
   assert.ok(isTranscriptFailure(failure));
   assert.match(failure.message, /never reached: the end of the flow/);
   assert.match(failure.screen, /Linear key works/, "the screen so far is kept");
   assert.deepEqual(left, []);
-  stall.resolve({ path: "/h/.bun/bin/bun", installed: false });
+  stall.resolve([]);
   await new Promise((done) => setTimeout(done, 300));
   assert.deepEqual(readdirSync(temps[0]), [], "the flow that ended late wrote nowhere");
 });
