@@ -12,6 +12,7 @@ import { stackBlockersOf } from "../board-view/waits-on.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { messageOf } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { noteMainReds } from "../queue-returns/main-reds.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import type { ForeignReds, ForeignRedsRead, MainAsked, MainRead, PassRead } from "./pool-foreign-checks.types.ts";
 
@@ -88,15 +89,21 @@ function failingElsewhere(pass: readonly PassRead[], entry: Entry, url: string):
  * @param context the pool's context, for the code host
  * @param repository the repository's slug, its owner and name
  */
-async function readMain(context: PoolContext, repository: string): Promise<MainRead> {
+export async function readMain(context: PoolContext, repository: string): Promise<MainRead> {
   const unread: MainRead = { failing: new Set(), passing: new Set(), pending: null, branch: null };
   try {
     if (context.codeHost.readDefaultBranchRed === undefined) return { failing: new Set(), passing: null, pending: null, branch: null };
-    return mainReadOf(context, await context.codeHost.readDefaultBranchRed(repository), { repository, unread });
+    return await recorded(context, repository, mainReadOf(context, await context.codeHost.readDefaultBranchRed(repository), { repository, unread }));
   } catch (error) {
     noteMainUnread(context, repository, ` (${messageOf(error)})`);
     return unread;
   }
+}
+
+/** `read`, once the checks it saw red on `repository`'s default branch are recorded in `context`'s state directory (HEY-679). */
+async function recorded(context: PoolContext, repository: string, read: MainRead): Promise<MainRead> {
+  await noteMainReds(context.settings.stateDir, repository, { ...read, now: context.now() });
+  return read;
 }
 
 /** Tells the rule of repeated reads of `context` that the checks on `repository`'s default branch could not be read, and `why` when the host said. */
