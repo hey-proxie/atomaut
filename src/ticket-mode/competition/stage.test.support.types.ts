@@ -27,6 +27,6 @@ export type WorldOptions = Readonly<{
 /** What a test reads of a reviewer's answer and of its findings file. */
 export type Picked = Readonly<{ picked: string | null }>;
 
-export type FindingsKept = Readonly<{ findings: readonly { candidate: string; summary: string; isProven: boolean; quote?: string }[] }>;
+export type FindingsKept = Readonly<{ findings: readonly { candidate: string; summary: string; isProven: boolean; shown: string; quote?: string }[] }>;
 
 export type OrdersKept = Readonly<{ asked: readonly { order: readonly string[] }[] }>;

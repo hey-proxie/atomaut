@@ -54,7 +54,7 @@ test("HEY-641: no model, folder or label reaches a reviewer, and which change wa
   const { answer, usd, tokens } = await reviewBy(host, asked());
   assert.equal(prompts.length, PROMPTS_PER_REVIEWER);
   for (const prompt of prompts) {
-    assert.doesNotMatch(prompt, /opus|claude|\/work\/x|build-[ab]|candidate [ab]\b/i);
+    assert.doesNotMatch(prompt, /opus|claude|\/work\/x|build-[ab]|builds\/[ab]|candidate [ab]\b/i);
     assert.ok(!prompt.includes(folder));
   }
   assert.deepEqual([answer.picked, answer.blocks, usd, tokens], ["a", [], 0.03, 30]);
@@ -105,7 +105,7 @@ test("HEY-641: from the second round a reviewer is shown the earlier findings by
   ];
   const { host, prompts } = reviewer({ findings: '{"findings":[],"confirms":["F1","F2","F9"]}' });
   const { answer } = await reviewBy(host, asked({ round: 2, earlier }));
-  assert.match(prompts[0], /F1, change 2: \[hidden\] says it breaks the sum \(evidence: both quotes are there word for word\)\nF2, change 1: a comment/);
+  assert.match(prompts[0], /F1, change 2: \[hidden\] says it breaks the sum \(evidence: both quotes are there word for word; words of the task: "sum of no numbers"\)\nF2, change 1: a comment/);
   assert.deepEqual(answer.findings, [earlier[0]]);
 });
 
@@ -153,4 +153,14 @@ test("HEY-641: each round is given the findings of the rounds before it, and no 
   writeFileSync(stage.recordPath, readFileSync(stage.recordPath, "utf8").replace('"isProven": false', '"isProven": 1'));
   const refused = await runCompetition(stage);
   assert.match(refused.reason, /finding 1: isProven must be true or false/);
+});
+
+const FULL_WIDTH_AT = "\u{FF20}";
+const findingOfCommand = (command: string) => ({ change: 1, summary: "x", evidence: { kind: "command", command } });
+
+test("HEY-641: a command that cannot be started is a comment, an at sign is given back, and only the first ten findings are checked", () => {
+  const commands = ["a\0b", "a".repeat(10_001), `pnpm --filter ${FULL_WIDTH_AT}org/pkg test`, ...Array.from({ length: 12 }, () => "true")];
+  const { claims } = claimedIn(JSON.stringify({ findings: commands.map((command) => findingOfCommand(command)) }), ["a", "b"]);
+  assert.equal(claims.length, 10);
+  assert.deepEqual(claims.slice(0, 3).map(({ evidence }) => evidence), [null, null, { kind: "command", command: "pnpm --filter @org/pkg test" }]);
 });

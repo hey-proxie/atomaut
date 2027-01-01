@@ -72,7 +72,9 @@ export type SettingsOf = () => CompetitiveSettings | undefined;
 export type CheckAsk = Readonly<{ name: string; start: Start; patch: string | null }>;
 
 /** A check's tree, and the command run on it. */
-export type CommandAsk = CheckAsk & Readonly<{ command: string }>;
+export type UnmarkedAsk = CheckAsk & Readonly<{ isUnmarked?: boolean }>;
+
+export type CommandAsk = UnmarkedAsk & Readonly<{ command: string }>;
 
 /** Where the setting is read from, and where a refusal is said. */
 export type SettingsRead = Readonly<{ path: string; text: (path: string) => string; log: (line: string) => void }>;
