@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 
-import { fileHeaders } from "../ui-build.ts";
+import { fileHeaders, sendNotFound } from "../ui-build.ts";
 
 /**
  * Each public path and the file of this folder it is answered with. A request's path is only looked up here: never joined to a folder, decoded or matched by a prefix or an
@@ -34,12 +34,11 @@ export const isIconRead = (method: IncomingMessage["method"], path: string): boo
  * @param path a path of `ICON_FILES`
  */
 export async function sendIcon(response: ServerResponse, path: string): Promise<void> {
-  const file = ICON_FILES.get(path) ?? "";
+  const file = ICON_FILES.get(path) ?? ".";
   try {
     await sendFile(response, file);
   } catch {
-    response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
-    response.end("not found");
+    sendNotFound(response);
   }
 }
 

@@ -17,16 +17,28 @@ it("loads the mark on the pairing page with no cookie", async () => {
   expect(await page.locator("img.mark").evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 });
 
+/** Each part of the mark and the property that paints it. */
+const PAINTED = [[".mark-tile", "fill"], [".mark-letter", "stroke"], [".mark-dot", "fill"]];
+
+/**
+ * The colour each part of the built header's mark is painted in, read in one go so that no redraw of the island comes between them.
+ * @param origin where the built site is served
+ */
+async function headerMarkPaint(origin: string) {
+  await using browser = await launchBrowser();
+  const page = await browser.newPage();
+  await page.goto(`${origin}/tickets`, { waitUntil: "load" });
+  const paint = await page.evaluate((parts) => parts.map(([selector, property]) => getComputedStyle(document.querySelector(selector) as Element).getPropertyValue(property)), PAINTED);
+  return paint;
+}
+
 it("paints the header's mark: a tile in the accent with a white letter and dot", async () => {
-  const site = await startSite();
-  try {
-    await using browser = await launchBrowser();
-    const page = await browser.newPage();
-    await page.goto(`${site.origin}/tickets`, { waitUntil: "load" });
-    // One read of all three, so that no redraw of the island comes between them.
-    const paint = await page.evaluate(() => [[".mark-tile", "fill"], [".mark-letter", "stroke"], [".mark-dot", "fill"]].map(([selector, property]) => getComputedStyle(document.querySelector(selector) as Element).getPropertyValue(property)));
-    expect(paint).toEqual(["rgb(91, 99, 217)", "rgb(255, 255, 255)", "rgb(255, 255, 255)"]);
-  } finally {
-    await site.stop();
-  }
+  await using site = await servedSite();
+  expect(await headerMarkPaint(site.origin)).toEqual(["rgb(91, 99, 217)", "rgb(255, 255, 255)", "rgb(255, 255, 255)"]);
 });
+
+/** The built site, stopped when its scope ends. */
+async function servedSite() {
+  const site = await startSite();
+  return { ...site, [Symbol.asyncDispose]: site.stop };
+}

@@ -11,7 +11,7 @@ import { runningToolVersion } from "../../install/tool-copy/tool-versions.ts";
 import { doesDeclareUiBuild } from "../../install/update/ui-asset.ts";
 import type { BuildOptions, HealBuildOptions, Scheduler, StopHealing } from "./build-serving.types.ts";
 import { missingBuildPage, updatingPage } from "./pages.ts";
-import { fileHeaders, findBuild, isPage, isReleaseFolder, locate } from "./ui-build.ts";
+import { fileHeaders, findBuild, isPage, isReleaseFolder, locate, sendNotFound } from "./ui-build.ts";
 
 /** The page's content security policy: its own origin's scripts and images, and inline styles and scripts, which the built UI's island bootstrap and its old-address redirect use. */
 export const PAGE_CSP = "default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:";
@@ -101,11 +101,6 @@ function sendNoBuild(response: ServerResponse, searched: readonly string[], kind
   const isUpdating = kind === "updating";
   response.writeHead(503, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": SERVICE_PAGE_CSP, ...(isUpdating && { "Retry-After": "5" }) });
   response.end(isUpdating ? updatingPage(runningToolVersion()) : missingBuildPage(searched));
-}
-
-function sendNotFound(response: ServerResponse): void {
-  response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
-  response.end("not found");
 }
 
 /**

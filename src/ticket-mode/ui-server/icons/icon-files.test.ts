@@ -95,7 +95,8 @@ test("HEY-657: a paired browser gets the same icon as an unpaired one", async ()
 
 test("HEY-657: an icon whose file cannot be read is a plain 404", async () => {
   const sent: unknown[] = [];
-  const response = { writeHead: (status: number) => sent.push(status), end: (body: string) => sent.push(body) };
+  const record = (value: unknown): void => { sent.push(value); };
+  const response = { writeHead: record, end: record };
   await sendIcon(response as unknown as ServerResponse, "/no-such-icon");
   assert.deepEqual(sent, [404, "not found"]);
 });
