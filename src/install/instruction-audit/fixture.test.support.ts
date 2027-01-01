@@ -61,6 +61,8 @@ describe.skip("a suite left out", () => { test("inside it", () => {}); });
 `;
 
 const FILES: Record<string, string> = {
+  // A checkout of its own: the command takes the nearest one for the repository, and the temporary folder may lie inside one.
+  ".git": "gitdir: elsewhere",
   "package.json": `{ "type": "module" }`,
   "eslint.config.js": CONFIG,
   ".github/workflows/ci.yml": WORKFLOW,

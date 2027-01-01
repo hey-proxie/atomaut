@@ -33,7 +33,7 @@ test("HEY-639: the audit exits 0 whatever it finds, writes no file and runs no t
 });
 
 test("HEY-639: --json gives each rule with its class, found from a folder inside the repository", async () => {
-  const root = fixtureRepository(ENTRIES, { ".git": "gitdir: elsewhere" });
+  const root = fixtureRepository(ENTRIES);
   const { stdout } = await inProcess(() => instructionAuditCommand(join(root, "src"), { format: "json" }));
   const audit = JSON.parse(stdout) as Audit;
   assert.equal(audit.root, root);
@@ -42,6 +42,7 @@ test("HEY-639: --json gives each rule with its class, found from a folder inside
 
 test("HEY-639: it exits 2 when there is nothing to audit or the register cannot be read", async () => {
   const empty = temporaryDirectory("instruction-audit-empty-");
+  writeFileSync(join(empty, ".git"), "gitdir: elsewhere");
   const nothing = await inProcess(() => instructionAuditCommand(empty, { format: "text" }));
   assert.deepEqual([nothing.status, /no AGENTS\.md or CLAUDE\.md/v.test(nothing.stderr)], [2, true]);
   writeFileSync(join(empty, "AGENTS.md"), "- Never push.");

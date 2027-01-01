@@ -12,6 +12,7 @@ const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 
 test("HEY-639: doctor --instructions audits a folder that is no project, with no host file", () => {
   const folder = temporaryDirectory("instruction-audit-outside-");
+  writeFileSync(join(folder, ".git"), "gitdir: elsewhere");
   writeFileSync(join(folder, "AGENTS.md"), "- Never push.");
   writeFileSync(join(folder, "instruction-enforcement.json"), JSON.stringify({ entries: [{ id: "push", source: "AGENTS.md", quote: "Never push.", enforcer: { kind: "hook", command: "gh pr merge 1" } }] }));
   const environment = { ...process.env, ATOMAUT_HOST: "" };
