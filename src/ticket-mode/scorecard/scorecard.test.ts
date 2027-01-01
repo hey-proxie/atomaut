@@ -312,7 +312,7 @@ test("HEY-636: the words give each value, its numbers, the period before, what w
     "  review rounds per successful ticket: 2 (4 over 2), was unknown",
     "  time blocked by other agents: 3 h (2 tickets waited), was 0 h",
     "  tickets reopened: 1 (1 of 5), was 0",
-    "  rollbacks: unknown: merged pull requests are not yet read for what they revert or were caused by",
+    "  rollbacks: unknown: the merged pull requests were not read",
     `Scorecard, ${APP}:`,
   ]) assert.ok(words.includes(line), `${line}\n${words.join("\n")}`);
   assert.equal(words.filter((line) => line.startsWith("  rollbacks:")).length, 1, "a repository lists only figures with a value");

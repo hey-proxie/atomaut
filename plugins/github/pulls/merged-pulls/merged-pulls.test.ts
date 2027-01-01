@@ -26,7 +26,28 @@ test("HEY-440: the search is of the pull requests merged from since up to, not a
 test("HEY-440: a pull request is read with its first review by another, its last approval before the merge and its removals, the merge left out", async () => {
   const [{ pulls }] = await readMergedPulls(["a/b"], WINDOW, async () => page([NODE]));
   assert.deepEqual(pulls, [{ url: NODE.url, repository: "a/b", number: 7, openedAt: NODE.createdAt, mergedAt: NODE.mergedAt, firstReviewAt: "2026-12-25T02:00:00Z", approvedAt: "2026-12-25T04:00:00Z",
-    removals: [{ at: "2026-12-25T04:10:00Z", reason: "failed_checks", by: null, groupCommit: "abc" }] }]);
+    removals: [{ at: "2026-12-25T04:10:00Z", reason: "failed_checks", by: null, groupCommit: "abc" }], follows: { reverts: [], causedBy: [] } }]);
+});
+
+/** The lines of a description that say what it follows, among ones that only quote or mention such a line. */
+const BODY = [
+  "Reverts a/b#3", "Reverts c/d#4\r", "This Reverts a/b#5", "Reverts a/b#6 in part", "`Reverts a/b#8`",
+  "Caused-by: https://github.com/a/b/pull/9", "Caused-by: <https://github.com/c/d/pull/10>\r", "Caused-by: HEY-11", "Caused-by: <pull request url or ticket key>", "Write a `Caused-by: HEY-12` line.",
+  "<!--", "Caused-by: HEY-13", "-->", "```", "Reverts a/b#14", "~~~", "Caused-by: HEY-15", "```", "  ~~~text", "Caused-by: HEY-16", "  ~~~", "Caused-by: HEY-17", "```", "Caused-by: HEY-18",
+].join("\n");
+
+test("HEY-636: a pull request's description says what it reverts and what caused it, and a quoted line says nothing", async () => {
+  const [{ pulls }] = await readMergedPulls(["a/b"], WINDOW, async () => page([{ ...NODE, body: BODY }]));
+  assert.deepEqual(pulls?.[0].follows, {
+    reverts: ["https://github.com/a/b/pull/3", "https://github.com/c/d/pull/4"],
+    causedBy: ["https://github.com/a/b/pull/9", "https://github.com/c/d/pull/10", "HEY-11", "HEY-17"],
+  });
+});
+
+test("HEY-636: the search asks for each pull request's description", async () => {
+  const asked: string[][] = [];
+  await readMergedPulls(["a/b"], WINDOW, async (arguments_) => { asked.push(arguments_); return page([NODE]); });
+  assert.match(asked[0].join(" "), /createdAt mergedAt body author/);
 });
 
 test("HEY-440: every page is read", async () => {

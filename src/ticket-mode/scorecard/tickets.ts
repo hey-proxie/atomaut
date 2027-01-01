@@ -74,7 +74,7 @@ function supersededOf(records: readonly OutcomeRecord[], queued: ReadonlySet<str
 
 /** The facts of `own` that need no other source than itself and the `prices`. PURE. */
 const factsOf = (own: Own, prices: readonly PriceRow[]) => ({
-  standing: standingOf(own), reviews: reviewsOf(own.records), spends: spendsOf(own.records, prices), reopenedAt: reopenedAt(own), mergedAt: own.merges.values().map(({ at }) => at).toArray(),
+  standing: standingOf(own), reviews: reviewsOf(own.records), spends: spendsOf(own.records, prices), reopenedAt: reopenedAt(own), merged: own.merges.entries().map(([url, { at }]) => ({ url, at })).toArray(),
 });
 
 /** What a ticket needed of people, by its `events`, and when they or the `records` first saw it. PURE. */

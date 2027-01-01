@@ -8,7 +8,7 @@ import type { MergedPull, MergedPullsRepository } from "../../plugins/contracts/
 import type { UnqueuedPull, UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
 import { jobFailureOf } from "../check-failures/job-failure.ts";
-import { loadDayCache, saveDayCache } from "./day-cache.ts";
+import { loadDayCache, loadOlderDayCache, saveDayCache } from "./day-cache.ts";
 import type { DayCache } from "./day-cache.types.ts";
 import type { QueueRemoval, Window } from "./figures.types.ts";
 import type { Act, DaysRead, FoundTest, HostAsk, HostRead, Limit, MergedPullsAsk, RawRemoval, Read, Removals } from "./host-reads.types.ts";
@@ -60,8 +60,9 @@ export function daysOf(from: number, to: number): number[] {
 /** Each of `days` of `ask`, the newest first, and by repository the days not read. */
 async function readDays(ask: MergedPullsAsk, days: readonly number[]): Promise<DaysRead> {
   const cache = loadDayCache(ask.stateDir);
+  const older = loadOlderDayCache(ask.stateDir);
   const read = new Map<number, Record<string, readonly MergedPull[]>>();
-  await inTurns(days.toReversed(), async (day) => { read.set(day, await readDay(ask, cache, day)); });
+  await inTurns(days.toReversed(), async (day) => { read.set(day, { ...older[dayName(day)], ...(await readDay(ask, cache, day)) }); });
   saveDayCache(ask.stateDir, cache, ask.clock.now());
   const unread = new Map(ask.repositories.map((repository) => [repository, days.filter((day) => read.get(day)?.[repository] === undefined)] as const));
   return { days: read, unread };
@@ -76,9 +77,11 @@ async function inTurns<T>(items: readonly T[], act: Act<T>): Promise<void> {
   await Promise.all(Array.from({ length: AT_ONCE }, turn));
 }
 
+const dayName = (day: number): string => new Date(day).toISOString().slice(0, 10);
+
 /** Read `day` of the repositories of `ask` that `cache` lacks; what stays unread is absent from the answer. A day ended more than 24 hours ago is kept. */
 async function readDay(ask: MergedPullsAsk, cache: DayCache, day: number): Promise<Record<string, readonly MergedPull[]>> {
-  const name = new Date(day).toISOString().slice(0, 10);
+  const name = dayName(day);
   const held = { ...cache[name] };
   const missing = ask.repositories.filter((repository) => held[repository] === undefined);
   if (missing.length === 0) return held;

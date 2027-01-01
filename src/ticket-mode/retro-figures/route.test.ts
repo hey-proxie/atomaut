@@ -10,6 +10,7 @@ import { testEach } from "../../lib/test-each.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { MergedPull, MergedPullsWindow } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
 import { appendSendBack } from "../paperwork/send-backs.ts";
+import { dayCachePath, olderDayCachePath } from "./day-cache.ts";
 import type { Tally } from "./figures.types.ts";
 import { isNews, newsPath, shownNews } from "./news.ts";
 import type { NewsItem } from "./news.types.ts";
@@ -55,6 +56,26 @@ test("HEY-440: a day that ended more than 24 hours ago is read once, and a later
   asked.length = 0;
   await ask(dependencies, PERIOD);
   assert.deepEqual(asked.map(({ since }) => since.slice(8, 10)).toSorted((one, two) => one.localeCompare(two)), ["26", "27"]);
+});
+
+test("HEY-636: a day an earlier release kept is read again, its file left as it was, and stands in when it cannot be", async () => {
+  const kept = JSON.stringify({ days: { "2026-12-25": { [APP]: [REMOVED] } } });
+  const seeded = (): string => {
+    const stateDirectory = temporaryDirectory("retro-route-");
+    mkdirSync(dirname(olderDayCachePath(stateDirectory)), { recursive: true });
+    writeFileSync(olderDayCachePath(stateDirectory), kept);
+    return stateDirectory;
+  };
+  const read = seeded();
+  const { codeHost, asked } = hostOf();
+  await ask(dependenciesOf(codeHost, { stateDir: read }), PERIOD);
+  assert.ok(asked.some(({ since }) => since.startsWith("2026-12-25")), "the kept day is asked again");
+  assert.equal(readFileSync(olderDayCachePath(read), "utf8"), kept);
+  assert.match(readFileSync(dayCachePath(read), "utf8"), /"2026-12-25"/);
+
+  const refused = hostOf({ readMergedPulls: async (repositories) => repositories.map((repository) => ({ repository, pulls: null })) });
+  const [, answer] = await ask(dependenciesOf(refused.codeHost, { stateDir: seeded() }), PERIOD);
+  assert.ok(answer.notes.some((note) => note.startsWith(`${APP}: 4 days of merged pull requests not read`)), answer.notes.join("\n"));
 });
 
 test("HEY-440: a test in two removals has its own line", async () => {

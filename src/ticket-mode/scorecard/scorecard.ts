@@ -4,6 +4,7 @@ import { coverageOf } from "../retro-figures/coverage.ts";
 import type { Window } from "../retro-figures/figures.types.ts";
 import { DAY_MS, DAYS_KEPT } from "../retro-figures/record.ts";
 import { DEFINITIONS, NO_PERSON_EVENTS, PERSON_EVENTS_LATER } from "./definitions.ts";
+import { followUpsOf } from "./quality.ts";
 import type { FigureDefinition, FromSince, Ground, Measure, Measured, Scorecard, ScorecardFigure, ScorecardSources, TicketFacts } from "./scorecard.types.ts";
 import { ticketsOf } from "./tickets.ts";
 
@@ -11,6 +12,7 @@ import { ticketsOf } from "./tickets.ts";
 const NOT_READ: Readonly<Record<string, string>> = {
   record: "the record of runs was not read", outcomes: "the outcome log was not read", waitDays: "the waits on files were not read",
   queue: "the board's queue was not read", prices: "the price table was not read", personEvents: NO_PERSON_EVENTS,
+  pulls: "the merged pull requests were not read", followUps: "the code host does not say what a merged pull request reverts or was caused by",
 };
 
 const MERGES_MISSING = "merges of part of the period are on no record that was read";
@@ -34,7 +36,8 @@ export function scorecardOf(sources: ScorecardSources, window: Window): Scorecar
 function groundOf(sources: ScorecardSources, window: Window): Ground {
   const before = { since: window.since - (window.until - window.since), until: window.since };
   const coverage = coverageOf(sources, window);
-  return { sources, window, before, coverage: { ...coverage, pulls: areMergesRead(sources) ? coverage.pulls : null, personEvents: personEventsFrom(sources, window) } };
+  const followUps = followUpsOf(sources.pulls ?? []);
+  return { sources, followUps, window, before, coverage: { ...coverage, pulls: areMergesRead(sources) ? coverage.pulls : null, followUps: followUps.isWhole && areMergesRead(sources) ? coverage.pulls : null, personEvents: personEventsFrom(sources, window) } };
 }
 
 /** From when `record` holds what people did, no further back than it keeps a line before `until`; null when it holds none. PURE. */
@@ -52,12 +55,13 @@ const figuresOf = (ground: Ground, tickets: readonly TicketFacts[]): ScorecardFi
 /** The figure `definition` names over `tickets` on `ground`, with the one of the period before. PURE. */
 function figureOf(definition: FigureDefinition, ground: Ground, tickets: readonly TicketFacts[]): ScorecardFigure {
   const { name, unit, needs, measure } = definition;
-  const missing = needs.find((source) => !isRead(ground.sources, source));
+  const missing = needs.find((source) => !isRead(ground, source));
   if (missing !== undefined) return { name, unit, value: null, numerator: null, denominator: null, leftOut: [], unknown: NOT_READ[missing], tickets: [], before: null };
   const personFrom = ground.coverage.personEvents ?? Infinity;
   if (definition.covers.includes("personEvents") && personFrom >= ground.window.until) return { name, unit, value: null, numerator: null, denominator: null, leftOut: [], unknown: PERSON_EVENTS_LATER, tickets: [], before: null };
-  const measured = measure({ window: ground.window, tickets, personFrom });
-  const before = isCoveredFrom(definition, ground, ground.before.since) ? floored(definition, ground, { since: ground.before.since, measure: beforeOf(measure({ window: ground.before, tickets, personFrom })) }) : null;
+  const { followUps } = ground;
+  const measured = measure({ window: ground.window, tickets, personFrom, followUps });
+  const before = isCoveredFrom(definition, ground, ground.before.since) ? floored(definition, ground, { since: ground.before.since, measure: beforeOf(measure({ window: ground.before, tickets, personFrom, followUps })) }) : null;
   return { name, unit, ...floored(definition, ground, { since: ground.window.since, measure: qualified(definition, ground, measured) }), tickets: measured.tickets ?? [], before };
 }
 
@@ -89,8 +93,9 @@ function qualified(definition: FigureDefinition, ground: Ground, measured: Measu
 
 const beforeOf = (measured: Measured): Measure => withoutKeys(measured, "tickets");
 
-/** Whether `source` is among those `sources` hold. PURE. */
-function isRead(sources: ScorecardSources, source: string): boolean {
-  const read: Readonly<Record<string, unknown>> = { record: sources.record, outcomes: sources.outcomes, waitDays: sources.waitDays, queue: sources.queue, prices: sources.prices };
+/** Whether `source` is among those `sources` hold, with what `followUps` says of their merges. PURE. */
+function isRead({ sources, followUps }: Ground, source: string): boolean {
+  const merges = sources.pulls?.some((each) => each.pulls !== null) === true ? sources.pulls : null;
+  const read: Readonly<Record<string, unknown>> = { record: sources.record, outcomes: sources.outcomes, waitDays: sources.waitDays, queue: sources.queue, prices: sources.prices, pulls: merges, followUps: followUps.list };
   return read[source] !== null;
 }

@@ -8,12 +8,12 @@
 import { firstPassOf } from "../outcomes/rollup.ts";
 import type { Window } from "../retro-figures/figures.types.ts";
 import { activeMs, LEAD_MS, REPEAT_MS, SAME_SITTING_MS, waitedMs } from "./human-time.ts";
+import { escapedDefects, FOLLOW_UP_MS, rollbacks } from "./quality.ts";
 import type { FigureDefinition, LeftOut, Measured, Period, PerTicket, TicketFacts } from "./scorecard.types.ts";
 
 const DAY_MS = 86_400_000;
 
 export const NO_PERSON_EVENTS = "the board does not yet keep what a person did";
-export const NO_FOLLOW_UP = "merged pull requests are not yet read for what they revert or were caused by";
 export const NO_SUCCESS = "no successful ticket in the period";
 export const PERSON_EVENTS_LATER = "the board kept nothing of what a person did before the period ended";
 /** What says that active human time is an estimate, and how it is made. */
@@ -68,9 +68,6 @@ function repeatedEscalations({ window, tickets }: Period): Measured {
   const unnamed = once.filter(({ at, fingerprint }) => fingerprint === null && isWithin(at, window));
   return { value: repeats.length, numerator: repeats.length, denominator: asked.length, leftOut: leftOutFor("names no item of the escalation list", unnamed.length), tickets: [...new Set(repeats.map(({ ticket }) => ticket))] };
 }
-
-/** A figure of quality, which nothing yet records. PURE. */
-const unfollowed = (): Measured => ({ value: null, numerator: null, denominator: null, leftOut: [], unknown: NO_FOLLOW_UP });
 
 /** A count of the `counted` tickets out of `of`. PURE. */
 const countOf = (counted: readonly TicketFacts[], of: readonly TicketFacts[]): Measured =>
@@ -131,7 +128,7 @@ function blockedMs({ blocked }: TicketFacts, window: Window): number {
 }
 
 function reopened({ window, tickets }: Period): Measured {
-  return countOf(tickets.filter(({ reopenedAt }) => reopenedAt.some((at) => isWithin(at, window))), tickets.filter(({ mergedAt }) => mergedAt.some((at) => at < window.until)));
+  return countOf(tickets.filter(({ reopenedAt }) => reopenedAt.some((at) => isWithin(at, window))), tickets.filter(({ merged }) => merged.some(({ at }) => at < window.until)));
 }
 
 function nothingToBuild({ window, tickets }: Period): Measured {
@@ -141,6 +138,8 @@ function nothingToBuild({ window, tickets }: Period): Measured {
 
 const SUCCESS_NEEDS = ["record", "queue"];
 const PERSON_SOURCES = ["record", "personEvents"];
+const QUALITY_NEEDS = [...SUCCESS_NEEDS, "outcomes", "pulls", "followUps"];
+const QUALITY_COVERS = ["record", "followUps"];
 
 /** The figures, in the order the answer lists them. */
 export const DEFINITIONS: readonly FigureDefinition[] = [
@@ -151,8 +150,8 @@ export const DEFINITIONS: readonly FigureDefinition[] = [
   { name: "time waiting for a reply", unit: "ms", needs: PERSON_SOURCES, covers: PERSON_SOURCES, measure: waitingForReply },
   { name: "cost per successful ticket", unit: "usd per ticket", needs: [...SUCCESS_NEEDS, "outcomes", "prices"], covers: ["record", "outcomes"], needsEveryMerge: true, measure: costPerSuccess },
   { name: "review rounds per successful ticket", unit: "rounds per ticket", needs: [...SUCCESS_NEEDS, "outcomes"], covers: ["record", "outcomes"], measure: reviewRounds },
-  { name: "escaped defects", unit: "count", needs: [], covers: [], measure: unfollowed },
-  { name: "rollbacks", unit: "count", needs: [], covers: [], measure: unfollowed },
+  { name: "escaped defects", unit: "count", needs: QUALITY_NEEDS, covers: QUALITY_COVERS, lookbackMs: FOLLOW_UP_MS, measure: escapedDefects },
+  { name: "rollbacks", unit: "count", needs: QUALITY_NEEDS, covers: QUALITY_COVERS, lookbackMs: FOLLOW_UP_MS, measure: rollbacks },
   { name: "time blocked by other agents", unit: "ms", needs: ["record", "waitDays"], covers: ["record", "waitDays"], measure: blockedByAgents },
   { name: "repeated escalations", unit: "count", needs: PERSON_SOURCES, covers: PERSON_SOURCES, lookbackMs: REPEAT_MS, measure: repeatedEscalations },
   { name: "tickets reopened", unit: "tickets", needs: ["record"], covers: ["record"], measure: reopened },
