@@ -5,10 +5,10 @@
 /** One test of a file, by the names of its groups and itself. A `title` of "" stands for a whole file that reported no test. */
 export type TestId = Readonly<{ file: string; title: string }>;
 
-/** Why a test is not used: it did not pass on the merged solution, it was skipped there, or its result changed between two runs. */
 /** What an error line names of the host, of the things a set-aside test is grouped by. */
 export type Need = "cgroup" | "suite-slots" | "herdr";
 
+/** Why a test is not used: it did not pass on the merged solution, it was skipped there, or its result changed between two runs. */
 export type SetAsideKind = "failed" | "skipped" | "unsteady";
 
 /** `error` is the first line of the error it set aside with, where it had one (`error-line.ts`). It is kept with the case and not published. */
