@@ -2,9 +2,9 @@
 /**
  * Which of the host's repositories keep decisions, read ahead of time: settling an outcome cannot wait on `git`, and a host with none parks a question at once, as it always has.
  */
-import { GUIDANCE_FOLDER, guidanceSourceOf } from "../guidance/git-source.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { log } from "../pool/pool-state.ts";
+import { GUIDANCE_FOLDER, guidanceSourceOf } from "../../guidance/git-source.ts";
+import type { PoolContext } from "../../pool/pool-context.types.ts";
+import { log } from "../../pool/pool-state.ts";
 import type { ReadRepositories } from "./decision-repositories.types.ts";
 
 /** How long a reading stands. */

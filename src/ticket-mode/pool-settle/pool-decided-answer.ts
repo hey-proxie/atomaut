@@ -11,9 +11,9 @@ import type { Match } from "../guidance/repeated-question.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { hasDecisions } from "./decision-repositories.ts";
 import type { HandedBackOutcome } from "./plan-attach.types.ts";
 import type { Answered, Settled } from "./pool-auto-answer.types.ts";
+import { hasDecisions } from "./pool-decided-answer/decision-repositories.ts";
 
 const reposOf = (entry: Entry): (string | null)[] => [repositoryOf(entry), ...entry.repos];
 
