@@ -166,14 +166,14 @@ function leased(peaks: Peaks, ask: Partial<Ask> = {}, room = 24): Lease {
   return answer.lease;
 }
 
-/** Twenty peaks of 8 workers: a median of 2.6 GB and a largest of 4.4 GB. */
-const TWENTY = history(...Array.from({ length: 9 }, (): [number, number] => [2.4, 8]), [2.6, 8], [2.6, 8], ...Array.from({ length: 8 }, (): [number, number] => [3, 8]), [4.4, 8]);
+/** Twenty peaks of 8 workers: a median of 2.6 GB and a largest of 5 GB. */
+const TWENTY = history(...Array.from({ length: 9 }, (): [number, number] => [2.4, 8]), [2.6, 8], [2.6, 8], ...Array.from({ length: 8 }, (): [number, number] => [3, 8]), [5, 8]);
 
 const figuresOf = ({ memoryBytes, allowedBytes = memoryBytes }: Lease): number[] => [tenths(memoryBytes), tenths(allowedBytes)];
 
 test("HEY-658: a test run is booked its typical peak with 20% over and limited at its worst", () => {
-  const lease = scoped(TWENTY, { leastBytes: 4.5 * GB });
-  assert.deepEqual([workers(lease), ...figuresOf(lease), lease.isLimitBooked, lease.startBytes], [8, 3.1, 5.3, true, lease.allowedBytes]);
+  const lease = scoped(TWENTY, { leastBytes: 5.5 * GB });
+  assert.deepEqual([workers(lease), ...figuresOf(lease), lease.isLimitBooked, lease.startBytes], [8, 3.1, 6, true, lease.allowedBytes]);
 });
 
 test("HEY-658: the 5.5 GB least of a run bounds its limit and not its booking", () => {
@@ -190,7 +190,7 @@ test("HEY-658: with fewer than three peaks of 1 GB or more a test run is booked 
 
 test("HEY-658: a test run with no scope, one from a client that caps at its booking and a detached one are booked their limit", () => {
   const without = [{ scope: undefined }, { capsApart: false }, { detached: true }].map((over) => figuresOf(scoped(TWENTY, over)));
-  assert.deepEqual(without, [[5.3, 5.3], [5.3, 5.3], [5.3, 5.3]]);
+  assert.deepEqual(without, [[6, 6], [6, 6], [6, 6]]);
 });
 
 const typical = (peaks: Peaks): number[] => {
