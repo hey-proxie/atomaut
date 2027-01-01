@@ -108,8 +108,12 @@ test("--days sets the period, from 1 to the 35 days the record keeps", async () 
   for (const days of ["0", "36", "1.5", "x"]) await assert.rejects(improveAnswer(["rank", `--days=${days}`], () => empty, { now: NOW }), /whole number from 1 to 35/);
 });
 
+test("publish without one id is refused by name", async () => {
+  for (const argv of [["publish"], ["publish", "a", "b"]]) await assert.rejects(improveAnswer(argv, () => ({ stateDir: "/nowhere", hostPath: "/nowhere" })), /publish needs the id of one proposal/);
+});
+
 test("any other command is refused with the usage", async () => {
-  for (const argv of [[], ["publish"], ["list", "x"]]) await assert.rejects(improveAnswer(argv, board, { now: NOW }), { message: USAGE });
+  for (const argv of [[], ["apply"], ["list", "x"]]) await assert.rejects(improveAnswer(argv, board, { now: NOW }), { message: USAGE });
 });
 
 const NAMED = ["--problem=send-back:acceptance", "--patch=p.patch", "--hypothesis= Fewer misses. "];

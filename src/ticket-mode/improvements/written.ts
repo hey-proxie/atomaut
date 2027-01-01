@@ -13,7 +13,7 @@ import { answeredBy, hostAuthor, QUESTION_MAX_USD, questionFor } from "./author.
 import type { Asking } from "./author.types.ts";
 import { appendLedger, attemptsOf, readLedger, triedRefusal } from "./ledger.ts";
 import { wordsHash } from "./patch-check.ts";
-import type { Asked, Attempting, Stopped, Writing,Written } from "./propose.types.ts";
+import type { Asked, Attempting, SettingsAsk, Stopped, Writing,Written } from "./propose.types.ts";
 import { improvementSettingsIn } from "./switch.ts";
 
 const SWITCHED_OFF = "tickets.improvements.enabled was turned off";
@@ -21,7 +21,7 @@ const SWITCHED_OFF = "tickets.improvements.enabled was turned off";
 const NEVER_STARTED = /ENOENT|EACCES/;
 
 /** The setting as the host file has it at this call, read from the `board`'s or by `settings` when given. THROWS when it cannot be read. */
-export const settingsNow = ({ dependencies: { board, settings } }: Pick<Attempting, "dependencies">) =>
+export const settingsNow = ({ dependencies: { board, settings } }: SettingsAsk) =>
   (settings ?? (() => improvementSettingsIn(board.hostPath)))();
 
 /** Has the model write the patch of the attempt `writing`, or says why the attempt ends without one to try. */

@@ -1,25 +1,30 @@
-/** `atomaut improve` (HEY-642): `rank` the repeated problems and `list` the attempts on record, which only read, and `propose`, which tries a patch on one of them, a person's or a model's. */
+/**
+ * `atomaut improve` (HEY-642): `rank` the repeated problems and `list` the attempts on record, which only read, `propose`, which tries a patch on one of them, a person's or a model's, and
+ * `publish`, which opens a qualified one as a draft.
+ */
 import { parseArgs } from "node:util";
 
 import { DAY_MS, DAYS_KEPT } from "../retro-figures/record.ts";
 import { tidyFolders } from "./folders.ts";
 import { attemptsOf, readLedger } from "./ledger.ts";
 import type { ProposalAsk } from "./propose.types.ts";
+import type { PublishAsk } from "./publish/publish.types.ts";
 import { rankingOf } from "./rank.ts";
 import { readRankInput } from "./sources.ts";
-import type { AnswerOptions, Board, BoardOf, Proposing, SpendWords } from "./sources.types.ts";
+import type { AnswerOptions, Board, BoardOf, Proposing, Publishing, SpendWords } from "./sources.types.ts";
 import { listText, rankText } from "./text.ts";
 
-export const USAGE = `usage: atomaut improve rank [--days=<1 to ${DAYS_KEPT}, 28 when not given>]\n       atomaut improve list\n       atomaut improve propose --problem=<fingerprint> [--patch=<file> --hypothesis=<text>] [--days=<n>] [--plan=<plan.json>] [--repo=<atomaut checkout>] [--live --max-usd=<n>]`;
+export const USAGE = `usage: atomaut improve rank [--days=<1 to ${DAYS_KEPT}, 28 when not given>]\n       atomaut improve list\n       atomaut improve propose --problem=<fingerprint> [--patch=<file> --hypothesis=<text>] [--days=<n>] [--plan=<plan.json>] [--repo=<atomaut checkout>] [--live --max-usd=<n>]\n       atomaut improve publish <id> [--repo=<atomaut checkout>]`;
 
 const DEFAULT_DAYS = 28;
 
-/** What `atomaut improve` prints for `argv` over the files of `board` at `now`, where `proposing` is what `propose` runs with. THROWS the usage for what it does not take. */
-export async function improveAnswer(argv: readonly string[], board: BoardOf, { now = Date.now(), proposing = hostProposing }: AnswerOptions = {}): Promise<string> {
+/** What `atomaut improve` prints for `argv` over the files of `board` at `now`, where `proposing` and `publishing` are what those two run with. THROWS the usage for what it does not take. */
+export async function improveAnswer(argv: readonly string[], board: BoardOf, { now = Date.now(), proposing = hostProposing, publishing = hostPublishing }: AnswerOptions = {}): Promise<string> {
   const [name, ...rest] = argv;
   if (name === "list" && rest.length === 0) return list(tidied(board(), now));
   if (name === "rank") return rank(daysOf(rest), tidied(board(), now), now);
   if (name === "propose") return proposed(proposalOf(rest), tidied(board(), now), proposing);
+  if (name === "publish") return published(publicationOf(rest), tidied(board(), now), publishing);
   throw new Error(USAGE);
 }
 
@@ -39,6 +44,27 @@ const hostProposing: Proposing = async (board) => {
 async function proposed(ask: ProposalAsk, board: Board, proposing: Proposing): Promise<string> {
   const [{ propose }, dependencies] = await Promise.all([import("./propose.ts"), proposing(board)]);
   return propose(ask, dependencies);
+}
+
+/** The host's own, over `board`. Loaded only by `publish`. */
+const hostPublishing: Publishing = async (board) => {
+  const [{ hostCodeHost }, { runAcceptanceCommand }, { runHost }] = await Promise.all([
+    import("./publish/code-host.ts"), import("../../acceptance-commands/suite-and-checkout-commands/acceptance-command-runner.ts"), import("../../ticket-eval/run/host.ts"),
+  ]);
+  const accept = (command: string, checkout: string): number => runAcceptanceCommand(command, { cwd: checkout });
+  return { board, now: Date.now, toolRoot: runHost().toolRoot, environment: process.env, codeHost: hostCodeHost, accept };
+};
+
+async function published(ask: PublishAsk, board: Board, publishing: Publishing): Promise<string> {
+  const [{ publish }, dependencies] = await Promise.all([import("./publish/publish.ts"), publishing(board)]);
+  return publish(ask, dependencies);
+}
+
+/** What `publish` is asked by `argv`. THROWS the usage unless it names one proposal. */
+export function publicationOf(argv: string[]): PublishAsk {
+  const { values, positionals } = parseArgs({ args: argv, options: { repo: { type: "string" } }, allowPositionals: true });
+  if (positionals.length !== 1) throw new Error(`publish needs the id of one proposal, which \`atomaut improve list\` shows\n${USAGE}`);
+  return { id: positionals[0], repo: values.repo ?? null };
 }
 
 /** What `propose` is asked by `argv`. THROWS the usage on a word it does not take or one it needs and has not. */
