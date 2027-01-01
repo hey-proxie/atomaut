@@ -112,7 +112,7 @@ export type EventBody =
   | Readonly<{ kind: "request-ended"; request: string; reason: string; tickets: readonly string[] }>
   | Readonly<{ kind: "dismissed"; left?: string }>
   | Readonly<{ kind: "removed" }> & PlanKept
-  | Readonly<{ kind: "requeued"; why: RequeueWhy; from?: EventChoice; to?: EventChoice; next?: true }>;
+  | Readonly<{ kind: "requeued"; why: RequeueWhy; by?: "board"; from?: EventChoice; to?: EventChoice; next?: true }>;
 
 /** What a removed run held of its ticket's plan (HEY-248): the merged steps, none marked `open`, and the plan's step count, so that queueing the ticket again resumes at the next step. */
 export type PlanKept = Readonly<{ steps?: readonly MergedStep[]; planSteps?: number }>;

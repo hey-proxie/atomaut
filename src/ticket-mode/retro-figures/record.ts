@@ -16,13 +16,17 @@ import { log } from "../pool/pool-state.ts";
 import { type Entry, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-import type { Held, HeldAct, RetroEvent, RetroLine, RetroRecord, Seen } from "./record.types.ts";
+import { fingerprintKey, fingerprintOf } from "./fingerprint.ts";
+import type { Fingerprint, Held, HeldAct, Mark, RetroEvent, RetroLine, RetroRecord, Seen } from "./record.types.ts";
 
 export const DAY_MS = 86_400_000;
 export const DAYS_KEPT = 35;
 
 /** The kinds of the run log that are copied. */
-const COPIED: ReadonlySet<RunEvent["kind"]> = new Set<RunEvent["kind"]>(["queued", "requeued", "started", "planned", "round", "wake", "resumed", "pr-opened", "merged", "finished", "command-stopped"]);
+const COPIED: ReadonlySet<RunEvent["kind"]> = new Set<RunEvent["kind"]>(["queued", "requeued", "started", "planned", "round", "wake", "resumed", "pr-opened", "merged", "finished", "command-stopped", "needs-you", "answered", "auto-answered", "pane-input"]);
+
+/** The causes of a round a person's word queued. */
+const PERSON_ROUNDS: ReadonlySet<string> = new Set(["asked", "approved", "talk", "decisions"]);
 
 /** What a worker declared it waits on, as the figures know it. */
 const WAITS_ON: Readonly<Record<string, "job" | "ticket">> = { fleetJob: "job", fleetLease: "job", fleetFree: "job", ticket: "ticket" };
@@ -30,6 +34,7 @@ const WAITS_ON: Readonly<Record<string, "job" | "ticket">> = { fleetJob: "job", 
 const HELD = new WeakMap<PoolContext, Held>();
 /** The reason last said for a failure, apart from {@link HELD}, which a record that cannot be read never fills. */
 const SAID = new WeakMap<PoolContext, string | null>();
+const KEYLESS = new WeakSet<PoolContext>();
 
 export const retroEventsPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "retro-events.jsonl");
 
@@ -41,9 +46,20 @@ export const retroEventsPath = (stateDirectory: string): string => join(stateDir
  */
 export function noteRetro(context: PoolContext, queue: Queue, at: number): void {
   keeping(context, (held) => {
-    write(context, held, { events: [...copiedEvents(queue), ...declaredWaits(queue), ...fileWaits(queue), ...heldPrompts(held, queue, at)], now: at });
+    write(context, held, { events: [...copiedEvents(queue, fingerprinter(context)), ...declaredWaits(queue), ...fileWaits(queue), ...heldPrompts(held, queue, at)], now: at });
     Object.assign(held, { atDialog: new Set(waitingRuns(queue).map(({ ticket }) => ticket.key)) });
   });
+}
+
+const noFingerprint: Fingerprint = () => undefined;
+
+/** What fingerprints a card on the board of `context`: nothing where its key cannot be had, said once, and the rest of the record is kept all the same. */
+function fingerprinter(context: PoolContext): Fingerprint {
+  const key = attempt(() => fingerprintKey(context.settings.stateDir));
+  if (key.ok) return (reason) => fingerprintOf(key.value, reason);
+  if (!KEYLESS.has(context)) log(`repeated escalations are not counted in retro: ${messageOf(key.error).split("\n", 1)[0]}`);
+  KEYLESS.add(context);
+  return noFingerprint;
 }
 
 /** Keep that the board of `context` told the run scoped under `unit` that it stalls the disk. A run the queue does not name is kept nowhere. */
@@ -67,9 +83,9 @@ function keeping(context: PoolContext, act: HeldAct): void {
 function heldOf(context: PoolContext): Held {
   const known = HELD.get(context);
   if (known !== undefined) return known;
-  const { begun, events } = loadRetroRecord(context.settings.stateDir);
+  const { begun, events, personSince = null } = loadRetroRecord(context.settings.stateDir);
   const lastDialog = new Map(events.filter(({ kind }) => kind === "held-prompt").map(({ ticket, at }) => [ticket, at]));
-  const held: Held = { keys: new Set(events.map(keyOf)), begun, oldest: oldestOf(events), atDialog: null, lastDialog };
+  const held: Held = { keys: new Set(events.map(keyOf)), begun, oldest: oldestOf(events), atDialog: null, personSince, lastDialog };
   HELD.set(context, held);
   return held;
 }
@@ -80,7 +96,8 @@ export function loadRetroRecord(stateDirectory: string): RetroRecord {
   if (!read.ok) return noRecord(read.error);
   const lines = read.value.split("\n").flatMap(lineOf);
   const begun = lines.find((line) => line.kind === "begun")?.at ?? null;
-  return { begun, events: lines.filter((line): line is RetroEvent => line.kind !== "begun") };
+  const person = lines.find((line) => line.kind === "begun" && line.person === true);
+  return { begun, events: lines.filter((line): line is RetroEvent => line.kind !== "begun"), ...(person !== undefined && { personSince: person.at }) };
 }
 
 function noRecord(error: unknown): RetroRecord {
@@ -96,6 +113,8 @@ function lineOf(text: string): RetroLine[] {
 /** What makes two lines the same `event`. PURE. */
 const keyOf = (event: RetroEvent): string => [event.ticket, event.kind, event.at, event.url ?? event.on ?? event.holder ?? ""].join("|");
 
+const personLine = (at: number): RetroLine => ({ kind: "begun", at, person: true });
+
 const oldestOf = (events: readonly RetroEvent[]): number => Math.min(Infinity, ...events.map(({ at }) => at));
 
 const linesOf = (lines: readonly RetroLine[]): string => lines.map((line) => `${JSON.stringify(line)}\n`).join("");
@@ -106,7 +125,7 @@ function write(context: PoolContext, held: Held, { events, now }: Seen): void {
   const wanted = events.filter((event) => event.at >= cutoff && !held.keys.has(keyOf(event)));
   const byKey = new Map(wanted.map((event) => [keyOf(event), event]));
   const fresh = byKey.values().toArray();
-  if (held.begun === null || fresh.length > 0) append(context.settings.stateDir, held, { events: fresh, now });
+  if (held.begun === null || held.personSince === null || fresh.length > 0) append(context.settings.stateDir, held, { events: fresh, now });
   if (held.oldest < cutoff - DAY_MS) prune(context.settings.stateDir, held, cutoff);
 }
 
@@ -114,33 +133,47 @@ function append(stateDirectory: string, held: Held, { events, now }: Seen): void
   const path = retroEventsPath(stateDirectory);
   mkdirSync(dirname(path), { recursive: true });
   const header: RetroLine[] = held.begun === null ? [{ kind: "begun", at: now }] : [];
-  appendFileSync(path, linesOf([...header, ...events]));
+  const personSince = held.personSince ?? now;
+  const marked = held.personSince === null ? [personLine(personSince)] : [];
+  appendFileSync(path, linesOf([...header, ...marked, ...events]));
   const written = new Set(events.map(keyOf));
-  Object.assign(held, { begun: held.begun ?? now, keys: held.keys.union(written), oldest: Math.min(held.oldest, oldestOf(events)) });
+  Object.assign(held, { begun: held.begun ?? now, personSince, keys: held.keys.union(written), oldest: Math.min(held.oldest, oldestOf(events)) });
 }
 
 /** Write the record of `stateDirectory` whole again without what is older than `cutoff`, and keep `held` to it. */
 function prune(stateDirectory: string, held: Held, cutoff: number): void {
-  const { begun, events } = loadRetroRecord(stateDirectory);
+  const { begun, events, personSince } = loadRetroRecord(stateDirectory);
+  const marked = personSince === undefined ? [] : [personLine(personSince)];
   const kept = events.filter(({ at }) => at >= cutoff);
   const path = retroEventsPath(stateDirectory);
-  writeFileSync(`${path}.next`, linesOf([{ kind: "begun", at: begun === null ? cutoff : begun }, ...kept]));
+  writeFileSync(`${path}.next`, linesOf([{ kind: "begun", at: begun === null ? cutoff : begun }, ...marked, ...kept]));
   renameSync(`${path}.next`, path);
   Object.assign(held, { keys: new Set(kept.map(keyOf)), oldest: oldestOf(kept) });
 }
 
-/** The lines the run logs of `queue` hold. PURE. */
-function copiedEvents(queue: Queue): RetroEvent[] {
+/** Whether the run log's `event` is copied: not what the board typed into a pane. PURE. */
+const isCopied = (event: RunEvent): boolean => COPIED.has(event.kind) && !(event.kind === "pane-input" && event.by === "board");
+
+/** The lines the run logs of `queue` hold, each card marked by `fingerprint`, what a person typed kept by its time alone. PURE. */
+function copiedEvents(queue: Queue, fingerprint: Fingerprint): RetroEvent[] {
   const repos = new Map(queue.entries.map((entry) => [entry.ticket.key, entry.repos]));
-  return Object.entries(queue.runLog ?? {}).flatMap(([ticket, events]) => events.filter(({ kind }) => COPIED.has(kind)).map((event) => copyOf(event, ticket, repos.get(ticket) ?? [])));
+  return Object.entries(queue.runLog ?? {}).flatMap(([ticket, events]) => events.filter(isCopied).map((event): RetroEvent =>
+    ({ at: event.at, ticket, repos: repos.get(ticket) ?? [], kind: event.kind as RetroEvent["kind"], ...marksOn(event, fingerprint) })));
 }
 
-/** The line of the run log's `event` of `ticket`, working in `repos`. PURE. */
-function copyOf(event: RunEvent, ticket: string, repos: readonly string[]): RetroEvent {
-  const url = event.kind === "pr-opened" || event.kind === "merged" ? { url: event.url } : {};
-  const refused = event.kind === "wake" && !event.accepted ? { refused: true as const } : {};
-  const why = event.kind === "requeued" ? { why: event.why } : {};
-  return { at: event.at, ticket, repos, kind: event.kind as RetroEvent["kind"], ...url, ...refused, ...why };
+/** What the line of the run log's `event` keeps beside its time and kind, never its words: of a card, what `fingerprint` makes of them. PURE. */
+function marksOn(event: RunEvent, fingerprint: Fingerprint): Mark {
+  if (event.kind === "pr-opened" || event.kind === "merged") return { url: event.url };
+  if (event.kind === "wake") return event.accepted ? {} : { refused: true };
+  if (event.kind === "requeued") return { why: event.why, ...(event.by !== undefined && { by: event.by }) };
+  return markOfPerson(event, fingerprint);
+}
+
+/** The mark of a round a person's word queued, or of a card by `fingerprint`; nothing for any other `event`. PURE. */
+function markOfPerson(event: RunEvent, fingerprint: Fingerprint): Mark {
+  if (event.kind === "round") return PERSON_ROUNDS.has(event.cause) ? { by: "person" } : {};
+  const print = event.kind === "needs-you" ? fingerprint(event.reason) : undefined;
+  return print === undefined ? {} : { fingerprint: print };
 }
 
 /** The waits the live runs of `queue` have declared, each begun when its worker wrote it. PURE. */
