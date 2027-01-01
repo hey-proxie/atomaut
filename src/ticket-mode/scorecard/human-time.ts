@@ -22,7 +22,7 @@ export function isPersonAct({ kind, by, why }: RetroEvent): boolean {
   if (by === "board") return false;
   if (kind === "answered" || kind === "pane-input") return true;
   if (kind === "round") return by === "person";
-  return kind === "requeued" && why === "retry";
+  return why === "retry";
 }
 
 /** The cards among `events` that asked a person for something, each once. PURE. */
@@ -40,9 +40,9 @@ export const repliesOf = (events: readonly RetroEvent[]): Reply[] => pairedRepli
 function pairedReplies(inOrder: readonly RetroEvent[]): Reply[] {
   const replies: Reply[] = [];
   let from: number | null = null;
-  for (const { kind, at, refused } of inOrder) {
+  for (const { kind, at } of inOrder) {
     if (kind === "needs-you") from ??= at;
-    else if (refused !== true && from !== null && ENDS_A_REPLY_WAIT.has(kind)) {
+    else if (from !== null && ENDS_A_REPLY_WAIT.has(kind)) {
       replies.push({ from, to: at });
       from = null;
     }

@@ -91,9 +91,9 @@ function keeping(context: PoolContext, act: HeldAct): void {
 function heldOf(context: PoolContext): Held {
   const known = HELD.get(context);
   if (known !== undefined) return known;
-  const { begun, events, personSince = null } = loadRetroRecord(context.settings.stateDir);
+  const { begun, events, personSince } = loadRetroRecord(context.settings.stateDir);
   const lastDialog = new Map(events.filter(({ kind }) => kind === "held-prompt").map(({ ticket, at }) => [ticket, at]));
-  const held: Held = { keys: new Set(events.map(keyOf)), begun, oldest: oldestOf(events), atDialog: null, personSince, fingerprint: null, lastDialog };
+  const held: Held = { keys: new Set(events.map(keyOf)), begun, oldest: oldestOf(events), atDialog: null, isPersonMarked: personSince !== undefined, fingerprint: null, lastDialog };
   HELD.set(context, held);
   return held;
 }
@@ -104,7 +104,7 @@ export function loadRetroRecord(stateDirectory: string): RetroRecord {
   if (!read.ok) return noRecord(read.error);
   const lines = read.value.split("\n").flatMap(lineOf);
   const begun = lines.find((line) => line.kind === "begun")?.at ?? null;
-  const person = lines.find((line) => line.kind === "begun" && line.person === true);
+  const person = lines.find((line) => "person" in line);
   return { begun, events: lines.filter((line): line is RetroEvent => line.kind !== "begun"), ...(person !== undefined && { personSince: person.at }) };
 }
 
@@ -133,7 +133,7 @@ function write(context: PoolContext, held: Held, { events, now }: Seen): void {
   const wanted = events.filter((event) => event.at >= cutoff && !held.keys.has(keyOf(event)));
   const byKey = new Map(wanted.map((event) => [keyOf(event), event]));
   const fresh = byKey.values().toArray();
-  if (held.begun === null || held.personSince === null || fresh.length > 0) append(context.settings.stateDir, held, { events: fresh, now });
+  if (held.begun === null || !held.isPersonMarked || fresh.length > 0) append(context.settings.stateDir, held, { events: fresh, now });
   if (held.oldest < cutoff - DAY_MS) prune(context.settings.stateDir, held, cutoff);
 }
 
@@ -141,11 +141,10 @@ function append(stateDirectory: string, held: Held, { events, now }: Seen): void
   const path = retroEventsPath(stateDirectory);
   mkdirSync(dirname(path), { recursive: true });
   const header: RetroLine[] = held.begun === null ? [{ kind: "begun", at: now }] : [];
-  const personSince = held.personSince ?? now;
-  const marked = held.personSince === null ? [personLine(personSince)] : [];
+  const marked = held.isPersonMarked ? [] : [personLine(now)];
   appendFileSync(path, linesOf([...header, ...marked, ...events]));
   const written = new Set(events.map(keyOf));
-  Object.assign(held, { begun: held.begun ?? now, personSince, keys: held.keys.union(written), oldest: Math.min(held.oldest, oldestOf(events)) });
+  Object.assign(held, { begun: held.begun ?? now, isPersonMarked: true, keys: held.keys.union(written), oldest: Math.min(held.oldest, oldestOf(events)) });
 }
 
 /** Write the record of `stateDirectory` whole again without what is older than `cutoff`, and keep `held` to it. */

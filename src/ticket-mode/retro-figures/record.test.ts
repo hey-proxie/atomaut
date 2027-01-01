@@ -1,5 +1,6 @@
 /** HEY-440: the record `retro` reads, which the pass copies the run log into and adds what the log does not say. */
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { test } from "node:test";
@@ -171,6 +172,11 @@ test("HEY-636: a round a person's word queued and a retry the board made say so"
   ] } as unknown as Queue["runLog"];
   noteRetro(poolOf(stateDirectory), queueOf([entry("T-1")], log), NOW);
   assert.deepEqual(loadRetroRecord(stateDirectory).events.map(({ by }) => by), ["person", undefined, "board"]);
+});
+
+test("HEY-636: a fingerprint is the keyed hash of the words in lower case, their ticket keys, numbers and extra spacing gone", () => {
+  const words = "money, access or security — rotate the key of in days?";
+  assert.equal(fingerprintOf("k", "money, access or security —  Rotate the key of T-12 in 3 days?"), createHmac("sha256", "k").update(words).digest("hex").slice(0, 32));
 });
 
 test("HEY-636: the same question of another ticket and number has one fingerprint, another question another, and a card off the list none", () => {

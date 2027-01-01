@@ -9,6 +9,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
+import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RetroEvent } from "../retro-figures/record.types.ts";
 import { activeMs, isPersonAct } from "./human-time.ts";
@@ -156,4 +157,57 @@ test("HEY-636: a batch's card is asked in every repository of its tickets", () =
   const batch = [card("T-1", time, "same"), { ...card("T-2", time, "same"), repos: ["web"] }];
   const scorecard = cardOf([...batch, card("T-9", at(26, "09:00"), "same")]);
   assert.equal(figureOf(scorecard, "repeated escalations").value, 1);
+});
+
+testEach("HEY-636: a card asked about a success is not without a person, whoever answered it", [
+  { name: "the answerer", events: [started("T-1", at(25, "08:00")), card("T-1", at(25, "09:00")), event("T-1", "auto-answered", { at: at(25, "09:01") }), merged("T-1", at(25, "11:00"))], expected: [0, 0, 1] },
+  { name: "nobody asked", events: [started("T-1", at(25, "08:00")), merged("T-1", at(25, "11:00"))], expected: [1, 1, 1] },
+], ({ events, expected }) => {
+  const figure = figureOf(cardOf(events), "completed without a person");
+  assert.deepEqual(shown(figure), expected);
+});
+
+testEach("HEY-636: why no share of successes without a person can be given", [
+  { name: "no success", events: [started("T-1", at(25, "08:00"))], why: /no successful ticket in the period/ },
+  { name: "none covered", events: [started("T-1", at(25, "08:00")), merged("T-1", at(25, "11:00"))], why: /started after the board began/ },
+], ({ events, why }) => {
+  const { unknown } = figureOf(cardOf(events, at(25, "09:00")), "completed without a person");
+  assert.match(String(unknown), why);
+});
+
+testEach("HEY-636: a ticket known by its run record alone is covered by when its first round began, or ended where that is not known", [
+  { name: "began before the board kept acts", startedAt: at(25, "08:00"), endedAt: at(25, "10:00"), covered: 0 },
+  { name: "began after", startedAt: at(25, "09:30"), endedAt: at(25, "10:00"), covered: 1 },
+  { name: "no beginning on record", startedAt: null, endedAt: at(25, "10:00"), covered: 1 },
+], ({ startedAt, endedAt, covered }) => {
+  const url = "https://github.com/a11ign/app/pull/1";
+  const record = { v: 1, run: "T-1@1", ticket: "T-1", at: endedAt, model: "m", effort: "high", repos: ["app"], labels: [], prs: [url], rounds: [{ startedAt, endedAt, outcome: "ready-pr" }], final: "ready-pr", needsYou: 0, wallMs: 0, tokens: {} } as unknown as OutcomeRecord;
+  const sources = { ...sourcesOf([merged("T-1", at(25, "11:00"))], at(25, "09:00")), outcomes: [record] };
+  const scorecard = scorecardOf(sources, PERIOD);
+  assert.equal(figureOf(scorecard, "completed without a person").denominator, covered);
+});
+
+testEach("HEY-636: what ends no wait for a reply, and what ends one", [
+  { name: "a wake is not a reply", between: "wake", waited: 2 * HOUR },
+  { name: "a resume is", between: "resumed", waited: HOUR },
+] as const, ({ between, waited }) => {
+  const events = [card("T-1", at(25, "09:00")), event("T-1", between, { at: at(25, "10:00") }), event("T-1", "answered", { at: at(25, "11:00") })];
+  assert.equal(figureOf(cardOf(events), "time waiting for a reply").value, waited);
+});
+
+test("HEY-636: a card raised after the period is not one it left out", () => {
+  assert.deepEqual(figureOf(cardOf([card("T-1", at(28, "09:00"))]), "time waiting for a reply").leftOut, []);
+});
+
+test("HEY-636: repeated escalations are whole where the record reaches 30 days before the period", () => {
+  const kept = at(27) - 35 * 24 * HOUR;
+  const sources = { ...sourcesOf(EVENTS, kept), record: { begun: kept, events: EVENTS, personSince: kept } };
+  const scorecard = scorecardOf(sources, PERIOD);
+  assert.equal(figureOf(scorecard, "repeated escalations").atLeast, undefined);
+});
+
+test("HEY-636: minutes are withheld where the code host gave no merge and the record does not reach back over the period", () => {
+  const sources = { ...sourcesOf(EVENTS, at(25, "12:00")), record: { begun: at(25, "12:00"), events: EVENTS, personSince: at(25, "12:00") }, pullsBeforeRead: false, notRead: ["pulls"] };
+  const scorecard = scorecardOf(sources, PERIOD);
+  assert.equal(figureOf(scorecard, "active human minutes per successful ticket").value, null);
 });

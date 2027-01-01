@@ -38,7 +38,7 @@ export type Fingerprint = (reason: string) => string | undefined;
 export type RetroLine = RetroEvent | Readonly<{ kind: "begun"; at: number; person?: true }>;
 
 /** What a pool holds of the record between passes. `atDialog` holds the tickets already noted as standing at a dialog; null before the first pass. */
-export type Held = { keys: Set<string>; begun: number | null; oldest: number; atDialog: Set<string> | null; personSince: number | null; fingerprint: Fingerprint | null; readonly lastDialog: ReadonlyMap<string, number> };
+export type Held = { keys: Set<string>; begun: number | null; oldest: number; atDialog: Set<string> | null; isPersonMarked: boolean; fingerprint: Fingerprint | null; readonly lastDialog: ReadonlyMap<string, number> };
 
 /** What is done with the record of a pool. */
 export type HeldAct = (held: Held) => void;
