@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "primaryMetric": "held-out-pass-rate",
+  "minimumImprovement": 0.1,
+  "minimumCases": 20,
+  "trialsPerCase": 3,
+  "maxMedianCostRise": 0.2
+}

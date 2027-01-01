@@ -84,7 +84,7 @@ function totalCells(pairs: readonly Pair[]): string[] {
  * @param cell.digits how many decimals it shows
  * @param cell.unit the unit written after each number
  */
-function numberCell(cell: NumberCell): string {
+export function numberCell(cell: NumberCell): string {
   const { before, after, digits = 0, unit = "" } = cell;
   const shown = (value: number | null) => (value === null ? "?" : `${value.toFixed(digits)}${unit}`);
   const change = before === null || after === null ? "" : ` (${signed(after - before, digits)}${unit})`;
