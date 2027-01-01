@@ -10,7 +10,7 @@ import { timedRead } from "../../../scripts/loop-load-program/reads.ts";
 import type { BurstRun, Form, ProfiledThread } from "./check-in-burst.e2e.types.ts";
 import { assertBurstOf, assertRead, burst } from "./check-in-burst.test.support.ts";
 
-const INSPECTED: Form = { options: ["--quiet=1", "--settle=0"], ends: String.raw`2 bursts, \d+ calls failed, inspector closed` };
+const INSPECTED: Form = { options: ["--quiet=1", "--settle=0", "--every=0"], ends: String.raw`2 bursts, \d+ calls failed, inspector closed` };
 
 test("a burst profiles the board, names what held it and leaves no inspector open", { skip: process.platform !== "linux" }, async () => {
   await assertBurstOf(assertBurst);
@@ -24,7 +24,8 @@ async function assertBurst(run: BurstRun): Promise<void> {
   assertRead(folder, /^The board thread was held: .*loop-load-hold.*, during a late call\./);
   const inspector = await timedRead(inspectPort, "/json/list");
   const queue = await timedRead(board.port, "/api/queue");
-  assert.deepEqual([inspector.status, queue.status], [0, 200]);
+  assert.notEqual(inspector.status, 200, "no inspector answers; a board may have taken the port let go");
+  assert.equal(queue.status, 200);
 }
 
 /** Both threads that serve the board were profiled in the run of `folder`. */

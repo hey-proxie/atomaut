@@ -13,6 +13,7 @@ import { readRun, report } from "../../../scripts/check-in-burst/host/analyse-pr
 import { CHECKOUT } from "../../../scripts/loop/loop-load-stand-ins.ts";
 import { startThrowawayInstance } from "../../../scripts/loop-load-program/instance.ts";
 import { freePorts } from "../../../scripts/loop-load-program/ports.ts";
+import { waitFor } from "../../../scripts/loop-load-program/wait.ts";
 import type { Asserted, BurstRun, Form } from "./check-in-burst.e2e.types.ts";
 
 const SEEN = ["check-in", "ticket-0", "ticket-1", "host-read"];
@@ -30,14 +31,15 @@ async function assertBurstIn(directory: string, asserted: Asserted): Promise<voi
   const { port: inspectPort } = await freePorts();
   const board = await boardInspectedOn(directory, inspectPort);
   await using running = { board, [Symbol.asyncDispose]: board.stop };
+  await waitFor("the board having started and settled", () => board.hasSettled("started"));
   await asserted({ board: running.board, directory, inspectPort });
 }
 
-/** A throwaway board in `directory`, whose inspector opens on `inspectPort` when signalled, in place of Node's own port. */
+/** A throwaway board in `directory` that makes no pass by itself, so that a slower run starts no more programs; its inspector opens on `inspectPort` when signalled, in place of Node's own port. */
 async function boardInspectedOn(directory: string, inspectPort: number): Promise<BurstRun["board"]> {
   const options = process.env.NODE_OPTIONS ?? "";
   process.env.NODE_OPTIONS = `${options} --inspect-port=${inspectPort}`;
-  const board = await startThrowawayInstance(directory, { holdsBoardThread: true, quiet: true });
+  const board = await startThrowawayInstance(directory, { holdsBoardThread: true, quiet: true, passes: "asked" });
   process.env.NODE_OPTIONS = options;
   return board;
 }

@@ -27,7 +27,7 @@ async function assertUninspected(run: BurstRun): Promise<void> {
   assertRecorded(folder);
   assertRead(folder, /^The board thread was held during a late call \(burst 1\) and the kept profile does not name what by\./);
   const inspector = await timedRead(run.inspectPort, "/json/list");
-  assert.equal(inspector.status, 0);
+  assert.notEqual(inspector.status, 200, "no inspector answers; a board may have taken the port let go");
 }
 
 /** Every sample of the run of `folder` has the board's loop and its count of holds. */
