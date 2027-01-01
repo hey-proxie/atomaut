@@ -1,6 +1,7 @@
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { AnsweringRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import type { CiRunRead, EvalPullRead, EvalRowRead } from "../../../src/plugins/contracts/code-host-rows-plumbing.types.ts";
+import { commitsNamingOf, pastPullOf } from "../pulls/past-pull.ts";
 import type { RefusedRunFailure, RepositoryArguments, RepositoryRowArguments, RowsHelpersOf, RowsRunners } from "./index.types.ts";
 import type { CiRunLogArguments, CompletedRunsBody, OwnRunPicker, PlumbingRows, ReleaseTagArguments } from "./plumbing-rows.types.ts";
 import { GRAPHQL_POOL_PROBE } from "./pool-probes/graphql-pool-probe.ts";
@@ -23,7 +24,7 @@ export function plumbingRowsOf(runners: RowsRunners, _helpers: RowsHelpersOf): P
     restLabelNamesOf: ({ repo, number, run }) => restLabelNamesOf({ repo, number, run: own(run) }),
     graphqlPoolProbeArgs: () => GRAPHQL_POOL_PROBE,
     answeringRunnerWith: (request: RunnerRequest = {}): AnsweringRun => (runners.withAnswer ?? refuseRunnerWithPolicy)(request),
-    ...reviewEvalRows(own),
+    ...evalRows(own),
   };
 }
 
@@ -31,10 +32,22 @@ function refuseRunnerWithPolicy(): never {
   throw new Error("this code host's rows were built with no runner of their own, so a runner with a policy cannot be made");
 }
 
+/** The reads of both evals, the reviewer's and the ticket eval's capture, each run with the runner `own` picks. */
+function evalRows(own: OwnRunPicker): Pick<PlumbingRows, "pullForReviewEvalOf" | "rowForReviewEvalOf" | "pastPullOf" | "commitsNamingOf"> {
+  return { ...reviewEvalRows(own), ...captureRows(own) };
+}
+
 function reviewEvalRows(own: OwnRunPicker): Pick<PlumbingRows, "pullForReviewEvalOf" | "rowForReviewEvalOf"> {
   return {
     pullForReviewEvalOf: ({ repo, number, run }) => pullForReviewEvalOf({ repo, number, run: own(run) }),
     rowForReviewEvalOf: ({ repo, number, run }) => rowForReviewEvalOf({ repo, number, run: own(run) }),
+  };
+}
+
+function captureRows(own: OwnRunPicker): Pick<PlumbingRows, "pastPullOf" | "commitsNamingOf"> {
+  return {
+    pastPullOf: ({ repo, number, run }) => pastPullOf({ repo, number, run: own(run) }),
+    commitsNamingOf: ({ repo, text, run }) => commitsNamingOf({ repo, text, run: own(run) }),
   };
 }
 

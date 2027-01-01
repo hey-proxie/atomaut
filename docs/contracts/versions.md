@@ -79,6 +79,7 @@ What each version of a contract in `src/plugins/contracts/` added or changed, ne
 
 `src/plugins/contracts/reviewer.types.ts`
 
+- **2.9** (HEY-638): `ReviewBrief.guidance`, OPTIONAL: the project's own guidance (`.atomaut/`) for the pull request's repository, as the board read it from the default branch, with the order it ranks in. A reviewer of 2.8 ignores it and reviews without it.
 - **2.8** (HEY-535): `ReviewerPort.verdictFileOf` MAY answer a promise, `string | null | Promise<string | null>`. The board awaits either, so a reviewer of 2.7 that answers the value still works. The atomic reviewer reads its checkout off the board's thread.
 - **2.7** (HEY-407): `ReviewerPort.seatLabelOf(pr)`, OPTIONAL: the label a reviewer of the pull request is started under, or null. The board asks it for the seat of a reviewer it has already retired, to read that review's tokens. With a reviewer of 2.6 the board finds the seat only in what it remembers.
 - **2.6** (HEY-337): `StartHow.claimWaits`, OPTIONAL: called once, before the port first waits to read back the claim it wrote. A reviewer of 2.5 never calls it, and the start's answer comes when the start is over, as before.

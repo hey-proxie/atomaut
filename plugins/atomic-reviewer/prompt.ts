@@ -10,6 +10,7 @@ import { closedWorkWords } from "./prompt/closed-work.ts";
 import { contractWords } from "./prompt/contract.ts";
 import { decisionWords, planDecisionWords, unsupportedWords } from "./prompt/decisions.ts";
 import { diffWordsOf } from "./prompt/own-diff.ts";
+import { guidanceWords } from "./prompt/project-guidance.ts";
 import { answeredAskWords, answeredBlockWords } from "./prompt/re-review-posting.ts";
 import { unrequiredRedWords } from "./prompt/red-checks.ts";
 import { closingWords } from "./prompt/ticket-naming.ts";
@@ -31,8 +32,8 @@ export const MEMORY_RULE = "**Memory**: where the board caps a review's memory (
  * @param brief the contract, decisions, closing word and step the brief gives
  * @param unrequiredRed the checks left red that are not required
  */
-const afterGateWords = (brief: Pick<ReviewBrief, "doneWhen" | "decisions" | "planDecisions" | "escalation" | "step" | "closing">, unrequiredRed: readonly string[] | undefined): string =>
-  [unrequiredRedWords(unrequiredRed), decisionWords(brief.decisions), planDecisionWords(brief.planDecisions, brief.escalation), contractWords(brief), closingWords(brief.closing), CI_COST_RULE].filter((words) => words !== "").join("\n\n");
+const afterGateWords = (brief: Pick<ReviewBrief, "doneWhen" | "decisions" | "planDecisions" | "escalation" | "guidance" | "step" | "closing">, unrequiredRed: readonly string[] | undefined): string =>
+  [unrequiredRedWords(unrequiredRed), decisionWords(brief.decisions), planDecisionWords(brief.planDecisions, brief.escalation), guidanceWords(brief.guidance), contractWords(brief), closingWords(brief.closing), CI_COST_RULE].filter((words) => words !== "").join("\n\n");
 
 /**
  * What a first review and a reprompt are sent after the gate's own prompt: the checks left red, the contract (or the step), the CI cost rule (A11-261), then the closed work of the ticket's earlier pull requests and the rule that the body accounts for it (A11-249), the verdict door's refusal at an equal patch and where the verdict file goes (A11-482), the rule for an install line and the one for a review that cannot be done (HEY-275), the rule for a declared gap (HEY-302), the rule for a Before-merge line no branch can meet (A11-275) and the post-merge rule.
@@ -43,7 +44,7 @@ const afterGateWords = (brief: Pick<ReviewBrief, "doneWhen" | "decisions" | "pla
  */
 export function reviewWords(gateWords: string, brief: ReviewBrief | undefined, unrequiredRed?: readonly string[]): string {
   const closed = closedWorkWords(brief?.closedWork);
-  return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...(brief?.decisions !== undefined && { decisions: brief.decisions }), ...(brief?.planDecisions !== undefined && { planDecisions: brief.planDecisions }), ...(brief?.escalation !== undefined && { escalation: brief.escalation }), ...(brief?.step !== undefined && { step: brief.step }), ...(brief?.closing !== undefined && { closing: brief.closing }) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${WHOLE_CHECK_RULE}\n\n${MEMORY_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`;
+  return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...gateSpares(brief ?? {}) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${WHOLE_CHECK_RULE}\n\n${MEMORY_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`;
 }
 
 /**
@@ -66,24 +67,25 @@ export function reviewWords(gateWords: string, brief: ReviewBrief | undefined, u
  * @param given.decisions the ticket's decisions text
  * @param given.planDecisions the plan's decisions text
  * @param given.escalation the escalation list the decisions cannot override
+ * @param given.guidance the project's own guidance
  * @param given.step the plan step under review
  * @param given.closing the closing word the board worked out
  * @param given.unrequiredRed the checks left red that are not required
  * @param given.diff the pull request's own diff
  * @param given.checkoutNote the board's note on the checkout's packages
  */
-export function rereviewWords({ number, head, standingAt, pr, roleFile, replies, body, decided, planChanged, unsupported, askedDecision, doneWhen, decisions, planDecisions, escalation, step, closing, unrequiredRed, diff, checkoutNote }: RereviewWordsOptions): string {
+export function rereviewWords({ number, head, standingAt, pr, roleFile, replies, body, decided, planChanged, unsupported, askedDecision, doneWhen, decisions, planDecisions, escalation, guidance, step, closing, unrequiredRed, diff, checkoutNote }: RereviewWordsOptions): string {
   const { since, check, standing } = answeredSince({ number, head, standingAt, body, decided, planChanged, replies });
   return [
     `This is a re-review of #${number} (${pr}) at \`${head.slice(0, 8)}\`. The head has no new commit since your \`${askedDecision ? "needs a decision" : "not convinced"}\` review, "${standing}"; ${since}. Review the whole diff again${check}, and that the rest of the diff still meets the contract below.`,
     ...diffWordsOf(diff), ...checkoutNoteWords(checkoutNote), ...changedWords({ body, decided, planChanged, replies }),
     ...(unsupportedWords(unsupported) === "" ? [] : [unsupportedWords(unsupported)]),
-    afterGateWords({ doneWhen, ...gateSpares({ decisions, planDecisions, escalation, step, closing }) }, unrequiredRed),
+    afterGateWords({ doneWhen, ...gateSpares({ decisions, planDecisions, escalation, guidance, step, closing }) }, unrequiredRed),
     SEARCH_RULE, WHOLE_CHECK_RULE, MEMORY_RULE, INSTALL_LINE_RULE, BLOCKED_RULE, DECLARED_GAP_RULE, TESTS_KEPT_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, SEND_BACK_RULE, POST_MERGE_RULE,
     askedDecision ? answeredAskWords(roleFile) : answeredBlockWords(roleFile, standing),
   ].join("\n\n");
 }
 
-function gateSpares({ decisions, planDecisions, escalation, step, closing }: GateSparesOptions): Partial<Pick<ReviewBrief, "decisions" | "planDecisions" | "escalation" | "step" | "closing">> {
-  return { ...(decisions !== undefined && { decisions }), ...(planDecisions !== undefined && { planDecisions }), ...(escalation !== undefined && { escalation }), ...(step !== undefined && { step }), ...(closing !== undefined && { closing }) };
+export function gateSpares({ decisions, planDecisions, escalation, guidance, step, closing }: GateSparesOptions): Partial<Pick<ReviewBrief, "decisions" | "planDecisions" | "escalation" | "guidance" | "step" | "closing">> {
+  return { ...(decisions !== undefined && { decisions }), ...(planDecisions !== undefined && { planDecisions }), ...(escalation !== undefined && { escalation }), ...(guidance !== undefined && { guidance }), ...(step !== undefined && { step }), ...(closing !== undefined && { closing }) };
 }

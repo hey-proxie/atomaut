@@ -1,5 +1,5 @@
 /**
- * `node scripts/trials/merge-batch.ts measure` (HEY-643): the merge queue's baseline, printed. It reads the board's stored days and, unless `--offline`, the newest `merge_group` runs of each repository. It writes nothing.
+ * `node scripts/trials/merge-batch.ts` (HEY-643): `simulate` is `simulate-command.ts`'s, and `measure` prints the merge queue's baseline. `measure` reads the board's stored days and, unless `--offline`, the newest `merge_group` runs of each repository. It writes nothing.
  */
 import { stateEntryPath } from "../host/host-config.ts";
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
@@ -13,12 +13,15 @@ import { baselinesOf, repositoriesOf } from "./measure.ts";
 import type { QueueGroup, QueueGroups } from "./measure.types.ts";
 import { textOf } from "./measure-text.ts";
 import type { Asked, QueueHost, Reading, Seams } from "./merge-batch-command.types.ts";
+import { simulateCommand } from "./simulate-command.ts";
 
-const USAGE = "usage: node scripts/trials/merge-batch.ts measure [--offline] [<state directory>]";
+const USAGE = "usage: node scripts/trials/merge-batch.ts measure [--offline] [<state directory>] | simulate [<scenario>]";
 const USAGE_EXIT = 2;
 
 /** Run what `argv` asks through `seams`; answers the exit code. */
 export async function mergeBatchCommand(argv: readonly string[], seams: Seams = liveSeams()): Promise<number> {
+  const simulated = argv[0] === "simulate" ? simulateCommand(argv.slice(1), seams.out) : null;
+  if (simulated !== null) return simulated;
   const asked = askedOf(argv);
   if (asked !== null) return measure(asked, seams);
   seams.out(USAGE);

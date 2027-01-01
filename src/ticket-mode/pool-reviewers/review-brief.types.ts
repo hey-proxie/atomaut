@@ -6,6 +6,9 @@ import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 /** The parts of a review brief that come from the ticket: its Done-when, its decisions and the plan's, its closed work, and the step judged. */
 export type TicketPart = Readonly<{ doneWhen: string | null; decisions: string | null; planned: string | null; closedWork: string | null; step: ReviewStep | null; authorModels: readonly string[] }>;
 
+/** The ticket's parts with the project guidance of the pull request's repository, empty when it has none. */
+export type GuidedTicketPart = TicketPart & Readonly<{ guidance: string }>;
+
 /** A pull request at a head, and the run `held` that holds it, if one does. */
 export type PullAndHold = Readonly<{ url: string; state: ReviewState; held: Entry | undefined }>;
 

@@ -1,4 +1,4 @@
-import type { CiRunRead, EvalPullRead } from "../../contracts/code-host-rows-plumbing.types.ts";
+import type { CiRunRead, EvalPullRead, NamingCommit, PastPull } from "../../contracts/code-host-rows-plumbing.types.ts";
 
 /** What a test seeds for this section beyond the world's rows and pull requests. */
 export type FakePlumbing = {
@@ -10,4 +10,8 @@ export type FakePlumbing = {
   runLogs: Map<number, string | Error>;
   /** A pull request as the review eval reads it, by `repo#number`. */
   evalPulls: Map<string, EvalPullRead>;
+  /** A pull request as the ticket eval captures it, by `repo#number`. */
+  pastPulls: Map<string, PastPull>;
+  /** The commits whose message holds a text, by `repo text`. */
+  namingCommits: Map<string, NamingCommit[]>;
 };
