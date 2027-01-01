@@ -20,9 +20,9 @@ import { memoryRoom, reserveOf } from "../budget.ts";
 import type { Waiter } from "../desk.types.ts";
 import type { Lease, Ledger, ReadLook, Wanted } from "../index.types.ts";
 import { fixedAsWide } from "../waiting/resumed-lease.ts";
-import type { Beside, CallContext, CalledBack, Caller, Callers, Claimed, Counted, Floors, GivingBack, GivingLease, NextShare, Taking } from "./called-back.types.ts";
-import { holderWords, isElastic } from "./elastic.ts";
-import type { HolderNames, IsFilled } from "./elastic.types.ts";
+import type { Beside, CallContext, CalledBack, Caller, Callers, Claimed, Counted, Floors, GivingBack, NextShare, Taking } from "./called-back.types.ts";
+import { askersOf, holderWords, isElastic } from "./elastic.ts";
+import type { ElasticLease, HolderNames, IsFilled } from "./elastic.types.ts";
 
 /** How long an ask waits before it calls cores back. */
 export const ASK_CALLS_AFTER_MS = 60_000;
@@ -48,7 +48,7 @@ const isHeldWhole = ({ detached, name, coresUsed }: Lease): boolean => detached 
 const isNamingLeast = (lease: Lease): boolean => lease.elastic?.least !== undefined;
 
 /** The leases of `ledger` that give cores back, each as the elastic lease it gives as: a fixed one of unnamed cores as a wide one of its own size. A parked one holds nothing, so gives nothing. PURE. */
-const giversOf = (ledger: Ledger): GivingLease[] => ledger.filter((lease) => lease.parked === undefined && (isNamingLeast(lease) || isOfUnnamedCores(lease))).map((lease) => (isElastic(lease) ? lease : fixedAsWide(lease)));
+const giversOf = (ledger: Ledger): ElasticLease[] => ledger.filter((lease) => lease.parked === undefined && (isNamingLeast(lease) || isOfUnnamedCores(lease))).map((lease) => (isElastic(lease) ? lease : fixedAsWide(lease)));
 
 /** The caller the ask of `waiter` is: its name and holder, what it is `owed`, and, for one of a ticket the board queued itself by `isFilled`, the leases it takes from. PURE. */
 const callerOf = (waiter: Waiter, owed: Wanted, isFilled: IsFilled): Caller => {
@@ -125,7 +125,7 @@ function floorsOf({ givers, free }: CallContext, { counted, isShort }: Beside): 
 }
 
 /** The fewest jobs `giver` keeps beside the `callers` that take from it, where the `givers` and the free cores hold `pool`: never more than it holds. With a least, that, and for several callers an equal part. Of unnamed cores, an equal part for one caller too, never under 1. A wide lease with a least keeps all beside callers that `isShort` of memory, which its cores would not free (HEY-528). PURE. */
-function floorOf(giver: GivingLease, { callers, givers, pool, isShort }: Floors): number {
+function floorOf(giver: ElasticLease, { callers, givers, pool, isShort }: Floors): number {
   const { jobs, elastic: { least } } = giver;
   if (least !== undefined && isShort && isWide(giver)) return jobs;
   const part = Math.floor(pool / (callers + givers));
@@ -153,7 +153,7 @@ function isAllTaken(most: Map<string, number>, { givers, floors, cores }: Taking
 }
 
 /** Take one core of `most` from the largest of the `givers` above its floor among `floors`, the first of equals; false when none is above it. */
-function isOneTaken(most: Map<string, number>, givers: readonly GivingLease[], floors: ReadonlyMap<string, number>): boolean {
+function isOneTaken(most: Map<string, number>, givers: readonly ElasticLease[], floors: ReadonlyMap<string, number>): boolean {
   const above = givers.filter((each) => jobsOf(most, each) > jobsOf(floors, each));
   if (above.length === 0) return false;
   const size = Math.max(...above.map((each) => jobsOf(most, each)));
@@ -163,7 +163,7 @@ function isOneTaken(most: Map<string, number>, givers: readonly GivingLease[], f
 }
 
 /** The jobs that `jobs`, which has a figure for every lease that gives, has for `lease`. PURE. */
-const jobsOf = (jobs: ReadonlyMap<string, number>, lease: GivingLease): number => present(jobs.get(lease.id), "the figure of a lease that gives");
+const jobsOf = (jobs: ReadonlyMap<string, number>, lease: ElasticLease): number => present(jobs.get(lease.id), "the figure of a lease that gives");
 
 /** Each lease of `ledger` that holds more than the `next` its ask would be given, because of what is `called` back. PURE. */
 export function givingBackOf(ledger: Ledger, called: CalledBack, next: NextShare): GivingBack[] {
@@ -172,16 +172,16 @@ export function givingBackOf(ledger: Ledger, called: CalledBack, next: NextShare
   return given.map(({ lease, cores }) => givingBackFrom(lease, called, cores));
 }
 
-/** What says that `lease` gives back `cores` to those called: its `askers`, or else all that are `waiting`. PURE. */
-function givingBackFrom(lease: GivingLease, { askers, waiting }: CalledBack, cores: number): GivingBack {
+/** What says that `lease` gives back `cores` to those `called`. PURE. */
+function givingBackFrom(lease: ElasticLease, called: CalledBack, cores: number): GivingBack {
   const { id, name, unit, service } = lease;
-  const names = askers?.get(id) ?? waiting;
+  const names = askersOf(called, id);
   return { name, unit, ...(service !== undefined && { service }), ...(isWide(lease) && { wide: true as const }), cores, caller: names[0], more: names.length - 1 };
 }
 
-/** The line the board logs as `lease` is made smaller, to `jobs`, for its `askers`, or else all that are `waiting`. PURE. */
-export function gaveBackWords(lease: Lease, jobs: number, { askers, waiting }: CalledBack): string {
-  const [first] = askers?.get(lease.id) ?? waiting;
+/** The line the board logs as `lease` is made smaller, to `jobs`, for those `called`. PURE. */
+export function gaveBackWords(lease: Lease, jobs: number, called: CalledBack): string {
+  const [first] = askersOf(called, lease.id);
   return `jobserver: ${lease.name} (${holderLabel(lease)}) gives back ${lease.jobs - jobs} of its ${lease.jobs} cores: ${first} waits`;
 }
 

@@ -13,8 +13,7 @@ import { holderWords } from "../resizing/elastic.ts";
 const MS_PER_MINUTE = 60_000;
 
 /** How long an ask waits for cores before the lease that holds the most is named (HEY-655). */
-export const HOLDER_NAMED_AFTER_MS = 600_000;
-
+const HOLDER_NAMED_AFTER_MS = 600_000;
 
 /** The whole minutes of `ms`, as `30 min`. PURE. */
 export const minutesWords = (ms: number): string => `${Math.floor(ms / MS_PER_MINUTE)} min`;

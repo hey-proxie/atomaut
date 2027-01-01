@@ -36,7 +36,7 @@ const isOfFilled = ({ asker }: Waiter, { isFilled }: Asks): boolean => isFilled(
 /**
  * The asks that the elastic `lease` shares the cores with: none that is held back, and a filled one only when the lease is another filled run's.
  * @param asks the asks that wait, the leases, and who is filled
- * @param lease the lease that would give, when one is asked of
+ * @param lease the elastic lease, when one is asked about
  */
 export function claimantsOn(asks: Asks, lease?: Lease): Waiter[] {
   const isFilledLease = lease !== undefined && asks.isFilled(lease.unit);

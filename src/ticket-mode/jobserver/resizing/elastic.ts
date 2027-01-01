@@ -10,6 +10,7 @@ import { shortReason } from "../booking/floor.ts";
 import { holderOf, isWide, lentBy, tokensLeft } from "../booking/ledger.ts";
 import { memoryRoom, reserveOf } from "../budget.ts";
 import type { Lease, ReadLook, SmallLease, Wanted } from "../index.types.ts";
+import type { CalledBack } from "./called-back.types.ts";
 import type { ElasticLease, HolderNames, IsFilled, Owed, OwedContext, ShareNow, ShareState, SmallSeen } from "./elastic.types.ts";
 
 export const CALM_BEFORE_GROWTH_MS = 60_000;
@@ -64,10 +65,12 @@ export function shareNow(state: ShareState): ShareNow {
   const { jobs, reason } = unbounded(state);
   const own = Math.max(1, Math.min(jobs, mostOf(lease)));
   const most = called?.most.get(lease.id);
-  const [first] = called?.askers?.get(lease.id) ?? called?.waiting ?? [];
-  if (most !== undefined && most < own) return { jobs: Math.max(1, most), reason: `cores are called back: ${first} waits` };
+  if (called !== undefined && most !== undefined && most < own) return { jobs: Math.max(1, most), reason: `cores are called back: ${askersOf(called, lease.id)[0]} waits` };
   return { jobs: own, reason };
 }
+
+/** Who takes from the lease `id` of those `called` counts: its `askers`, or else all that are `waiting`. PURE. */
+export const askersOf = ({ askers, waiting }: CalledBack, id: string): readonly string[] => askers?.get(id) ?? waiting;
 
 /** The most jobs a lease can use, by its `elastic` record. PURE. */
 const mostOf = ({ elastic }: ElasticLease): number => elastic.most ?? Infinity;

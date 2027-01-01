@@ -111,6 +111,7 @@ test("HEY-655: an elastic run is told its smaller share and keeps its booked job
   assert.ok(answer.ok);
   assert.deepEqual([answer.jobs, leaseOf(made.desk, "eval-calibrate").jobs, waiting.answers.at(-1)?.ok], [10, 13, false]);
   made.desk.share(shareAsk(long, 10));
+  assert.deepEqual(made.world.logged.filter((line) => line.includes("gives back")), ["jobserver: eval-calibrate (HEY-654) gives back 3 of its 13 cores: check-changed (HEY-1) waits"]);
   assert.deepEqual([granted(waiting).jobs, leaseOf(made.desk, "eval-calibrate").jobs], [3, 10]);
 });
 

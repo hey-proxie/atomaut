@@ -16,11 +16,8 @@ export type CalledBack = Readonly<{ most: ReadonlyMap<string, number>; waiting: 
 /** The callers counted so far, the cores and memory they take together, and the `most` jobs each giver may hold beside them, by its id. */
 export type Claimed = Readonly<{ counted: readonly Counted[]; jobs: number; memoryBytes: number; most: ReadonlyMap<string, number> }>;
 
-/** A lease that gives cores back, as the elastic one it gives as. */
-export type GivingLease = ElasticLease;
-
 /** What callers are counted on: the leases that give, the cores free after the reserve (below 0 when the reserve is used up) and the memory free. */
-export type CallContext = Readonly<{ givers: readonly GivingLease[]; free: number; spare: number }>;
+export type CallContext = Readonly<{ givers: readonly ElasticLease[]; free: number; spare: number }>;
 
 /** A lease that holds more than it would be given because of a caller: its `name` and holder, the `cores` it gives back, the first `caller` and how many `more` wait. A `wide` lease gives at the next look. */
 export type GivingBack = Readonly<{ name: string; unit: string | null; service?: string; cores: number; caller: string; more: number; wide?: true }>;
@@ -38,7 +35,7 @@ export type Callers = Readonly<{ rounds: readonly WaitingStart[]; waiters: reado
 export type Beside = Readonly<{ counted: readonly Counted[]; isShort: boolean }>;
 
 /** What is taken from: the `givers`, each above its figure of `floors`, and how many `cores`. */
-export type Taking = Readonly<{ givers: readonly GivingLease[]; floors: ReadonlyMap<string, number>; cores: number }>;
+export type Taking = Readonly<{ givers: readonly ElasticLease[]; floors: ReadonlyMap<string, number>; cores: number }>;
 
 /** What the floor of a giver is worked out from: the `callers` that take from it, the `givers` there are, the cores of the `pool`, and whether the callers are short of memory (`isShort`). */
 export type Floors = Readonly<{ callers: number; givers: number; pool: number; isShort: boolean }>;
