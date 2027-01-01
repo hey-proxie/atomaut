@@ -10,6 +10,7 @@ import type { Queue, WriterRun } from "../../ticket-mode/queue/queue-entries-and
 import { dismissWriter, emptyQueue, STOPPED_ON_THE_BOARD } from "../../ticket-mode/queue-store/queue.ts";
 import { healthOf, NOW, queueOf } from "../board/board-cases.test.support.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
+import { checkInTools } from "../check-in/check-in-tool.ts";
 import { attentionItems } from "../needs-attention.ts";
 import { readTools } from "../read-tools.ts";
 import { failedRequestItems, QUOTED_REQUEST_CHARS } from "./failed-requests.ts";
@@ -87,4 +88,15 @@ test("HEY-285: board_status(request) holds the whole text of one request, howeve
   assert.equal(JSON.parse(whole.text).request, request);
   const missing = await status.call({ request: "nope" });
   assert.match(missing.text, /no new-ticket request nope/);
+});
+
+test("HEY-691: check_in lists a failure whose retry failed and one nobody retried under needs you, and not one its retry mended", async () => {
+  const mended = [run("wmended", { request: "mended", retried: true }), run("wmended-retry", { failure: undefined, retryOf: { id: "wmended", failure: "CreateIssue was refused" }, tickets: [{ key: "A11-917", url: null, inPick: null }] })];
+  const alone = run("walone", { request: "nobody retried", failure: "it stopped without writing an outcome" });
+  const writers = [run("w1", { retried: true }), RETRY, alone, ...mended];
+  const board = fakeBoard({ "GET /api/queue": queueOf([], { writers }), "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/health": healthOf({}) });
+  const { text } = await checkInTools({ board, now: () => NOW })[0].call({});
+  assert.match(text, /needs you: 2 /);
+  assert.ok(text.includes("new-ticket request w1-retry failed") && text.includes("new-ticket request walone failed"), text);
+  assert.doesNotMatch(text, /wmended/);
 });

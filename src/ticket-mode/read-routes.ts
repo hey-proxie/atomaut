@@ -11,6 +11,7 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import { withoutKeys } from "../lib/values/without-keys.ts";
 import { API_BODY_BYTES, isSameSecret as sameSecret, readJson, refusal, sendJson, sendJsonFor } from "./board-routes/local-http.ts";
 import type { Json } from "./board-routes/local-http.types.ts";
 import { ciDaysPath, readCiWeeks } from "./ci-spend/ledger.ts";
@@ -18,6 +19,8 @@ import { hostFilePath } from "./jobserver/ticket-state-directory.ts";
 import { outcomesAnswer } from "./outcomes/route.ts";
 import { flakesPath, flakesViewOf } from "./pull-reading/flakes.ts";
 import { interventionsView } from "./queue/interventions.ts";
+import { mendedResult } from "./queue/mended-request.ts";
+import type { MendableRun } from "./queue/mended-request.types.ts";
 import { type Queue, writerStatus } from "./queue/queue-entries-and-outcomes.ts";
 import { isTicketWriter } from "./queue/writer-modes.ts";
 import type { TicketWriterRun } from "./queue/writer-modes.types.ts";
@@ -172,12 +175,17 @@ function suggestionRead(board: Pick<ReadBoard, "settings" | "known">, query: URL
 
 /** The new-ticket requests, each with its status, as the page shows them, read from `queue`. */
 export function writersViewOf(queue: Queue) {
-  return { runs: (queue.writers ?? []).filter(isTicketWriter).map(writerViewOf) };
+  const runs = (queue.writers ?? []).filter(isTicketWriter);
+  return { runs: runs.map((run) => writerViewOf(run, runs)) };
 }
 
-/** A new-ticket request as the page shows it: its status, and the tickets it filed, each with its key and address (A11-135). `run` is the request. */
-function writerViewOf(run: TicketWriterRun) {
-  return { ...shownWriter(run), status: writerStatus(run) };
+/** A new-ticket request as the page shows it: its status, and the tickets it filed, each with its key and address (A11-135). `run` is the request, one of `runs`. One a retry mended shows as done with the retry's result, and names the retry as `mendedBy` (HEY-691). */
+function writerViewOf(run: TicketWriterRun & MendableRun, runs: readonly TicketWriterRun[]) {
+  const shown = withoutKeys(shownWriter(run), "mended", "retriedBefore");
+  const mended = mendedResult(run, runs);
+  if (mended === undefined) return { ...shown, status: writerStatus(run) };
+  const { by, ...result } = mended;
+  return { ...shown, ...result, status: "done" as const, mendedBy: by };
 }
 
 /**

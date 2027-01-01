@@ -42,8 +42,18 @@ export function writerNotificationOf(run: Run, queue: QueueReading = NO_QUEUE): 
   return {
     id: run.id, kind: "writer", outcome: run.status === "failed" ? "failed" : "succeeded", at: run.finishedAt ?? null, headline: headlineOf(run), text: run.request,
     failure: run.status === "failed" ? (run.failure ?? null) : null, tickets: run.tickets, queuedKeys: new Set(run.tickets.map(({ key }) => key).filter((key) => queue.keys?.has(key) === true)),
-    queueing: queueingOf(run, queue), note: nothingNoteOf(run), fresh: false,
+    queueing: queueingOf(run, queue), note: noteOf(run), fresh: false,
   };
+}
+
+/**
+ * The line under a request's text: that a retry mended it (HEY-691), and what a request that found nothing to file said; null for any other request.
+ * @param run the finished request
+ */
+function noteOf(run: Run): string | null {
+  const nothing = nothingNoteOf(run);
+  if (!("mendedBy" in run)) return nothing;
+  return nothing === null ? "Failed first, then filed on its retry" : `Failed first; its retry found ${nothing.replace("Nothing", "nothing")}`;
 }
 
 /**
