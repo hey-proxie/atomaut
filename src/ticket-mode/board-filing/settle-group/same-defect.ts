@@ -39,7 +39,7 @@ export function coveringOf(tracker: Tracker, say: SayLine, compared: Compared): 
  * @param compared the finding
  * @param open the open tickets a search of its title found, best first
  */
-export function alikeTickets<Found extends Pick<Ticket, "key" | "title">>(compared: Compared, open: readonly Found[]): Found[] {
+export function alikeTickets<Titled extends Pick<Ticket, "key" | "title">>(compared: Compared, open: readonly Titled[]): Titled[] {
   const others = open.filter(({ key }) => !compared.runKeys.includes(key));
   const found = tokensOf(compared.title);
   const weights = weightsOf([...new Set([compared.title, ...compared.heldTitles, ...others.map(({ title }) => title)])].map(tokensOf));
