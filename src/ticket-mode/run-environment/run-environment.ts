@@ -1,14 +1,16 @@
 // @ts-check
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 
 import { present } from "../../lib/present.ts";
 import { COMPILE_CACHE_ENV, runTemporaryDirectory, sessionEnvironment, TMPDIR_ENV } from "../../test-host/session-temporary.ts";
 import { MEMORY_FOLDER_ENV, NODE_OPTIONS_ENV, SESSION_TMPDIR_ENV } from "../memory-folder/environment.ts";
-import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import type { HerdrAsync } from "../pool/pool-herdr.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
-import type { PaneEnvironment, ProcessEnvironRead, RunEnvironmentOptions } from "./run-environment.types.ts";
+import { claudePidIn } from "./pane-process.ts";
+import type { PaneProcReads } from "./pane-process.types.ts";
+import type { PaneEnvironment, RunEnvironmentOptions } from "./run-environment.types.ts";
 export { TMPDIR_ENV } from "../../test-host/session-temporary.ts";
 
 
@@ -32,17 +34,18 @@ export function runEnvironmentOf({ hostFile, runTmpBase, memory, nodeOptions = p
   };
 }
 /**
- * The machine's own read of a pane's environment: herdr names the pane's foreground `claude` process (`pane process-info`), and `/proc/<pid>/environ` (the same user's) holds the variables it started with.
- * Only reads. `readEnviron` is the seam for `/proc`.
+ * The machine's own read of a pane's environment: herdr names the pane's foreground `claude` process (`pane process-info`, asked once for a process: `pane-process.ts`), and `/proc/<pid>/environ` (the same
+ * user's) holds the variables it started with, read each time. Only reads. `proc` holds the seams for `/proc`.
  * @param herdr runs a herdr command with its arguments and timeout, and answers its output
  * @param herdrSession the herdr session the pane is in
- * @param readEnviron reads a process's `environ` text by its pid, from `/proc` unless a test gives its own
+ * @param proc reads a process's `environ` by its pid and the `stat` of a kept one, from `/proc` unless a test gives its own
  */
-export function livePaneEnvironment(herdr: HerdrAsync, herdrSession: string, readEnviron: ProcessEnvironRead = (pid) => readFileSync(`/proc/${pid}/environ`, "utf8")): PaneEnvironment {
+export function livePaneEnvironment(herdr: HerdrAsync, herdrSession: string, proc: PaneProcReads = {}): PaneEnvironment {
+  const { environ = (pid: number) => readFileSync(`/proc/${pid}/environ`, "utf8"), file = (path: string) => readFile(path, "utf8") } = proc;
   return async (pane) => {
     try {
-      const pid = claudePidOf(await herdr(["--session", herdrSession, "pane", "process-info", "--pane", pane], HERDR_CALL_MS));
-      return pid === null ? null : parseEnviron(readEnviron(pid));
+      const pid = await claudePidIn({ herdrCall: herdr, herdrSession, pane, read: file });
+      return pid === null ? null : parseEnviron(environ(pid));
     } catch {
       return null;
     }
@@ -56,25 +59,6 @@ export function livePaneEnvironment(herdr: HerdrAsync, herdrSession: string, rea
 export function parseEnviron(text: string): Record<string, string> {
   const pairs = text.split("\0").filter((pair) => pair.includes("="));
   return Object.fromEntries(pairs.map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)]));
-}
-
-/**
- * The pid of the foreground `claude` process herdr reports for a pane, or null. PURE.
- * @param processInfo the JSON herdr prints for the pane's process info
- */
-export function claudePidOf(processInfo: string): number | null {
-  const processes = foregroundProcessesOf(processInfo);
-  if (!Array.isArray(processes)) return null;
-  const claude = processes.find((p) => p?.name === "claude" && Number.isSafeInteger(p?.pid));
-  return claude === undefined ? null : Number(claude.pid);
-}
-
-function foregroundProcessesOf(processInfo: string): unknown {
-  try {
-    return JSON.parse(processInfo)?.result?.process_info?.foreground_processes;
-  } catch {
-    return null;
-  }
 }
 
 /** The variables a session's private directory brings: an older run has none of them and is healthy. */

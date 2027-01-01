@@ -4,6 +4,3 @@ export type PaneEnvironment = (pane: string) => Readonly<Record<string, string>>
 
 /** What a run's environment is made from: the host file its ticket reads, if any, and the base of its private directory, when the pool gives runs one. */
 export type RunEnvironmentOptions = Readonly<{ hostFile: string | undefined; runTmpBase?: string | undefined; memory?: MemoryFolderPlace | undefined; nodeOptions?: string | undefined }>;
-
-/** Reads a process's `environ` text by its pid. */
-export type ProcessEnvironRead = (pid: number) => string;
