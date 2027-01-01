@@ -75,11 +75,11 @@ async function repositoryTexts(repositories: readonly GuidedRepository[], contex
  * @param left the bytes left
  */
 async function repositoryPart({ repo, source }: GuidedRepository, context: TextContext, left: number): Promise<Part> {
-  const unused: Unused[] = [];
-  const parts = await documentParts({ source, left, unused }, context);
+  const parts = await documentParts({ source, left }, context);
+  const unused = parts.flatMap((part) => part.unused);
   for (const { path, why } of unused) context.log(`${repo}: ${path} is left out of the brief: ${why}`);
   const texts = [...parts.map(({ text }) => text), notUsedText(unused)].filter((text) => text !== "");
-  return { text: texts.length === 0 ? "" : `### ${repo}\n\n${texts.join("\n\n")}`, left: parts.at(-1)?.left ?? left };
+  return { text: texts.length === 0 ? "" : `### ${repo}\n\n${texts.join("\n\n")}`, left: parts.at(-1)?.left ?? left, unused };
 }
 
 /** The decisions, then each document, read as `request` says under `context`, each taking from what the ones before it left. */
@@ -89,11 +89,10 @@ async function documentParts(request: PartRequest, context: DecisionContext): Pr
   return parts;
 }
 
-async function decisionsPart({ source, left, unused }: PartRequest, context: DecisionContext): Promise<Part> {
+async function decisionsPart({ source, left }: PartRequest, context: DecisionContext): Promise<Part> {
   const found = await decisionsIn(source, context);
-  unused.push(...found.unused);
   const fit = bounded(found.usable.map((decision) => decisionSection(decision)), left);
-  return partOf("Accepted project decisions", fit, omittedLine(source, `${GUIDANCE_FOLDER}/decisions`, fit.omitted));
+  return { ...partOf("Accepted project decisions", fit, omittedLine(source, `${GUIDANCE_FOLDER}/decisions`, fit.omitted)), unused: found.unused };
 }
 
 /**
@@ -110,13 +109,12 @@ function scopeText({ paths, labels }: Decision): string {
   return scope === "" ? "the whole repository" : scope;
 }
 
-async function documentPart({ source, left, unused }: PartRequest, { file, title }: (typeof DOCUMENTS)[number]): Promise<Part> {
+async function documentPart({ source, left }: PartRequest, { file, title }: (typeof DOCUMENTS)[number]): Promise<Part> {
   const path = `${GUIDANCE_FOLDER}/${file}`;
-  if (source.files.every((held) => held.path !== path)) return { text: "", left };
+  if (source.files.every((held) => held.path !== path)) return { text: "", left, unused: [] };
   const read = await attemptAsync(() => source.read(path));
   if (!read.ok) {
-    unused.push({ path, why: `it cannot be read: ${messageOf(read.error).split("\n", 1)[0]}` });
-    return { text: "", left };
+    return { text: "", left, unused: [{ path, why: `it cannot be read: ${messageOf(read.error).split("\n", 1)[0]}` }] };
   }
   const fit = bounded(sectionsOf(read.value), left);
   return partOf(`${title} (\`${path}\`)`, fit, omittedLine(source, path, fit.omitted));
@@ -125,7 +123,7 @@ async function documentPart({ source, left, unused }: PartRequest, { file, title
 /** What fitted of a document, its `text` and the bytes `left`, under `heading`, quoted so its own headings are not the brief's, then the `omitted` line. PURE. */
 function partOf(heading: string, { text, left }: Bounded, omitted: string): Part {
   const body = [text === "" ? "" : quoted(text), omitted].filter((piece) => piece !== "");
-  return { text: body.length === 0 ? "" : `#### ${heading}\n\n${body.join("\n\n")}`, left };
+  return { text: body.length === 0 ? "" : `#### ${heading}\n\n${body.join("\n\n")}`, left, unused: [] };
 }
 
 /**

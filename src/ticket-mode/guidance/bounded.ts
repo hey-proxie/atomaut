@@ -53,15 +53,15 @@ export function bounded(sections: readonly Section[], left: number): Bounded {
 /** The `sections` taken into `room` bytes, each in turn while it fits. PURE. */
 function fittingOf(sections: readonly Section[], room: number): ReadonlySet<Section> {
   let fitting: Fitting = { taken: new Set(), free: room, dropped: Infinity };
-  for (const section of sections) fitting = after(fitting, section);
+  for (const section of sections) fitting = fittedWith(fitting, section);
   return fitting.taken;
 }
 
 /** What is taken once `section` has been tried against `fitting`: taken when it fits and is under no section that was left out. */
-function after(fitting: Fitting, section: Section): Fitting {
+function fittedWith(fitting: Fitting, section: Section): Fitting {
   const level = section.level ?? Infinity;
   if (level > fitting.dropped) return fitting;
   const bytes = Buffer.byteLength(section.text);
   if (bytes > fitting.free) return { ...fitting, dropped: level };
-  return { taken: fitting.taken.add(section), free: fitting.free - bytes, dropped: Infinity };
+  return { taken: new Set([...fitting.taken, section]), free: fitting.free - bytes, dropped: Infinity };
 }

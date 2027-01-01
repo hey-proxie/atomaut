@@ -72,16 +72,16 @@ export type Fence = Readonly<{ isFenced: boolean }>;
 export type OpenSection = Readonly<{ name: string; level?: number; lines: string[] }>;
 
 /** The sections taken so far, the bytes free, and the level of the section left out whose subsections are being left out too. */
-export type Fitting = Readonly<{ taken: Set<Section>; free: number; dropped: number }>;
+export type Fitting = Readonly<{ taken: ReadonlySet<Section>; free: number; dropped: number }>;
 
 /** The decision files read, and those that could not be. */
 export type ReadDecisions = Readonly<{ read: readonly Decision[]; unreadable: readonly Unused[] }>;
 
 /** One part of a repository's guidance and the bytes it leaves for the parts after it. */
-export type Part = Readonly<{ text: string; left: number }>;
+export type Part = Readonly<{ text: string; left: number; unused: readonly Unused[] }>;
 
-/** What one repository's parts are read with: its guidance, the bytes left and the list its unused files go to. */
-export type PartRequest = Readonly<{ source: GuidanceSource; left: number; unused: Unused[] }>;
+/** What one repository's parts are read with: its guidance and the bytes left. */
+export type PartRequest = Readonly<{ source: GuidanceSource; left: number }>;
 
 /** What a brief's guidance is judged by, and where an unused file is said. */
 export type TextContext = DecisionContext & Pick<GuidanceRequest, "log">;
