@@ -165,14 +165,14 @@ const isCopied = (event: RunEvent): boolean => COPIED.has(event.kind) && !(event
 function copiedEvents(queue: Queue, fingerprint: Fingerprint): RetroEvent[] {
   const repos = new Map(queue.entries.map((entry) => [entry.ticket.key, entry.repos]));
   return Object.entries(queue.runLog ?? {}).flatMap(([ticket, events]) => events.filter(isCopied).map((event): RetroEvent =>
-    ({ at: event.at, ticket, repos: repos.get(ticket) ?? [], kind: event.kind as RetroEvent["kind"], ...marksOf(event, fingerprint) })));
+    ({ at: event.at, ticket, repos: repos.get(ticket) ?? [], kind: event.kind as RetroEvent["kind"], ...lineMarksOf(event, fingerprint) })));
 }
 
 /** What the line of the run log's `event` keeps, its card marked by `fingerprint`: what the operator run did is the board's. PURE. */
-const marksOf = (event: RunEvent, fingerprint: Fingerprint): LineMarks => (event.operator === true ? { ...marksOn(event, fingerprint), by: "board" } : marksOn(event, fingerprint));
+const lineMarksOf = (event: RunEvent, fingerprint: Fingerprint): LineMarks => (event.operator === true ? { ...marksByKind(event, fingerprint), by: "board" } : marksByKind(event, fingerprint));
 
 /** What the line of the run log's `event` keeps beside its time and kind, never its words: of a card, what `fingerprint` makes of them. PURE. */
-function marksOn(event: RunEvent, fingerprint: Fingerprint): LineMarks {
+function marksByKind(event: RunEvent, fingerprint: Fingerprint): LineMarks {
   if (event.kind === "pr-opened" || event.kind === "merged") return { url: event.url };
   if (event.kind === "wake") return event.accepted ? {} : { refused: true };
   if (event.kind === "requeued") return { why: event.why, ...(event.by !== undefined && { by: event.by }) };
