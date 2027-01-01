@@ -3,11 +3,10 @@
  */
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { median } from "../../ticket-eval/statistics.ts";
-import { DAY_MS, DAYS_KEPT } from "../retro-figures/record.ts";
 import { LESSON_RUNS_MAX } from "../retro/lessons-store.ts";
+import { DAY_MS, DAYS_KEPT } from "../retro-figures/record.ts";
 import { activeMs } from "../scorecard/human-time.ts";
-import type { TicketFacts } from "../scorecard/scorecard.types.ts";
-import type { Deltas, Measure, NotRanked, Problem, RankedProblem, RankInput, Ranking } from "./rank.types.ts";
+import type { Deltas, Measure, Measured, NotRanked, Problem, Problems, RankedProblem, Ranking, RankInput, RepositoryLesson, TicketFigure } from "./rank.types.ts";
 
 /** The fewest different tickets that make a problem repeated. */
 export const MIN_TICKETS = 3;
@@ -17,22 +16,24 @@ const MINUTE_MS = 60_000;
 /** The send-back reasons that name no cause, and what is said of each. */
 const NAMES_NO_CAUSE: Readonly<Record<string, string>> = { other: "the reviewer's reason names no cause", "no-reason": "the review gave no reason" };
 
-type TicketFigure = (ticket: TicketFacts) => number | null;
-
 /** The problems of `input`, those in {@link MIN_TICKETS} tickets or more ranked, the rest listed with why not. */
 export function rankingOf(input: RankInput): Ranking {
   const { problems, unattributed } = problemsOf(input);
-  const notRanked: NotRanked[] = [];
-  const repeated: Problem[] = [];
-  for (const problem of problems) {
-    const why = whyNotRanked(problem);
-    if (why === null) repeated.push(problem);
-    else notRanked.push({ fingerprint: problem.fingerprint, label: problem.label, tickets: problem.tickets.length, why });
-  }
-  const measured = repeated.map((problem) => ({ ...problem, deltas: deltasOf(problem, input) }));
+  const repeated = problems.filter((problem) => whyNotRanked(problem) === null);
+  const measured = repeated.map((problem): Measured => ({ ...problem, deltas: deltasOf(problem, input) }));
   const measure: Measure = measured.every(({ deltas }) => deltas.minutes !== null) ? "minutes" : "rounds";
   const ranked = measured.map((problem): RankedProblem => ({ ...problem, score: scoreOf(problem.tickets.length, problem.deltas[measure]), shares: sharesOf(problem, repeated) }));
-  return { since: input.since, until: input.until, measure, ranked: ranked.toSorted(byScore), notRanked: notRanked.toSorted((one, two) => compareCodeUnits(one.fingerprint, two.fingerprint)), unattributed };
+  return { since: input.since, until: input.until, measure, ranked: ranked.toSorted(byScore), notRanked: notRankedOf(problems), unattributed };
+}
+
+/** Each of `problems` that is not ranked, with why, by name. */
+function notRankedOf(problems: readonly Problem[]): NotRanked[] {
+  const listed: NotRanked[] = [];
+  for (const problem of problems) {
+    const why = whyNotRanked(problem);
+    if (why !== null) listed.push({ fingerprint: problem.fingerprint, label: problem.label, tickets: problem.tickets.length, why });
+  }
+  return listed.toSorted((one, two) => compareCodeUnits(one.fingerprint, two.fingerprint));
 }
 
 function whyNotRanked({ fingerprint, tickets }: Problem): string | null {
@@ -41,56 +42,69 @@ function whyNotRanked({ fingerprint, tickets }: Problem): string | null {
   return tickets.length < MIN_TICKETS ? `in fewer than ${MIN_TICKETS} tickets` : null;
 }
 
-/** Every problem in the window with its tickets: a send-back by when it was posted, a lesson by when the runs it cites began. */
-function problemsOf({ sendBacks, lessons, ticketByPull, since, until }: RankInput): Readonly<{ problems: Problem[]; unattributed: number }> {
-  const isWithin = (at: number): boolean => at >= since && at < until;
-  const sent = sendBacks.filter(({ kind, at }) => kind !== "held" && isWithin(at));
-  const named = sent.flatMap(({ url, reason = "no-reason" }) => {
-    const ticket = ticketByPull.get(url);
-    return ticket === undefined ? [] : [{ reason, ticket }];
-  });
+/** Every problem of `input`'s window with its tickets. */
+function problemsOf(input: RankInput): Problems {
+  const sent = input.sendBacks.filter(({ kind, at }) => kind !== "held" && isWithin(at, input));
+  const named = sent.filter(({ url }) => input.ticketByPull.has(url)).map(({ url, reason = "no-reason" }) => ({ reason, ticket: input.ticketByPull.get(url) as string }));
   const byReason = Map.groupBy(named, ({ reason }) => reason).entries().map(([reason, each]): Problem =>
     ({ fingerprint: `send-back:${reason}`, label: `sent back: ${reason}`, tickets: distinct(each.map(({ ticket }) => ticket)) })).toArray();
-  const byLesson = lessons.map(({ repository, id, text, runs }): Problem => ({
-    // A lesson's id is numbered within one repository's retro, so the repository is part of it.
-    fingerprint: `lesson:${repository}:${id}`, label: text,
-    tickets: distinct(runs.filter((run) => isWithin(startOf(run))).map((run) => run.slice(0, run.lastIndexOf("@")))),
-    // A lesson keeps only its newest runs, so a full one may have had more tickets.
-    ...(runs.length >= LESSON_RUNS_MAX && { atLeast: true }),
-  }));
-  return { problems: [...byReason, ...byLesson.filter(({ tickets }) => tickets.length > 0)], unattributed: sent.length - named.length };
+  const byLesson = input.lessons.map((lesson) => lessonProblem(lesson, input)).filter(({ tickets }) => tickets.length > 0);
+  return { problems: [...byReason, ...byLesson], unattributed: sent.length - named.length };
 }
 
-/** When the run `<key>@<ms>` began. */
+/** Whether `at` is in the window of `input`. */
+const isWithin = (at: number, input: RankInput): boolean => at >= input.since && at < input.until;
+
+/**
+ * The problem `lesson` names, with the tickets of the runs it cites that began in the window of `input`. A lesson's id is numbered within one repository's retro, so the repository is part of
+ * its name. It keeps only its newest runs, so one that is full may have had more tickets.
+ */
+function lessonProblem(lesson: RepositoryLesson, input: RankInput): Problem {
+  const { repository, id, text, runs } = lesson;
+  const tickets = distinct(runs.filter((run) => isWithin(startOf(run), input)).map((run) => run.slice(0, run.lastIndexOf("@"))));
+  return { fingerprint: `lesson:${repository}:${id}`, label: text, tickets, ...(runs.length >= LESSON_RUNS_MAX && { atLeast: true }) };
+}
+
+/** When the run `<key>@<ms>`, `run`, began. */
 const startOf = (run: string): number => Number(run.slice(run.lastIndexOf("@") + 1));
 
 const distinct = (keys: readonly string[]): string[] => [...new Set(keys)].toSorted(compareCodeUnits);
 
-/** What the tickets with `problem` cost over those without it. A ticket whose figure is not known is on neither side. */
-function deltasOf(problem: Problem, { tickets, personSince, until }: RankInput): Deltas {
+/** What the tickets with `problem` cost over those of `input` without it. */
+function deltasOf(problem: Problem, input: RankInput): Deltas {
   const had = new Set(problem.tickets);
-  const delta = (figure: TicketFigure): number | null => {
-    const of = (isWith: boolean): number[] => tickets.filter(({ ticket }) => had.has(ticket) === isWith).flatMap((ticket) => figure(ticket) ?? []);
-    const withIt = median(of(true));
-    const without = median(of(false));
-    return withIt === null || without === null ? null : withIt - without;
-  };
-  // The record drops what is older than it keeps, so a ticket that began before that may have lost acts.
-  const from = personSince === undefined ? undefined : Math.max(personSince, until - DAYS_KEPT * DAY_MS);
+  const delta = (figure: TicketFigure): number | null => differenceOf(figure, input, had);
   const dollars = delta(dollarsOf);
-  const isPricedOnly = dollars !== null && tickets.some(({ spends }) => spends.some(({ isFloor }) => isFloor));
-  return { minutes: delta(minutesOf(from)), rounds: delta(roundsOf), dollars, ...(isPricedOnly && { pricedOnly: true }) };
+  const isPricedOnly = dollars !== null && input.tickets.some(({ spends }) => spends.some(({ isFloor }) => isFloor));
+  return { minutes: delta(minutesOf(minutesKnownFrom(input))), rounds: delta(roundsOf), dollars, ...(isPricedOnly && { pricedOnly: true }) };
 }
+
+/** The median `figure` of the tickets of `input` that `had` names less that of the others. A ticket whose figure is not known is on neither side. */
+function differenceOf(figure: TicketFigure, input: RankInput, had: ReadonlySet<string>): number | null {
+  const withIt: number[] = [];
+  const without: number[] = [];
+  for (const ticket of input.tickets) {
+    const value = figure(ticket);
+    if (value !== null) (had.has(ticket.ticket) ? withIt : without).push(value);
+  }
+  const one = median(withIt);
+  const other = median(without);
+  return one === null || other === null ? null : one - other;
+}
+
+/** From when a ticket's acts are all on record: the record of people began at `personSince`, and at `until` has dropped what is older than it keeps. */
+const minutesKnownFrom = ({ personSince, until }: RankInput): number | undefined =>
+  (personSince === undefined ? undefined : Math.max(personSince, until - DAYS_KEPT * DAY_MS));
 
 /** The estimated human minutes of a ticket, known only when the record holds what people did from `from`, no later than its first day. */
 const minutesOf = (from: number | undefined): TicketFigure => ({ firstAt, acts }) =>
   (from === undefined || firstAt < from ? null : activeMs(acts) / MINUTE_MS);
 
-const roundsOf: TicketFigure = ({ reviews }) => (reviews.length === 0 ? null : reviews.length);
+const roundsOf: TicketFigure = (ticket) => (ticket.reviews.length === 0 ? null : ticket.reviews.length);
 
-/** What a ticket spent of what could be priced, not known when none of it could. */
-const dollarsOf: TicketFigure = ({ spends }) => {
-  const priced = spends.filter(({ isPriced }) => isPriced);
+/** What a `ticket` spent of what could be priced, not known when none of it could. */
+const dollarsOf: TicketFigure = (ticket) => {
+  const priced = ticket.spends.filter(({ isPriced }) => isPriced);
   return priced.length === 0 ? null : priced.reduce((sum, { dollars }) => sum + dollars, 0);
 };
 
@@ -103,6 +117,6 @@ function sharesOf(problem: Problem, all: readonly Problem[]): RankedProblem["sha
     .filter(({ tickets }) => tickets > 0);
 }
 
-/** The highest score first and an unknown one last; then the more frequent, then by name. */
+/** `one` before `two` for the higher score, an unknown one last; then the more frequent, then by name. */
 const byScore = (one: RankedProblem, two: RankedProblem): number =>
   (two.score ?? -1) - (one.score ?? -1) || two.tickets.length - one.tickets.length || compareCodeUnits(one.fingerprint, two.fingerprint);

@@ -4,8 +4,8 @@ import { parseArgs } from "node:util";
 import { DAY_MS, DAYS_KEPT } from "../retro-figures/record.ts";
 import { attemptsOf, readLedger } from "./ledger.ts";
 import { rankingOf } from "./rank.ts";
-import type { Board } from "./sources.types.ts";
 import { readRankInput } from "./sources.ts";
+import type { Board, BoardOf } from "./sources.types.ts";
 import { listText, rankText } from "./text.ts";
 
 export const USAGE = `usage: atomaut improve rank [--days=<1 to ${DAYS_KEPT}, 28 when not given>]\n       atomaut improve list`;
@@ -13,11 +13,16 @@ export const USAGE = `usage: atomaut improve rank [--days=<1 to ${DAYS_KEPT}, 28
 const DEFAULT_DAYS = 28;
 
 /** What `atomaut improve` prints for `argv` over the files of `board` at `now`. THROWS the usage for what it does not take. */
-export async function improveAnswer(argv: readonly string[], board: () => Board, now: number = Date.now()): Promise<string> {
+export async function improveAnswer(argv: readonly string[], board: BoardOf, now: number = Date.now()): Promise<string> {
   const [name, ...rest] = argv;
-  if (name === "list" && rest.length === 0) return listText(attemptsOf(readLedger(board().stateDir)));
+  if (name === "list" && rest.length === 0) return list(board());
   if (name === "rank") return rank(daysOf(rest), board(), now);
   throw new Error(USAGE);
+}
+
+function list({ stateDir }: Board): string {
+  const lines = readLedger(stateDir);
+  return listText(attemptsOf(lines));
 }
 
 function daysOf(argv: string[]): number {

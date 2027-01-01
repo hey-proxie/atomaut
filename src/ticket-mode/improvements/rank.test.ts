@@ -8,8 +8,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { SendBack, SendBackReason } from "../paperwork/send-backs.types.ts";
+import type { SendBack } from "../paperwork/send-backs.types.ts";
 import type { TicketFacts } from "../scorecard/scorecard.types.ts";
+import type { Fixture } from "./rank.test.types.ts";
 import { rankingOf } from "./rank.ts";
 import type { RankInput } from "./rank.types.ts";
 
@@ -18,28 +19,27 @@ const SINCE = Date.parse("2026-12-01T00:00:00Z");
 const UNTIL = Date.parse("2026-12-29T00:00:00Z");
 const at = SINCE + 1000 * MINUTE;
 
-const ticket = (key: string, reviews: number, minutes: readonly number[], firstAt = at): TicketFacts => ({
+const ticket = (key: string, { reviews, minutes }: Fixture): TicketFacts => ({
   ticket: key, repositories: ["o/app"], standing: { kind: "unfinished" }, spends: [{ at, dollars: reviews * 2, isFloor: false, isPriced: true }],
   reviews: Array.from({ length: reviews }, (_, posted) => ({ pr: key, head: "h", verdict: "unconvinced", posted, at })),
-  reopenedAt: [], merged: [], blocked: [], firstAt, acts: minutes.map((minute) => at + minute * MINUTE), cards: [], replies: [],
+  reopenedAt: [], merged: [], blocked: [], firstAt: at, acts: minutes.map((minute) => at + minute * MINUTE), cards: [], replies: [],
 });
 
 const TICKETS = [
-  ticket("T-1", 3, [0, 10]), ticket("T-2", 3, [0, 10]), ticket("T-3", 3, [0]),
-  ticket("T-4", 1, []), ticket("T-5", 1, []), ticket("T-6", 1, [0]),
+  ticket("T-1", { reviews: 3, minutes: [0, 10] }), ticket("T-2", { reviews: 3, minutes: [0, 10] }), ticket("T-3", { reviews: 3, minutes: [0] }),
+  ticket("T-4", { reviews: 1, minutes: [] }), ticket("T-5", { reviews: 1, minutes: [] }), ticket("T-6", { reviews: 1, minutes: [0] }),
 ];
 
-const sent = (key: string, reason?: SendBackReason, more: Partial<SendBack> = {}): SendBack =>
-  ({ at, url: `pull/${key}`, head: "h", kind: "code", ...(reason !== undefined && { reason }), ...more });
+const sent = (key: string, more: Partial<SendBack> = {}): SendBack => ({ at, url: `pull/${key}`, head: "h", kind: "code", ...more });
 
 const SEND_BACKS = [
-  ...["T-1", "T-2", "T-3"].map((key) => sent(key, "acceptance")),
-  sent("T-1", "acceptance"),
-  ...["T-1", "T-2", "T-3", "T-4"].map((key) => sent(key, "untested")),
-  sent("T-5", "contract"), sent("T-6", "contract"),
-  sent("T-4", "contract", { kind: "held" }), sent("T-4", "contract", { at: SINCE - 1 }), sent("T-4", "contract", { at: UNTIL }),
-  ...["T-1", "T-2", "T-3"].map((key) => sent(key, "other")),
-  sent("T-5"), sent("T-99", "untested"),
+  ...["T-1", "T-2", "T-3"].map((key) => sent(key, { reason: "acceptance" })),
+  sent("T-1", { reason: "acceptance" }),
+  ...["T-1", "T-2", "T-3", "T-4"].map((key) => sent(key, { reason: "untested" })),
+  sent("T-5", { reason: "contract" }), sent("T-6", { reason: "contract" }),
+  sent("T-4", { reason: "contract", kind: "held" }), sent("T-4", { reason: "contract", at: SINCE - 1 }), sent("T-4", { reason: "contract", at: UNTIL }),
+  ...["T-1", "T-2", "T-3"].map((key) => sent(key, { reason: "other" })),
+  sent("T-5"), sent("T-99", { reason: "untested" }),
 ];
 
 const INPUT: RankInput = {
@@ -112,6 +112,6 @@ test("a lesson that cites as many runs as it keeps may have had more tickets", (
 });
 
 test("an impact of zero or less scores 0", () => {
-  const sendBacks = ["T-4", "T-5", "T-6"].map((key) => sent(key, "contract"));
+  const sendBacks = ["T-4", "T-5", "T-6"].map((key) => sent(key, { reason: "contract" }));
   assert.deepEqual(rankingOf({ ...INPUT, sendBacks }).ranked.map(({ score, deltas }) => [score, deltas.minutes]), [[0, -12]]);
 });

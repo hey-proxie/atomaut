@@ -3,12 +3,12 @@ import { homedir } from "node:os";
 
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { HOST_FILE_ENV, hostFilePath } from "../jobserver/ticket-state-directory.ts";
-import { latestOutcomes } from "../outcomes/outcome-record.ts";
 import type { PriceRow } from "../outcomes/index.types.ts";
+import { latestOutcomes } from "../outcomes/outcome-record.ts";
 import { pricesNow } from "../outcomes/route.ts";
+import { readLessons, reposWithLessons } from "../retro/lessons-store.ts";
 import type { OwnSources, Window } from "../retro-figures/figures.types.ts";
 import { readOwnSources } from "../retro-figures/sources.ts";
-import { readLessons, reposWithLessons } from "../retro/lessons-store.ts";
 import { ticketsOf } from "../scorecard/tickets.ts";
 import { hostSettingsOf, TICKET_ENV } from "../worktree-command.ts";
 import type { RankInput, RepositoryLesson } from "./rank.types.ts";
@@ -20,7 +20,7 @@ export function boardOf(environment: Readonly<Record<string, string | undefined>
   return { stateDir: hostSettingsOf(environment).stateDir, hostPath };
 }
 
-/** What {@link RankInput} needs for the window from `since` to `until`, and a line for each source that was not read. */
+/** What {@link RankInput} needs of the board at `stateDir`, priced as `hostPath` says, for the window from `since` to `until`, and a line for each source that was not read. */
 export async function readRankInput({ stateDir, hostPath }: Board, since: number, until: number): Promise<Read> {
   const own = await readOwnSources({ stateDir, repositories: [] });
   const notRead = [...own.notRead];
@@ -51,7 +51,7 @@ function pricesOrNone(hostPath: string, notRead: string[]): readonly PriceRow[] 
   return [];
 }
 
-/** The tickets with an event or a round in the window. */
+/** The tickets of `own` with an event or a round from `since` to `until`, each spend priced at `prices`. */
 function activeTickets(own: OwnSources, prices: readonly PriceRow[], { since, until }: Window) {
   const seen = [...(own.record?.events ?? []), ...latestOutcomes(own.outcomes ?? [])];
   const active = new Set(seen.filter(({ at }) => at >= since && at < until).map(({ ticket }) => ticket));
@@ -59,7 +59,7 @@ function activeTickets(own: OwnSources, prices: readonly PriceRow[], { since, un
   return ticketsOf(sources).filter(({ ticket }) => active.has(ticket));
 }
 
-/** The ticket of each pull request the outcome log or the record names. */
+/** The ticket of each pull request the outcome log, `outcomes`, or the `record` names. */
 function ticketsByPull({ outcomes, record }: OwnSources): ReadonlyMap<string, string> {
   const ofRuns = (outcomes ?? []).flatMap(({ ticket, prs = [] }) => prs.map((url) => [url, ticket] as const));
   const ofEvents = (record?.events ?? []).flatMap(({ ticket, url }) => (url === undefined ? [] : [[url, ticket] as const]));

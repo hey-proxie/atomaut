@@ -6,14 +6,17 @@ import { dirname, join } from "node:path";
 
 import { attempt } from "../../lib/attempt.ts";
 import { DAY_MS } from "../retro-figures/record.ts";
-import type { Attempt, Candidate, EndedLine, LedgerLine } from "./ledger.types.ts";
+import type { Attempt, Candidate, EndedLine, LedgerLine, StartedLine } from "./ledger.types.ts";
 
 /** How long a problem waits after a live attempt that did not help. */
 export const WAIT_MS = 30 * DAY_MS;
 
 export const ledgerPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "improvements", "ledger.jsonl");
 
-/** The text of the ledger, empty when there is none. THROWS when the file is there and cannot be read. */
+/** Every line of the ledger under `stateDirectory`, one that cannot be read (a write cut short) left out. */
+export const readLedger = (stateDirectory: string): LedgerLine[] => textOf(ledgerPath(stateDirectory)).split("\n").flatMap(lineOf);
+
+/** The text of the ledger at `path`, empty when there is none. THROWS when the file is there and cannot be read. */
 function textOf(path: string): string {
   try {
     return readFileSync(path, "utf8");
@@ -22,9 +25,6 @@ function textOf(path: string): string {
     throw error;
   }
 }
-
-/** Every line of the ledger under `stateDirectory`, one that cannot be read (a write cut short) left out. */
-export const readLedger = (stateDirectory: string): LedgerLine[] => textOf(ledgerPath(stateDirectory)).split("\n").flatMap(lineOf);
 
 function lineOf(text: string): LedgerLine[] {
   const parsed = attempt(() => JSON.parse(text) as LedgerLine);
@@ -38,7 +38,7 @@ function isLedgerLine(line: LedgerLine | null): boolean {
   return line.kind === "ended" && typeof line.verdict === "string" && (line.costUsd === null || Number.isFinite(line.costUsd));
 }
 
-/** Add `line`, on a line of its own even after one cut short. */
+/** Add `line` to the ledger under `stateDirectory`, on a line of its own even after one cut short. */
 export function appendLedger(stateDirectory: string, line: LedgerLine): void {
   const path = ledgerPath(stateDirectory);
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -50,23 +50,23 @@ export function appendLedger(stateDirectory: string, line: LedgerLine): void {
 /** Each attempt of `lines`, in the order they started. PURE. */
 export function attemptsOf(lines: readonly LedgerLine[]): Attempt[] {
   const ends = new Map(lines.filter((line): line is EndedLine => line.kind === "ended").map((line) => [line.id, line]));
-  return lines.flatMap((line) => (line.kind === "started" ? [{ ...line, end: ends.get(line.id) ?? null }] : []));
+  return lines.filter((line): line is StartedLine => line.kind === "started").map((line) => ({ ...line, end: ends.get(line.id) ?? null }));
 }
 
-/** Whether a live `attempt` showed no gain: rejected, inconclusive, or interrupted before it could say. */
+/** Whether a live attempt showed no gain, by its `end`: rejected, inconclusive, or none, interrupted before it could say. */
 const didNotHelp = ({ end }: Attempt): boolean => end === null || end.verdict === "rejected" || end.verdict === "inconclusive";
 
-/** Until when the problem `fingerprint` waits at `now`, or null when it does not. A simulated attempt measured nothing, so it makes none wait. PURE. */
-export function waitsUntil(attempts: readonly Attempt[], fingerprint: string, now: number): number | null {
-  const failed = attempts.filter((each) => each.fingerprint === fingerprint && each.mode === "live" && didNotHelp(each));
-  const until = Math.max(...failed.map(({ at, end }) => (end === null ? at : end.at) + WAIT_MS));
-  return until > now ? until : null;
-}
-
-/** Why `candidate` may not be tried at `now`, or null when it may. PURE. */
+/** Why the patch `patchHash` on the problem `fingerprint` may not be tried at `now` after `attempts`, or null when it may. PURE. */
 export function refusalOf(attempts: readonly Attempt[], { fingerprint, patchHash }: Candidate, now: number): string | null {
   const tried = attempts.find((each) => each.mode === "live" && each.fingerprint === fingerprint && each.patchHash === patchHash);
   if (tried !== undefined) return `this patch was already tried on this problem (attempt ${tried.id})`;
   const until = waitsUntil(attempts, fingerprint, now);
   return until === null ? null : `this problem waits until ${new Date(until).toISOString()} after an attempt that did not help`;
+}
+
+/** Until when the problem `fingerprint` waits at `now` after `attempts`, or null when it does not. A simulated attempt measured nothing, so it makes none wait. PURE. */
+export function waitsUntil(attempts: readonly Attempt[], fingerprint: string, now: number): number | null {
+  const failed = attempts.filter((each) => each.fingerprint === fingerprint && each.mode === "live" && didNotHelp(each));
+  const until = Math.max(...failed.map(({ at, end }) => (end === null ? at : end.at) + WAIT_MS));
+  return until > now ? until : null;
 }

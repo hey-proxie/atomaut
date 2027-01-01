@@ -40,6 +40,14 @@ export type Deltas = Readonly<{
   pricedOnly?: true;
 }>;
 
+/** What one figure is of a ticket, or null when it is not known. */
+export type TicketFigure = (ticket: TicketFacts) => number | null;
+
+/** Every problem of a window, and the send-backs that could be put to no ticket. */
+export type Problems = Readonly<{ problems: readonly Problem[]; unattributed: number }>;
+
+export type Measured = Problem & Readonly<{ deltas: Deltas }>;
+
 export type RankedProblem = Problem & Readonly<{
   deltas: Deltas;
   /** Tickets times the impact in the list's measure, 0 for an impact of 0 or less, null when it is not known. */
