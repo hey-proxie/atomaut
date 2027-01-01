@@ -11,7 +11,7 @@ import { hasUnansweredRound } from "./decide.ts";
 import { recordedHolds } from "./store.ts";
 import { reconcileAskHold, sweepAfterRunning } from "./sweep.ts";
 
-/** Read each pull request an ask holds or a live round's record watches on `context`, so a push or an approval is seen with no reviewer, and in a repository nobody reviews. */
+/** Read each pull request an ask holds or a round's record watches on `context`, so a push or an approval is seen with no reviewer, and in a repository nobody reviews. */
 export async function readWatchedHeads(context: PoolContext): Promise<void> {
   const asked = Object.entries(recordedHolds(context.settings.stateDir) ?? {}).filter(([, hold]) => hold.ask !== undefined);
   const urls = new Set([...asked.map(([url]) => url), ...scopedPulls(context.store.get())]);
