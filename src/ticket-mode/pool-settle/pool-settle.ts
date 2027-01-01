@@ -5,6 +5,7 @@ import { copyFile, mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { canAutoAnswer } from "../decisions/auto-answer.ts";
+import { withUnused } from "../guidance/repeated-question.ts";
 import { lostLine } from "../outside-calls/outage-lines.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isPlanning, isSameRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
@@ -23,7 +24,10 @@ import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { OUTCOME_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
 import { attachBatch } from "./batch-attach.ts";
 import { attachAmendedPlanFiles, attachPlan } from "./plan-attach.ts";
+import type { HandedBackOutcome } from "./plan-attach.types.ts";
 import { answerBeforeParking } from "./pool-auto-answer.ts";
+import type { Park } from "./pool-auto-answer.types.ts";
+import { canAnswerFromDecisions } from "./pool-decided-answer.ts";
 import { isOutcomeWritten } from "./pool-outcome.ts";
 import { checkoutsOf, isLostPushClaim, isWorkersOwnRun } from "./pool-push-check.ts";
 import type { ProposedEditOutcome, SettledEdit, TicketOnce } from "./pool-settle.types.ts";
@@ -100,11 +104,22 @@ function didSettleCheckoutLost(context: PoolContext, entry: Entry, outcome: Outc
 function settleEndRungs(context: PoolContext, entry: Entry, outcome: Outcome): void {
   if (outcome.kind === "done") return settleInBackground(context, completeDone(context, entry, outcome), settleFailed(entry));
   if (outcome.kind === "wrong-repo") return settleWrongRepository(context, entry, outcome);
-  if (canAutoAnswer(context.settings.autoAnswer, entry, outcome)) return settleInBackground(context, answerBeforeParking(context, entry, { outcome, park: (current) => end(context, current, outcome) }), settleFailed(entry));
+  if (canAutoAnswer(context.settings.autoAnswer, entry, outcome) || canAnswerFromDecisions(context, entry, outcome)) return answerOrPark(context, entry, outcome);
   if (outcome.kind !== "planned") return end(context, entry, outcome);
   if (!isPlanning(context, entry)) return refuseOnce(context, entry, { refusal: "the worker wrote a planned outcome, but its run was not a planning run" });
   const attach = entry.batch === undefined ? attachPlan(context, entry) : attachBatch(context, entry);
   settleInBackground(context, attach, (error) => log(lostLine(`${entry.batch ?? entry.ticket.key}'s plan: ${messageOf(error)}`)));
+}
+
+/**
+ * Tries to answer the question the run `entry` stopped on, and parks it when nothing does, naming any project decision that matched and could not be relied on.
+ * @param context the pool the run is on
+ * @param entry the run that asks
+ * @param outcome the question it stopped on
+ */
+function answerOrPark(context: PoolContext, entry: Entry, outcome: HandedBackOutcome): void {
+  const park: Park = (current, unused) => end(context, current, unused === undefined ? outcome : { ...outcome, reason: withUnused(outcome.reason, unused) });
+  settleInBackground(context, answerBeforeParking(context, entry, { outcome, park }), settleFailed(entry));
 }
 
 /**

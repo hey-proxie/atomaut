@@ -60,7 +60,7 @@ test("HEY-638: what is over the limit is named, and a linked document is not rea
 
 test("HEY-638: check exits 0 with no .atomaut folder and 1 when something is not used, and reads the checkout --repo names", async () => {
   const said: string[] = [];
-  const command = { cwd: temporaryDirectory("elsewhere-"), interactive: false, today: TODAY, say: (line: string) => { said.push(line); },
+  const command = { cwd: temporaryDirectory("elsewhere-"), interactive: false, today: TODAY, host: () => ({ stateDir: "", clones: {} }), now: () => 0, say: (line: string) => { said.push(line); },
     prompts: { text: () => assert.fail("asked"), confirm: () => assert.fail("asked") } };
   assert.equal(await runGuidance(["check", "--repo", checkout({})], command), 0);
   assert.match(said[0], /^No \.atomaut\/ folder/);

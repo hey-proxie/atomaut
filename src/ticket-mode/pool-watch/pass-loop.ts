@@ -11,6 +11,7 @@ import { sweepMergeHolds } from "../merge-holds/sweep.ts";
 import { isBoardStopping } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { reconcileExposure } from "../pool/pool-exposure.ts";
+import { dropExpiredProposals } from "../pool/pool-proposal.ts";
 import { releaseTicketWaits } from "../pool/waiting/pool-ticket-wait.ts";
 import { underWay } from "../pool/work-under-way.ts";
 import { recoverCrashed } from "../pool-resume/pool-crash-recovery.ts";
@@ -92,6 +93,7 @@ function startBesides(context: PoolContext): void {
   refreshClaudeLogin(context);
   keepLiaisonSeat(context);
   writeDoctorRows(context);
+  dropExpiredProposals(context);
 }
 
 /** {@link watch} the runs of `context`, then hold the pull requests of a run with a round due from the merge queue, before the fill starts the round (HEY-305). */

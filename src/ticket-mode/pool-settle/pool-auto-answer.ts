@@ -4,11 +4,12 @@ import { join } from "node:path";
 
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { answerQuestion } from "../auto-answers/answer-question.ts";
-import { askClaude, sourcesFor, UnreadableSourceError } from "../decisions/auto-answer.ts";
+import { askClaude, canAutoAnswer, sourcesFor, UnreadableSourceError } from "../decisions/auto-answer.ts";
 import type { Decided } from "../decisions/auto-answer.types.ts";
 import { messageOf } from "../decisions/auto-answer/message.ts";
 import { answerPrompt } from "../decisions/auto-answer/prompt.ts";
 import { percent } from "../decisions/auto-answer/reply.ts";
+import type { Unused } from "../guidance/guidance.types.ts";
 import { writeAutomaticAnswer } from "../pool/pool-answer.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { herdrRefusal } from "../pool/pool-herdr.ts";
@@ -18,7 +19,8 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { AutoAnswer } from "../queue/ticket-reads/auto-answer-record.types.ts";
 import { recordAutoAnswer } from "../queue/ticket-reads/queue-answer.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import type { Answered, Asked, GivenOutcome, HeldRun, SourcesRead, TicketsRead, Written } from "./pool-auto-answer.types.ts";
+import type { Answered, Asked, GivenOutcome, HeldRun, Settled, SourcesRead, TicketsRead, Written } from "./pool-auto-answer.types.ts";
+import { answerFromDecisions, canAnswerFromDecisions } from "./pool-decided-answer.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
 
 /**
@@ -29,7 +31,7 @@ import { markOutcomeStale } from "./pool-outcome.ts";
 const latest = (context: PoolContext, entry: Entry): Entry => context.store.get().entries.find((each) => each.ticket.key === entry.ticket.key) ?? entry;
 
 /**
- * Try to answer `outcome`'s question on `entry`'s run before it is parked for a person. `park` ends the run as the board always has: it is called when the answerer gives no answer at the threshold, or when the answer
+ * Try to answer `outcome`'s question on `entry`'s run before it is parked for a person: from an accepted project decision, else by the answerer when it is on. `park` ends the run as the board always has: it is called when the answerer gives no answer at the threshold, or when the answer
  * cannot be sent. Does nothing while the same run is already being answered. The run is held, not parked, while the model is asked, so a tick reading the same outcome file asks nothing twice, and nothing is counted or shown as Needs you.
  * A run stopped, retried or started again while the model was asked keeps the person's last word. Its outcome file is marked stale so the stop hook asks for a new one, and the watch does not read the old file again.
  * The answer is recorded with its sources, so the day's tally counts it apart from a person's answers.
@@ -63,10 +65,29 @@ async function answerClaimedRun(held: HeldRun): Promise<void> {
 async function answerTheQuestion(held: HeldRun): Promise<void> {
   const { context, entry, outcome } = held;
   const question = outcome.reason.trim();
-  const decided = await ask(context, entry, { question, escalation: outcome.escalation });
+  const decided = await decide(held, question);
   if (!isSameRun(context, entry)) return;
+  if (decided === null) return held.park(latest(context, entry));
+  if ("unused" in decided) return parkNamingUnused(held, decided.unused);
   if ("parked" in decided) return waitOnPerson(held, `${entry.ticket.key}: not answered automatically, so it waits on a person: ${decided.parked}`);
   return writeSendAndRecord(held, question, decided);
+}
+
+/**
+ * What the decisions say to the question, else what the answerer does when it is on; null when neither is asked anything. The run `entry` of the pool `context` stopped on `outcome`, which asks `question`.
+ */
+async function decide({ context, entry, outcome }: HeldRun, question: string): Promise<Settled | null> {
+  const found = canAnswerFromDecisions(context, entry, outcome) ? await answerFromDecisions(context, entry, outcome) : null;
+  if (found !== null || !canAutoAnswer(context.settings.autoAnswer, entry, outcome)) return found;
+  return ask(context, entry, { question, escalation: outcome.escalation });
+}
+
+/**
+ * Parks the run with the decisions that could not be relied on named on its card. `park` ends the run `entry` of the pool `context`, naming each `unused` decision.
+ */
+function parkNamingUnused({ context, entry, park }: HeldRun, unused: readonly Unused[]): void {
+  log(`${entry.ticket.key}: a project decision matches its question and cannot be relied on, so it waits on a person`);
+  park(latest(context, entry), unused);
 }
 
 function waitOnPerson({ context, entry, park }: HeldRun, message: string): void {
@@ -89,21 +110,23 @@ async function writeSendAndRecord(held: HeldRun, question: string, decided: Answ
   return sendAndRecord(held, { question, ...decided.answered }, written.heading);
 }
 
-async function writeEntry({ context, entry }: HeldRun, question: string, { answered }: Answered): Promise<Written> {
+async function writeEntry({ context, entry }: HeldRun, question: string, decided: Answered): Promise<Written> {
   try {
-    return { heading: await writeAutomaticAnswer(context, latest(context, entry), { question, answer: entryTextOf(answered) }) };
+    return { heading: await writeAutomaticAnswer(context, latest(context, entry), { question, answer: entryTextOf(decided) }) };
   } catch (error) {
     return { refused: errorOf(error).split("\n", 1)[0] };
   }
 }
 
 /**
- * What the entry's Answer bullet says: the answer, that no person has seen it, how sure the model was and the sources. PURE.
- * @param answered the answer the model gave
+ * What the entry's Answer bullet says: the answer, how it was come by (how sure the model was, unless `how` says otherwise), that no person has seen it and the sources. PURE.
+ * @param decided the answer to write
+ * @param decided.answered the answer given
+ * @param decided.how how it was come by
  */
-function entryTextOf(answered: Answered["answered"]): string {
+function entryTextOf({ answered, how = `Answered automatically (${percent(answered.confidence)} sure).` }: Answered): string {
   const cited = answered.sources.map(({ label, url }) => (url === undefined ? label : `${label} (${url})`)).join(", ");
-  return `${answered.answer}\n\nAnswered automatically (${percent(answered.confidence)} sure). No person has seen it. Sources: ${cited}.`;
+  return `${answered.answer}\n\n${how} No person has seen it. Sources: ${cited}.`;
 }
 
 async function sendAndRecord(held: HeldRun, automatic: Omit<AutoAnswer, "at">, heading: string): Promise<void> {
