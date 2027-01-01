@@ -12,13 +12,15 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { readFailed } from "../pool-merge-queue/pool-merge-queue/merge-group-reads.ts";
 import { failedTestOf } from "../pr-state-machine/failure-words.ts";
+import { isFailedChecks } from "../pr-state-machine/merge-queue-removals/removal-reading.ts";
 import type { ReadJob } from "../pr-state-machine/merge-queue-types.types.ts";
 import { armBotRefusal, holdRefusal, readRemovalFailure } from "../queue-returns/asks.ts";
-import type { ReturnOutcome, UnstartedReturn } from "../queue-returns/queue-returns.types.ts";
+import type { ReturnAsk, ReturnOutcome } from "../queue-returns/queue-returns.types.ts";
 import { judgeRemoval, returnToQueue } from "../queue-returns/returns.ts";
-import { isForUnstartedJobs, unstartedWords } from "../queue-returns/unstarted.ts";
+import { sparedOf } from "../queue-returns/spared.ts";
+import { ownEjection } from "../queue-returns/unstarted.ts";
 import type { FollowedRead } from "./problem.types.ts";
-import { ejectionOf, ejections, notedRemoval, requeueOwed, toldOf, watchAt } from "./queue-removal.ts";
+import { ejections, notedRemoval, requeueOwed, toldOf, watchAt } from "./queue-removal.ts";
 import type { QueuedRead, QueueLook, QueueWatch } from "./queue-removal.types.ts";
 import type { RemovalRead, Watch, WatchQueueInput } from "./queue-requeue.types.ts";
 import { isFollowedPull, JOBS_UNREAD, keepQueue } from "./store.ts";
@@ -44,10 +46,12 @@ const hasQueue = (read: FollowedRead): read is QueuedRead => read.feedback.queue
 
 /** The record after the reads and the ask that `watch` owes, from the `record` at this head. */
 async function answered(watch: Watch, record: QueueWatch): Promise<QueueWatch> {
-  const ejection = ejectionOf(watch.look.read.feedback.queue);
+  const ejection = ownEjection(watch.look.read.feedback.queue);
   if (ejection === null) return askedIfOwed(watch, record);
   const { entry, read } = await judge(watch, record.head, ejection);
-  if (isForUnstartedJobs(entry)) return returned(watch, record, entry);
+  const spared = await sparedOf(watch.context, { url: watch.url, entry });
+  if (spared !== null) return returned(watch, record, spared);
+  if (!isFailedChecks(ejection)) return askedIfOwed(watch, record);
   return askedIfOwed(watch, await withFailure(watch, record, { removal: ejection, read }));
 }
 
@@ -57,22 +61,23 @@ async function askedIfOwed(watch: Watch, record: QueueWatch): Promise<QueueWatch
   return owed === null ? record : requeue(watch, record, owed.after);
 }
 
-/** Judge the `removal` of the pull request (`url`) watched on `context` at `head`: whether GitHub could not start its jobs (HEY-545). */
+/** Judge the `removal` of the pull request (`url`) watched on `context` at `head`. */
 const judge = ({ context, url }: Watch, head: string, removal: QueueRemoval) => judgeRemoval(context, { url, head, removal }, () => readRemovalFailure(context, url, removal));
 
-/** On this `watch`, the `record` of a removal for jobs GitHub could not start, after the pull request was put back once for its head, or not (`entry`, what is kept of it). */
-async function returned(watch: Watch, record: QueueWatch, entry: UnstartedReturn): Promise<QueueWatch> {
+/** On this `watch`, the `record` of a removal the change did not cause, after the pull request was put back, or not (`kept`: what is kept of it, and why it is spared). */
+async function returned(watch: Watch, record: QueueWatch, kept: Pick<ReturnAsk, "entry" | "spared">): Promise<QueueWatch> {
+  const { entry } = kept;
   const { context, url, look } = watch;
   const isStillOwed = () => isFollowedPull(context.settings.stateDir, url);
-  const outcome = await returnToQueue({ context, url, read: look.read.feedback, entry, lead: "followed:", isStillOwed });
-  return { ...withoutKeys(record, "refused", "readRetryAt"), removedAt: entry.at, failed: unstartedWords(entry.unstarted), ...saidOf(outcome, entry.at) };
+  const outcome = await returnToQueue({ context, url, read: look.read.feedback, ...kept, lead: "followed:", isStillOwed });
+  return { ...withoutKeys(record, "refused", "readRetryAt", "removedAt"), failed: outcome.words, ...saidOf(outcome, entry.at) };
 }
 
 /** What the record keeps of the `outcome` for the removal at `after`. PURE. */
-function saidOf(outcome: ReturnOutcome, after: number): Pick<QueueWatch, "unstarted" | "asked" | "stopped"> {
-  if (outcome.kind === "again") return { unstarted: "again" };
-  if (outcome.kind === "asked") return { unstarted: "once", asked: { at: outcome.at, after } };
-  return { unstarted: "once", ...(outcome.kind === "waiting" && { stopped: outcome.why }) };
+function saidOf(outcome: ReturnOutcome, after: number): Pick<QueueWatch, "spared" | "asked" | "stopped"> {
+  if (outcome.kind === "again") return { spared: "again", stopped: outcome.why };
+  if (outcome.kind === "asked") return { spared: "answered", asked: { at: outcome.at, after } };
+  return { spared: "answered", ...(outcome.kind === "waiting" && { stopped: outcome.why }) };
 }
 
 /** `record` with what the item says of it after the `look`, if anything. */

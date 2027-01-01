@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The merge queue's newest removal of a run's pull request, looked at before the queue's machine counts it (HEY-545): one for jobs GitHub could not start is answered here, put back with no round and no rerun, and a second time only named.
+ * The merge queue's newest removal of a run's pull request, looked at before the queue's machine counts it (HEY-545, HEY-679): one its change did not cause is answered here, put back with no round and no rerun, and once its head's put-backs are spent only named.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
 import { isUnreadable } from "../../lib/unreadable.ts";
@@ -11,10 +11,12 @@ import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
 import { readRemovalFailure } from "./asks.ts";
-import type { ReturnOutcome, RunAnswer, RunPull, RunRemoval, UnstartedReturn } from "./queue-returns.types.ts";
+import { putBackOf } from "./causes.ts";
+import type { Came, ReturnAsk, ReturnOutcome, RunAnswer, RunPull, RunRemoval } from "./queue-returns.types.ts";
 import { judgeRemoval, keptReturn, returnToQueue } from "./returns.ts";
+import { sparedOf } from "./spared.ts";
 import { loadQueueReturns } from "./store.ts";
-import { againWords, isForUnstartedJobs, ownEjection } from "./unstarted.ts";
+import { ownEjection } from "./unstarted.ts";
 
 /** Look at the newest removal of `pull`, on the board `context`. A head held from the arm bot that the pull request has moved off is the machine's to release first. */
 export async function answerRunRemoval(context: PoolContext, pull: RunPull): Promise<RunAnswer> {
@@ -39,21 +41,22 @@ async function isLeftToMachine(context: PoolContext, { url, head, queue, removal
   return isUnreadable(kept) || kept.entry?.at !== removal.at;
 }
 
-/** Judge the removal of `found` on `context`, and answer it when GitHub could not start its jobs. */
+/** Judge the removal of `found` on `context`, and answer it when its change did not cause it. */
 async function judged(context: PoolContext, found: RunRemoval): Promise<RunAnswer> {
   const { url, head, removal } = found;
   const judgement = await judgeRemoval(context, { url, head, removal }, () => readRemovalFailure(context, url, removal));
-  if (isForUnstartedJobs(judgement.entry)) return { record: await returned(context, found, judgement.entry) };
+  const spared = await sparedOf(context, { url, entry: judgement.entry });
+  if (spared !== null) return { record: await returned(context, found, spared) };
   return judgement.read === undefined ? {} : { read: { at: removal.at, ...judgement.read } };
 }
 
-/** Put the pull request of `found` back, or not, by what is kept of its removal (`kept`), and give the record the run holds for it on `context`. A hold bars the ask. */
-async function returned(context: PoolContext, found: RunRemoval, kept: UnstartedReturn): Promise<QueueHead> {
+/** Put the pull request of `found` back, or not, by what is kept of its removal and why it is spared (`kept`), and give the record the run holds for it on `context`. A hold bars the ask. */
+async function returned(context: PoolContext, found: RunRemoval, kept: Pick<ReturnAsk, "entry" | "spared">): Promise<QueueHead> {
   const { url, read, head, known, note } = found;
   const atHead = known?.head === head ? known : undefined;
   const barred = note ?? (atHead?.step === "held" ? "it is held from the arm bot" : undefined);
-  const outcome = await returnToQueue({ context, url, read, entry: kept, lead: `${found.entry.ticket.key}:`, ...(barred !== undefined && { barred }) });
-  return returnedRecord(head, atHead, stillOut(context, read, outcome));
+  const outcome = await returnToQueue({ context, url, read, ...kept, lead: `${found.entry.ticket.key}:`, ...(barred !== undefined && { barred }) });
+  return returnedRecord(head, atHead, { outcome: stillOut(context, read, outcome), isOnHold: kept.spared.wait !== undefined });
 }
 
 /** `outcome`, or that the ask of it armed nothing: asked long enough ago on `context`'s clock, and the pull request is still out of the queue and not `armed`. It is not asked again, so it is left to a person. */
@@ -63,11 +66,11 @@ function stillOut(context: PoolContext, { armed }: PullFeedback, outcome: Return
   return { kind: "waiting", words: outcome.words, why: `the arm bot was asked at ${timeOf(outcome.at)} and it is still out: queue it by hand` };
 }
 
-/** The record of a head (`head`) whose newest removal was for jobs GitHub could not start, by the `outcome`: the counts of the record `known` stand, since this removal is in none of them. PURE. */
-function returnedRecord(head: string, known: QueueHead | undefined, outcome: ReturnOutcome): QueueHead {
+/** The record of a head (`head`) whose newest removal its change did not cause, by the `outcome`: the counts of the record `known` stand, since this removal is in none of them. One the default branch still holds back (`isOnHold`) leaves the step too, so a failure then judged the change's own is answered from where the head stood. PURE. */
+function returnedRecord(head: string, known: QueueHead | undefined, { outcome, isOnHold }: Came): QueueHead {
   const base: QueueHead = known ?? { head, step: "rearmed", removals: 0 };
   const rest = withoutKeys(base, "note", "refused", "retry", "rearmAskedAt");
-  const step = stepAfter(base.step, outcome);
+  const step = isOnHold && known !== undefined && outcome.kind === "waiting" ? known.step : stepAfter(base.step, outcome);
   return outcome.kind === "queued" ? { ...rest, step } : { ...rest, step, note: `removed from the merge queue: ${noteOf(outcome)}` };
 }
 
@@ -79,25 +82,25 @@ function stepAfter(step: QueueHead["step"], { kind }: ReturnOutcome): QueueHead[
 
 /** What the card says of `outcome` after "removed from the merge queue: ". PURE. */
 function noteOf(outcome: ReturnOutcome): string {
-  if (outcome.kind === "again") return againWords(outcome.words);
+  if (outcome.kind === "again") return `${outcome.words}; ${outcome.why}`;
   if (outcome.kind === "waiting") return `${outcome.words}; not queued again: ${outcome.why}`;
   return `${outcome.words}; the arm bot was asked to queue it again`;
 }
 
 /**
- * `read` without the removal the board put the pull request at `url` back after because GitHub could not start its jobs: it counts toward no limit of this head's asks and removals. A record that cannot be read takes nothing out.
+ * `read` without the removals the board put the pull request at `url` back after because its change did not cause them: they count toward no limit of this head's asks and removals. A record that cannot be read takes nothing out.
  * @param context the board
  */
 export async function withoutReturned(context: PoolContext, url: string, read: PullFeedback): Promise<PullFeedback> {
   if (read.head === null || read.queue === undefined) return read;
   const after = await returnedAfter(context, url, read.head);
-  if (after === undefined) return read;
-  return { ...read, queue: { ...read.queue, removals: read.queue.removals.filter(({ at }) => at !== after) } };
+  if (after.length === 0) return read;
+  return { ...read, queue: { ...read.queue, removals: read.queue.removals.filter(({ at }) => !after.includes(at)) } };
 }
 
-/** The removal the pull request at `url` was put back after at `head`, if the record of `context`'s board says one. */
-async function returnedAfter(context: PoolContext, url: string, head: string): Promise<number | undefined> {
+/** The removals of the pull request at `url` that its change did not cause at `head`, as the record of `context`'s board says. */
+async function returnedAfter(context: PoolContext, url: string, head: string): Promise<readonly number[]> {
   const read = await attemptAsync(() => loadQueueReturns(context.settings.stateDir));
   const entry = read.ok ? read.value[url] : undefined;
-  return entry?.head === head ? entry.returned?.after : undefined;
+  return entry?.head === head ? [...putBackOf(entry), ...(entry.excused ?? [])] : [];
 }

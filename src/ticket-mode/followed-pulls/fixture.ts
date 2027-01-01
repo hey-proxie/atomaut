@@ -14,10 +14,10 @@ import { loadFollowed } from "./store.ts";
 export async function followBoard({ dependencies = {}, ...over }: FollowBoardOptions = {}) {
   const clock = { now: 1000 };
   const run = await board({ now: () => clock.now, ...dependencies });
+  run.host.seedDefaultBranch(run.repo, []);
   const { url } = run.host.seedPull(run.repo, 12, { head: "h1", settled: false, trust: "inside", ...over });
   const { stateDir } = run.fixture.settings;
-  return {
-    ...run, clock, url, stateDir, pull: present(run.host.pullAt(url), "the pull request at the followed url"), ...drivenBy(run, url, () => clock.now),
+  return { ...run, clock, url, stateDir, pull: present(run.host.pullAt(url), "the pull request at the followed url"), ...drivenBy(run, url, () => clock.now),
     followed: () => loadFollowed(stateDir).map((pull) => pull.url),
     items: () => attentionItems({ asks: [], queue: { entries: [], paused: false, max: 3 }, health: null, signals: loadSignals(stateDir) }, clock.now),
     startedOn: () => run.reviewer.started.filter(({ pr }) => pr === url).map(({ head }) => head),

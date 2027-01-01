@@ -22,7 +22,7 @@ const NOTHING_NEEDED = "nothing is needed unless it is thrown out again";
  */
 export function watchAt(kept: QueueWatch | undefined, head: string): QueueWatch {
   if (kept?.head !== head) return { head, thrownOut: kept?.thrownOut === true };
-  return withoutKeys(kept, "stopped", "unstarted");
+  return withoutKeys(kept, "stopped", "spared");
 }
 
 /**
@@ -87,6 +87,7 @@ export function toldOf(record: QueueWatch, look: QueueLook): Told | null {
   const newest = queue.removals.at(-1);
   if (newest === undefined) return newHeadTold(record, look);
   if (!isByQueue(newest)) return null;
+  if (record.spared !== undefined) return sparedTold(record, look, newest);
   if (!isFailedChecks(newest)) return queue.queued ? null : { words: `was removed from the merge queue: ${newest.reason}`, act: PUSH_OR_REQUEUE };
   return ejectedTold(record, look, newest);
 }
@@ -102,9 +103,15 @@ function newHeadTold({ asked, refused }: QueueWatch, look: QueueLook): Told | nu
 function ejectedTold(record: QueueWatch, look: QueueLook, removal: QueueRemoval): Told | null {
   const count = ejections(look.read.feedback.queue);
   const failed = typeof record.failed === "string" ? record.failed : "the failed job could not be read";
-  if (record.unstarted === "again") return leftAgain(failed, look);
-  if (record.unstarted === undefined && count > 1) return leftToPerson(count, failed, look);
+  if (count > 1) return leftToPerson(count, failed, look);
   const cause = `was thrown out of the merge queue: ${failed}`;
+  return record.asked?.after === removal.at ? askedTold(cause, record.asked, look) : notAskedTold(cause, record, look);
+}
+
+/** What is said of the throw-out `removal` the change did not cause, by the `look` and the `record`. */
+function sparedTold(record: QueueWatch, look: QueueLook, removal: QueueRemoval): Told | null {
+  const cause = `was thrown out of the merge queue: ${typeof record.failed === "string" ? record.failed : removal.reason}`;
+  if (record.spared === "again") return leftAgain(cause, record, look);
   return record.asked?.after === removal.at ? askedTold(cause, record.asked, look) : notAskedTold(cause, record, look);
 }
 
@@ -115,9 +122,9 @@ function leftToPerson(count: number, failed: string, { read }: QueueLook): Told 
   return { words: `was thrown out of the merge queue ${times} at this head: ${failed}; it is left to you`, act: PUSH_OR_REQUEUE };
 }
 
-/** What is said of a head already put back once because GitHub could not start its jobs (`failed`), and thrown out so again: nothing while what was `read` shows it on its way. */
-function leftAgain(failed: string, { read }: QueueLook): Told | null {
-  return isOnItsWay(read.feedback) ? null : { words: `was thrown out of the merge queue: ${failed}; already put back once at this head, so it is left to you`, act: PUSH_OR_REQUEUE };
+/** What is said, after the `cause`, of a head that has had its put-backs (`stopped`) and was thrown out again: nothing while what was `read` shows it on its way. */
+function leftAgain(cause: string, { stopped }: QueueWatch, { read }: QueueLook): Told | null {
+  return isOnItsWay(read.feedback) ? null : { words: `${cause}; ${stopped}`, act: PUSH_OR_REQUEUE };
 }
 
 /** What is said, after the `cause`, of a removal the board asked about (`asked`), by the `look`. */
@@ -127,6 +134,6 @@ function askedTold(cause: string, asked: NonNullable<QueueWatch["asked"]>, look:
 
 /** What is said, after the `cause`, of a removal the board did not ask about: why, by the `look` and the `record`, unless the pull request is on its way again. */
 function notAskedTold(cause: string, record: QueueWatch, look: QueueLook): Told | null {
-  const why = (record.unstarted === undefined ? blockedBy(look) : null) ?? record.stopped ?? record.refused?.words;
+  const why = (record.spared === undefined ? blockedBy(look) : null) ?? record.stopped ?? record.refused?.words;
   return why === undefined || isOnItsWay(look.read.feedback) ? null : { words: `${cause}; not queued again: ${why}`, act: PUSH_OR_REQUEUE };
 }

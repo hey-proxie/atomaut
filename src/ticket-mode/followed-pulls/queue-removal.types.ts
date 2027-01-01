@@ -8,7 +8,7 @@ export type Told = Readonly<{ words: string; act: string; isWaiting?: true }>;
 /**
  * What the board keeps of the merge queue for a followed pull request, at one `head`:
  * `removedAt` is the removal whose failed jobs `failed` names ({@link Unreadable} when they could not be read, asked again from `readRetryAt`; `null` in the file); `asked` is when the board asked for it to be queued, and after which removal (`after`, null for a new head);
- * `unstarted` says the newest removal was for jobs GitHub could not start (HEY-545): `once` for the removal the head is put back after, `again` for a later one. `refused` is why the arm bot could not be asked; `stopped` is why the last look did not ask; `thrownOut` says this head or an earlier one was thrown out for failed checks and no other removal followed; `told` is what the item says.
+ * `spared` says the change did not cause the newest removal (HEY-545, HEY-679): `answered` for one the head is put back after or waits to be, `again` once its put-backs are spent. `refused` is why the arm bot could not be asked; `stopped` is why the last look did not ask; `thrownOut` says this head or an earlier one was thrown out for failed checks and no other removal followed; `told` is what the item says.
  */
 export type QueueWatch = Readonly<{
   head: string;
@@ -19,7 +19,7 @@ export type QueueWatch = Readonly<{
   asked?: Readonly<{ at: number; after: number | null }>;
   refused?: Readonly<{ words: string; retryAt: number }>;
   stopped?: string;
-  unstarted?: "once" | "again";
+  spared?: "answered" | "again";
   told?: Told;
 }>;
 

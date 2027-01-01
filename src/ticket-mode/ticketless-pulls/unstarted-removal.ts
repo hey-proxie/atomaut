@@ -1,13 +1,14 @@
 // @ts-check
 /**
- * The merge queue's removal of a pull request no ticket holds and nobody follows, when GitHub could not start its jobs (HEY-545): it is put back once for its head, when it was armed as it entered the queue. A draft never reaches here, and a fork's is left out.
+ * The merge queue's removal of a pull request no ticket holds and nobody follows, when its change did not cause it (HEY-545, HEY-679): it is put back, when it was armed as it entered the queue. A draft never reaches here, and a fork's is left out.
  */
 import { inPersonsHandsOf } from "../followed-pulls/following.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readRemovalFailure } from "../queue-returns/asks.ts";
 import type { Judged } from "../queue-returns/queue-returns.types.ts";
 import { judgeRemoval, returnToQueue } from "../queue-returns/returns.ts";
-import { isForUnstartedJobs, ownEjection, wasArmedAtEntry } from "../queue-returns/unstarted.ts";
+import { sparedOf } from "../queue-returns/spared.ts";
+import { ownEjection, wasArmedAtEntry } from "../queue-returns/unstarted.ts";
 import type { PullSnapshot } from "./sweep.types.ts";
 
 /** Answer the newest removal of the pull request `pull`, read by the sweep of `context`'s board. Nothing is read for a pull request the queue did not remove. `url`, `state` and `feedback` are the pull request's. */
@@ -16,9 +17,10 @@ export async function answerUnstartedRemoval(context: PoolContext, pull: PullSna
   const judged = removalOf(pull);
   if (judged === null || inPersonsHandsOf(context, url) !== false) return;
   const { entry } = await judgeRemoval(context, judged, () => readRemovalFailure(context, url, judged.removal));
-  if (!isForUnstartedJobs(entry)) return;
-  const barred = entry.returned === undefined ? await unarmedWords(context, url) : null;
-  await returnToQueue({ context, url, read: feedback, entry, lead: "ticketless:", ...(barred !== null && { barred }) });
+  const spared = await sparedOf(context, { url, entry });
+  if (spared === null) return;
+  const barred = spared.entry.returned?.after === spared.entry.at ? null : await unarmedWords(context, url);
+  await returnToQueue({ context, url, read: feedback, ...spared, lead: "ticketless:", ...(barred !== null && { barred }) });
 }
 
 /** The removal the sweep answers of the pull request at `url`, at its head: none for a fork's (`fromFork`), or when the `queue` and the `state` were read at different heads than `head`. PURE. */
