@@ -45,3 +45,9 @@ test("HEY-675: a group of another shape is left out", () => {
   assert.deepEqual(groupsIn(JSON.stringify(answer)), [good]);
   assert.equal(groupsIn("[]"), null);
 });
+
+test("HEY-675: a value that is no text, or a group of ids that are no text, is refused and breaks nothing", () => {
+  const entry = { id: "a", verdict: "file", impact: 5, importance: "high" };
+  assert.deepEqual(judgementsIn(JSON.stringify([entry]), ["a"]), { judgements: [], refused: 1 });
+  assert.deepEqual(groupsIn(JSON.stringify({ groups: [{ title: "t", cause: "c", repository: "r", ids: [1], servesGoal: true }] })), []);
+});

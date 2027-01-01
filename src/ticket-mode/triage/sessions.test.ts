@@ -79,3 +79,16 @@ test("HEY-675: the second reader runs under a profile that grants its folder and
   assert.equal(given.includes("--sandbox"), false);
   assert.equal(after(given, "--cd"), "/run-folder");
 });
+
+test("HEY-675: an answer that says it is an error is no reply, and the probe spends no more than its cap", async () => {
+  assert.deepEqual(replyIn('{"result":"API Error","subtype":"overloaded","is_error":true,"total_cost_usd":1}', ""), { text: "", usd: 1, error: "overloaded" });
+  const budgets: string[] = [];
+  const sessions = claudeSessions(async (_file, given) => {
+    budgets.push(after(given, "--max-budget-usd"));
+    return { status: 0, stdout: "", stderr: "" };
+  });
+  const folder = temporaryDirectory("triage-probe-cap-");
+  await sessions.probe(folder, 9);
+  await sessions.probe(folder, 0.1);
+  assert.deepEqual(budgets, ["0.5", "0.1"]);
+});
