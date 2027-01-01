@@ -19,7 +19,7 @@ const HOST = "host.json" as const;
 
 export const TICKET_RUN_ROWS: readonly SchemaEntry[] = [
   { key: "tickets.max", file: HOST, group: "Workers", type: "whole number of 1 or more", absent: "default", default: "3",
-    explanation: "How many workers run at once. A new one also waits while the 1-minute load average is above the core count. A run that only waits for more than 10 minutes counts to none of them. The queue keeps its own number once the page or the set_max tool changes it.", breaks: "Not a whole number of 1 or more is refused by name when the board starts.", edit: { editable: true, input: "number", applies: "board" } },
+    explanation: "How many workers run at once. A new one also waits while the 1-minute load average is above the core count. A run that only waits for more than 10 minutes counts to none of them. With every place taken, one round on an open pull request may start above this number. The queue keeps its own number once the page or the set_max tool changes it.", breaks: "Not a whole number of 1 or more is refused by name when the board starts.", edit: { editable: true, input: "number", applies: "board" } },
   { key: "tickets.port", file: HOST, group: "Exposure", type: "whole number of 1 or more", absent: "default", default: "4747",
     aliasOf: "tickets.providers.exposure.port", explanation: "The loopback port the instance listens on.", breaks: "A port another program holds stops the instance from starting, and the board cannot reach it.", edit: { editable: false, why: "an alias; move it with atomaut doctor --fix, to tickets.providers.exposure.port" } },
   { key: "tickets.uiPort", file: HOST, group: "Exposure", type: "whole number of 1 or more", absent: "default", default: "4748",

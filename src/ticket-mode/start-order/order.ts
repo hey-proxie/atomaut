@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * module: the order queued runs are offered a free slot in (HEY-276) -- urgent tickets, then runs on an open pull request (HEY-450), then the rest; within each the ticket's priority, the kind of run, then the longest wait. PURE
+ * module: the order queued runs are offered a free slot in (HEY-276) -- runs on an open pull request (HEY-450, HEY-679), then the rest; within each the ticket's priority, the kind of run, then the longest wait. PURE
  *
  * THE QUEUE NEVER READ THE PRIORITY: it was walked in the order runs were added, so an urgent ticket waited behind every lower-priority run queued before it. A run that waits moves up one level for each full day, so a low
  * priority is not starved by a steady flow of higher ones.
@@ -10,7 +10,7 @@ import { keysWithStackAbove } from "../board-view/steps/stack-wait.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 import { isQueuedRound } from "../queue/rounds/queue-round-pulls.ts";
-import type { IsPassed, KeyOf, OrderReading, StartKind } from "./order.types.ts";
+import type { KeyOf, OrderReading, StartKind } from "./order.types.ts";
 
 /** How long a run waits to count one level higher, and again for each such time after it. */
 export const LEVEL_UP_MS = 24 * 60 * 60_000;
@@ -20,6 +20,8 @@ export const NOT_RECORDED = 0;
 
 const URGENT = 1;
 const NONE = 5;
+/** How far back every level of new work stands behind the same level of a run on an open pull request: past all of those levels, 0 to {@link NONE}. */
+const NEW_WORK = NONE + 1;
 
 /** The order the kinds start in within one level: the first step of an urgent run that has been planned, as it goes on in its planner's slot, a Decisions round, a run that was at work when the board stopped it, other work already begun, then a first start. */
 const KIND_RANK: Readonly<Record<StartKind, number>> = { planned: 0, decisions: 1, interrupted: 2, talk: 3, round: 3, step: 3, first: 4 };
@@ -40,33 +42,6 @@ export function inStartOrder(entries: readonly Entry[], reading: OrderReading): 
 
 /** Whether `entry` is a queued review round whose pull requests are approved (HEY-325): minutes of work that free a finished change. PURE. */
 export const isApprovedRound = (entry: Entry): boolean => entry.approvedPulls === true && isQueuedRound(entry);
-
-/**
- * `ordered`, the queued runs in start order, with each approved round ({@link isApprovedRound}) moved to just before the first new ticket of its own filed priority that `couldStart`, when that ticket is ahead of it, by waiting or by a run
- * stacked on it (HEY-325). A batch is of the highest priority filed among its tickets. The others keep their places, and approved rounds that move past the same ticket keep their order. A ticket that cannot start moves no round, so none passes
- * a higher priority for a ticket that would not have started. PURE.
- */
-export function approvedRoundsAhead(ordered: readonly Entry[], couldStart: ReadonlySet<Entry>): Entry[] {
-  const moved = [...ordered];
-  const filed = filedRanks(ordered);
-  const newTicketAt = (rank: number) => (entry: Entry): boolean => couldStart.has(entry) && startKindOf(entry) === "first" && filed.get(runOf(entry)) === rank;
-  const approved = ordered.filter(isApprovedRound);
-  for (const round of approved) movePast(moved, round, newTicketAt(priorityRank(round.ticket.priority)));
-  return moved;
-}
-
-/** The highest priority filed among the tickets of each run of `entries`, as a {@link priorityRank}, by run. PURE. */
-const filedRanks = (entries: readonly Entry[]): ReadonlyMap<string, number> =>
-  new Map([...groupedBy(entries, runOf)].map(([run, members]) => [run, Math.min(...members.map((member) => priorityRank(member.ticket.priority)))]));
-
-/** Moves `round` in `order` to just before the first entry ahead of it that `isPassed`, when there is one. */
-function movePast(order: Entry[], round: Entry, isPassed: IsPassed): void {
-  const at = order.indexOf(round);
-  const ahead = order.slice(0, at).findIndex(isPassed);
-  if (ahead === -1) return;
-  order.splice(at, 1);
-  order.splice(ahead, 0, round);
-}
 
 /**
  * The entry each queued run of `entries` stands by, by run: its own, or for a batch, which takes one slot, the best placed of its members that can start (of all of them when none can), as `reading` says. PURE.
@@ -92,12 +67,12 @@ const byStanding = (now: number | undefined) => (first: Entry, second: Entry): n
 export const waitingSince = (entry: Entry): number => (entry.cycleRound?.before ?? entry).queuedAt ?? NOT_RECORDED;
 
 /**
- * The group of the queued run `entry` at `now`, the first thing runs are compared by: 0 for an urgent ticket, then the level (1 to 5) of a run on an open pull request (HEY-450), then that of every other run, {@link NONE} further back. So a
- * round starts before new work of any priority but urgent. PURE.
+ * The group of the queued run `entry` at `now`, the first thing runs are compared by: its level, 0 for a ticket filed urgent and else 1 to 5, and {@link NEW_WORK} further back for a run that is not on an open pull request. So a round
+ * starts before new work of every priority, urgent included (HEY-679). PURE.
  */
 function levelGroup(entry: Entry, now: number | undefined): number {
-  if (isTicketUrgent(entry)) return 0;
-  return levelOf(entry, now) + (isOnOpenPull(entry) ? 0 : NONE);
+  const level = isTicketUrgent(entry) ? 0 : levelOf(entry, now);
+  return level + (isOnOpenPull(entry) ? 0 : NEW_WORK);
 }
 
 /** Whether the ticket of the queued run `entry` is urgent, and the run has not only moved up to urgent by waiting. PURE. */

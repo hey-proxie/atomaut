@@ -13,7 +13,7 @@ import { walkStarts } from "../queue-store/queue/starts.ts";
 import { isSelfQueuedFinding } from "../self-queued/after-priority.ts";
 import { shortRunTurns } from "../short-run-turn/turn.ts";
 import type { ShortRunTurn } from "../short-run-turn/turn.types.ts";
-import { isApprovedRound, isTicketUrgent, leadersOf, LEVEL_UP_MS, levelName, levelOf, NOT_RECORDED, priorityRank, startKindOf, waitingSince } from "./order.ts";
+import { isApprovedRound, leadersOf, LEVEL_UP_MS, levelName, levelOf, NOT_RECORDED, priorityRank, startKindOf, waitingSince } from "./order.ts";
 import type { StartKind } from "./order.types.ts";
 import type { Placed } from "./start-place.types.ts";
 
@@ -63,13 +63,13 @@ const withoutUnkept = (walked: readonly Entry[], kept: ReadonlySet<Entry>, free:
 /** What a finding the board queued says in place of its level, which does not move it up (HEY-324). */
 const FINDING_WORDS = "a finding the board queued, after every ticket with a priority";
 
-/** Why the run `placed` has its place, in the terms the order goes by: its level, how it came to it, its kind or when it was queued, and that its open pull request puts it before new tickets (HEY-450). PURE. */
+/** Why the run `placed` has its place, in the terms the order goes by: its level, how it came to it, its kind or when it was queued, and that its open pull request puts it before new tickets (HEY-450, HEY-679). PURE. */
 function placeReason(placed: Placed): string {
   const { entry, leader, now, isStackedOn, isLastFinding } = placed;
   return [
     ...(isLastFinding ? [FINDING_WORDS] : levelWords(leader, now)),
     kindWords(leader, now),
-    ...(isTicketUrgent(leader) || !isOnOpenPull(leader) ? [] : ["before new tickets, as its pull request is open"]),
+    ...(isOnOpenPull(leader) ? ["before new tickets, as its pull request is open"] : []),
     ...(leader === entry ? [] : [`in one batch with ${leader.ticket.key}`]),
     ...(isStackedOn ? ["a run is stacked on it"] : []),
   ].join(", ");

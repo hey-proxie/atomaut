@@ -38,7 +38,7 @@ async function postedSince(source: Offering<TicketSource, "readComments">, key: 
 }
 
 /**
- * For a repeat of a filing that may have landed (HEY-272): the answer for the ticket with the same title and description as `filing`, created since it was first asked for, closed ones included, or for a
+ * For a repeat of a filing that may have landed (HEY-272): the answer for the ticket with the same title and description as `filing` (or, when it says `sameAs`, that start and that text), created since it was first asked for, closed ones included, or for a
  * `source` that cannot be searched, which files nothing. Null when the ticket is to be filed.
  */
 export async function earlierTicket(source: TicketSource, filing: TicketFiling): Promise<Answer | null> {
@@ -60,7 +60,8 @@ async function filedSince(source: Offering<TicketSource, "search">, filing: Tick
 
 /** What the `tickets` a search found say of `filing`: its own ticket, the `unsearched` answer `asked` holds when one alike is not dated, else null, and it is to be filed. PURE. */
 function answerFrom(tickets: readonly Ticket[], filing: TicketFiling, asked: RepeatedFiling): Answer | null {
-  const alike = tickets.filter((each) => each.title === filing.title && wordsOf(each.description).startsWith(wordsOf(filing.description)));
+  const { start, holds } = filing.sameAs ?? { start: filing.description, holds: "" };
+  const alike = tickets.filter((each) => each.title === filing.title && wordsOf(each.description).startsWith(wordsOf(start)) && wordsOf(each.description).includes(wordsOf(holds)));
   const found = alike.find((each) => isSince(each.createdAt, asked.since));
   if (found !== undefined) return [200, { key: found.key, url: found.url, team: found.team, label: "", title: found.title }];
   return alike.some((each) => each.createdAt === undefined) ? asked.unsearched : null;

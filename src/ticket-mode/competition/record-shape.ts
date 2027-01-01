@@ -3,7 +3,7 @@
  */
 import { isAmountOrUnknown, isText, objectOf } from "../../ticket-eval/fields.ts";
 import type { Field } from "../../ticket-eval/fields.types.ts";
-import type { Kinded, Program, Shapes, StageRecord } from "./competition.types.ts";
+import type { Kinded, Program, Reviewed, Shapes, StageRecord } from "./competition.types.ts";
 
 const PROGRAM_KEY = /^(?:build-[ab]|review-[1-9]\d*-[1-9]\d*)$/;
 
@@ -33,7 +33,16 @@ const ENDING: Readonly<Record<string, Field>> = {
   ms: { isValid: Number.isFinite, wants: "a number" },
   note: { isValid: (value) => value === undefined || isText(value), wants: "a text" },
 };
+const FINDING: Readonly<Record<string, Field>> = {
+  candidate: { isValid: isName, wants: "a or b" },
+  summary: TEXT,
+  evidence: { isValid: (value) => ["command", "check", "contract", "none"].includes(value as string), wants: "command, check, contract or none" },
+  shown: TEXT,
+  isProven: { isValid: (value) => typeof value === "boolean", wants: "true or false" },
+  quote: { isValid: (value) => value === undefined || isText(value), wants: "a text" },
+};
 const REVIEWED: Readonly<Record<string, Field>> = {
+  findings: { isValid: (value) => value === undefined || Array.isArray(value), wants: "a list" },
   picked: { isValid: (value) => value === null || value === "tie" || isName(value), wants: "a, b, tie or null" },
   blocks: { isValid: (value) => Array.isArray(value) && value.every((name) => isName(name)), wants: "a list of a and b" },
 };
@@ -77,7 +86,13 @@ function checkProgram(value: unknown, place: string): void {
 function checkEnding(value: unknown, key: string, place: string): void {
   const { answer } = objectOf(value, ENDING, place);
   if (key.startsWith("build")) checkKind(answer, BUILT, `${place}: answer`);
-  else objectOf(answer, REVIEWED, `${place}: answer`);
+  else checkReviewed(answer, `${place}: answer`);
+}
+
+/** THROWS unless `value`, named `place`, is a reviewer's answer, down to each finding. */
+function checkReviewed(value: unknown, place: string): void {
+  const { findings = [] } = objectOf(value, REVIEWED, place) as Reviewed;
+  for (const [at, finding] of findings.entries()) objectOf(finding, FINDING, `${place}: finding ${at + 1}`);
 }
 
 /** THROWS unless `value`, named `place`, has the fields `shapes` gives for its kind. */

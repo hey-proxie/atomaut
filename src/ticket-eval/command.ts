@@ -1,5 +1,5 @@
 /**
- * `atomaut eval`: `capture` writes a past ticket as a case, `run` runs two versions of atomaut on the cases, `compare` judges a stored run by its plan, and `demo` shows the rule on simulated runs.
+ * `atomaut eval`: `capture` writes a past ticket as a case, `calibrate` measures how each case is scored, `run` runs two versions of atomaut on the cases, `compare` judges a stored run by its plan, and `demo` shows the rule on simulated runs.
  * Only `run --live` calls a model. `capture` only reads the tracker and the code host; `compare` and `demo` reach neither.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { CommandStopError } from "../lib/processes/command-end.ts";
+import { CALIBRATE_USAGE, calibrateCommand } from "./calibrate/command.ts";
 import { captureCase, casesDirectory } from "./capture/capture.ts";
 import type { CaptureDependencies } from "./capture/case.types.ts";
 import { checkCase } from "./capture/check.ts";
@@ -26,6 +27,7 @@ export const USAGE = [
   "       atomaut eval capture --check <KEY or case folder>",
   "       atomaut eval demo [--out <folder>]",
   RUN_USAGE,
+  CALIBRATE_USAGE,
 ].join("\n");
 
 /** The plan a person copies and edits before a run. */
@@ -39,7 +41,7 @@ const realHost: CaptureHost = async () => {
   return host.captureDependencies();
 };
 
-/** Loaded only by `run`. */
+/** Loaded only by `run` and `calibrate`. */
 const realRunHost: LazyRunHost = async () => {
   const host = await import("./run/host.ts");
   return host.runHost();
@@ -49,13 +51,14 @@ const realRunHost: LazyRunHost = async () => {
  * Runs `atomaut eval` and answers its exit code: 0, or 2 for results that are invalid. Stops with a reason on a command or a file it cannot read.
  * @param argv what follows `atomaut eval`
  * @param write where the report is printed
- * @param hosts what `capture` (`hosts.host`) and `run` (`hosts.runHost`) read and write with
+ * @param hosts what `capture` (`hosts.host`), and `run` and `calibrate` (`hosts.runHost`), read and write with
  * @param hosts.host what `capture` reads and writes with
  * @param hosts.runHost what `run` reads and runs with
  */
 export function evalCommand(argv: readonly string[], write: Writer, { host = realHost, runHost = realRunHost }: Hosts = {}): number | Promise<number> {
   const [name, ...rest] = argv;
   if (name === "run" && rest.length > 0) return refusingLater(async () => runCommand(rest, runHost, write));
+  if (name === "calibrate") return refusingLater(async () => calibrateCommand(rest, runHost, write));
   if (name === "capture") return refusingLater(async () => capture(rest, write, await host()));
   if (name === "compare") return refusing(() => compare(optionsOf(rest, ["results", "plan", "out"]), write));
   if (name === "demo") return refusing(() => demo(optionsOf(rest, ["out"]), write));

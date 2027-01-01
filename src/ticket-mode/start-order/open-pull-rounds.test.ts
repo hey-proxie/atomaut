@@ -25,13 +25,18 @@ const peaksOf = (gb: number) => Array.from({ length: 3 }, (_, at) => ({ memoryBy
 const hostWith = (free: number, at = 0): HostView => ({ sample: hostSample({ at, availableBytes: free * GB + FLOOR }), state: { state: "calm", why: "nothing stalls", quiet: 0 }, ledger: [HELD_LEASE],
   peaks: { "run:round:nbl-ui-netbox": peaksOf(10), "run:round:nbl-ui-netbox/Small": peaksOf(1), "run:worker:nbl-ui-netbox": peaksOf(1), "run:talk:nbl-ui-netbox": peaksOf(1) } });
 
-testEach("HEY-450: a queued round starts before new tickets of a higher priority queued earlier, and an urgent one before it", [
-  { name: "high new tickets", priority: HIGH, started: "NBF-3" },
-  { name: "one new ticket urgent", priority: URGENT, started: "NBF-1" },
-], async ({ priority, started }) => {
-  const run = board(["NBF-1", "NBF-2", "NBF-3"], { "NBF-1": { priority }, "NBF-2": { priority: HIGH }, "NBF-3": { priority: LOW, entry: ROUND } }, { max: 1 });
+/** A queued round of each cause an open pull request has: changes requested, red checks, a conflict, and a removal from the merge queue. */
+const ROUNDS_BY_CAUSE = [
+  { name: "changes requested", entry: ROUND },
+  { name: "red checks", entry: { review: [PULL], feedback: "the check `gate` failed" } },
+  { name: "a conflict", entry: { review: [PULL], conflict: "it conflicts with main" } },
+  { name: "thrown out of the queue", entry: { review: [PULL], feedback: "removed from the merge queue: failed checks" } },
+];
+
+testEach("HEY-679: a low-priority round takes the next free place before an urgent new ticket queued earlier", ROUNDS_BY_CAUSE, async ({ entry }) => {
+  const run = board(["NBF-1", "NBF-2"], { "NBF-1": { priority: URGENT }, "NBF-2": { priority: LOW, entry } }, { max: 1 });
   await run.pool.tick();
-  assert.deepEqual(Object.entries(run.phases()).filter(([, phase]) => phase !== "queued"), [[started, "running"]]);
+  assert.deepEqual(run.phases(), { "NBF-1": "queued", "NBF-2": "running" });
 });
 
 /** One live run, two small new tickets and a round queued behind them, with 8 GB free: the small tickets fit and the round, at 12 GB, does not. */
@@ -52,7 +57,6 @@ test("HEY-450: a round with a large learnt need starts next when small new ticke
 });
 
 testEach("HEY-450: the room kept for a round does not hold back", [
-  { name: "an urgent ticket", other: { priority: URGENT } },
   { name: "a talk session", other: { priority: LOW, entry: { talk: true } } },
   { name: "a smaller round", other: { priority: LOW, labels: ["Small"], entry: ROUND } },
 ], async ({ other }) => {
@@ -78,8 +82,14 @@ test("HEY-450: a batch whose run has its slot is not asked again whether it fits
 /** Fits the run of `entry` unless it is NBF-3, the round. */
 const isNotTheRound = (entry: Entry): boolean => entry.ticket.key !== "NBF-3";
 
-test("HEY-450: a batch with an urgent ticket starts whole past a round that does not fit, its other members queued first too", () => {
-  const run = shortBoard({ "NBF-2": { priority: URGENT }, "NBF-3": { priority: URGENT, entry: ROUND } });
+test("HEY-679: an urgent new ticket does not take the room kept for a round that does not fit", async () => {
+  const run = shortBoard({ "NBF-2": { priority: URGENT } });
+  await run.pool.tick();
+  assert.deepEqual([run.phases()["NBF-2"], run.phases()["NBF-3"], run.entry("NBF-2").fitWait], ["queued", "queued", undefined]);
+});
+
+test("HEY-450: a batch with a talk session starts whole past a round that does not fit, its other members queued first too", () => {
+  const run = shortBoard({ "NBF-2": { priority: URGENT, entry: { talk: true } }, "NBF-3": { priority: URGENT, entry: ROUND } });
   const queue = run.store.get();
   const entries = queue.entries.map((entry) => (["NBF-1", "NBF-2"].includes(entry.ticket.key) ? { ...entry, batch: "b1", blockers: [], blockersReadAt: 0, paths: [] } : entry));
   const [live, low, urgent, round] = entries;

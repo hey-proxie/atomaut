@@ -15,6 +15,8 @@ export type EntryRun = Readonly<{
   /** When the board stopped this run at work and queued it again (HEY-276): it starts before the runs of its priority that were only waiting. It counts while it is the entry's `queuedAt`, so a later queueing for another reason ends it. */
   interruptedAt?: number;
   startedAt?: number;
+  /** Set on a round the board started with every place taken (HEY-679): while it is live and more places are held than the limit, no other starts above it. Dropped at the run's next start. */
+  aboveLimit?: true;
   finishedAt?: number;
   /** The herdr workspace the run's agent is in, while it has one. A finished run that still has one is parked: see {@link park}. */
   workspace?: string;

@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { compareResults } from "./compare-results.ts";
 import { renderMarkdown, renderSummary } from "./report.ts";
+import { parseResults } from "./results.ts";
 import { PLAN, runOf, withTrials } from "./trials.test.support.ts";
 
 const reportOf = (results: ReturnType<typeof runOf>) => renderMarkdown(compareResults(results, PLAN));
@@ -38,4 +39,13 @@ test("the report says how often the holdout set was used, and nothing where it n
   const run = runOf({ cases: 1, baseline: 1, candidate: 1 });
   assert.match(reportOf({ ...run, holdoutUses: 2 }), /The holdout set has been used 2 times on this host/);
   for (const results of [run, { ...run, holdoutUses: 0 }]) assert.doesNotMatch(reportOf(results), /holdout set has been used/);
+});
+
+test("the report says how many cases are scorable and how many tests were set aside, and the results file keeps it", () => {
+  const results = { ...runOf({ cases: 1, baseline: 1, candidate: 1 }), scoring: { calibrated: 20, scorable: 14, setAside: 31 } };
+  const kept = parseResults(JSON.stringify(results));
+  assert.match(reportOf(kept), /- Scoring: 14 of 20 calibrated cases are scorable, and 31 tests were set aside\n/);
+  assert.doesNotMatch(reportOf(runOf({ cases: 1, baseline: 1, candidate: 1 })), /Scoring/);
+  assert.throws(() => parseResults(JSON.stringify({ ...results, scoring: { ...results.scoring, setAside: -1 } })), /scoring: setAside must be a whole number from 0/);
+  assert.throws(() => parseResults(JSON.stringify({ ...results, scoring: 3 })), /scoring must be an object/);
 });

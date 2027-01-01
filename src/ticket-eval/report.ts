@@ -45,13 +45,14 @@ function headLines({ verdict, reasons, mode }: Comparison): string[] {
 }
 
 function provenanceLines({ provenance, plan, planSha }: Comparison): string[] {
-  const { baseline, candidate, model, effort, holdoutUses = 0 } = provenance;
+  const { baseline, candidate, model, effort, holdoutUses = 0, scoring } = provenance;
   const named = ({ ref, sha }: typeof baseline) => `${ref} (${sha === null ? "no such revision" : sha.slice(0, 7)})`;
   return [
     `- Baseline: ${named(baseline)}; candidate: ${named(candidate)}`,
     `- Model: ${model}, effort ${effort}`,
     `- Plan ${planSha.slice(0, 12)}: ${plan.primaryMetric}, a change of ${plan.minimumImprovement * 100} points, ${plan.minimumCases} cases, ${plan.trialsPerCase} trials each, median cost up to +${plan.maxMedianCostRise * 100}%`,
     ...(holdoutUses === 0 ? [] : [`- The holdout set has been used ${holdoutUses} times on this host, each logged with its hypothesis`]),
+    ...(scoring === undefined ? [] : [`- Scoring: ${scoring.scorable} of ${scoring.calibrated} calibrated cases are scorable, and ${scoring.setAside} tests were set aside`]),
     "",
   ];
 }

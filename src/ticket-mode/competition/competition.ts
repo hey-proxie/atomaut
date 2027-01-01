@@ -8,6 +8,8 @@ import { answersTo, haltOf } from "./batch.ts";
 import { choiceOfBuilds, choiceOfRound, choiceWhenSpent, qualifying, unblocked } from "./choose.ts";
 import type { Ask, Batch, Built, CandidateName, Part, Result, Reviewed, RoundAsked, Stage, StageRecord, Unread } from "./competition.types.ts";
 import { readRecord, saveRecord, spentUsd } from "./record.ts";
+import { contractedBy } from "./review/evidence.ts";
+import type { Report } from "./review/review.types.ts";
 
 /** The stage is started once more when it is lost, and not a third time. */
 const MAX_STARTS = 2;
@@ -69,10 +71,10 @@ async function competed(stage: Stage, record: StageRecord): Promise<Result> {
  * @param asked.round the round, from 1
  */
 async function reviewed(stage: Stage, record: StageRecord, { builds, standing, round }: RoundAsked): Promise<Result> {
-  const { answers, stop, spent } = await answersTo(stage, record, reviewBatch(stage, { builds, standing, round }));
+  const { answers, stop, spent } = await answersTo(stage, record, reviewBatch(stage, record, { builds, standing, round }));
   if (stop !== undefined) return stop;
   const reviews = (answers as readonly (Reviewed | undefined)[]).filter((review) => review !== undefined);
-  const left = unblocked(standing, reviews);
+  const left = unblocked(standing, reviews, contractedBy(reportsIn(record, round), stage.limits.reviewers));
   if (spent !== undefined) return choiceWhenSpent(left, spent);
   const isLast = round >= stage.limits.maxReviewRounds;
   return choiceOfRound({ standing: left, reviews, isLast }, builds) ?? reviewed(stage, record, { builds, standing: left, round: round + 1 });
@@ -85,7 +87,7 @@ function buildBatch({ limits: { maxUsd }, build, cancelled: signal }: Stage): Ba
 }
 
 /**
- * One round's reviewers. Each gets an even share of what is left for every review still to come.
+ * One round's reviewers. Each gets an even share of what is left for every review still to come, and from the second round the findings of the rounds before.
  * @param stage what runs the competition
  * @param stage.limits the competition's limits
  * @param stage.limits.maxUsd the whole cap
@@ -93,15 +95,27 @@ function buildBatch({ limits: { maxUsd }, build, cancelled: signal }: Stage): Ba
  * @param stage.limits.maxReviewRounds the most rounds
  * @param stage.review what asks one reviewer
  * @param stage.cancelled the ticket's removal
+ * @param record the competition's record
  * @param asked the round and the candidates it compares
  * @param asked.standing the candidates still compared
  * @param asked.round the round, from 1
  */
-function reviewBatch({ limits: { maxUsd, reviewers, maxReviewRounds }, review, cancelled: signal }: Stage, { standing, round }: RoundAsked): Batch {
+function reviewBatch({ limits: { maxUsd, reviewers, maxReviewRounds }, review, cancelled: signal }: Stage, record: StageRecord, { standing, round }: RoundAsked): Batch {
   const candidates = standing.map(({ name }) => name);
-  const asks = Array.from({ length: reviewers }, (_, at): Ask => ({ key: `review-${round}-${at + 1}`, start: (shareUsd) => review({ round, reviewer: at + 1, candidates, shareUsd, signal }) }));
+  const earlier = reportsIn(record, round - 1).flatMap(({ findings }) => findings);
+  const asks = Array.from({ length: reviewers }, (_, at): Ask => ({ key: `review-${round}-${at + 1}`, start: (shareUsd) => review({ round, reviewer: at + 1, candidates, earlier, shareUsd, signal }) }));
   const later = reviewers * (maxReviewRounds - round);
   return { asks, shareOf: (record, toStart) => leftOf(record, { prefix: "review", partUsd: maxUsd * (1 - BUILDERS_PART), maxUsd }) / (toStart + later) };
+}
+
+/** The findings each reviewer reported in the rounds up to `last`, as the record's `programs` hold them, in the order of the rounds and reviewers. */
+function reportsIn({ programs }: StageRecord, last: number): Report[] {
+  const ended = programs.flatMap(({ key, end }) => {
+    const [part, round, reviewer] = key.split("-", 3);
+    if (end === null || part !== "review" || Number(round) > last) return [];
+    return { round: Number(round), reviewer: Number(reviewer), findings: (end.answer as Reviewed).findings ?? [] };
+  });
+  return ended.toSorted((one, other) => one.round - other.round || one.reviewer - other.reviewer);
 }
 
 /** What is left in `record` of a part (`prefix`, `partUsd`) of the cap, and never more than is left of the whole cap, `maxUsd`. */

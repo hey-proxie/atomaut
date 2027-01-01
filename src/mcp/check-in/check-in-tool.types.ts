@@ -18,3 +18,6 @@ export type AsksJson = { asks: unknown[] };
 
 /** The waiting rounds and queued runs of a `detail: true` answer (HEY-450). */
 export type WaitingRoundsJson = Readonly<{ waitingRounds: unknown; queued: unknown }>;
+
+/** The check-in with detail: true when the board counts the held findings (HEY-674). */
+export type HeldFindingsJson = { heldFindings: unknown };

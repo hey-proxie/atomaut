@@ -14,8 +14,14 @@ export type Built =
   | Readonly<{ kind: "unfinished" }>
   | Readonly<{ kind: "lost" }>;
 
-/** One reviewer's answer in one round. `picked` is null when the reviewer could not be asked; `blocks` names each candidate it proved a blocking finding on. */
-export type Reviewed = Readonly<{ picked: CandidateName | "tie" | null; blocks: readonly CandidateName[] }>;
+/** One finding about a candidate, with what the stage's check of its evidence showed. `quote` is the words of the task a contract finding names, kept only when both its quotes were found. */
+export type Finding = Readonly<{ candidate: CandidateName; summary: string; evidence: "command" | "check" | "contract" | "none"; shown: string; isProven: boolean; quote?: string }>;
+
+/**
+ * One reviewer's answer in one round. `picked` is null when the reviewer could not be asked; `blocks` names each candidate it proved a blocking finding on by
+ * itself. A contract finding blocks only with the other reviewers' support.
+ */
+export type Reviewed = Readonly<{ picked: CandidateName | "tie" | null; blocks: readonly CandidateName[]; findings?: readonly Finding[] }>;
 
 /** What a program answered and what it used, each figure null when it did not say. */
 export type Used<Answer> = Readonly<{ answer: Answer; usd: number | null; tokens: number | null; note?: string }>;
@@ -35,7 +41,7 @@ export type StageRecord = { version: 1; starts: number; startedAt: number; progr
 
 export type BuildAsk = Readonly<{ candidate: CandidateName; shareUsd: number; signal: AbortSignal }>;
 
-export type ReviewAsk = Readonly<{ round: number; reviewer: number; candidates: readonly CandidateName[]; shareUsd: number; signal: AbortSignal }>;
+export type ReviewAsk = Readonly<{ round: number; reviewer: number; candidates: readonly CandidateName[]; earlier: readonly Finding[]; shareUsd: number; signal: AbortSignal }>;
 
 /** What runs a competition: where its record is, its limits, the switch, the clock, the ticket's removal and the programs it starts. */
 export type Stage = Readonly<{

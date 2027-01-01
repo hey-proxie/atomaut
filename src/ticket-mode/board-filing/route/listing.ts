@@ -5,6 +5,7 @@
 import { chainsOf } from "../descent/chains.ts";
 import { groupHeld, groupOf } from "../held/held.ts";
 import type { HeldEntry } from "../held/held.types.ts";
+import { heldCounts } from "../into-ticket/counts.ts";
 import { loadLedger } from "../ledger.ts";
 import type { Answer, FilingGroupView, FilingsBoard, FilingsView, Read } from "../route.types.ts";
 import { refuse } from "./answers.ts";
@@ -23,7 +24,8 @@ export type FilingState = (typeof FILING_STATES)[number];
 export function list(board: FilingsBoard, state: string): Answer {
   if (!(FILING_STATES as readonly string[]).includes(state)) return refuse(400, `state must be one of ${FILING_STATES.join(", ")}`);
   const chains = chainsOf(loadLedger(board.stateDir), board.onBoard?.() ?? new Set());
-  return [200, { at: board.now(), state: state as FilingState, groups: groupsIn(readAll(board.stateDir), state as FilingState), ...(chains.length > 0 && { chains }) } satisfies FilingsView];
+  const read = readAll(board.stateDir);
+  return [200, { at: board.now(), state: state as FilingState, groups: groupsIn(read, state as FilingState), counts: heldCounts(read.held), ...(chains.length > 0 && { chains }) } satisfies FilingsView];
 }
 
 /**

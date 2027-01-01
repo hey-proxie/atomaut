@@ -1,7 +1,6 @@
 // @ts-check
 import { withoutNulls } from "../../lib/received.ts";
 import type { FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
-import type { FilingState } from "../../ticket-mode/board-filing/route/listing.ts";
 import type { BoardLogRead } from "../../ticket-mode/board-log/board-log.types.ts";
 import type { LogKind } from "../../ticket-mode/board-log/board-log-kinds.ts";
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
@@ -13,7 +12,7 @@ import type { PaneRead } from "../../ticket-mode/pane-screen/pane-route.types.ts
 import { isSlotFree } from "../../ticket-mode/queue/waits/slot-free-wait.ts";
 import { BoardRefusalError } from "./board-client.ts";
 import type { BoardClient } from "./board-client.types.ts";
-import type { AsksRead, ConfigRead, EntryRead, FoundTicket, HealthRead, QueueRead, SearchOptions } from "./board-reads.types.ts";
+import type { AsksRead, ConfigRead, EntryRead, FilingsAsk,FoundTicket, HealthRead, QueueRead, SearchOptions } from "./board-reads.types.ts";
 /** How many repositories have each source of GitHub changes (HEY-287); no line when `health` does not say. PURE. */
 export const eventSourceLines = (health: HealthRead | null): string[] => (health?.eventSources?.length ? [eventSourcesLine(health.eventSources)] : []);
 
@@ -47,9 +46,12 @@ export const readBoardSignals = async (board: BoardClient): Promise<BoardSignals
 /**
  * The filings the board holds (HEY-160), in the groups of one defect, of `state`: held when none is named.
  * @param board where the filings are read
- * @param state which filings: held, released, dismissed or all
+ * @param asked the state (held, released, dismissed or all), and which of its groups and how much of them
  */
-export const readFilings = async (board: BoardClient, state: FilingState = "held"): Promise<FilingsView> => (await board.read(`/api/filings?state=${state}`)) as FilingsView;
+export const readFilings = async (board: BoardClient, asked: FilingsAsk = {}): Promise<FilingsView> => {
+  const named = (asked.ids ?? []).map((id) => `&id=${encodeURIComponent(id)}`).join("");
+  return (await board.read(`/api/filings?state=${asked.state ?? "held"}${asked.text === true ? "&text=1" : ""}${named}`)) as FilingsView;
+};
 /**
  * The board's search of `query`: open tickets only, or with `closed` completed, canceled and duplicate ones too.
  * @param board where the search is made

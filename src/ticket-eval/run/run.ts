@@ -48,6 +48,7 @@ function plannedRun(options: RunOptions, host: RunHost): Planned {
   const repository = options.repo ?? host.toolRoot;
   const revisions = revisionsOf(repository, options);
   const cases = selectedCases(host.stateDir, options);
+  refuseUncalibrated(options, cases);
   const isHeldOut = cases.some(({ split }) => split === "holdout");
   if (isHeldOut && options.hypothesis === null) throw new Error("a run on holdout cases needs --hypothesis, which is logged");
   return { options, plan, planText, cases, ...revisions, repo: repository };
@@ -61,6 +62,12 @@ function refuseHost({ isLive, maxUsd }: RunOptions, host: RunHost): void {
   if (refusal !== null) throw new Error(`${refusal}, so nothing is run`);
 }
 
+/** THROWS when a live run (`isLive`) would spend on one of `cases` that nobody has shown can be passed. */
+function refuseUncalibrated({ isLive }: RunOptions, cases: Planned["cases"]): void {
+  const without = cases.filter(({ scoring }) => scoring === null).map(({ key }) => key);
+  if (isLive && without.length > 0) throw new Error(`not calibrated: ${without.join(", ")}. Run \`atomaut eval calibrate\` first`);
+}
+
 /** What the two versions of `options` name in the atomaut checkout `repository`. THROWS when both are one commit. */
 function revisionsOf(repository: string, options: RunOptions): Pick<Planned, "baseline" | "candidate"> {
   const baseline = revisionOf(git, repository, options.baseline);
@@ -70,7 +77,7 @@ function revisionsOf(repository: string, options: RunOptions): Pick<Planned, "ba
 }
 
 /** The work folder and the record of a run on `host`, which a crash leaves for the next command to remove. The record is in `recordFolder`, where that command looks, wherever `runFolder` keeps the results. */
-function openRecord({ runFolder, recordFolder }: RunFolders, host: RunHost): OpenRun {
+export function openRecord({ runFolder, recordFolder }: RunFolders, host: RunHost): OpenRun {
   mkdirSync(join(runFolder, "logs"), { recursive: true, mode: 0o700 });
   const work = mkdtempSync(join(host.env.TMPDIR ?? tmpdir(), WORK_PREFIX));
   return { work, live: openLiveRun(recordFolder, [work]) };

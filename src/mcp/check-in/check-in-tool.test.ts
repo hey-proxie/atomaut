@@ -11,7 +11,7 @@ import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes, Work } from "../board/fake-board.test.support.types.ts";
 import { oneLine } from "../cap.ts";
 import { checkInTools, PART_MS } from "./check-in-tool.ts";
-import type { AsksJson, CheckInRecordJson, PaperworkHoldsJson, TimedWork, TimerDone, WaitingRoundsJson } from "./check-in-tool.types.ts";
+import type { AsksJson, CheckInRecordJson, HeldFindingsJson,PaperworkHoldsJson, TimedWork, TimerDone, WaitingRoundsJson } from "./check-in-tool.types.ts";
 
 const GB = 1024 ** 3;
 const SINCE = NOW - 20 * MINUTE;
@@ -412,4 +412,12 @@ test("HEY-523: the line under Cannot start says that the ticket gives way, and t
   const line = "gives way to HEY-12, which is queued";
   const text = await textOf({ ...ROUTES, "GET /api/queue": queueOf([queuedFor("HEY-30", MINUTE, { fitWait: { wait: line, brief: line, givesWay: true } })] as never) });
   assert.match(text, /Cannot start \(1\):\n- HEY-30: gives way to HEY-12, which is queued/);
+});
+
+test("HEY-674: detail: true carries the held findings' counts", async () => {
+  const counts = { findings: 3, serious: 1, seriousSince: NOW - MINUTE };
+  const routes = { ...ROUTES, "GET /api/filings?state=held": { at: NOW, state: "held", groups: [], counts } };
+  const record = JSON.parse(await textOf(routes, { detail: true })) as HeldFindingsJson;
+  assert.deepEqual(record.heldFindings, counts);
+  assert.match(await textOf(routes), /^Held findings: 3, of them 1 silent failure or defect, the oldest 1 min old$/m);
 });

@@ -180,7 +180,7 @@ async function decidingRound({ load = 1, change = (queue) => queue, preflightFai
   const pool = fixture.restart({ now: () => Date.now(), load: () => ({ load, cores: 16 }), ...(preflightFails && { preflight: failing }) });
   await pool.tick();
   const phase = (key: string): string | undefined => fixture.store.get().entries.find((entry) => entry.ticket.key === key)?.phase;
-  return { decider: phase("NBF-1"), other: phase("NBF-2"), starts: fixture.herdr.calls.filter((arguments_) => arguments_.includes("create")).length, asked, pool };
+  return { decider: phase("NBF-1"), other: phase("NBF-2"), starts: fixture.herdr.calls.filter((arguments_) => arguments_.includes("create")).length, asked, pool, marked: (key: string): true | undefined => fixture.store.get().entries.find((entry) => entry.ticket.key === key)?.aboveLimit };
 }
 
 test("HEY-284: a stand-off's deciding round that has waited 5 minutes takes the next free slot, with the load past the cores", async () => {
@@ -193,9 +193,32 @@ test("HEY-284: a higher-priority ticket run that is ready does not go before a d
   assert.deepEqual([decider, other, starts], ["running", "queued", 1]);
 });
 
-test("HEY-284: a deciding round that is not due keeps its place among the ticket runs", async () => {
+test("HEY-679: a new-ticket request that has waited 5 minutes takes the place that comes free beside a run above the limit", async () => {
+  const board = await fullBoard();
+  ask(board, { id: "w1", queuedAt: WAITED, agent: "mcp" });
+  board.store.set(changeEntry(board.store.get(), "NBF-1", { aboveLimit: true }));
+  await board.pool.tick();
+  assert.equal(board.phase("w1"), "running");
+});
+
+test("HEY-679: a new-ticket request that is not due does not take that place", async () => {
+  const board = await fullBoard();
+  ask(board, { id: "w1", queuedAt: NOW, agent: "mcp" });
+  board.store.set(changeEntry(board.store.get(), "NBF-1", { aboveLimit: true }));
+  await board.pool.tick();
+  assert.equal(board.phase("w1"), "queued");
+});
+
+test("HEY-679: a deciding round that once ran above the limit starts in a free place with no such mark", async () => {
+  const { marked } = await decidingRound({ change: (queue) => changeEntry(queue, "NBF-1", { aboveLimit: true }) });
+  assert.equal(marked("NBF-1"), undefined);
+});
+
+test("HEY-284: a deciding round that is not due keeps its place among the ticket runs: before a new urgent ticket (HEY-679), and held by a load past the cores", async () => {
   const { decider, other } = await decidingRound({ waited: MINUTE });
-  assert.deepEqual([decider, other], ["queued", "running"]);
+  assert.deepEqual([decider, other], ["running", "queued"]);
+  const loaded = await decidingRound({ waited: MINUTE, load: 40 });
+  assert.deepEqual([loaded.decider, loaded.other], ["queued", "queued"]);
 });
 
 testEach("HEY-284: a due deciding round is held by what holds it", [
@@ -207,8 +230,14 @@ testEach("HEY-284: a due deciding round is held by what holds it", [
   assert.deepEqual([read.decider, read.other], ["queued", other]);
 });
 
+/** `queue` with no place for anything: a run that started above a limit of none holds the one extra place, and another the place that leaves a person (HEY-679). */
+const withNoPlaceLeft = (queue: Queue): Queue => {
+  const held = { ...queue.entries[1], phase: "starting" as const };
+  return { ...queue, max: 0, entries: [...queue.entries, { ...held, ticket: fakeTicket("NBF-3") as Entry["ticket"], aboveLimit: true }, { ...held, ticket: fakeTicket("NBF-4") as Entry["ticket"] }] };
+};
+
 test("HEY-284: a due deciding round on a board with no free slot asks no preflight, since it could not start", async () => {
-  const { decider, asked } = await decidingRound({ change: (queue) => ({ ...queue, max: 0 }), preflightFails: true });
+  const { decider, asked } = await decidingRound({ change: withNoPlaceLeft, preflightFails: true });
   assert.deepEqual([decider, asked], ["queued", 0]);
 });
 

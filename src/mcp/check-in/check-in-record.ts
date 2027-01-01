@@ -15,6 +15,7 @@ import { attentionItems } from "../needs-attention.ts";
 import { HELD_BY_BOARD, queuedReason, WAITS_ITS_TURN } from "../tickets/queued-reason.ts";
 import type { CheckInReads } from "./check-in-reads.types.ts";
 import type { AskRow, Attention, CheckIn, QueuedRow, RunningRow, SlotIdleRow, TitledTicket, WaitingRoundRow } from "./check-in-record.types.ts";
+import { heldFindingsOf } from "./held-findings.ts";
 
 /** How long a run that holds a slot does nothing before it is named, while another waits for one (HEY-447). */
 const NAME_IDLE_AFTER_MS = 2 * 3_600_000;
@@ -39,6 +40,7 @@ export function checkInOf(reads: CheckInReads, since: number, now: number): Chec
     ...queuedOf(reads, now),
     slotIdle: queue === null ? [] : slotIdleRows(queue, reads, now),
     asks: askRows(reads),
+    heldFindings: heldFindingsOf(reads.filings.value),
   };
 }
 

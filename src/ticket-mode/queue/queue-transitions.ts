@@ -159,11 +159,12 @@ export function setMax(queue: Queue, max: number): Queue {
  * @param options the time it starts, and the worker the run starts with when it has one
  * @param options.now the time it starts
  * @param options.worker the worker the run starts with, when it has one
+ * @param options.aboveLimit set when the run starts above the limit (HEY-679): an earlier start's mark is dropped either way
  */
-export function markStarting(queue: Queue, key: string, { now, worker }: StartingOptions): Queue {
+export function markStarting(queue: Queue, key: string, { now, worker, aboveLimit }: StartingOptions): Queue {
   const held = find(queue, key)?.ciHold;
-  const started = replace(queue, key, ({ sessionWait: _held, fitWait: _unfit, stoppedForUpdate: _stopped, stoppedForBlocker: _behind, stoppedForLogin: _login, ciHold: _ciHeld, ciTold: _ciTold, plannedSteps: _planned, currentStep: _step, approvedPulls: _approved, ...entry }) =>
-    withoutSlotMark({ ...entry, phase: "starting", startedAt: now, ciSince: entry.ciSince ?? now, ...(worker !== undefined && { worker }) }));
+  const started = replace(queue, key, ({ sessionWait: _held, fitWait: _unfit, stoppedForUpdate: _stopped, stoppedForBlocker: _behind, stoppedForLogin: _login, ciHold: _ciHeld, ciTold: _ciTold, plannedSteps: _planned, currentStep: _step, approvedPulls: _approved, aboveLimit: _above, ...entry }) =>
+    withoutSlotMark({ ...entry, phase: "starting", startedAt: now, ciSince: entry.ciSince ?? now, ...(worker !== undefined && { worker }), ...(aboveLimit && { aboveLimit }) }));
   return held === undefined ? started : logEvent(started, key, { at: now, body: { kind: "round", cause: "ci-budget", reason: shortReason(held.reason) } });
 }
 
@@ -269,6 +270,12 @@ export function unpark(queue: Queue, key: string): Queue {
  */
 export const slotsHeld = (queue: Queue): number =>
   new Set(queue.entries.filter((entry) => isLive(entry) && !isSlotFree(entry)).map(runOf)).size + (queue.publish !== undefined && LIVE.has(queue.publish.phase) ? 1 : 0) + (queue.writers ?? []).filter(isWriterLive).length;
+
+/**
+ * The places of `queue` free to what a person waits for, a due short run or a talk session: a run that started above the limit (HEY-679) takes none of them, so the place that comes free beside it is theirs. PURE.
+ * @param queue the board's queue
+ */
+export const placesFreeForPerson = (queue: Queue): number => queue.max - slotsHeld(queue) + (queue.entries.some((entry) => entry.aboveLimit === true && isLive(entry)) ? 1 : 0);
 
 /**
  * The run an entry starts in, for counting slots: its batch's, which every ticket in the batch shares, or else its own.

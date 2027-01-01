@@ -10,7 +10,7 @@ const skip = NO_SANDBOX;
 
 test("a live run stops new starts at the token cap", { skip }, async () => {
   const world = runWorld();
-  writeCase(world, { key: "ABC-1" });
+  writeCase(world, { isCalibrated: true, key: "ABC-1" });
   const { results } = await evaluate(world, [...versionsOf(world), "--live", "--max-usd", "9"], liveHost(world, { tokenCap: 100 }));
   assert.deepEqual(reasonsOf(results), ["failed", "the token cap of 100 was reached (tickets.evalTokenCap)"]);
 });
