@@ -8,6 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { present } from "../../lib/present.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { followOverlaps } from "../pool-start/pool-overlap.ts";
+import { emptyHistory, removalSince } from "./history.ts";
 import { branchWith, land, movedPool, REPO } from "./moved.test.support.ts";
 import type { Branch, Commit, Pool } from "./moved.test.support.types.ts";
 import { MOVED_TTL_MS, movesNow, readMoved, takeMovedToRead } from "./read.ts";
@@ -112,6 +113,51 @@ test("HEY-677: a claimed folder that a file took the place of is still moved onc
   land(branch, removal("2", "d"));
   await pass(pool);
   assert.deepEqual(movedFrom(pool), ["d/"]);
+});
+
+test("HEY-677: a path removed and put back at a later commit is not moved, though its removal is kept", async () => {
+  const branch = branchWith("a.py");
+  const pool = movedPool(branch, { "A11-999": ["a.py"] });
+  await pass(pool);
+  land(branch, removal("1", "a.py"));
+  await pass(pool);
+  assert.deepEqual(movedFrom(pool), ["a.py"]);
+  land(branch, { ...removal("2", "a.py"), rows: [{ status: "A", path: "a.py" }] });
+  await pass(pool);
+  assert.deepEqual(movedFrom(pool), []);
+});
+
+test("HEY-677: a branch that moved past the claimed paths changes no answer", async () => {
+  const branch = branchWith("a.py", "other.py");
+  land(branch, removal("1", "a.py"));
+  const pool = movedPool(branch, { "A11-999": ["a.py"] });
+  assert.equal(await pass(pool), true);
+  land(branch, removal("2", "other.py"));
+  assert.equal(await pass(pool), false);
+});
+
+test("HEY-677: a removal kept from an earlier search counts only from the time asked", () => {
+  const removed = { commit: "c", at: "2026-12-26T16:00:00Z", subject: "drop (#1)" };
+  const history = { ...emptyHistory(), removals: new Map([["a.py", { since: 0, removal: removed }]]) };
+  assert.equal(removalSince(history, "a.py", Date.parse("2026-12-26T16:00:00.500Z")), removed);
+  assert.equal(removalSince(history, "a.py", Date.parse("2026-12-26T16:00:01Z")), null);
+});
+
+test("HEY-677: a commit the clone no longer has leaves the whole line to search", async () => {
+  const branch = branchWith("a.py");
+  const pool = movedPool(branch, { "A11-999": ["a.py"] });
+  await pass(pool);
+  const { git } = pool.context;
+  const pruned: typeof git = async (cwd, commandArguments) => {
+    if (commandArguments.includes("--not")) throw new Error("fatal: bad object");
+    return git(cwd, commandArguments);
+  };
+  Object.assign(pool.context, { git: pruned });
+  land(branch, removal("1", "other.py"));
+  land(branch, removal("2", "a.py"));
+  Object.assign(branch, { commits: branch.commits.slice(0, 1) });
+  await pass(pool);
+  assert.deepEqual(movedFrom(pool), ["a.py"]);
 });
 
 test("HEY-677: paths no run claims any more are not listed again", async () => {
