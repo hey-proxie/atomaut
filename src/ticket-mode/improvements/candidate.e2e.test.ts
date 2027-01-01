@@ -40,4 +40,5 @@ test("the versions that write the briefs read the installed tool's dependencies"
   const made = makeCandidate({ source, patch, work: join(directory, "work") });
   assert.ok(await writesAnotherBrief({ made, work: join(directory, "work"), modules }));
   assert.equal(readlinkSync(join(made.clone, "node_modules")), modules);
+  assert.equal(makeCandidate({ source, patch, work: join(directory, "again") }).candidate, made.candidate);
 });
