@@ -25,6 +25,10 @@ test("a cost that compares only the priced spend says so", () => {
   assert.match(rankText(ranking(3, { minutes: 1, rounds: 0, dollars: 2, pricedOnly: true }), [], []), /cost \+\$2 \(priced spend only\)/);
 });
 
+test("a difference of nothing reads +0, not as a gain", () => {
+  assert.match(rankText(ranking(3, { minutes: 0, rounds: 0, dollars: 0 }), [], []), /human minutes \+0, review rounds \+0, cost \+\$0/);
+});
+
 test("a gain reads with a minus sign, an unknown figure as unknown, and what was not read is said", () => {
   const text = rankText(ranking(3, { minutes: -2.5, rounds: null, dollars: -1.005 }), [], ["send-backs: not read (x)"]);
   assert.match(text, /score 1\.23, /);

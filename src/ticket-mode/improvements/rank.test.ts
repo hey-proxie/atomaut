@@ -111,6 +111,13 @@ test("a lesson that cites as many runs as it keeps may have had more tickets", (
   assert.equal(of([{ ...lesson, runs: runs.slice(1) }])?.atLeast, undefined);
 });
 
+test("a lesson with no run in the window is not listed, and problems with no ticket in common share none", () => {
+  const old = { ...INPUT.lessons[0], id: "L2", runs: [`T-1@${SINCE - 1}`] };
+  assert.ok(rankingOf({ ...INPUT, lessons: [old] }).notRanked.every(({ fingerprint }) => fingerprint !== "lesson:o/app:L2"));
+  const sendBacks = [...["T-1", "T-2", "T-3"].map((key) => sent(key, { reason: "acceptance" })), ...["T-4", "T-5", "T-6"].map((key) => sent(key, { reason: "contract" }))];
+  assert.deepEqual(rankingOf({ ...INPUT, sendBacks, lessons: [] }).ranked.map(({ shares }) => shares), [[], []]);
+});
+
 test("an impact of zero or less scores 0", () => {
   const sendBacks = ["T-4", "T-5", "T-6"].map((key) => sent(key, { reason: "contract" }));
   assert.deepEqual(rankingOf({ ...INPUT, sendBacks }).ranked.map(({ score, deltas }) => [score, deltas.minutes]), [[0, -12]]);

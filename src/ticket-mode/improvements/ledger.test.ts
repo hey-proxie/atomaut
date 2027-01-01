@@ -29,10 +29,15 @@ test("a line cut short is left out, and the next line is still read", () => {
   assert.equal(statSync(ledgerPath(stateDirectory)).mode & 0o777, 0o600);
 });
 
+test("an ended attempt whose cost is not known lists it as unknown, never $0", () => {
+  const attempts = attemptsOf([started("a"), { v: 1, kind: "end", id: "a", at: AT, verdict: "inconclusive", costUsd: null }]);
+  assert.match(listText(attempts), /inconclusive {2}cost unknown$/);
+});
+
 test("a line that lacks a field its kind is read for is left out", () => {
   const stateDirectory = temporaryDirectory("ledger-");
   appendLedger(stateDirectory, started("a"));
-  const bad = [{ ...ended("rejected"), costUsd: undefined }, { ...started("b"), at: 1e20 }, { ...started("c"), fingerprint: undefined }];
+  const bad = [{ ...ended("rejected"), costUsd: undefined }, { ...started("b"), at: 1e20 }, { ...started("c"), fingerprint: undefined }, { ...started("d"), at: null }, { ...ended("rejected"), kind: "other" }];
   appendFileSync(ledgerPath(stateDirectory), bad.map((line) => `${JSON.stringify(line)}\n`).join(""));
   assert.deepEqual(readLedger(stateDirectory), [started("a")]);
 });

@@ -6,10 +6,10 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { appendSendBack } from "../paperwork/send-backs.ts";
-import { writeLessons } from "../retro/lessons-store.ts";
+import { lessonsPath, writeLessons } from "../retro/lessons-store.ts";
 import { improveAnswer, USAGE } from "./command.ts";
 import { appendLedger } from "./ledger.ts";
-import { boardOf } from "./sources.ts";
+import { boardOf, readRankInput } from "./sources.ts";
 import type { Board } from "./sources.types.ts";
 
 const NOW = Date.parse("2026-12-29T00:00:00Z");
@@ -72,10 +72,35 @@ test("a lessons folder that cannot be listed is said, and the rest is still rank
   assert.match(await improveAnswer(["rank"], () => broken, NOW), /lessons: not read[\s\S]*No repeated problem/);
 });
 
+test("a lessons file, an outcome log and a record that cannot be read are each named, and rank still answers", async () => {
+  const broken = board();
+  mkdirSync(join(broken.stateDir, "tickets", "retro-events.jsonl"), { recursive: true });
+  writeFileSync(join(broken.stateDir, "tickets", "outcomes.jsonl"), "not json\n");
+  writeLessons(broken.stateDir, "o/app", []);
+  writeFileSync(lessonsPath(broken.stateDir, "o/app"), "not json");
+  const ranked = await improveAnswer(["rank"], () => broken, NOW);
+  assert.match(ranked, /the record of runs: not read/);
+  assert.match(ranked, /the outcome log: not read/);
+  assert.match(ranked, /lessons of o\/app: not read/);
+  assert.match(ranked, /No repeated problem/);
+});
+
+const queued = (ticket: string, at: number): string => `${JSON.stringify({ at, ticket, repos: ["app"], kind: "queued" })}\n`;
+
+test("the tickets of a window are those with work from its start up to, and not at, its end", async () => {
+  const filled = board();
+  const since = NOW - 86_400_000;
+  mkdirSync(join(filled.stateDir, "tickets"));
+  writeFileSync(join(filled.stateDir, "tickets", "retro-events.jsonl"), [queued("T-before", since - 1), queued("T-start", since), queued("T-end", NOW)].join(""));
+  const { input } = await readRankInput(filled, since, NOW);
+  assert.deepEqual(input.tickets.map(({ ticket }) => ticket), ["T-start"]);
+});
+
 test("--days sets the period, from 1 to the 35 days the record keeps", async () => {
   const empty = board();
   assert.match(await improveAnswer(["rank", "--days=35"], () => empty, NOW), /2026-11-24 to 2026-12-29/);
   assert.match(await improveAnswer(["rank"], () => empty, NOW), /2026-12-01 to 2026-12-29/);
+  assert.match(await improveAnswer(["rank", "--days=1"], () => empty, NOW), /2026-12-28 to 2026-12-29/);
   for (const days of ["0", "36", "1.5", "x"]) await assert.rejects(improveAnswer(["rank", `--days=${days}`], () => empty, NOW), /whole number from 1 to 35/);
 });
 
