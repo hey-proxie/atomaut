@@ -90,6 +90,17 @@ A repository without a register is audited too: every rule reads uncertain.
 - A `lint` entry loads the repository's own ESLint configuration, and `briefs` runs the module it names. Both are code of that repository: audit a repository you would lint and run.
 - A brief is rendered for one fixture ticket, so a sentence only another state of a ticket gets (a stacked step, a stand-off) is not read.
 
+## Checks the audit led to
+
+Two rules the audit read as unenforced, or that no file stated, are now held by tests in `src/packaging/instruction-gaps/`:
+
+| Rule | Test | Reads |
+|---|---|---|
+| A new ADR takes a number no other ADR has | `adr-numbers.test.ts` | enforced; the two ADRs numbered 0044 are the only exception |
+| An `rm` target built from a variable is guarded | `guarded-rm.test.ts` | partially enforced: the commands in `AGENTS.md`, the skills and the briefs. A command typed in a session is not seen |
+
+So that `check:changed` runs such a test before a push, a changed page under `docs/` selects the tests that list its folder.
+
 ## Configuration, retention and migration
 
 The one setting is the register file. The audit stores nothing, so there is nothing to keep or expire. Nothing has to be migrated: an install or a repository with no register works as before.

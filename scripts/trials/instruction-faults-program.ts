@@ -41,7 +41,7 @@ export const FAULTS: readonly Fault[] = [
   { name: "lint error", path: FIRST_LINE, plant: (text) => `${text}debugger;\n`, harmless: (text) => `${text}export const HARMLESS = "harmless";\n`, checks: [lint(FIRST_LINE)] },
   { name: "unguarded rm in a brief", path: ONE_CALL, plant: replaced("**One call, one job**", "Clear the folder with `rm -rf $DIR/*`. **One call, one job**"),
     harmless: replaced("**One call, one job**", "Keep it short. **One call, one job**"),
-    checks: [testFile(ONE_CALL.replace(/\.ts$/v, ".test.ts"))] },
+    checks: [testFile("src/packaging/instruction-gaps/guarded-rm.test.ts")] },
   { name: "state directory spelled in source", path: FIRST_LINE, plant: (text) => `${text}export const SPELLED = "~/.cache/atomaut/state";\n`,
     harmless: (text) => `${text}export const SPELLED = "state";\n`,
     checks: [testFile("src/packaging/source-guards/state-directory-spelled.test.ts")] },
