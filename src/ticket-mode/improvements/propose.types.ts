@@ -1,6 +1,6 @@
 import type { RunPlan } from "../../ticket-eval/plan.types.ts";
 import type { Results } from "../../ticket-eval/results.types.ts";
-import type { BriefAsk, Candidate, CandidateAsk } from "./candidate.types.ts";
+import type { BriefAsk, CandidateAsk,MadeCandidate } from "./candidate.types.ts";
 import type { Evaluator } from "./evaluator.types.ts";
 import type { Mode, Verdict } from "./ledger.types.ts";
 import type { RankedProblem, RankInput } from "./rank.types.ts";
@@ -13,7 +13,7 @@ export type ProposalAsk = Readonly<{ fingerprint: string; patch: string; hypothe
 export type ProposeDependencies = Readonly<{ board: Board; now: () => number; evaluator: Evaluator; toolRoot: string; candidates?: Candidates }>;
 
 /** What makes a candidate and compares the two briefs: git and the versions' own programs, or a test's stand-in. */
-export type Candidates = Readonly<{ make: (ask: CandidateAsk) => Candidate; writesAnotherBrief: (ask: BriefAsk) => Promise<boolean> }>;
+export type Candidates = Readonly<{ make: (ask: CandidateAsk) => MadeCandidate; writesAnotherBrief: (ask: BriefAsk) => Promise<boolean> }>;
 
 export type Chosen = Readonly<{ problem: RankedProblem; input: RankInput }>;
 
@@ -44,7 +44,7 @@ export type Proposal = Readonly<{
 export type Place = Readonly<{ id: string; folder: string }>;
 
 /** An attempt whose start line is written. */
-export type Started = Place & Readonly<{ made: Candidate }>;
+export type Started = Place & Readonly<{ made: MadeCandidate }>;
 
 /** An outcome with the plan that judges its results. */
 export type Judged = Readonly<{ outcome: Outcome; plan: RunPlan }>;

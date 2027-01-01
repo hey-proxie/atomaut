@@ -2,23 +2,21 @@
  * `atomaut improve propose` (HEY-642): one attempt at one repeated problem. What refuses it is read before the ledger is written; from its start line on it ends with a verdict, or, killed,
  * stands as interrupted and counts against the limits. Nothing is published.
  */
-import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { messageOf } from "../../lib/attempt.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { compareResults } from "../../ticket-eval/compare-results.ts";
 import { parsePlan } from "../../ticket-eval/plan.ts";
-import { renderMarkdown } from "../../ticket-eval/report.ts";
 import { DAY_MS } from "../retro-figures/record.ts";
 import { makeCandidate, writesAnotherBrief } from "./candidate.ts";
 import { evidenceTickets, heldOutCases } from "./cases.ts";
 import { lockAttempt, makeFolder, removeFolder, removeWork, WORK_DIR } from "./folders.ts";
 import { appendLedger, attemptsOf, readLedger, refusalOf, weeklyRefusal } from "./ledger.ts";
 import type { Attempt, Candidate as CandidatePatch, Mode } from "./ledger.types.ts";
-import { proposalText } from "./proposal-text.ts";
-import type { Attempting, Candidates, Chosen, Judged, Outcome, Place, Proposal, ProposalAsk, ProposeDependencies, Started, Trials } from "./propose.types.ts";
+import { wordsHash } from "./patch-check.ts";
+import { keepProposal, keepTried } from "./proposal-files.ts";
+import type { Attempting, Candidates, Chosen, Outcome, Place, Proposal, ProposalAsk, ProposeDependencies, Started, Trials } from "./propose.types.ts";
 import { rankingOf } from "./rank.ts";
 import type { RankedProblem, RankInput } from "./rank.types.ts";
 import { readRankInput } from "./sources.ts";
@@ -109,14 +107,6 @@ function startAttempt(attempting: Attempting, { id, folder }: Place): Started {
   return { id, folder, made };
 }
 
-/**
- * The name of an added `passage`. Where in a text it was added turns its characters round (`a. Check ` for `Check a. `), so the hash is of the turn that sorts first.
- */
-function wordsHash(passage: string): string {
-  const turns = Array.from(passage, (_, at) => `${passage.slice(at)}${passage.slice(0, at)}`.trim());
-  return createHash("sha256").update(turns.toSorted(compareCodeUnits)[0]).digest("hex");
-}
-
 const liveRefusal = (attempts: readonly Attempt[], candidate: CandidatePatch, now: number): string | null =>
   refusalOf(attempts, candidate, now) ?? weeklyRefusal(attempts, now, LIVE_PER_WEEK);
 
@@ -124,11 +114,11 @@ const liveRefusal = (attempts: readonly Attempt[], candidate: CandidatePatch, no
 async function finishAttempt(attempting: Attempting, tried: Started): Promise<string> {
   const { dependencies, planText } = attempting;
   const { folder, made } = tried;
-  writeTried(folder, planText, made.diff);
+  keepTried(folder, planText, made.diff);
   const outcome = await outcomeOf(attempting, tried);
   const proposal = proposalOf(attempting, tried, outcome);
   endAttempt(dependencies.board.stateDir, proposal, { isRun: outcome.ran });
-  writeProposal(folder, proposal, { outcome, plan: attempting.plan });
+  keepProposal(folder, proposal, { outcome, plan: attempting.plan });
   return `${proposal.verdict}: ${proposal.reason}\nproposal: ${folder}`;
 }
 
@@ -149,29 +139,13 @@ function endAttempt(stateDirectory: string, { id, at, verdict, reason, costUsd }
   appendLedger(stateDirectory, { v: 1, kind: "end", id, at, verdict, reason, costUsd, ...(!isRun && { ran: false }) });
 }
 
-/** Keeps what the attempt is tried with in `folder`: `planText`, the text of the plan, and the `diff`. */
-function writeTried(folder: string, planText: string, diff: string): void {
-  writeFileSync(join(folder, "plan.json"), planText);
-  writeFileSync(join(folder, "patch.diff"), diff);
-}
-
-function writeProposal(folder: string, proposal: Proposal, { outcome, plan }: Judged): void {
-  const comparison = outcome.results === undefined ? null : compareResults(outcome.results, plan);
-  if (comparison !== null) {
-    writeFileSync(join(folder, "results.json"), `${JSON.stringify(outcome.results, null, 2)}\n`);
-    writeFileSync(join(folder, "report.md"), renderMarkdown(comparison));
-  }
-  writeFileSync(join(folder, "proposal.json"), `${JSON.stringify(proposal, null, 2)}\n`);
-  writeFileSync(join(folder, "proposal.md"), proposalText(proposal, comparison));
-}
-
 /** What the candidate `tried` came to in the attempt `attempting`: stopped before any trial, or judged by the evaluation. */
 async function outcomeOf(attempting: Attempting, tried: Started): Promise<Outcome> {
   const { plan: { minimumCases }, cases: { length } } = attempting;
-  return length < minimumCases ? notRun(`too few cases: ${length} holdout cases are free of the evidence, and the plan asks at least ${minimumCases}`) : evaluatedOrFailed(attempting, tried);
+  return length < minimumCases ? notRun(`too few cases: ${length} holdout cases are free of the evidence, and the plan asks at least ${minimumCases}`) : judgedByTrials(attempting, tried);
 }
 
-async function evaluatedOrFailed(attempting: Attempting, tried: Started): Promise<Outcome> {
+async function judgedByTrials(attempting: Attempting, tried: Started): Promise<Outcome> {
   const stopped = await stoppedByBriefs(attempting, tried);
   return stopped ?? evaluationOrFailure(attempting, tried);
 }

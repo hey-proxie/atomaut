@@ -2,8 +2,11 @@
  * What a proposal may change (HEY-642): one passage added inside one text of the worker's brief, and nothing else. The two versions of the file are parsed, so a change to code, a second
  * change or a removed word is refused whatever the patch looks like. PURE.
  */
+import { createHash } from "node:crypto";
+
 import ts from "typescript";
 
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Checked, FileVersions, Insertion, ParsedSource, TextualNode } from "./patch-check.types.ts";
 
 /** The files a proposal may change. Adding one is a change a person reviews: everything not named here is protected. */
@@ -20,6 +23,14 @@ export function checkedPassage({ before, after }: FileVersions): Checked {
   if (interpolationsIn(after) > interpolationsIn(before)) return refused("the passage adds a ${, which would put code into the brief");
   const why = treeRefusal(parsed(before), parsed(after));
   return why === null ? { passage: insertion.added, refusal: null } : refused(why);
+}
+
+/**
+ * The name of an added `passage`. Where in a text it was added turns its characters round (`a. Check ` for `Check a. `), so the hash is of the turn that sorts first.
+ */
+export function wordsHash(passage: string): string {
+  const turns = Array.from(passage, (_, at) => `${passage.slice(at)}${passage.slice(0, at)}`.trim());
+  return createHash("sha256").update(turns.toSorted(compareCodeUnits)[0]).digest("hex");
 }
 
 const refused = (refusal: string): Checked => ({ passage: null, refusal });

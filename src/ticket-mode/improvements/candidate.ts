@@ -11,7 +11,7 @@ import type { ArmRequest } from "../../ticket-eval/run/arm-brief.types.ts";
 import { ARM_ENTRY } from "../../ticket-eval/run/arms.ts";
 import { git } from "../../ticket-eval/run/task-tree.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
-import type { BriefAsk, Candidate, CandidateAsk, GitFailure } from "./candidate.types.ts";
+import type { BriefAsk, CandidateAsk, GitFailure,MadeCandidate } from "./candidate.types.ts";
 import { CHANGEABLE, checkedPassage } from "./patch-check.ts";
 
 const BRIEF_MS = 120_000;
@@ -20,7 +20,7 @@ const run = promisify(execFile);
 const PLAIN_CHANGE = /^:100644 100644 \S+ \S+ M\t(?<path>.+)$/;
 
 /** Makes the commit that `patch` is on the `HEAD` of `source`, in a clone under `work`. THROWS on a patch that may not be proposed. */
-export function makeCandidate({ source, patch, work }: CandidateAsk): Candidate {
+export function makeCandidate({ source, patch, work }: CandidateAsk): MadeCandidate {
   const clone = join(work, "repo");
   const base = cloneAtHead(source, clone);
   const candidate = commitPatch(clone, resolve(patch));
@@ -33,11 +33,20 @@ export function makeCandidate({ source, patch, work }: CandidateAsk): Candidate 
 /** Makes `clone` a repository of its own at the `HEAD` of `source`, and answers that commit. */
 function cloneAtHead(source: string, clone: string): string {
   mkdirSync(clone, { recursive: true });
-  const base = git(["rev-parse", "HEAD"], source).trim();
+  const base = headOf(source);
   git(["init", "--quiet", "."], clone);
   git(["fetch", "--quiet", "--no-tags", resolve(source), base], clone);
   git(["checkout", "--quiet", "-B", "candidate", base], clone);
   return base;
+}
+
+/** The commit `source` is at. An installed release is no checkout, so the refusal says what to name. */
+function headOf(source: string): string {
+  try {
+    return git(["rev-parse", "HEAD"], source).trim();
+  } catch (error) {
+    throw new Error(`${source} is not a git checkout with a commit: name an atomaut checkout with --repo`, { cause: error });
+  }
 }
 
 function commitPatch(clone: string, patch: string): string {

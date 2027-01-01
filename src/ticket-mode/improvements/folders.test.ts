@@ -44,5 +44,6 @@ test("nothing is removed while an attempt is under way, and nothing is written w
 });
 
 test("a folder removed since it was listed counts as just changed, and is no error", () => {
-  assert.equal(modifiedAt(join(temporaryDirectory("improve-folders-"), "gone"), NOW), NOW);
+  const gone = join(temporaryDirectory("improve-folders-"), "gone");
+  assert.equal(modifiedAt(gone, NOW), NOW);
 });

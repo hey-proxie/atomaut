@@ -26,6 +26,8 @@ test("a rename, a mode change and a link are each refused, and a patch that does
   };
   for (const [name, text] of Object.entries(REFUSED)) assert.throws(tried(name, text), /nothing else: no other file, rename, link or mode/, name);
   assert.throws(tried("stale", CRITERION_PASS.replace("3. Check", "3. Read")), /the patch does not apply/);
+  const patch = join(directory, "stale.patch");
+  assert.throws(() => makeCandidate({ source: directory, patch, work: join(directory, "bare") }), /is not a git checkout with a commit: name an atomaut checkout with --repo/);
 });
 
 test("the versions that write the briefs read the installed tool's dependencies", async () => {

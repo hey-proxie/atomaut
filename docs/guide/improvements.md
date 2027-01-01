@@ -51,7 +51,7 @@ Not ranked:
 | `--hypothesis` | what the change is expected to do, logged with the use of the holdout set |
 | `--days` | the ranked period, 28 when not given |
 | `--plan` | the evaluation plan, `default-plan.json` when not given |
-| `--repo` | the atomaut checkout, the installed tool's own when not given. It is only read |
+| `--repo` | the atomaut checkout the patch is against. It is only read. Name it when the installed tool is a release, which is no git checkout |
 | `--live --max-usd=<n>` | real trials, and the most they may spend |
 
 An example patch, labelled as one and not a measured gain, adds to step 3 of the brief: "Check each criterion by running something, and write down what it showed."
