@@ -25,7 +25,10 @@ export type Entry = Readonly<{ id: string; source: string; quote: string; enforc
 /** The workflow and the job in it that a pull request must pass. */
 export type RequiredCheck = Readonly<{ workflow: string; job: string }>;
 
-export type Register = Readonly<{ requiredCheck?: RequiredCheck; entries: readonly Entry[] }>;
+/** The module that renders the briefs a repository generates, and the folder of the files that write them. */
+export type BriefDeclaration = Readonly<{ renderer: string; writtenIn: string }>;
+
+export type Register = Readonly<{ requiredCheck?: RequiredCheck; briefs?: BriefDeclaration; entries: readonly Entry[] }>;
 
 /**
  * What a check of an enforcer found. `blocks` stops a pull request (`limit` says when it does so only in part), `advises` looks and stops nothing, `unverified` could not be shown either way.
