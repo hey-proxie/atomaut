@@ -3,7 +3,8 @@
  *
  * @module
  */
-import { asOption, environmentSplit, singleQuoted } from "./environment-split.ts";
+import { singleQuoted } from "../../lib/text/single-quoted.ts";
+import { asOption, environmentSplit } from "./environment-split.ts";
 import type { Given, OptionFinder, RunnerScript, ScriptReader } from "./shell-handoffs.types.ts";
 import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
 
@@ -90,10 +91,9 @@ function shellScriptOption(words: readonly string[]): string | null {
  */
 function* runnerScripts(words: readonly string[]): Generator<Given, void, undefined> {
   const scriptAt = scriptReader(words);
-  const positions = runPositions(words);
   const wrappers = wrappersBefore(words);
   const split = environmentSplit(words, runPositions(words.map(asOption)), (at) => baseName(words[wrappers[at]] ?? ""));
-  for (const at of positions) if (at < split.at) yield* givenBy(scriptAt(at));
+  for (const at of runPositions(words)) if (at < split.at) yield* givenBy(scriptAt(at));
   yield* givenBy(split.given);
 }
 

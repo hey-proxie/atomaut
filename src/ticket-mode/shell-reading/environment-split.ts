@@ -3,6 +3,7 @@
  *
  * @module
  */
+import { singleQuoted } from "../../lib/text/single-quoted.ts";
 import type { EnvironmentSplit, WrapperName } from "./environment-split.types.ts";
 import type { Given } from "./shell-handoffs.types.ts";
 
@@ -17,12 +18,6 @@ const QUOTED_OR_COMMENT = /'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\\[\s\S]|((?<!\S)#)/g;
  * nothing longer gets through.
  */
 const MOST_SPLITS = 20;
-
-/**
- * `word` in single quotes, so that a shell reads it back as it was.
- * @param word one finished argument
- */
-export const singleQuoted = (word: string): string => `'${word.replaceAll("'", String.raw`'\''`)}'`;
 
 /**
  * `env`'s own split option among the places `positions` of `words`: where it stands, or Infinity when there is none, and the script it makes `env` run, empty when none. Another program's `-S`, as
