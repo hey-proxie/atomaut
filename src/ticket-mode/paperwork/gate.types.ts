@@ -20,5 +20,8 @@ export type RecordedKind = Readonly<{ kind: string }>;
 /** How to put back what was written to standard error before it was captured. */
 export type StderrRestore = () => void;
 
+/** A hold a test keeps as made by `release`, absent for one from before releases were recorded. */
+export type ReleaseCase = Readonly<{ name: string; release: string | undefined }>;
+
 /** The misses of a pull request whose description is `body`, as a test's paperwork check answers them. */
 export type MissesOf = (body: string) => readonly Miss[];

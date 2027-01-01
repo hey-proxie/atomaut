@@ -1,6 +1,7 @@
 /**
  * The test titles one source file holds (HEY-356), read with the TypeScript parser, so a `test("…")` inside a string or a comment is not one.
- * A test is a call of a name of `TITLE_CALLS`, of an import alias of `test` or `it`, or of a wrapper: a function that titles a test with its first parameter, declared in the file or imported by name from a relative path. `describe` is only a container: the whole file is walked, and its own title is not counted.
+ * A test is a call of a name of `TITLE_CALLS`, of what stands for `test` or `it` (an import alias, a `const` of the file, a member or a factory call of one, to any depth), or of a wrapper: a function that titles a test with its first parameter, declared in the file or imported by name from a relative path.
+ * Names are read for the whole file, not by scope. `describe` is only a container: the whole file is walked, and its own title is not counted.
  */
 import { posix } from "node:path";
 
@@ -12,8 +13,8 @@ import type { Import, Names, Title } from "./read-titles.types.ts";
 export const TITLE_CALLS: readonly string[] = ["test", "it", "testEach", "testEachWith", "testInProject"];
 
 const MODIFIABLE: ReadonlySet<string> = new Set(["test", "it"]);
-const MODIFIERS: readonly string[] = ["skip", "only", "todo", "concurrent", "fails"];
-const FACTORIES: readonly string[] = ["each", "skipIf", "runIf"];
+const MODIFIERS: readonly string[] = ["skip", "only", "todo", "concurrent", "fails", "sequential"];
+const FACTORIES: readonly string[] = ["each", "for", "extend", "skipIf", "runIf"];
 
 /**
  * One file, parsed once for everything that is read from it. Doc comments are not parsed: nothing here reads them. PURE.
@@ -33,9 +34,9 @@ export function parseSource(path: string, source: string): ts.SourceFile {
  * @returns one entry for each registering call
  */
 export function readTitles(file: ts.SourceFile, importedWrappers: readonly string[] = []): Title[] {
-  const imported = importedNamesOf(file);
   const nodes = nodesOf(file);
-  const names = { ...imported, calls: new Set([...imported.calls, ...importedWrappers, ...wrappersAmong(nodes, imported)]) };
+  const known = knownNamesOf(file, nodes);
+  const names = { ...known, calls: new Set([...known.calls, ...importedWrappers, ...wrappersAmong(nodes, known)]) };
   return nodes.flatMap((node) => {
     const argument = titleArgumentOf(node, names);
     return argument === undefined ? [] : [titleOf(argument, file)];
@@ -48,7 +49,8 @@ export function readTitles(file: ts.SourceFile, importedWrappers: readonly strin
  * @returns their names
  */
 export function wrappersOf(file: ts.SourceFile): string[] {
-  return wrappersAmong(nodesOf(file), importedNamesOf(file));
+  const nodes = nodesOf(file);
+  return wrappersAmong(nodes, knownNamesOf(file, nodes));
 }
 
 /**
@@ -74,7 +76,7 @@ const wrappersAmong = (nodes: readonly ts.Node[], names: Names): string[] => nod
  * @param root the node to walk
  * @returns the nodes
  */
-function nodesOf(root: ts.Node): ts.Node[] {
+export function nodesOf(root: ts.Node): ts.Node[] {
   const nodes: ts.Node[] = [];
   const visit = (node: ts.Node): void => {
     nodes.push(node);
@@ -83,6 +85,25 @@ function nodesOf(root: ts.Node): ts.Node[] {
   visit(root);
   return nodes;
 }
+
+/**
+ * The names of a file that register a test, its constants that stand for one included. A constant of a constant counts, in whatever order the file declares them.
+ * @param file the parsed file
+ * @param nodes every node of the file
+ * @returns the names
+ */
+function knownNamesOf(file: ts.SourceFile, nodes: readonly ts.Node[]): Names {
+  const constants = nodes.filter(isConstantList).flatMap((list) => [...list.declarations]);
+  let names = importedNamesOf(file);
+  for (let found = newNamesOf(constants, names); found.length > 0; found = newNamesOf(constants, names)) {
+    names = { calls: new Set([...names.calls, ...found]), modifiable: new Set([...names.modifiable, ...found]) };
+  }
+  return names;
+}
+
+/** The names that `constants` declare for a test and `names` does not hold yet. */
+const newNamesOf = (constants: readonly ts.VariableDeclaration[], names: Names): string[] =>
+  constants.flatMap((declaration) => namesStoodBy(declaration, names)).filter((name) => !names.modifiable.has(name));
 
 /**
  * The registering names a file starts with, and what it imports them as (`import { test as nodeTest }`, `import nodeTest from "node:test"`).
@@ -95,6 +116,27 @@ function importedNamesOf(file: ts.SourceFile): Names {
   const defaults = imports.filter((declaration) => specifierOf(declaration) === "node:test").flatMap((declaration) => declaration.importClause?.name ?? []);
   const aliases = [...named.map((element) => element.name), ...defaults].map((name) => name.text);
   return { calls: new Set([...TITLE_CALLS, ...aliases]), modifiable: new Set([...MODIFIABLE, ...aliases]) };
+}
+
+const isConstantList = (node: ts.Node): node is ts.VariableDeclarationList => ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const;
+
+/**
+ * The names a constant declares for `test` or `it`: its own, or those of the modifiers it takes out of one (`const { skip } = test`).
+ * @param declaration one declaration of a `const`
+ * @param declaration.name what it declares
+ * @param declaration.initializer its value
+ * @param names the names known so far
+ * @returns the names, none when the value does not stand for a test
+ */
+function namesStoodBy({ name, initializer }: ts.VariableDeclaration, names: Names): string[] {
+  if (initializer === undefined || !isStandingForTest(initializer, names)) return [];
+  if (ts.isIdentifier(name)) return [name.text];
+  return ts.isObjectBindingPattern(name) ? name.elements.flatMap(modifierNameOf) : [];
+}
+
+function modifierNameOf({ propertyName, name }: ts.BindingElement): string[] {
+  const taken = propertyName ?? name;
+  return ts.isIdentifier(name) && ts.isIdentifier(taken) && MODIFIERS.includes(taken.text) ? [name.text] : [];
 }
 
 /**
@@ -146,49 +188,48 @@ function importedElementsOf(declaration: ts.ImportDeclaration): readonly ts.Impo
  * @returns the first argument, or the `title` property of `testEachWith`'s object
  */
 function titleArgumentOf(node: ts.Node, names: Names): ts.Expression | undefined {
-  if (!ts.isCallExpression(node)) return undefined;
-  const name = registeringNameOf(node.expression, names);
+  if (!ts.isCallExpression(node) || !isRegistering(node.expression, names)) return undefined;
   const [first] = node.arguments;
-  if (name === undefined || first === undefined) return undefined;
-  return name === "testEachWith" ? titlePropertyOf(first) ?? first : first;
+  if (first === undefined) return undefined;
+  return ts.isIdentifier(node.expression) && node.expression.text === "testEachWith" ? titlePropertyOf(first) ?? first : first;
 }
 
+/** Whether a call of `callee` registers a test: one of the `names` that does, or an expression that stands for `test` or `it`. */
+const isRegistering = (callee: ts.Expression, names: Names): boolean => (ts.isIdentifier(callee) ? names.calls.has(callee.text) : isStandingForTest(callee, names));
+
 /**
- * The registering name a callee stands for: `test`, `test.skip`, `it.each(cases)` or `test.skip.skipIf(x)`. A property of anything else, such as `/x/.test`, is none.
- * @param callee what is called
- * @param names the file's registering names
- * @returns the name, or `undefined`
+ * Whether an expression stands for `test` or `it`: such a name, a modifier or a factory call of one, or a choice between two, bracketed or typed as may be. A property of anything else, such as `/x/.test`, does not.
+ * @param expression what is called, or a constant's value
+ * @param names the names known so far
+ * @returns true when it does
  */
-function registeringNameOf(callee: ts.Expression, names: Names): string | undefined {
-  if (ts.isIdentifier(callee)) return names.calls.has(callee.text) ? callee.text : undefined;
-  const modified = factoryTargetOf(callee) ?? targetOf(callee, MODIFIERS);
-  return modified === undefined ? undefined : modifiableNameOf(modified, names);
+function isStandingForTest(expression: ts.Expression, names: Names): boolean {
+  const inner = unwrapped(expression);
+  if (ts.isIdentifier(inner)) return names.modifiable.has(inner.text);
+  if (ts.isConditionalExpression(inner)) return isStandingForTest(inner.whenTrue, names) && isStandingForTest(inner.whenFalse, names);
+  const target = factoryTargetOf(inner) ?? targetOf(inner, MODIFIERS);
+  return target !== undefined && isStandingForTest(target, names);
+}
+
+/** `expression` without the brackets, `as` and `satisfies` around it. PURE. */
+function unwrapped(expression: ts.Expression): ts.Expression {
+  let inner = expression;
+  while (ts.isParenthesizedExpression(inner) || ts.isAsExpression(inner) || ts.isSatisfiesExpression(inner)) inner = inner.expression;
+  return inner;
 }
 
 /**
  * What a table or condition is applied to: `it` of `it.each(cases)`, of ``it.each`table` `` and of `it.skipIf(x)`.
- * @param callee what is called
- * @returns the expression before the factory, or `undefined` when `callee` applies none
+ * @param expression what may apply one
+ * @returns the expression before the factory, or `undefined` when `expression` applies none
  */
-function factoryTargetOf(callee: ts.Expression): ts.Expression | undefined {
-  if (ts.isCallExpression(callee)) return targetOf(callee.expression, FACTORIES);
-  return ts.isTaggedTemplateExpression(callee) ? targetOf(callee.tag, FACTORIES) : undefined;
+function factoryTargetOf(expression: ts.Expression): ts.Expression | undefined {
+  if (ts.isCallExpression(expression)) return targetOf(expression.expression, FACTORIES);
+  return ts.isTaggedTemplateExpression(expression) ? targetOf(expression.tag, FACTORIES) : undefined;
 }
 
 const targetOf = (expression: ts.Expression, properties: readonly string[]): ts.Expression | undefined =>
   ts.isPropertyAccessExpression(expression) && properties.includes(expression.name.text) ? expression.expression : undefined;
-
-/**
- * The name under a chain of modifiers, when it is one that takes them.
- * @param expression `test`, or `test.skip`
- * @param names the file's registering names
- * @returns the name, or `undefined`
- */
-function modifiableNameOf(expression: ts.Expression, names: Names): string | undefined {
-  if (ts.isIdentifier(expression)) return names.modifiable.has(expression.text) ? expression.text : undefined;
-  const inner = targetOf(expression, MODIFIERS);
-  return inner === undefined ? undefined : modifiableNameOf(inner, names);
-}
 
 /**
  * The value of the `title` property of an object literal, shorthand included.
@@ -221,7 +262,7 @@ function titleOf(argument: ts.Expression, file: ts.SourceFile): Title {
  * @param expression the title expression
  * @returns the string, or `undefined` when only a run would know it
  */
-function plainTextOf(expression: ts.Expression): string | undefined {
+export function plainTextOf(expression: ts.Expression): string | undefined {
   let inner: ts.Expression = expression;
   while (ts.isParenthesizedExpression(inner)) inner = inner.expression;
   if (ts.isStringLiteralLike(inner)) return inner.text;

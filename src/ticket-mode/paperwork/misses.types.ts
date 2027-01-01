@@ -1,7 +1,7 @@
 import type { Keywords } from "../../plugins/contracts/tracker-records.types.ts";
 import type { TreeRoot } from "../../region-paths/tree-root.types.ts";
 import type { UnreadRegionItem } from "../../specs/region-paths.types.ts";
-import type { Title } from "../../test-titles/read-titles.types.ts";
+import type { Sides } from "../../test-titles/test-titles-cli.types.ts";
 import type { AfterMergeRun } from "../after-merge/body-part.types.ts";
 import type { StepPaths } from "../plan-claims/step-region.types.ts";
 
@@ -28,8 +28,8 @@ export type PaperworkFacts = Readonly<{
   headFiles: ReadonlySet<string>;
   /** What the run's ticket states, or null for a pull request no run holds, whose Region is its body's own. */
   ticket: TicketFacts | null;
-  /** The titles of the test files that differ, on each side. */
-  titles: Readonly<{ base: readonly Title[]; head: readonly Title[] }>;
+  /** The titles of the test files that differ, on each side, and the head's texts. */
+  titles: Sides;
   /** Whether the base has an `.acceptance/` folder, so a pull request owes a file there. */
   owesAcceptance: boolean;
   /** Reads one path of the head's tree. */

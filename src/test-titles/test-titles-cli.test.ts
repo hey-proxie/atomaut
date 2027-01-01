@@ -92,6 +92,59 @@ test("HEY-356: a Tests-removed: line with nothing gone is red", () => {
   assert.match(out, /red: no test title is gone, but the body has a Tests-removed: line/);
 });
 
+const BROWSER = `const browserTest = test.skipIf(x);\n`;
+
+test("HEY-689: a test removed where another name is used is still named gone", () => {
+  const before = { "src/a.test.ts": `${BROWSER}browserTest("one", f);\nbrowserTest("two", f);\n`, "src/b.test.ts": `test("three", f);\ntest("four", f);\n` };
+  const { status, out } = check(repository(before, { "src/a.test.ts": `${BROWSER}browserTest("one", f);\n`, "src/b.test.ts": `${BROWSER}browserTest("three", f);\n` }));
+  assert.equal(status, 1, out);
+  assert.match(out, /^gone: src\/a\.test\.ts: two$/m);
+  assert.match(out, /^gone: src\/b\.test\.ts: four$/m);
+  assert.match(out, /red: 2 test title\(s\) are gone and the body does not say why/);
+});
+
+const STILL = [
+  { name: "a call through an unknown name", line: `other("two", f);` },
+  { name: "a commented-out test", line: `// test("two", f);` },
+] as const;
+
+const keptAs = (line: string): TitlesRepository => repository(THREE, { "src/a.test.ts": `test("one", f);\ntest("three", f);\n${line}\n` });
+
+testEach("HEY-689: a title still in its file is asked about and not called gone, for", STILL, ({ line }) => {
+  const red = check(keptAs(line));
+  assert.equal(red.status, 1, red.out);
+  assert.match(red.out, /^still written: src\/a\.test\.ts: two$/m);
+  assert.match(red.out, /red: 1 test title\(s\) are still written in their files, but no known call registers them\. Are they still tests\?/);
+  assert.match(red.out, /Tests-removed: 1 -- <why>$/);
+  assert.doesNotMatch(red.out, /gone/);
+  const green = check(keptAs(line), "Tests-removed: 1 -- it runs through a helper");
+  assert.equal(green.status, 0, green.out);
+  assert.match(green.out, /green: 1 test title\(s\) are still written in their files, but no known call registers them, and the body says why: it runs through a helper$/);
+  assert.doesNotMatch(green.out, /gone/);
+});
+
+test("HEY-689: a title written with an escape is still written", () => {
+  const { out } = check(repository({ "src/a.test.ts": `test('say "hi"', f);\n` }, { "src/a.test.ts": `other("say \\"hi\\"", f);\n` }));
+  assert.match(out, /^still written: src\/a\.test\.ts: say "hi"$/m);
+});
+
+test("HEY-689: a title that is only part of a longer word is gone", () => {
+  const { out } = check(repository({ "src/a.test.ts": `test("work", f);\n` }, { "src/a.test.ts": `const worker = 1;\n` }));
+  assert.match(out, /^gone: src\/a\.test\.ts: work$/m);
+});
+
+const oneGoneOneKept = (): TitlesRepository => repository(THREE, { "src/a.test.ts": `test("one", f);\nother("two", f);\n` });
+
+test("HEY-689: gone and still-written titles of one change are told apart and counted together", () => {
+  const red = check(oneGoneOneKept());
+  assert.match(red.out, /red: 1 test title\(s\) are gone and 1 are still written[^\n]*Are the still written ones still tests\?[^\n]*all 2:\nTests-removed: 2 -- <why>$/);
+  const wrong = check(oneGoneOneKept(), "Tests-removed: 1 -- dropped");
+  assert.match(wrong.out, /red: the body says 1, and the check counts 2 \(1 gone, 1 still written\)\. Write: Tests-removed: 2 -- <why>$/);
+  const green = check(oneGoneOneKept(), "Tests-removed: 2 -- one dropped, one run by a helper");
+  assert.equal(green.status, 0, green.out);
+  assert.match(green.out, /green: 1 test title\(s\) are gone and 1 are still written/);
+});
+
 test("HEY-356: the merge base is compared, so a test added to the base since the branch left is not gone", () => {
   const repositoryAt = repository(THREE, {});
   repositoryAt.history.checkout("main");
