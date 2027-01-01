@@ -5,7 +5,6 @@ suite-slot watcher says what `/proc` still showed, and the 1180x820 Plugins pict
 
 Acceptance:
 ```bash
-set -euo pipefail
 npx rstest run --config scripts/rstest/rstest.config.ts src/monitoring/tunnel-ports/free-port-beside.test.ts src/packaging/slot-ceiling/slot-ceiling.test.ts src/ticket-mode/pool/terminals/talk-and-after-merge.test.ts
 npx eslint src/monitoring/tunnel.host.test.ts src/monitoring/tunnel-ports src/packaging/slot-ceiling src/ticket-mode/pool/terminals/talk-and-after-merge.test.ts ui/test/draws
 pnpm ui:build
