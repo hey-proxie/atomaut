@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { behindByOf } from "../../../plugins/github/rows/pulls/merge-guard-reads.ts";
+import { recording } from "../../../plugins/github/rows/recording-run.test.support.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
 import { mergeSafetyVerdict } from "../../merge-guard/safety-verdict.ts";
@@ -236,11 +238,10 @@ function assertNeverReadsMergeStateStatus(file: string) {
 
 test("both real behindBy fetches are oriented main...head, never the reverse (#188)", () => {
   for (const file of ["../../pulls/merge-guard.ts", "../../merge-guard/armed-race-rule.ts"]) assertBehindByAsksForThisHead(file);
-  const plugin = readFileSync(new URL("../../../plugins/github/rows/pulls/merge-guard-reads.ts", import.meta.url), "utf8");
-  assert.match(plugin, /compare\/main\.\.\.\$\{head\}/,
-    "behindByOf must ask GitHub how far main is ahead of this head, not the reverse");
-  assert.doesNotMatch(plugin, /compare\/\$\{head\}\.\.\.main/,
-    "the reversed orientation returns a different, equally plausible-looking number for the same pair");
+  const comparison = recording({ behind_by: 3 });
+  assert.equal(behindByOf({ repo: "a11ign/a11ign", head: HEAD, run: comparison.run }), 3);
+  assert.deepEqual(comparison.asked, [["api", `repos/a11ign/a11ign/compare/main...${HEAD}`]],
+    "GitHub is asked how far main is ahead of this head: the reverse returns a different, equally plausible-looking number for the same pair");
 });
 
 function assertBehindByAsksForThisHead(file: string) {

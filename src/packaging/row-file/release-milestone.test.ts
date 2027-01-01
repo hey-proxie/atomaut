@@ -5,12 +5,13 @@
 import "./declared-project.test.support.ts";
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 
-import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
+import { present } from "../../lib/present.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE } from "../../project/project-vocabulary.ts";
+import { inBuildReason } from "../../row-claim/held-row/own-pr-health-rule.ts";
+import { lookupHeldRows } from "../../row-claim/held-row/own-pr-health-rule/held-row-facts.ts";
 import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
 import { unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks/filing-warnings.ts";
@@ -18,6 +19,7 @@ import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks
 import { labelValuesFromArgv } from "../../row-file/title-kind-and-label-refusals/label-arguments.ts";
 import { declaresRelease, labelsOutOfRelease, milestoneRefusal, outOfReleaseArgv } from "../../row-file/title-kind-and-label-refusals/release-declaration.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
+import { dependenciesOf, fakeWorld, HELD_BODY, heldRow } from "../row-claim-own-pr-health-rule/own-pr-health-fixture.ts";
 import { afterRun, COMPLETE_BODY, FILER, fileWatching, fileWith, READ_BACK_OUT_OF_RELEASE, RELEASE } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
@@ -109,15 +111,22 @@ test("#1117: a Region that names files is untouched", () => {
   assert.equal(regionRefusalReason(rowWith("```\nscripts/row-file.ts\n```")), null);
 });
 
+/** What the claim rule says of a session that already holds one row, whose body is `body`. */
+function inBuildReasonOfHeld(body: string): string | null {
+  const world = fakeWorld();
+  heldRow({ world, session: "worker-judge", number: 908, over: { body } });
+  const held = lookupHeldRows("worker-judge", 989, dependenciesOf(world));
+  return inBuildReason(present(held, "the rows the session holds"));
+}
+
 test("#1117: the declaration's vocabulary is #989's, so the clock and the filer name ONE category", () => {
-  const source = moduleSource("row-file.ts");
-  const claimSide = readFileSync(
-    new URL("../row-claim/row-claim-own-pr-health-rule.test.ts", import.meta.url), "utf8");
-  const PHRASE = "its deliverable is not a commit";
-  assert.ok(source.includes(PHRASE), `row-file.ts must use #989's own words: ${PHRASE}`);
-  assert.ok(claimSide.includes(PHRASE),
-    "and the claim side must still use them -- if this fails the two have drifted, which is the defect "
-    + "rather than this test being wrong");
+  const refusal = String(regionRefusalReason(rowWith("The destination.")));
+  const quoted = /write `([^`]+)` in the Region section/.exec(refusal)?.[1];
+  assert.equal(quoted, "its deliverable is not a commit", "the filer's refusal quotes #989's own words");
+  const declared = rowWith(quoted);
+  assert.equal(regionRefusalReason(declared), null, "the filer takes a row that says them");
+  assert.equal(inBuildReasonOfHeld(declared), null, "and the claim rule reads that row as one with no commit to build");
+  assert.match(String(inBuildReasonOfHeld(HELD_BODY)), /#908 is IN BUILD/, "CONTROL: a held row that names a file is in build");
 });
 
 test("#1117: the SHARED extractor draws the scope — the two forms that prove which parser runs", () => {

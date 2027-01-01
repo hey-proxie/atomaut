@@ -1,4 +1,4 @@
-/** `atomaut improve` (HEY-642): `rank` the repeated problems and `list` the attempts on record, which only read, and `propose`, which tries a person's patch on one of them. */
+/** `atomaut improve` (HEY-642): `rank` the repeated problems and `list` the attempts on record, which only read, and `propose`, which tries a patch on one of them, a person's or a model's. */
 import { parseArgs } from "node:util";
 
 import { DAY_MS, DAYS_KEPT } from "../retro-figures/record.ts";
@@ -10,7 +10,7 @@ import { readRankInput } from "./sources.ts";
 import type { AnswerOptions, Board, BoardOf, Proposing, SpendWords } from "./sources.types.ts";
 import { listText, rankText } from "./text.ts";
 
-export const USAGE = `usage: atomaut improve rank [--days=<1 to ${DAYS_KEPT}, 28 when not given>]\n       atomaut improve list\n       atomaut improve propose --problem=<fingerprint> --patch=<file> --hypothesis=<text> [--days=<n>] [--plan=<plan.json>] [--repo=<atomaut checkout>] [--live --max-usd=<n>]`;
+export const USAGE = `usage: atomaut improve rank [--days=<1 to ${DAYS_KEPT}, 28 when not given>]\n       atomaut improve list\n       atomaut improve propose --problem=<fingerprint> [--patch=<file> --hypothesis=<text>] [--days=<n>] [--plan=<plan.json>] [--repo=<atomaut checkout>] [--live --max-usd=<n>]`;
 
 const DEFAULT_DAYS = 28;
 
@@ -45,8 +45,8 @@ async function proposed(ask: ProposalAsk, board: Board, proposing: Proposing): P
 export function proposalOf(argv: string[]): ProposalAsk {
   const text = { type: "string" } as const;
   const { values } = parseArgs({ args: argv, options: { problem: text, patch: text, hypothesis: text, days: text, plan: text, repo: text, live: { type: "boolean" }, "max-usd": text } });
-  const { problem, patch, hypothesis = "", plan = null, repo: repository = null } = values;
-  if (problem === undefined || patch === undefined || hypothesis.trim() === "") throw new Error(`propose needs --problem, --patch and --hypothesis\n${USAGE}`);
+  const { problem, patch = null, hypothesis = "", plan = null, repo: repository = null } = values;
+  if (problem === undefined || (patch === null) !== (hypothesis.trim() === "")) throw new Error(`propose needs --problem, and --patch with --hypothesis, or neither for a model to write both\n${USAGE}`);
   return { fingerprint: problem, patch, hypothesis: hypothesis.trim(), days: daysFrom(values.days), plan, repo: repository, maxUsd: spendOf({ isLive: values.live === true, asked: values["max-usd"] }) };
 }
 

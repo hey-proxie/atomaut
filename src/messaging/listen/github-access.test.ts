@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import type { Read } from "../listen.types.ts";
 import { directoryWithoutProject, nextDirectory, requiredReaders, scratch, TICKET_ONLY_CHECKOUT, verifyingReaders } from "./listen-fixture.test.support.ts";
-
-const READERS_SOURCE = readFileSync(fileURLToPath(new URL("github-access.ts", import.meta.url)), "utf8");
 
 /**
  * What a read gives: its value, or the error it threw.
@@ -42,10 +39,6 @@ describe("(#3646) the walk-through's readers are handed the fleet-watch files an
     const gate = await outcomeOf(() => readers.gate());
     assert.doesNotMatch(String(gate), /named no work-tick completion record/);
     assert.deepEqual(lines, []);
-  });
-
-  test("CONTROL: the program passes what `hostFiles` named, and not nothing (the readers above would refuse if it did not)", () => {
-    assert.match(READERS_SOURCE, /createWatchReaders\(trackerRepository\(root\), \{ now, files: await hostFiles\(/);
   });
 
   test("a ticket-only host has no walk-through readers and says nothing about them: it has no project.json to name a tracker, and no rows to walk", async () => {

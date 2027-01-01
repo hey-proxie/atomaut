@@ -2,20 +2,17 @@
  * The four label creates may go out in one batch, because each one create-or-updates a label to the same colour and description, so none depends on another and each is idempotent.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname,resolve } from "node:path";
 import { afterEach, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { forgetActivation } from "../../plugins/active.ts";
+import { present } from "../../lib/present.ts";
+import { activeCodeHost, forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import type { CodeHostRows } from "../../plugins/contracts/code-host-rows.types.ts";
 import { moveProjectStatus } from "../../row-claim/claim-writes/claim-project-status.ts";
 import { claimRow } from "../../row-claim/claim-writes/label-claim.ts";
 import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
 import { KEYED,KEYED_FOUR, KEYED_REPO, KEYED_SESSION, keyedClaim, noGh, PRIMARY_REPO, twoRepos } from "./row-claim-writes.test.support.ts";
 import type { FailingPostClaim } from "./row-claim-writes.test.types.ts";
 import type { StatusReasonOutcome,ThrownOrReturned, UnknownAct } from "./row-claim-writes.types.ts";
-
-const here = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 afterEach(() => forgetActivation());
 
@@ -31,14 +28,33 @@ function claimThenClearPostFailure({ fake, issueNumber, mySession, deps }: Faili
   }
 }
 
+/** The two repositories, with a code host that answers a batch and notes the label each of its calls names. */
+function batchingRepos() {
+  const fake = twoRepos();
+  const batches: string[][] = [];
+  const runTogether = ({ calls }: Parameters<CodeHostRows["runTogether"]>[0]) => {
+    fake.calls.push({ op: "runTogether", request: {} });
+    batches.push(calls.map((call) => call.args[2]));
+    return calls.map(() => ({ stdout: "" }));
+  };
+  const host = activeCodeHost();
+  substituteCodeHost({ ...host, rows: { ...present(host.rows, "the rows of the fake code host"), runTogether } });
+  return { ...fake, batches };
+}
+
+const moveStatus = () => ({ moved: true as const });
+
 test("THE WIRING: the real batch is the default only when `run` is the real `gh`, and the creates take it from there", () => {
-  const source = readFileSync(resolve(here, "row-claim/claim-writes/label-claim.ts"), "utf8");
-  assert.match(source, /labelBatch = defaultBatchFor\(run\)/);
-  assert.match(source, /function defaultBatchFor\([^)]*\)[^{]*\{\s*return run === defaultRun \? runBatch : undefined;/);
-  const writes = readFileSync(resolve(here, "row-claim/claim-writes/claim-decision-and-label-writes.ts"), "utf8");
-  const apply = writes.slice(writes.indexOf("\nexport function applyClaimLabels("), writes.indexOf("\n/**", writes.indexOf("\nexport function applyClaimLabels(")));
-  assert.match(apply, /ensureLabelsExist\([^)]*batch: labelBatch/, "`applyClaimLabels` hands the batch to the creates");
-  assert.ok(apply.indexOf("ensureLabelsExist(") < apply.indexOf("fetchLabels(issueNumber"), "and they are still made BEFORE the fresh label read");
+  const real = batchingRepos();
+  assert.equal(keyedClaim({ run: undefined, batch: () => [], moveStatus }).claimed, true);
+  assert.deepEqual(real.batches, [KEYED_FOUR], "`applyClaimLabels` hands the batch to the creates");
+  const operations = real.calls.map((call) => call.op);
+  assert.equal(operations.filter((op) => op === "ensureLabelIn").length, 0);
+  assert.equal(operations.slice(operations.lastIndexOf("runTogether"), operations.indexOf("setRowLabels")).includes("readRestRow"), true, "and they are still made BEFORE the fresh label read");
+  const standIn = batchingRepos();
+  assert.equal(keyedClaim({ moveStatus }).claimed, true);
+  assert.deepEqual(standIn.batches, [], "a stand-in `run` is never handed the real batch");
+  assert.equal(standIn.calls.filter((call) => call.op === "ensureLabelIn").length, KEYED_FOUR.length);
 });
 
 test("a11ign/a11ign#4737: a keyed claim writes `a11ign/agent-org` and NOT `a11ign/a11ign` -- the code host is asked with the repository of every write", () => {
@@ -88,7 +104,7 @@ test("a11ign/a11ign#4737: a half-finished keyed claim (labels written, then the 
     return "";
   };
   const { thrown, direct } = thrownOrReturned(() => claimWithWorktree(481, KEYED_SESSION, { branch: "agent/x-agent-org-481", worktree: "../wt-agent-org-481", run: run as never, claim: failingClaim,
-    stamp: () => {}, exists: () => false, claimDeps: { tracker: KEYED, moveStatus: () => ({ moved: true }) }, clone: "/clones/agent-org" }));
+    stamp: () => {}, exists: () => false, claimDeps: { tracker: KEYED, moveStatus }, clone: "/clones/agent-org" }));
   assert.ok(thrown, `the original failure is still raised: ${JSON.stringify(direct)} ${JSON.stringify(git)}`);
   assert.match(thrown.message, /HTTP 502 posting the claim record/);
   assert.match(thrown.message, /UNDONE IN THE SAME CALL/);

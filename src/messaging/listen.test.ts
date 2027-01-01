@@ -6,26 +6,16 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type { FlagRun } from "./listen.types.ts";
-import { CHAIRMAN, checkMessage, core, createConverse, createFakeProvider, createInbound, createIntentHandler, environment, EXIT, github, main, messageUpdate, nextDirectory, notReached, pressUpdate, recordingQueue, scratch, tellingWhenUndelivered, USAGE, verifyApproval } from "./listen/listen-fixture.test.support.ts";
+import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { ASK_REF, fixtureGithub, KEY, press, ROW } from "./answers/answers-fixture.test.support.ts";
+import { actionData } from "./inbound/button-data.ts";
+import { deliveryLine, STATUS } from "./ledger/ledger.ts";
+import type { AsyncEnding, DrainWait, FlagRun, ListenOverOptions } from "./listen.types.ts";
+import { CHAIRMAN, checkMessage, core, createConverse, createFakeProvider, createInbound, createIntentHandler, createLedger, defaultLedgerPath, environment, EXIT, github, main, messageUpdate, nextDirectory, notReached, pressUpdate, readLedgerLines, recordingQueue, scratch, tellingWhenUndelivered, USAGE, verifyApproval } from "./listen/listen-fixture.test.support.ts";
+import { listenerDependencies, wireListener } from "./listen/listen-program.ts";
+import type { MessagingProvider } from "./providers/provider-contract.types.ts";
 
-const SOURCE = readFileSync(fileURLToPath(new URL("listen/listen-program.ts", import.meta.url)), "utf8");
 const UNIT = readFileSync(fileURLToPath(new URL("../../host/chairman-listen.service.in", import.meta.url)), "utf8");
-
-/** A project root and home with messaging on, and the two secret files `listen` reads. */
-function installation() {
-  const directory = nextDirectory();
-  const home = join(scratch, `home-${directory}`);
-  const root = join(scratch, `root-${directory}`);
-  const secrets = join(home, ".config", "agent-org");
-  mkdirSync(secrets, { recursive: true, mode: 0o700 });
-  mkdirSync(join(root, ".agent-org"), { recursive: true });
-  writeFileSync(join(secrets, "telegram-token"), "123456:fixture-token\n", { mode: 0o600 });
-  writeFileSync(join(secrets, "chairman.json"), JSON.stringify(CHAIRMAN), { mode: 0o600 });
-  const messaging = { provider: "telegram", tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/chairman.json" };
-  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ schema: 1, messaging }));
-  return { home, root };
-}
 
 /** A Telegram reply carrying `result`. */
 const reply = (result: unknown) => Response.json({ ok: true, result });
@@ -124,35 +114,101 @@ describe("the unit and the source", () => {
     const lines = UNIT.split("\n").filter((line) => line.startsWith("Environment=ATOMAUT_HOST="));
     assert.deepEqual(lines, ["Environment=ATOMAUT_HOST=@@checkout@@/.agent-org/host.json"]);
   });
-
-  test("the default onForward no longer says nothing consumes the update (done-when 4)", () => {
-    assert.ok(!/has no consumer yet/.test(SOURCE), "listen.ts went back to dropping accepted updates with a log line");
-    assert.match(SOURCE, /onForward \?\? createForwarder\(/, "the default onForward is no longer the forwarder, so this test would pass on a listener that forwards nothing");
-    assert.match(SOURCE, /converse: tellingWhenUndelivered\(/, "the converse path is no longer wrapped, so a queue that will not load is dropped again");
-  });
-
-  test("the entry point hands main the command line (a11ign/agent-org#513), so the flag test above is of the program that runs", () => {
-    const entry = readFileSync(new URL("listen.ts", import.meta.url), "utf8");
-    assert.match(entry, /await main\(\{ argv: process\.argv\.slice\(2\) \}\)/, "the entry calls main without its argv: --help would run the poller again");
-  });
 });
 
 describe("a message that can no longer be answered has its keyboard taken off (a11ign/a11ign#3423 done-when 6)", () => {
-  test("the program wires the liaison's order to the answers", () => {
-    assert.match(SOURCE, /orders: \{ liaison: \(order\) => conversation\.orderLiaison\(order\) \}/);
+  test("the program wires the liaison's order to the answers", async () => {
+    const place = installation();
+    const ledger = createLedger({ path: defaultLedgerPath(place.home, environment), now: Date.now });
+    ledger.append(deliveryLine({ key: KEY, provider: "fake", status: STATUS.sent, providerMessageId: ASK_REF, kind: "request", stateHash: "h", text: `row ${ROW} needs you` }));
+    const provider = createFakeProvider();
+    provider.receive(press(31, { data: actionData("explain") }));
+    const { queue } = await listenOver(provider, { place, github: fixtureGithub() });
+    assert.deepEqual(queue.calls.map((call) => call.label), ["liaison"]);
+    assert.match(String(queue.calls[0].text), /the chairman asked for more on a11ign\/a11ign#2885/);
+    assert.match(provider.sent[0].text, /^Asked the liaison for more on/);
   });
 });
 
+/**
+ * What the queue is told of a message heard in a project: the seat, and whether it is typed into while it works.
+ * @param liveDelivery the project's setting
+ */
+async function deliveriesWith(liveDelivery: string[]): Promise<unknown[]> {
+  const provider = createFakeProvider();
+  provider.receive(messageUpdate(40, "what is ready"));
+  const { queue } = await listenOver(provider, { place: installation(liveDelivery) });
+  return queue.calls.map((call) => [call.label, call.live]);
+}
+
+/**
+ * A project root and home with messaging on, and the two secret files `listen` reads.
+ * @param liveDelivery the seats the project has typed into while they work
+ */
+function installation(liveDelivery: string[] = []) {
+  const directory = nextDirectory();
+  const home = join(scratch, `home-${directory}`);
+  const root = join(scratch, `root-${directory}`);
+  const secrets = join(home, ".config", "agent-org");
+  mkdirSync(secrets, { recursive: true, mode: 0o700 });
+  mkdirSync(join(root, ".agent-org"), { recursive: true });
+  writeFileSync(join(secrets, "telegram-token"), "123456:fixture-token\n", { mode: 0o600 });
+  writeFileSync(join(secrets, "chairman.json"), JSON.stringify(CHAIRMAN), { mode: 0o600 });
+  const messaging = { provider: "telegram", tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/chairman.json", liveDelivery };
+  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ schema: 1, messaging }));
+  return { home, root };
+}
+
+/**
+ * Runs the listener over `provider` until it has nothing more to say, with a queue that only records.
+ * @param provider the provider the listener hears and sends through
+ * @param given what the run is given besides
+ * @param given.place the project root and home it runs in, a new installation when none is given
+ */
+async function listenOver(provider: MessagingProvider, { place = installation(), ...more }: ListenOverOptions = {}) {
+  const queue = drainedQueue();
+  const lines: string[] = [];
+  const given = { env: environment, github, ...place, ...more, provider, conversePorts: queue.conversePorts, err: (line: string) => { lines.push(line); } };
+  const code = await main(given);
+  return { code, lines, queue, ledger: readLedgerLines(defaultLedgerPath(place.home, environment)) };
+}
+
+/** A queue that keeps what it was given, and each wait it was asked to start with whether that wait had ended already. */
+function drainedQueue() {
+  const queue = recordingQueue();
+  const waits: DrainWait[] = [];
+  const drainWhenFree = (_recipient: string, _path: string, until?: AbortSignal) => { waits.push({ until, endedAtStart: until?.aborted }); };
+  return { calls: queue.calls, waits, conversePorts: { queue: { ...queue.port, drainWhenFree }, queuePath: "/nowhere/queue.jsonl", agents: () => [{ label: "liaison", status: "idle" }] } };
+}
+
+/**
+ * A wait the queue started while the listener polled has ended once the listener has.
+ * @param ending how the polling ends
+ * @param code the listener's exit code for it
+ */
+async function assertWaitEnded(ending: AsyncEnding, code: number): Promise<void> {
+  const fake = createFakeProvider();
+  fake.receive(messageUpdate(41, "what is ready"));
+  const listen: MessagingProvider["listen"] = async (options) => { await fake.listen(options); await ending(); };
+  const ran = await listenOver({ ...fake, listen });
+  assert.equal(ran.code, code, ran.lines.join("\n"));
+  assert.deepEqual(ran.queue.waits.map((wait) => [wait.endedAtStart, wait.until?.aborted]), [[false, true]]);
+}
+
 describe("HEY-69: what the listener wires", () => {
-  test("converse gets the project's `liveDelivery`, and the listener's default seat port is `interrupt:session` for the liaison", () => {
-    assert.match(SOURCE, /converseFor\(provider\.capabilities, \{[^}]*live: config\.liveDelivery, until: ending\.signal[,} ]/);
-    assert.match(SOURCE, /interruptSeat: \(\) => interruptSession\(\{ label: RECIPIENT \}\)/);
+  test("converse gets the project's `liveDelivery`, and the listener's default seat port is `interrupt:session` for the liaison", async () => {
+    assert.deepEqual(await deliveriesWith(["liaison"]), [["liaison", true]]);
+    assert.deepEqual(await deliveriesWith([]), [["liaison", false]]);
+    await inProcess(() => {
+      const { outcome, error } = listenerDependencies({}).interruptSeat();
+      assert.equal(outcome, "failed", "no herdr is in reach here; a seat other than the liaison is refused before herdr is looked for");
+      assert.match(String(error), /herdr/);
+    }, { PATH: "", ATOMAUT_HOST: "/nowhere/host.json" });
   });
 
-  test("the drain's waits are ended when the listener ends, however the polling ended", () => {
-    assert.match(SOURCE, /keepStop\(endingWaits\(ending, startNoticeRetries\(/);
-    assert.match(SOURCE, /ending\.abort\(\);\s*return stop\(\);/);
-    assert.match(SOURCE, /until: ending\.signal/);
+  test("the drain's waits are ended when the listener ends, however the polling ended", async () => {
+    await assertWaitEnded(async () => {}, EXIT.ok);
+    await assertWaitEnded(async () => { throw new Error("the wire broke"); }, EXIT.failed);
   });
 });
 
@@ -213,9 +269,18 @@ describe("HEY-68: messaging contract 1.2 in the running listener", () => {
     assert.deepEqual([line?.messageRef, line?.from, told], ["event-2", "room", ["event-2"]]);
   });
 
-  test("the listener hands its provider the intent handler, checks events against its identity, and sends a spoken one the spoken form", () => {
-    assert.match(SOURCE, /onIntent: createIntentHandler\(\{ provider, ledger, log: err, interruptSeat: dependencies\.interruptSeat \}\)/);
-    assert.match(SOURCE, /createInbound\(\{ ledger, chairman, identity: provider\.identity \}\)/);
-    assert.match(SOURCE, /const send = speaking\(provider\.capabilities, /);
+  test("the listener hands its provider the intent handler, checks events against its identity, and sends a spoken one the spoken form", async () => {
+    const provider = createFakeProvider({ identity: { from: "room" }, interruptible: true, capabilities: { spoken: true } });
+    provider.receiveIntent("stop");
+    for (const from of ["room", "stranger"]) provider.receiveEvent({ id: 1, from, kind: "message", text: `${from} asks` });
+    let seatInterrupts = 0;
+    const { queue, ledger } = await listenOver(provider, { interruptSeat: () => { seatInterrupts += 1; return { outcome: "interrupted" }; } });
+    assert.deepEqual([provider.interrupts, seatInterrupts, ledger.filter((line) => line.kind === "intent").map((line) => line.intent)], [1, 1, ["stop"]]);
+    assert.deepEqual(queue.calls.map((call) => call.sender), ["chairman via room"], "an event from anybody else is not taken");
+
+    const config = { enabled: true, provider: "fake", tokenFile: null, chairmanFile: null, announcementsFile: null, summary: null, milestones: null, liveDelivery: [], plugin: {} } as const;
+    const wired = await wireListener({ config, paired: null }, { ...listenerDependencies({ home: installation().home, env: environment, github }), provider });
+    await wired.send({ text: "It is ready. https://example.test/1\nas of 10:00Z" });
+    assert.equal(provider.sent.at(-1)?.text, "It is ready.");
   });
 });

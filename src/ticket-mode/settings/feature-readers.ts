@@ -1,9 +1,9 @@
 /** The `tickets` keys that each hold one switch, one name or the pick scope, each read with its default and refused by name when it has the wrong kind. */
 import type { ProjectPick, TeamPick } from "./feature-readers.types.ts";
-import type { AutoAnswerSettings, PickScope } from "./index.types.ts";
-import { DEFAULT_AUTO_ANSWER_THRESHOLD, IS_AUTO_ANSWER_ON_BY_DEFAULT, IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, IS_EVAL_LIVE_ON_BY_DEFAULT, IS_READINESS_ON_BY_DEFAULT } from "./setting-defaults.ts";
+import type { AutoAnswerSettings, ImprovementSettings, PickScope } from "./index.types.ts";
+import { DEFAULT_AUTO_ANSWER_THRESHOLD, DEFAULT_IMPROVEMENTS_PER_WEEK, IS_AUTO_ANSWER_ON_BY_DEFAULT, IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, IS_EVAL_LIVE_ON_BY_DEFAULT, IS_READINESS_ON_BY_DEFAULT } from "./setting-defaults.ts";
 import { TicketSettingsRefusalError } from "./settings-refusal.ts";
-import { isObject } from "./value-readers.ts";
+import { isObject, positiveInteger } from "./value-readers.ts";
 
 const PR_REVIEW_SHAPE = "must be a skill's name, `name` or `plugin:name`, such as \"a11ign:clean-code-review\"";
 
@@ -132,4 +132,49 @@ export function pickOf(value: unknown): PickScope {
   if (isTeamPick(value)) return Object.freeze({ team: value.team.toUpperCase() });
   if (isProjectPick(value)) return Object.freeze({ project: value.project.trim() });
   throw new TicketSettingsRefusalError("tickets.pick", `${PICK_SHAPE}, not ${JSON.stringify(value)}`);
+}
+
+const IMPROVEMENTS = "tickets.improvements";
+const IMPROVEMENT_KEYS: readonly string[] = ["enabled", "draftPulls", "perWeek", "maxUsd"];
+
+/**
+ * The setting as the host file holds it, or nothing when it is absent. Any other key or value is refused by name.
+ * @param value `tickets.improvements`
+ */
+export function improvementsOf(value: unknown): ImprovementSettings | undefined {
+  if (value === undefined) return undefined;
+  const given = improvementBlockOf(value);
+  const settings = improvementKeysOf(given);
+  if (settings.enabled && settings.maxUsd === null) throw new TicketSettingsRefusalError(`${IMPROVEMENTS}.maxUsd`, "is needed while enabled is true: the most one attempt may spend, in dollars");
+  if (settings.draftPulls && !settings.enabled) throw new TicketSettingsRefusalError(`${IMPROVEMENTS}.draftPulls`, "is true only while enabled is true");
+  return Object.freeze(settings);
+}
+
+/** Each key of the block `given`, read with its default. */
+function improvementKeysOf(given: Readonly<Record<string, unknown>>): ImprovementSettings {
+  return {
+    enabled: improvementSwitchOf(given.enabled, "enabled"),
+    draftPulls: improvementSwitchOf(given.draftPulls, "draftPulls"),
+    perWeek: positiveInteger(given.perWeek, `${IMPROVEMENTS}.perWeek`, DEFAULT_IMPROVEMENTS_PER_WEEK),
+    maxUsd: improvementDollarsOf(given.maxUsd),
+  };
+}
+
+function improvementBlockOf(value: unknown): Readonly<Record<string, unknown>> {
+  if (!isObject(value)) throw new TicketSettingsRefusalError(IMPROVEMENTS, `must be an object of ${IMPROVEMENT_KEYS.join(", ")}, not ${JSON.stringify(value)}`);
+  const unknown = Object.keys(value).find((key) => !IMPROVEMENT_KEYS.includes(key) && !key.startsWith("_"));
+  if (unknown !== undefined) throw new TicketSettingsRefusalError(`${IMPROVEMENTS}.${unknown}`, `is not a key of it: they are ${IMPROVEMENT_KEYS.join(", ")}`);
+  return value;
+}
+
+function improvementSwitchOf(value: unknown, key: string): boolean {
+  if (value === undefined) return false;
+  if (typeof value !== "boolean") throw new TicketSettingsRefusalError(`${IMPROVEMENTS}.${key}`, `must be true or false, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+function improvementDollarsOf(value: unknown): number | null {
+  if (value === undefined) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new TicketSettingsRefusalError(`${IMPROVEMENTS}.maxUsd`, `must be a number of dollars above 0, not ${JSON.stringify(value)}`);
+  return value;
 }

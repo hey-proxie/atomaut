@@ -1,10 +1,10 @@
 /** What only a real node process shows of a version folder: it resolves the `current` link to the folder. */
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
+import { cpSync, readlinkSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
+import { TOOL_ROOT } from "../paths.ts";
 import { didUpdate } from "../update.ts";
 import { runNodeScript } from "../update/release-world-real.ts";
 import { updateFixture } from "../update/update-fixture.ts";
@@ -20,15 +20,17 @@ function installedAtFirst() {
   return rig;
 }
 
+/**
+ * Whether a path under `src` is a folder or a module of the program, so the version folder holds the real `paths.ts` and all it imports.
+ * @param path the path about to be copied
+ */
+const isProgramPath = (path: string): boolean => (path.endsWith(".ts") ? !path.includes(".test.") : statSync(path).isDirectory());
+
 test("node started through current has TOOL_ROOT = the version folder, and a unit and the hook path name the folder, not the link", () => {
   const rig = installedAtFirst();
   didUpdate({ version: undefined, channel: "release" }, rig.deps());
-  const real = readFileSync(fileURLToPath(new URL("../paths.ts", import.meta.url)), "utf8");
-  const expression = "const modulePath = fileURLToPath(import.meta.url);\nexport const TOOL_ROOT = dirname(dirname(dirname(modulePath)));";
-  assert.ok(real.includes(expression), "paths.ts still derives TOOL_ROOT from its own real path");
   const folder = join(rig.tool, "versions", "v0.2.0");
-  mkdirSync(join(folder, "src", "install"), { recursive: true });
-  writeFileSync(join(folder, "src", "install", "paths.ts"), `import { dirname } from "node:path";\nimport { fileURLToPath } from "node:url";\n${expression}\n`);
+  cpSync(join(TOOL_ROOT, "src"), join(folder, "src"), { recursive: true, filter: isProgramPath });
   writeFileSync(join(folder, "src", "probe.ts"), `import { TOOL_ROOT } from "./install/paths.ts";\nprocess.stdout.write(TOOL_ROOT);\n`);
   const ran = runNodeScript(join(rig.tool, "current", "src", "probe.ts"));
   assert.equal(ran.status, 0, ran.stderr);

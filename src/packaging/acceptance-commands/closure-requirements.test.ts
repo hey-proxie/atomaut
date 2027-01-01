@@ -3,7 +3,7 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -13,6 +13,7 @@ import { acceptanceReport } from "../../acceptance-commands/acceptance-report-an
 import { classifyCommand, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure/command-line-checks.ts";
 import { closureRequirementMessage, deriveClosureRequirements, unmetClosureRequirements, unmetScriptRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { singleNodeInvocation } from "../../acceptance-commands/suite-and-checkout-commands/script-entries-and-command-table.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { BOARD_STYLE_FIXTURE, spawnLineOf, spell, startFixtureProject, syntheticBoardDocument, WITH_TOKEN } from "./acceptance-commands-fixture.ts";
 import type { ImportLineWriter, ToolReachEntries } from "./closure-requirements.types.ts";
 
@@ -214,12 +215,25 @@ test("#3063 a bin script whose command the table does not name stays RUNNABLE, a
 
 test("a program that starts no `gh` itself, and asks the code host through `plugins/rows.ts`, is refused for `token` too", () => {
   const program = "trunk/trunk-sweep.ts";
-  const source = readFileSync(join(TOOL_SRC, program), "utf8");
-  assert.equal(spawnLineOf(source), null, "control: the program holds no spawn of its own");
+  const asking = `import { rows } from ${JSON.stringify(join(TOOL_SRC, "plugins", "rows.ts"))};\n`;
+  assert.deepEqual(requirementsOfProgram(`${asking}${WITHOUT_A_SPAWN}`), ["token"], "a program whose whole text is known to start nothing");
+  assert.deepEqual(requirementsOfProgram(WITHOUT_A_SPAWN), [], "control: the same program without the import needs nothing");
   const judged = classifyAgainstScript("atomaut trunk-sweep", { "trunk-sweep": program });
   assert.ok(judged.verdict === "refused");
   assert.match(judged.reason, /trunk-sweep\.ts requires token/);
 });
+
+const WITHOUT_A_SPAWN = "export const answer = 1;\n";
+
+/**
+ * The requirements derived for a program that holds `text` and nothing else.
+ * @param text the program's whole source
+ */
+function requirementsOfProgram(text: string): string[] {
+  const program = join(temporaryDirectory("closure-program-"), "program.ts");
+  writeFileSync(program, text);
+  return deriveClosureRequirements(program).map(({ requirement }) => requirement);
+}
 
 test("board-document-chrome-resolver.test.ts RUNS in a job with no login, though its imports reach `gh`: it calls nothing that does", () => {
   assert.ok(existsSync(BOARD_STYLE_FIXTURE), "the fixture itself must exist for this test to mean anything");

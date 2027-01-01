@@ -12,7 +12,10 @@ export type StartedLine = Readonly<{ v: 1; kind: "start"; id: string; at: number
  */
 export type EndedLine = Readonly<{ v: 1; kind: "end"; id: string; at: number; verdict: Verdict; reason?: string; costUsd: number | null; ran?: false; inputs?: string }>;
 
-export type LedgerLine = StartedLine | EndedLine;
+/** The patch of an attempt whose start line could not name one, since a model had yet to write it. */
+export type PatchedLine = Readonly<{ v: 1; kind: "patch"; id: string; at: number; patchHash: string }>;
+
+export type LedgerLine = StartedLine | PatchedLine | EndedLine;
 
 /** One attempt: its start, and its end, or null for one with no end on record. */
 export type Attempt = StartedLine & Readonly<{ end: EndedLine | null }>;

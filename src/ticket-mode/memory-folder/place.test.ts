@@ -1,7 +1,7 @@
 /** HEY-487: where the memory folders are, and the hosts that get none. */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
+import { createRequire } from "node:module";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -12,6 +12,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { memoryEnvironment } from "./environment.ts";
 import { accountMemoryBase, installPreload, liveMemoryPlaceSeams, memoryPlaceOf } from "./place.ts";
 import type { MemoryPlaceSeams } from "./place.types.ts";
+import type { Preload } from "./preload.types.ts";
 
 const TMPFS = 0x01_02_19_94;
 
@@ -30,10 +31,8 @@ test("HEY-487: a writable tmpfs gets a base of mode 700 for this user, and the p
   assert.equal(statSync(place.base).mode & 0o777, 0o700);
   assert.ok(place.preload.startsWith(join(stateDirectory, "preloads", "memory-folder-")));
   const folder = dirname(place.preload);
-  for (const file of ["preload", "preload/folder-plan", "preload/links"]) {
-    const source = readFileSync(new URL(`${file}.ts`, import.meta.url), "utf8");
-    assert.equal(readFileSync(join(folder, `${file}.cjs`), "utf8"), stripTypeScriptTypes(source), file);
-  }
+  const { movedPrefix } = createRequire(import.meta.url)(place.preload) as Preload;
+  assert.equal(movedPrefix("/tmp/t/playwright_chromiumdev_profile-", { ATOMAUT_MEMORY_FOLDER: "/shm/t", ATOMAUT_SESSION_TMPDIR: "/tmp/t" }), "/shm/t/playwright_chromiumdev_profile-", "Node loads what was installed, with the two files it requires, and it plans a folder's move");
   assert.deepEqual([readdirSync(folder), readdirSync(join(folder, "preload"))].map((names) => names.toSorted(compareCodeUnits)), [["preload", "preload.cjs"], ["folder-plan.cjs", "links.cjs"]], "nothing is left of the writing");
   assert.deepEqual(said, []);
 });
