@@ -1,6 +1,6 @@
 /** HEY-690: the watch reads each organisation of the host's clones when it is due, keeps what it read, and judges the holds */
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -11,7 +11,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { lineAt, MIN } from "./line.test.support.ts";
 import type { GithubLine } from "./line.types.ts";
-import { readGithubLine } from "./state.ts";
+import { githubLinePath, readGithubLine } from "./state.ts";
 import { READ_EVERY_MS } from "./watch.ts";
 
 const repositoriesOf = (line: GithubLine | undefined) => line?.repositories;
@@ -36,13 +36,15 @@ function watched() {
   };
   const line = () => readGithubLine(made.settings.stateDir);
   const set = (organisation: string, waited: readonly number[] | null, inMinutes = 0) => codeHost.jobLines.set(organisation, waited === null ? null : lineAt(clock.now + inMinutes * MIN, waited));
-  return { codeHost, pass, line, set, readings, configure };
+  const blockStateFile = () => mkdirSync(githubLinePath(made.settings.stateDir), { recursive: true });
+  return { codeHost, pass, line, set, readings, configure, blockStateFile };
 }
 
 test("HEY-690: each organisation is read once in five minutes, and the state names each clone's repository", async () => {
   const run = watched();
   run.set("a11ign", [1]);
-  await run.pass();
+  const said = await run.pass();
+  assert.doesNotMatch(said, /could not be watched/);
   await run.pass(4);
   assert.deepEqual(run.readings(), ["readJobLine a11ign", "readJobLine hey"]);
   assert.deepEqual(repositoriesOf(await run.line()), { one: "a11ign/one", two: "a11ign/two", other: "hey/other" });
@@ -74,4 +76,10 @@ test("HEY-690: a threshold of 0 written while the board runs ends the hold at th
   await run.pass(1);
   assert.equal(holdingOf(await run.line()), undefined);
   assert.equal(run.readings().length, 2);
+});
+
+test("HEY-690: a watch that cannot keep what it read says so, and fails no cap", async () => {
+  const run = watched();
+  run.blockStateFile();
+  assert.match(await run.pass(), /the line for GitHub's jobs could not be watched: /);
 });
