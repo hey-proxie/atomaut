@@ -5,8 +5,9 @@ import { builtUsers, withBuiltImporters } from "./built-paths.ts";
 import type { ChangedDeclarations } from "./changed-declarations.types.ts";
 import { filesReachingDeclarations, seedsOf, unitsOfSource } from "./declaration-graph.ts";
 import { filesReaching } from "./import-graph.ts";
-import type { Declarations, Fallback, ImporterMap, LintScope, Origin, Place, Reach, SelectedTest, SourceAt, SourceText, TestSelection } from "./index.types.ts";
+import type { Declarations, Fallback, ImporterMap, LintScope, Origin, Reach, SelectedTest, SourceAt, SourceText, TestSelection } from "./index.types.ts";
 import { moduleSourcePlaces } from "./module-source-reads.ts";
+import { pageReaders, whyRead } from "./page-readers.ts";
 import { listedPlaces } from "./repository-listings.ts";
 import type { FallbackRule, Followed, Readers, SelectionInput, TestReachInput, TreeReach, TreeReader } from "./select-tests.types.ts";
 export type { TestSelection } from "./index.types.ts";
@@ -49,8 +50,6 @@ const NAMES_A_TREE_READ = /ls-files|\bwalkScope\b|(\bfrom|\bimport\s*\()\s*["'][
 const LOADED_AT_RUN_TIME = /^(plugins\/[^/]+\/index\.ts|(plugins\/[^/]+\/)?host\/.+)$/;
 /** A change to one of these can be the line a tree reader forbids: a source file, a test, a unit or a script, added, changed or deleted. */
 const TREE_CONTENT_FILE = /\.(ts|tsx|mjs|js|in|sh)$/;
-/** A page under `docs/`, such as an ADR or a guide: nothing imports it, and a test that lists its folder judges the set of them (HEY-639). */
-const DOCS_PAGE = /^docs\/.+\.md$/;
 
 /**
  * The files the rstest config loads outside any test's imports (`globalSetup` and `setupFiles`). A test never imports them, so the graph does not reach them
@@ -158,24 +157,6 @@ function judgeCoverage({ changed, testFiles }: SelectionInput, { reached, byDecl
   return { kind: "selected", tests: tests.toSorted((a, b) => a.file.localeCompare(b.file)), unreached };
 }
 
-/**
- * The tests that list the folder of a changed docs page. One that reads the whole tree is left out: most of them judge source, and CI runs them all.
- * @param input what the selection is made from
- * @param input.changed the changed paths
- * @param input.testFiles every test file in the suite
- * @param input.sources the text of each source file in the checkout
- */
-function pageReaders({ changed, testFiles, sources }: SelectionInput): TreeReader[] {
-  const pages = changed.filter((path) => DOCS_PAGE.test(path));
-  if (pages.length === 0) return [];
-  const byPath = new Map(sources.map((source) => [source.path, source]));
-  return testFiles.flatMap((file) => {
-    const source = byPath.get(file);
-    const reach = source === undefined ? [] : treeReachOf(source, (path) => byPath.get(path));
-    return reach === "tree" ? [] : whyRead(file, reach.filter(({ dir }) => dir === "docs" || dir.startsWith("docs/")), pages);
-  });
-}
-
 /** Add to `tests` those of `readers` that are not selected for another reason. */
 function addReaders(tests: SelectedTest[], readers: ReadonlyArray<TreeReader>): void {
   const chosen = new Set(tests.map((test) => test.file));
@@ -208,12 +189,6 @@ const whyReached = (reach: Reach | undefined, origin: Origin | undefined): strin
 export function fallbackReasonFor(path: string): string | null {
   return FALLBACK_RULES.find((rule) => rule.matches(path))?.why ?? null;
 }
-
-/** Whether a listing of the place `dir`, `open` or not, sees `path`. */
-const isCovered = (path: string, { dir, open }: Place): boolean => {
-  const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
-  return path === dir || parent === dir || (open && (dir === "" || path.startsWith(`${dir}/`)));
-};
 
 /**
  * The `testFiles` of `readers` that read the tree rather than import what they judge, with why: those that import a tree-walking helper or a wrapper of one, found in `importers` (every transitive
@@ -254,16 +229,6 @@ const wrappersOf = (module: string, importers: ImporterMap): string[] =>
 function testReach(source: SourceText, { wide, usesHelper, readingModules, sourceAt }: TestReachInput): TreeReach {
   const own = wide && source.text.includes("readdirSync(") ? "tree" : treeReachOf(source, sourceAt);
   return usesHelper ? helperReach(source, own, readingModules) : own;
-}
-
-/** Why `file`, whose reading is `reach`, runs for the changed `treeContent`; empty when nothing it reads changed. */
-function whyRead(file: string, reach: TreeReach, treeContent: readonly string[]): TreeReader[] {
-  if (reach === "tree" || reach.some((place) => place.dir === "" && place.open)) return [{ file, why: `reads the whole tree, and ${treeContent[0]} changed` }];
-  for (const path of treeContent) {
-    const place = reach.find((each) => isCovered(path, each));
-    if (place !== undefined) return [{ file, why: `reads ${place.dir === "" ? "the root" : place.dir}, and ${path} changed` }];
-  }
-  return [];
 }
 
 /** A helper, one of `readingModules`, reads the whole tree, unless it is one whose reads the calls of `source` name, which then add to its `own` reading. */

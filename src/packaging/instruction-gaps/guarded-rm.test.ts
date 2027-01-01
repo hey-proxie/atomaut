@@ -28,8 +28,14 @@ test("HEY-639: an unguarded variable and a bare star are found, in a span and in
   assert.deepEqual(unguardedRms('```bash\nls\n  rm -f "${log}"\nsudo rm "${A:?}/x" "$B"\n```'), ['rm -f "${log}"', 'rm "${A:?}/x" "$B"']);
 });
 
+test("HEY-639: an rm is found over a continued line, in a ~~~ fence, after -exec, by its full path and in a trap", () => {
+  assert.deepEqual(unguardedRms("```\nrm -rf \\\n  $DIR/x\n```"), ["rm -rf    $DIR/x"]);
+  assert.deepEqual(unguardedRms("~~~bash\nrm $A\n~~~"), ["rm $A"]);
+  assert.deepEqual(unguardedRms("`find . -exec rm $B {} +` `/bin/rm $C` `trap 'rm $D' EXIT`"), ["rm $B {} +", "rm $C", "rm $D' EXIT"]);
+});
+
 test("HEY-639: a guarded target, a literal path, the forbidden example and a command that is not rm pass", () => {
   const passing = ['`rm -rf "${DIR:?}/x"`', "`rm -rf build/out`", "`rm /tmp/a/*.log`", "never `rm -rf $DIR/x`", "Never as `rm *`", "`git rm $FILE`", "`docker run --rm $IMAGE`", "an `rm` on a `$VAR`",
-    '`rm -f "${a:?}"; echo $a`'];
+    '`rm -f "${a:?}"; echo $a`', "`rm -f a # removes $x`", '`grep "rm $x"`'];
   assert.deepEqual(passing.flatMap(unguardedRms), []);
 });
