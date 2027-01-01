@@ -55,14 +55,17 @@ function sizedAnew(sizer: Sizer, waiter: Waiter, look: Look): Wanted {
   return ask.suite === true ? suiteSized(sized, { ask, least: suiteLeast(ask, look.sample), peaks }) : sized;
 }
 
-/** `sized`, cut to half the cores of the host that `sizer` reads for a `waiter` that would keep what it is given while another ticket is at work (HEY-655). A run of its own is no other ticket's. */
+/** `sized`, cut to {@link mostKept} for a `waiter` that would keep what it is given, as `sizer` reads the host. */
 function halvedIfKeeping(sizer: Sizer, waiter: Waiter, sized: Wanted): Wanted {
-  const { sample } = sizer.look();
-  const others = sizer.runs() - (waiter.asker.unit === null ? 0 : 1);
-  if (!isKeptOnceGiven(waiter.ask) || others <= 0 || "unavailable" in sample) return sized;
-  const half = Math.max(1, Math.floor(sample.cores / 2));
-  if (sized.jobs <= half) return sized;
+  const half = mostKept(sizer.look().sample, sizer.runs(), waiter.asker.unit);
+  if (!isKeptOnceGiven(waiter.ask) || sized.jobs <= half) return sized;
   return waiter.ask.memoryBytes === undefined ? cutAsk(sizer.peaks(), waiter.ask, { sized, jobs: half }) : { ...sized, jobs: half };
+}
+
+/** The most cores a lease of the run `unit` may keep of the host as `sample` reads it, with `runs` live: half while another ticket is at work, and any number on an idle host or one that cannot be read (HEY-655). A run of its own is no other ticket's. PURE. */
+export function mostKept(sample: Look["sample"], runs: number, unit: string | null): number {
+  const others = runs - (unit === null ? 0 : 1);
+  return others <= 0 || "unavailable" in sample ? Infinity : Math.max(1, Math.floor(sample.cores / 2));
 }
 
 /** Whether what is given for `ask` is kept: it names no cores, and is of `budget acquire` or runs a break check. PURE. */

@@ -62,6 +62,7 @@ test("HEY-655: a lease told of its break check after it gave cores keeps what it
   const waiting = asked(made.desk, { pid: 1, name: "check-changed", jobs: 3, wait: true });
   looks(made, 115_000);
   assert.equal(waiting.answers.at(-1)?.ok, true);
+  made.world.runs = 0;
   assert.equal(made.desk.keepCores(3), 10);
   assert.equal(made.desk.keepCores(3), 10);
   looks(made, 600_000);
@@ -101,4 +102,18 @@ test("HEY-655: on a host that cannot be read, no lease is cut to half", () => {
 test("HEY-655: a lease cut to half keeps all the memory its caller named", () => {
   const lease = taken(host(1).desk, { detached: true, memoryBytes: 8 * 1024 ** 3 });
   assert.deepEqual([lease.jobs, lease.memoryBytes], [8, 8 * 1024 ** 3]);
+});
+
+test("HEY-655: a break check that a script starts leaves its lease no more than half the host's cores beside another ticket, and all of them on an idle host", () => {
+  const [beside, idle] = [host(0), host(0)];
+  for (const { desk } of [beside, idle]) taken(desk);
+  beside.world.runs = 1;
+  assert.deepEqual([beside.desk.keepCores(3), beside.desk.leases()[0].jobs, idle.desk.keepCores(3)], [8, 8, 14]);
+});
+
+test("HEY-655: a lease known at its start to run a break check, on an idle host, is not cut when another ticket arrives", () => {
+  const made = host(0);
+  taken(made.desk, { runsBreakCheck: true });
+  made.world.runs = 1;
+  assert.equal(made.desk.keepCores(3), 14);
 });

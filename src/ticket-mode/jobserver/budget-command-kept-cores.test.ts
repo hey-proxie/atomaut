@@ -26,7 +26,8 @@ test("HEY-655: a run whose command names break check is booked as one that keeps
 
 test("HEY-655: any other run that names no cores is told it may give them back, and the board told over its socket keeps them from then on", async () => {
   const answers: unknown[] = [];
-  const made = await during(["sh", "all.sh"], async ({ desk, path }) => {
+  const made = await during(["sh", "all.sh"], async ({ desk, path, world }) => {
+    Object.assign(world, { runs: 0 });
     const client = await connectJobserver(path);
     const { pid, jobs } = desk.leases()[0];
     answers.push(await client.keep(pid), jobs, await client.keep(pid + 1), desk.leases()[0].coresUsed?.hasParts);

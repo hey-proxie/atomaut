@@ -47,12 +47,13 @@ const isHeldWhole = ({ detached, name, coresUsed }: Lease): boolean => detached 
 /** Whether `lease` took what was free and cannot give it back: its caller named no cores, and it is one of `budget acquire` or a break check runs inside it. PURE. */
 export const isKeeping = (lease: Lease): boolean => !isNamed(lease) && (lease.detached === true || lease.coresUsed?.hasParts === true);
 
-/** `lease`, inside which a break check runs, which keeps the cores it holds from now on; null for one that the board does not make smaller: one of named cores, a break check's own, a parked one, or an elastic one that is not wide, whose holder asks for its share. PURE. */
-export function keptFor(lease: Lease): Lease | null {
+/** `lease`, inside which a break check runs, which keeps from now on the cores it holds, or `most` of them where it did not say at its start that it would keep any; null for one that the board does not make smaller: one of named cores, a break check's own, a parked one, or an elastic one that is not wide, whose holder asks for its share. PURE. */
+export function keptFor(lease: Lease, most: number): Lease | null {
   const { elastic, ...fixed } = lease;
   const isAsking = elastic !== undefined && !isWide(lease);
   if (isAsking || isNeverShrunk(lease)) return null;
-  return { ...fixed, coresUsed: { jobs: lease.jobs, hasParts: true } };
+  const jobs = lease.coresUsed?.hasParts === true ? lease.jobs : Math.min(lease.jobs, most);
+  return { ...fixed, jobs, coresUsed: { jobs, hasParts: true } };
 }
 
 /** Whether the board makes `lease` no smaller whatever runs inside it: it is of named cores, a break check's own by its `name`, or `parked`. A `detached` one, of `budget acquire`, has no process that could run one inside it. PURE. */

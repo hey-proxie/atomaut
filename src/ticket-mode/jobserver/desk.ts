@@ -17,6 +17,7 @@ import type { DeskSeams, LeaseFigure, Pending, Reply, SuiteCall, Waiter } from "
 import { Admission } from "./desk/admission.ts";
 import { isLapsed } from "./desk/desk-lapsed.ts";
 import { heldLease } from "./desk/desk-leases.ts";
+import { mostKept } from "./desk/desk-sizing.ts";
 import { noteStop } from "./desk/desk-stop.ts";
 import { asOneProcess } from "./desk/desk-whole.ts";
 import { LeaseBook } from "./desk/lease-book.ts";
@@ -121,10 +122,11 @@ export class Desk {
     return this.#book.heartbeat(id);
   }
 
-  /** Leave the lease of the process `pid`, inside which a break check runs, the cores it holds from now on: see {@link keptFor}. How many those are, or null when it is none that gives. */
+  /** Leave the lease of the process `pid`, inside which a break check runs, the cores it keeps from now on: see {@link keptFor}. How many those are, or null when it is none that gives. */
   keepCores(pid: number): number | null {
     const found = this.#book.heldBy(pid);
-    const kept = found === undefined ? null : keptFor(found);
+    const { sample, runs } = this.#seams.look();
+    const kept = found === undefined ? null : keptFor(found, mostKept(sample, runs, found.unit));
     if (kept === null) return null;
     this.#book.put(kept);
     return kept.jobs;
