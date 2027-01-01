@@ -9,7 +9,7 @@ import type { PilotEntry } from "../pilot.types.ts";
 import type { Table } from "./calibrate.types.ts";
 import { caseTable, setAsideList, tableOf, totalsLine } from "./table.ts";
 
-/** Each caller spells its path whole, so that `check:changed` selects this file for a change to it (HEY-662). */
+/** The text at `url`. Each caller spells its path whole, so that `check:changed` selects this file for a change to it (HEY-662). */
 const read = (url: URL): string => readFileSync(url, "utf8");
 const pilot = JSON.parse(read(new URL("../../../evals/sets/pilot.json", import.meta.url))) as PilotEntry[];
 const result = JSON.parse(read(new URL("../../../evals/pilot/result.json", import.meta.url))) as Table;

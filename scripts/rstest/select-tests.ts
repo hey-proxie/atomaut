@@ -127,7 +127,15 @@ function fallbacksAmong(changed: readonly string[]): Fallback[] {
   });
 }
 
-/** What the change reaches. The data files are walked apart and merged under the rest, so that one takes no other file's credit for what both lead to. */
+/**
+ * What the change reaches. The data files are walked apart and merged under the rest, so that one takes no other file's credit for what both lead to.
+ * @param input what the selection is made from
+ * @param input.changed the changed paths
+ * @param input.testFiles every test file in the suite
+ * @param input.importers the import graph of the tree
+ * @param input.sources the text of each source file in the checkout
+ * @param input.declarations the declarations to compare with, when a changed module is followed by declaration
+ */
 function followChange({ changed, testFiles, importers, sources, declarations }: SelectionInput): Followed {
   const follow = { followNamers: (path: string) => !isNotReadByRootSuite(path) };
   const seeds = declarationSeeds(changed, sources, declarations);
