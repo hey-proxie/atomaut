@@ -55,9 +55,7 @@ const isFoundBy = (text: string, { runKeys }: Compared): boolean => runKeys.some
  * @param open the open tickets a search found, best first
  */
 function ticketsAtPlace(compared: Compared, open: readonly Ticket[]): Ticket[] {
-  const { place, runKeys } = compared;
-  if (place === undefined) return [];
-  return open.filter((ticket) => !runKeys.includes(ticket.key) && isSamePlace(place, placeOf(ticket)));
+  return open.filter((ticket) => !compared.runKeys.includes(ticket.key) && isSamePlace(compared.place, placeOf(ticket)));
 }
 
 /**
