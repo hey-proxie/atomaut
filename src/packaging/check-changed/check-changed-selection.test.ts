@@ -157,6 +157,20 @@ test("notes, changesets and the UI package select no test and do not fall back",
   }
 });
 
+test("HEY-639: a changed page under docs/ selects the tests that list its folder, and none that reads the whole tree or lists another", () => {
+  const lists = (folder: string): string => `import { readdirSync } from "node:fs";\nreaddirSync(new URL("${folder}", import.meta.url));\n`;
+  const files: Tree = {
+    "src/x/lists-adrs.test.ts": lists("../../docs/adr"),
+    "src/x/lists-guide.test.ts": lists("../../docs/guide"),
+    "src/x/lists-source.test.ts": lists("../"),
+    "src/x/tracked.test.ts": 'const command = "ls-files";\ncommand;\n',
+    "docs/adr/0001-a.md": "x\n",
+  };
+  assert.deepEqual(selectedFiles(select(files, ["docs/adr/0001-a.md"])), ["src/x/lists-adrs.test.ts"]);
+  assert.deepEqual(selectedFiles(select(files, ["docs/adr/0002-deleted.md"])), ["src/x/lists-adrs.test.ts"]);
+  assert.deepEqual(selectedFiles(select(files, ["notes/adr/a.md"])), []);
+});
+
 test("a test that runs or reads a file by a relative path literal, without importing it, is selected for it", () => {
   const files: Tree = {
     "src/entry.ts": "export const entry = 1;\n",

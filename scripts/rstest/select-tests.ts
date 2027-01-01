@@ -49,6 +49,8 @@ const NAMES_A_TREE_READ = /ls-files|\bwalkScope\b|(\bfrom|\bimport\s*\()\s*["'][
 const LOADED_AT_RUN_TIME = /^(plugins\/[^/]+\/index\.ts|(plugins\/[^/]+\/)?host\/.+)$/;
 /** A change to one of these can be the line a tree reader forbids: a source file, a test, a unit or a script, added, changed or deleted. */
 const TREE_CONTENT_FILE = /\.(ts|tsx|mjs|js|in|sh)$/;
+/** A page under `docs/`, such as an ADR or a guide: nothing imports it, and a test that lists its folder judges the set of them (HEY-639). */
+const DOCS_PAGE = /^docs\/.+\.md$/;
 
 /**
  * The files the rstest config loads outside any test's imports (`globalSetup` and `setupFiles`). A test never imports them, so the graph does not reach them
@@ -105,6 +107,7 @@ export function selectTests(input: SelectionInput): TestSelection {
   const followed = followChange(input);
   const tests = reachedTests(input, followed);
   addTreeReaders(tests, input, followed);
+  addReaders(tests, pageReaders(input));
   return judgeCoverage(input, followed, tests);
 }
 
@@ -153,6 +156,24 @@ function judgeCoverage({ changed, testFiles }: SelectionInput, { reached, byDecl
   const suite = new Set(testFiles);
   const unreached = changed.filter((path) => !suite.has(path) && !reachedFrom.has(path));
   return { kind: "selected", tests: tests.toSorted((a, b) => a.file.localeCompare(b.file)), unreached };
+}
+
+/**
+ * The tests that list the folder of a changed docs page. One that reads the whole tree is left out: most of them judge source, and CI runs them all.
+ * @param input what the selection is made from
+ * @param input.changed the changed paths
+ * @param input.testFiles every test file in the suite
+ * @param input.sources the text of each source file in the checkout
+ */
+function pageReaders({ changed, testFiles, sources }: SelectionInput): TreeReader[] {
+  const pages = changed.filter((path) => DOCS_PAGE.test(path));
+  if (pages.length === 0) return [];
+  const byPath = new Map(sources.map((source) => [source.path, source]));
+  return testFiles.flatMap((file) => {
+    const source = byPath.get(file);
+    const reach = source === undefined ? [] : treeReachOf(source, (path) => byPath.get(path));
+    return reach === "tree" ? [] : whyRead(file, reach.filter(({ dir }) => dir === "docs" || dir.startsWith("docs/")), pages);
+  });
 }
 
 /** Add to `tests` those of `readers` that are not selected for another reason. */
