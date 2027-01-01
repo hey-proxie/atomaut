@@ -23,11 +23,14 @@ const REGISTRY_LOG = ["##[group]Run pnpm install --frozen-lockfile", " ERR_PNPM_
  */
 const jobUrl = (number: number, run: number): string => `https://github.com/${FIXTURE_REPOSITORY}/actions/runs/${number}00${run}/job/${number}00${run}1`;
 
+/** The log of a test that failed on the code. */
+const TEST_LOG = ["##[group]Run pnpm test", "not ok 1 - the fixture's feature", "AssertionError: expected 1 to equal 2", "##[error]Process completed with exit code 1."].join("\n");
+
 /** The pull request number of `key`'s run: the digits of its key. PURE. */
 const numberOf = (key: string): number => Number(key.replaceAll(/\D/g, ""));
 
-/** What sets the head a resolved conflict was pushed as apart from every pull request's first head. */
-const RESOLVED_HEAD_OFFSET = 5000;
+/** What sets the head a fix was pushed as apart from every pull request's first head. */
+const FIXED_HEAD_OFFSET = 5000;
 
 /** The head commit of pull request `number`: a full commit id, so the card's short form names the pull request. PURE. */
 const headOf = (number: number): string => `f1c5${String(number).padStart(4, "0")}`.padEnd(40, "0");
@@ -47,12 +50,20 @@ export function pullWorld(host: FixtureCodeHost, tracker: PullLinks) {
   const world: FixtureWorld = { host, tracker, pulls: new Map(), seen: { reruns: 0, rearms: 0 } };
   return {
     open: (key: string, now: number): string => openPull(world, key, now),
+    step: (): void => stepWorld(world),
+    pushFix: (key: string): void => pushFixOf(world, key),
+    ...faultsOn(world),
+    ...answersOf(world),
+  };
+}
+
+/** What a scenario does to a pull request of `world` to hold its merge back. */
+function faultsOn(world: FixtureWorld) {
+  return {
     cancelCheck: (url: string, cancelling: Cancelling): void => cancelCheckOf(world, url, cancelling),
     eject: (url: string, removal: Pick<QueueRemoval, "reason" | "actor">, now: number): void => ejectPull(world, { url, removal, now }),
-    step: (): void => stepWorld(world),
     conflict: (url: string): void => conflictPull(world, url),
-    resolveConflict: (key: string): void => resolveConflictOf(world, key),
-    ...answersOf(world),
+    failCheck: (url: string, now: number): void => failCheckOf(world, url, now),
   };
 }
 
@@ -90,28 +101,41 @@ function conflictPull({ host }: FixtureWorld, url: string): void {
 }
 
 /**
- * The worker of `key` merged the base into its branch and pushed. Nothing for a pull request with no conflict.
+ * The required check of a pull request's head is red, with its job's log, which holds the merge back.
+ * @param world the pull requests and their code host
+ * @param world.host the code host
+ * @param url the pull request
+ * @param now when the check finished
+ */
+function failCheckOf({ host }: FixtureWorld, url: string, now: number): void {
+  const job = jobUrl(pullAt(host, url).number, 1);
+  host.checksAndClaims.logs.set(job, TEST_LOG);
+  Object.assign(pullAt(host, url).feedback, { blocked: true, failing: ["gate"], failures: [{ name: "gate", detailsUrl: job }], failedAt: now });
+}
+
+/**
+ * The worker of `key` fixed what held its pull request, a conflict or a red check, and pushed. Nothing for one that nothing holds.
  * @param world the pull requests and their code host
  * @param world.host the code host
  * @param world.pulls the pull requests the fixture opened
  * @param key the ticket of the worker
  */
-function resolveConflictOf({ host, pulls }: FixtureWorld, key: string): void {
+function pushFixOf({ host, pulls }: FixtureWorld, key: string): void {
   const own = pulls.values().filter((each) => each.key === key);
-  for (const { url } of own) resolvePull(host, url);
+  for (const { url } of own) pushHead(host, url);
 }
 
 /**
- * A new head, approved, that merges cleanly.
+ * A new head, approved, that merges cleanly and whose checks pass.
  * @param host the code host
- * @param url the conflicting pull request
+ * @param url the held pull request
  */
-function resolvePull(host: FixtureCodeHost, url: string): void {
+function pushHead(host: FixtureCodeHost, url: string): void {
   const held = pullAt(host, url);
-  if (held.feedback.conflicting !== true) return;
-  held.head = headOf(held.number + RESOLVED_HEAD_OFFSET);
+  if (held.feedback.conflicting !== true && (held.feedback.failing ?? []).length === 0) return;
+  held.head = headOf(held.number + FIXED_HEAD_OFFSET);
   held.reviews = held.reviews.map((review) => ({ ...review, commit: held.head }));
-  Object.assign(held.feedback, { conflicting: false, mergeable: true, blocked: false });
+  Object.assign(held.feedback, { conflicting: false, mergeable: true, blocked: false, failing: [], failures: [], failedAt: null });
   host.branchUpdates.answers.delete(url);
 }
 

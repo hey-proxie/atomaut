@@ -7,7 +7,7 @@ import { GONE_PARTS, GONE_START } from "./gone-units.ts";
 import { LINE_START } from "./line.ts";
 import type { HostLine, NewestLines, Row, StoredLineOf, UnitAt } from "./store.types.ts";
 
-const BOARD_UNIT = "atomaut-instance.service";
+export const BOARD_UNIT = "atomaut-instance.service";
 const DAY_MS = 86_400_000;
 const READ_MS = 10_000;
 const OWN_LINES_READ = 20;

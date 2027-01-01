@@ -7,7 +7,7 @@ import { messageOf } from "../doctor/doctor-repair/repair-makers.ts";
 import type { Check } from "../doctor/rows/check-row.types.ts";
 import { PromptCancelledError } from "../prompts/prompts.ts";
 import type { Prompts } from "../prompts/prompts.types.ts";
-import type { Consent, Offer, RepairOutcome } from "./repair-offers.types.ts";
+import type { Consent, Offer, RepairOutcome, Stop } from "./repair-offers.types.ts";
 import type { OnboardOptions, Session } from "./run-inputs.types.ts";
 
 /**
@@ -48,19 +48,21 @@ async function runOffer({ name, repair }: Offer, dependencies: Session): Promise
  * Yes on a profile run, which `options` name, since the profile is the consent, as `doctor --fix` is; asked through `dependencies` of a person at a terminal; no otherwise.
  * @param options the command's options, which name the profile
  * @param dependencies the session whose prompts ask a person
+ * @param onStop told when a person stops a question, so that nothing later asks them either
  */
-export function consentOf(options: OnboardOptions, dependencies: Session): Consent {
+export function consentOf(options: OnboardOptions, dependencies: Session, onStop: Stop = () => {}): Consent {
   if (options.profile !== undefined) return async () => true;
-  return dependencies.interactive ? askingConsent(dependencies.prompts) : async () => false;
+  return dependencies.interactive ? askingConsent(dependencies.prompts, onStop) : async () => false;
 }
 
-/** Asks each creation through `prompts`, yes by default. A person who stops a question (Ctrl-C, Esc) is asked nothing more. */
-function askingConsent(prompts: Prompts): Consent {
+/** Asks each creation through `prompts`, yes by default. A person who stops a question (Ctrl-C, Esc) is asked nothing more, and `onStop` is told. */
+function askingConsent(prompts: Prompts, onStop: Stop): Consent {
   let isStopped = false;
   return async (creates) => {
     if (isStopped) return false;
     const answer = await confirmedOrStopped(prompts, `Create ${creates}?`);
     isStopped = answer === null;
+    if (isStopped) onStop();
     return answer === true;
   };
 }

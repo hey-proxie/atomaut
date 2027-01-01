@@ -2,18 +2,19 @@
 
 `atomaut eval` says whether a candidate version of atomaut does better than a baseline on the same tickets. The rule is written in a plan before any run, and the answer is "insufficient evidence" whenever the runs do not show one.
 
-This version holds the rule, an offline demo and the capture of past tickets as cases. Running the two versions and the blind judge are not built yet, so there is no live evaluation: `compare` reads a results file, and the only program that writes one today is `demo`. The worker eval ([run-eval](../run-eval.md)) is unchanged.
+This version holds the rule, an offline demo, the capture of past tickets as cases, and `run`, which runs two versions of atomaut on those cases in sandboxes. The blind judge and the pilot list of tickets are not built yet. The worker eval ([run-eval](../run-eval.md)) is unchanged.
 
 ## Commands
 
 ```sh
 atomaut eval capture <KEY>
 atomaut eval capture --check <KEY or case folder>
+atomaut eval run --baseline <ref> --candidate <ref> [options]
 atomaut eval demo [--out <folder>]
 atomaut eval compare --results <results.json> --plan <plan.json> [--out <folder>]
 ```
 
-None calls a model, and nothing runs unless you type one of them. `demo` and `compare` reach neither the tracker nor the code host; `capture` only reads them.
+Only `run --live` calls a model, and only with `tickets.evalLive` on. Nothing runs unless you type one of them. `demo` and `compare` reach neither the tracker nor the code host; `capture` only reads them; `run` fetches a target repository's history and installs its dependencies.
 
 `demo` judges made-up runs: an improvement, a regression, a tie, a timeout and a missing revision. Every line it prints starts with `[simulated]`. With `--out`, each scenario's folder keeps `plan.json`, `results.json`, `report.md` and `report.json`.
 
@@ -52,6 +53,73 @@ The folder is readable by its owner only (mode 700), and a case is never committ
 
 `--check` prints what a case is missing and holds out, and refuses one whose `builder/` holds a secret or a held-out address.
 
+## Running two versions
+
+```sh
+atomaut budget run --name=eval -- atomaut eval run --baseline main --candidate HEAD
+```
+
+Each case is run `trialsPerCase` times in each arm, and the order of the arms alternates. With no `--live` the builder is a fake: a shell script (`--fake`, `true` by default) that calls no model. Its results say `simulated`, and they show that the machinery works, not that a version is better.
+
+| option | default | meaning |
+|---|---|---|
+| `--baseline`, `--candidate` | required | commits of the atomaut checkout |
+| `--case <KEY>` | every captured case | repeatable |
+| `--set development\|holdout` | both | which cases |
+| `--hypothesis <text>` | none | required when a holdout case is run |
+| `--plan <plan.json>` | `default-plan.json` | the rule, written before the run |
+| `--repo <folder>` | the checkout this command runs from | where the two revisions are read |
+| `--jobs <n>` | the cores of `atomaut budget run`, else 1 | trials at a time, never more than those cores |
+| `--out <folder>` | `<stateDir>/evals/runs/run-<time>-<pid>` | `results.json`, `report.md`, `report.json` and `logs/` |
+| `--live --max-usd <n>` | off | a real Claude Code builder, which spends credits |
+| `--model`, `--effort` | the board's saved choice | one pair for every trial of both arms |
+
+**The arms.** Each revision is checked out, and its own `src/ticket-eval/run/arm-brief.ts` writes the brief from the same case. The brief carries no notes, plugins or lessons of the host: they can hold what was learnt from the ticket. A revision that does not exist is reported as `missing-revision`, one from before this entry point as `not-started` ("too old to be driven"), and two arms that name one commit are refused. Only what that file's brief takes from its checkout differs between the arms. A change elsewhere in atomaut (the board, the reviewer, the hooks) is not exercised.
+
+**The task.** The builder's repository is one new commit made from the files of the pre-work commit, with no remote, no other object and no link to your checkout.
+
+**Passing.** A trial passes when the case's check recipe passes with the merged work's test files put over the builder's tree. The same recipe without them is recorded as a required check. A case whose held-out tests do not apply, which has none, or whose dependencies cannot be installed is `not-started`. Dependencies are installed with `--ignore-scripts`, so a package that builds itself in an install script does not work.
+
+**Interventions** are counted as 1 when the builder ends with `needs-human`, else 0. The other ways a person steps in on the board are not simulated.
+
+### What a builder can reach
+
+Every command of a builder, the checks and the brief writer run in `bwrap`: an empty home, a cleared environment, no network, and one writable folder, the trial's own. It can read the system's program folders and the node toolchain, and nothing else: not the other arm, the held-out tests, your checkouts, the state directory or a credential. The one exception to "no network" is the dependency install, which runs before any builder and without the case's held-out files. A host where `bwrap` cannot make a sandbox (macOS, or a kernel that refuses user namespaces) runs nothing.
+
+A live builder's program, Claude Code itself, runs outside the sandbox, because it must reach the provider with your account. It starts in, and keeps its temporary files in, folders the sandbox cannot write, and no folder the sandbox can write is on its `PATH`. It is given no settings file, no MCP server and one tool, `Bash`, each command of which runs in the sandbox ([ADR 0031](../adr/0031-a-claude-reviewers-shell-commands-are-sandboxed-not-the-program.md)).
+
+### Limits and stopping
+
+- **Time:** each trial has the case's `trialMinutes`. Past it, the trial is a `timeout`.
+- **Tokens:** no trial starts once `tickets.evalTokenCap` is spent. Trials already running finish. A builder that was stopped or crashed before printing its result has an unknown count, which adds nothing to this cap.
+- **Dollars:** `--max-usd` is shared between the slots, and each builder is held to its share with `--max-budget-usd`. A trial whose cost is unknown is counted at its share.
+- **Switch:** `tickets.evalLive` is read again before every trial of a live run.
+- **Ctrl-C** ends the processes, removes the work folders and reports what ran. The rest is `not-started`, and the exit code is 130.
+- **A killed run** leaves its folders and processes behind. The next `atomaut eval` command on the host ends and removes them, and says so.
+
+A run exits 0 for a verdict, 2 for `invalid` results or a refused command, and 130 when cancelled.
+
+Each use of a holdout case is appended to `<stateDir>/evals/holdout-uses.jsonl` with its hypothesis, and the report says how many times the set has been used on this host.
+
+A run with a fake builder and one case ends like this:
+
+```text
+# Evaluation (simulated)
+
+**Simulated results: no model ran, and nothing here measures atomaut.**
+
+Verdict: **insufficient evidence**
+
+- 0 paired cases, and the plan asks at least 20
+```
+
+### Risks
+
+- A live run spends your account's quota, which the board's workers share.
+- The builder's program holds your credential and is outside the sandbox. A fault in Claude Code that ran a command without its shell prefix would run it on the host.
+- The target repository's install and check recipe are its own code. They run in the sandbox.
+- The sandbox's checks have tests on a Linux host with `bwrap`. A CI runner that cannot make one skips them.
+
 ## The plan
 
 Copy `src/ticket-eval/default-plan.json`, edit it before the run, and keep it with the results. The defaults are stated guesses, not targets.
@@ -89,4 +157,4 @@ The report pairs quality, interventions, elapsed time, tokens and cost. A case w
 
 ## Rollback
 
-`compare` and `demo` write only under `--out`, and `capture` only under `<stateDir>/evals/cases/`. To roll back, remove the release that added them and delete that folder.
+To stop live runs, leave `tickets.evalLive` out of the host file or set it to `false`. `compare` and `demo` write only under `--out`; `capture` and `run` write under `<stateDir>/evals/` and under `--out`, and `run` keeps its work folders under `TMPDIR`, which it removes. To roll back, remove `tickets.evalLive` from the host file, remove the release that added these commands and delete `<stateDir>/evals/cases/` and `<stateDir>/evals/runs/`.

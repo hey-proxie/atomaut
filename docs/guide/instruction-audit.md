@@ -9,7 +9,7 @@ atomaut doctor --instructions           # the report
 atomaut doctor --instructions --json    # the same data
 ```
 
-It exits 0 when the audit ran, whatever it found, and 2 when it could not run: no `AGENTS.md` or `CLAUDE.md`, or a register that cannot be read. It takes no `--fix`. Plain `atomaut doctor` is unchanged.
+It exits 0 when the audit ran, whatever it found, and 2 when it could not run: no `AGENTS.md`, `CLAUDE.md` or `SKILL.md`, or a register, or the briefs it names, that cannot be read. It takes no `--fix`. Plain `atomaut doctor` is unchanged.
 
 ## Sample output
 
@@ -32,6 +32,18 @@ enforced
 | judgment-based | The register says why no check can decide it. |
 | unenforced | No check is known, or the one named is off, only warns, is skipped, or blocks nothing. |
 | uncertain | The rule is not in the register, its quote is gone from the source, or the enforcer could not be verified. |
+
+## What is read
+
+Every `AGENTS.md`, `CLAUDE.md` and `SKILL.md` of the repository (a skill's front matter is not read), and each further file an entry quotes.
+
+A repository that generates briefs names, in its register, a module that renders them and the folder of the files that write them:
+
+```json
+"briefs": { "renderer": "src/install/instruction-audit/rendered-briefs.ts", "writtenIn": "src/ticket-mode" }
+```
+
+The module exports `renderedBriefs()`, a list of `{ name, text }`; this repository's renders the planner's, worker's and reviewer's briefs of a fixture ticket. Each rule of a brief is listed at the line of the file under `writtenIn` that holds the most runs of its words, and that file is the entry's `source`. Words several files hold alike go to the one that writes most of the rest of that brief, then the first by name, and words no file holds go to the renderer.
 
 ## What counts as a rule
 
@@ -75,11 +87,27 @@ A repository without a register is audited too: every rule reads uncertain.
 - A test is found only by a title written as a plain string, and a suite only as `rstest run --config <file>` with literal `include` and `exclude` lists and no file filter. A test under an `if`, or one that can skip itself, reads uncertain.
 - A sentence is matched by its words. A rule rewritten to say the opposite around an unchanged quote still reads as held: review the register when you reword a rule.
 - It does not read the code host's branch protection, so the required check is the one the register names.
-- A `lint` entry loads the repository's own ESLint configuration, which is code of that repository. Audit a repository you would lint.
+- A `lint` entry loads the repository's own ESLint configuration, and `briefs` runs the module it names. Both are code of that repository: audit a repository you would lint and run.
+- A brief is rendered for one fixture ticket, so a sentence only another state of a ticket gets (a stacked step, a stand-off) is not read.
+
+## Checks the audit led to
+
+Two rules the audit read as unenforced, or that no file stated, are now held by tests in `src/packaging/instruction-gaps/`:
+
+| Rule | Test | Reads |
+|---|---|---|
+| A new ADR takes a number no other ADR has | `adr-numbers.test.ts` | enforced; the two ADRs numbered 0044 are the only exception |
+| An `rm` target built from a variable is guarded | `guarded-rm.test.ts` | partially enforced: the commands in `AGENTS.md`, the skills and the briefs. A command typed in a session is not seen |
+
+So that `check:changed` runs such a test before a push, a changed page under `docs/` selects the tests that list its folder.
 
 ## Configuration, retention and migration
 
 The one setting is the register file. The audit stores nothing, so there is nothing to keep or expire. Nothing has to be migrated: an install or a repository with no register works as before.
+
+## Planted faults
+
+`node scripts/trials/instruction-faults.ts` plants five faults, each in its own copy of the checkout in a temporary folder, and prints what each check said of each fault. A check that already fails without the fault reads `not run`: for `check:changed`, which looks only at a change, the baseline is a harmless edit of the same place. It takes many minutes, since it asks `check:changed` of each; `--narrow` leaves that out, and `--fault "lint error"` plants one. The working tree is not written.
 
 ## Rollback
 

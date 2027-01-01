@@ -95,7 +95,7 @@ node scripts/journeys/run.ts --only J-QUEUE-01                 # one; --only may
 node scripts/journeys/run.ts --only J-RECOVER-05 --fault J-RECOVER-05   # a deliberate failure
 ```
 
-It runs the linked tests with the suite's own runner, so they are off the network and off the live host: fakes and throwaway folders only. There is no setting to switch on, and nothing the tool ships reads the catalogue. It prints:
+It runs the linked tests with the suite's own runner, so they are off the network and off the live host: fakes and throwaway folders only. Queueing, feedback and settings also drive the board's pages in Chromium: for those it needs `pnpm --dir ui install` and `pnpm --dir ui exec playwright-core install chromium`, builds the UI itself into `ui/dist` (so the pages are this revision's; a board served from this checkout serves that new build), and runs with the UI's own runner. Without either, those journeys are listed as skipped with that reason, not passed. There is no setting to switch on, and nothing the tool ships reads the catalogue. It prints:
 
 ```
 journeys: 0 failed, 0 skipped, 0 stale, 0 unverified, 17 passed
@@ -119,13 +119,15 @@ The exit code is 1 when a journey run this time failed, 2 for options it refuses
 | stale | not run this time, and since it last passed one of its paths or test files changed, or its list of tests did; or it passed with uncommitted changes. |
 | unverified | no test is linked, or no result: not run this time and never passed, or a test failed or was skipped when it was last run. |
 
+**Queue to closure** is one scenario of the same fixture (`queue-to-closure`, `src/journeys/whole-journey.test.ts`): each ticket is queued to be planned first, its worker opens a pull request whose required check is red, the board reruns the check and then queues a round, and the fixed pull request merges and completes the ticket.
+
 **Recovery journeys** run scenarios of the fault-injection fixture (`src/ticket-mode/fault-injection/`, also `node scripts/trials/fault-injection.ts`). After each scenario four things are checked from the fakes' own record, and a breach is listed and fails the command: no action was made twice, no commit or queued ticket was lost, no ended run still holds a workspace, and nothing reads as complete that is not.
 
 **Results** are `report.md` and `results.json` in `node_modules/.cache/journeys/`, or the folder `--out` names. They are never committed. Each run replaces both and carries each journey's last verified revision and time over from the `results.json` it finds there; delete the folder to forget them.
 
-**Add a journey** by adding an entry to `journeys/catalogue.json`: a new id (an id is never reused), its prerequisites, actions, observable outcomes, its tests by file and full title (a title written as one double-quoted string), the paths it depends on and its known gaps. Add the id to `src/journeys/catalogue.test.ts`, which also fails when a named test no longer exists.
+**Add a journey** by adding an entry to `journeys/catalogue.json`: a new id (an id is never reused), its prerequisites, actions, observable outcomes, its tests by file and full title (a title written as one double-quoted string; a test inside a `describe` is `<group> > <title>`), the paths it depends on and its known gaps. Add the id to `src/journeys/catalogue.test.ts`, which also fails when a named test no longer exists.
 
-**Rollback** is deleting `journeys/`, `src/journeys/` and `scripts/journeys/`: nothing else reads them.
+**Rollback** is deleting `journeys/`, `src/journeys/`, `scripts/journeys/` and `ui/journeys.rstest.config.ts`: nothing the tool ships reads them.
 
 ## The board UI package (`ui/`)
 

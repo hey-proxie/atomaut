@@ -41,6 +41,7 @@ export const COMMAND_TABLE = {
   "monitoring": { program: "commands/mcp/monitoring-cli.ts", description: "Read the monitoring store's log lines and figures" },
   "retro": { program: "commands/mcp/retro-cli.ts", description: "Show the board's retrospective for a period" },
   "fleet:batch-now": { program: "commands/readings/fleet-gated-nightly-cli.ts", description: "Gather the open fleet-gated rows and wake the orchestrator to run them" },
+  "guidance": { program: "commands/ticket-mode/guidance-cli.ts", description: "Write a repository's guidance by interview, and check it: `guidance <interview|check>`" },
   "herdr-move:transcript": { program: "commands/install/herdr/herdr-move-transcript-cli.ts", description: "Write what `start herdr --move` prints on macOS, from a stand-in Mac" },
   "herdr-upkeep:rows": { program: "commands/install/herdr-upkeep/herdr-upkeep-rows-cli.ts", description: "Write doctor's herdr plugin row before and after upkeep, from a stand-in" },
   "herdr:restart-check": { program: "commands/install/herdr/herdr-restart-check-cli.ts", description: "Restart a scratch herdr and record whether the board resumes its runs" },

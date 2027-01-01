@@ -16,8 +16,8 @@ export type SettingsResult = { next: Record<string, unknown>; terminal: boolean 
 /** Everything the written settings are made from. */
 export type WrittenSettingsInput = Readonly<{ host: Record<string, unknown>; clones: Record<string, string>; cloneOrganisation: true | undefined; tickets: Record<string, unknown>; planned: PlannedBlocks | null; terminal: boolean; stepped: Record<string, Record<string, unknown>>; capture: boolean; profile: Profile | null; plugin: ConventionsStep | null; contract: Contract | null; notes: HouseNotes | null }>;
 
-/** What finishing a run is given: the options, whether a terminal is set up, and the host file. */
-export type FinishOnboardInput = Readonly<{ options: OnboardOptions; terminal: boolean; host: Readonly<Record<string, unknown>> }>;
+/** What finishing a run is given: the options, whether a terminal is set up, the host file, and whether this run made that file. */
+export type FinishOnboardInput = Readonly<{ options: OnboardOptions; terminal: boolean; host: Readonly<Record<string, unknown>>; isFirstSetUp: boolean }>;
 
 /** The host file and settings a run writes, with the update channel and whether updates are on. */
 export type HostFilesInput = Readonly<{ hostFile: string; next: Record<string, unknown>; updateChannel: UpdateChannel | undefined; autoUpdate: boolean }>;

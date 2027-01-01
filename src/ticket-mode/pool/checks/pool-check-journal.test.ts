@@ -1,6 +1,7 @@
 /** HEY-582: a check parked on another host's journal is given to a verifier run when the board's store has that host's lines */
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
@@ -9,6 +10,7 @@ import type { CheckRecord } from "../../after-merge/checks.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../../after-merge/store.ts";
 import { runnerWith } from "../../after-merge/verify/capability.ts";
 import { journalCapabilityOf, journalRunners, refreshJournalHosts, verdictRunnersOf } from "../../after-merge/verify/journal-runners.ts";
+import type { Work } from "../../doctor-rows/write.types.ts";
 import { standInStore } from "../../failure-alerts/journal-store-fixture.ts";
 import type { StandInStore } from "../../failure-alerts/journal-store-fixture.types.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
@@ -21,7 +23,7 @@ import { poolFixture } from "../pool-fixture.ts";
 const HOUR = 60 * 60_000;
 const OTHER = "a11ign/screenreader-worker";
 const NOW = 100 * HOUR;
-const stores: StandInStore[] = [];
+const stores: Pick<StandInStore, "close">[] = [];
 after(() => { for (const each of stores) each.close(); });
 
 async function storeOf(hosts: readonly string[]) {
@@ -146,3 +148,66 @@ test("HEY-602: a journal check on its last try whose run cannot answer is closed
   const followUps = board.writers().filter(({ mode }) => mode === "quick");
   assert.deepEqual(followUps.map(({ request }) => request.split("\n", 1)[0]), ["Follow-up to HEY-535: its after-merge check got no result."]);
 });
+
+test("HEY-653: a host whose doctor rows the store holds has a doctor, cut to fit like its journal, and one without has none", async () => {
+  const made = await standInStore([
+    { at: NOW - HOUR, host: "agents", unit: "atomaut-instance.service", text: "ticket:serve: doctor row: node: ok: v24 level=info" },
+    { at: NOW - HOUR, host: "chairman-mac", unit: "u.service", text: "x" },
+  ]);
+  stores.push(made);
+  const has = await swept(made.url, "agents-doctor");
+  assert.deepEqual(modes(has.writers()), ["verify"]);
+  const lacks = await swept(made.url, "chairman-mac-doctor");
+  await lacks.sweep();
+  assert.deepEqual(modes(lacks.writers()), ["quick"]);
+  assert.match(lacks.writers()[0].request, /^Runner needed: chairman-mac-doctor\./);
+  assert.deepEqual(journalRunners([], ["build-runner-europe-west-product-01"]), [{ name: "this host's verifier run", has: ["build-runner-europe-west-product-doctor"] }]);
+});
+
+test("HEY-653: a store that has never been read files no ticket for a doctor", async () => {
+  const gone = await standInStore();
+  gone.close();
+  const board = await swept(gone.url, "agents-doctor");
+  assert.deepEqual(modes(board.writers()), []);
+});
+
+/** A store that lists its hosts, `agents` alone, and answers every search for doctor rows with a 500. */
+async function storeWithoutDoctorRows(): Promise<string> {
+  const server = createServer((request, response) => void answerHostsOnly(request, response));
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  stores.push({ close: () => server.close() });
+  const address = server.address();
+  assert.ok(address !== null && typeof address === "object");
+  return `http://127.0.0.1:${address.port}`;
+}
+
+async function answerHostsOnly(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  let body = "";
+  for await (const chunk of request) body += chunk;
+  const isRows = new URLSearchParams(body).get("query")?.startsWith("unit:=") === true;
+  response.writeHead(isRows ? 500 : 200).end(isRows ? "too slow" : `${JSON.stringify({ host: "agents" })}\n`);
+}
+
+test("HEY-653: a doctor list that cannot be read stops no journal, and files no ticket for a doctor", async () => {
+  const logs = await storeWithoutDoctorRows();
+  const journal = await swept(logs);
+  const doctor = await swept(logs, "agents-doctor");
+  assert.deepEqual([modes(journal.writers()), modes(doctor.writers())], [["verify"], []]);
+});
+
+test("HEY-653: a store read whole says nothing", async () => {
+  const logs = await storeOf(["agents"]);
+  const said: string[] = [];
+  await capture(said, () => refreshJournalHosts({ settings: { monitoring: { logs: logs.url } }, now: () => NOW } as unknown as PoolContext));
+  assert.deepEqual(said, []);
+});
+
+async function capture(said: string[], work: Work): Promise<void> {
+  const real = process.stderr.write;
+  try {
+    process.stderr.write = ((chunk: string) => { said.push(chunk); return true; }) as typeof real;
+    await work();
+  } finally {
+    process.stderr.write = real;
+  }
+}

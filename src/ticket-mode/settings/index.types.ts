@@ -175,6 +175,8 @@ export type TicketSettings = Readonly<{
   suggestMinSample: number;
   /** The tokens one worker eval run may spend before it stops at the next ticket (A11-431, `run-eval.ts`). {@link DEFAULT_EVAL_TOKEN_CAP} by default. */
   evalTokenCap: number;
+  /** Whether `atomaut eval run --live` may call a model (`tickets.evalLive`, HEY-637). False by default. Optional, so a settings object made by hand leaves it off. */
+  evalLive?: boolean;
   /**
    * The weighted CI minutes one ticket's pushes may run before the board warns its worker, and, at twice that, holds the run (A11-261); 0 is none. {@link DEFAULT_CI_BUDGET_MINUTES} by default. The figures show whatever it is.
    */

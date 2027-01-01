@@ -12,6 +12,7 @@ import { shellContext } from "../../shell-command/shell-command/context.ts";
 import { COMMAND_CHECK_NAME } from "../../shell-command/shell-command/verdict.ts";
 import { checkCommand, fixDependenciesFor } from "../../shell-command/shell-command-cli-program.ts";
 import { currentLink } from "../../tool-copy/tool-versions.ts";
+import { offerGuidance } from "../guidance-offer.ts";
 import { refuseWithoutHerdr } from "../herdr-setup.ts";
 import { inHome } from "../home-paths.ts";
 import type { OnboardOutput } from "../onboard-output.types.ts";
@@ -21,7 +22,7 @@ import { onboardServices, sayServices } from "../service-starts.ts";
 import type { ServiceOutcome } from "../service-starts.types.ts";
 
 /**
- * What onboard does once the host file holds `host`: what doctor offers to create, the services `options` and `terminal` call for, the `atomaut` command, doctor's checks, and the ending, all through `deps`:
+ * What onboard does once the host file holds `host`: what doctor offers to create, the guidance interview it offers, the services `options` and `terminal` call for, the `atomaut` command, doctor's checks, and the ending, all through `deps`:
  * whether this machine is set up, and what to run next. WHAT IS CREATED IS CREATED BEFORE ANY SERVICE STARTS: it may be written to the host file, which a board reads only as it starts, and a board
  * restarted here would be checked while it came up.
  * herdr can be removed since the first step, and the services all need it, so none is started without it.
@@ -29,11 +30,14 @@ import type { ServiceOutcome } from "../service-starts.types.ts";
  * @param ending.options the command's options
  * @param ending.terminal whether the web terminal is set up
  * @param ending.host the host file as onboard has written it
+ * @param ending.isFirstSetUp whether there was no host file before this run
  * @param dependencies the session's dependencies
  */
-export async function finishOnboard({ options, terminal, host }: FinishOnboardInput, dependencies: Session) {
+export async function finishOnboard({ options, terminal, host, isFirstSetUp }: FinishOnboardInput, dependencies: Session) {
   if (options.start && dependencies.which("herdr") === null) refuseWithoutHerdr("`herdr` is no longer on PATH", "after the host file was written and before any service was started", dependencies);
-  await offerRepairs(await dependencies.diagnose(), consentOf(options, dependencies), dependencies);
+  let isAskingStopped = false;
+  await offerRepairs(await dependencies.diagnose(), consentOf(options, dependencies, () => { isAskingStopped = true; }), dependencies);
+  if (!isAskingStopped) await offerGuidance({ clones: host.clones as Record<string, string>, profile: options.profile, isFirstSetUp }, dependencies);
   const services = options.start ? await dependencies.startServices(onboardServices({ terminal, autoUpdate: options.autoUpdate })) : [];
   sayServices(services, dependencies.say);
   if (options.start) sayListener(dependencies);

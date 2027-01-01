@@ -27,6 +27,9 @@ export const IS_READINESS_ON_BY_DEFAULT = false;
  */
 export const DEFAULT_EVAL_TOKEN_CAP = 300_000_000;
 
+/** Whether `atomaut eval run --live` may spend the account's credits when `tickets.evalLive` is absent (HEY-637). A person turns it on. */
+export const IS_EVAL_LIVE_ON_BY_DEFAULT = false;
+
 /** How many hours with no new event make a run, or a pull request, stalled when `tickets.stallTimeoutHours` names none (A11-552). */
 export const DEFAULT_STALL_TIMEOUT_HOURS = 3;
 

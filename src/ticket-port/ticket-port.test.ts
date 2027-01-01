@@ -186,7 +186,7 @@ const KEPT_FOR_THE_CONTRACT = [
   "checkRunSummariesAt", "jobsOfMergeGroupRun", "actionsJobOf", "labelNamesWithPrefix", "closedClaimedRowsOf",
   "recentlyClosedRowsOf", "closedRowsCarryingLabels", "labelEventsOf", "teamRepositoriesTextOf", "lastMergeTextOf", "pullsListedIn",
   "roadmapFactsOf", "commentAuthorOf", "headedCommentIdsText", "orgCommentsSinceOf", "issuesSinceOf", "labeledEventsOfRow",
-  "rowLabelsAndStateOf", "mergedClosersOf", "closedAtOf", "jobOfCheckUrl", "jobFailedStepOf", "jobLogTextOf", "changedFilesPageOf",
+  "rowLabelsAndStateOf", "mergedClosersOf", "closedAtOf", "jobOfCheckUrl", "jobFailedStepOf", "jobLogTextOf",
   "pullMergedAtOf", "openPullBehindBy", "updatePullBranch", "fileSharedFailureRow", "sharedFailureRowsOf", "closedClassRowsOf",
   "closedRowsTitledOf", "publishedReleasesOf", "pathCommitsPageOf", "commitFilesOf", "commitPullsOf",
   "answeringRunnerWith",

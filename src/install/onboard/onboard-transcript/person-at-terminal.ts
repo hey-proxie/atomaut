@@ -23,7 +23,7 @@ const DELETE = "\u{7F}";
 
 const [DOWN, ENTER, SPACE, BACKSPACE] = [`${ESCAPE}[B`, "\r", " ", DELETE];
 
-/** The answers a person gives, as the keys a terminal sends, once the question is drawn: pick the second checkout off, add repositories from the organisation, filter to `plug` and `tool` and tick one of each, confirm the clone, and take the default No to cloning the rest of the organisation. */
+/** The answers a person gives, as the keys a terminal sends, once the question is drawn: pick the second checkout off, add repositories from the organisation, filter to `plug` and `tool` and tick one of each, confirm the clone, and take the default No to cloning the rest of the organisation and to the guidance interview. */
 const ANSWERS: readonly (readonly [string, readonly string[]])[] = [
   ["Found 2 repositories in ~/repos", [DOWN, SPACE, ENTER]],
   ["Add repositories not cloned here?", ["y"]],
@@ -32,6 +32,7 @@ const ANSWERS: readonly (readonly [string, readonly string[]])[] = [
   ["Clone into", [ENTER]],
   ["Clone 2 repositories into ~/repos?", [ENTER]],
   ["Let the board clone every other repository of a11ign", [ENTER]],
+  ["Answer a short interview about", [ENTER]],
 ];
 
 /** A terminal with nothing drawn: the keys go in at its `input`, and what is drawn at its `output` is kept on its `screen`. The prompts are the real ones, made by `clackPrompts`. */

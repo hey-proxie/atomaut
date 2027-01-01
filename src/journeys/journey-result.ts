@@ -66,6 +66,8 @@ const firstLine = (message: string): string => message.split("\n", 1).join("");
 
 /** Why the test of `file` and `title` does not count as passed in `report`, as a failure or a skip; null when it passed. */
 function verdictOfTest(report: TestReport, { file, title }: CatalogueTest): RunVerdict | null {
+  const unrun = report.unrun?.[file];
+  if (unrun) return { state: unrun.state, reason: `${file}: ${firstLine(unrun.reason)}` };
   const results = report.tests.filter(({ testPath, fullName }) => testPath === file && fullName === title);
   const failed = results.find(({ status }) => status === "fail");
   if (failed) return { state: "failed", reason: `${file}: "${title}" failed: ${firstLine(failed.errors?.[0]?.message ?? "no message")}` };

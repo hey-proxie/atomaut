@@ -3,6 +3,10 @@
     "workflow": ".github/workflows/ci.yml",
     "job": "gate"
   },
+  "briefs": {
+    "renderer": "src/install/instruction-audit/rendered-briefs.ts",
+    "writtenIn": "src/ticket-mode"
+  },
   "entries": [
     {
       "id": "changeset-names-root",
@@ -195,8 +199,22 @@
       "source": "AGENTS.md",
       "quote": "an `rm` target built from a variable is written",
       "enforcer": {
-        "kind": "none",
-        "reason": "src/packaging/documentation/agents-md-rm-guard.test.ts checks that this sentence is written, not that any `rm` is guarded"
+        "kind": "test",
+        "file": "src/packaging/instruction-gaps/guarded-rm.test.ts",
+        "title": "HEY-639: no instruction file or generated brief gives an unguarded rm",
+        "job": "suite"
+      },
+      "part": "the test reads the commands the instructions give; a command typed in a session is not seen"
+    },
+    {
+      "id": "adr-number-once",
+      "source": "AGENTS.md",
+      "quote": "**Decision records:** a new ADR in `docs/adr/` must take a number no other ADR there has.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/packaging/instruction-gaps/adr-numbers.test.ts",
+        "title": "HEY-639: no ADR number names two ADRs, but for the pair numbered 0044 before the check",
+        "job": "suite"
       }
     },
     {
@@ -265,6 +283,1790 @@
         "command": "npm run lint"
       },
       "part": "CI stops the pull request; nothing makes you fix it before the push"
+    },
+    {
+      "id": "skill-only-when-the-prompt-names-no",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "Only when the prompt names no diff, use `git diff origin/<base>...HEAD` in the review checkout (three-dot, so it is against the merge base) and get the changed paths with `--name-only --no-renames`; then say in the review that you did, because this checkout's `origin/<base>` may be older than the code host's.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the command is in the reviewer's own shell and no check reads which diff it took"
+      }
+    },
+    {
+      "id": "skill-never-find-the-changed-files-with",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "Never find the changed files with a two-dot diff or from the working tree.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "nothing stops a two-dot diff"
+      }
+    },
+    {
+      "id": "skill-acceptance-run-the-acceptance-command",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "**Acceptance:** run the Acceptance command.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "skill-an-acceptance-that-fails-as-written",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "An Acceptance that fails as written is `not convinced`, and `(environment)` is only for a failure that disappears outside your sandbox (see Verdict).",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-one-axis-passing-never-excuses-another",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "One axis passing never excuses another failing.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-do-this-before-the-three-axes",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "Do this before the three axes, and before you read the diff.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "skill-search-the-body-run-grep-n",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "**Search the body.** Run `grep -n -i -E \"not |n't|except|unless|only|without|left |leaves? out|skip|unread|no longer\"` on the pull request body, and read each hit with the list or table under it, in every section, \"Decisions made without a person\" included.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "skill-a-clause-with-unless-except-or",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "A clause with \"unless\", \"except\" or \"only\", and anything \"left out\" or \"skipped\", is an exception too, also at the end of a sentence about what was done.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-only-a-decision-on-the-row",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "Only a Decision on the row allows a gap, and one headed `Decisions (the planner, <date>)` counts like any other.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-a-decision-that-is-only-in",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "A decision that is only in the plan, the body's explanation and a reply cannot allow a gap.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-item-table-make-one-line-per",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "**Item table.** Make one line per Done-when item, one per Change item and one per Acceptance criterion written in words (an Acceptance command is run, as above): `quoted item | where in the diff | met / partial / missing / deferred`.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "skill-deferring-is-allowed-only-when-the",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "Deferring is allowed only when the row itself says so.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-an-item-that-names-a-counter",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "An item that names a counter, a signal, a flag or a command is met only where the diff WRITES and READS it, not where it merely mentions it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-it-is-partial-only-when-the",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "It is partial only when the behaviour at that boundary has no test that fails; then say what is untested, not that the recipe differs.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-region-check-list-every-path-in",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "**Region check.** List every path in the changed-file set (see Inputs) that is not in the row's Region, and no other: a path that is not in the set is not this pull request's, whatever a two-dot or working-tree comparison shows. `.changeset/` and `.acceptance/` are exempt by repo rule: leave them out of the list and never raise them as a finding.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "skill-a-planned-ticket-s-region-is",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "A planned ticket's Region is that of the whole ticket: a path that any step of the plan names is inside it, also when this pull request is another step's, and which step names a path is never a finding.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-if-one-of-them-is-the",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "If one of them is the only evidence for a changed behaviour, that is a defect:",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "skill-a-flag-test-that-injects-the",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "a flag test that injects the flag's reading, when the production default (where the flag is really read) is never exercised.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-do-it-for-real-when-it",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "Do it for real when it is cheap.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "skill-read-where-the-changed-line-lives",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "Read where the changed line LIVES.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "skill-if-it-is-inside-a-function",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "If it is inside a function the tests call, with the clock, the spawn or the store passed in, it is tested; the entrypoint that only hands that function the real collaborators and exits with its result is a nit at most.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-an-untested-entrypoint-is-a-defect",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "An untested entrypoint is a defect only when the changed line or the changed logic is in the entrypoint itself, or when the only evidence for it is a source-text assertion.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-duplicated-code-is-a-defect-not",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "**Duplicated Code is a defect, not a nit, when the diff copies an existing exported function, constant or parser** (or a whole lifecycle of one, with only the names changed) instead of importing it or moving it to one shared place.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-name-each-one-and-quote-the",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "Name each one and quote the hunk:",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-middle-man-a-function-that-only",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "**Middle Man:** a function that only passes a call on.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-nits-alone-never-make-a-not",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "Nits alone never make a `not convinced`; a defect on any axis always does.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-quote-the-command-in-backticks-with",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "Quote the command in backticks with its last lines. `(environment)` is only for a failure that disappears outside your sandbox, that is, the same command passes in CI or in the lab; the verdict then names the command that showed it, quoted.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-give-file-line-for-every-finding",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "Give `file:line` for every finding.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "skill-do-not-rerank-findings-across-axes",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "Do not rerank findings across axes.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how to weigh a change, which takes reading it"
+      }
+    },
+    {
+      "id": "skill-keep-the-body-under-600-words",
+      "source": "src/skills/row-review/SKILL.md",
+      "quote": "Keep the body under 600 words, not counting the quoted contract lines.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "nothing counts a verdict's words"
+      }
+    },
+    {
+      "id": "brief-read-them-to-plan-but-never",
+      "source": "src/ticket-mode/worker-files/plan-brief.ts",
+      "quote": "Read them to plan, but never change them, commit in them or change their branches:",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the planner has no worktree, but nothing refuses every write to a clone"
+      }
+    },
+    {
+      "id": "brief-write-only-markdown-files-there-each",
+      "source": "src/ticket-mode/worker-files/plan-brief.ts",
+      "quote": "Write only markdown files there, each 1 MB or less: anything else stops the board attaching any of them.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the board refuses a plan file it cannot attach; no test of the size limit is named here"
+      }
+    },
+    {
+      "id": "brief-write-planned-only-when-the-plan",
+      "source": "src/ticket-mode/worker-files/plan-brief.ts",
+      "quote": "Write `planned` only when the plan's files are in `/fixture/tickets/FIX-1/plan`.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the board reads the outcome against the plan folder"
+      }
+    },
+    {
+      "id": "brief-claim-the-narrowest-paths-that-hold",
+      "source": "src/ticket-mode/worker-files/plan-brief/planner-sections.ts",
+      "quote": "**Claim the narrowest paths that hold the change:** files, or a folder only this ticket writes into.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "how narrow a path can be depends on the change being planned"
+      }
+    },
+    {
+      "id": "brief-never-a-shared-parent-such-as",
+      "source": "src/ticket-mode/worker-files/plan-brief/planner-sections.ts",
+      "quote": "Never a shared parent such as a repository's whole `test/` or `captures/`.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "how narrow a path can be depends on the change being planned"
+      }
+    },
+    {
+      "id": "brief-say-in-the-plan-under-overlaps",
+      "source": "src/ticket-mode/worker-files/plan-brief/planner-sections.ts",
+      "quote": "Say in the plan, under `## Overlaps that remain`, which held paths it still shares and why.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-that-ticket-prepares-it-with-per",
+      "source": "src/ticket-mode/worker-files/plan-brief/planner-sections.ts",
+      "quote": "That ticket prepares it, with per-feature entries or placeholders, so later tickets do not edit it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-steps-prefer-steps-that-can-be",
+      "source": "src/ticket-mode/worker-files/plan-brief/planner-sections.ts",
+      "quote": "**Steps:** prefer steps that can be worked side by side over a chain.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "how narrow a path can be depends on the change being planned"
+      }
+    },
+    {
+      "id": "brief-a-step-depends-on-another-only",
+      "source": "src/ticket-mode/worker-files/plan-brief/planner-sections.ts",
+      "quote": "A step depends on another only when it needs that step's code, never just because they touch the same folder.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "how narrow a path can be depends on the change being planned"
+      }
+    },
+    {
+      "id": "brief-the-board-queues-a-ticket-s",
+      "source": "src/ticket-mode/worker-files/plan-brief/planner-sections.ts",
+      "quote": "The board queues a ticket's next step after the last one has merged, so \"side by side\" is between tickets, and between a step and the tickets beside it: give each step only the paths it needs.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-a-ticket-that-is-only-a",
+      "source": "src/ticket-mode/worker-files/planner-brief-rules.ts",
+      "quote": "A ticket that is only a parent, an epic whose work is all in the tickets under it, gets no plan for a run of its own.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-its-plan-says-that-it-is",
+      "source": "src/ticket-mode/worker-files/planner-brief-rules.ts",
+      "quote": "Its plan says that it is only a parent, names the child tickets that hold its work, and suggests the person queues those children instead of a run on it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-a-question-md-is-written-only",
+      "source": "src/ticket-mode/worker-files/planner-brief-rules.ts",
+      "quote": "A `QUESTION.md` is written only for an item on the list, and starts with `**Escalation:** <id>`; the plan check refuses one that does not.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/decisions/escalation-stop.test.ts",
+        "title": "A11-257: a planner question off the list is refused and settled in the plan",
+        "job": "suite"
+      },
+      "part": "the test checks a question off the list is refused, not every form of its first line"
+    },
+    {
+      "id": "brief-that-one-section-is-what-the",
+      "source": "src/ticket-mode/worker-files/planner-brief-rules.ts",
+      "quote": "That one section is what the board's overlap wait and `pr:open` both read, so list the narrowest paths that hold the work, and no more: each file the work changes, or a folder only this ticket writes into.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "how narrow a path can be depends on the change being planned"
+      }
+    },
+    {
+      "id": "brief-do-not-list-acceptance-or-changeset",
+      "source": "src/ticket-mode/worker-files/planner-brief-rules.ts",
+      "quote": "Do not list `.acceptance/` or `.changeset/`: the board ignores them, and a pull request needs them whatever the plan says.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a plan that lists either folder is not refused"
+      }
+    },
+    {
+      "id": "brief-a-plan-delivered-in-numbered-steps",
+      "source": "src/ticket-mode/worker-files/planner-brief-rules.ts",
+      "quote": "A plan delivered in numbered steps, one pull request each, gives each step a `### Step <N> of <M>: <title>` section that ends with that step's own `- `<repo>:<path>`` bullets: the board holds only the current step's paths and its open pull requests' files, and gives a reviewer that step's section. `## Paths` still lists every path of every step, because a pull request that finishes the ticket is checked against it; a step's pull request is checked against that step's own paths.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the board checks the step sections of a plan; the audit has no test of that refusal to cite"
+      }
+    },
+    {
+      "id": "brief-only-these-reach-a-person-the",
+      "source": "src/ticket-mode/decisions/escalation.ts",
+      "quote": "Only these reach a person (the escalation list).",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says when to choose one answer over another, which depends on what the run found"
+      }
+    },
+    {
+      "id": "brief-closing-a-pull-request-unmerged-is",
+      "source": "src/ticket-mode/decisions/escalation.ts",
+      "quote": "Closing a pull request unmerged is allowed only once its unique work has been listed and salvaged",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says when to choose one answer over another, which depends on what the run found"
+      }
+    },
+    {
+      "id": "brief-a-run-that-cannot-go-on",
+      "source": "src/ticket-mode/decisions/escalation.ts",
+      "quote": "A run that cannot go on because something failed, such as a skill that is missing or a check that never starts, has no question to decide: it says what failed in its `needs-human` reason, and the board shows that stop as \"Off the escalation list:\" so that the cause is fixed.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-the-person-s-session-runs-none",
+      "source": "src/ticket-mode/decisions/escalation.ts",
+      "quote": "The person's session runs none of them, and a `person` check is only for an item of the list above.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says when to choose one answer over another, which depends on what the run found"
+      }
+    },
+    {
+      "id": "brief-an-ask-that-only-the-person",
+      "source": "src/ticket-mode/decisions/escalation.ts",
+      "quote": "An ask that only the person's session can do (running something on the person's machine, reading the board, a live check against a release) is not a stop either.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/decisions/escalation-stop.test.ts",
+        "title": "A11-275: a worker that stops needs-human on an ask only the person's session can do is refused, and told to declare a `session` wait",
+        "job": "suite"
+      },
+      "part": "the Stop hook refuses a needs-human that names no item of the list, in the test's case; the same ask naming an item passes"
+    },
+    {
+      "id": "brief-declare-it-as-a-session-wait",
+      "source": "src/ticket-mode/decisions/escalation.ts",
+      "quote": "Declare it as a `session` wait, `{ \"kind\": \"working\", \"reason\": \"...\", \"waitingOn\": [ { \"session\": \"<the exact command, where it runs, and what a pass looks like>\", \"escalation\": \"<id>\" } ], \"until\": \"<ISO time>\" }`, and end the turn: a `session` wait waits on a person, so it names the item of the list above it needs in `escalation`, as a `needs-human` does, and the Stop hook sends back one that names none or one that is not on the list; the board lists it in the session's queue (`GET /api/session-asks`, as `kind: \"waiting-run\"`), the session answers it there (`POST /api/session-asks/<KEY>/answer` with `{ \"ask\": \"<the ask>\", \"result\": \"<what it saw>\" }`), and the board wakes you with the result.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/decisions/escalation-stop.test.ts",
+        "title": "A11-460: a working outcome that waits on a person's session without naming an item of the list is refused, as a needs-human is",
+        "job": "suite"
+      },
+      "part": "the Stop hook refuses an ask that names no item; it cannot tell what only the session can do"
+    },
+    {
+      "id": "brief-if-you-are-woken-at-until",
+      "source": "src/ticket-mode/decisions/escalation.ts",
+      "quote": "If you are woken at `until` with the ask unanswered, declare it again with a new `until`; never stop on it.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the hook refuses a long sleep while waiting, and nothing makes a run declare the wait again"
+      }
+    },
+    {
+      "id": "brief-a-session-ask-is-for-something",
+      "source": "src/ticket-mode/decisions/escalation.ts",
+      "quote": "A session ask is for something the session does now, never a watch over hours or days: that is an After-merge check, and the Stop hook sends back a session ask that asks for one.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the Stop hook sends back a watch asked of a session; no test of it is cited"
+      }
+    },
+    {
+      "id": "brief-an-ask-whose-result-closes-an",
+      "source": "src/ticket-mode/decisions/escalation.ts",
+      "quote": "An ask whose result closes an After-merge check names `record_check(id, result, evidence, confirm: true)` of the board's MCP server, never a POST to `/api/after-merge`.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the board answers an ask; nothing reads which call the ask names"
+      }
+    },
+    {
+      "id": "brief-a-check-that-must-run-on",
+      "source": "src/ticket-mode/decisions/escalation.ts",
+      "quote": "A check that must run on another host is asked as the call itself, ready to copy, in place of steps by hand, with `\"escalation\": \"access\"`, the whole ask still at most 1000 characters: `On <host>'s atomaut MCP server: check_here {\"check\": \"<each command and what a pass looks like>\", \"from\": \"<KEY>\", \"minutes\": 10, \"confirm\": true}; then check_here {\"id\": \"<the id it answers>\"}, and give its text to answer_session_ask for <KEY> unchanged.`.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the board takes the ask as written; no refusal of another form is cited"
+      }
+    },
+    {
+      "id": "brief-new-tickets-are-never-a-session",
+      "source": "src/ticket-mode/decisions/escalation.ts",
+      "quote": "New tickets are never a session ask: to have tickets written, write `writer-request.json` in your ticket's folder (an array of at most 3 `{ \"request\": \"...\" }`), and the board hands each to the ticket writer within the daily cap; never ask the person or the session to call `/api/writer` or `write_tickets`.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a session can still be asked to file a ticket"
+      }
+    },
+    {
+      "id": "brief-the-plan-s-out-of-scope",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "The plan's out-of-scope list names only separate work.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "what the outcome depends on is found by reading the code"
+      }
+    },
+    {
+      "id": "brief-it-never-names-code-the-ticket",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "It never names code the ticket's outcome depends on: if the ticket's own out-of-scope list does, the outcome wins, and the plan says so under `## Decisions made without a person`.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "what the outcome depends on is found by reading the code"
+      }
+    },
+    {
+      "id": "brief-a-plan-narrows-a-line-of",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "A plan narrows a line of the ticket's Done-when or Acceptance only by naming it in a plan section `## Narrowed lines`, one bullet per line, `` - `<the ticket's line, quoted exactly: one whole sentence or bullet>` ``, with two bullets indented under it: `- Reads: <the narrower reading, a full sentence that states the exception>` and `- Why: <the reason>`, each one line of at most 400 characters.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the board reads narrowed lines; no refusal of a wrong shape is cited"
+      }
+    },
+    {
+      "id": "brief-its-out-of-scope-list-names",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "Its out-of-scope list names separate work, and never excuses a problem on the path to that outcome.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-the-out-of-scope-list-is",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "The out-of-scope list is not the ticket's Decisions, and this never reaches past the escalation list: a change that falls on it still stops for a person.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-fix-it-in-this-pull-request",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "Fix it in this pull request when the fix is in the same package, with a test that fails without it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-search-the-open-tickets-first-with",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "Search the open tickets first, with your read-only tracker connector's search and the finding's own words.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "what a finding is and which ticket covers it takes judgment"
+      }
+    },
+    {
+      "id": "brief-always-give-repository-the-repository-the",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "Always give `repository`: the repository the fault is in, which may not be the one you work in; the board files the finding with the board that owns it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-set-existing-to-the-key-of",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "Set `existing` to the key of an open ticket that already covers the defect, and `escalation` to the id of the escalation list's item when the defect is in one of its areas.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "what a finding is and which ticket covers it takes judgment"
+      }
+    },
+    {
+      "id": "brief-mark-each-finding-with-its-severity",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "Mark each finding with its `severity`, since the board files the most serious first: `defect` for something that does the wrong thing, `silent-failure` for something that fails or reports success without saying so, `follow-up` for work left to do, and `docs` for text only.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "what a finding is and which ticket covers it takes judgment"
+      }
+    },
+    {
+      "id": "brief-when-the-finding-only-asks-for",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "When the finding only asks for a step that waits on a pull request, such as installing a release that holds it, add `\"step\": { \"after\": \"<pull request URL>\", \"needs\": \"merged\" | \"installed\" }`, and the board drops the finding once that is true.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "what a finding is and which ticket covers it takes judgment"
+      }
+    },
+    {
+      "id": "brief-when-the-finding-names-no-rule",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "When the finding names no rule that is broken and you saw it on one page only, or in one reading only, add `\"single\": \"page\"` or `\"single\": \"reading\"`: the board then keeps it for a person and does not file it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "what a finding is and which ticket covers it takes judgment"
+      }
+    },
+    {
+      "id": "brief-leave-the-field-out-when-you",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "Leave the field out when you saw it on a second page or in a second reading, or can name the rule.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "what a finding is and which ticket covers it takes judgment"
+      }
+    },
+    {
+      "id": "brief-the-board-files-the-ticket-for",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "The board files the ticket for you through the tracker and relates it to yours, and queues nothing: you never call a tracker write tool, and you never file one by hand.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "no refusal of a tracker write from a shell is tried by a command the audit can give"
+      }
+    },
+    {
+      "id": "brief-never-leave-the-code-worse-than",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "Never leave the code worse than you found it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-it-is-never-only-declared-not",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "It is never only declared: not at the top of the body, not under \"Decisions made without a person\", and not because the plan decided it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "whether a gap was asked about is read from the pull request's words"
+      }
+    },
+    {
+      "id": "brief-a-live-check-counts-only-if",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "A live check counts only if it could have failed.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-run-it-on-the-base-first",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "Run it on the base first, or name what it would have shown there.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-for-a-change-to-what-a",
+      "source": "src/ticket-mode/brief-text/brief-scope.ts",
+      "quote": "For a change to what a view requests, record the requests through its first interaction, not only its first load.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "which requests matter depends on the change"
+      }
+    },
+    {
+      "id": "brief-read-the-ticket-s-decisions-sections",
+      "source": "src/ticket-mode/brief-text/brief-decisions.ts",
+      "quote": "Read the ticket's `## Decisions` sections before the plan.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "what a run read and what a person decided cannot be seen by a check"
+      }
+    },
+    {
+      "id": "brief-what-a-person-tells-you-in-2",
+      "source": "src/ticket-mode/brief-text/brief-decisions.ts",
+      "quote": "What a person tells you in this run, in your terminal, you may act on in this run, but it binds no reviewer and no later run until the board has written it into the ticket: do not present it to a pull request as decided.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "what a run read and what a person decided cannot be seen by a check"
+      }
+    },
+    {
+      "id": "brief-never-write-that-a-person-decided",
+      "source": "src/ticket-mode/brief-text/brief-decisions.ts",
+      "quote": "Never write that a person decided something without that link: the reviewer refuses such a claim as unsupported.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "what a run read and what a person decided cannot be seen by a check"
+      }
+    },
+    {
+      "id": "brief-evidence-has-a-time-budget-a",
+      "source": "src/ticket-mode/brief-text/worker-rules/evidence-budget.ts",
+      "quote": "**Evidence has a time budget.** A measurement you expect to take more than 45 minutes of wall clock must (a) have a stop rule: stop as soon as the result cannot change, for example when one side's worst run beats the other side's best by a margin; (b) run in parallel up to the host's free memory and cores (read them with `nproc` and `free -m` first), or in CI where the repository has a workflow for it; and (c) say its expected duration and its stop rule in the `reason` of the `working` outcome you declare for it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "how long a measurement takes is the run's own estimate"
+      }
+    },
+    {
+      "id": "brief-do-not-plan-a-worker-to",
+      "source": "src/ticket-mode/pool-ticket-text/after-merge-move.ts",
+      "quote": "Do not plan a worker to meet it.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the board rewrites the ticket from the plan's section; no refusal is cited"
+      }
+    },
+    {
+      "id": "brief-move-it-to-after-merge-list",
+      "source": "src/ticket-mode/pool-ticket-text/after-merge-move.ts",
+      "quote": "Move it to After merge: list it in a plan section `## Moved to After merge`, one bullet per line, as `` - `<the Before-merge line, quoted exactly>` — <reason> — <who runs it> ``. `<reason>` is `release` (it needs a published release), `machine` (it needs a person's own machine) or `unreachable` (it needs something else a worker cannot reach). `<who runs it>` is one line of at most 60 characters, such as `a verifier run once the release is installed`: the org verifies its own work, so it never names the person's session.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the board rewrites the ticket from the plan's section; no refusal is cited"
+      }
+    },
+    {
+      "id": "brief-a-line-labelled-so-needs-no",
+      "source": "src/ticket-mode/after-merge/plan-section/format.ts",
+      "quote": "A line labelled so needs no move: list them in a plan section `## After-merge checks`, one bullet per line, as `` - `<the After-merge line, quoted exactly>` ``, with these bullets indented under it: `- Runner: board`, `agent`, `ticket` or `person`; `- Escalation: <id>`, for a `person` runner, the id of the escalation list's item the check needs the person for; `- Observe: <spec>`, for a `board` runner only, one of `sweep-ticket [<repo>:<package>]`, `review <pull request URL>`, `queue-merge <owner/repo>`, `wake [fleetJob|ciRun|pullRequest|ticket]`, `run-log <event kind> [<text>]`, `merge-queue <owner/repo> [<failed job>]`, `ci-history <owner/repo> <workflow> [<branch>]`, `doctor <host> <check>`, `release-assets <owner/repo> <asset> [<count>]`, `stack-merge <owner/repo>`, `ci-total`, `loop-hour`; `- Pass: absent | present` and `- Window: <30m | 6h | 7d>`, for the windowed specs (`run-log`, `merge-queue`, `ci-history`, `doctor`, `release-assets`, `stack-merge`, `ci-total`, `loop-hour`); an `agent` check that cannot be run until some time after release (\"7 days after release\") takes `- Window:` alone, and the board does not start its verifier run until the window has ended; and `- Evidence: <one line of at most 200 characters saying what would close it>`, always.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/after-merge/plan-section.test.ts",
+        "title": "A11-302: a plan that leaves any After-merge line out of its section is refused, naming the line, whoever the line names",
+        "job": "suite"
+      },
+      "part": "the test checks that an After-merge line left out is refused, not the whole format"
+    },
+    {
+      "id": "brief-the-org-verifies-its-own-work",
+      "source": "src/ticket-mode/after-merge/plan-section/format.ts",
+      "quote": "The org verifies its own work: `session` is not a runner, and the board sends the plan back if it names it or names the chairman's session in any field. `board` is for a check the board sees by itself, and it never needs a person: it names its source in `Observe:`, a pass condition and a window.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/after-merge/plan-section.test.ts",
+        "title": "A11-302: the board refuses to attach a plan that leaves an After-merge line out of its section, or runs one on the session, and attaches one that names a runner for each",
+        "job": "suite"
+      },
+      "part": "the test checks that the board refuses a line run on the session, not the other words of the rule"
+    },
+    {
+      "id": "brief-a-verifier-run-only-reads",
+      "source": "src/ticket-mode/after-merge/plan-section/format.ts",
+      "quote": "A verifier run only reads.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the plan check reads the section; no refusal of this rule is cited"
+      }
+    },
+    {
+      "id": "brief-an-agent-line-whose-words-or",
+      "source": "src/ticket-mode/after-merge/plan-section/format.ts",
+      "quote": "An `agent` line whose words or `Evidence:` suggest work (capture, trial, deploy, switch, make, create, provision, set up, turn on or off, enable, disable) is sent back unless `- Reads:` says what the run reads and why nothing has to change first. `person` is only for a check on the escalation list: something only a person may do (outward-facing, money or access, a product decision the person reserved, ...).",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/after-merge/plan-section.test.ts",
+        "title": "HEY-470: an agent line that needs work is refused naming the word, and passes with `Reads:` or as a `ticket`",
+        "job": "suite"
+      },
+      "part": "the test checks the refusal by the named words"
+    },
+    {
+      "id": "brief-copy-the-line-from-the-ticket",
+      "source": "src/ticket-mode/after-merge/plan-section/format.ts",
+      "quote": "Copy the line from the ticket's `### After merge` (or from your `## Moved to After merge`); inner quotes and spacing are matched forgivingly, but the words must be the ticket's.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the plan check reads the section; no refusal of this rule is cited"
+      }
+    },
+    {
+      "id": "brief-escalation-observe-pass-window-ticket-and",
+      "source": "src/ticket-mode/after-merge/plan-section/format.ts",
+      "quote": "`Escalation:`, `Observe:`, `Pass:`, `Window:`, `Ticket:` and `Reads:` only when they apply.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/after-merge/plan-section.test.ts",
+        "title": "HEY-470: `Ticket:` and `Reads:` are refused where they do not belong, and a `ticket` check needs a title of one line",
+        "job": "suite"
+      },
+      "part": "the test checks `Ticket:` and `Reads:`, not the other bullets"
+    },
+    {
+      "id": "brief-a-verifier-run-posts-nothing-only",
+      "source": "src/ticket-mode/after-merge/plan-section/format.ts",
+      "quote": "A verifier run posts nothing: only its one evidence line, of at most 300 characters, reaches the ticket, so an `agent` check's `Evidence:` asks for no more than that line can hold.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the plan check reads the section; no refusal of this rule is cited"
+      }
+    },
+    {
+      "id": "brief-a-worked-example-of-a-board",
+      "source": "src/ticket-mode/after-merge/plan-section/format.ts",
+      "quote": "A worked example of a `board` check, of an `agent` check that only reads, and of a `ticket` check, which needs work first:",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-always-guard-variable-paths-rm-rf",
+      "source": "src/ticket-mode/brief-text/brief-common.ts",
+      "quote": "Always guard variable paths: `rm -rf \"${DIR:?}/x\"`, never `rm -rf $DIR/x`.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/packaging/instruction-gaps/guarded-rm.test.ts",
+        "title": "HEY-639: no instruction file or generated brief gives an unguarded rm",
+        "job": "suite"
+      },
+      "part": "the test reads the commands the instructions give; a command typed in a session is not seen"
+    },
+    {
+      "id": "brief-every-delete-names-an-explicit-path",
+      "source": "src/ticket-mode/brief-text/brief-common.ts",
+      "quote": "Every delete names an explicit path guarded with `${VAR:?}`, never a bare `*` after `cd`.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/packaging/instruction-gaps/guarded-rm.test.ts",
+        "title": "HEY-639: no instruction file or generated brief gives an unguarded rm",
+        "job": "suite"
+      },
+      "part": "the test reads the commands the instructions give; a command typed in a session is not seen"
+    },
+    {
+      "id": "brief-claude-code-checks-each-command-as",
+      "source": "src/ticket-mode/brief-text/brief-common.ts",
+      "quote": "Claude Code checks each command as bash, and the shell that runs it may be zsh (it is on the agents host), so write plain syntax both read: no zsh-only forms such as `${(f)…}`, `${=…}`, `*(.)` or `=(…)`, and read a file list with `xargs -d '\\n' cmd < file` or `while IFS= read -r f; do …; done < file`, never `mapfile`, which zsh lacks.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/shell-reading/zsh-syntax.test.ts",
+        "title": "A11-509: the Bash hook refuses a zsh-only command with exit 2, naming the bash form and the command's first line",
+        "job": "suite"
+      },
+      "part": "the hook refuses these forms in a ticket run only; it does not see how a file list is read"
+    },
+    {
+      "id": "brief-heavy-parallel-commands-readings-browser-pools",
+      "source": "src/ticket-mode/brief-text/brief-common.ts",
+      "quote": "**Heavy parallel commands** (readings, browser pools, test matrices, builds, anything that starts many processes): run `atomaut budget` first and size the pool from its answer, never from a fixed number.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a heavy command started outside the budget is not refused"
+      }
+    },
+    {
+      "id": "brief-run-the-command-as-atomaut-budget",
+      "source": "src/ticket-mode/brief-text/brief-common.ts",
+      "quote": "Run the command as `atomaut budget run --name=<what it is> -- <command>`, which waits until the host can take it, gives it `$ATOMAUT_BUDGET_JOBS` and `$ATOMAUT_BUDGET_MEMORY`, and returns its share when it ends.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a heavy command started outside the budget is not refused"
+      }
+    },
+    {
+      "id": "brief-pass-jobs-when-you-know-it",
+      "source": "src/ticket-mode/brief-text/brief-common.ts",
+      "quote": "Pass `--jobs` when you know it, start no more than `$ATOMAUT_BUDGET_JOBS` (the board cuts the jobs you declare to what the host's memory and free cores hold, and says the number it allows on stderr; pass `--min-jobs=<n>` for a command that needs at least that many), and leave `--memory` out unless you know it: the board learns what a command takes by its repository and words, whatever `--name` you give it.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a heavy command started outside the budget is not refused"
+      }
+    },
+    {
+      "id": "brief-pass-single-for-a-command-that",
+      "source": "src/ticket-mode/brief-text/brief-common.ts",
+      "quote": "Pass `--single` for a command that runs one process at a time, such as `python3 -m unittest` or `pnpm install`: it then holds one core, and the others stay free for other runs.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a heavy command started outside the budget is not refused"
+      }
+    },
+    {
+      "id": "brief-pass-wide-for-a-test-suite",
+      "source": "src/ticket-mode/brief-text/brief-common.ts",
+      "quote": "Pass `--wide` for a test suite that a script or a shell starts: it starts all its workers, and gets more cores as they come free (a test run you name on the command line does so by itself).",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a heavy command started outside the budget is not refused"
+      }
+    },
+    {
+      "id": "brief-a-long-command-that-works-through",
+      "source": "src/ticket-mode/brief-text/brief-common.ts",
+      "quote": "A long command that works through many independent items can grow when the host turns calm: run it with `atomaut budget run --elastic`, have it run `atomaut budget share --running=<items under way> --jobs=<items not finished, at least 1>` when an item ends, at most once every 5 seconds, and start items only while fewer than the number it last printed are under way, even where that is above `$ATOMAUT_BUDGET_JOBS`.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a heavy command started outside the budget is not refused"
+      }
+    },
+    {
+      "id": "brief-a-server-or-other-process-that",
+      "source": "src/ticket-mode/brief-text/brief-common.ts",
+      "quote": "**A server or other process that must outlive this session** is started with `atomaut process start --name=<name> --limit=<30m|6h> [--port=<n>] [--health=<url>] -- <command>`, never with `nohup`, `&`, `setsid`, `systemd-run` or `run_in_background`.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a process started with nohup or & is not refused"
+      }
+    },
+    {
+      "id": "brief-stop-it-yourself-when-you-no",
+      "source": "src/ticket-mode/brief-text/brief-common.ts",
+      "quote": "Stop it yourself when you no longer need it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-all-three-only-read-on-whichever",
+      "source": "src/ticket-mode/brief-text/brief-common.ts",
+      "quote": "All three only read, on whichever host you run: never ask a person to look a line up, and on a board with no monitoring store the command says so.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "what to ask a person is not something a check reads"
+      }
+    },
+    {
+      "id": "brief-searches-search-inside-your-own-worktree",
+      "source": "src/ticket-mode/brief-text/brief-common.ts",
+      "quote": "**Searches**: search inside your own worktree, never the folder that holds the clones, the worktree root or your home.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the hook refuses a wide search from the folders it guards, which an example command alone does not give"
+      }
+    },
+    {
+      "id": "brief-write-fixture-tickets-fix-1-outcome",
+      "source": "src/ticket-mode/worker-files/review-brief.ts",
+      "quote": "Write `/fixture/tickets/FIX-1/outcome.json` as the last thing you do, with exactly one of:",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the Stop hook reads the outcome file at the end of a turn"
+      }
+    },
+    {
+      "id": "brief-write-fixture-tickets-fix-1-outcome-in-work-brief",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Write `/fixture/tickets/FIX-1/outcome.json` as the last thing you do, with exactly one of:",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the Stop hook reads the outcome file at the end of a turn"
+      }
+    },
+    {
+      "id": "brief-write-fixture-tickets-fix-1-outcome-in-plan-brief",
+      "source": "src/ticket-mode/worker-files/plan-brief.ts",
+      "quote": "Write `/fixture/tickets/FIX-1/outcome.json` as the last thing you do, with exactly one of:",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the Stop hook reads the outcome file at the end of a turn"
+      }
+    },
+    {
+      "id": "brief-end-with-needs-human-only-for",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "End with `needs-human` only for an item on the list, naming its id.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/decisions/escalation-stop.test.ts",
+        "title": "A11-257: a needs-human outcome that names no item, or one that is not on the list, is refused, and is held only for the bound every refusal has",
+        "job": "suite"
+      },
+      "part": "the Stop hook refuses an item that is not on the list; it cannot tell whether the item fits"
+    },
+    {
+      "id": "brief-read-them-but-never-commit-or",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Read them, but never commit or change branches in them:",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the hook judges a commit by the folder it runs in, which an example command does not give"
+      }
+    },
+    {
+      "id": "brief-make-your-worktree-there-with-atomaut",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Make your worktree there with `atomaut ticket:worktree <repo>`.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-run-it-once-per-repository-you",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Run it once per repository you change; most tickets need one.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-work-commit-and-push-only-inside",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Work, commit and push only inside those worktrees.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the hook judges a commit by the folder it runs in, which an example command does not give"
+      }
+    },
+    {
+      "id": "brief-read-each-repository-s-claude-md",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Read each repository's `CLAUDE.md` and `AGENTS.md` before you change anything, and use the install, test, typecheck and lint commands they give, scoped to the package you change.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-fix-it-with-a-test-that",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Fix it, with a test that fails without the fix.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-then-start-a-subagent-that-has",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Then start a subagent that has not seen your reasoning, give it your diff and its base, and ask it to find, read only, every behaviour your diff changes that you meant to keep.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "nothing checks that a subagent read the diff"
+      }
+    },
+    {
+      "id": "brief-fix-each-real-finding-with-a",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Fix each real finding with a test that fails without the fix.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-check-your-diff-against-what-was",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Check your diff against what was asked.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-list-each-acceptance-criterion-in-the",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "List each acceptance criterion in the ticket.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-add-each-decision-in-its-files",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Add each decision in its files, its parent's description and its parent's files that applies to this ticket.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-check-what-your-pull-request-body",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Check what your pull request body will claim.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-run-it-on-the-base-a",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Run it on the base: a fix must fail there, and a kept behaviour must pass there too.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-never-mark-a-pull-request-ready",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Never mark a pull request ready, request a review, merge, force-push, run a workflow, or post to Slack.",
+      "enforcer": {
+        "kind": "hook",
+        "command": "gh pr merge 1"
+      },
+      "part": "the hook refuses a merge, a review, `--reviewer`, a workflow run and a force push; only the merge is tried here. Marking ready is judged apart, and nothing stops a post to Slack or a review asked through `gh api`"
+    },
+    {
+      "id": "brief-a-pull-request-that-completes-the",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "A pull request that completes the ticket has no `partial`. `partial` is what remains of the ticket once every pull request of this run has merged, and only build work a later run does.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the board compares partial with the body after the merge"
+      }
+    },
+    {
+      "id": "brief-it-is-not-what-one-pull",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "It is not what one pull request leaves to its sibling in this run, and not an After-merge line of the ticket: a run whose pull requests finish the ticket together has no `partial`. `partial` names what is still owed, never what was done: when the pull request's body says `Closes FIX-1`, the outcome has no `partial` at all.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the board compares partial with the body after the merge"
+      }
+    },
+    {
+      "id": "brief-when-your-change-departs-from-a",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "When your change departs from a decision of the plan, for example because you found its premise false, do not push it yet.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "whether a change departs from the plan takes reading both"
+      }
+    },
+    {
+      "id": "brief-push-once-the-board-wakes-you",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Push once the board wakes you with the answer, following it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "whether a change departs from the plan takes reading both"
+      }
+    },
+    {
+      "id": "brief-write-done-only-when-no-code",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Write `done` only when no code and no pull request is needed and **every Done-when item of the ticket is verified**: you ran or read what each item asks, and it holds.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says when to choose one answer over another, which depends on what the run found"
+      }
+    },
+    {
+      "id": "brief-never-write-done-for-a-ticket",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Never write `done` for a ticket with open sub-issues, which complete it, and never after you opened a pull request, whose merge completes the ticket.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says when to choose one answer over another, which depends on what the run found"
+      }
+    },
+    {
+      "id": "brief-write-checked-when-you-looked-at",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Write `checked` when you looked at what the ticket asks and nothing needs to change, but you cannot write `done`.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says when to choose one answer over another, which depends on what the run found"
+      }
+    },
+    {
+      "id": "brief-say-in-its-reason-what-you",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Say in its reason what you checked and what you found, and say whether the ticket is finished.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says when to choose one answer over another, which depends on what the run found"
+      }
+    },
+    {
+      "id": "brief-write-finished-true-only-when-nothing",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Write `\"finished\": true` only when nothing is left for anyone to do on it (it is superseded, say): the board then closes the ticket with your reason, unless it sees a plan step, an open pull request or an open sub-issue.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says when to choose one answer over another, which depends on what the run found"
+      }
+    },
+    {
+      "id": "brief-otherwise-write-finished-false-with-left",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Otherwise write `\"finished\": false` with `\"left\"`, what is left to do, and `\"who\"`, who acts on it: a Done-when item is not verifiable by you, or the ticket is only a parent whose work is all in its child tickets (name them, so the person queues them).",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says when to choose one answer over another, which depends on what the run found"
+      }
+    },
+    {
+      "id": "brief-one-case-closes-by-itself-when",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "One case closes by itself: when you opened no pull request and everything before merge holds or is `None`, so that only the ticket's After-merge lines are left, add `\"onlyAfterMerge\": true` beside `\"finished\": false`: the board lists those lines as checks, runs them, and completes the ticket once each has passed or a person has superseded it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says when to choose one answer over another, which depends on what the run found"
+      }
+    },
+    {
+      "id": "brief-never-add-it-when-anything-else",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Never add it when anything else is left.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says when to choose one answer over another, which depends on what the run found"
+      }
+    },
+    {
+      "id": "brief-write-needs-human-only-for-an",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Write `needs-human` only for an item on the escalation list, with its id in `escalation`: it asks a person for an answer, and the run waits for one.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/decisions/escalation-stop.test.ts",
+        "title": "A11-257: a needs-human outcome that names no item, or one that is not on the list, is refused, and is held only for the bound every refusal has",
+        "job": "suite"
+      },
+      "part": "the Stop hook refuses an item that is not on the list; it cannot tell whether the item fits"
+    },
+    {
+      "id": "brief-propose-an-edit-only-to-correct",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Propose an edit only to correct the text, never to narrow what the ticket asks.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "whether an edit narrows the ticket takes reading both texts"
+      }
+    },
+    {
+      "id": "brief-the-board-reads-each-event-itself",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "The board reads each event itself and prompts you once, when all of them have finished or any has failed, saying what happened (a job's state and results path, a run's conclusion), and once more if `until` passes with some still pending; act on that prompt and do not declare the same wait again.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-a-lease-wait-takes-no-until",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "A lease wait takes no `until`: `{ \"fleetLease\": \"A11-794\" }` is over when no lease has that exact holder (`fleet-jobs:<job id>`) or that exact label (a job's label is its ticket key), and `{ \"fleet\": \"free\" }` when no `capture` or `maintain` lease is held (`read` leases are shared and do not count).",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-it-is-over-when-that-many",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "It is over when that many working boxes, or those ones, hold no exclusive lease and are on no other ticket's trial; when woken, use the boxes the prompt names within 10 minutes. `{ \"file\": \"<repo>:<path>\" }` is for a file you gave up while you waited and another run now holds: it is over when the board has given that file back to you. `{ \"fleet\": \"free\" }` is only for work that needs the whole fleet with nothing else running.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-when-you-need-only-the-boxes",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "When you need only the boxes of another ticket's job, wait on its lease, not on the ticket: a `done` ticket wait holds you until the whole ticket is done, its report included.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-say-on-a-ticket-wait-the",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Say on a `ticket` wait the least you need of that ticket: `opened` to build on the branch of its pull request, `merged` to need the change on the default branch, `done` only when you need the whole ticket, every step of it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-a-ticket-wait-ends-your-turn",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "A `ticket` wait ends your turn like the others: the board records that ticket as a blocker of yours, closes your run and queues the ticket behind it, and resumes your own session once that ticket is done, or has opened or merged the pull request you asked for, so you never hold the wait in your pane and never keep your files while you wait. `until` is optional here too: the one you write also ends a ticket wait, so your session is resumed once it passes although what you waited for has not happened, and without one a ticket wait lasts until it does (any other wait then ends 3 hours after you wrote the file).",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-when-you-need-only-one-job",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "When you need only one job or one artifact of a CI run, not the whole run, wait on that: `{ \"ciRun\": \"<owner/repo>#<runId>\", \"job\": \"<job name>\" }` is over when the job ends, whatever its conclusion, and `{ \"ciRun\": \"<owner/repo>#<runId>\", \"artifact\": \"<artifact name>\" }` when the run's latest attempt has uploaded it, and you are told if the run ends without it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-an-artifact-from-an-older-attempt",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "An artifact from an older attempt does not count, so after \"Re-run failed jobs\" do not wait on an artifact of a job that was not run again.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-never-write-a-loop-a-sleep",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Never write a loop, a `sleep`, an `until` or `while` poll or a `pgrep -f` to wait for any of these: a loop that can never end sleeps the run for hours, and the board does the waiting for you.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/hook/ci-wait.test.ts",
+        "title": "A11-306: a `sleep` over 60 seconds is refused by the Bash hook, however its duration is written",
+        "job": "suite"
+      },
+      "part": "the hook refuses a long sleep and a watch of CI, not every wait loop"
+    },
+    {
+      "id": "brief-otherwise-write-working-only-while-your",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Otherwise, write `working` only while your own background work (a background shell, a Monitor or a background agent) is genuinely still running and will wake you when it finishes.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "whether a process still runs for a reason is not something the audit can try"
+      }
+    },
+    {
+      "id": "brief-say-in-its-reason-what-is",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Say in its reason what is running and what you will do when it ends.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-never-write-working-to-park-a",
+      "source": "src/ticket-mode/worker-files/worker-brief-rules.ts",
+      "quote": "Never write `working` to park a question or to wait on a person: that is `needs-human`.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "whether a process still runs for a reason is not something the audit can try"
+      }
+    },
+    {
+      "id": "brief-the-full-pnpm-test-and-pnpm",
+      "source": "src/ticket-mode/ci-spend/rules.ts",
+      "quote": "The full `pnpm test` and `pnpm run lint` are for a fallback: when its output says FALLBACK it has run the whole suite and the whole lint itself, so do not run them again on top.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a second full run is not refused"
+      }
+    },
+    {
+      "id": "brief-leave-install-commands-out-of-the",
+      "source": "src/ticket-mode/ci-spend/rules.ts",
+      "quote": "Leave install commands out of the `Acceptance:` block: the reviewer's checkout already has its packages, and they are read-only.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "an install command in an Acceptance block is not refused by a check the audit can try"
+      }
+    },
+    {
+      "id": "brief-run-the-repository-s-tests-typecheck",
+      "source": "src/ticket-mode/ci-spend/rules.ts",
+      "quote": "Run the repository's tests, typecheck and lint locally before you push, and push once per meaningful change.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/hook/check-gate.test.ts",
+        "title": "a push in a repository with check:changed and no stamp is refused, however the command spells it",
+        "job": "suite"
+      },
+      "part": "the hook refuses a push with no passed check:changed, in a ticket run and a repository with that script only; a push it cannot judge is let through"
+    },
+    {
+      "id": "brief-never-push-only-to-see-what",
+      "source": "src/ticket-mode/ci-spend/rules.ts",
+      "quote": "Never push only to see what CI says, and never push fix-ups one at a time when they can be batched: every push runs the repository's whole CI, and macOS minutes cost ten times Linux's.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "nothing counts pushes"
+      }
+    },
+    {
+      "id": "brief-leave-both-set-for-the-agent",
+      "source": "src/ticket-mode/brief-text/worker-rules/live-host-rule.ts",
+      "quote": "Leave both set for the `agent-org` commands this brief names.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a run that unsets the variables or runs a test by another runner is not refused"
+      }
+    },
+    {
+      "id": "brief-run-a-repository-s-tests-only",
+      "source": "src/ticket-mode/brief-text/worker-rules/live-host-rule.ts",
+      "quote": "Run a repository's tests only through its own runner (atomaut's lays a fixture host and ignores yours), and run a test file of atomaut's by hand only as `node --import ./src/test-host/test-host-setup.ts --test <file>`.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a run that unsets the variables or runs a test by another runner is not refused"
+      }
+    },
+    {
+      "id": "brief-never-run-a-script-or-a",
+      "source": "src/ticket-mode/brief-text/worker-rules/live-host-rule.ts",
+      "quote": "Never run a script or a test of your own that writes a declaration (`host.json`, `project.json`) with either variable as it is: point both at a fixture host in a temporary directory first.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a run that unsets the variables or runs a test by another runner is not refused"
+      }
+    },
+    {
+      "id": "brief-run-the-repository-s-checks-on",
+      "source": "src/ticket-mode/worker-files/work-brief.ts",
+      "quote": "Run the repository's checks on what you changed.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-run-the-repository-s-checks-on-in-review-rounds",
+      "source": "src/ticket-mode/worker-files/review-rounds.ts",
+      "quote": "Run the repository's checks on what you changed.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-commit-with-a-conventional-commit-message",
+      "source": "src/ticket-mode/worker-files/work-pull-request-steps.ts",
+      "quote": "Commit with a conventional commit message.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a commit message is not checked"
+      }
+    },
+    {
+      "id": "brief-if-a-pull-request-conflicts-with",
+      "source": "src/ticket-mode/worker-files/review-rounds.ts",
+      "quote": "If a pull request conflicts with its base branch (`gh pr view <its url> --json mergeable,mergeStateStatus` says CONFLICTING or DIRTY), merge the base into your branch first, as step 1 of a feedback round says: never rebase, and never force-push.",
+      "enforcer": {
+        "kind": "hook",
+        "command": "git push --force"
+      },
+      "part": "the hook refuses the force push; nothing looks for a rebase"
+    },
+    {
+      "id": "brief-read-every-review-comment-and-every",
+      "source": "src/ticket-mode/worker-files/review-rounds.ts",
+      "quote": "Read every review comment and every failed check that is on each pull request now.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-do-not-wait-for-a-check",
+      "source": "src/ticket-mode/worker-files/review-rounds.ts",
+      "quote": "Do not wait for a check or the review that has not finished: the board watches them.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/hook/ci-wait.test.ts",
+        "title": "A11-306: `gh pr checks … --watch` is refused by the Bash hook, whatever else the command says",
+        "job": "suite"
+      },
+      "part": "the hook refuses a watch of CI; a turn can still end on a wait"
+    },
+    {
+      "id": "brief-fix-each-real-finding-in-the",
+      "source": "src/ticket-mode/worker-files/review-rounds.ts",
+      "quote": "Fix each real finding in the worktree, with a test that fails without the fix where the finding is about behaviour.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it asks for care in the work itself, which no check can measure"
+      }
+    },
+    {
+      "id": "brief-commit-with-a-conventional-commit-message-2",
+      "source": "src/ticket-mode/worker-files/review-rounds.ts",
+      "quote": "Commit with a conventional commit message, and push.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a commit message is not checked"
+      }
+    },
+    {
+      "id": "brief-never-force-push",
+      "source": "src/ticket-mode/worker-files/review-rounds.ts",
+      "quote": "Never force-push.",
+      "enforcer": {
+        "kind": "hook",
+        "command": "git push --force"
+      },
+      "part": "the hook refuses the force push; nothing looks for a rebase"
+    },
+    {
+      "id": "brief-write-reviewed-once-every-pull-request",
+      "source": "src/ticket-mode/worker-files/review-rounds.ts",
+      "quote": "Write `reviewed` once every pull request is ready and every finding that was on it is answered.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the board reads the pull request's state when it takes the outcome"
+      }
+    },
+    {
+      "id": "brief-break-check-never-write-a-fault",
+      "source": "src/ticket-mode/brief-text/worker-rules/break-check-rule.ts",
+      "quote": "**Break check.** Never write a fault into your real worktree, by hand or by a script: a stopped script leaves it there, ready to be committed.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a fault written by hand is not refused"
+      }
+    },
+    {
+      "id": "brief-name-the-smallest-command-that-holds",
+      "source": "src/ticket-mode/brief-text/worker-rules/break-check-rule.ts",
+      "quote": "Name the smallest command that holds the change, such as one test file: it runs once for each fault, and once without one.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-start-every-form-as-background-work",
+      "source": "src/ticket-mode/brief-text/worker-rules/break-check-rule.ts",
+      "quote": "Start every form as background work: a shell command ends after 10 minutes at most.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-a-run-tries-at-most-60",
+      "source": "src/ticket-mode/brief-text/worker-rules/break-check-rule.ts",
+      "quote": "A run tries at most 60 faults (a project sets the number as `atomaut.breakCheckFaults` in its `package.json`), spread over the changed files, and the set it chose is complete: do not run the rest of the change's faults, raise the limit or split the change to reach it.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it says how much of a change the run tries and asks the worker not to work around it"
+      }
+    },
+    {
+      "id": "brief-put-the-table-it-prints-in",
+      "source": "src/ticket-mode/brief-text/worker-rules/break-check-rule.ts",
+      "quote": "Put the table it prints in that pull request's body under `## Break check`.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "no check reads the table or what was tried by hand"
+      }
+    },
+    {
+      "id": "brief-do-not-try-by-hand-what",
+      "source": "src/ticket-mode/brief-text/worker-rules/break-check-rule.ts",
+      "quote": "Do not try by hand what it tried: where a note on this machine asks you to break each changed condition yourself, the run answers it for each fault it made and has no `NOT RUN` row for.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "no check reads the table or what was tried by hand"
+      }
+    },
+    {
+      "id": "brief-push-the-branch-and-open-one",
+      "source": "src/ticket-mode/worker-files/work-pull-request-steps.ts",
+      "quote": "Push the branch and open ONE DRAFT pull request per repository you changed: write its body to a file, then run `atomaut pr:open create --draft --title \"<type>(<scope>): <what changed>\" --body-file <file>`.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the hook refuses some of gh's ways to open a pull request, judged from the run, not from an example command"
+      }
+    },
+    {
+      "id": "brief-open-it-only-with-that-command",
+      "source": "src/ticket-mode/worker-files/work-pull-request-steps.ts",
+      "quote": "Open it only with that command, never with `gh` directly: this holds over any line under \"On this machine\" that names another way, since an older notes file may still have one.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the hook refuses some of gh's ways to open a pull request, judged from the run, not from an example command"
+      }
+    },
+    {
+      "id": "brief-when-the-pull-request-is-partial",
+      "source": "src/ticket-mode/worker-files/work-pull-request-steps.ts",
+      "quote": "When the pull request is partial and leaves part of the ticket to do, it names the ticket `Refs FIX-1` instead, with a `Partial: <what remains>` line, and the ticket stays open; a pull request that completes the ticket is never written with `Refs`.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "pr:open and CI read the body's declaration; no example command with an empty body shows it"
+      }
+    },
+    {
+      "id": "brief-the-tracker-also-completes-the-ticket",
+      "source": "src/ticket-mode/worker-files/work-pull-request-steps.ts",
+      "quote": "The tracker also completes the ticket on merge when it reads any of `closes`, `close`, `closed`, `closing`, `fix`, `fixes`, `fixed`, `fixing`, `resolve`, `resolves`, `resolved`, `resolving`, `complete`, `completes`, `completed`, `completing`, `implement`, `implements`, `implemented`, `implementing` followed by a ticket key ANYWHERE in the body, code spans and quoted examples included, whatever else the body says: a partial body never writes one next to the ticket's key, even to quote it, and describes the example in words instead (\"the closing keyword followed by the key\").",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "pr:open and the closes report read the body; no CI step of this repository is shown to run that test's function"
+      }
+    },
+    {
+      "id": "brief-an-after-merge-line-of-the",
+      "source": "src/ticket-mode/worker-files/work-pull-request-steps.ts",
+      "quote": "An After-merge line of the ticket, wherever it stands, is not partial: the board completes the ticket when the pull requests merge and lists those lines, so a pull request that leaves only After-merge lines names the ticket `Closes FIX-1`.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "pr:open and CI read the body's declaration; no example command with an empty body shows it"
+      }
+    },
+    {
+      "id": "brief-the-key-goes-after-none-never",
+      "source": "src/ticket-mode/worker-files/work-pull-request-steps.ts",
+      "quote": "The key goes after `none`, never straight after a closing word.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "nothing reads where the key stands in that line"
+      }
+    },
+    {
+      "id": "brief-exit-code-3-means-the-pull",
+      "source": "src/ticket-mode/worker-files/work-pull-request-steps.ts",
+      "quote": "Exit code 3 means the pull request exists: do not run it again, and run only the step its message names.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-when-a-decision-the-plan-or",
+      "source": "src/ticket-mode/worker-files/work-pull-request-steps.ts",
+      "quote": "When a Decision, the plan or the ticket says the work must not merge until something else has happened, open it with `--hold \"<what it waits for>\"` (or hold one already open with `pr:open edit <number> --hold \"<what it waits for>\"`): it is then a draft that only the owner releases.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-never-use-it-for-unfinished-work",
+      "source": "src/ticket-mode/worker-files/work-pull-request-steps.ts",
+      "quote": "Never use it for unfinished work.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "it explains how to use a command and asks nothing a check can see"
+      }
+    },
+    {
+      "id": "brief-end-the-round-at-the-push",
+      "source": "src/ticket-mode/hook/ci-wait.ts",
+      "quote": "**End the round at the push.** Push, write the outcome file, and end your turn.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the Stop hook judges the end of a turn"
+      }
+    },
+    {
+      "id": "brief-do-not-wait-on-ci-and",
+      "source": "src/ticket-mode/hook/ci-wait.ts",
+      "quote": "Do not wait on CI and do not wait for the review: the board watches both, and wakes this run with a new round on a red required check (a check that failed for the infrastructure's reason is rerun first) and on review feedback.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/hook/ci-wait.test.ts",
+        "title": "A11-306: `gh pr checks … --watch` is refused by the Bash hook, whatever else the command says",
+        "job": "suite"
+      },
+      "part": "the hook refuses a watch of CI; a turn can still end on a wait"
+    },
+    {
+      "id": "brief-wait-on-a-process-you-started",
+      "source": "src/ticket-mode/worker-files/review-brief-rules.ts",
+      "quote": "Wait on a process you started yourself, such as a build or a test run, in the foreground, with a blocking command, and keep each Bash call under 10 minutes.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the Stop hook refuses a turn with no outcome and no event to wake it"
+      }
+    },
+    {
+      "id": "brief-never-end-your-turn-to-wait",
+      "source": "src/ticket-mode/worker-files/review-brief-rules.ts",
+      "quote": "Never end your turn to wait for it, and never wait with `run_in_background` or a background task: the board reads a turn that ends without an outcome file as a run that stopped.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the Stop hook refuses a turn with no outcome and no event to wake it"
+      }
+    },
+    {
+      "id": "brief-the-one-background-wait-the-brief",
+      "source": "src/ticket-mode/worker-files/review-brief-rules.ts",
+      "quote": "The one background wait the brief allows is a Monitor on a process you started detached (with `nohup`, `&`, `setsid` or a unit), since such a process wakes you when it ends only if a Monitor is armed on its PID or its log, such as `until ! kill -0 <pid>; do sleep 5; done`: write `working` for it only while that Monitor runs, since a bare `working` for a detached process is refused.",
+      "enforcer": {
+        "kind": "unverifiable",
+        "reason": "the Stop hook refuses a turn with no outcome and no event to wake it"
+      }
+    },
+    {
+      "id": "brief-end-needs-human-only-for-an",
+      "source": "src/ticket-mode/worker-files/review-brief-rules.ts",
+      "quote": "End `needs-human` only for an item on the escalation list.",
+      "enforcer": {
+        "kind": "test",
+        "file": "src/ticket-mode/decisions/escalation-stop.test.ts",
+        "title": "A11-257: a needs-human outcome that names no item, or one that is not on the list, is refused, and is held only for the bound every refusal has",
+        "job": "suite"
+      },
+      "part": "the Stop hook refuses an item that is not on the list; it cannot tell whether the item fits"
+    },
+    {
+      "id": "brief-start-the-line-that-disputes-a",
+      "source": "src/ticket-mode/worker-files/review-brief-rules.ts",
+      "quote": "Start the line that disputes a decision with `Disputes a decision:`, and the line that says the plan's own decision cannot be met, with the evidence, with `Plan cannot be met:`: if the reviewer is still not convinced at the same head, the board sends the dispute to the planner (where this machine has one), who can change a decision of the plan, and then back to you.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "whether a decision is disputed is the worker's to say"
+      }
+    },
+    {
+      "id": "brief-never-rebase-and-never-force-push",
+      "source": "src/ticket-mode/worker-files/review-brief-rules.ts",
+      "quote": "Never rebase, and never force-push.",
+      "enforcer": {
+        "kind": "hook",
+        "command": "git push --force"
+      },
+      "part": "the hook refuses the force push; nothing looks for a rebase"
+    },
+    {
+      "id": "brief-never-write-needs-human-and-never",
+      "source": "src/ticket-mode/worker-files/review-brief-rules.ts",
+      "quote": "Never write `needs-human`, and never ask a person to re-run CI, for checks that did not start while the pull request is CONFLICTING or DIRTY.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "why a check has not started is read from the pull request"
+      }
+    },
+    {
+      "id": "brief-do-not-wait-for-checks-that",
+      "source": "src/ticket-mode/worker-files/review-brief-rules.ts",
+      "quote": "Do not wait for checks that have not started or have not finished, and do not write `needs-human` for them: they are not on the escalation list, and the board watches them.",
+      "enforcer": {
+        "kind": "judgment",
+        "reason": "why a check has not started is read from the pull request"
+      }
+    },
+    {
+      "id": "brief-never-merge-approve-request-a-review",
+      "source": "src/ticket-mode/worker-files/review-brief.ts",
+      "quote": "Never merge, approve, request a review, force-push, run a workflow, or post to Slack.",
+      "enforcer": {
+        "kind": "hook",
+        "command": "gh pr merge 1"
+      },
+      "part": "the hook refuses a merge, a review, `--reviewer`, a workflow run and a force push; only the merge is tried here. Marking ready is judged apart, and nothing stops a post to Slack or a review asked through `gh api`"
+    },
+    {
+      "id": "brief-one-call-one-job-do-not",
+      "source": "src/ticket-mode/brief-text/worker-rules/one-call-line.ts",
+      "quote": "**One call, one job**: do not put a long heredoc and a command with `$( ... )` in one call.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a call that does two jobs is not refused"
+      }
+    },
+    {
+      "id": "brief-write-files-with-the-write-or",
+      "source": "src/ticket-mode/brief-text/worker-rules/one-call-line.ts",
+      "quote": "Write files with the Write or Edit tool, or in a call of their own, then run the tests in another.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "a call that does two jobs is not refused"
+      }
     }
   ]
 }

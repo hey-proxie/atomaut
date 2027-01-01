@@ -22,6 +22,19 @@ export type TestReport = Readonly<{
   tests: readonly TestResult[];
   files: ReadonlyArray<Readonly<{ testPath: string; status: string }>>;
   unhandledErrors: ReadonlyArray<Readonly<{ message: string }>>;
+  /** Test files that were not run, and why: their journeys are skipped or failed with that reason. */
+  unrun?: Readonly<Record<string, RunVerdict>>;
+}>;
+
+/** What a report says of one test file or of one of its tests. */
+export type Pathed = Readonly<{ testPath: string }>;
+
+/** What the machine has for the UI's tests, and how it builds and runs them. `build` answers why it could not, or null. `run` takes files named from `ui/`. */
+export type UiMachine = Readonly<{
+  isInstalled: boolean;
+  hasChromium: boolean;
+  build: () => string | null;
+  run: (files: readonly string[]) => TestRun;
 }>;
 
 /** What a run of the test files answered: the report, or null with the end of the runner's output when it wrote none. */
@@ -92,6 +105,12 @@ export type ResultSources = Readonly<{ host: JourneyHost; earlier: Earlier }>;
 
 /** One run of the runner: where its report goes, and the journey to break. */
 export type RunnerAsk = Readonly<{ reportPath: string; fault: string | null }>;
+
+/** A checkout the journeys run in, and where its Chromium is looked for. */
+export type Checkout = Readonly<{ root: string; chromiumPath: string }>;
+
+/** Where a runner runs: its checkout or package folder, and the config it is given. */
+export type Runner = Readonly<{ cwd: string; config: string }>;
 
 /** The catalogue file. */
 export type Catalogue = Readonly<{ journeys: readonly Journey[] }>;

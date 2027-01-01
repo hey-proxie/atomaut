@@ -75,12 +75,18 @@ export async function onboard(options: OnboardOptions, injected: OnboardDependen
   await ensureHerdr(dependencies);
   const hostFile = hostFilePath(dependencies.env, dependencies.home, (path) => readHostText(path, dependencies));
   const profile = options.profile === undefined ? null : await profileFor(options, heldClones(hostFile, dependencies), dependencies);
-  const host = await currentHost(hostFile, dependencies);
+  const { host, isFirstSetUp } = await foundHost(hostFile, dependencies);
   const clones = await clonesOf({ options, profile, host, deps: dependencies });
   const { next, terminal } = await settingsOf({ options, profile, host, clones }, dependencies);
   writeHostFiles({ hostFile, next, updateChannel: options.updateChannel, autoUpdate: options.autoUpdate }, dependencies);
-  await finishOnboard({ options, terminal, host: next }, dependencies);
+  await finishOnboard({ options, terminal, host: next, isFirstSetUp }, dependencies);
   return hostFile;
+}
+
+/** The host file at `hostFile` as this run found it, read through `dependencies`, and whether there was none: then the machine is set up for the first time. */
+async function foundHost(hostFile: string, dependencies: Session) {
+  const isFirstSetUp = !dependencies.exists(hostFile);
+  return { host: await currentHost(hostFile, dependencies), isFirstSetUp };
 }
 
 async function settingsOf({ options, profile, host, clones }: SettingsInput, dependencies: Session): Promise<SettingsResult> {
