@@ -21,8 +21,8 @@ import type { Asserted, BurstRun, Form, ProfiledThread } from "./check-in-burst.
 const SEEN = ["check-in", "ticket-0", "ticket-1", "host-read"];
 /** A unit with no process and no journal, so that no hold of a board this host does run is read. */
 const UNIT = "--unit=check-in-burst-test.service";
-const INSPECTED: Form = { options: ["--quiet=1", "--settle=0"], ends: "2 bursts, inspector closed" };
-const UNINSPECTED: Form = { options: ["--no-inspector", "--settle=4"], ends: "1 bursts, inspector never opened" };
+const INSPECTED: Form = { options: ["--quiet=1", "--settle=0"], ends: String.raw`2 bursts, \d+ calls failed, inspector closed` };
+const UNINSPECTED: Form = { options: ["--no-inspector", "--settle=4"], ends: String.raw`1 bursts, \d+ calls failed, inspector never opened` };
 
 test("a burst profiles the board, names what held it and leaves no inspector open", { skip: process.platform !== "linux" }, async () => {
   await using folder = await mkdtempDisposable(join(tmpdir(), "check-in-burst-"));

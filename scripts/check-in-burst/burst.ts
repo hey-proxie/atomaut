@@ -47,8 +47,15 @@ async function measure(settings: Settings, recorder: Recorder): Promise<void> {
   await sleepUntil(Date.now() + settings.settleMs);
   await closed(recorder);
   await quiet(started, progress);
-  const made = progress.made.filter((burst) => !burst.isVoid).length;
-  process.stdout.write(`${made} bursts, inspector ${settings.isInspected ? "closed" : "never opened"}\nresults: ${started.folder}\n`);
+  const inspector = settings.isInspected ? "closed" : "never opened";
+  process.stdout.write(`${summaryOf(progress)}, inspector ${inspector}\nresults: ${started.folder}\n`);
+}
+
+/** How many of the bursts `made` in `progress` count, and how many of their calls failed: a run whose calls fail has not made the burst it says. PURE. */
+function summaryOf({ made }: Progress): string {
+  const counted = made.filter((burst) => !burst.isVoid);
+  const failed = counted.flatMap(({ calls }) => calls).filter(({ isOk }) => !isOk).length;
+  return `${counted.length} bursts, ${failed} calls failed`;
 }
 
 /** The run of `settings` that `recorder` has just opened, and its progress, with nothing made yet. */

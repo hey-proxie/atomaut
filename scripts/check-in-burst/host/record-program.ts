@@ -9,8 +9,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { readBoardClients } from "../../../src/mcp/board/board-client.ts";
 import { readHealth, readQueue } from "../../../src/mcp/board/board-reads.ts";
+import type { ViewEntry } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { loopMinutesPath } from "../../../src/ticket-mode/instance-health/loop-minutes.ts";
-import { isLive } from "../../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
+import { LIVE } from "../../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
+import type { Phase } from "../../../src/ticket-mode/queue/queue-entries-and-outcomes/queue-entry/run.types.ts";
 import { readTicketSettings } from "../../../src/ticket-mode/settings/host-file-reading.ts";
 import { closeInspector, inspect, isListening, startProfiles, stopProfiles } from "./inspector.ts";
 import type { Inspection } from "./inspector.types.ts";
@@ -211,5 +213,10 @@ function toolOf(pid: number): string {
 /** The keys the `ticket` reads ask for: of the live runs, then of the queued ones. */
 async function ticketKeys(): Promise<string[]> {
   const { entries } = await readQueue(readBoardClients().board);
-  return [...entries.filter(isLive), ...entries.filter(({ status }) => status === "queued")].map(({ key }) => key).slice(0, KEYS);
+  return keysOf(entries);
+}
+
+/** The keys of the live runs among `entries`, then of the queued ones, as many as a burst reads. PURE. */
+export function keysOf(entries: readonly ViewEntry[]): string[] {
+  return [...entries.filter(({ phase }) => LIVE.has(phase as Phase)), ...entries.filter(({ phase }) => phase === "queued")].map(({ ticket }) => ticket.key).slice(0, KEYS);
 }

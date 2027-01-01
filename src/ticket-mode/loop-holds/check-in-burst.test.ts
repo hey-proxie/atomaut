@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { holdsOf, report } from "../../../scripts/check-in-burst/host/analyse-program.ts";
 import { asking } from "../../../scripts/check-in-burst/host/inspector.ts";
 import { splitCall } from "../../../scripts/check-in-burst/host/parts.ts";
+import { keysOf } from "../../../scripts/check-in-burst/host/record-program.ts";
 import { holdsIn, seenIn } from "../../../scripts/check-in-burst/host/samples-reading.ts";
 import type { CpuProfile } from "./loop-holds.types.ts";
 
@@ -96,4 +97,9 @@ test("the samples of a burst say how stale the snapshot grew and how many holds 
   const sample = { at: 9000, tookMs: 5, board: { p99Ms: 20, maxMs: 30, windowMs: 60_000, at: 60_000 }, requests: null, snapshotAgeMs: 400, holds: { lastHour: 1, longestMs: 1100, longestIn: null }, diskFullPct: 0 };
   const later = { ...sample, at: 11_000, snapshotAgeMs: 4200, holds: { ...sample.holds, lastHour: 2 } };
   assert.deepEqual(seenIn([sample, later], { from: 10_000, to: 12_000 }), { isSampled: true, loopMaxMs: 30, snapshotAgeMs: 4200, diskFullPct: 0, newHolds: 1 });
+});
+
+test("the ticket reads ask for the keys of the live runs, then of the queued ones, as each entry's ticket names it", () => {
+  const entries = [{ ticket: { key: "HEY-2" }, phase: "queued" }, { ticket: { key: "HEY-3" }, phase: "finished" }, { ticket: { key: "HEY-1" }, phase: "running" }];
+  assert.deepEqual(keysOf(entries as unknown as Parameters<typeof keysOf>[0]), ["HEY-1", "HEY-2"]);
 });
