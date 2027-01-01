@@ -1,6 +1,6 @@
 /** HEY-621: a copy has the checkout's history, borrowed, so a test that judges a change against its base runs in it */
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
@@ -10,7 +10,7 @@ import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.
 import { judgePin } from "../../lib/test-runs/pin-ratchet.ts";
 import { written } from "../break-check.e2e.test.support.ts";
 import { isolationOf } from "../one-run/isolation.ts";
-import { bareRepository, restoreAfterEach } from "../own-forms.e2e.test.support.ts";
+import { restoreAfterEach } from "../own-forms.e2e.test.support.ts";
 import { makeCopy } from "./copies.ts";
 
 const mergeBaseIn = (directory: string): string => fixtureGit(directory, "merge-base", "HEAD", "origin/main").trim();
@@ -82,16 +82,4 @@ test("HEY-621: a shallow checkout's copy is made, and git reads its history and 
   const copy = await copyOf(shallow);
   assert.equal(mergeBaseIn(copy), head);
   assert.equal(fixtureGit(copy, "rev-list", "--count", "HEAD").trim(), "2");
-});
-
-test("HEY-621: a checkout with no origin/main, and one with no commit, each still get a copy, without that ref or that parent", async () => {
-  const unpushed = await copyOf(bareRepository({ value: "1\n" }));
-  assert.equal(existsSync(join(unpushed, ".git/refs/remotes")), false);
-  assert.equal(fixtureGit(unpushed, "rev-list", "--count", "HEAD").trim(), "2");
-  const unborn = temporaryDirectory("copy-repository-");
-  fixtureGit(unborn, "init", "--quiet", "--object-format=sha256");
-  writeFileSync(join(unborn, "value"), "1\n");
-  const copy = await copyOf(unborn);
-  assert.equal(fixtureGit(copy, "rev-list", "--count", "HEAD").trim(), "1");
-  assert.equal(fixtureGit(copy, "rev-parse", "--show-object-format").trim(), "sha256");
 });

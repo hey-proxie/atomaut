@@ -1,5 +1,6 @@
 /** The names of the variables of a run that no test may see, and the drop of them from a test run's environment. */
 import { CORES_ENV, JOBS_ENV, MEMORY_ENV, RUN_ENV, RUN_NAMESPACE_ENV, SHARE_ENV } from "../../ticket-mode/jobserver/budget-arguments.ts";
+import { MEMORY_FOLDER_ENV, SESSION_TMPDIR_ENV } from "../../ticket-mode/memory-folder/environment.ts";
 
 /** The host file the run laid. A process whose `ATOMAUT_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
 export const TEST_HOST_LAID_ENV = "ATOMAUT_TEST_HOST_LAID";
@@ -28,6 +29,17 @@ const GH_ROUTING_ENV = ["HERDR_WORKSPACE_ID", "ATOMAUT_GH_ROLE"] as const;
 
 /** WHAT A REVIEWER'S SEAT CARRIES: the instance its verdict door claims as. A test that runs the door with it sees one `gh` call more than CI does. */
 const REVIEWER_SEAT_ENV = ["ATOMAUT_INSTANCE"] as const;
+
+/**
+ * WHAT MOVES A SESSION'S SMALL FOLDERS TO MEMORY (HEY-661, ADR 0037). The session's preload makes a test's folder in `/dev/shm` and leaves a link of its name in `TMPDIR`, which removing the folder does not
+ * take away, so a test that lists `TMPDIR` found it. The preload reads both at each call.
+ */
+const MEMORY_FOLDER_RUN_ENV = [MEMORY_FOLDER_ENV, SESSION_TMPDIR_ENV] as const;
+
+/** Take out of `environment` what sends a session's folders to memory, so the run and all it starts make theirs in `TMPDIR`. */
+export function dropMemoryFolderVariables(environment: NodeJS.ProcessEnv): void {
+  for (const name of MEMORY_FOLDER_RUN_ENV) Reflect.deleteProperty(environment, name);
+}
 
 /** Take out of `environment` what an agent's run carries, and what a `budget run` told its command. */
 export function dropRunVariables(environment: NodeJS.ProcessEnv): void {

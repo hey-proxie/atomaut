@@ -1,7 +1,7 @@
 /**
  * What keeps a run of the tests from acting on this host (HEY-439). A fault can break the very code that keeps a test inside its own folder, so a run does not rely on that code.
  * Where bubblewrap can make one, a run is in a sandbox: everything is read-only but its copy and a temporary folder of its own, it has no network, and `/run`, where the sockets of the user's manager
- * and of other programs are, is empty. Everywhere it gets a stand-in that refuses to start a unit, and no variable that leads out: not the manager's, not the ssh agent's, and none of the tool's that
+ * and of other programs are, is empty. Everywhere it gets a stand-in that refuses to start a unit, and no variable that leads out: not the manager's, not the ssh agent's, none that signs `gh` in, and none of the tool's that
  * names a path. It is also told where the person's corepack cache and pnpm home are, which its own `HOME` would hide, and to fetch no package manager and not to check the install (HEY-505), so that `pnpm` runs with no network.
  */
 import { execFile } from "node:child_process";
@@ -17,11 +17,15 @@ import type { Fault } from "../index.types.ts";
 import type { Isolated } from "../index/copies.types.ts";
 
 const WAYS_OUT = ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "SSH_AUTH_SOCK"];
+/** HEY-661: what signs `gh` in. A copy names its checkout's `origin`, so with no sandbox, and so with the network, a run that kept one could write to that repository. */
+const SIGN_INS = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_CONFIG_DIR", "HERDR_WORKSPACE_ID", "ATOMAUT_GH_ROLE"];
 const TOOL_PREFIX = /^(ATOMAUT|AGENT_ORG)_/;
 const NAMES_A_PATH = /(^|[:=])[/~]/;
 const STAND_IN = '#!/bin/sh\necho "atomaut break-check: a run of the tests starts no unit" >&2\nexit 1\n';
 const RUNNABLE = 0o755;
-const CLOSED = ["--die-with-parent", "--unshare-pid", "--unshare-net", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run"];
+/** HEY-661: a `/proc` of the sandbox's own pid namespace lists no lock whose taker has ended, as `flock`'s has, so the host's list is bound over it. `-try`: a system may have none. */
+const HOST_LOCKS = ["--ro-bind-try", "/proc/locks", "/proc/locks"];
+const CLOSED = ["--die-with-parent", "--unshare-pid", "--unshare-net", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", ...HOST_LOCKS, "--tmpfs", "/tmp", "--tmpfs", "/run"];
 const SANDBOX_HOME = "/tmp/home";
 /** Newer pnpm checks the install before `exec`, finds another store under the run's `HOME` and installs again, which needs the network and writes into the copy. pnpm 12 reads the first name (HEY-111) and pnpm 10 the second. */
 const NO_INSTALL_CHECK = ["pnpm_config_verify_deps_before_run=false", "npm_config_verify_deps_before_run=false"];
@@ -53,7 +57,8 @@ export async function isolationOf({ directory, root, job, isSandboxed, folder, l
 /** The environment changes, as `env` takes them, that close the ways out of `environment` and give a run `home` and `temporary`. PURE. */
 export function closedEnvironment(environment: NodeJS.ProcessEnv, home: string, temporary: string): string[] {
   const named = Object.entries(environment).filter(([name, value]) => value !== undefined && TOOL_PREFIX.test(name) && NAMES_A_PATH.test(value)).map(([name]) => name);
-  const unset = [...WAYS_OUT, ...named].flatMap((name) => ["-u", name]);
+  const signedIn = SIGN_INS.filter((name) => environment[name] !== undefined);
+  const unset = [...new Set([...WAYS_OUT, ...signedIn, ...named])].flatMap((name) => ["-u", name]);
   return [...unset, `HOME=${home}`, `TMPDIR=${temporary}`, `COREPACK_HOME=${corepackFolderOf(environment)}`, ...pnpmHomesOf(environment).map((folder) => `PNPM_HOME=${folder}`), NO_FETCH, ...NO_INSTALL_CHECK];
 }
 

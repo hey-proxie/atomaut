@@ -4,8 +4,10 @@ import { chmodSync, readFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
 
+import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { SHARE_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { command } from "../ticket-mode/jobserver/budget-command.test.support.ts";
 import { main } from "../ticket-mode/jobserver/budget-command.ts";
@@ -16,7 +18,7 @@ import type { Beside, Inside } from "./break-check-grows.e2e.test.types.ts";
 import { breakCheck } from "./command.ts";
 import { askerOver } from "./host-share/held-cores.ts";
 import { budgetArguments } from "./host-share/share.ts";
-import { bareRepository, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
+import { restoreAfterEach } from "./own-forms.e2e.test.support.ts";
 
 const BASE = { "app/check.mjs": `import { isSmall } from "./size.ts";\nif (!isSmall(1) || isSmall(9)) process.exit(1);\n`, "app/size.ts": "export const isSmall = (n: number): boolean => true;\n" };
 const CHANGED = { "app/size.ts": "export const isSmall = (n: number): boolean => n < 5;\n" };
@@ -24,10 +26,20 @@ const MEMORY_BYTES = 4 * 1024 ** 3;
 
 restoreAfterEach("PATH", SHARE_ENV);
 
+/** A checkout of `BASE` with `CHANGED` written over it and not committed. */
+const changedCheckout = copiedRepository("break-check-grows-checkout-", (root) => {
+  written(root, BASE);
+  fixtureGit(root, "init", "--quiet");
+  fixtureGit(root, "add", "--all");
+  fixtureGit(root, "commit", "--quiet", "--message=base");
+  written(root, CHANGED);
+  return { root };
+});
+
 /** Run break-check under the lease it takes itself while another lease holds all but one core, which is released before the second ask when `isReleased`. */
 async function checkedBesideALease({ isReleased }: Beside) {
   const noted = notingSystemdRun();
-  const root = bareRepository(BASE, CHANGED);
+  const { root } = changedCheckout();
   const made = await command({ scopes: false });
   const [other] = asked(made.desk, { pid: 2, jobs: 11 }).answers;
   assert.ok(other);

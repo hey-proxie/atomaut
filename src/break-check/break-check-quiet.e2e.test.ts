@@ -3,18 +3,32 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { fixtureGit } from "../lib/git/git-fixture.ts";
-import { repository } from "./break-check.e2e.test.support.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import { repository, written } from "./break-check.e2e.test.support.ts";
 import type { Files } from "./break-check.e2e.test.types.ts";
 import { breakCheck } from "./command.ts";
 
+const VALUE = "export const value = (given: number): number => given + 1;\n";
+/** A checkout whose one committed source is `VALUE`. */
+const valued = copiedRepository("break-check-quiet-", (root) => {
+  written(root, { "src/value.ts": VALUE });
+  fixtureGit(root, "init", "--quiet");
+  fixtureGit(root, "add", "--all");
+  fixtureGit(root, "commit", "--quiet", "--message=base");
+  return { root };
+});
+
 test("HEY-439: a change of only types, comments or a moved file asks for no copy, share or test run", async () => {
-  const value = "export const value = (given: number): number => given + 1;\n";
   const changes: Files[] = [
     { "src/value.ts": "export const value = (given: number | bigint): unknown => (given as number) + 1;\n" },
-    { "src/value.ts": `// said\n${value}` },
+    { "src/value.ts": `// said\n${VALUE}` },
   ];
-  const typesAndComments = changes.map((changed) => repository({ "src/value.ts": value }, changed));
-  const moved = repository({ "src/value.ts": value }, {});
+  const typesAndComments = changes.map((changed) => {
+    const { root } = valued();
+    written(root, changed);
+    return root;
+  });
+  const moved = valued().root;
   fixtureGit(moved, "mv", "src/value.ts", "src/moved.ts");
   for (const root of [...typesAndComments, moved]) await assertNothingAsked(root);
 });
