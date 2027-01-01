@@ -13,7 +13,7 @@ import { noteStop } from "../desk/desk-stop.ts";
 import type { Ask, Lease, ReadLook } from "../index.types.ts";
 import { parkedLease } from "../waiting/parking.ts";
 import { calledBack, calledBy, givingBackOf, givingBackWords } from "./called-back.ts";
-import { couldHoldOf, resizedTo, shareNow } from "./elastic.ts";
+import { couldHoldOf, owedJobs, resizedTo, shareNow } from "./elastic.ts";
 import type { ElasticLease } from "./elastic.types.ts";
 import { returnedMemory } from "./memory-return.ts";
 import { isAnyShort, wideElastic, wideResized, wideSized } from "./wide.ts";
@@ -275,4 +275,10 @@ test("HEY-658: a claim booked under its limit is short of memory until what it c
   assert.deepEqual([isShort([]), isShort([held])], [false, false]);
   const larger = { ...claim, allowedBytes: 20 * GB };
   assert.equal(isAnyShort([larger], { sample, state: null, ledger: [], runCores: 0 }), true);
+});
+
+test("HEY-658: two waiting claims are owed their jobs where what they could grow back is free once", () => {
+  const claim = { jobs: 1, memoryBytes: 3 * GB, allowedBytes: 10 * GB, isLimitBooked: true as const };
+  const sample = hostSample({ availableBytes: FLOOR + 16 * GB });
+  assert.equal(owedJobs([claim, claim], { sample, state: null, ledger: [], runCores: 0 }), 2);
 });
