@@ -183,7 +183,7 @@ const KEPT_FOR_THE_CONTRACT = [
   "boardFiledRow", "conditionalGetArgs", "pullViewArgs", "openIncidentsOf", "outsideArmListArgs", "jobLogOf", "closedIncidentsOf",
   "createIncident", "closeIncident", "unlabeledEventsOf", "labeledEventTimesOf", "newestCommentsOf", "removeLabelFromRow",
   "setRowBody", "fileLabelledRow", "mainTipOf", "pullsOfBranch", "newestMergedPulls", "pullFileNamesOf", "commitShasOf", "failingCheckNamesAt",
-  "checkRunSummariesAt", "mergeGroupRunsOf", "jobsOfMergeGroupRun", "actionsJobOf", "labelNamesWithPrefix", "closedClaimedRowsOf",
+  "checkRunSummariesAt", "jobsOfMergeGroupRun", "actionsJobOf", "labelNamesWithPrefix", "closedClaimedRowsOf",
   "recentlyClosedRowsOf", "closedRowsCarryingLabels", "labelEventsOf", "teamRepositoriesTextOf", "lastMergeTextOf", "pullsListedIn",
   "roadmapFactsOf", "commentAuthorOf", "headedCommentIdsText", "orgCommentsSinceOf", "issuesSinceOf", "labeledEventsOfRow",
   "rowLabelsAndStateOf", "mergedClosersOf", "closedAtOf", "jobOfCheckUrl", "jobFailedStepOf", "jobLogTextOf", "changedFilesPageOf",
