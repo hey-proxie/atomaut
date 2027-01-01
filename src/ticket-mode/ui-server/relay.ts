@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { API_BODY_BYTES, readJson, sendJson } from "../board-routes/local-http.ts";
 import { proxy } from "../remote-access/remote-proxy.ts";
+import { SERVICE_PAGE_CSP } from "./build-serving.ts";
 import type { EndedRun } from "./index.types.ts";
 import { endedPage } from "./pages.ts";
 import type { BodyRead, CallTarget, CodeReply, ConnectionLink, Exchange, Relay, TerminalReply, WorkerLink } from "./relay.types.ts";
@@ -124,6 +125,6 @@ async function readCallBody(request: IncomingMessage, response: ServerResponse):
  */
 function sendEnded(response: ServerResponse, connection: string, ended: EndedRun): void {
   response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
-    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'" });
+    "Content-Security-Policy": SERVICE_PAGE_CSP });
   response.end(endedPage(connection, ended));
 }

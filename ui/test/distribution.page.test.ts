@@ -44,6 +44,24 @@ describe("the build, as static files", () => {
     expect(pages.filter((path) => /url\(\s*["']?data:/.test(readFileSync(path, "utf8")))).toEqual([]);
   });
 
+  it("links the icons and names the home screen in every page, the two redirects included", () => {
+    const pages = filesUnder(DIST).filter((path) => path.endsWith(".html"));
+    expect(pages.map((path) => path.slice(DIST.length + 1))).toEqual(expect.arrayContaining(["index.html", "settings/index.html"]));
+    for (const path of pages) {
+      const tags = readFileSync(path, "utf8").match(/<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>|<meta name="apple-mobile-web-app-title"[^>]*>/g) ?? [];
+      expect({ path, tags: tags.map((tag) => tag.replaceAll(/\s*\/?>$/g, "")) }).toEqual({
+        path,
+        tags: [
+          '<link rel="icon" href="/favicon.ico" sizes="32x32"',
+          '<link rel="icon" href="/favicon.svg" type="image/svg+xml"',
+          '<link rel="apple-touch-icon" href="/apple-touch-icon.png"',
+          '<link rel="manifest" href="/manifest.webmanifest"',
+          '<meta name="apple-mobile-web-app-title" content="atomaut"',
+        ],
+      });
+    }
+  });
+
   it("names no http(s) address in a page or a stylesheet", () => {
     const pages = filesUnder(DIST).filter((path) => path.endsWith(".html") || path.endsWith(".css"));
     expect(pages.length).toBeGreaterThan(1);

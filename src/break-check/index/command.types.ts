@@ -3,6 +3,7 @@ import type { UnitControl } from "../../ticket-mode/jobserver/index.types.ts";
 import type { Choice } from "../faults/chosen-faults.types.ts";
 import type { Slot } from "../host-share/give-way.types.ts";
 import type { Shares } from "../host-share/held-cores.types.ts";
+import type { AskKept } from "../host-share/kept-cores.types.ts";
 import type { Fault, Say, Tried } from "../index.types.ts";
 import type { Linked } from "./copies.types.ts";
 
@@ -63,6 +64,8 @@ export type BreakCheckDependencies = Readonly<{
   canSandbox: SandboxProbe;
   /** How long a suite slot is waited for before the host counts as busy; left out, 3 minutes. */
   slotWaitMs?: number;
+  /** How the board is told that the `budget run` this is in keeps its cores; left out, the board is asked over its socket. */
+  askKept?: AskKept;
   /** How an elastic lease is asked for its cores. */
   shares?: Shares;
 }>;

@@ -34,14 +34,20 @@ export function isFilledUnit(queue: Queue, unit: string | null): boolean {
 const isOfFilled = ({ asker }: Waiter, { isFilled }: Asks): boolean => isFilled(asker.unit);
 
 /**
- * The asks that cores are taken back for from the elastic `lease`: none that is held back, and a filled one only from another filled run.
+ * The asks that the elastic `lease` shares the cores with: none that is held back, and a filled one only when the lease is another filled run's.
  * @param asks the asks that wait, the leases, and who is filled
- * @param lease the lease that would give, when one is asked of
+ * @param lease the elastic lease, when one is asked about
  */
 export function claimantsOn(asks: Asks, lease?: Lease): Waiter[] {
   const isFilledLease = lease !== undefined && asks.isFilled(lease.unit);
-  return inServingOrder(asks).filter((each) => heldBehind(each, asks) === undefined && (isFilledLease || !isOfFilled(each, asks)));
+  return callingAsks(asks).filter((each) => isFilledLease || !isOfFilled(each, asks));
 }
+
+/**
+ * The asks that cores may be called back for, from one lease or another: those that are not held back, in serving order, so filled ones last. Which leases each takes from is the call-back's (`resizing/called-back.ts`).
+ * @param asks the asks that wait, the leases, and who is filled
+ */
+export const callingAsks = (asks: Asks): Waiter[] => inServingOrder(asks).filter((each) => heldBehind(each, asks) === undefined);
 
 /**
  * The asks in the order they are served: those that book a parked lease again, then those that are not filled, then the filled ones, each part in the order it has. The suites of a part are in the order they asked (HEY-552), and one that books its lease as a suite's is not put in front.
@@ -79,13 +85,6 @@ export const isKeptFromGrowing = (lease: Lease, asks: Asks): boolean => isElasti
 export function withoutGrowth(share: ShareNow, lease: Lease, asks: Asks): ShareNow {
   const isKept = share.jobs > lease.jobs && isKeptFromGrowing(lease, asks);
   return isKept ? { jobs: lease.jobs, reason: "a command of a ticket a person queued waits, so this one does not grow" } : share;
-}
-
-/** The leases of `asks` in two parts, those of no filled run and those of filled ones, since each gives cores back to asks of its own; an empty part is left out. PURE. */
-export function byWhoTheyGiveTo(asks: Asks): Lease[][] {
-  const { ledger, isFilled } = asks;
-  const parts = [ledger.filter((lease) => !isFilled(lease.unit)), ledger.filter((lease) => isFilled(lease.unit))];
-  return parts.filter((part) => part.length > 0);
 }
 
 /** Why a filled ask is held back behind the ask `first`. PURE. */

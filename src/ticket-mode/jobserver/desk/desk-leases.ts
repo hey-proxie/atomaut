@@ -16,8 +16,11 @@ export function heldLease(maker: Maker, ask: HoldAsk): Lease {
   return { ...made, at, ...learntHeld(ask), ...(ask.givesBack === true && { givesBack: true as const }), ...(ask.suite !== undefined && { suite: ask.suite }), ...(baselineBytes !== undefined && { baselineBytes }), ...elasticHeld(elastic) };
 }
 
-/** What a lease put back keeps of having booked what its command was seen to use (HEY-581): its `learnt` record, and that it was a fixed one (`wasFixed`) of the `jobs` it holds, by which its next memory is worked out. */
-const learntHeld = ({ learnt, wasFixed, jobs }: HoldAsk): Pick<Lease, "learnt" | "coresUsed"> => ({ ...(learnt !== undefined && { learnt }), ...(wasFixed === true && { coresUsed: { jobs, wasFixed: true } }) });
+/** What a lease put back keeps of having booked what its command was seen to use (HEY-581): its `learnt` record, and that it was a fixed one (`wasFixed`) of the `jobs` it holds, by which its next memory is worked out. One whose command `runsBreakCheck` keeps its cores (HEY-655). */
+const learntHeld = ({ learnt, wasFixed, jobs, runsBreakCheck }: HoldAsk): Pick<Lease, "learnt" | "coresUsed"> => {
+  const used = { jobs, ...(wasFixed === true && { wasFixed }), ...(runsBreakCheck === true && { hasParts: true as const }) };
+  return { ...(learnt !== undefined && { learnt }), ...((wasFixed === true || runsBreakCheck === true) && { coresUsed: used }) };
+};
 
 /** What a lease put back keeps of its `elastic` record. An elastic one is marked `recalled`, for its holder's next `share` to correct; a wide one is not, since no `share` comes, and it keeps the most its workers held (HEY-528). */
 function elasticHeld(elastic: HoldAsk["elastic"]): Pick<Lease, "elastic" | "recalled" | "mostJobs"> {
@@ -44,7 +47,8 @@ export function leaseOf({ seams, ledger }: Maker, { ask, asker }: Pick<Waiter, "
   const named = { ...lease, ...(ask.command !== undefined && { command: ask.command }), ...(ask.jobs !== undefined && { asked: ask.jobs }), ...(ask.ownJobs === true && { ownJobs: true as const }), ...leastNamed(ask), ...(ask.single === true && { single: true as const }) };
   const widened = workers === undefined ? named : { ...named, mostJobs: workers, elastic: wideElastic(seams.peaks(), ask, { ...wanted, workers, added }) };
   const scoped = ask.scope === undefined ? widened : { ...widened, scope: ask.scope };
-  return ask.detached === true ? { ...scoped, detached: true } : scoped;
+  const told = ask.runsBreakCheck === true ? { ...scoped, coresUsed: { jobs: scoped.jobs, hasParts: true as const } } : scoped;
+  return ask.detached === true ? { ...told, detached: true } : told;
 }
 
 /**

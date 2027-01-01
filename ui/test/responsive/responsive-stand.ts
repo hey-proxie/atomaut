@@ -1,6 +1,6 @@
 import type { BrowserContext } from "playwright-core";
 
-import type { QueueView } from "../../src/api/types.ts";
+import type { PluginsAnswer, QueueView } from "../../src/api/types.ts";
 import { PERSONAL } from "../fixtures.ts";
 import type { InstanceAnswers, Stand } from "../fixtures.types.ts";
 import { HERE } from "../fixtures/stand-defaults.ts";
@@ -54,6 +54,9 @@ const notified = (): readonly Run[] => [
 /** The plugins of the Plugins board's host: Slack publishes, so Uninstall has something to confirm. */
 const PUBLISHING_HOST = { tickets: { ...BOARD_HOST.tickets, providers: { ...BOARD_HOST.tickets.providers, publish: { provider: "slack", enabled: true } } } };
 
+/** The contract every plugin of the Plugins screen shows: fixed, so that a contract raised in a package does not age its baselines (HEY-657). */
+export const PINNED_CONTRACT = "1.9";
+
 /**
  * Answers every read the page at `route` makes of the stand: Settings' and Plugins' own on a Settings page, whose stand-in answers the queue as its own (`routeSettings`).
  * @param context the browser context the reads are answered in
@@ -64,7 +67,13 @@ export async function serveResponsive(context: BrowserContext, route: string, op
   await serveInstance(context, { stand: responsiveStand(options) });
   if (!route.startsWith("/settings")) return;
   await routeSettings(context, settingsOf());
-  await routePlugins(context, pluginsOf({ answer: () => answerOf({ host: PUBLISHING_HOST }) }));
+  await routePlugins(context, pluginsOf({ answer: publishingAnswer }));
+}
+
+/** The Plugins screen's answer: the publishing host's, with every plugin's contract pinned. */
+export function publishingAnswer(): PluginsAnswer {
+  const answer = answerOf({ host: PUBLISHING_HOST });
+  return { ...answer, concerns: answer.concerns.map((concern) => ({ ...concern, plugins: concern.plugins.map((plugin) => ({ ...plugin, contract: PINNED_CONTRACT })) })) };
 }
 
 /**

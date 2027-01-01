@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pair this browser</title>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="atomaut">
 <style>
   :root { --bg: #f7f7f8; --panel: #fff; --text: #1d1d20; --muted: #6b6b76; --line: #e3e3e8; --accent: #3b5bdb; --bad: #c92a2a; }
   @media (prefers-color-scheme: dark) { :root { --bg: #141417; --panel: #1d1d22; --text: #ececf1; --muted: #9a9aa6; --line: #2e2e36; --accent: #748ffc; --bad: #ff6b6b; } }
@@ -11,6 +16,7 @@
   body { margin: 0; font: 14px/1.45 system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
   main { max-width: 440px; margin: 12vh auto 0; padding: 0 16px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 20px; }
+  .mark { display: block; margin: 0 0 12px; }
   h1 { font-size: 18px; margin: 0 0 8px; }
   p { margin: 0 0 16px; color: var(--muted); }
   code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
@@ -25,6 +31,7 @@
 <body>
 <main>
   <div class="panel">
+    <img class="mark" src="/favicon.svg" alt="" width="32" height="32">
     <h1>Pair this browser with the ticket board</h1>
     <p>Run <code>atomaut ticket:pair</code> on this machine, then type the code it prints before it expires. Each code works once. This browser then stays paired.</p>
     <form id="pair">
