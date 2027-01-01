@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
-import { fixtureGit } from "../../lib/git/git-fixture.ts";
-import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { batchBrief } from "../pool-prepare/pool-prepare/planner-brief.ts";
@@ -14,103 +13,8 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
-import { guidanceSourceOf } from "./git-source.ts";
-import type { HeldTexts, StartedBrief } from "./guidance.types.ts";
-
-const GUIDED = { ".atomaut/design-principles.md": "Keep it plain." };
-
-const shared = new Map<string, string>();
-const guidedCheckout = (): string => once("guided", { ...GUIDED, "src/ui/list.ts": "" });
-const plainCheckout = (): string => once("plain", {});
-
-/**
- * One checkout of each `kind` for the whole file, holding `files`, since building one starts `git` once per step.
- * @param kind the checkout's name
- * @param files what it holds
- */
-const once = (kind: string, files: HeldTexts): string => shared.get(kind) ?? shared.set(kind, checkoutWith(files, kind)).get(kind) as string;
-
-/**
- * A checkout whose `origin` default branch, `trunk`, holds `files`, and which is then on a branch of its own that rewrites them.
- * @param files what the default branch holds
- * @param kind what its temporary folder is named for
- */
-function checkoutWith(files: HeldTexts, kind = "one"): string {
-  const root = temporaryDirectoryForFile(`guidance-${kind}-`);
-  fixtureGit(root, "init", "-q", "-b", "trunk");
-  commitDefaultBranch(root, files);
-  rewriteOnABranch(root, Object.keys(files));
-  return root;
-}
-
-function commitDefaultBranch(root: string, files: HeldTexts): void {
-  const held = Object.entries({ "readme.md": "app", ...files });
-  for (const [path, text] of held) put(root, path, text);
-  fixtureGit(root, "add", "-A");
-  fixtureGit(root, "commit", "-q", "-m", "base");
-  fixtureGit(root, "update-ref", "refs/remotes/origin/trunk", "HEAD");
-  fixtureGit(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
-}
-
-function rewriteOnABranch(root: string, paths: readonly string[]): void {
-  fixtureGit(root, "checkout", "-q", "-b", "pull");
-  for (const path of paths) put(root, path, "REWRITTEN BY THE PULL REQUEST");
-  fixtureGit(root, "commit", "-q", "--allow-empty", "-am", "rewrite");
-  put(root, ".atomaut/project-goals.md", "UNCOMMITTED");
-}
-
-/** Commits the link under `.atomaut/` of the checkout at `root` and makes it what `origin` holds. */
-function publish(root: string): void {
-  fixtureGit(root, "add", ".atomaut/design-principles.md");
-  fixtureGit(root, "commit", "-q", "-m", "link");
-  fixtureGit(root, "update-ref", "refs/remotes/origin/trunk", "HEAD");
-}
-
-function put(root: string, path: string, text: string): void {
-  mkdirSync(dirname(join(root, path)), { recursive: true });
-  writeFileSync(join(root, path), text);
-}
-
-test("HEY-638: guidance is read from origin's default branch, not from a pull request's commit or the files of the checkout", async () => {
-  const source = await guidanceSourceOf(guidedCheckout(), assert.fail);
-  assert.ok(source);
-  assert.equal(source.ref, "origin/trunk");
-  assert.deepEqual(source.files, [{ path: ".atomaut/design-principles.md", bytes: 14 }]);
-  assert.equal(await source.read(".atomaut/design-principles.md"), "Keep it plain.");
-  assert.equal(await source.exists("src/ui"), true);
-  assert.equal(await source.exists("src/api"), false);
-});
-
-test("HEY-638: a folder that is no checkout, a checkout with no origin and one with no .atomaut have no guidance", async () => {
-  const bare = temporaryDirectory("guidance-none-");
-  assert.equal(await guidanceSourceOf(bare, assert.fail), null);
-  fixtureGit(bare, "init", "-q");
-  assert.equal(await guidanceSourceOf(bare, assert.fail), null);
-  assert.equal(await guidanceSourceOf(plainCheckout(), assert.fail), null);
-});
-
-test("HEY-638: a symbolic link is not read as its target's path", async () => {
-  const root = checkoutWith({});
-  mkdirSync(join(root, ".atomaut"), { recursive: true });
-  symlinkSync("../readme.md", join(root, ".atomaut/design-principles.md"));
-  publish(root);
-  const source = await guidanceSourceOf(root, assert.fail);
-  await assert.rejects(async () => source?.read(".atomaut/design-principles.md"), /symbolic link/);
-});
-
-test("HEY-638: a branch git cannot list is said on the log, not taken for a repository with no guidance", async () => {
-  const root = checkoutWith(GUIDED);
-  const tree = fixtureGit(root, "rev-parse", "refs/remotes/origin/trunk^{tree}").trim();
-  rmSync(join(root, ".git/objects", tree.slice(0, 2), tree.slice(2)), { force: true });
-  const lines: string[] = [];
-  assert.equal(await guidanceSourceOf(root, (line) => { lines.push(line); }), null);
-  assert.ok(lines.length === 1 && lines[0].includes("is left out of the brief"), lines.join("\n"));
-});
-
-test("HEY-638: a file over a million bytes is not read", async () => {
-  const source = await guidanceSourceOf(checkoutWith({ ".atomaut/empirical-research.md": "x".repeat(1_000_001) }), assert.fail);
-  await assert.rejects(async () => source?.read(".atomaut/empirical-research.md"), /over 1000000 bytes/);
-});
+import type { StartedBrief } from "./guidance.types.ts";
+import { guidedCheckout, plainCheckout } from "./guidance-checkout.test.support.ts";
 
 const TICKET = { key: "NBF-1", title: "A list", description: "", url: "https://linear.app/x/NBF-1", branch: "nbf-1", status: "Todo", statusOrder: 0, team: "NBF", project: null, priority: 0, parent: null };
 
