@@ -1,8 +1,8 @@
 # Improvements: the problems that repeat
 
-`atomaut improve` ranks the problems that keep coming back, and lists the attempts made to improve on them. Both commands only read the board's files: they ask no model and no code host, and write nothing. Nothing on the board runs them.
+`atomaut improve` ranks the problems that keep coming back, tests a change to the worker's brief that is meant to lower one, and lists the attempts made. `rank` and `list` only read the board's files: they ask no model and no code host. Nothing on the board runs any of them.
 
-Testing a proposed change is not built yet. [The checklist](../continuous-improvement/HEY-642.md) says what is left.
+A model-written patch and publishing a draft are not built yet. [The checklist](../continuous-improvement/HEY-642.md) says what is left.
 
 ## Commands
 
@@ -10,6 +10,7 @@ Testing a proposed change is not built yet. [The checklist](../continuous-improv
 atomaut improve rank            # the last 28 days
 atomaut improve rank --days=14  # 1 to 35, the days the record keeps
 atomaut improve list            # every attempt on record
+atomaut improve propose --problem=send-back:acceptance --patch=criteria.patch --hypothesis='Checking each criterion lowers acceptance misses.'
 ```
 
 A sample of `rank`, made up to show the form (no figure in it is a measurement):
@@ -37,4 +38,65 @@ Not ranked:
 
 ## The ledger
 
-`<stateDir>/tickets/improvements/ledger.jsonl` gets a line when an attempt starts and one when it ends. An attempt with no end line is listed as interrupted. After a live attempt that did not help, its problem waits 30 days, which `rank` says; the same patch is not tried again on the same problem. A simulated attempt blocks neither. No command writes the ledger yet.
+`<stateDir>/tickets/improvements/ledger.jsonl` gets a line when an attempt starts and one when it ends. An attempt with no end line is listed as interrupted. After a live attempt that did not help, its problem waits 30 days, which `rank` says; the same patch is not tried again on the same problem. A simulated attempt blocks neither. `propose` writes it.
+
+## Testing a patch
+
+`propose` takes one ranked problem and a patch a person wrote. It is simulated unless it says `--live --max-usd=<n>`, and a simulated attempt calls no model and measures nothing: it shows that the patch is accepted and the chain runs. A live one also needs `tickets.evalLive` ([judging a change](evaluation.md)).
+
+| Word | Meaning |
+| --- | --- |
+| `--problem` | a fingerprint `rank` lists as ranked |
+| `--patch` | a unified diff against the `HEAD` of the atomaut checkout |
+| `--hypothesis` | what the change is expected to do, logged with the use of the holdout set |
+| `--days` | the ranked period, 28 when not given |
+| `--plan` | the evaluation plan, `default-plan.json` when not given |
+| `--repo` | the atomaut checkout, the installed tool's own when not given. It is only read |
+| `--live --max-usd=<n>` | real trials, and the most they may spend |
+
+An example patch, labelled as one and not a measured gain, adds to step 3 of the brief: "Check each criterion by running something, and write down what it showed."
+
+### What a patch may change
+
+One passage of at most 600 characters, added inside one text of `src/ticket-mode/worker-files/work-brief.ts`. Both versions of the file are parsed, so a removed or reworded rule, a second passage, a new `${`, a change to code, a rename, a link, a mode change and any other file are refused. That is what keeps the evaluator, the cases, the holdout set, the approval gates and the budgets out of a proposal's reach. The evaluator that runs is the installed tool's.
+
+### What is run
+
+- The candidate is a commit in a throwaway clone. Your checkout, its branches and its remotes are not touched.
+- The cases are every captured holdout case but those of any ticket on record that showed the problem.
+- Both versions first write a brief for one made-up ticket. Equal briefs end the attempt as `not exercised`.
+- Fewer cases than the plan's `minimumCases` ends it before any trial.
+
+### How an attempt ends
+
+| Verdict | When |
+| --- | --- |
+| `qualified` | live, better, no broken limit, and a plan no laxer than `default-plan.json` in any field |
+| `rejected` | live, and worse or a broken limit |
+| `inconclusive` | no useful difference, insufficient evidence, too few cases, not exercised, interrupted, or a failed evaluation |
+| `simulated` | the trials were simulated |
+
+An attempt that stopped before any trial makes nothing wait and counts against no limit. One attempt is under way on a host at a time, and one live attempt may start in any 7 days.
+
+Until the sandbox can run merged work on a repository (HEY-654), a live attempt on atomaut's own cases ends inconclusive.
+
+### The folder
+
+Each attempt is kept in `<stateDir>/tickets/improvements/<id>/`, readable by its owner only, and `propose` prints its path:
+
+```text
+inconclusive: too few cases: 12 holdout cases are free of the evidence, and the plan asks at least 20
+proposal: /home/me/.cache/atomaut/tickets/improvements/2027-01-01T00-00-00-000Z-4242
+```
+
+(The lines above are made up to show the form.) It holds `proposal.md` (hypothesis, evidence, paired results, limitations, costs, rollback), `proposal.json`, `patch.diff`, `plan.json`, and, when trials ran, `results.json` and `report.md`. It can hold case names and run logs, so treat it as private. Nothing is published from it.
+
+Folders are removed 180 days after their last change, and the clone of a killed attempt, by the next `atomaut improve` command. The ledger stays. Removing `tickets/improvements/` forgets every attempt.
+
+## Risks and rollback
+
+- A change can come to fit a worn holdout set.
+- A ranked problem is an association, not a cause.
+- Added text can argue with a rule already in the brief. Only a person reading it can catch that.
+
+`propose` changes nothing outside its folder, the ledger and the holdout log, so there is nothing to roll back after it.

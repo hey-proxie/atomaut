@@ -6,7 +6,8 @@ export type Verdict = "qualified" | "rejected" | "inconclusive" | "simulated";
 
 export type StartedLine = Readonly<{ v: 1; kind: "start"; id: string; at: number; fingerprint: string; patchHash: string; base: string; mode: Mode }>;
 
-export type EndedLine = Readonly<{ v: 1; kind: "end"; id: string; at: number; verdict: Verdict; reason?: string; costUsd: number | null }>;
+/** `ran: false` marks an end before any trial: nothing was measured or spent, so it makes nothing wait and counts against no limit. */
+export type EndedLine = Readonly<{ v: 1; kind: "end"; id: string; at: number; verdict: Verdict; reason?: string; costUsd: number | null; ran?: false }>;
 
 export type LedgerLine = StartedLine | EndedLine;
 

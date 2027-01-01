@@ -8,7 +8,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { appendSendBack } from "../paperwork/send-backs.ts";
 import { lessonsPath, writeLessons } from "../retro/lessons-store.ts";
-import { improveAnswer, USAGE } from "./command.ts";
+import { improveAnswer, proposalOf, USAGE } from "./command.ts";
 import { appendLedger } from "./ledger.ts";
 import { boardOf, readRankInput } from "./sources.ts";
 import type { Board } from "./sources.types.ts";
@@ -27,10 +27,10 @@ function board(): Board {
 
 test("on an empty state directory rank and list say there is nothing and write no file", async () => {
   const empty = board();
-  const ranked = await improveAnswer(["rank"], () => empty, NOW);
+  const ranked = await improveAnswer(["rank"], () => empty, { now: NOW });
   assert.match(ranked, /No repeated problem in the period\./);
   assert.doesNotMatch(ranked, /not read/);
-  assert.equal(await improveAnswer(["list"], () => empty, NOW), "No attempt on record.");
+  assert.equal(await improveAnswer(["list"], () => empty, { now: NOW }), "No attempt on record.");
   assert.deepEqual(readdirSync(empty.stateDir), []);
 });
 
@@ -46,12 +46,12 @@ test("rank reads send-backs, the outcome log, lessons and the ledger of the stat
   for (const ticket of tickets) appendSendBack(filled.stateDir, { at: AT, url: `https://github.com/o/app/pull/${ticket.slice(2)}`, head: "h", kind: "code", reason: "acceptance" });
   writeLessons(filled.stateDir, "o/app", [{ id: "L1", text: "Check each criterion.", since: AT, confirmedAt: AT, runs: tickets.map((ticket) => `${ticket}@${AT}`) }]);
   appendLedger(filled.stateDir, { v: 1, kind: "start", id: "a", at: AT, fingerprint: "send-back:acceptance", patchHash: "p", base: "b", mode: "live" });
-  const ranked = await improveAnswer(["rank"], () => filled, NOW);
+  const ranked = await improveAnswer(["rank"], () => filled, { now: NOW });
   assert.match(ranked, /send-back:acceptance: sent back: acceptance\n {3}score unknown, 3 tickets: T-1, T-2, T-3/);
   assert.match(ranked, /lesson:o\/app:L1: Check each criterion\./);
   assert.match(ranked, /human minutes unknown, review rounds unknown, cost unknown/);
   assert.match(ranked, /not again before 2027-01-27/);
-  assert.match(await improveAnswer(["list"], () => filled, NOW), /a {2}2026-12-28 {2}send-back:acceptance {2}live {2}interrupted/);
+  assert.match(await improveAnswer(["list"], () => filled, { now: NOW }), /a {2}2026-12-28 {2}send-back:acceptance {2}live {2}interrupted/);
 });
 
 test("the board is that of the run's host file, else of the host's own, and names the file its prices are read from", () => {
@@ -64,14 +64,14 @@ test("the board is that of the run's host file, else of the host's own, and name
 
 test("prices that cannot be read are said, and the ranking is still given", async () => {
   const { stateDir: stateDirectory } = board();
-  assert.match(await improveAnswer(["rank"], () => ({ stateDir: stateDirectory, hostPath: "/nowhere" }), NOW), /the price table: not read[\s\S]*No repeated problem/);
+  assert.match(await improveAnswer(["rank"], () => ({ stateDir: stateDirectory, hostPath: "/nowhere" }), { now: NOW }), /the price table: not read[\s\S]*No repeated problem/);
 });
 
 test("a lessons folder that cannot be listed is said, and the rest is still ranked", async () => {
   const broken = board();
   mkdirSync(join(broken.stateDir, "tickets"));
   writeFileSync(join(broken.stateDir, "tickets", "lessons"), "a file where the folder goes");
-  assert.match(await improveAnswer(["rank"], () => broken, NOW), /lessons: not read[\s\S]*No repeated problem/);
+  assert.match(await improveAnswer(["rank"], () => broken, { now: NOW }), /lessons: not read[\s\S]*No repeated problem/);
 });
 
 test("a lessons file, an outcome log and a record that cannot be read are each named, and rank still answers", async () => {
@@ -80,7 +80,7 @@ test("a lessons file, an outcome log and a record that cannot be read are each n
   writeFileSync(join(broken.stateDir, "tickets", "outcomes.jsonl"), "not json\n");
   writeLessons(broken.stateDir, "o/app", []);
   writeFileSync(lessonsPath(broken.stateDir, "o/app"), "not json");
-  const ranked = await improveAnswer(["rank"], () => broken, NOW);
+  const ranked = await improveAnswer(["rank"], () => broken, { now: NOW });
   assert.match(ranked, /the record of runs: not read/);
   assert.match(ranked, /the outcome log: not read/);
   assert.match(ranked, /lessons of o\/app: not read/);
@@ -102,12 +102,29 @@ test("the tickets of a window are those with work from its start up to, and not 
 
 test("--days sets the period, from 1 to the 35 days the record keeps", async () => {
   const empty = board();
-  assert.match(await improveAnswer(["rank", "--days=35"], () => empty, NOW), /2026-11-24 to 2026-12-29/);
-  assert.match(await improveAnswer(["rank"], () => empty, NOW), /2026-12-01 to 2026-12-29/);
-  assert.match(await improveAnswer(["rank", "--days=1"], () => empty, NOW), /2026-12-28 to 2026-12-29/);
-  for (const days of ["0", "36", "1.5", "x"]) await assert.rejects(improveAnswer(["rank", `--days=${days}`], () => empty, NOW), /whole number from 1 to 35/);
+  assert.match(await improveAnswer(["rank", "--days=35"], () => empty, { now: NOW }), /2026-11-24 to 2026-12-29/);
+  assert.match(await improveAnswer(["rank"], () => empty, { now: NOW }), /2026-12-01 to 2026-12-29/);
+  assert.match(await improveAnswer(["rank", "--days=1"], () => empty, { now: NOW }), /2026-12-28 to 2026-12-29/);
+  for (const days of ["0", "36", "1.5", "x"]) await assert.rejects(improveAnswer(["rank", `--days=${days}`], () => empty, { now: NOW }), /whole number from 1 to 35/);
 });
 
 test("any other command is refused with the usage", async () => {
-  for (const argv of [[], ["publish"], ["list", "x"]]) await assert.rejects(improveAnswer(argv, board, NOW), { message: USAGE });
+  for (const argv of [[], ["publish"], ["list", "x"]]) await assert.rejects(improveAnswer(argv, board, { now: NOW }), { message: USAGE });
+});
+
+const NAMED = ["--problem=send-back:acceptance", "--patch=p.patch", "--hypothesis= Fewer misses. "];
+
+test("propose is simulated unless it says --live with a limit, and needs a problem, a patch and a hypothesis", () => {
+  assert.deepEqual(proposalOf(NAMED), { fingerprint: "send-back:acceptance", patch: "p.patch", hypothesis: "Fewer misses.", days: 28, plan: null, repo: null, maxUsd: null });
+  const live = proposalOf([...NAMED, "--live", "--max-usd=5", "--days=7", "--plan=a.json", "--repo=/r"]);
+  assert.deepEqual([live.maxUsd, live.days, live.plan, live.repo], [5, 7, "a.json", "/r"]);
+  for (const words of [["--live"], ["--max-usd=5"], ["--live", "--max-usd=0"]]) assert.throws(() => proposalOf([...NAMED, ...words]), /--live goes with --max-usd/);
+  for (let at = 0; at < NAMED.length; at += 1) assert.throws(() => proposalOf(NAMED.toSpliced(at, 1)), /propose needs/);
+  assert.throws(() => proposalOf(["--problem=a", "--patch=b", "--hypothesis=  "]), /propose needs/);
+});
+
+test("propose is handed to the board's dependencies", async () => {
+  const empty = board();
+  const proposing = async (given: Board) => ({ board: given, now: () => NOW, toolRoot: "/tool", evaluator: { refusal: () => "no sandbox here", run: () => Promise.reject(new Error("unused")) } });
+  await assert.rejects(improveAnswer(["propose", ...NAMED], () => empty, { now: NOW, proposing }), /no sandbox here/);
 });
