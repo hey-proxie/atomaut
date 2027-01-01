@@ -44,7 +44,10 @@ test("HEY-679: the list says of a pull request the queue's time ran out on what 
   const { url, head, removal } = pull(null);
   const at = Date.parse(present(removal, "the removal").at);
   await changeQueueReturn(stateDirectory, url, { now: at, change: () => ({ head, at, timedOut: true, returned: { at, after: at }, putBack: [at] }) });
-  const [, answer] = await unqueuedRoute({ now: () => at + 60 * 60_000, codeHost, repositories: oneRepository, stateDir: stateDirectory });
-  const told = (answer as UnqueuedReadAnswer).repositories[0].pulls[0] as ToldPull;
-  assert.match(told.unstarted ?? "", /^the merge queue's time for its checks ran out; the arm bot was asked at 06:12Z and it is still out: queue it by hand$/);
+  const toldAfter = async (minutes: number) => {
+    const [, answer] = await unqueuedRoute({ now: () => at + minutes * 60_000, codeHost, repositories: oneRepository, stateDir: stateDirectory });
+    return ((answer as UnqueuedReadAnswer).repositories[0].pulls[0] as ToldPull).unstarted;
+  };
+  assert.equal(await toldAfter(1), "the merge queue's time for its checks ran out; put back at 06:12Z");
+  assert.equal(await toldAfter(60), "the merge queue's time for its checks ran out; the arm bot was asked at 06:12Z and it is still out: queue it by hand");
 });

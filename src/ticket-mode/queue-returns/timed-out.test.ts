@@ -72,6 +72,8 @@ test("HEY-679: nothing asks for a draft or for one somebody holds", async () => 
   pullOf(draft).record = { draft: true };
   await watching(draft.pool);
   assert.match(note(draft) ?? "", /not queued again: it is a draft/);
+  const { why } = await keptOf(draft);
+  assert.equal(why, "it is a draft", "why is kept for check_in");
   const held = thrownOut();
   writeHolds(held.fixture.settings.stateDir, { [URL]: { key: "NBF-1", since: 1, review: { head: pullOf(held).head, by: "a-reviewer" } } });
   await watching(held.pool);
@@ -159,6 +161,8 @@ test("HEY-679: a second removal that is barred is named at once, though the firs
   removed(run, timedOut(0), timedOut(1));
   await watching(run.pool);
   assert.equal(run.entry().queueHeads?.[URL]?.step, "named");
+  const { why } = await keptOf(run);
+  assert.equal(why, "it conflicts with its base", "why is kept for check_in beside the earlier put-back");
 });
 
 test("HEY-679: a head put back once for unstarted jobs and once for a timeout is said to be put back 2 times", () => {

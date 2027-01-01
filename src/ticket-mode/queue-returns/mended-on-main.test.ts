@@ -12,6 +12,7 @@ import type { FakeHost, SeedHost } from "../pool-merge-queue/merge-queue-fixture
 import { causeWords, mainVerdict } from "./causes.ts";
 import { mainRedsOf, noteMainReds, RED_GAP_MS, RED_KEPT_MS } from "./main-reds.ts";
 import type { Run } from "./mended-on-main.types.ts";
+import { loadQueueReturns } from "./store.ts";
 
 const MINUTE = 60_000;
 /** When the merge group's run started, before the removal. */
@@ -194,4 +195,22 @@ test("HEY-679: two looks at once both record their red, and a red last seen exac
   await Promise.all([look(["a"], NOW), look(["b"], NOW)]);
   await look(["c"], NOW + RED_KEPT_MS);
   assert.deepEqual(Object.keys(await mainRedsOf(directory, REPO)).toSorted((first, second) => first.localeCompare(second)), ["a", "b", "c"]);
+});
+
+test("HEY-679: every removal main caused is kept, so none of them counts toward the head's limits", async () => {
+  const run = thrownOut(redOnMain);
+  await watching(run.pool);
+  present(run.host.pullAt(URL), "the pull request").queue = removedFrom(removal(0), removal(1));
+  run.clock.at = removal(1).at + MINUTE;
+  await watching(run.pool);
+  const returns = await loadQueueReturns(run.fixture.settings.stateDir);
+  assert.deepEqual(returns[URL].excused, [removal(0).at, removal(1).at]);
+});
+
+test("HEY-679: a run that says no start time counts a red seen at its removal", async () => {
+  const run = thrownOut((host) => host.seedDefaultBranch(REPO, [], GREEN));
+  Object.assign(run.host, { readCiRun: async () => ({}) as CiRun });
+  await seenRed(run, removal(0).at);
+  await watching(run.pool);
+  assert.equal(asks(run), 1);
 });
