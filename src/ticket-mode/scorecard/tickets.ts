@@ -18,7 +18,8 @@ export function ticketsOf(sources: ScorecardSources): TicketFacts[] {
   return [...new Set([...found.keys(), ...blocked.keys()])].map((ticket): TicketFacts => {
     const own = ownOf(found.get(ticket) ?? { events: [], records: [], entry: undefined }, hosted);
     const waits = (blocked.get(ticket) ?? []).map(({ at, ms }): Blocked => ({ from: ms === null ? null : at - ms, to: at }));
-    return { ticket, repositories: repositories.get(ticket)?.length ? repositories.get(ticket) ?? [] : [UNKNOWN_REPOSITORY], ...factsOf(own, sources.prices ?? []), blocked: waits };
+    const named = repositories.get(ticket) ?? [];
+    return { ticket, repositories: named.length > 0 ? named : [UNKNOWN_REPOSITORY], ...factsOf(own, sources.prices ?? []), blocked: waits };
   });
 }
 

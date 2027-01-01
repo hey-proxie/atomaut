@@ -22,7 +22,7 @@ const successes = ({ window, tickets }: Period): TicketFacts[] => tickets.filter
 const keysOf = (tickets: readonly TicketFacts[]): string[] => tickets.map(({ ticket }) => ticket);
 
 /** The line of `count` left out for `why`, or none for 0. PURE. */
-const left = (why: string, count: number): LeftOut[] => (count === 0 ? [] : [{ why, count }]);
+const leftOutFor = (why: string, count: number): LeftOut[] => (count === 0 ? [] : [{ why, count }]);
 
 const ratio = (numerator: number, denominator: number): number | null => (denominator === 0 ? null : numerator / denominator);
 
@@ -37,7 +37,7 @@ function perDay(period: Period): Measured {
   const done = successes(period);
   const days = (period.window.until - period.window.since) / DAY_MS;
   const unsure = period.tickets.filter(({ standing }) => standing.kind === "unknown" && isWithin(standing.at, period.window));
-  return { value: done.length / days, numerator: done.length, denominator: days, leftOut: left("the state of a pull request is not known", unsure.length), tickets: keysOf(done) };
+  return { value: done.length / days, numerator: done.length, denominator: days, leftOut: leftOutFor("the state of a pull request is not known", unsure.length), tickets: keysOf(done) };
 }
 
 const firstPass = (period: Period): Measured => overReviewed(period, ({ reviews }) => (firstPassOf({ reviews }) === true ? 1 : 0));
@@ -50,7 +50,7 @@ function overReviewed(period: Period, counted: PerTicket): Measured {
   const reviewed = done.filter(({ reviews }) => reviews.length > 0);
   const numerator = reviewed.reduce((sum, ticket) => sum + counted(ticket), 0);
   const unknown = reviewed.length === 0 ? { unknown: done.length === 0 ? NO_SUCCESS : "no successful ticket has a review on record" } : {};
-  return { value: ratio(numerator, reviewed.length), numerator, denominator: reviewed.length, leftOut: left("no review on record", done.length - reviewed.length), tickets: keysOf(reviewed.filter((ticket) => counted(ticket) > 0)), ...unknown };
+  return { value: ratio(numerator, reviewed.length), numerator, denominator: reviewed.length, leftOut: leftOutFor("no review on record", done.length - reviewed.length), tickets: keysOf(reviewed.filter((ticket) => counted(ticket) > 0)), ...unknown };
 }
 
 /** All that was spent in `period`, on failed and abandoned tickets too, over its successful tickets. PURE. */
@@ -59,7 +59,7 @@ function costPerSuccess(period: Period): Measured {
   const spends = period.tickets.flatMap((ticket) => ticket.spends).filter(({ at }) => isWithin(at, period.window));
   const dollars = spends.reduce((sum, spend) => sum + spend.dollars, 0);
   const unrecordedRounds = done.filter((ticket) => ticket.spends.length === 0).length;
-  const measured = { numerator: dollars, denominator: done.length, leftOut: left("no round on record", unrecordedRounds), tickets: keysOf(done) };
+  const measured = { numerator: dollars, denominator: done.length, leftOut: leftOutFor("no round on record", unrecordedRounds), tickets: keysOf(done) };
   if (done.length === 0) return { ...measured, value: null, unknown: NO_SUCCESS };
   if (spends.every((spend) => !spend.isPriced)) return { ...measured, value: null, numerator: null, unknown: "no tokens of the period could be read and priced" };
   const isFloor = unrecordedRounds > 0 || spends.some((spend) => spend.isFloor);
@@ -71,7 +71,7 @@ function blockedByAgents(period: Period): Measured {
   const waited = period.tickets.map((ticket) => ({ ticket, ms: blockedMs(ticket, period.window) })).filter(({ ms }) => ms > 0);
   const total = waited.reduce((sum, { ms }) => sum + ms, 0);
   const unended = period.tickets.flatMap(({ blocked }) => blocked).filter(({ from, to }) => from === null && isWithin(to, period.window));
-  return { value: total, numerator: total, denominator: waited.length, leftOut: left("waits with no end on record", unended.length), tickets: waited.map(({ ticket }) => ticket.ticket) };
+  return { value: total, numerator: total, denominator: waited.length, leftOut: leftOutFor("waits with no end on record", unended.length), tickets: waited.map(({ ticket }) => ticket.ticket) };
 }
 
 /** How much of `window` the `blocked` waits of one ticket cover, counted once where they lie over each other. PURE. */

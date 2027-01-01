@@ -1,4 +1,5 @@
 /** The scorecard of a period beside the one before (HEY-636), for the whole board and each repository. PURE. */
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { coverageOf } from "../retro-figures/coverage.ts";
 import type { Window } from "../retro-figures/figures.types.ts";
 import { DEFINITIONS } from "./definitions.ts";
@@ -58,18 +59,15 @@ const isCoveredFrom = ({ covers }: FigureDefinition, { coverage }: Ground, since
 /** The units of a ratio over what was counted, which a partial record does not make a floor. */
 const RATIOS: ReadonlySet<string> = new Set(["share", "usd per ticket", "rounds per ticket"]);
 
-/** A figure as worked out, without its `tickets`, as `measure` may be said when the sources of `definition` do not reach back over the whole period of `ground`. PURE. */
-function qualified(definition: FigureDefinition, ground: Ground, { tickets, ...measure }: Measured): Measure {
-  void tickets;
+/** What was `measured` of a figure, as it may be said when the sources of `definition` do not reach back over the whole period of `ground`. PURE. */
+function qualified(definition: FigureDefinition, ground: Ground, measured: Measured): Measure {
+  const measure = beforeOf(measured);
   if (measure.value === null || isCoveredFrom(definition, ground, ground.window.since)) return measure;
   if (definition.needsEveryMerge === true && !areMergesRead(ground.sources)) return { ...measure, ...WITHHELD };
   return RATIOS.has(definition.unit) ? measure : { ...measure, atLeast: true };
 }
 
-function beforeOf({ tickets, ...measure }: Measured): Measure {
-  void tickets;
-  return measure;
-}
+const beforeOf = (measured: Measured): Measure => withoutKeys(measured, "tickets");
 
 /** Whether `source` is among those `sources` hold. PURE. */
 function isRead(sources: ScorecardSources, source: string): boolean {

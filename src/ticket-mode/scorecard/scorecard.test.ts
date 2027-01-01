@@ -175,6 +175,7 @@ testEach("HEY-636: only a queue or retry outside a plan reopens a merged ticket"
   { name: "a talk or review session started", events: [later("started", "13:00")], successes: ["T-1", "T-2"], reopenings: 1 },
   { name: "a next pass, its last run ending with no merge", events: [later("requeued", "13:00", "next-pass"), later("started", "14:00")], successes: ["T-1", "T-2"], reopenings: 1 },
   { name: "the board's retry in the middle of a plan", events: [later("requeued", "13:00", "next-step"), later("requeued", "14:00", "retry")], successes: ["T-1", "T-2"], reopenings: 1 },
+  { name: "a queue at the very time of the merge", events: [later("queued", "10:00")], successes: ["T-1", "T-2"], reopenings: 1 },
   { name: "queued again", events: [later("queued", "13:00")], successes: ["T-1"], reopenings: 2 },
 ], ({ events, successes, reopenings }) => {
   const card = after(...events);
@@ -225,6 +226,25 @@ test("HEY-636: a ticket is dated at its last merge, as the code host says it, an
   assert.deepEqual([figureOf(retried, "successful tickets per day").tickets, figureOf(retried, "tickets reopened").value], [["T-1"], 2]);
   const stepped = cardOf({ record: { begun: at(20), events: [...EVENTS, event("T-2", "requeued", { at: at(25, "13:00"), why: "next-step" })] } });
   assert.equal(figureOf(stepped, "tickets reopened").value, 1);
+});
+
+test("HEY-636: the code host's time of a merge dates the ticket over the time the board saw it", () => {
+  const early = { url: url(3), repository: APP, number: 3, openedAt: "2026-12-24T00:00:00Z", mergedAt: "2026-12-24T12:00:00Z", firstReviewAt: null, approvedAt: null, removals: [] };
+  const card = cardOf({ pulls: [{ repository: APP, pulls: [early] }] });
+  assert.deepEqual(figureOf(card, "successful tickets per day").tickets, ["T-1"]);
+});
+
+test("HEY-636: a wait is counted from where the period begins, and one with no end is left out of its own period only", () => {
+  const waits = { "T-2>T-9": { key: "T-2", on: "T-9", kind: "files" as const, since: at(24, "23:00"), seen: at(25, "01:00"), merged: true } };
+  const waitDays = { since: "2026-12-20", days: { "2026-12-25": { waits } } };
+  const unended = [event("T-1", "wait", { at: at(23, "01:00"), on: "ticket" }), event("T-1", "finished", { at: at(23, "02:00") })];
+  const figure = figureOf(cardOf({ waitDays, record: { begun: at(20), events: unended } }), "time blocked by other agents");
+  assert.deepEqual([figure.value, figure.leftOut, present(figure.before, "the period before").leftOut], [HOUR, [], [{ why: "waits with no end on record", count: 1 }]]);
+});
+
+test("HEY-636: a record that begins with the period covers it", () => {
+  const card = cardOf({ record: { begun: PERIOD.since, events: EVENTS } });
+  assert.equal(figureOf(card, "successful tickets per day").atLeast, undefined);
 });
 
 test("HEY-636: each repository has its own figures and denominators, and a ticket in two counts in both", () => {
