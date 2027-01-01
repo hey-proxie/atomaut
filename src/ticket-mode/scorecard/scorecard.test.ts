@@ -191,6 +191,17 @@ test("HEY-636: a pull request a retry replaced does not hold its ticket, and one
   assert.deepEqual(figureOf(cardOf({ outcomes: [...OUTCOMES, first], queue }), "successful tickets per day").tickets, ["T-1"]);
 });
 
+test("HEY-636: a pull request a retry replaced still dates its ticket when the board saw it merge", () => {
+  const first = record("T-2", { since: at(24), prs: [31], rounds: [round(at(24, "09:00"), 1)] });
+  const events = [...EVENTS, merged("T-2", 31, at(27, "01:00"))];
+  const card = cardOf({ outcomes: [...OUTCOMES, first], record: { begun: at(20), events } });
+  assert.deepEqual(figureOf(card, "successful tickets per day").tickets, ["T-1"]);
+});
+
+test("HEY-636: a code host with no repository to read has given no merges", () => {
+  assert.equal(cardOf({ pulls: [] }).coverage.pulls, null);
+});
+
 test("HEY-636: a queued run's wait on a blocker counts as time blocked, and a short repository name is read as the full one", () => {
   const waits = { "T-2>T-9": { key: "T-2", on: "T-9", kind: "blocker" as const, since: at(25, "01:00"), seen: at(25, "02:00"), merged: false } };
   const waitDays = { since: "2026-12-20", days: { "2026-12-25": { waits } } };

@@ -77,7 +77,7 @@ function blockedByAgents(period: Period): Measured {
 /** How much of `window` the `blocked` waits of one ticket cover, counted once where they lie over each other. PURE. */
 function blockedMs({ blocked }: TicketFacts, window: Window): number {
   const ended = blocked.filter(({ from }) => from !== null);
-  const spans = ended.map(({ from, to }) => ({ from: Math.max(Number(from), window.since), to: Math.min(to, window.until) })).toSorted((one, two) => one.from - two.from);
+  const spans = ended.map(({ from, to }) => ({ from: Number(from), to: Math.min(to, window.until) })).toSorted((one, two) => one.from - two.from);
   let total = 0;
   let reached = window.since;
   for (const { from, to } of spans) {
