@@ -79,3 +79,8 @@ test("HEY-671: the output of a runner that is not known says that nothing could 
 test("HEY-671: a skipped suite of node's is named, though its summary counts no skipped test", () => {
   assert.deepEqual(reportOf("﹣ browser (0.1ms) # no browser\nℹ pass 1\nℹ fail 0\nℹ skipped 0\n"), { tests: [whole, skip("", "browser")] });
 });
+
+test("HEY-671: a run of no tests at all is not one in which every test was skipped", () => {
+  assert.deepEqual(unittestReport("Ran 0 tests in 0.000s\n"), { tests: [], isAllSkipped: false });
+  assert.deepEqual(reportOf("ℹ pass 0\nℹ fail 0\nℹ skipped 0\n"), { tests: [whole] });
+});

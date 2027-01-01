@@ -400,3 +400,8 @@ test("HEY-671: a command whose tests are all skipped cannot run, and says so", a
   const { results } = await wholeCommand({ end: { report: { tests: [], isAllSkipped: true }, tail: "ℹ skipped 1" } });
   assert.deepEqual(results.broken, { why: "every test of src/a.test.ts was skipped", tail: "ℹ skipped 1" });
 });
+
+test("HEY-671: output that could not be counted in one batch is still said after one that could", async () => {
+  const run: Run = async ({ files }) => ended({ report: { ...report(files), isUncounted: files.includes(NINE[0].test) } });
+  assert.deepEqual(await outcomeOf({ run, tests: NINE }), { kind: "not-caught", isSkipped: false, already: { names: [], unnamed: 0, isUncounted: true } });
+});
