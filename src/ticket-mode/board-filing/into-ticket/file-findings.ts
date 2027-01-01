@@ -16,7 +16,7 @@ import { resolve } from "../route/named.ts";
 import type { FiledKey, FindingsBoard, FirstTry, Refused, TakenFiling } from "./into-ticket.types.ts";
 import { neutralised, noteOf, partTitle, PREFACE, withParts } from "./parts.ts";
 import { isFindingList, markTaken, refuseFindings, takeFindings } from "./take.ts";
-import { release, releasingOnThrow } from "./taken-ids.ts";
+import { releasedWith, releasingOnThrow } from "./taken-ids.ts";
 import { wholeTexts } from "./whole-text.ts";
 
 /**
@@ -47,22 +47,11 @@ async function fileTaken(dependencies: TrackerWriteDependencies, filing: TakenFi
   const { ids, groups } = taken;
   const own = String(body.description ?? "");
   const description = withParts(own, groups, "heading");
-  if (description.length > TEXT_CHARS) return letGo(board, ids, refuseFindings(400, `the description with the findings is ${description.length} characters, over the limit of ${TEXT_CHARS}: name fewer`));
+  if (description.length > TEXT_CHARS) return releasedWith(board.stateDir, ids, refuseFindings(400, `the description with the findings is ${description.length} characters, over the limit of ${TEXT_CHARS}: name fewer`));
   const [first] = groups[0];
   const [status, filed] = await fileHere(dependencies, { ...body, description }, { start: startOf(own, first.title), holds: neutralised(first.text) });
-  if (status !== 200) return letGo(board, ids, [status, { error: `${(filed as Refused).error}; the findings stay held` }]);
+  if (status !== 200) return releasedWith(board.stateDir, ids, [status, { error: `${(filed as Refused).error}; the findings stay held` }]);
   return marked(board, ids, filed as FiledKey);
-}
-
-/**
- * `answer`, with `ids` let go.
- * @param board the board's state
- * @param ids the ids taken
- * @param answer what is answered
- */
-function letGo(board: FindingsBoard, ids: readonly string[], answer: Answer): Answer {
-  release(board.stateDir, ids);
-  return answer;
 }
 
 /**

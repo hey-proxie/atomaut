@@ -65,6 +65,17 @@ export function release(stateDirectory: string, ids: readonly string[]): void {
 }
 
 /**
+ * `answer`, once `ids` are let go: what a call that wrote nothing answers.
+ * @param stateDirectory the board's state directory
+ * @param ids ids the caller took
+ * @param answer what is answered
+ */
+export function releasedWith<Answered>(stateDirectory: string, ids: readonly string[], answer: Answered): Answered {
+  release(stateDirectory, ids);
+  return answer;
+}
+
+/**
  * Note that the marks of `ids` are written: they stay in use until a pass reads the marks, since a pass that started before holds the old ones.
  * @param stateDirectory the board's state directory
  * @param ids ids a call took and marked

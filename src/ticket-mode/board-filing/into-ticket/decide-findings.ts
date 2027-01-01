@@ -11,7 +11,7 @@ import { loadMarks } from "../held/marks.ts";
 import type { DecisionWrite, FindingsBoard, Refused, TakenDecision } from "./into-ticket.types.ts";
 import { withParts } from "./parts.ts";
 import { isFindingList, markTaken, refuseFindings, takeFindings } from "./take.ts";
-import { release, releasingOnThrow } from "./taken-ids.ts";
+import { releasedWith, releasingOnThrow } from "./taken-ids.ts";
 
 /**
  * Record the decision of `body`, its findings after it, in the Decisions of `key`. The limit of a decision's length is for `text` alone.
@@ -60,20 +60,9 @@ async function recordTaken(decision: TakenDecision): Promise<Answer> {
   const { write, key, body, taken } = decision;
   const { ids, groups } = taken;
   const text = withParts(String(body.text), groups, "bold");
-  if (text.length > TEXT_CHARS) return letGo(write.board, ids, refuseFindings(400, `the decision with the findings is ${text.length} characters, over the limit of ${TEXT_CHARS}: name fewer`));
+  if (text.length > TEXT_CHARS) return releasedWith(write.board.stateDir, ids, refuseFindings(400, `the decision with the findings is ${text.length} characters, over the limit of ${TEXT_CHARS}: name fewer`));
   const [status, answer] = await recordDecision(write.decisions, key, { text, ...(typeof body.who === "string" && { who: body.who }) });
-  if (status !== 200) return letGo(write.board, ids, [status, { error: `${(answer as Refused).error}; the findings stay held` }]);
+  if (status !== 200) return releasedWith(write.board.stateDir, ids, [status, { error: `${(answer as Refused).error}; the findings stay held` }]);
   const unmarked = markTaken(write.board, ids, key);
   return [200, { ...(answer as object), findings: ids, ...(unmarked !== null && { unmarked }) }];
-}
-
-/**
- * `answer`, with `ids` let go.
- * @param board the board's state
- * @param ids the ids taken
- * @param answer what is answered
- */
-function letGo(board: FindingsBoard, ids: readonly string[], answer: Answer): Answer {
-  release(board.stateDir, ids);
-  return answer;
 }
