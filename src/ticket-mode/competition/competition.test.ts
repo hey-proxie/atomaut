@@ -117,6 +117,8 @@ test("HEY-641: a builder that passes its cap leaves the reviewers only what is l
   assert.equal(over.record.programs[2].shareUsd.toFixed(3), "0.050");
   const none = await played({ builds: GOOD, limits: { maxUsd: 0.01 } });
   assert.deepEqual([outcome(none.result), none.result.reason, none.programs.length], ["ordinary", "maxUsd is spent", 0]);
+  const cent = await played({ builds: GOOD, limits: { maxUsd: 0.16 } });
+  assert.deepEqual([cent.record.programs[2].shareUsd, cent.programs.length], [0.01, 4]);
 });
 
 test("HEY-641: with a limit spent a sole qualifying candidate wins", async () => {

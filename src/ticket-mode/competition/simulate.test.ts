@@ -9,7 +9,7 @@ import { SCENARIOS } from "./scenarios.ts";
 import { PLAN, simulateCommand } from "./simulate.ts";
 
 test("HEY-641: the simulator prints each case and the comparison with the ordinary strategy, every line marked simulated", async () => {
-  const out = join(temporaryDirectory("competition-simulate-"), "kept");
+  const out = join(temporaryDirectory("competition-simulate-"), "nested", "kept");
   let printed = "";
   assert.equal(await simulateCommand(["--out", out], (text) => { printed += text; }), 0);
   const lines = printed.trimEnd().split("\n");
@@ -26,6 +26,8 @@ test("HEY-641: the simulator prints each case and the comparison with the ordina
   assert.deepEqual(JSON.parse(read("plan.json")), PLAN);
   assert.equal(PLAN.maxMedianCostRise, 2.5);
   assert.match(read("report.json"), /"mode": "simulated"/);
+  const { cases, trials } = JSON.parse(read("results.json"));
+  assert.deepEqual([cases[0], trials[0].taskCommit], ["case-01", "01".padStart(40, "0")]);
 });
 
 test("HEY-641: without --out the simulator prints the same comparison and keeps nothing", async () => {
