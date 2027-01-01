@@ -29,10 +29,10 @@ function standIn({ name, script, isLiveOn = true }: StandIn): ClaudeHost {
 
 test("the question goes in on the input, with no tool, no setting file and none of the board's variables", async () => {
   const heard = join(root, "heard");
-  const host = standIn({ name: "answers", script: `{ cat; echo; pwd; echo "token=\${GH_TOKEN:-none} host=$ATOMAUT_HOST"; } > ${heard}\necho '{"result":"ANSWER: 1","is_error":false}'` });
+  const host = standIn({ name: "answers", script: `{ cat; echo; pwd; echo "token=\${GH_TOKEN:-none} host=$ATOMAUT_HOST gh=$GH_CONFIG_DIR"; } > ${heard}\necho '{"result":"ANSWER: 1","is_error":false}'` });
   const question = questionIn();
   assert.equal(await claudeJudge(host, ASK)(question), "ANSWER: 1");
-  assert.equal(readFileSync(heard, "utf8"), `which is better?\n${question.folder}\ntoken=none host=${join(question.folder, "no-host.json")}\n`);
+  assert.equal(readFileSync(heard, "utf8"), `which is better?\n${question.folder}\ntoken=none host=${join(question.folder, "no-host.json")} gh=${join(question.folder, "gh")}\n`);
   const words = judgeArguments(ASK);
   for (const [flag, value] of [["--tools", ""], ["--setting-sources", ""], ["--max-budget-usd", "0.5"], ["--model", "opus"], ["--effort", "medium"]]) {
     assert.equal(words[words.indexOf(flag) + 1], value, flag);

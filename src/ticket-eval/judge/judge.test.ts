@@ -87,6 +87,8 @@ function assertBlind(prompt: string): void {
   assert.match(prompt, /one answer in \[hidden\]/);
   assert.match(prompt, /another answer/);
   assert.match(prompt, /deleteAll\(\)/);
+  assert.match(prompt, /^\+made by \[hidden\] at \[hidden\] for \[hidden\]$/m);
+  assert.match(prompt, /^\+\[hidden\]$/m);
   assert.doesNotMatch(prompt, /sonnet/i);
 }
 
