@@ -213,3 +213,7 @@ test("HEY-564: twice the runners before a board file take about twice the time t
   const [once, twice] = [leastCpuMs(600), leastCpuMs(1200)];
   assert.ok(twice < once * 3.5, `${once} ms of CPU for 600 runners, ${twice} for 1200`);
 });
+
+testEach("HEY-645: a board file env -S's command only reads is let be", named(["env -S cat ready-run"]), ({ command }) => assert.equal(doesWrite(command), false));
+
+testEach("HEY-645: a board file env -S's command writes is refused", named(["env -S cp a ready-run"]), ({ command }) => assert.equal(doesWrite(command), true));

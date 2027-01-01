@@ -3,6 +3,7 @@
  *
  * @module
  */
+import { environmentSplit, singleQuoted } from "./environment-split.ts";
 import type { Given, OptionFinder, RunnerScript, ScriptReader } from "./shell-handoffs.types.ts";
 import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
 
@@ -53,7 +54,6 @@ const OPTION_RUNNERS: Readonly<Record<string, RegExp>> = {
   runuser: COMMAND_OPTION,
   script: COMMAND_OPTION,
   flock: COMMAND_OPTION,
-  env: /^(?:-\w*S|--split-string)$/,
   "nix-shell": /^(?:--run|--command)$/,
 };
 
@@ -90,7 +90,11 @@ function shellScriptOption(words: readonly string[]): string | null {
  */
 function* runnerScripts(words: readonly string[]): Generator<Given, void, undefined> {
   const scriptAt = scriptReader(words);
-  for (const at of runPositions(words)) yield* givenBy(scriptAt(at));
+  const positions = runPositions(words);
+  const wrappers = wrappersBefore(words);
+  const split = environmentSplit(words, positions, (at) => baseName(words[wrappers[at]] ?? ""));
+  for (const at of positions) if (at < split.at) yield* givenBy(scriptAt(at));
+  yield* givenBy(split.given);
 }
 
 /** Reads the script the program at a place of `words` is handed, with no text when it is handed none. */
@@ -282,7 +286,7 @@ function subcommandScript(subcommand: string, arguments_: readonly string[]): st
 function argumentsAfter(arguments_: readonly string[], verb: string): string {
   const at = arguments_.indexOf(verb);
   const given = at === -1 ? [] : operands(arguments_.slice(at + 1));
-  return given.length < 2 ? (given[0] ?? "") : given.map((word) => `'${word.replaceAll("'", String.raw`'\''`)}'`).join(" ");
+  return given.length < 2 ? (given[0] ?? "") : given.map(singleQuoted).join(" ");
 }
 
 /**
