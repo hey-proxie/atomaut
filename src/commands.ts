@@ -38,7 +38,7 @@ export const COMMAND_TABLE = {
   "dora": { program: "commands/readings/dora-cli.ts", description: "Show the four DORA metrics for each repository" },
   "eval": { program: "commands/ticket-eval/eval-cli.ts", description: "Capture past tickets and compare two versions of atomaut on them, or show the demo" },
   "errors": { program: "commands/mcp/errors-cli.ts", description: "List the units that failed or restarted, and the errors that repeat" },
-  "improve": { program: "commands/readings/improve-cli.ts", description: "Rank the problems that repeat, and list the attempts to improve on them" },
+  "improve": { program: "commands/readings/improve-cli.ts", description: "Rank the problems that repeat, test a change to the worker's brief against one, and list the attempts" },
   "monitoring": { program: "commands/mcp/monitoring-cli.ts", description: "Read the monitoring store's log lines and figures" },
   "retro": { program: "commands/mcp/retro-cli.ts", description: "Show the board's retrospective for a period" },
   "fleet:batch-now": { program: "commands/readings/fleet-gated-nightly-cli.ts", description: "Gather the open fleet-gated rows and wake the orchestrator to run them" },

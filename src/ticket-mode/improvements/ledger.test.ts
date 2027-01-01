@@ -4,7 +4,7 @@ import { appendFileSync, statSync } from "node:fs";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { appendLedger, attemptsOf, ledgerPath, readLedger, refusalOf, WAIT_MS, waitsUntil } from "./ledger.ts";
+import { appendLedger, attemptsOf, ledgerPath, readLedger, refusalOf, WAIT_MS, waitsUntil, weeklyRefusal } from "./ledger.ts";
 import type { LedgerLine, Mode, Verdict } from "./ledger.types.ts";
 import { listText } from "./text.ts";
 
@@ -71,4 +71,11 @@ test("the same patch on the same problem is never tried again live", () => {
 test("a simulated attempt measured nothing, so it blocks neither its patch nor its problem", () => {
   const attempts = attemptsOf([started("a", "simulated"), ended("simulated"), started("b", "simulated")]);
   assert.equal(refusalOf(attempts, { fingerprint: PROBLEM, patchHash: "p1" }, AT), null);
+});
+
+test("a live attempt counts against the week until exactly 7 days after it started", () => {
+  const attempts = attemptsOf([started("a"), ended("qualified")]);
+  const week = 7 * 86_400_000;
+  assert.match(String(weeklyRefusal(attempts, AT + week - 1, 1)), /1 live attempts started in the last 7 days/);
+  assert.equal(weeklyRefusal(attempts, AT + week, 1), null);
 });
