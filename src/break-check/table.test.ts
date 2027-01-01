@@ -14,15 +14,15 @@ test("HEY-439: each result has its words, and a catch by a failing test has none
   assert.equal(words({ kind: "caught" }), null);
   assert.equal(words({ kind: "limit", limit: "memory", limitMs: 9000 }), "caught (memory limit, 4.0 GB)");
   assert.equal(words({ kind: "limit", limit: "time", limitMs: 12_040 }), "caught (time limit, 12 s)");
-  assert.equal(words({ kind: "not-caught", isSkipped: true }), "NOT CAUGHT (a test was skipped with it)");
-  assert.equal(words({ kind: "partial", ran: 8, of: 40, isSkipped: false, unverdicted: 0 }), "NOT CAUGHT by 8 of 40 test files");
-  assert.equal(words({ kind: "partial", ran: 8, of: 40, isSkipped: true, unverdicted: 2 }), "NOT CAUGHT by 8 of 40 test files (a test was skipped with it) (2 of the test files this change adds or changes gave no verdict)");
+  assert.equal(words({ kind: "not-caught", isSkipped: true, already: { names: [], unnamed: 0 } }), "NOT CAUGHT (a test was skipped with it)");
+  assert.equal(words({ kind: "partial", ran: 8, of: 40, isSkipped: false, unverdicted: 0, already: { names: [], unnamed: 0 } }), "NOT CAUGHT by 8 of 40 test files");
+  assert.equal(words({ kind: "partial", ran: 8, of: 40, isSkipped: true, unverdicted: 2, already: { names: [], unnamed: 0 } }), "NOT CAUGHT by 8 of 40 test files (a test was skipped with it) (2 of the test files this change adds or changes gave no verdict)");
   assert.equal(words({ kind: "no-test" }), "NO TEST");
   assert.equal(words({ kind: "not-run", why: "the host was busy" }), "NOT RUN: the host was busy");
 });
 
 test("HEY-439: the table has a row for each fault no failing test caught, pipes escaped, and the last line counts", () => {
-  const results = { tried: [tried({ kind: "caught" }), tried({ kind: "not-caught", isSkipped: false }), tried({ kind: "not-run", why: "x" })], alreadyFailing: ["t"], problems: [] };
+  const results = { tried: [tried({ kind: "caught" }), tried({ kind: "not-caught", isSkipped: false, already: { names: [], unnamed: 0 } }), tried({ kind: "not-run", why: "x" })], alreadyFailing: ["t"], problems: [] };
   const report = reportOf(results, 4 * GB, []);
   assert.ok(report.includes("| src/a.ts:3 | drop `a` from `\\|\\|` | NOT CAUGHT |"));
   assert.equal(report.split("\n").filter((line) => line.startsWith("| src/")).length, 2);
@@ -64,14 +64,14 @@ test("HEY-533: the report says in one line which test files mostly wait, and how
 });
 
 test("HEY-533: the line stands above the table, a command given whole is the test command, and just under half there is none", () => {
-  const report = reportOf({ tried: [tried({ kind: "not-caught", isSkipped: false })], alreadyFailing: [], problems: [], waits: [wait(["the test command"], 5, 10)] }, 4 * GB, []);
+  const report = reportOf({ tried: [tried({ kind: "not-caught", isSkipped: false, already: { names: [], unnamed: 0 } })], alreadyFailing: [], problems: [], waits: [wait(["the test command"], 5, 10)] }, 4 * GB, []);
   assert.match(report, /^Tests mostly wait \(50% of their time\).*the test command \(5 s of 10 s\)\. .*\n\| Where/);
   assert.equal(waitLine([wait(["a"], 4.9, 10)]), undefined);
   assert.equal(waitLine([]), undefined);
 });
 
 const left = (count: number) => Array.from({ length: count }, (_, start) => ({ ...tried({ kind: "caught" }).fault, words: `left ${start}`, start }));
-const chosenResults = (choice: Choice) => ({ tried: [tried({ kind: "not-caught", isSkipped: false }), tried({ kind: "not-run", why: "x" })], alreadyFailing: [], problems: [], choice });
+const chosenResults = (choice: Choice) => ({ tried: [tried({ kind: "not-caught", isSkipped: false, already: { names: [], unnamed: 0 } }), tried({ kind: "not-run", why: "x" })], alreadyFailing: [], problems: [], choice });
 const chosenReport = (choice: Choice): string => reportOf(chosenResults(choice), 4 * GB, []);
 
 test("HEY-575: a line above the table says how many faults there were, how many were chosen and how, and the last line has both numbers", () => {
@@ -95,4 +95,38 @@ test("HEY-575: of a faults file the line speaks of its faults, and the table nam
 test("HEY-575: with nothing left out the last line is as it was, and no line speaks of a choice", () => {
   const report = reportOf({ tried: [tried({ kind: "caught" })], alreadyFailing: [], problems: [] }, 4 * GB, []);
   assert.equal(report, "break-check: 1 faults, 1 tried, 1 caught, 0 not caught, 0 not reached.");
+});
+
+const skipping = (names: string[], unnamed = 0) => ({ kind: "not-caught" as const, isSkipped: false, already: { names, unnamed } });
+const linesOf = (...outcomes: Outcome[]): string[] => reportOf({ tried: outcomes.map(tried), alreadyFailing: [], problems: [] }, 4 * GB, []).split("\n");
+const skippedLine = (...outcomes: Outcome[]): string | undefined => linesOf(...outcomes).find((line) => line.startsWith("Skipped with no fault"));
+
+test("HEY-671: a row says how many tests were skipped with no fault, before the one skipped with it and the files with no verdict", () => {
+  assert.equal(words(skipping(["a"])), "NOT CAUGHT (1 test was skipped, also with no fault)");
+  assert.equal(words({ ...skipping(["a"], 1), isSkipped: true }), "NOT CAUGHT (2 tests were skipped, also with no fault) (a test was skipped with it)");
+  const partial: Outcome = { kind: "partial", ran: 1, of: 2, isSkipped: false, unverdicted: 1, already: { names: ["a"], unnamed: 0 } };
+  assert.equal(words(partial), "NOT CAUGHT by 1 of 2 test files (1 test was skipped, also with no fault) (1 of the test files this change adds or changes gave no verdict)");
+});
+
+test("HEY-671: one line above the table names the skipped tests once each and says what to do", () => {
+  const partial: Outcome = { kind: "partial", ran: 1, of: 2, isSkipped: false, unverdicted: 0, already: { names: ["b.test.ts > only"], unnamed: 0 } };
+  assert.equal(
+    skippedLine(skipping(["a.test.ts > needs home"]), skipping(["a.test.ts > needs home"]), partial),
+    "Skipped with no fault: a.test.ts > needs home; b.test.ts > only. A fault that only these would catch reads NOT CAUGHT. A run has a `HOME` of its own, and in the sandbox no network: give a path a test needs as `-- env NAME=/absolute/path <command>`, written out in full.",
+  );
+});
+
+test("HEY-671: the line names ten tests and counts the rest, or only counts where the output names none", () => {
+  const twelve = Array.from({ length: 12 }, (_, at) => `t${at}`);
+  assert.ok(skippedLine(skipping(twelve, 2))?.startsWith("Skipped with no fault: t0; t1; t2; t3; t4; t5; t6; t7; t8; t9; and 4 more. "));
+  assert.ok(skippedLine(skipping([], 2), skipping([], 2))?.startsWith("Skipped with no fault: 2 tests, which the test command's output does not name. "));
+  assert.ok(skippedLine(skipping([], 1))?.startsWith("Skipped with no fault: 1 test, which"));
+});
+
+test("HEY-671: no line where nothing skipped is not caught, and one note where skipped tests cannot be counted", () => {
+  assert.equal(skippedLine({ kind: "caught" }, skipping([])), undefined);
+  const uncounted: Outcome = { kind: "not-caught", isSkipped: false, already: { names: [], unnamed: 0, isUncounted: true } };
+  const note = "The test command's output is not one break-check can count skipped tests in: a fault may read NOT CAUGHT because its test was skipped. `--report <NAME>` compares test by test.";
+  assert.equal(linesOf(uncounted, uncounted).filter((line) => line === note).length, 1);
+  assert.ok(!linesOf(skipping([])).includes(note));
 });

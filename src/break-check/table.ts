@@ -9,7 +9,16 @@ import type { Broken, TrialResults } from "./trials.types.ts";
 /** The runs with the longest waits that the line names. */
 const NAMED_WAITS = 3;
 
-const skippedWords = ({ isSkipped }: Skipping): string => (isSkipped ? " (a test was skipped with it)" : "");
+/** The most names of skipped tests the line above the table has. */
+const NAMED_SKIPPED = 10;
+
+const skippedWords = ({ isSkipped, already }: Skipping): string => `${alreadyWords(already.names.length + already.unnamed)}${isSkipped ? " (a test was skipped with it)" : ""}`;
+
+const alreadyWords = (count: number): string => (count === 0 ? "" : ` (${count === 1 ? "1 test was" : `${count} tests were`} skipped, also with no fault)`);
+
+const SKIPPED_ADVICE = "A fault that only these would catch reads NOT CAUGHT. A run has a `HOME` of its own, and in the sandbox no network: give a path a test needs as `-- env NAME=/absolute/path <command>`, written out in full.";
+
+const UNCOUNTED = "The test command's output is not one break-check can count skipped tests in: a fault may read NOT CAUGHT because its test was skipped. `--report <NAME>` compares test by test.";
 
 const unverdictedWords = (count: number): string => (count === 0 ? "" : ` (${count} of the test files this change adds or changes gave no verdict)`);
 
@@ -35,7 +44,23 @@ export function reportOf(results: TrialResults, memoryBytes: number, notes: read
   const failing = results.alreadyFailing.length === 0 ? [] : [`Left out, failing with no fault: ${results.alreadyFailing.join("; ")}`];
   const problems = results.problems.map((problem) => `${problem[0].toUpperCase()}${problem.slice(1)}${problem.endsWith("\n```") ? "" : "."}`);
   const unknown = results.tried.some(({ outcome }) => outcome.kind === "caught" && outcome.isUnknownRunner) ? [UNKNOWN_RUNNER] : [];
-  return [...notes, ...unknown, ...failing, ...problems, ...waitLineOf(results.waits ?? []), ...choiceLineOf(results.choice), ...tableOf(results, memoryBytes), countWords(results.tried, results.choice)].join("\n");
+  return [...notes, ...unknown, ...failing, ...problems, ...waitLineOf(results.waits ?? []), ...choiceLineOf(results.choice), ...skippedLines(results.tried), ...tableOf(results, memoryBytes), countWords(results.tried, results.choice)].join("\n");
+}
+
+/** What is said above the table of the tests that the faults `tried` and not caught ran without: which were skipped with no fault, and that some output could not be counted. */
+function skippedLines(tried: readonly Tried[]): string[] {
+  const uncaught = tried.flatMap(({ outcome }) => (outcome.kind === "not-caught" || outcome.kind === "partial" ? [outcome.already] : []));
+  const names = [...new Set(uncaught.flatMap((already) => already.names))];
+  const unnamed = Math.max(0, ...uncaught.map((already) => already.unnamed));
+  const uncounted = uncaught.some((already) => already.isUncounted) ? [UNCOUNTED] : [];
+  return names.length + unnamed === 0 ? uncounted : [`Skipped with no fault: ${listedWords(names, unnamed)}. ${SKIPPED_ADVICE}`, ...uncounted];
+}
+
+/** The first of `names`, and how many more there are with the `unnamed` ones. */
+function listedWords(names: readonly string[], unnamed: number): string {
+  if (names.length === 0) return `${counted(unnamed, "test")}, which the test command's output does not name`;
+  const more = Math.max(0, names.length - NAMED_SKIPPED) + unnamed;
+  return `${names.slice(0, NAMED_SKIPPED).join("; ")}${more === 0 ? "" : `; and ${more} more`}`;
 }
 
 /** One line when the runs of `waits`, those looked at, waited for at least half of their time together (HEY-533): the test files of those that waited longest. */
