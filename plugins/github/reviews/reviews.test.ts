@@ -169,7 +169,7 @@ test("A11-356: the state a read answered can be peeked for a minute, and not aft
   assert.equal(reads.peek(urlOf(1)), null);
 });
 
-test("A11-356: a fresh read asks for the list again, though the list was read within the sweep, and a read that is not fresh does not", async () => {
+test("HEY-692: a fresh read asks for the pull request alone, though the list was read within the sweep, and a read that is not fresh does not", async () => {
   const held = { [REPO]: [pull(1)] };
   const { calls, gh } = github(held);
   const reads = readsOver(gh);
@@ -179,8 +179,9 @@ test("A11-356: a fresh read asks for the list again, though the list was read wi
   const listedWithin = await reads.state(urlOf(1), policy);
   assert.equal(listedWithin?.reviews.length, 1, "within the sweep, the list of before");
   const listedFresh = await reads.state(urlOf(1), policy, { fresh: true });
-  assert.equal(listedFresh?.reviews.length, 0, "fresh, the list of now");
-  assert.equal(listsOf(calls).length, 2);
+  assert.equal(listedFresh?.reviews.length, 0, "fresh, the pull request of now");
+  assert.equal(listsOf(calls).length, 1, "the list is not asked for again");
+  assert.equal(calls.length, 2, "the one pull request is");
 });
 
 test("A11-356: the states kept for peeking are let go once they expire, whether or not anyone peeks", async () => {

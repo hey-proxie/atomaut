@@ -8,6 +8,7 @@ import type { ChangeRef } from "../../../src/plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { VerdictDoor } from "../../../src/plugins/contracts/code-host/review.types.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
+import { allowanceReadsOf } from "../allowances/allowances.ts";
 import { listenToPull } from "../calls/event-listen.ts";
 import type { ListenSpawn } from "../calls/event-listen.types.ts";
 import { ghRunner } from "../gh.ts";
@@ -93,6 +94,7 @@ function isArmedAfterArming(pull: ArmTarget, settle: ArmMergeSeams): boolean {
 function listeningOf({ deps, counter }: HostSeams, spawn: ListenSpawn | undefined) {
   return {
     readCallCounts: () => counter.read(),
+    readAllowances: allowanceReadsOf(deps),
     listenToPull: (url, listener) => listenToPull(url, listener, { env: deps.env, stateDir: deps.stateDir, count: (arguments_) => counter.record(arguments_), spawn }),
   } satisfies Partial<CodeHost>;
 }

@@ -365,3 +365,26 @@ test("HEY-530: `refreshPull` has the next read of a merged pull request ask for 
   host.refreshPull?.(URL);
   assert.equal(await read(), "second");
 });
+
+test("HEY-692: with little of the allowance left, `refreshPull` for an event leaves the pull request to the list, and a caller's own reads it again", async () => {
+  let body = "first";
+  const rateLimit = { cost: 1, remaining: 10, limit: 5000, resetAt: new Date(Date.now() + 3_600_000).toISOString() };
+  const merged = () => JSON.stringify({ data: { rateLimit, repository: { isPrivate: false, bot: null, pullRequest: pullNode({ state: "MERGED", body }) } } });
+  const answered = (arguments_: readonly string[]) => (arguments_.some((argument) => argument.startsWith("number=")) ? merged() : listAnswer([]));
+  const host = createCodeHost(fake({ exec: (_file, arguments_) => ({ status: 0, stdout: answered(arguments_), stderr: "" }) }));
+  const read = async () => {
+    const description = await host.readMergedDescription?.(URL);
+    return description?.body;
+  };
+  await read();
+  body = "second";
+  host.refreshPull?.(URL, { fromEvent: true });
+  assert.equal(await read(), "first");
+  host.refreshPull?.(URL);
+  assert.equal(await read(), "second");
+});
+
+test("HEY-692: the code host reads the allowances it is asked for", async () => {
+  const host = createCodeHost(fake({ exec: () => ({ status: 1, stdout: "", stderr: "no network" }) }));
+  assert.deepEqual(await host.readAllowances?.([{ app: "workers", env: {}, pools: ["rest"] }]), [{ app: "workers", pool: "rest", left: null }]);
+});

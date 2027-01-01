@@ -28,6 +28,14 @@ test("HEY-287: a delivery causes one read of its pull request, which starts the 
   assert.equal(board.reviewer.started.length, 1);
 });
 
+test("HEY-692: a delivery's pull request is forgotten as one an event named, so the code host knows its events arrive", async () => {
+  const board = await hintedBoard();
+  const said: unknown[] = [];
+  board.host.refreshPull = (_url, options) => { said.push(options); };
+  await board.deliver({});
+  assert.deepEqual(said, [{ fromEvent: true }]);
+});
+
 test("HEY-287: a repeated and a reordered delivery change nothing and read nothing more", async () => {
   const board = await hintedBoard();
   present(board.host.pullAt(board.url), "the pull request at the board's url").state = "merged";

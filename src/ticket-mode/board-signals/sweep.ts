@@ -10,6 +10,7 @@ import { syncDroppedRounds } from "../dropped-rounds/sweep.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import { syncFailureAlerts } from "../failure-alerts/sweep.ts";
 import { syncFleetBoxes } from "../fleet-boxes/sweep.ts";
+import { syncGithubAllowances } from "../github-allowances/sweep.ts";
 import { untilStop } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
@@ -57,6 +58,7 @@ export const SOURCES: readonly BoardSignalSourceRun[] = [
   { name: "reviewer missing", sync: (context) => syncReviewerMissing(context) },
   { name: "store restarts", sync: (context) => syncStoreRestarts(context) },
   { name: "dashboard files", sync: (context) => syncDashboardFiles(context) },
+  { name: "github allowances", sync: (context) => syncGithubAllowances(context) },
   { name: "unreviewed greens", sync: syncUnreviewedGreens },
   { name: "scheduled runs", sync: (context) => syncScheduledRuns(context) },
   { name: "release runs", sync: (context) => syncReleaseRuns(context) },

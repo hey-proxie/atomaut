@@ -122,7 +122,7 @@ async function readPulls(context: PoolContext, urls: readonly string[]): Promise
  * @param urls the pull requests' addresses
  */
 async function lookFresh(context: PoolContext, urls: readonly string[]): Promise<void> {
-  for (const url of urls) context.codeHost.refreshPull?.(url);
+  for (const url of urls) context.codeHost.refreshPull?.(url, { fromEvent: true });
   await startGreenReviewersOf(context, urls);
   await lookAtFollowed(context, urls);
 }

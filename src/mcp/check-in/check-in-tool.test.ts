@@ -408,6 +408,14 @@ testEach("HEY-511: a store's restart is counted in health, and has a line of its
   assert.equal(text.split("\n").filter((line) => line === `Store: ${reason}`).length, lines, text);
 });
 
+test("HEY-692: a low or unread GitHub allowance has a line of its own, and with none there is no line", async () => {
+  const signal = (kind: string, reason: string) => ({ kind, key: null, reason, since: NOW, act: "look", target: reason });
+  const signals = [signal("github-allowance-low", "GitHub allowance low: atomaut-workers GraphQL, 12% left (600 of 5000), resets 18:15Z"), signal("github-allowance-unread", "GitHub allowance not read: atomaut-workers REST")];
+  const text = await textOf({ ...ROUTES, "GET /api/board-signals": { at: NOW, signals } });
+  for (const { reason } of signals) assert.equal(text.split("\n").filter((line) => line === reason).length, 1, text);
+  assert.doesNotMatch(await textOf(ROUTES), /GitHub allowance/);
+});
+
 test("HEY-523: the line under Cannot start says that the ticket gives way, and to what", async () => {
   const line = "gives way to HEY-12, which is queued";
   const text = await textOf({ ...ROUTES, "GET /api/queue": queueOf([queuedFor("HEY-30", MINUTE, { fitWait: { wait: line, brief: line, givesWay: true } })] as never) });

@@ -1,4 +1,5 @@
 /** The writes the GitHub code host makes, every one through the asynchronous runner. */
+import type { RefreshOptions } from "../../../src/plugins/contracts/allowances.types.ts";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
 import { rerunFailedChecksAsync, runsOf } from "../checks/check-runs.ts";
 import { asyncGhRunner } from "../gh.ts";
@@ -15,14 +16,13 @@ import { rerunRunsAsync } from "../workflow-runs/rerun-runs.ts";
 import type { HostSeams } from "./code-host-seams.ts";
 
 /**
- * The writes to pull requests. Each drops what was read of the repositories it touches, and `refreshPull` does that alone.
+ * The writes to pull requests. Each drops what was read of the repositories it touches, and `refreshPull` forgets one pull request.
  * @param seams what the operations are made over
  * @param seams.ghAsync the runner that does not hold the process still
- * @param seams.writing runs a write and drops what was read of the repositories it touched
  * @param seams.writingAsync the same, for a write that answers a promise
- * @param seams.snapshots what remembers a merged pull request, which `refreshPull` forgets
+ * @param seams.snapshots what remembers the pull requests, one of which `refreshPull` forgets
  */
-export function pullWritesOf({ ghAsync, writing, writingAsync, snapshots }: HostSeams) {
+export function pullWritesOf({ ghAsync, writingAsync, snapshots }: HostSeams) {
   return {
     holdFromQueue: (url, on) => writingAsync(repositoriesOf(url), () => (on ? isPullRequestHeldAsync(url, ghAsync) : isPullRequestReleasedAsync(url, ghAsync))),
     sweepRetargets: (sweep) => writingAsync(sweep.urls.flatMap(repositoriesOf), () => sweepRetargetsAsync(sweep, ghAsync)),
@@ -31,18 +31,19 @@ export function pullWritesOf({ ghAsync, writing, writingAsync, snapshots }: Host
     closePull: (url, comment) => writingAsync(repositoriesOf(url), () => closePullAsync(url, comment, ghAsync)),
     commentOnPull: (url, comment) => writingAsync(repositoriesOf(url), () => commentOnPullAsync(url, comment, ghAsync)),
     setDraft: (url, isDraft) => writingAsync(repositoriesOf(url), () => (isDraft ? isNowDraftAsync(url, ghAsync) : isNowUndraftedAsync(url, ghAsync))),
-    refreshPull: (url) => writing(repositoriesOf(url), () => forgetMerged(snapshots, url)),
+    refreshPull: (url, options) => forgetOne(snapshots, url, options),
   } satisfies Partial<CodeHost>;
 }
 
 /**
- * Forgets the remembered read of the pull request at `url`, which a drop of its repository keeps once it has merged or closed.
+ * Forgets what is held of the pull request at `url`, so its next read asks for it alone.
  * @param snapshots the snapshots that remember it
  * @param url the pull request's address
+ * @param options how it is forgotten: `options.fromEvent` says an event named it
  */
-function forgetMerged(snapshots: HostSeams["snapshots"], url: string): void {
+function forgetOne(snapshots: HostSeams["snapshots"], url: string, options?: RefreshOptions): void {
   const pull = pullAt(url);
-  if (pull !== null) snapshots.forget(`${pull.owner}/${pull.repo}`, pull.number);
+  if (pull !== null) snapshots.forget(`${pull.owner}/${pull.repo}`, pull.number, options);
 }
 
 /**

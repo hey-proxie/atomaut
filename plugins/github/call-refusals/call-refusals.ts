@@ -16,7 +16,7 @@ const PROBE_SHARED_MS = 10_000;
 
 /** One real call of each pool, whose response head says when the pool returns. `rate_limit` is not asked: its counts are wrong for these tokens. */
 const PROBES: Readonly<Record<CallPool, readonly string[]>> = {
-  graphql: ["api", "-i", "graphql", "-f", "query={viewer{login}}"],
+  graphql: ["api", "graphql", "-i", "-f", "query={viewer{login}}"],
   rest: ["api", "-i", "user"],
   search: ["api", "-i", "search/users?q=a&per_page=1"],
 };
@@ -54,7 +54,7 @@ export async function described(result: ExecResult, call: MadeCall, { run, now =
 const numberOf = (text: string | undefined): number | null => (text === undefined ? null : Number(text));
 
 /** The response head `gh api -i` printed on `stdout`, or null when it printed none. PURE. */
-function responseOf(stdout: string): Response | null {
+export function responseOf(stdout: string): Response | null {
   const status = HEAD_STATUS.exec(stdout)?.[1];
   if (status === undefined) return null;
   const [head] = stdout.split(/\r?\n\r?\n/, 1);
