@@ -26,16 +26,16 @@ export function report(bursts: readonly BurstReading[]): string {
 /** The one sentence the run answers of its `bursts`: a real hold is the board thread busy for over a second during a late call. PURE. */
 function verdict(bursts: readonly BurstReading[]): string {
   const late = lateCalls(bursts);
-  if (late.length === 0) return "No call was late.";
+  if (late.length === 0) return "No call was late while the board was profiled.";
   const [held] = late.flatMap(({ holds }) => holds).toSorted((a, b) => b.ms - a.ms);
   if (held !== undefined) return `The board thread was held: ${held.running}, for ${held.ms} ms, during a late call.`;
   const [part] = late.map(({ call }) => call.parts[0]).toSorted((a, b) => b.ms - a.ms);
   return `The board thread was not held during a late call; the longest part of a late call was ${part.name}, ${part.ms} ms.`;
 }
 
-/** The late calls of the `bursts` that are not void, each with the board thread's holds during it. */
+/** The late calls of the `bursts` that are not void and have a profile, each with the board thread's holds during it. */
 function lateCalls(bursts: readonly BurstReading[]): LateCall[] {
-  return bursts.filter(({ isVoid }) => !isVoid).flatMap(({ calls, holds }) => lateWith(calls, holds.filter((hold) => hold.thread === "main")));
+  return bursts.filter(({ isVoid, hasProfile }) => !isVoid && hasProfile).flatMap(({ calls, holds }) => lateWith(calls, holds.filter((hold) => hold.thread === "main")));
 }
 
 function lateWith(calls: readonly Split[], holds: readonly BusyStretch[]): LateCall[] {
@@ -51,10 +51,11 @@ function totalOf(bursts: readonly BurstReading[], count: Count): number {
   return bursts.reduce((sum, burst) => sum + count(burst), 0);
 }
 
-/** One burst's line of the table: its `number`, whether it `isProfiled` or `isVoid`, its `calls`' longest times, the board's own (`boardHostMs`) and the `holds`. PURE. */
-function row({ number, isProfiled, isVoid, calls, holds, boardHostMs }: BurstReading): string {
+/** One burst's line of the table: its `number`, whether it `isProfiled`, `hasProfile` or `isVoid`, its `calls`' longest times, the board's own (`boardHostMs`) and the `holds`. PURE. */
+function row({ number, isProfiled, hasProfile, isVoid, calls, holds, boardHostMs }: BurstReading): string {
   const held = holds.map(({ thread, ms, running }) => `${thread}: ${ms} ms in ${running}`).join("; ");
-  const none = isProfiled ? "none" : "not profiled";
+  const unheld = hasProfile ? "none" : "no profile";
+  const none = isProfiled ? unheld : "not profiled";
   const cells = [`${number}${isVoid ? " (void)" : ""}`, isProfiled ? "yes" : "no", ...callCells(calls), longest(boardHostMs), held || none];
   return `| ${cells.join(" | ")} |`;
 }
@@ -92,9 +93,9 @@ function read(path: string): unknown {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-/** The stretches over `LATE_MS` of the `profile` of `thread`, which ended at `stoppedAt`, named with their frames' paths relative to `root`. */
-export function holdsOf({ thread, stoppedAt, profile }: ThreadProfile, root: string): BusyStretch[] {
-  const wall = (at: number): number => Math.round(stoppedAt - (profile.endTime - at) / US_PER_MS);
+/** The stretches over `LATE_MS` of the `profile` of `thread`, placed on the host's clock by `epochOffsetMs`, named with their frames' paths relative to `root`. */
+export function holdsOf({ thread, epochOffsetMs, profile }: ThreadProfile, root: string): BusyStretch[] {
+  const wall = (at: number): number => Math.round(epochOffsetMs + at / US_PER_MS);
   const long = busyIn(profile).filter(({ from, to }) => to - from > LATE_MS * US_PER_MS);
   return long.map((stretch) => ({ thread, from: wall(stretch.from), to: wall(stretch.to), ms: Math.round((stretch.to - stretch.from) / US_PER_MS), running: runningIn(profile, stretch, root) }));
 }
@@ -127,7 +128,8 @@ function readingOf({ folder, holds }: RunFiles, burst: Burst): BurstReading {
   const { number, isProfiled, isVoid } = burst;
   const calls = placed(burst.calls.map((call) => splitCall(call, recordOf(folder, number, call))));
   const during = holds.filter((hold) => calls.some((call) => isDuring(call, hold)));
-  return { number, isProfiled, isVoid, calls, holds: during, boardHostMs: boardHostMsOf(folder, calls), ...saidOf(burst.calls) };
+  const hasProfile = existsSync(join(folder, `profile-${number}.json`));
+  return { number, isProfiled, hasProfile, isVoid, calls, holds: during, boardHostMs: boardHostMsOf(folder, calls), ...saidOf(burst.calls) };
 }
 
 /** What the process of call `id` of burst `number` wrote in `folder`, or null when it wrote nothing. */

@@ -3,7 +3,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
-import type { Asking, Evaluated, Inspection, IsWanted, Listed, Message, Post, Send, Stopped, Target, ThreadProfile, Threads, Waiting } from "./inspector.types.ts";
+import type { Asking, Connection, Evaluated, Inspection, IsWanted, Listed, Message, Post, Send, Stopped, Target, ThreadProfile, Threads, Waiting } from "./inspector.types.ts";
 
 /** How often the profiles sample their threads, in µs. */
 const SAMPLE_US = 1000;
@@ -12,6 +12,8 @@ const POLLS = 50;
 const LIST_MS = 2000;
 /** How long the workers have to say they are attached. */
 const ATTACH_MS = 500;
+/** How long one command has to be answered: a thread that ended, or is held for good, never answers. */
+const POST_MS = 30_000;
 /** How long after it is asked the process closes its inspector: this connection has ended by then, which the closing waits for. */
 const CLOSE_AFTER_MS = 300;
 
@@ -21,9 +23,25 @@ const CLOSE_AFTER_MS = 300;
 export async function inspect(pid: number, port: number): Promise<Inspection> {
   if (await addressOn(port) === null) process.kill(pid, "SIGUSR1");
   const address = await addressWhen(port, (found) => found !== null);
-  const inspection = await connect(address as string);
-  await requireProcess(inspection, pid);
-  return inspection;
+  const connection = await connectMain(address as string);
+  await requireProcess(connection.inspection, pid);
+  return withWorkers(connection, port);
+}
+
+/** The `connection` with every worker attached. When that fails the inspector, which `port` names, is closed again. */
+async function withWorkers(connection: Connection, port: number): Promise<Inspection> {
+  try {
+    return await attachedAll(connection);
+  } catch (error) {
+    await closeInspector(connection.inspection, port);
+    throw error;
+  }
+}
+
+async function attachedAll({ inspection, threads }: Connection): Promise<Inspection> {
+  await attachWorkers(threads);
+  const workers = threads.workers.values().map(({ name, post }) => ({ name, post })).toArray();
+  return { ...inspection, targets: [...inspection.targets, ...workers] };
 }
 
 /** Disconnects and THROWS unless `inspection` is of process `pid`. */
@@ -69,14 +87,19 @@ async function listedOn(port: number): Promise<string> {
   return first.webSocketDebuggerUrl;
 }
 
-/** Connects to `address`, and to every worker of the process. */
-async function connect(address: string): Promise<Inspection> {
+/** Connects to the main thread at `address`. */
+async function connectMain(address: string): Promise<Connection> {
   const socket = await opened(address);
-  const threads: Threads = { main: asking((text) => socket.send(text)), workers: new Map() };
+  const threads: Threads = { main: asking((text) => sent(socket, text)), workers: new Map() };
   listenTo(socket, threads);
-  await attachWorkers(threads);
-  const targets: Target[] = [{ name: "main", post: threads.main.post }, ...threads.workers.values().map(({ name, post }) => ({ name, post }))];
-  return { targets, disconnect: () => socket.close() };
+  const targets: Target[] = [{ name: "main", post: threads.main.post }];
+  return { inspection: { targets, disconnect: () => socket.close() }, threads };
+}
+
+/** Sends `text` on `socket`, and THROWS once it is closed, where `send` would say nothing. */
+function sent(socket: WebSocket, text: string): void {
+  if (socket.readyState !== WebSocket.OPEN) throw new Error("the inspector's connection ended");
+  socket.send(text);
 }
 
 async function opened(address: string): Promise<WebSocket> {
@@ -88,20 +111,29 @@ async function opened(address: string): Promise<WebSocket> {
   return socket;
 }
 
-/** Commands numbered and matched to their replies, over `send`. */
-function asking(send: Send): Asking {
+/** Commands numbered and matched to their replies, over `send`, each given `limitMs` to be answered. */
+export function asking(send: Send, limitMs = POST_MS): Asking {
   const waiting = new Map<number, Waiting>();
-  return { post: posting(waiting, send), ...answering(waiting) };
+  return { post: posting(waiting, send, limitMs), ...answering(waiting) };
 }
 
-/** Posts a command over `send` under a number of its own, and keeps it in `waiting`. */
-function posting(waiting: Map<number, Waiting>, send: Send): Post {
+/** Posts a command over `send` under a number of its own, and keeps it in `waiting` until it is answered, or fails it after `limitMs`. */
+function posting(waiting: Map<number, Waiting>, send: Send, limitMs: number): Post {
   let next = 0;
   return (method, parameters = {}) => new Promise((done, fail) => {
     next += 1;
-    waiting.set(next, { done, fail });
+    waiting.set(next, timed({ done, fail }, method, limitMs));
     send(JSON.stringify({ id: next, method, params: parameters }));
   });
+}
+
+/** What waits on `method`, its `done` and `fail` as given, failing by itself after `limitMs`. */
+function timed({ done, fail }: Waiting, method: string, limitMs: number): Waiting {
+  const limit = setTimeout(() => fail(new Error(`${method} was not answered within ${limitMs} ms`)), limitMs);
+  return {
+    done: (result) => { clearTimeout(limit); done(result); },
+    fail: (error) => { clearTimeout(limit); fail(error); },
+  };
 }
 
 /** How what is `waiting` is replied to, or dropped. */
@@ -134,6 +166,7 @@ function listenTo(socket: WebSocket, threads: Threads): void {
 function heard(threads: Threads, message: Message): void {
   if (message.method === "NodeWorker.attachedToWorker") return attached(threads, message);
   if (message.method === "NodeWorker.receivedMessageFromWorker") return relayed(threads, message);
+  if (message.method === "NodeWorker.detachedFromWorker") return detached(threads, message);
   threads.main.reply(message);
 }
 
@@ -142,6 +175,11 @@ function attached({ main, workers }: Threads, { params }: Message): void {
   const sessionId = params?.sessionId ?? "";
   const name = params?.workerInfo?.url.split("/").at(-1) || params?.workerInfo?.title || sessionId;
   workers.set(sessionId, { ...asking((text) => posted(main, sessionId, text)), name });
+}
+
+/** What waits on the worker, named in `params`, that ended is failed; it stays among the `workers`, whose profile then fails. */
+function detached({ workers }: Threads, { params }: Message): void {
+  workers.get(params?.sessionId ?? "")?.drop();
 }
 
 /** Sends `text` to the worker of `sessionId` through `main`. A worker that ended takes nothing, and what waits on it is dropped with the connection. */
@@ -181,11 +219,26 @@ async function startProfile({ post }: Target): Promise<void> {
 
 /** Ends the profile of each of the `targets`. */
 export function stopProfiles({ targets }: Inspection): Promise<ThreadProfile[]> {
-  return Promise.all(targets.map((target) => stopProfile(target)));
+  return everyProfile(targets);
 }
 
-/** Ends the profile of the thread `name`, which `post` commands. */
-async function stopProfile({ name, post }: Target): Promise<ThreadProfile> {
-  const { profile } = await post("Profiler.stop") as Stopped;
-  return { thread: name, stoppedAt: Date.now(), profile };
+async function everyProfile(targets: readonly Target[]): Promise<ThreadProfile[]> {
+  const profiles = await Promise.all(targets.map((target) => stopProfile(target)));
+  return profiles.flat();
+}
+
+/** Ends the profile of the thread `name`, which `post` commands. A worker that has ended gives none; the main thread must. */
+async function stopProfile({ name, post }: Target): Promise<ThreadProfile[]> {
+  try {
+    const { profile } = await post("Profiler.stop") as Stopped;
+    return [{ thread: name, epochOffsetMs: epochOffsetMs(), profile }];
+  } catch (error) {
+    if (name === "main") throw error;
+    return [];
+  }
+}
+
+/** A profile's times are this host's monotonic clock, as `process.hrtime` reads it: what that is short of the time of day. */
+function epochOffsetMs(): number {
+  return Date.now() - Number(process.hrtime.bigint() / 1_000_000n);
 }

@@ -14,7 +14,7 @@ export type Gap = Readonly<Stretch & { isIdle: boolean }>;
 export type BusyStretch = Readonly<{ thread: string; from: number; to: number; ms: number; running: string }>;
 
 /** One burst as it is read: its calls split, the holds beside them, the board's own time of `/api/host` in its minute, the calls that failed and the late reads its answers said. */
-export type BurstReading = Readonly<{ number: number; isProfiled: boolean; isVoid: boolean; calls: readonly Split[]; holds: readonly BusyStretch[]; boardHostMs: readonly number[]; failed: number; latePhrases: number }>;
+export type BurstReading = Readonly<{ number: number; isProfiled: boolean; hasProfile: boolean; isVoid: boolean; calls: readonly Split[]; holds: readonly BusyStretch[]; boardHostMs: readonly number[]; failed: number; latePhrases: number }>;
 
 /** What the folder of a run holds that every burst is read with. */
 export type RunFiles = Readonly<{ folder: string; holds: readonly BusyStretch[] }>;

@@ -12,6 +12,9 @@ export type Target = Readonly<{ name: string; post: Post }>;
 /** An open connection to a process's inspector: its main thread, then each worker. */
 export type Inspection = Readonly<{ targets: readonly Target[]; disconnect: () => void }>;
 
+/** The connection to the main thread, before the workers are attached. */
+export type Connection = Readonly<{ inspection: Inspection; threads: Threads }>;
+
 /** A message the inspector sends: a reply with an `id`, or an event with a `method`. */
 export type Message = Readonly<{ id?: number; method?: string; result?: unknown; error?: { message: string }; params?: { sessionId?: string; message?: string; workerInfo?: { url: string; title: string } } }>;
 
@@ -27,8 +30,8 @@ export type Send = (text: string) => void;
 /** The commands of the main thread, and of each worker by its session. */
 export type Threads = Readonly<{ main: Asking; workers: Map<string, Asking & { name: string }> }>;
 
-/** The profile of one thread, and when it ended on this host's clock (ms since the epoch). */
-export type ThreadProfile = Readonly<{ thread: string; stoppedAt: number; profile: CpuProfile }>;
+/** The profile of one thread, and what is added to its own time (ms of this host's monotonic clock) to give this host's clock (ms since the epoch). */
+export type ThreadProfile = Readonly<{ thread: string; epochOffsetMs: number; profile: CpuProfile }>;
 
 /** What the inspector's list of targets says of one. */
 export type Listed = Readonly<{ webSocketDebuggerUrl: string }>;

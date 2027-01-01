@@ -1,13 +1,14 @@
 /**
  * What the recorder on the board's host does (HEY-660): it opens the board's inspector, profiles its threads beside the hold watcher's own profile, and closes it. It is asked one line at a time
- * (`open`, `cut <segment>`, `pid`, `close`) and answers each with one JSON line. `record.ts` is its command.
+ * (`open`, `cut <segment>`, `save <timings>`, `pid`, `close`) and answers each with one JSON line. `record.ts` is its command.
  */
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { readBoardClients } from "../../../src/mcp/board/board-client.ts";
-import { readQueue } from "../../../src/mcp/board/board-reads.ts";
+import { readHealth, readQueue } from "../../../src/mcp/board/board-reads.ts";
 import { loopMinutesPath } from "../../../src/ticket-mode/instance-health/loop-minutes.ts";
 import { isLive } from "../../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { readTicketSettings } from "../../../src/ticket-mode/settings/host-file-reading.ts";
@@ -16,7 +17,10 @@ import type { Inspection } from "./inspector.types.ts";
 import type { Command, RecorderOptions, Recording } from "./record.types.ts";
 
 const KEYS = 8;
-const COMMANDS: ReadonlyMap<string, Command> = new Map<string, Command>([["open", (recording) => open(recording)], ["cut", (recording, name) => cut(recording, name)], ["close", (recording) => close(recording)]]);
+/** How long a board that is restarting has to answer again, and how often it is asked. */
+const UP_MS = 60_000;
+const UP_POLL_MS = 1000;
+const COMMANDS: ReadonlyMap<string, Command> = new Map<string, Command>([["open", (recording) => open(recording)], ["cut", (recording, name) => cut(recording, name)], ["save", (recording, timings) => save(recording, timings)], ["close", (recording) => close(recording)]]);
 
 /** A recorder with `options`, which has opened nothing yet. */
 export function recordingOf(options: RecorderOptions): Recording {
@@ -34,14 +38,14 @@ export async function answerTo(recording: Recording, line: string): Promise<obje
 
 /** Does what `line` asks of `recording`; any other word asks for the board's process. */
 async function obeyed(recording: Recording, line: string): Promise<object> {
-  const [word, name] = line.split(" ", 2);
+  const [word] = line.split(" ", 1);
   const command = COMMANDS.get(word);
-  return command === undefined ? { pid: boardPid(recording.options) } : command(recording, name);
+  return command === undefined ? { pid: await upBoard(recording.options) } : command(recording, line.slice(word.length + 1));
 }
 
 /** Opens the inspector of the board's process and starts its profiles, noting it in `recording`. */
 async function open(recording: Recording): Promise<object> {
-  const pid = boardPid(recording.options);
+  const pid = await upBoard(recording.options);
   mkdirSync(join(recording.folder, "calls"), { recursive: true });
   recording.inspection?.disconnect();
   const inspection = await inspect(pid, recording.options.port);
@@ -53,9 +57,14 @@ async function open(recording: Recording): Promise<object> {
 
 /** Writes the profiles of `recording`'s stretch that ends now as segment `name`, and starts the next. */
 async function cut(recording: Recording, name: string): Promise<object> {
-  const pid = boardPid(recording.options);
   await segment(recording.inspection as Inspection, join(recording.folder, `profile-${name}.json`));
-  return { pid };
+  return { pid: await upBoard(recording.options) };
+}
+
+/** Writes the caller's `timings` so far into a run's `folder`. */
+async function save({ folder }: Recording, timings: string): Promise<object> {
+  writeFileSync(join(folder, "caller.json"), timings);
+  return {};
 }
 
 /** Writes the profiles of `inspection` to `path` and starts the next. A process that changed gives none, which is said. */
@@ -76,17 +85,50 @@ async function written(inspection: Inspection, path: string): Promise<void> {
 export async function close(recording: Recording): Promise<object> {
   const { inspection, folder, options } = recording;
   if (inspection === null) return { isClosed: true };
-  Object.assign(recording, { inspection: null });
   await segment(inspection, join(folder, "profile-last.json"));
-  await closeInspector(inspection, options.port);
-  keepMinutes(folder);
+  await closeInspector(await reachable(inspection, options), options.port);
+  Object.assign(recording, { inspection: null });
   return { isClosed: true };
 }
 
-/** Copies the board's minutes into `folder`. A board under a minute old has written none. */
-function keepMinutes(folder: string): void {
+/** `inspection`, or when its connection has ended a new one to the board of `options`, through which the inspector can still be closed. */
+async function reachable(inspection: Inspection, options: RecorderOptions): Promise<Inspection> {
+  try {
+    await inspection.targets[0].post("Runtime.evaluate", { expression: "1" });
+    return inspection;
+  } catch {
+    return inspect(boardPid(options), options.port);
+  }
+}
+
+/** Copies the board's minutes into a run's `folder`, once its bursts are over. A board under a minute old has written none. */
+export function keepMinutes({ folder }: Recording): void {
   const minutes = loopMinutesPath(readTicketSettings(process.env).stateDir);
   if (existsSync(minutes)) copyFileSync(minutes, join(folder, "loop-minutes.jsonl"));
+}
+
+/**
+ * The process of the board that `options` name, once it answers, asked until the time `until`. A signal before Node has set its handler would end a board that has just started, and one that is restarting has no process for a while.
+ */
+async function upBoard(options: RecorderOptions, until = Date.now() + UP_MS): Promise<number> {
+  try {
+    return await answeringBoard(options);
+  } catch (error) {
+    return askedAgain(error as Error, options, until);
+  }
+}
+
+/** Asks for the board of `options` again after a pause, or past `until` throws the `error` it gave. */
+async function askedAgain(error: Error, options: RecorderOptions, until: number): Promise<number> {
+  if (Date.now() > until) throw error;
+  await sleep(UP_POLL_MS);
+  return upBoard(options, until);
+}
+
+async function answeringBoard(options: RecorderOptions): Promise<number> {
+  const pid = boardPid(options);
+  await readHealth(readBoardClients().board);
+  return pid;
 }
 
 /** The board's process now: the child that runs the board, of the launcher named by `pid` or by `unit`. A signal to anything else could end it. */

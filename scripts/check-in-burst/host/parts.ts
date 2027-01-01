@@ -13,13 +13,13 @@ const READS_HOST: ReadonlySet<CallerCall["kind"]> = new Set(["check_in", "host-r
 
 /** The split of one `call`, of `id` and `kind`, from the caller's clock and what its process wrote, its `record`. */
 export function splitCall(call: CallerCall, record: ProcessRecord | null): Split {
-  const { id, kind, sentMs, answeredMs } = call;
+  const { id, kind, sentMs, answeredMs, isGivenUp = false } = call;
   const callMs = answeredMs - sentMs;
   const requests = record?.requests ?? [];
   const span = requests.length === 0 ? null : requestSpan(requests, callMs);
   const hostReadMs = hostReadOf(requests, callMs);
   const isSlowCall = READS_HOST.has(kind) && callMs > LATE_MS;
-  const isLate = isSlowCall || (hostReadMs ?? 0) > LATE_MS;
+  const isLate = isGivenUp || isSlowCall || (hostReadMs ?? 0) > LATE_MS;
   return { id, kind, isLate, hostReadMs, callMs, parts: partsOf(call, requests, span), span };
 }
 
@@ -44,15 +44,15 @@ function hostReadOf(requests: readonly RequestTimes[], callMs: number): number |
 function partsOf({ readyMs, sentMs, answeredMs }: CallerCall, requests: readonly RequestTimes[], span: Span | null): Part[] {
   const callMs = answeredMs - sentMs;
   const connecting = { name: "connecting, and starting the tool", ms: readyMs };
-  const outside = { name: "the tool's own process and its connection", ms: callMs - (span === null ? 0 : span.to - span.from) };
+  const outside = { name: "SSH transfer and the tool's own process", ms: callMs - (span === null ? 0 : span.to - span.from) };
   return longestByName([connecting, ...requests.flatMap((request) => requestParts(request, callMs)), outside]);
 }
 
-/** The parts of one `request` of `route`, from `createdAt` to `headersAt` to its end. One never answered waited as long as the call, `callMs`. */
+/** The parts of one `request` of `route`, from `createdAt` to `headersAt` to its end. One that never ended waited as long as the call, `callMs`. */
 function requestParts(request: RequestTimes, callMs: number): Part[] {
   const { route, createdAt, headersAt } = request;
   const waiting = `waiting for the board's answer to ${route}`;
-  if (headersAt === undefined) return [{ name: waiting, ms: callMs }];
+  if (headersAt === undefined) return [{ name: waiting, ms: endOf(request, createdAt + callMs) - createdAt }];
   return [{ name: waiting, ms: headersAt - createdAt }, { name: `reading the answer to ${route}`, ms: endOf(request, headersAt) - headersAt }];
 }
 

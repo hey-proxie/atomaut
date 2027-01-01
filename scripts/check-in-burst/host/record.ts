@@ -6,9 +6,10 @@ import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 
 import type { Recording } from "./record.types.ts";
-import { answerTo, close, recordingOf } from "./record-program.ts";
+import { answerTo, close, keepMinutes, recordingOf } from "./record-program.ts";
 
-const LIMIT_MS = 20 * 60_000;
+/** How long the recorder waits for its next word before it gives the run up. */
+const LIMIT_MS = 15 * 60_000;
 
 const { values } = parseArgs({ options: { out: { type: "string" }, unit: { type: "string", default: "atomaut-instance.service" }, pid: { type: "string" }, "inspect-port": { type: "string", default: "9229" } } });
 const recording = recordingOf({ out: values.out as string, unit: values.unit, pid: values.pid, port: Number(values["inspect-port"]) });
@@ -16,10 +17,12 @@ const lines = createInterface({ input: process.stdin });
 
 process.stdout.on("error", () => undefined);
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => lines.close());
-setTimeout(() => lines.close(), LIMIT_MS).unref();
+const idle = setTimeout(() => lines.close(), LIMIT_MS).unref();
+lines.on("line", () => idle.refresh());
 
 await served(recording);
 await close(recording);
+keepMinutes(recording);
 process.stdin.destroy();
 
 /** Answers each line with what `recorder` does, until there is no more to read. A caller that has gone is nothing to answer. */

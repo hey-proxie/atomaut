@@ -13,7 +13,7 @@ import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { parseArgs } from "node:util";
 
-import type { Answered, Burst, BurstPlan, CallerCall, McpAnswer, Progress, Recorder, Reply, Run, Session, Settings, Since, ToolCall, Wanted } from "./burst.types.ts";
+import type { Answered, Burst, BurstPlan, CallerCall, Clock, Marks, McpAnswer, Progress, Recorder, Reply, Run, Session, Settings, Since, ToolCall, Wanted } from "./burst.types.ts";
 
 const CALL_LIMIT_MS = 60_000;
 const VOIDS_ALLOWED = 3;
@@ -44,10 +44,10 @@ async function measure(settings: Settings, recorder: Recorder): Promise<void> {
   const keys = settings.keys.length === 0 ? found : settings.keys;
   const started = { settings, recorder, folder, keys, startedAt: Date.now() };
   const progress = { made: [], voids: 0, pid };
+  process.stdout.write(`These check_in calls mark the automatic answers as read. At your next check_in pass since=${new Date(started.startedAt).toISOString()} to list them again.\n`);
   await profiled(started, progress);
   await closed(recorder);
   await quiet(started, progress);
-  await save(settings, folder, progress.made);
   const made = progress.made.filter((burst) => !burst.isVoid).length;
   process.stdout.write(`${made} bursts, inspector closed\nresults: ${folder}\n`);
 }
@@ -59,13 +59,19 @@ async function profiled(started: Run, progress: Progress): Promise<void> {
 
 /** The next profiled burst of the run `started`, noted in `progress`. One during which the board's process changed is void: the profile is opened again and it is made again. */
 async function profiledBurst(started: Run, progress: Progress): Promise<void> {
-  const number = progress.made.length - progress.voids + 1;
+  const number = progress.made.length + 1;
   const calls = await timedBurst(started, progress, number);
   const { pid = 0 } = await started.recorder.ask(`cut ${number}`);
   const isVoid = pid !== progress.pid;
-  progress.made.push({ number, isProfiled: true, isVoid, calls });
+  await noted(started.recorder, progress, { number, isProfiled: true, isVoid, calls });
   process.stdout.write(`burst ${number}${isVoid ? " is void: the board's process changed" : ""}\n`);
   if (isVoid) await reopened(started.recorder, progress, pid);
+}
+
+/** Notes `burst` in `progress`, and has `recorder` save the timings so far, so that a run that fails later keeps them. */
+async function noted(recorder: Recorder, progress: Progress, burst: Burst): Promise<void> {
+  progress.made.push(burst);
+  await recorder.ask(`save ${JSON.stringify({ bursts: progress.made })}`);
 }
 
 /** Opens the profile on the board's new process `pid` with `recorder`, counting a void burst in `progress`, and gives up after too many. */
@@ -91,16 +97,17 @@ async function closed(recorder: Recorder): Promise<void> {
 
 /** The bursts of the run `started` made with the inspector closed, noted in `progress`: they show whether profiling itself slows the board. */
 async function quiet(started: Run, progress: Progress): Promise<void> {
-  const { bursts, quietBursts } = started.settings;
-  for (let number = bursts + 1; number <= bursts + quietBursts; number += 1) await quietBurst(started, progress, number);
+  const { quietBursts } = started.settings;
+  for (let made = 0; made < quietBursts; made += 1) await quietBurst(started, progress);
 }
 
-/** The quiet burst `number` of the run `started`, noted in `progress`. */
-async function quietBurst(started: Run, progress: Progress, number: number): Promise<void> {
+/** The next quiet burst of the run `started`, noted in `progress`. */
+async function quietBurst(started: Run, progress: Progress): Promise<void> {
+  const number = progress.made.length + 1;
   const { pid: before } = await started.recorder.ask("pid");
   const calls = await timedBurst(started, progress, number);
   const { pid: after } = await started.recorder.ask("pid");
-  progress.made.push({ number, isProfiled: false, isVoid: before !== after, calls });
+  await noted(started.recorder, progress, { number, isProfiled: false, isVoid: before !== after, calls });
   process.stdout.write(`burst ${number}, not profiled\n`);
 }
 
@@ -136,42 +143,45 @@ function commandOf({ settings, folder, number }: BurstPlan, { kind, id }: Wanted
 
 const script = ({ checkout }: Settings, name: string): string => `${checkout}/scripts/check-in-burst/host/${name}`;
 
-/** How the `wanted` call over `remote` went, timed with `since`; a failure is said and kept. */
+/** How the `wanted` call over `remote` went, timed with `since`; one given up on is said and kept. */
 async function answeredOrNot(remote: Session, wanted: Wanted, since: Since): Promise<Answered> {
+  const marks: Marks = {};
   try {
-    return await answeredCall(remote, wanted, since);
+    return await answeredCall(remote, wanted, { since, marks });
   } catch (error) {
-    return gaveUp(wanted.id, error as Error, since());
+    process.stderr.write(`${wanted.id}: ${(error as Error).message}\n`);
+    return gaveUp(since(), marks);
   }
 }
 
-/** The failed call `id`, which ended in `error` after `ms`. */
-function gaveUp(id: string, error: Error, ms: number): Answered {
-  process.stderr.write(`${id}: ${error.message}\n`);
-  return { readyMs: ms, sentMs: ms, answeredMs: ms, isOk: false, latePhrases: 0 };
+/** A call given up on after `ms`, with what it reached (`readyMs`, `sentMs`): one never ready was connecting all that time. PURE. */
+function gaveUp(ms: number, { readyMs = ms, sentMs = 0 }: Marks): Answered {
+  return { readyMs, sentMs, answeredMs: ms, isOk: false, isGivenUp: true, latePhrases: 0 };
 }
 
-/** The call of `kind`, reading ticket `key`, over `remote`, timed with `since`. */
-function answeredCall(remote: Session, { kind, key }: Wanted, since: Since): Promise<Answered> {
-  if (kind === "host-read") return hostRead(remote, since);
-  return toolCall(remote, { name: kind, arguments: key === undefined ? {} : { key } }, since);
+/** The call of `kind`, reading ticket `key`, over `remote`, timed by `clock`. */
+function answeredCall(remote: Session, { kind, key }: Wanted, clock: Clock): Promise<Answered> {
+  if (kind === "host-read") return hostRead(remote, clock);
+  return toolCall(remote, { name: kind, arguments: key === undefined ? {} : { key } }, clock);
 }
 
-/** The direct read of `/api/host` (`host/read-host.ts`) over `remote`, which says a line before it reads and its status after, timed with `since`. */
-async function hostRead(remote: Session, since: Since): Promise<Answered> {
+/** The direct read of `/api/host` (`host/read-host.ts`) over `remote`, which says a line before it reads and its status after, timed by `since` and noted in `marks`. */
+async function hostRead(remote: Session, { since, marks }: Clock): Promise<Answered> {
   await remote.line();
   const readyMs = since();
+  Object.assign(marks, { readyMs, sentMs: readyMs });
   const { isOk } = JSON.parse(await remote.line()) as Answered;
   return { readyMs, sentMs: readyMs, answeredMs: since(), isOk, latePhrases: 0 };
 }
 
-/** The tool `call` over `remote`'s `atomaut mcp`, timed with `since`. Only the count of late phrases is kept of what the tool says: never a ticket's text. */
-async function toolCall(remote: Session, call: ToolCall, since: Since): Promise<Answered> {
+/** The tool `call` over `remote`'s `atomaut mcp`, timed by `since` and noted in `marks`. Only the count of late phrases is kept of what the tool says: never a ticket's text. */
+async function toolCall(remote: Session, call: ToolCall, { since, marks }: Clock): Promise<Answered> {
   remote.say(message(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "check-in-burst", version: "1" } }));
   await answerTo(remote, 1);
   const readyMs = since();
   remote.say(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }));
   const sentMs = since();
+  Object.assign(marks, { readyMs, sentMs });
   remote.say(message(2, "tools/call", call));
   const answer = await answerTo(remote, 2);
   return { readyMs, sentMs, answeredMs: since(), ...readingOf(answer) };
@@ -245,13 +255,6 @@ async function nextLine(lines: AsyncIterator<string>, command: readonly string[]
   const next = await lines.next();
   if (next.done === true) throw new Error(`the SSH session ended without an answer: ${command.join(" ")}`);
   return next.value;
-}
-
-/** Writes the caller's timings of `bursts` into `folder` on the host of `settings`. */
-async function save(settings: Settings, folder: string, bursts: readonly Burst[]): Promise<void> {
-  const remote = session(settings, ["sh", "-c", `cat > ${quoted(`${folder}/caller.json`)}`]);
-  remote.say(JSON.stringify({ bursts }));
-  if (await remote.end() !== 0) throw new Error("the caller's timings could not be saved on the host");
 }
 
 /** The run's settings from the command line's `argv`. */

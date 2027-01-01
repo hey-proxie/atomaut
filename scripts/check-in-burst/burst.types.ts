@@ -6,7 +6,7 @@
 export type CallKind = "check_in" | "ticket" | "host-read";
 
 /** How long after SSH was started the process was ready, the call was sent and it was answered, in ms; whether it was, and how many reads the answer said were late. */
-export type Answered = Readonly<{ readyMs: number; sentMs: number; answeredMs: number; isOk: boolean; latePhrases: number }>;
+export type Answered = Readonly<{ readyMs: number; sentMs: number; answeredMs: number; isOk: boolean; isGivenUp?: boolean; latePhrases: number }>;
 
 /** One call of a burst, on the caller's clock: `startedAt` is when SSH was started (ms since the epoch). */
 export type CallerCall = Answered & Readonly<{ id: string; kind: CallKind; startedAt: number }>;
@@ -46,3 +46,9 @@ export type McpAnswer = Readonly<{ id?: number; result?: { isError?: boolean; co
 
 /** The time since the call's SSH was started, in ms. */
 export type Since = () => number;
+
+/** When a call was ready and sent, noted as it goes, so a call given up on keeps what it reached. */
+export type Marks = { readyMs?: number; sentMs?: number };
+
+/** What a call is timed with, and where its times are noted. */
+export type Clock = Readonly<{ since: Since; marks: Marks }>;
