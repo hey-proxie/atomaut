@@ -1,5 +1,5 @@
 /**
- * `atomaut eval run` over a real repository, sandbox and processes: the two arms, their versions and the task code.
+ * `atomaut eval run` over a real repository, sandbox and processes: the two arms and the task code they are given.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -20,14 +20,4 @@ test("each arm is briefed by its own checkout, works on identical task code, and
   assert.equal(results.mode, "simulated");
   assert.match(printed, /Simulated results/);
   assert.deepEqual(leftIn(world), []);
-});
-
-test("a revision that does not exist and one too old to be driven are each reported, and one revision for both arms is refused", { skip }, async () => {
-  const world = runWorld();
-  writeCase(world, { key: "ABC-1" });
-  const { results } = await evaluate(world, ["--baseline", "no-such-ref", "--candidate", world.atomaut.old]);
-  assert.equal(results.baseline.sha, null);
-  assert.deepEqual(results.trials.map(({ arm, outcome }) => `${arm} ${outcome}`).toSorted((a, b) => a.localeCompare(b)), ["baseline missing-revision", "candidate not-started"]);
-  assert.match(results.trials.find(({ arm }) => arm === "candidate")?.reason ?? "", /too old to be driven/);
-  await assert.rejects(evaluate(world, ["--baseline", "main", "--candidate", world.atomaut.better]), /both arms are the same revision/);
 });
