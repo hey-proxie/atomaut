@@ -172,6 +172,7 @@ test("one scenario named runs only that one", async () => {
 
 test("worker crash: FIX-1's run ends crashed and stays so until a person's Retry, which keeps its commit and ends on the new worker's outcome", async () => {
   const result = await runScenario(scenarioNamed("worker-crash"));
+  assert.deepEqual(logOf(result, "FIX-1").flatMap((event) => (event.kind === "finished" ? [event.outcome] : [])), ["crashed", "checked"]);
   assert.deepEqual(logOf(result, "FIX-1").flatMap((event) => (event.kind === "requeued" ? [event.why] : [])), ["retry"], "only the person's Retry queued it again");
   assert.equal(kindsOf(result, "FIX-1").filter((kind) => kind === "started").length, 2);
   assert.equal(kindsOf(result, "FIX-2").filter((kind) => kind === "started").length, 1, "the other run is left alone");

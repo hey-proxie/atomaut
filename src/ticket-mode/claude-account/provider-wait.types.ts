@@ -1,4 +1,7 @@
-import type { RunSeen } from "./allowance.types.ts";
+import type { RunSeen, TranscriptRead } from "./allowance.types.ts";
+
+/** What a transcript was read to end in. */
+export type SaidRead = NonNullable<TranscriptRead["said"]>;
 
 /** Where a run that may be held is: its agent's place in herdr, and when it started. */
 export type HeldRun = Pick<RunSeen, "place"> & Readonly<{ since: number }>;

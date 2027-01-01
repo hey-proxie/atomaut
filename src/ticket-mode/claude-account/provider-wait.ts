@@ -9,7 +9,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunSeen } from "./allowance.types.ts";
 import { transcriptSaid } from "./allowance/transcript.ts";
-import type { HeldRun, ProviderWait, ToldRun } from "./provider-wait.types.ts";
+import type { HeldRun, ProviderWait, SaidRead, ToldRun } from "./provider-wait.types.ts";
 
 const MINUTE = 60_000;
 
@@ -37,7 +37,7 @@ export async function waitOnProvider(context: PoolContext, entry: Entry, { place
   const since = entry.startedAt ?? 0;
   const said = await transcriptSaid(context, entry);
   if (said === null || said.at < since) return false;
-  if (said.unanswered !== true) return forgetOnReply(context, entry, said.role);
+  if (!isStillUnanswered(entry, said, since)) return forget(context, entry);
   return isStoppedWorking(seen) && await holdRun(context, entry, { place, since });
 }
 
@@ -52,14 +52,23 @@ function isRead(entry: Entry, seen: RunSeen["seen"]): boolean {
 }
 
 /**
- * Forget the wait once the model itself replied: the prompt the board sends is a `user` entry, which says nothing either way.
+ * Whether the provider has still not answered. A `user` entry after an unanswered turn says nothing either way: the board's own prompt is one, and herdr may still read the agent idle just after it.
+ * @param entry the run's entry on the queue
+ * @param said the last thing in the run's transcript
+ * @param since when the run started: a wait recorded before it was an earlier agent's
+ */
+function isStillUnanswered({ providerWait }: Entry, said: SaidRead, since: number): boolean {
+  return said.unanswered === true || (said.role === "user" && providerWait !== undefined && providerWait.at >= since);
+}
+
+/**
+ * Forget a wait that is over.
  * @param context the pool's context
  * @param entry the run's entry on the queue
- * @param role who said the last thing in the transcript
  * @returns false, as the run no longer waits
  */
-function forgetOnReply(context: PoolContext, entry: Entry, role: string): false {
-  if (role === "assistant" && entry.providerWait !== undefined) record(context, entry, undefined);
+function forget(context: PoolContext, entry: Entry): false {
+  if (entry.providerWait !== undefined) record(context, entry, undefined);
   return false;
 }
 

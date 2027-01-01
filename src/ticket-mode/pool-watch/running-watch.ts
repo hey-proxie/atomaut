@@ -181,7 +181,7 @@ async function finishRunWatch(context: PoolContext, finish: RunFinish): Promise<
   const current = observeRunWork(context, { run, seen, dialogs });
   if (!dialogs.lane && isStoppedWorking(seen) && isOutcomeWritten(run.dir)) return settleRunOutcome(context, { run, seen, current, outOfAllowance });
   reportLostDecline(context, current);
-  if (await isLeftAlone(context, current, { seen, isHeld: outOfAllowance || dialogs.lane || run.quick })) return;
+  if (await isLeftAlone(context, current, { seen, isHeld: outOfAllowance || dialogs.lane || run.quick, isResumed: run.resumed.has(run.name) })) return;
   const justTold = await tellWhatIsOwed(context, current, { run, seen });
   if (!isStillRunning(context, run.entry.ticket.key)) return;
   if (seen === "working") await watchStall(context, latestOf(context, run), seen);
@@ -190,15 +190,16 @@ async function finishRunWatch(context: PoolContext, finish: RunFinish): Promise<
 }
 
 /**
- * Whether this pass does nothing more with a run: it is held, or it waits for the model provider.
+ * Whether this pass does nothing more with a run: it is held, or it waits for the model provider. A run a restart has just handled is not told to carry on in the same pass.
  * @param context the pool
  * @param run the run as the queue holds it
  * @param read the pane's status, and what already holds the run
  * @param read.seen the pane's status as it was read
  * @param read.isHeld whether something else already holds the run
+ * @param read.isResumed whether this pass resumed the run after a restart
  */
-async function isLeftAlone(context: PoolContext, run: Entry, { seen, isHeld }: LeftAloneRead): Promise<boolean> {
-  return isHeld || await waitOnProvider(context, run, { place: runPlace(context, run), seen });
+async function isLeftAlone(context: PoolContext, run: Entry, { seen, isHeld, isResumed = false }: LeftAloneRead): Promise<boolean> {
+  return isHeld || (!isResumed && await waitOnProvider(context, run, { place: runPlace(context, run), seen }));
 }
 
 /**

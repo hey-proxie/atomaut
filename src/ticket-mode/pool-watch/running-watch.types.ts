@@ -12,7 +12,7 @@ export type RunFinish = { run: RunWatch; seen: string; dialogs: RunDialogs; outO
 export type RunSettle = { run: RunWatch; seen: string; current: Entry; outOfAllowance: boolean };
 
 /** A run's pane status, and whether something already holds the run. */
-export type LeftAloneRead = { seen: string; isHeld: boolean };
+export type LeftAloneRead = { seen: string; isHeld: boolean; isResumed?: boolean };
 
 /** The run, its pane's status and what its dialogs read. */
 export type ObserveWorkReads = { run: RunWatch; seen: string; dialogs: RunDialogs };

@@ -245,7 +245,7 @@ export function markResumed(queue: Queue, key: string, now?: number): Queue {
   const entry = find(queue, key);
   if (entry === undefined || !isParked(entry)) return queue;
   const resumed = replace(queue, key, () => withoutSlotMark({ ...entry, phase: "running", outcome: undefined, finishedAt: undefined, trackerState: undefined, pullStates: undefined, outcomeHeads: undefined, outcomeBlocks: undefined, pullHeads: undefined,
-    handedBack: undefined, waiting: false, seenWorking: true }));
+    handedBack: undefined, providerWait: undefined, waiting: false, seenWorking: true }));
   return logEvent(resumed, key, { at: now, body: { kind: "resumed" } });
 }
 

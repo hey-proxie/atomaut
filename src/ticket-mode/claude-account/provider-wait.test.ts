@@ -7,7 +7,9 @@ import { providerNote } from "../board-view/pull-status-and-notes/run-notes.ts";
 import { cardNoteLines } from "../board-view/run-view/card-note.ts";
 import { type FixtureInstance, fixtureInstance } from "../fault-injection/fixture-instance.ts";
 import { shownReason } from "../fault-injection/stuck-runs.ts";
+import { herdrName } from "../pool/pool.ts";
 import { listEntry } from "../queue-view/queue-view.ts";
+import { markResumed } from "../queue/queue-transitions.ts";
 import { PROVIDER_BACK_PROMPT, PROVIDER_WAITS_MS } from "./provider-wait.ts";
 
 const KEY = "FIX-1";
@@ -106,4 +108,34 @@ test("HEY-640: a refused request is not the provider's silence: the run is judge
   using fixture = await unansweredRun({ text: "API Error: 400 prompt is too long", error: "invalid_request", apiErrorStatus: 400 });
   assert.equal(replaced(fixture), true);
   assert.equal(entryOf(fixture).providerWait, undefined);
+});
+
+test("HEY-640: a run herdr still reads idle just after the board's prompt is held on, not ended as stopped", async () => {
+  using fixture = await unansweredRun();
+  await passUntil(fixture, fixture.now() + 2 * MINUTE);
+  fixture.working(KEY);
+  fixture.herdr.status.set(herdrName(KEY), "idle");
+  await passUntil(fixture, fixture.now() + MINUTE);
+  assert.equal(replaced(fixture), false);
+  assert.equal(entryOf(fixture).providerWait?.tries, 1);
+});
+
+test("HEY-640: a run herdr's restart interrupted is not also told to carry on after the provider in that pass", async () => {
+  using fixture = await unansweredRun();
+  fixture.killHerdr();
+  await passUntil(fixture, fixture.now() + 2 * MINUTE);
+  fixture.restartHerdr();
+  await fixture.pass(PASS);
+  const prompts = [...fixture.herdr.prompts.values()].flat();
+  assert.equal(entryOf(fixture).pane, "w2:p1", "the restart reached the run in that pass");
+  assert.equal(prompts.includes(PROVIDER_BACK_PROMPT), false);
+});
+
+test("HEY-640: a parked run a person answers is not still waiting for the provider", async () => {
+  using fixture = await unansweredRun();
+  fixture.modelAnswers(KEY);
+  fixture.finish(KEY, { kind: "needs-human", reason: "a question" });
+  await fixture.pass(PASS);
+  assert.equal(markResumed(fixture.queue(), KEY).entries[0]?.providerWait, undefined);
+  assert.equal(markResumed(fixture.queue(), KEY).entries[0]?.phase, "running");
 });
