@@ -55,6 +55,8 @@ test("HEY-679: red on main now gets no round and no hold, the card says what it 
   const run = thrownOut(redOnMain);
   await watching(run.pool);
   await watching(run.pool);
+  const reds = await mainRedsOf(run.fixture.settings.stateDir, REPO);
+  assert.deepEqual(reds.middleware, [{ first: run.clock.at, last: run.clock.at }], "each read of main records what it saw red, and when");
   assert.match(note(run), /failed in middleware, which the default branch had red too .*; not queued again: it waits for the default branch to mend middleware$/);
   assert.deepEqual([asks(run), asked(run.host, "rerunFailedChecks"), asked(run.host, "holdFromQueue")], [0, [], []]);
   noRound(run);
@@ -191,5 +193,5 @@ test("HEY-679: two looks at once both record their red, and a red last seen exac
   const look = (names: readonly string[], now: number) => noteMainReds(directory, REPO, { failing: new Set(names), passing: null, now });
   await Promise.all([look(["a"], NOW), look(["b"], NOW)]);
   await look(["c"], NOW + RED_KEPT_MS);
-  assert.deepEqual(Object.keys(await mainRedsOf(directory, REPO)).toSorted(), ["a", "b", "c"]);
+  assert.deepEqual(Object.keys(await mainRedsOf(directory, REPO)).toSorted((first, second) => first.localeCompare(second)), ["a", "b", "c"]);
 });

@@ -351,3 +351,13 @@ async function assertNoRecord(stateDirectory: string, text: string): Promise<voi
   writeFileSync(queueReturnsPath(stateDirectory), text);
   await assert.rejects(loadQueueReturns(stateDirectory), /is not a record/);
 }
+
+test("HEY-679: a look that read the record before the head spent its put-backs does not ask again", async () => {
+  const on = board();
+  const failure = await recordedFailure();
+  await judge(on, failure);
+  const stale = unstartedReturn(await kept(on));
+  await changeQueueReturn(on.stateDirectory, URL, { now: on.state.now, change: (current) => (current === undefined ? undefined : { ...current, putBack: [1, 2], unstartedAsked: true }) });
+  await returnToQueue({ context: on.context, url: URL, read: approved(), entry: stale, spared: { words: WORDS }, lead: "ticketless:" });
+  assert.equal(on.state.asked, 0);
+});

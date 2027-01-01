@@ -8,7 +8,7 @@ import { present } from "../../lib/present.ts";
 import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { writeHolds } from "../merge-holds/store.ts";
 import { asked, finishedRun, noRound, PUSHED, readyPr, removal, removedFrom, URL, watching } from "../pool-merge-queue/merge-queue-fixture.ts";
-import { isSpent, putBackOf } from "./causes.ts";
+import { isSpent, putBackOf, spentWords } from "./causes.ts";
 import type { Run } from "./mended-on-main.types.ts";
 import type { QueueReturn } from "./queue-returns.types.ts";
 import { loadQueueReturns } from "./store.ts";
@@ -159,4 +159,8 @@ test("HEY-679: a second removal that is barred is named at once, though the firs
   removed(run, timedOut(0), timedOut(1));
   await watching(run.pool);
   assert.equal(run.entry().queueHeads?.[URL]?.step, "named");
+});
+
+test("HEY-679: a head put back once for unstarted jobs and once for a timeout is said to be put back 2 times", () => {
+  assert.equal(spentWords({ head: "h", at: 3, timedOut: true, putBack: [1, 2], unstartedAsked: true }), "already put back 2 times at this head, so it is left to you");
 });

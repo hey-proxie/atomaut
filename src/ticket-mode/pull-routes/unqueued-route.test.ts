@@ -8,7 +8,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { changeQueueReturn } from "../queue-returns/store.ts";
 import { unqueuedRoute } from "./unqueued-route.ts";
-import type { UnqueuedReadAnswer } from "./unqueued-route.types.ts";
+import type { ToldPull, UnqueuedReadAnswer } from "./unqueued-route.types.ts";
 
 const pull = (failedJobs: readonly string[] | null): UnqueuedPull => ({
   url: "https://github.com/o/r/pull/1", repository: "o/r", number: 1, title: "t", author: "a", draft: false, holds: [], head: "h", armed: false, uncheckedSince: null, removal: { at: "2026-12-25T06:12:23Z", reason: "failed_checks", by: null, headMoved: false, failedJobs },
@@ -38,13 +38,13 @@ test("HEY-396: the route refuses a code host without the read (400), and says an
 });
 
 test("HEY-679: the list says of a pull request the queue's time ran out on what the board did about it, as of now", async () => {
-  const stateDir = temporaryDirectory("unqueued-returns-");
+  const stateDirectory = temporaryDirectory("unqueued-returns-");
   const codeHost = createFakeCodeHost();
   codeHost.unqueued.set("o/r", [pull(null)]);
   const { url, head, removal } = pull(null);
   const at = Date.parse(present(removal, "the removal").at);
-  await changeQueueReturn(stateDir, url, { now: at, change: () => ({ head, at, timedOut: true, returned: { at, after: at }, putBack: [at] }) });
-  const [, answer] = await unqueuedRoute({ now: () => at + 60 * 60_000, codeHost, repositories: oneRepository, stateDir });
-  const told = (answer as { repositories: readonly { pulls: readonly { unstarted?: string }[] }[] }).repositories[0].pulls[0];
+  await changeQueueReturn(stateDirectory, url, { now: at, change: () => ({ head, at, timedOut: true, returned: { at, after: at }, putBack: [at] }) });
+  const [, answer] = await unqueuedRoute({ now: () => at + 60 * 60_000, codeHost, repositories: oneRepository, stateDir: stateDirectory });
+  const told = (answer as UnqueuedReadAnswer).repositories[0].pulls[0] as ToldPull;
   assert.match(told.unstarted ?? "", /^the merge queue's time for its checks ran out; the arm bot was asked at 06:12Z and it is still out: queue it by hand$/);
 });
