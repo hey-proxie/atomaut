@@ -8,11 +8,11 @@
  * before, each asserted accepted by the SAME function, so a pattern that refuses everything fails there and one that refuses nothing fails above.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { acceptancePathsReason } from "../../acceptance-commands/suite-and-checkout-commands/acceptance-path-existence.ts";
 import { doesLoadTypeScriptThroughTsx, tsxAcceptanceReason } from "../../acceptance-commands/suite-and-checkout-commands/checkout-tsx-and-token-refusals.ts";
+import { NAMES_TSX } from "../../no-loader.test.support.ts";
 import { checkBody } from "../../pulls/pr-open.ts";
 
 /** What the row names, and the spellings the 37 shipped files and the failed #844 carry. */
@@ -131,8 +131,6 @@ test("`pr:open`'s `checkBody` refuses the line BEFORE running it, and still runs
 });
 
 test("the spellings are `no-loader.test.ts`'s: every REFUSED line is one its own `NAMES_TSX` names, so this is not a second, wider pattern", () => {
-  const source = /const NAMES_TSX = (\/.*\/);/.exec(readFileSync(new URL("../../no-loader.test.ts", import.meta.url), "utf8"))?.[1];
-  assert.ok(source, "CONTROL: `no-loader.test.ts` still declares NAMES_TSX in the shape this reads");
-  const pinned = new RegExp(source.slice(1, -1));
-  assert.deepEqual(REFUSED.filter((line) => !pinned.test(line.replaceAll(/['"]/g, " "))), [], "this check refuses a line the pin does not name");
+  assert.equal(NAMES_TSX.test("node --test x.test.ts"), false, "CONTROL: a line without the loader is not named");
+  assert.deepEqual(REFUSED.filter((line) => !NAMES_TSX.test(line.replaceAll(/['"]/g, " "))), [], "this check refuses a line the pin does not name");
 });

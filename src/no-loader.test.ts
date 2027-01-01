@@ -13,6 +13,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import { NAMES_TSX } from "./no-loader.test.support.ts";
 import type { NodeProgram, NodeUnit, PackageManifest } from "./no-loader.types.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -31,8 +32,6 @@ const commandLines = (text: string): string[] => text.split("\n").filter((line) 
 const templates = (): Map<string, string> => new Map(readdirSync(join(ROOT, "host")).filter((file) => file.endsWith(".service.in"))
   .map((file) => [file.replace(/\.service\.in$/, ""), readFileSync(join(ROOT, "host", file), "utf8")] as const));
 
-/** A line that loads TypeScript through `tsx`, as a flag (`--import tsx`, `--import=tsx`, `--loader tsx`) or a runner (`tsx file.ts`, `pnpm exec tsx`). */
-const NAMES_TSX = /(--import[= ]|--loader[= ]|\bexec\s+|\bnpx\s+|^|\s)tsx\b/;
 /**
  * The program a `node` ExecStart runs: its first argument that is not a flag.
  * @param line one command line of a unit template
