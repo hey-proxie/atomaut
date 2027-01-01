@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import type { Copy, Places, Reader, Staged, StagingGit, TreePatch } from "./judge.types.ts";
+import type { Places, Reader, ScratchUse, Staged, StagingGit, TreePatch } from "./judge.types.ts";
 
 const BIG_BUFFER = 64 * 1024 * 1024;
 const GIT_TIMEOUT_MS = 120_000;
@@ -37,12 +37,19 @@ export const treeDiff = (base: string, tree: string): string =>
  * @param base the task tree, as the run made it
  * @param tree the folder a builder left
  */
-export const treePatch = (base: string, tree: string): TreePatch =>
-  throughScratch(base, tree, (staged) => patchBetween(staged));
+export const treePatch = (base: string, tree: string): TreePatch => inScratch((scratch) => patchBetween({ scratch, base: resolve(base), tree: resolve(tree) }));
 
-function patchBetween({ git, treeOfStart }: Staged): TreePatch {
-  const built = git(["write-tree"]).trim();
-  const between = [...PLAIN, treeOfStart(), built];
+/** The patch between the two folders of `places`. The builder's files are added over the index the starting tree was staged in. */
+function patchBetween({ scratch, base, tree }: Places): TreePatch {
+  const repository = repositoryOver(join(scratch, "repository"), base);
+  const start = join(scratch, "start");
+  copyOut(base, start);
+  const from = stagedIn(start, repository, headOf(scratch, base))(["write-tree"]).trim();
+  const files = join(scratch, "files");
+  copyOut(tree, files);
+  const git = gitOn(files, repository);
+  git(["add", "--all"]);
+  const between = ["--cached", ...PLAIN, from];
   return { patch: git(["diff", "--binary", "--full-index", ...between], "latin1"), changedLines: linesOf(git(["diff", "--numstat", ...between])) };
 }
 
@@ -57,11 +64,14 @@ function linesOf(numstat: string): number {
   return lines;
 }
 
-/** What `read` answers of the files of `tree`, staged over the `HEAD` of `base` in a folder that is removed again. */
-function throughScratch<Read>(base: string, tree: string, read: Reader<Read>): Read {
+/** What `read` answers of the files of `tree`, staged over the `HEAD` of `base`. */
+const throughScratch = <Read>(base: string, tree: string, read: Reader<Read>): Read => inScratch((scratch) => read(stagedThrough({ scratch, base: resolve(base), tree: resolve(tree) })));
+
+/** What `use` answers with a folder of its own, which is removed again. */
+function inScratch<Read>(use: ScratchUse<Read>): Read {
   const scratch = mkdtempSync(join(tmpdir(), "atomaut-judge-diff-"));
   try {
-    return read(stagedThrough({ scratch, base: resolve(base), tree: resolve(tree) }));
+    return use(scratch);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -72,20 +82,17 @@ function stagedThrough({ scratch, base, tree }: Places): Staged {
   const files = join(scratch, "files");
   copyOut(tree, files);
   const repository = repositoryOver(join(scratch, "repository"), base);
-  const head = gitIn(scratch, [`--git-dir=${join(base, ".git")}`])(["rev-parse", "HEAD"]).trim();
-  const git = stagedIn(files, repository, head);
-  return { git, head, treeOfStart: () => treeOf(base, { files: join(scratch, "start"), repository, head }) };
+  const head = headOf(scratch, base);
+  return { git: stagedIn(files, repository, head), head };
 }
 
-/** The tree git writes for the files of `tree`, copied into `files` and staged as the builder's are. */
-function treeOf(tree: string, { files, repository, head }: Copy): string {
-  copyOut(tree, files);
-  return stagedIn(files, repository, head)(["write-tree"]).trim();
-}
+const headOf = (scratch: string, base: string): string => gitIn(scratch, [`--git-dir=${join(base, ".git")}`])(["rev-parse", "HEAD"]).trim();
+
+const gitOn = (files: string, repository: string): StagingGit => gitIn(files, [`--git-dir=${repository}`, `--work-tree=${files}`]);
 
 /** Git on the files in `files`, staged over `head` in the index of `repository`. */
 function stagedIn(files: string, repository: string, head: string): StagingGit {
-  const git = gitIn(files, [`--git-dir=${repository}`, `--work-tree=${files}`]);
+  const git = gitOn(files, repository);
   stage(git, head);
   return git;
 }
