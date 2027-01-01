@@ -26,9 +26,9 @@ test("HEY-638: a stale decision parks the run with the file named on its card, a
 });
 
 test("HEY-638: an unrelated question parks as it does with no decision", async () => {
-  const made = await asking(KEEPS, { question: "Which colour should the button be?" });
+  const made = await asking(KEEPS, { question: "Which colour should the button be?", autoAnswer: true });
   assert.deepEqual(made.entry("NBF-1").outcome, { kind: "needs-human", reason: "Off the escalation list: Which colour should the button be?" });
-  assert.equal(made.prompts().length, 0);
+  assert.deepEqual([made.prompts().length, made.asked.length], [0, 1], "POSITIVE CONTROL: the answerer is asked when no decision is about the question");
 });
 
 /**

@@ -128,3 +128,46 @@ test("HEY-638: a proposal nobody accepts is deleted after 30 days", async () => 
   await dropExpired(stateDirectory, NOW + KEPT_DAYS * DAY_MS + 1);
   assert.deepEqual(await waiting(), []);
 });
+
+test("HEY-638: two different questions wait as two proposals", async () => {
+  const { propose, waiting } = board();
+  await propose();
+  await propose({ ticket: "NBF-2", question: "Which colour should the button be?", answer: "Blue." });
+  const held = await waiting();
+  assert.deepEqual(held.map(({ id }) => id).toSorted((one, two) => one.localeCompare(two)), ["D-NBF-1", "D-NBF-2"]);
+});
+
+test("HEY-638: the list says what a proposal replaces and what it repeats", async () => {
+  const replacing = board();
+  await replacing.propose({ question: "Which font?", answer: "A serif." });
+  const repeating = board();
+  await repeating.propose({ question: "Which font?", answer: "The system font." });
+  const said = await Promise.all([replacing, repeating].map(async ({ stateDirectory }) => {
+    const made = owner(stateDirectory, temporaryDirectory("list-"));
+    await made.run("proposals");
+    return made.said[0];
+  }));
+  assert.deepEqual(said.map((text) => text.split("\n").slice(4)), [["  Replaces: D-font"], ["  Repeats D-font: accepting adds this source to it."]]);
+});
+
+test("HEY-638: accept takes the checkout, the paths and the review date the owner gives, and refuses a date that is none", async () => {
+  const { stateDirectory, propose } = board();
+  await propose({ escalation: "reserved" });
+  const elsewhere = temporaryDirectory("elsewhere-");
+  const { run } = owner(stateDirectory, temporaryDirectory("clone-"));
+  await assert.rejects(run("accept", "D-NBF-1", "--repo", elsewhere, "--review-by", "soon"), /--review-by is not a YYYY-MM-DD date/);
+  await run("accept", "D-NBF-1", "--repo", elsewhere, "--paths", "src/ui", "--review-by", "2026-12-01");
+  const path = ".atomaut/decisions/d-nbf-1.md";
+  const text = readFileSync(join(elsewhere, path), "utf8");
+  const written = decisionOf(path, text);
+  assert.deepEqual([written.paths, written.reviewBy, written.escalation], [["src/ui"], "2026-12-01", "reserved"]);
+  assert.doesNotMatch(text, /labels:/);
+});
+
+test("HEY-638: a decision from a question under no item of the list records none", async () => {
+  const { stateDirectory, propose } = board();
+  await propose();
+  const root = temporaryDirectory("plain-accept-");
+  await owner(stateDirectory, root).run("accept", "D-NBF-1");
+  assert.doesNotMatch(readFileSync(join(root, ".atomaut/decisions/d-nbf-1.md"), "utf8"), /escalation:|scope:/);
+});

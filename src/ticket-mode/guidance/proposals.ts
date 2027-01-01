@@ -52,7 +52,8 @@ async function newProposal(source: GuidanceSource, answering: Answering, { open,
  * How the answer stands to the decisions there are: the one in force it only repeats, or those it replaces, and the ids in use. Read from `source`: how the `answer` to `question` stands `today`.
  */
 async function standingFor(source: GuidanceSource, { question, answer, today }: Answering): Promise<Standing> {
-  const [{ read }, { usable }] = [await readDecisions(source), await decisionsIn(source, { today, labels: null })];
+  const { read } = await readDecisions(source);
+  const { usable } = await decisionsIn(source, { today, labels: null });
   const isAsking = (decision: Decision): boolean => isSameQuestion(decision.question, question);
   const repeated = usable.find((decision) => isAsking(decision) && plain(verdictOf(decision)) === plain(answer));
   const replaced = repeated === undefined ? read.filter((decision) => isAsking(decision) && decision.status === "accepted") : [];
