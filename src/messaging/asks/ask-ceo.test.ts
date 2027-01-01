@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { VERBS } from "../answers/correct-program.ts";
 import { createLedger, describeError, readLedgerLines } from "../ledger/ledger.ts";
 import { EXIT } from "../ledger/record-program.ts";
@@ -165,14 +166,11 @@ describe("chairman:ask-ceo, its target and what `prompt:session` answers", () =>
     assert.equal((seen)[0].args.filter((argument: string) => !argument.startsWith("-") && !["run", "prompt:session"].includes(argument)).join(','), "ceo", "the one session named in the invocation is ceo");
   });
 
-  hosted("4b. the source names ceo once, as the constant, and takes no target from argv", () => {
-    const code = readFileSync(new URL("ask-ceo-program.ts", import.meta.url), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
-    assert.match(code, /export const RECIPIENT = "ceo";/);
-    assert.equal((code.match(/"ceo"/g) ?? []).length, 1, "the literal appears once");
-    assert.match(code, /const commandArguments = \["run", "prompt:session", "--", RECIPIENT, DECISION_FLAG\];/, "the invocation names the constant");
-    assert.doesNotMatch(code, /process\.argv/, "the module reads no argv of its own");
-    assert.match(readFileSync(new URL("ask-ceo.ts", import.meta.url), "utf8"), /await main\(process\.argv\.slice\(2\)\)/, "argv reaches only main, whose parseArgs is strict");
-    assert.equal(/values\.(to|session|label|target)/.test(code), false, "no option is read as a target");
+  hosted("4b. the entry point hands its command line to main, so a target named there is refused by name", async () => {
+    const entry = new URL("ask-ceo.ts", import.meta.url);
+    const ran = await inProcess(asProgram(entry, [...GOOD, "--to=worker-1"], async () => { await import("./ask-ceo.ts"); }));
+    assert.deepEqual([ran.status, ran.stdout], [EXIT.refused, ""]);
+    assert.match(ran.stderr, /'--to/);
   });
 
   hosted("5. a delivery exits 0; a refusal, a busy ceo's too, exits 2 with its words and is run ONCE; a crash exits 1", async () => {

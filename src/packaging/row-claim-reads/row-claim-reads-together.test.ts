@@ -14,21 +14,17 @@
  *   - the import of the batch helper from the gate runs nothing and makes no cycle (condition 4 of the Region).
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname,resolve } from "node:path";
 import { afterEach, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { forgetActivation } from "../../plugins/active.ts";
-import type { GhCall } from "../../row-claim.types.ts";
+import { forgetActivation, loadedCodeHost, substituteCodeHost } from "../../plugins/active.ts";
+import type { ClaimRowDependencies, GhCall } from "../../row-claim.types.ts";
 import { readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
-import { beforeFirstWrite, claim, fakeBatch, fieldsOf, isWrite, keyOf,REST, sequentialRun } from "./row-claim-reads-together.test.support.ts";
+import { beforeFirstWrite, claim, fakeBatch, fieldsOf, isLabelRead, isWrite, keyOf,REST, sequentialRun } from "./row-claim-reads-together.test.support.ts";
+import type { BatchNoted, BatchRequest } from "./row-claim-reads-together.types.ts";
 
 afterEach(() => forgetActivation());
-
-const here = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 const WITH_REGION = `## Region\n\n\`\`\`\nsrc/the-claimed-file.mjs\n\`\`\`\n${REST}`;
 
@@ -71,14 +67,25 @@ test("RESUMING a row this session already holds asks the body and the edge toget
   assert.deepEqual(left.filter((call) => call.args[0] === "pr" || call.args[1] === "list"), [], "a resume spends no round trip on a front that was never new");
 });
 
+/** Claims the row as the command does, with no `run` unless `dependencies` hands one in, and notes each read made alone in `alone` and each batch the code host was asked together, with how many were made alone before it. */
+function claimNoting(dependencies: ClaimRowDependencies) {
+  const alone: GhCall[] = [];
+  const together: BatchNoted[] = [];
+  const run = sequentialRun(alone);
+  const host = loadedCodeHost();
+  const answer = fakeBatch([]);
+  const runTogether = ({ calls }: BatchRequest) => { together.push({ calls, after: alone.length }); return answer(calls); };
+  substituteCodeHost({ ...host, rows: { ...host.rows, runTogether } } as never);
+  return { outcome: claim({ run, ...dependencies }), alone, together };
+}
+
 test("THE WIRING: the claim reads its pre-write checks through the gate's seam and reads the labels outside it", () => {
-  const source = readFileSync(resolve(here, "row-claim/claim-writes/label-claim.ts"), "utf8");
-  assert.match(source, /import \{[^}]*readWithFirstWaveTogether[^}]*\} from "\.\.\/\.\.\/work-gate\/reads\/read-memo-and-exit\/first-wave-batch\.ts"/);
-  assert.match(source, /batch = defaultBatchFor\(run\)/);
-  assert.match(source, /function defaultBatchFor\([^)]*\)[^{]*\{\s*return run === defaultRun \? runBatch : undefined;/);
-  const writer = source.slice(source.indexOf("\nfunction writeRowLabels("), source.indexOf("\nfunction completeClaim("));
-  assert.match(writer, /readWithFirstWaveTogether\(/);
-  const gate = source.slice(source.indexOf("\nfunction claimGate("), source.indexOf("\n/**", source.indexOf("\nfunction claimGate(")));
-  assert.match(gate, /fetchLabels\(issueNumber, \{ repo \}\)/, "the claim gate makes the first label read");
-  assert.ok(writer.indexOf("claimGate(") < writer.indexOf("readWithFirstWaveTogether("), "the first label read is not part of the rehearsal");
+  const { outcome, alone, together } = claimNoting({ run: undefined });
+  assert.equal(outcome.claimed, true);
+  const [checks] = together;
+  assert.deepEqual(alone.slice(0, checks.after).map((call) => isLabelRead(call.args)), [true], "the claim gate makes the first label read, alone and before the rehearsal's batch");
+  assert.deepEqual(checks.calls.filter((call) => isLabelRead(call.args) || isWrite(call.args)), [], "and it is not part of the batch, nor is any write");
+  const asked = checks.calls.map(shape);
+  for (const read of ["issue view blockedBy", "issue view body,labels"]) assert.ok(asked.includes(read), `${read} is asked in the batch: ${asked.join("; ")}`);
+  assert.deepEqual(claimNoting({}).together, [], "CONTROL: a `run` handed in is not batched");
 });

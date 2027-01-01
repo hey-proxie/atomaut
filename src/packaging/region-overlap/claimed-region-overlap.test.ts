@@ -15,7 +15,7 @@
  * A read refused for a limit is remembered for the life of the process, so the reset before each test keeps the tests apart.
  */
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, beforeEach, test } from "node:test";
@@ -39,7 +39,8 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 /** The two git listings a Region is read against, answered in memory: imported here, after `ATOMAUT_HOST` is set. */
 const { REGION_FIXTURE_TREE, standInProjectTree } = await import("../../region-paths/project-tree.test.support.ts");
-standInProjectTree(REGION_FIXTURE_TREE);
+const { standInRootListing } = await import("../../region-paths/root-file-reading.ts");
+beforeEach(() => standInProjectTree(REGION_FIXTURE_TREE));
 process.chdir(PROJECT);
 
 const { claimedRegionOverlapReason } = await import("../../row-claim/overlap/file-overlap-rule.ts");
@@ -280,6 +281,7 @@ test("a body with no Region section reads no root files of `origin/main`, and on
 });
 
 test("the root files read by default are `origin/main`'s", () => {
-  const source = readFileSync(fileURLToPath(new URL("../../specs/region-paths.ts", import.meta.url)), "utf8");
-  assert.match(source, /readRootFiles = \(\) => rootFilesOnMain\(\)\.files/);
+  const files: Record<string, string> = { "origin/main": "ON-MAIN", HEAD: "ON-HEAD" };
+  standInRootListing((_repository, ref) => `100644 blob 0000000000000000000000000000000000000000\t${files[ref]}\n`);
+  assert.deepEqual(declaredRegionFiles("## Region\n\n- ON-MAIN\n- ON-HEAD\n"), ["ON-MAIN"]);
 });

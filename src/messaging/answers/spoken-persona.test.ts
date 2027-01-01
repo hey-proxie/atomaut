@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { converseFor, createConverse } from "../converse.ts";
 import { buttonOrderText, provenanceText, spokenProvenanceText } from "../converse/order-text.ts";
@@ -19,7 +18,7 @@ import type { OrderOptions } from "./spoken-persona.types.ts";
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const WORDS = "what is ready";
-const LISTENER_SOURCE = readFileSync(fileURLToPath(new URL("../listen/listen-program.ts", import.meta.url)), "utf8");
+const WRITTEN_REPLY = "The fix is merged (https://example.com/pull/7)\nas of 10:00Z";
 const scratch = mkdtempSync(join(tmpdir(), "spoken-persona-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
@@ -50,18 +49,35 @@ async function orderThroughConverseFor(capabilities: OrderOptions): Promise<stri
 }
 
 async function orderThroughListener(capabilities: OrderOptions): Promise<string> {
+  return orderHeardBy(await wiredListener(capabilities));
+}
+
+/** The listener as it wires itself for a provider with `capabilities`, with its provider and the queue its liaison reads. */
+async function wiredListener(capabilities: OrderOptions) {
   const queue = recordingQueue();
+  const provider = createFakeProvider({ capabilities, identity: { from: "room" } });
   const config = { enabled: true, provider: "fake", tokenFile: null, chairmanFile: null, announcementsFile: null, summary: null, milestones: null, liveDelivery: [], plugin: {} } as const;
   const dependencies = listenerDependencies({
     home: mkdtempSync(join(scratch, "home-")), env: {}, now: () => 0, err: () => {}, github: { readRow: async () => null, comment: async () => {}, removeLabel: async () => {}, addLabel: async () => {} } as never, readers: {} as never,
-    provider: createFakeProvider({ capabilities, identity: { from: "room" } }) as never,
+    provider: provider as never,
     conversePorts: { queue: queue.port as never, queuePath: "/nowhere/queue.jsonl", agents: () => [{ label: "liaison", status: "idle" }] },
   });
-  const { inbound, conversation } = await wireListener({ config, paired: CHAIRMAN }, dependencies);
+  return { ...(await wireListener({ config, paired: CHAIRMAN }, dependencies)), fake: provider, queue };
+}
+
+type WiredListener = Awaited<ReturnType<typeof wiredListener>>;
+
+async function orderHeardBy({ inbound, conversation, queue }: WiredListener): Promise<string> {
   const action = inbound.accept({ id: 1, from: "room", kind: "message", text: WORDS });
   assert.ok(action.action === "forward");
   await conversation.forward(action.accepted);
   return queue.orders[0];
+}
+
+/** The text the provider of `listener` is handed when it sends {@link WRITTEN_REPLY}. */
+async function textSentBy(listener: WiredListener): Promise<string | undefined> {
+  await listener.send({ text: WRITTEN_REPLY } as never);
+  return listener.fake.sent.at(-1)?.text;
 }
 
 /** The orders a converse hands the queue, from a recording port that takes each one at once. */
@@ -125,9 +141,14 @@ describe("HEY-73: a spoken message's order tells the liaison to answer for the e
 });
 
 describe("HEY-73: the listener says which messages are spoken", () => {
-  test("it builds converse from the provider's own capabilities, through `converseFor`, and sends in the spoken form", () => {
-    assert.match(LISTENER_SOURCE, /converseFor\(provider\.capabilities, \{/);
-    assert.match(LISTENER_SOURCE, /const send = speaking\(provider\.capabilities, /);
+  test("it builds converse from the provider's own capabilities, through `converseFor`, and sends in the spoken form", async () => {
+    const spoken = await wiredListener({ spoken: true });
+    const written = await wiredListener({});
+    const [spokenOrder, writtenOrder] = [await orderHeardBy(spoken), await orderHeardBy(written)];
+    assert.ok(spokenOrder.includes(SPOKEN_PERSONA[0]));
+    assert.equal(writtenOrder.includes(SPOKEN_PERSONA[0]), false);
+    assert.equal(await textSentBy(spoken), "The fix is merged");
+    assert.equal(await textSentBy(written), WRITTEN_REPLY);
   });
 
   test("the fake provider declares `spoken` only when asked to, as the listener reads it", () => {

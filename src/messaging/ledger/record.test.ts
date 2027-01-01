@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -10,7 +10,7 @@ import { after, describe, test } from "node:test";
 import { PROVENANCE } from "../answers.ts";
 import type { RowRef } from "../answers.types.ts";
 import { asWritten, createLedger, readLedgerLines } from "./ledger.ts";
-import type { FakeGithubOptions, Ledger, RefusedRun, TakeInOptions } from "./record.types.ts";
+import type { FakeGithubOptions, Ledger, RefusedRun, TakeInOptions, WatchedWork, WayOut } from "./record.types.ts";
 import { attribution, createRecorder, EXIT, main, quoted } from "./record-program.ts";
 import { defaultLedgerPath } from "./state.ts";
 
@@ -243,12 +243,50 @@ describe("chairman:record as a command", () => {
     assert.deepEqual(result.lines().map((line) => line.step), ["failed"]);
   });
 
-  test("record.ts never names the chairman's provenance line outside a comment and never reaches GitHub but through the writer it is handed", () => {
-    const source = readFileSync(new URL("record-program.ts", import.meta.url), "utf8");
-    assert.equal(/PROVENANCE|Chairman answered via Telegram/.test(source.replaceAll(/^\/\/.*$/gm, "")), false, "record.ts never names the chairman's provenance line outside a comment");
-    assert.equal(/execFile|child_process|fetch\(/.test(source), false);
+  test("record.ts never names the chairman's provenance line outside a comment and never reaches GitHub but through the writer it is handed", async () => {
+    const good = [`--row=${ROW.number}`, `--message=${REF}`];
+    const wayOut = recordingWayOut();
+    const ran = await wayOut.during(async () => [
+      await run(good),
+      await run([`--row=${ROW.number}`, "--message=99"]),
+      await run(good, { github: fakeGithub({ readFails: true }) }),
+      await run(good, { github: fakeGithub({ failOnce: ["comment"] }) }),
+    ]);
+    assert.deepEqual(ran.map(({ code }) => code), [EXIT.ok, EXIT.refused, EXIT.refused, EXIT.failed], "every outcome was run");
+    assert.deepEqual(ran.map(({ github }) => github.calls), [["comment"], [], [], ["comment"]], "the handed writer is asked");
+    assert.deepEqual(wayOut.reached(), [], "no `gh` was started and nothing was fetched");
+    const said = ran.flatMap(({ out, err, github, lines }) => [...out, ...err, ...github.row.comments.map(({ body }) => body), JSON.stringify(lines())]);
+    assert.deepEqual(said.filter((text) => isChairmanSpeaking(text)), [], "no comment, printed line or ledger line names the provenance line");
   });
 });
+
+/** A `gh` on the PATH and a `fetch` that do nothing but record that they were reached, in place `during` a piece of work. */
+function recordingWayOut() {
+  const programs = mkdtempSync(join(scratch, "programs-"));
+  const started = join(programs, "gh-was-started");
+  const fetched: string[] = [];
+  writeFileSync(join(programs, "gh"), `#!/bin/sh\n: > "${started}"\n`, { mode: 0o755 });
+  const fetch: typeof globalThis.fetch = async (address) => { fetched.push(String(address)); return new Response("{}"); };
+  return {
+    during: <Result>(work: WatchedWork<Result>) => withWayOut({ path: programs, fetch }, work),
+    reached: () => [...fetched, ...(existsSync(started) ? ["gh"] : [])],
+  };
+}
+
+async function withWayOut<Result>(wayOut: WayOut, work: WatchedWork<Result>): Promise<Result> {
+  const before = { path: process.env.PATH ?? "", fetch: globalThis.fetch };
+  try {
+    setWayOut(wayOut);
+    return await work();
+  } finally {
+    setWayOut(before);
+  }
+}
+
+function setWayOut({ path, fetch }: WayOut): void {
+  process.env.PATH = path;
+  globalThis.fetch = fetch;
+}
 
 function assertRefusedUnwritten(name: string, result: RefusedRun) {
   assert.equal(result.code, EXIT.refused, name);

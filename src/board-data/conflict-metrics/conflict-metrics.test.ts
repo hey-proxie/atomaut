@@ -1,16 +1,15 @@
 /**
- * No test here calls the live `conflictMetrics`, which would run `gh`: `composeConflictMetrics` is the same composition with the listing handed in, driven over the fake code host, so a local run makes no `gh` call.
+ * Every composition here, the live `conflictMetrics` included, is driven over the fake code host, which never starts the run it is handed, so a local run makes no `gh` call.
  * The hazard that `hotspotFiles` measures is how many authors landed in a file, not how much it changed, so it counts distinct pull requests.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 
-import { blankComments } from "../../lib/blank-comments.ts";
 import { forgetActivation } from "../../plugins/active.ts";
+import { gh } from "../checkout-commands.ts";
 import { NO_RUN, SINCE, windowWorld } from "./conflict-metrics.test.support.ts";
 import type { Seed } from "./conflict-metrics.test.types.ts";
-import { composeConflictMetrics, hotspotFiles, mergeLifetimeMinutes } from "./conflict-metrics.ts";
+import { composeConflictMetrics, conflictMetrics, hotspotFiles, mergeLifetimeMinutes } from "./conflict-metrics.ts";
 import { mergedPRNeededReconciliation } from "./merge-reconciliation.ts";
 import { PR_WINDOW_LIMIT } from "./pull-windows.ts";
 
@@ -84,14 +83,12 @@ test("a window that needs more than PR_WINDOW_LIMIT rows is refused as possibly 
 });
 
 test("wiring: conflictMetrics is the live entry and hands in gh; the composition calls no gh of its own", () => {
-  const source = readFileSync(new URL("conflict-metrics.ts", import.meta.url), "utf8");
-  const body = (name: string) => {
-    const start = source.indexOf(`export function ${name}(`);
-    assert.ok(start !== -1, `${name} is exported from board-data.ts`);
-    return blankComments(source.slice(start, source.indexOf("\n}\n", start)));
-  };
-  assert.match(body("conflictMetrics"), /^export function conflictMetrics\(since: string\) \{\s*return composeConflictMetrics\(since, \{ run: gh \}\);\s*$/);
-  assert.doesNotMatch(body("composeConflictMetrics"), /\bgh\(|execFileSync/);
+  const live = windowWorld([{ number: 1, createdAt: SINCE }]);
+  assert.equal(conflictMetrics(SINCE).opened, 1);
+  assert.deepEqual(live.runs(), [gh, gh, gh], "each of the three windows is read through the live gh");
+  const composed = windowWorld([{ number: 1, createdAt: SINCE }]);
+  assert.equal(composeConflictMetrics(SINCE, { run: NO_RUN }).opened, 1);
+  assert.deepEqual(composed.runs(), [NO_RUN, NO_RUN, NO_RUN], "the composition reads each window through the run it was handed");
 });
 
 function wrongCollapse(v: boolean | null) {
