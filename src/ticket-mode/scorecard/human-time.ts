@@ -36,13 +36,16 @@ const stillOpen = (from: number | null): Reply[] => (from === null ? [] : [{ fro
 /** Each wait for a reply in the `events` of one ticket, from a card to the next answer or resume: a card raised while one waits is the same wait. One with no end has `to` null. PURE. */
 export const repliesOf = (events: readonly RetroEvent[]): Reply[] => pairedReplies(events.toSorted((one, two) => one.at - two.at));
 
+/** Whether an event of `kind` closes the card waited on: an answer or a resume, or a merge, which leaves it with no reply. PURE. */
+const doesCloseCard = (kind: RetroEvent["kind"]): boolean => kind === "merged" || ENDS_A_REPLY_WAIT.has(kind);
+
 /** {@link repliesOf} over events `inOrder` of their times. PURE. */
 function pairedReplies(inOrder: readonly RetroEvent[]): Reply[] {
   const replies: Reply[] = [];
   let from: number | null = null;
   for (const { kind, at } of inOrder) {
     if (kind === "needs-you") from ??= at;
-    else if (from !== null && (kind === "merged" || ENDS_A_REPLY_WAIT.has(kind))) {
+    else if (from !== null && doesCloseCard(kind)) {
       replies.push({ from, to: kind === "merged" ? null : at });
       from = null;
     }
