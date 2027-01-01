@@ -133,6 +133,7 @@ export function finishedRun({ outcome, over = {}, seed = () => undefined, readsR
   return { fixture, host, clock, pool: fixture.restart({ codeHost: readsRuns ? host : { ...host, readCiRun: undefined } }), entry: () => fixture.store.get().entries[0] };
 }
 function seedFinishedRun(host: FakeHost): void {
+  host.seedDefaultBranch(REPO, [], { passing: [] });
   host.seedPull(REPO, 18, { head: HEAD, feedback: { approvedAtHead: true } });
   host.checksAndClaims.logs.set(MIDDLEWARE, DRIFT);
   host.checksAndClaims.logs.set(GATE, stamped(["a job reported 'failure', not success"]));
@@ -150,7 +151,7 @@ export const noRound = (run: ReturnType<typeof finishedRun>) => assert.deepEqual
  * @param over.readsRuns whether the host can read a run's conclusion
  */
 export function world(over: WorldOptions = {}) {
-  const host = createFakeCodeHost();
+  const host = greenMainHost();
   const clock = { at: 1_000_000 };
   const recorded: Flake[] = [];
   const flakes = { record: (found: readonly Flake[]) => void recorded.push(...found), view: () => flakesView(recorded, clock.at) };
@@ -160,6 +161,13 @@ export function world(over: WorldOptions = {}) {
   const logs = over.logs ?? { [MIDDLEWARE]: DRIFT, [GATE]: stamped(["a job reported 'failure', not success"]) };
   for (const [url, text] of Object.entries(logs)) host.checksAndClaims.logs.set(url, text);
   return { host, clock, recorded, ctx: { codeHost: over.readsRuns === true ? host : { ...host, readCiRun: undefined }, now: () => clock.at, flakes, ownLogin: { value: null }, settings: { stateDir: temporaryDirectory("merge-queue-world-") } } as unknown as PoolContext };
+}
+
+/** A fake code host whose default branch is read, with no check red on it. */
+function greenMainHost(): FakeHost {
+  const host = createFakeCodeHost();
+  host.seedDefaultBranch(REPO, [], { passing: [] });
+  return host;
 }
 
 function setRun(host: FakeHost, n: number, run: QueueFailure | null): void {
