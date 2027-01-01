@@ -8,6 +8,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markStarting } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { nextStarts } from "../queue-store/queue/starts.ts";
+import type { Pass } from "./above-limit.types.ts";
 
 const PULL = { repo: "atomaut", url: "https://github.com/hey-proxie/atomaut/pull/1" };
 const ROUND: Partial<Entry> = { review: [PULL], feedback: "rename it" };
@@ -27,7 +28,7 @@ const started = (queue: Queue, given: Partial<Parameters<typeof nextStarts>[1]> 
   return chosen.map(keyAndMark);
 };
 const isNotFirstRound = ({ ticket }: Entry): boolean => ticket.key !== "FIRST-ROUND";
-const fitsNothing = (): boolean => false;
+const isNeverFit = (): boolean => false;
 
 const FULL = [run("SEAT", LIVE), run("NEW"), run("FIRST-ROUND", ROUND), run("SECOND-ROUND", ROUND)];
 
@@ -47,7 +48,7 @@ test("HEY-679: none starts above the limit while the board is paused or the load
 
 test("HEY-679: the round above the limit must fit the host, and the next one that fits takes the place", () => {
   const full = boardOf(FULL);
-  assert.deepEqual(started(full, { fits: fitsNothing }), []);
+  assert.deepEqual(started(full, { fits: isNeverFit }), []);
   assert.deepEqual(started(full, { fits: isNotFirstRound }), [["SECOND-ROUND", true]]);
 });
 
@@ -81,7 +82,7 @@ test("HEY-679: the next start of a run drops the mark of an earlier one", () => 
 });
 
 /** What the board's log was given while `pass` ran. */
-async function logOfPass(pass: () => Promise<void>): Promise<string[]> {
+async function logOfPass(pass: Pass): Promise<string[]> {
   const { write } = process.stderr;
   try {
     return await linesWritten(pass);
@@ -91,7 +92,7 @@ async function logOfPass(pass: () => Promise<void>): Promise<string[]> {
 }
 
 /** Replace the board's log with a list while `pass` runs, and give that list. The caller puts the log back. */
-async function linesWritten(pass: () => Promise<void>): Promise<string[]> {
+async function linesWritten(pass: Pass): Promise<string[]> {
   const written: string[] = [];
   process.stderr.write = ((line: string) => {
     written.push(line);
