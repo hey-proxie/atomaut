@@ -83,3 +83,9 @@ test("HEY-613: a check routed for want of sqlite3 is not told that its runner ha
   const routed = check("HEY-43#1", { runner: "agent", needs: { capability: "sqlite3", why: "x", routedTo: "this host's verifier run" } });
   assert.ok(verifierBriefSections(routed, "/d").includes("an earlier run found this host lacks `sqlite3`; the board sent the check to this host's verifier run, which has a way to do what it lacked."));
 });
+
+test("HEY-653: the brief says how to read another host's doctor rows, when a day's row counts, and that a missing one never passes", () => {
+  const brief = verifierBriefSections(check("HEY-595#1", { runner: "agent" }), "/d");
+  for (const words of ["`atomaut ticket:journal --host=<name> --match=\"doctor row: <the row's name>\" --since=<time>`", "counts only when logged after that day ended",
+    "A row you did not find, or one cut before the figure you need, is `cannot-run-here` (`needs: \"<host>-doctor\"`", "or `read-again`, never `passed`"]) assert.ok(brief.includes(words), words);
+});

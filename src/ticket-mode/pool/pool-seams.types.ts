@@ -9,6 +9,7 @@ import type { Reviewer } from "../../plugins/contracts/reviewer.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { AutoUpdateSeams } from "../auto-update-watch/reads.types.ts";
 import type { BoardLoadView } from "../board-load/board-load.types.ts";
+import type { DoctorRun } from "../board-routes/doctor-route.types.ts";
 import type { ClaudeLoginReads } from "../claude-account/claude-login.types.ts";
 import type { Answerer } from "../decisions/auto-answer.types.ts";
 import type { FleetBoxReads } from "../fleet-boxes/sweep.types.ts";
@@ -136,6 +137,8 @@ export type PoolDependencies = Readonly<{
   hostAlertReads?: HostAlertReads;
   /** Reads the host's Claude login (HEY-120, `claude-login.ts`): `claude auth status --json`, and a one-turn probe. The instance passes the machine's. Absent: no login is read, as in every test that does not give one. */
   claudeLoginReads?: ClaudeLoginReads;
+  /** The host's doctor, whose rows the board writes to its journal once a day (HEY-653, `doctor-rows/write.ts`). The instance passes the one `/api/doctor` shares. Absent: no row is written, as in every test that does not give one. */
+  doctorRows?: DoctorRun;
   /** The longest any one read of the host is waited for (A11-279, `host-alerts.ts`); five seconds when absent. A test gives a short one. */
   hostReadMs?: number;
   /** The directory each run's private `TMPDIR` is made under (A11-279, `run-isolation.ts`); the instance passes `privateBase()`. Absent: runs get no `TMPDIR` and nothing is swept, as in every test that does not give one. */

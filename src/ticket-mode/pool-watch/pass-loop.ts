@@ -3,6 +3,7 @@
 
 import { ageHolds } from "../ci-spend/hold.ts";
 import { refreshClaudeLogin } from "../claude-account/claude-login-hold.ts";
+import { writeDoctorRows } from "../doctor-rows/write.ts";
 import { takeBackFiles } from "../file-release/take-back.ts";
 import { syncTrialWaits } from "../fleet-trial-waits/sync.ts";
 import { keepLiaisonSeat } from "../liaison/seat.ts";
@@ -90,6 +91,7 @@ function startBesides(context: PoolContext): void {
   refreshHostAlerts(context);
   refreshClaudeLogin(context);
   keepLiaisonSeat(context);
+  writeDoctorRows(context);
 }
 
 /** {@link watch} the runs of `context`, then hold the pull requests of a run with a round due from the merge queue, before the fill starts the round (HEY-305). */

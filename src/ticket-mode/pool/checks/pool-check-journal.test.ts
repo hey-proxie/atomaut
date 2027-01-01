@@ -146,3 +146,25 @@ test("HEY-602: a journal check on its last try whose run cannot answer is closed
   const followUps = board.writers().filter(({ mode }) => mode === "quick");
   assert.deepEqual(followUps.map(({ request }) => request.split("\n", 1)[0]), ["Follow-up to HEY-535: its after-merge check got no result."]);
 });
+
+test("HEY-653: a host whose doctor rows the store holds has a doctor, cut to fit like its journal, and one without has none", async () => {
+  const made = await standInStore([
+    { at: NOW - HOUR, host: "agents", unit: "atomaut-instance.service", text: "ticket:serve: doctor row: node: ok: v24 level=info" },
+    { at: NOW - HOUR, host: "chairman-mac", unit: "u.service", text: "x" },
+  ]);
+  stores.push(made);
+  const has = await swept(made.url, "agents-doctor");
+  assert.deepEqual(modes(has.writers()), ["verify"]);
+  const lacks = await swept(made.url, "chairman-mac-doctor");
+  await lacks.sweep();
+  assert.deepEqual(modes(lacks.writers()), ["quick"]);
+  assert.match(lacks.writers()[0].request, /^Runner needed: chairman-mac-doctor\./);
+  assert.deepEqual(journalRunners([], ["build-runner-europe-west-product-01"]), [{ name: "this host's verifier run", has: ["build-runner-europe-west-product-doctor"] }]);
+});
+
+test("HEY-653: a store that has never been read files no ticket for a doctor", async () => {
+  const gone = await standInStore();
+  gone.close();
+  const board = await swept(gone.url, "agents-doctor");
+  assert.deepEqual(modes(board.writers()), []);
+});

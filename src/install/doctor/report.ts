@@ -5,18 +5,21 @@
 
 import type { Check } from "./rows/check-row.types.ts";
 
+/** A row's verdict in one word: `WARN` when it is a `warning`, else by whether it is `ok`. PURE. */
+export const verdictOf = ({ ok, warning }: Pick<Check, "ok" | "warning">): "ok" | "WARN" | "FAIL" => {
+  if (warning === true) return "WARN";
+  return ok ? "ok" : "FAIL";
+};
+
 /**
  * A row as the report prints it: `ok`, `WARN` or `FAIL`, its name and detail, and a failing row's fix on the line below.
- * @param row the check's own line
- * @param row.name the check's name
- * @param row.ok whether the check passed
- * @param row.detail what the check found
- * @param row.fix how to fix it, when it has one
- * @param row.warning whether the row is a warning rather than a failure
+ * @param check the check's own line
  */
-const rowText = ({ name, ok: passed, detail, fix, warning }: Check): string => {
-  if (warning === true) return `WARN  ${name}: ${detail}\n      fix: ${fix}`;
-  return passed ? `ok    ${name}: ${detail}` : `FAIL  ${name}: ${detail}\n      fix: ${fix}`;
+const rowText = (check: Check): string => {
+  const { name, detail, fix } = check;
+  const verdict = verdictOf(check);
+  const line = `${verdict.padEnd("FAIL  ".length)}${name}: ${detail}`;
+  return verdict === "ok" ? line : `${line}\n      fix: ${fix}`;
 };
 
 /**

@@ -4,6 +4,8 @@
  * from not having looked. Asked of VictoriaLogs by the board, as `errors.ts` is.
  * @module
  */
+import { ROW_PREFIX } from "../doctor-rows/row-line.ts";
+import { BOARD_UNIT } from "../units-down/store.ts";
 import { exactFilter, storeRows } from "./errors.ts";
 import type { Reading } from "./errors.types.ts";
 import type { Bucket, Coverage, JournalAsk, JournalGap, JournalLine, JournalRead } from "./journal.types.ts";
@@ -16,6 +18,8 @@ export const LINE_CHARS = 300;
 const READ_MS = 15_000;
 /** The stretch a host counts as shipping for. */
 const HOSTS_SINCE_MS = 24 * 60 * 60_000;
+/** The stretch a host's doctor rows count for: twice the day between two writes, so one missed day loses nothing. */
+const DOCTOR_HOSTS_SINCE_MS = 48 * 60 * 60_000;
 
 /** The store has no line to judge the ask by: none of the host, or none of the unit. */
 export class JournalSilenceError extends Error {
@@ -60,8 +64,17 @@ async function matchesOf(reading: Reading, filter: string): Promise<Pick<Journal
 }
 
 /** The hosts with a line in the store at `logs` in the day before `now`, read within `readMs`. THROWS when it does not answer. */
-export async function readShippingHosts(logs: string, now: number, readMs: number = READ_MS): Promise<string[]> {
-  const rows = await storeRows({ logs, sinceMs: now - HOSTS_SINCE_MS, signal: AbortSignal.timeout(readMs) }, "* | stats by (host) count() lines");
+export const readShippingHosts = (logs: string, now: number, readMs: number = READ_MS): Promise<string[]> =>
+  hostsWith({ logs, sinceMs: now - HOSTS_SINCE_MS, signal: AbortSignal.timeout(readMs) }, "*");
+
+/** The hosts whose board wrote a doctor row (HEY-653) to the store at `logs` in the two days before `now`, read within `readMs`. THROWS when it does not answer. */
+export const readDoctorHosts = (logs: string, now: number, readMs: number = READ_MS): Promise<string[]> =>
+  hostsWith({ logs, sinceMs: now - DOCTOR_HOSTS_SINCE_MS, signal: AbortSignal.timeout(readMs) },
+    `unit:=${JSON.stringify(BOARD_UNIT)} _msg:~${JSON.stringify(`^ticket:serve: ${literalPattern(ROW_PREFIX)}`)}`);
+
+/** The hosts with a line of `reading` that `filter` holds. */
+async function hostsWith(reading: Reading, filter: string): Promise<string[]> {
+  const rows = await storeRows(reading, `${filter} | stats by (host) count() lines`);
   return rows.map(({ host = "" }) => host).filter((host) => host !== "");
 }
 

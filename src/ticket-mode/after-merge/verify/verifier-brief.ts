@@ -2,6 +2,7 @@
 /**
  * The brief of a verifier run: the check as it quotes it, what to do, and the outcome file's shape.
  */
+import { ROW_PREFIX } from "../../doctor-rows/row-line.ts";
 import { GONE_LOGS_MAX, RUN_LOG_MAX } from "../../queue/run-log.ts";
 import { oneLine } from "../../wait-on/wait-types.ts";
 import type { CheckRecord } from "../checks.ts";
@@ -71,6 +72,13 @@ To see what a page left open on the board showed through an update, run \`atomau
 function journalSection(): string {
   return `
 To search another host's journal, run \`atomaut ticket:journal --host=<name> --match=<text> --since=<time>\` (\`--until=<time>\`, \`--unit=<name>\` and \`--json\` are optional). It searches the lines of every level that the host ships to the monitoring store, at most 30 days back, for the literal text, and prints the count, the newest matching lines and the host's first and last line in the window. It is read-only and needs no board key. Exit 0: it was read and the window is covered, so 0 matching lines means the store holds no such line. The store never gets a line that holds a secret or one logged after the collector stopped at a shutdown, and the newest minutes may not have arrived yet. Exit 1: an argument it does not take. Exit 3: it could not answer, or the window has a gap of more than 10 minutes. A matching line it printed still counts, but nothing found with exit 3 is cannot-run-here (\`needs: "<host>-journal"\`, the host's name in lower case with each run of other characters written as one hyphen, cut to 32 characters), never \`passed\`.
+${otherDoctorWords()}`;
+}
+
+/** How another host's `atomaut doctor` is read (HEY-653): from the rows its board writes to its journal. */
+function otherDoctorWords(): string {
+  return `
+To read another host's \`atomaut doctor\`, search its journal for its rows: \`atomaut ticket:journal --host=<name> --match="${ROW_PREFIX}<the row's name>" --since=<time>\`. Each board writes every row once a UTC day, as \`${ROW_PREFIX}<name>: <ok|WARN|FAIL>: <detail>\`. A row about a day, such as \`file waits <date>\`, counts only when logged after that day ended: give that midnight as \`--since\`. A row you did not find, or one cut before the figure you need, is \`cannot-run-here\` (\`needs: "<host>-doctor"\`, the host's name written as for its journal, cut to 33 characters) or \`read-again\`, never \`passed\`.
 `;
 }
 

@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
 import type { CaptureDependencies, PortWait, RemovesExitCleanup, Running, StartedBoard, Throwaway, ThrowawayFacts } from "../capture-command.types.ts";
+import { DOCTOR_ROWS_ENV } from "../doctor-rows/write.ts";
 import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import { captureHost,CaptureRefusalError, HERDR_STUB } from "../ui-server/capture.ts";
 
@@ -73,6 +74,7 @@ function throwawayEnvironment({ directory, dependencies }: Throwaway, hostPath: 
     ...Object.fromEntries(Object.entries(dependencies.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
     [HOST_FILE_ENV]: hostPath,
     XDG_CONFIG_HOME: join(directory, "xdg"),
+    [DOCTOR_ROWS_ENV]: "off",
     PATH: `${join(directory, "stub")}${delimiter}${dependencies.env.PATH ?? ""}`,
   };
 }

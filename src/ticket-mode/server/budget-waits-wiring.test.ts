@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import { ask } from "../board-figures/budget-figures.test.support.ts";
+import { defaultDoctor } from "../board-routes/doctor-route.ts";
 import { hostReadings } from "./instance.ts";
 import type { PoolInputs } from "./instance.types.ts";
 
@@ -19,4 +20,10 @@ test("HEY-496: the pool reads the jobserver's waits each time it asks", () => {
 test("HEY-506: the pool is given the host's slot folder, whose figures it sends", () => {
   const inputs = { jobserver: {}, around: { served: {}, load: {} }, choicePath: "" } as unknown as PoolInputs;
   assert.equal(hostReadings(inputs).suiteSlotDirectory, slotDirectory());
+});
+
+test("HEY-653: the pool writes the rows of the doctor that `/api/doctor` shares", () => {
+  const inputs = { jobserver: {}, around: { served: {}, load: {} }, choicePath: "" } as unknown as PoolInputs;
+  delete process.env.ATOMAUT_DOCTOR_ROWS;
+  assert.equal(hostReadings(inputs).doctorRows, defaultDoctor);
 });
