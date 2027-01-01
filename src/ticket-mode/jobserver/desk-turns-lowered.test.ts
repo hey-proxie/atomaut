@@ -20,7 +20,7 @@ test("HEY-560: a later suite is held behind one whose memory the end of a lowere
   const judging: Judging = {
     look: () => look,
     now: () => SUITE_PASSED_MS + 1,
-    peaks: () => ({}),
+    runs: () => 0, peaks: () => ({}),
     waiters: () => [first, later],
     ledger: () => look.ledger,
     asks: () => ({ waiters: [first, later], ledger: look.ledger, isFilled: () => false, canStart: () => true }),

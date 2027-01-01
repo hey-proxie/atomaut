@@ -68,7 +68,7 @@ test("HEY-306: budget lists who waits, in text and JSON: name, run, asked, waite
   await main([], deps);
   await main(["--json"], deps);
   assert.equal(out[2].split("\n").at(-1), `waiting: replay (${UNIT_A}) asked for 6 jobs 2 min ago: 4 free`);
-  assert.deepEqual(JSON.parse(out[3]).waiting, [{ name: "replay", pid: 1, unit: UNIT_A, jobs: 6, since: 1000, waitedMs: 120_000, reason: "waits for CPU: asks for 6 jobs, 4 free", freeJobs: 4 }]);
+  assert.deepEqual(JSON.parse(out[3]).waiting, [{ name: "replay", pid: 1, unit: UNIT_A, jobs: 6, since: 1000, waitedMs: 120_000, reason: "waits for CPU: asks for 6 jobs, 4 free", freeJobs: 4, holder: { name: "other", label: "HEY-2", jobs: 8, cores: 16 } }]);
 });
 
 test("HEY-501: budget names each lease its quota holds back, in words and in --json", async () => {
@@ -101,4 +101,16 @@ test("HEY-616: budget says how many cores of a lease are lent and the most it us
   }
   await main([], deps);
   assert.match(out[0], /^check:changed \(HEY-1\) has 5 of its 8 cores lent: it used at most 2 in 60 s$/m);
+});
+
+test("HEY-655: budget names the run that holds the places on the line of an ask that has waited 10 minutes", async () => {
+  const { deps, desk, world, out } = await command();
+  desk.acquire({ pid: 1, name: "eval-calibrate", jobs: 12 }, () => {});
+  desk.acquire({ pid: 2, name: "check-changed", jobs: 3, wait: true }, () => {});
+  world.now += 10 * 60_000 - 1000;
+  await main([], deps);
+  assert.doesNotMatch(out[0], /holds/);
+  world.now += 1000;
+  await main([], deps);
+  assert.match(out[1], /^waiting: check-changed .*; eval-calibrate \(HEY-1\) holds 12 of 16 cores$/m);
 });

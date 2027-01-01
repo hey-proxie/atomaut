@@ -1,6 +1,7 @@
 /**
  * The pages the board answers with when it has no page of its own to show: an ended run's page for a worker link, the page of a missing build and the page of an update in progress.
  */
+import { SERVICE_ICON_LINKS } from "./icons/icon-links.ts";
 import type { EndedRun } from "./index.types.ts";
 /**
  * Where the board shows an ended run (A11-202): a ticket run has its own page, a writer run's card is on the Tickets page (a request card has no address of its own), and a run with
@@ -20,6 +21,7 @@ const ENDED_PAGE_TO_TITLE = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+${SERVICE_ICON_LINKS}
 <title>`;
 const ENDED_PAGE_TO_HEADING = `</title>
 <style>body { font-family: system-ui, sans-serif; margin: 16px; line-height: 1.5; } a { color: #0969da; }</style>
@@ -40,6 +42,7 @@ const MISSING_BUILD_PAGE_HEAD = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+${SERVICE_ICON_LINKS}
 <title>The UI build is missing</title>
 <style>body { font-family: system-ui, sans-serif; margin: 16px; line-height: 1.5; max-width: 40rem; } code { font-family: ui-monospace, monospace; }</style>
 </head>
@@ -63,6 +66,7 @@ const UPDATING_PAGE_HEAD = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="5">
+${SERVICE_ICON_LINKS}
 <title>Updating Atomaut</title>
 <style>body { font-family: system-ui, sans-serif; margin: 16px; line-height: 1.5; max-width: 40rem; }</style>
 </head>

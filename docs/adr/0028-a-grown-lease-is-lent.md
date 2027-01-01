@@ -15,3 +15,5 @@ A lease of the jobserver was fixed when it was granted, so a long command that s
 - A command whose items are long gives cores back slowly.
 - Scripts in other repositories rely on `atomaut budget share` printing one whole number of at least 1, so that output must stay as it is.
 - A test run's lease is resized by the board itself and books the memory of all its workers, so its growth lends no memory ([ADR 0040](0040-a-test-run-starts-with-more-workers-than-cores.md)).
+
+A lease whose caller named no jobs gives cores back too, whether or not it is elastic ([ADR 0051](0051-a-caller-that-named-no-jobs-gives-back-to-a-fair-share.md)).

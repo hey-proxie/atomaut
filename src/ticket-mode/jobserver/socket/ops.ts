@@ -17,6 +17,7 @@ export const OPS: Readonly<Record<string, CallHandler>> = {
   hold: (call) => hold(call),
   stopped: (call) => stopped(call),
   park: (call) => park(call),
+  keep: (call) => keep(call),
   resume: (call) => resume(call),
   suite: (call) => suite(call),
   release: ({ desk, socket, held, message }) => {
@@ -64,6 +65,13 @@ function hold({ desk, socket, held, message }: Call): void {
 function stopped({ desk, socket, message }: Call): void {
   const ask = partsOf<StoppedAsk>(message, STOPPED_PARTS);
   sendLine(socket, typeof ask === "string" ? { ok: false, reason: ask } : desk.stopped(ask));
+}
+
+/** Have the `desk` leave the lease of the process the `message` names its cores, and answer on `socket` how many those are. */
+function keep({ desk, socket, message }: Call): void {
+  const { pid } = message;
+  const jobs = isPid(pid) ? desk.keepCores(pid) : null;
+  sendLine(socket, jobs === null ? { ok: false, reason: "no lease to keep whole" } : { ok: true, jobs });
 }
 
 /** Have the `desk` park the lease of the process the `message` names, for as long as this connection, which `held` is of, is open, and answer on `socket`. */

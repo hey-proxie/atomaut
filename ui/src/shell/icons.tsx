@@ -1,11 +1,10 @@
-/** The Atomaut mark: three ellipses turned 60 degrees apart round a dot. The ring colours are the accent's three steps (`shell.css`). */
+/** The Atomaut mark (HEY-657): an A with a dot for its crossbar, on a tile. The tab's icon draws the same shapes (`favicon.svg`, held by `icons.test.tsx`); the colours are `shell.css`'s. */
 export function Mark() {
   return (
-    <svg className="mark" width="24" height="24" viewBox="0 0 22 22" fill="none" aria-hidden="true">
-      <ellipse className="mark-ring-light" cx="11" cy="11" rx="9" ry="3.8" strokeWidth="1.3" />
-      <ellipse className="mark-ring-mid" cx="11" cy="11" rx="9" ry="3.8" transform="rotate(60 11 11)" strokeWidth="1.3" />
-      <ellipse className="mark-ring-base" cx="11" cy="11" rx="9" ry="3.8" transform="rotate(120 11 11)" strokeWidth="1.3" />
-      <circle className="mark-core" cx="11" cy="11" r="2.1" />
+    <svg className="mark" width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <rect className="mark-tile" width="32" height="32" rx="7" />
+      <path className="mark-letter" d="M7 25 16 7l9 18" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+      <circle className="mark-dot" cx="16" cy="22.5" r="3" />
     </svg>
   );
 }

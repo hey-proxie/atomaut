@@ -262,7 +262,7 @@ test("HEY-306: the list names each ask that waits: its run, what it asked, how l
   assert.deepEqual(madeUpDesk().desk.waiting(), []);
   asked(desk, { pid: 1, name: "replay", jobs: 6, wait: true });
   world.now += 60_000;
-  assert.deepEqual(desk.waiting(), [{ name: "replay", pid: 1, unit: UNIT_A, jobs: 6, since: 1000, waitedMs: 60_000, reason: "waits for CPU: asks for 6 jobs, 4 free", freeJobs: 4 }]);
+  assert.deepEqual(desk.waiting(), [{ name: "replay", pid: 1, unit: UNIT_A, jobs: 6, since: 1000, waitedMs: 60_000, reason: "waits for CPU: asks for 6 jobs, 4 free", freeJobs: 4, holder: { name: "suite", label: "HEY-2", jobs: 8, cores: 16 } }]);
 });
 
 test("HEY-306: the list marks the ask cores are kept for, with the fewer jobs that would do", () => {
