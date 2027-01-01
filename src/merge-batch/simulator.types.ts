@@ -1,8 +1,8 @@
 /** One required check on one platform of the repository's CI matrix, how long it takes and the command that repeats it. */
 export type Cell = Readonly<{ check: string; platform: string; minutes: number; command: string }>;
 
-/** An approved pull request: the branch it lands on, its head, the files it touches and the pull requests it depends on or is stacked on. */
-export type Pull = Readonly<{ number: number; target: string; head: string; files: readonly string[]; after: readonly number[] }>;
+/** An approved pull request: the branch it lands on, its head, the files it touches, or null when they are not known, and the pull requests it depends on or is stacked on. */
+export type Pull = Readonly<{ number: number; target: string; head: string; files: readonly string[] | null; after: readonly number[] }>;
 
 /** A pull request as the code host has it now, with the head its approval was given for. */
 export type LivePull = Pull & Readonly<{ approvedHead: string }>;
@@ -70,10 +70,12 @@ export type Scenario = Readonly<{
   happenings?: readonly Happening[];
   failing?: readonly Failing[];
   unstarted?: readonly Unstarted[];
+  /** The most changes one group holds; three when not said, and one is the queue that tests each change alone. */
+  groupSize?: number;
 }>;
 
 /** What the landing rule and the decisions are read from. */
-export type Facts = Readonly<{ world: World; log: readonly Entry[]; required: readonly Cell[] }>;
+export type Facts = Readonly<{ world: World; log: readonly Entry[]; required: readonly Cell[]; groupSize?: number }>;
 
 /** Why the candidate `id` may not land, or null when it may. */
 export type LandingRule = (id: string, facts: Facts) => string | null;

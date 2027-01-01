@@ -5,7 +5,7 @@ import { baseCandidate, pullOf } from "./candidate.ts";
 import type { Facts, Forming, LivePull, Member, Waiting, World } from "./simulator.types.ts";
 import { resultsOf } from "./verdict.ts";
 
-const GROUP_SIZE = 3;
+export const GROUP_SIZE = 3;
 
 /** The numbers of the pull requests of `world` that have landed. PURE. */
 export const landedNumbers = (world: World): Set<number> => new Set(world.landed.flatMap(({ members }) => members.map(({ number }) => number)));
@@ -18,7 +18,7 @@ export function nextGroup(facts: Facts): number[] {
   const group: LivePull[] = [];
   for (const number of facts.world.queue) {
     const pull = pullOf(facts.world, number);
-    if (isReady(pull, { facts, landed, group }) && !isJoined(group, pull)) break;
+    if (isReady(pull, { facts, landed, group }) && !isJoined(group, pull, facts.groupSize ?? GROUP_SIZE)) break;
   }
   return group.map(({ number }) => number);
 }
@@ -30,15 +30,17 @@ function isReady(pull: LivePull, { facts, landed, group }: Forming): boolean {
   return new Set(pull.after).isSubsetOf(under);
 }
 
-/** Add `pull` to `group` when there is room and it is compatible with each of it; says whether it did. */
-function isJoined(group: LivePull[], pull: LivePull): boolean {
-  if (group.length === GROUP_SIZE || group.some((member) => !areCompatible(member, pull))) return false;
+/** Add `pull` to `group` when it holds fewer than `size` and is compatible with each of it; says whether it did. */
+function isJoined(group: LivePull[], pull: LivePull, size: number): boolean {
+  if (group.length === size || group.some((member) => !areCompatible(member, pull))) return false;
   group.push(pull);
   return true;
 }
 
-/** Whether `one` and `other` may be tested in one group: one branch to land on, and no file in common. PURE. */
-const areCompatible = (one: LivePull, other: LivePull): boolean => one.target === other.target && one.files.every((file) => !other.files.includes(file));
+/** Whether `one` and `other` may be tested in one group: one branch to land on, and no file in common. A change whose files are not known may share any. PURE. */
+const areCompatible = (one: LivePull, other: LivePull): boolean => one.target === other.target && haveNoFileInCommon(one.files, other.files);
+
+const haveNoFileInCommon = (one: LivePull["files"], other: LivePull["files"]): boolean => one !== null && other !== null && one.every((file) => !other.includes(file));
 
 /** Why the pull request `pull` cannot be tested at its head by `world` and `log`, whatever it depends on, or null when it can. PURE. */
 function heldBack(pull: LivePull, { world, log }: Pick<Facts, "world" | "log">): string | null {

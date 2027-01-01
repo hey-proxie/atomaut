@@ -9,8 +9,9 @@ import type { Candidate, Decision, Entry, Facts, Happening, Immediate, LandingRu
 import { unstartedRuns, verdictOf } from "./verdict.ts";
 import { outcomeOf, SimulatedHost } from "./world.ts";
 
-/** Longer than any scenario needs: a queue that reaches it is deciding the same thing over and over. */
+/** Longer than a queue of a few changes needs, and what each change adds to it: a queue that reaches it is deciding the same thing over and over. */
 const LOG_LIMIT = 2000;
+const LOG_LIMIT_EACH = 50;
 
 /** Run `scenario` until nothing is left to do or to happen, cut and judged as `trial` says. */
 export const simulate = (scenario: Scenario, trial: Trial = {}): Simulation => new SimulatedQueue(scenario, trial).run();
@@ -36,15 +37,16 @@ class SimulatedQueue {
   }
 
   run(): Simulation {
+    const limit = LOG_LIMIT + LOG_LIMIT_EACH * this.scenario.pulls.length;
     while (this.advanceOrRestart()) {
-      if (this.log.length > LOG_LIMIT) throw new Error(`the queue wrote more than ${LOG_LIMIT} entries`);
+      if (this.log.length > limit) throw new Error(`the queue wrote more than ${limit} entries`);
     }
     const { world, log, runnerMinutes, clock, writes } = this;
     return { log, landed: world.landed, waiting: waitingOf(this.facts()), runnerMinutes, minutes: clock, writes };
   }
 
   private facts(): Facts {
-    return { world: this.world, log: this.log, required: this.scenario.required };
+    return { world: this.world, log: this.log, required: this.scenario.required, groupSize: this.scenario.groupSize };
   }
 
   private advanceOrRestart(): boolean {

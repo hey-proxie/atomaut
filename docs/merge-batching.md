@@ -1,6 +1,6 @@
 # Merge queue batching
 
-Whether testing up to three pull requests in one merge group would pay is not yet known. This page holds what the queue costs today, and a simulator of the rules a batching queue would follow. **Live batching does not exist:** nothing here arms, merges, pushes or changes a setting, and the board starts none of it.
+On the history recorded so far, testing up to three pull requests in one merge group does not clearly pay: it saves some runs when no two changes fail together, and costs more than it saves when, on top of the failures recorded, as many changes again fail only together with another. This page holds what the queue costs today, a simulator of the rules a batching queue would follow, a shadow report that replays the history through them, and the boundary a live batch would have to cross. **Live batching does not exist:** nothing here arms, merges, pushes or changes a setting, and the board starts none of it.
 
 ## The baseline
 
@@ -85,6 +85,66 @@ bad-middle
 
 **No untested commit can land,** because a branch moves in one place only, after `landing.ts` has found a pass of every required check for the exact identity that the live base and heads make. `src/merge-batch/landing.test.ts` looks for a counterexample over 3000 seeded orders of pushes, approvals, base updates, restarts and failures, checking every landing against the recorded results. It finds none, and it does find one under each of two deliberately weakened rules. This speaks for the simulator: the live path is GitHub's queue, which is unchanged.
 
+## The shadow report
+
+```bash
+node scripts/trials/merge-batch.ts shadow              # stored days, the newest merge groups and each pull request's files
+node scripts/trials/merge-batch.ts shadow --offline    # stored days only
+node scripts/trials/merge-batch.ts shadow <state dir>  # another board's state folder
+```
+
+Run it as `measure` is run. It is a command a person runs: it reads and prints, asks the code host for three reads only (`merge-batch-command.test.ts` holds it to them with a stand-in host), and the board never starts it. Nothing configures it and it keeps nothing.
+
+A live run reads the files of every stored pull request one at a time, and took about 20 minutes for 1,052 of them on 2027-01-01. `--offline` reads no files, so no two changes are grouped and both rules print the same figures.
+
+### What it replays
+
+Each stored pull request arrives at its last approval. Each time the queue removed one for failed checks is one more change that fails alone, arriving one run earlier. Both rules get the same arrivals and run on the simulator, which differs between them in the group size only (1 or 3).
+
+- **One run** takes the median from approval to merge of the pull requests the queue never removed, so it includes what GitHub waits as well as what CI takes: "hours of runs" is not testing time. It costs the median runner minutes of a merge group, whatever the size of the group.
+- **Files** decide what can be grouped, by the names a pull request leaves: the old name of a renamed file is not read, so a change to it can be grouped with the rename. A list of 100 files or more may be cut short, so it counts as unknown, as does one that was not read: that change is grouped with none.
+- **The range.** History cannot say whether two changes would have failed together. The low end is that none would. The high end adds, to the recorded failures, as many attempts again, each failing only together with one change whose files are known and arriving with it.
+
+### What this board's history gave, 2027-01-01
+
+hey-proxie/atomaut, 12 to 30 December 2026: 989 merged pull requests, 69 failed attempts, 7.2 min and 50 runner minutes a run, files known for 857. **These are projections**, except the first row.
+
+| | Runs | Runner minutes | Hours of runs | Landed per hour of runs | Arrival to landing, median / p90 |
+| --- | --- | --- | --- | --- | --- |
+| Measured: the queue as it is | not read | not read | not read | not read | 7.4 / 14.6 min |
+| No interaction, one at a time | 1058 | 52900 | 126.7 | 7.8 | 7.2 / 19.5 min |
+| No interaction, up to three | 1011 | 50550 | 121.0 | 8.2 | 7.2 / 14.0 min |
+| Interaction at 7.0%, one at a time | 1127 | 56350 | 134.9 | 7.3 | 7.2 / 24.1 min |
+| Interaction at 7.0%, up to three | 1202 | 60100 | 143.9 | 6.9 | 8.9 / 43.1 min |
+
+So groups of three would take between 4% fewer and 7% more runs, and move the p90 wait between 5.5 min less and 19.0 min more. The other three repositories (32, 2 and 29 pull requests) had no removal for failed checks and never had two approved changes waiting to be grouped: both rules give the same figures there.
+
+### What the projection does not show
+
+- **"One at a time" is not the queue as it is.** GitHub builds up to five entries at once; the replay tests one candidate at a time in both rules. Compare the two rules with each other, and today's queue with the measured row.
+- A run that GitHub repeats for the entries behind a removed one is not counted, so today's runner minutes are higher than "one at a time".
+- A removal for failed checks that was the runner's fault, or a test that fails at random, is replayed as a bad change.
+- Dependencies, stacks and target branches are not stored: every change is independent and lands on one branch.
+- Removals for other reasons (manual, merge conflict, invalid merge commit) are not replayed.
+
+## The integration boundary
+
+Live batching stops at GitHub's queue, and nothing in this repository can cross it.
+
+- **Who lands.** `main` is protected by GitHub's merge queue (repository ruleset 24229105, read on 2027-01-01): required check `gate`, one approving review, `MERGE` method, `ALLGREEN` grouping, up to 5 entries built at once, 1 to 5 merged at once with a 5 minute wait, 60 minute check timeout.
+- **What the board does.** It arms a pull request, watches it and answers a removal (`src/ticket-mode/pool-merge-queue/`, `plugins/github/merge-flow/`). It builds no merge commit and lands none.
+- **What GitHub offers.** Each entry gets its own `merge_group` build, and "Merge limits do not combine `merge_group` builds" ([managing a merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue), read on 2027-01-01). No setting named there runs CI once for a group.
+- **The nearest setting** is `grouping_strategy`. `HEADGREEN` ("Only merge non-failing pull requests" off) lets an entry that failed merge when the last of its group passed. It starts the same builds, and puts on `main` a commit that did not pass as itself, which the landing rule here refuses. It is not a way to batch under that rule.
+- **So a live batch** would need either a batch build from GitHub, or a landing path of its own beside the queue, which would end the single authorized one. A `merge_group` job that reports `gate` as passed without testing would be the untested commit.
+
+Before anyone builds it: a shadow report in which groups pay at both ends of the range, the owner's approval, and a decision on that landing path. There is no switch, because there is no live code to switch on.
+
+## Risks of batching
+
+- A failure that appears only together costs the split runs and holds the whole group until one change is to blame.
+- Groups that share no file avoid most interactions, not all of them.
+- A random test failure in a group blames a change that did nothing; the simulator does not tell it apart.
+
 ## Rollback
 
-Delete `src/merge-batch/` and `scripts/trials/merge-batch.ts`. Nothing else imports them, which `src/merge-batch/isolation.test.ts` checks.
+Delete `src/merge-batch/` and `scripts/trials/merge-batch.ts`, and put `changedFilesPageOf` back in `KEPT_FOR_THE_CONTRACT` (`src/ticket-port/ticket-port.test.ts`). Nothing else imports them, which `src/merge-batch/isolation.test.ts` checks. Nothing is stored, so there is nothing to migrate.
