@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { improvementsDirectory, KEPT_MS, makeFolder, tidyFolders, WORK_DIR } from "./folders.ts";
+import { improvementsDirectory, KEPT_MS, makeFolder, modifiedAt, tidyFolders, WORK_DIR } from "./folders.ts";
 import { appendLedger, ledgerPath } from "./ledger.ts";
 import { heldElsewhere } from "./propose.test.support.ts";
 
@@ -41,4 +41,8 @@ test("nothing is removed while an attempt is under way, and nothing is written w
   release();
   tidyFolders(stateDirectory, NOW);
   assert.ok(!existsSync(old));
+});
+
+test("a folder removed since it was listed counts as just changed, and is no error", () => {
+  assert.equal(modifiedAt(join(temporaryDirectory("improve-folders-"), "gone"), NOW), NOW);
 });

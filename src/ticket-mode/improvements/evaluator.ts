@@ -7,7 +7,7 @@ import { parseResults } from "../../ticket-eval/results.ts";
 import { runCommand } from "../../ticket-eval/run/command.ts";
 import type { RunHost } from "../../ticket-eval/run/run.types.ts";
 import { wallRefusal } from "../../ticket-eval/run/wall.ts";
-import type { EvaluationAsk, Evaluator, SandboxCheck } from "./evaluator.types.ts";
+import type { Evaluated, EvaluationAsk, Evaluator, SandboxCheck } from "./evaluator.types.ts";
 
 const CANCELLED = 130;
 
@@ -16,9 +16,13 @@ export const hostEvaluator = (host: RunHost, write: Writer, noSandbox: SandboxCh
   refusal: (isLive) => noSandbox() ?? (isLive && !host.isLiveOn() ? "live runs are off: set tickets.evalLive to true in the host file" : null),
   run: async (ask) => {
     const code = await runCommand(evaluationWords(ask), () => Promise.resolve(host), write);
-    return { results: parseResults(readFileSync(join(ask.folder, "results.json"), "utf8")), isCancelled: code === CANCELLED };
+    return evaluatedIn(ask.folder, code);
   },
 });
+
+/** What the evaluation left in `folder`, having ended with the exit `code`. */
+export const evaluatedIn = (folder: string, code: number): Evaluated =>
+  ({ results: parseResults(readFileSync(join(folder, "results.json"), "utf8")), isCancelled: code === CANCELLED });
 
 /** The words of `eval run` for one evaluation: its `repo`, `base`, `candidate`, `cases`, `hypothesis`, `plan`, `folder` and `maxUsd`. */
 export function evaluationWords({ repo, base, candidate, cases, hypothesis, plan, folder, maxUsd }: EvaluationAsk): string[] {

@@ -133,7 +133,7 @@ test("too few cases and equal briefs stop before any trial, and make nothing wai
   assert.equal(endOf(few.board)?.ran, false);
   const results = join(folderOf(answer), "results.json");
   assert.ok(!existsSync(results));
-  assert.match(textIn(answer, "proposal.md"), /No trial ran/);
+  assert.match(textIn(answer, "proposal.md"), /No trial ran\. Holdout cases free of the evidence: 19\./);
   const enough = repeatedFailure();
   const equal = over(enough.board, { candidates: candidates({ isAnother: false }) });
   assert.match(await propose(askFor(), equal.dependencies), /^inconclusive: not exercised/);

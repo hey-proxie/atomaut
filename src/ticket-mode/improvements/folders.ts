@@ -68,8 +68,8 @@ function overIn(stateDirectory: string, now: number): string[] {
   return folders.flatMap((folder) => (now - modifiedAt(folder, now) > KEPT_MS ? [folder] : [join(folder, WORK_DIR)].filter((work) => existsSync(work))));
 }
 
-/** When `folder` was last changed; `now` for one an attempt under way has removed since it was listed. */
-const modifiedAt = (folder: string, now: number): number => statSync(folder, { throwIfNoEntry: false })?.mtimeMs ?? now;
+/** When `folder` was last changed, in milliseconds; `now` for one an attempt under way has removed since it was listed. */
+export const modifiedAt = (folder: string, now: number): number => statSync(folder, { throwIfNoEntry: false })?.mtimeMs ?? now;
 
 /** Removes the work folder of `folder`. */
 export const removeWork = (folder: string): void => rmSync(join(folder, WORK_DIR), { recursive: true, force: true });

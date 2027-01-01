@@ -1,12 +1,12 @@
 /** HEY-642: a candidate is the brief's text changed and nothing else: no rename, link, mode or other file. */
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { BRIEF_PATH, CRITERION_PASS, repository } from "./candidate.test.support.ts";
-import { makeCandidate } from "./candidate.ts";
+import { makeCandidate, writesAnotherBrief } from "./candidate.ts";
 
 const OTHER = "src/ticket-mode/worker-files/other.ts";
 
@@ -26,4 +26,16 @@ test("a rename, a mode change and a link are each refused, and a patch that does
   };
   for (const [name, text] of Object.entries(REFUSED)) assert.throws(tried(name, text), /nothing else: no other file, rename, link or mode/, name);
   assert.throws(tried("stale", CRITERION_PASS.replace("3. Check", "3. Read")), /the patch does not apply/);
+});
+
+test("the versions that write the briefs read the installed tool's dependencies", async () => {
+  const { source } = repository();
+  const directory = temporaryDirectory("improve-candidate-");
+  const patch = join(directory, "example.patch");
+  writeFileSync(patch, CRITERION_PASS);
+  const modules = join(directory, "modules");
+  mkdirSync(modules);
+  const made = makeCandidate({ source, patch, work: join(directory, "work") });
+  assert.ok(await writesAnotherBrief({ made, work: join(directory, "work"), modules }));
+  assert.equal(readlinkSync(join(made.clone, "node_modules")), modules);
 });
