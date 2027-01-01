@@ -685,7 +685,7 @@ Claude Code retries a failed request itself, and then ends the turn with its own
 - **What the board warned of:** disk searches, stalls, held prompts and stopped commands.
 - **Files that made runs wait**, by hours. A wait on several files counts its hours in full for each.
 
-The board keeps what the run log drops in `tickets/retro-events.jsonl`, 35 days, so figures from it start when this version first ran and say so. Pull request figures come from GitHub through the code host (`readMergedPulls`, contract 5.9), one day at a time and kept in `tickets/retro-days-2.json` once a day is a day old (an earlier release's `retro-days.json` is read only for a day that cannot be read again); GitHub gets 15 seconds, and a repository whose days were not read by then is named as not read. `check_in` adds one line when a reason, a removal, a warning or a file is new to the list (3 or more) or has doubled (4 or more), for 24 hours.
+The board keeps what the run log drops in `tickets/retro-events.jsonl`, 35 days, so figures from it start when this version first ran and say so. Pull request figures come from GitHub through the code host (`readMergedPulls`, contract 5.9), one day at a time and kept in `tickets/retro-days.json` once a day is a day old (the days an earlier release kept are read once more, in up to 5 of those seconds, and stand until then); GitHub gets 15 seconds, and a repository whose days were not read by then is named as not read. `check_in` adds one line when a reason, a removal, a warning or a file is new to the list (3 or more) or has doubled (4 or more), for 24 hours.
 
 ### The scorecard of autonomy and quality (HEY-636)
 

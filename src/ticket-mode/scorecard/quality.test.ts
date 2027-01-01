@@ -69,7 +69,8 @@ test("HEY-636: an escaped defect is a fix whose Caused-by: line names a pull req
     pull(11, at(12, 25, "02:00"), causedBy("T-4")),
     pull(12, at(12, 25, "03:00"), causedBy("T-1", url(1), url(99), "T-99")),
   ];
-  assert.deepEqual(shown(figureOf(sourcesOf(later), "escaped defects")), [2, 2, 4, true, ["T-2", "T-3", "T-4"]]);
+  const figure = figureOf(sourcesOf(later), DEFECTS);
+  assert.deepEqual(shown(figure), [2, 2, 4, true, ["T-2", "T-3", "T-4"]]);
 });
 
 test("HEY-636: a pull request that names its own ticket with no earlier merge of it is no escaped defect", () => {
@@ -98,7 +99,7 @@ function assertUnknown({ value, before, unknown }: ScorecardFigure, why: RegExp)
 }
 
 testEach<UnknownCase>("HEY-636: both figures of quality are unknown", [
-  { name: "a host without the field", pulls: SILENT, why: /code host does not say/ },
+  { name: "a host without the field", pulls: SILENT, why: /code host contract 5\.18/ },
   { name: "no code host", pulls: null, why: /merged pull requests were not read/ },
   { name: "no repository read", pulls: [{ repository: APP, pulls: null }], why: /merged pull requests were not read/ },
 ], ({ pulls, why }) => {
@@ -122,6 +123,12 @@ test("HEY-636: a record that does not reach 14 days before the period makes the 
   const record = { begun: at(12, 20), events: EVENTS };
   const later = [pull(10, at(12, 25, "01:00"), reverts(4))];
   assert.equal(figureOf(sourcesOf(later, { record }), ROLLBACKS).atLeast, true);
+});
+
+test("HEY-636: a period before that looks further back than the record keeps its lines is a floor", () => {
+  const long = { since: at(12, 10), until: at(12, 27) };
+  const figure = scorecardOf(sourcesOf([], { record: { begun: at(10, 1), events: EVENTS } }), long).figures.find(({ name }) => name === ROLLBACKS);
+  assert.equal(figure?.before?.atLeast, true);
 });
 
 test("HEY-636: successes whose 14 days have not ended are shown as still open to follow-up", () => {

@@ -139,7 +139,7 @@ function nothingToBuild({ window, tickets }: Period): Measured {
 const SUCCESS_NEEDS = ["record", "queue"];
 const PERSON_SOURCES = ["record", "personEvents"];
 const QUALITY_NEEDS = [...SUCCESS_NEEDS, "outcomes", "pulls", "followUps"];
-const QUALITY_COVERS = ["record", "followUps"];
+const QUALITY_COVERS = ["mergeEvents", "followUps"];
 
 /** The figures, in the order the answer lists them. */
 export const DEFINITIONS: readonly FigureDefinition[] = [

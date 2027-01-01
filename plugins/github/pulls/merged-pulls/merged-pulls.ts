@@ -14,8 +14,14 @@ const SEARCH_MAX = 1000;
 
 const REPOSITORY_NAME = /^[\w.-]+\/[\w.-]+$/;
 
-/** What a description quotes rather than says: an HTML comment, and a fenced block, to its end when it is never closed. */
-const QUOTED = /<!--[\s\S]*?-->|^[ \t]*(```|~~~)[\s\S]*?(^[ \t]*\1|(?![\s\S]))/gm;
+/**
+ * What a description quotes rather than says, and the inline code that may name its marks. A fence ends at a line of its own mark, as long or longer, and an HTML comment that opens its line at its close: each runs to the end when it has none.
+ */
+const FENCED_BY_BACKTICKS = /^[ \t]*(?<ticks>`{3,})[^`\n]*$(?:[\s\S]*?^[ \t]*\k<ticks>`*[ \t\r]*$|[\s\S]*)/;
+const FENCED_BY_TILDES = /^[ \t]*(?<tildes>~{3,}).*$(?:[\s\S]*?^[ \t]*\k<tildes>~*[ \t\r]*$|[\s\S]*)/;
+const COMMENTED = /<!--[\s\S]*?-->|^[ \t]*<!--[\s\S]*/;
+const INLINE_CODE = /(?<code>(?<!`)(?<marks>`+)(?!`).*?(?<!`)\k<marks>(?!`))/;
+const QUOTED = new RegExp([FENCED_BY_BACKTICKS, FENCED_BY_TILDES, COMMENTED, INLINE_CODE].map(({ source }) => source).join("|"), "gm");
 /** The line GitHub's revert button writes, and the line a person or a worker writes on the fix of a defect. */
 const REVERTS = /^Reverts ([\w.-]+\/[\w.-]+)#(\d+)[ \t\r]*$/gm;
 const CAUSED_BY = /^Caused-by:[ \t]*<?(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+|[A-Z][A-Z0-9]*-\d+)>?[ \t\r]*$/gm;
@@ -105,7 +111,7 @@ function mergedPullOf(repository: string, node: SearchedNode): MergedPull {
 
 /** What the description `body` says its pull request follows. PURE. */
 function followsOf(body: string): MergedPullFollows {
-  const said = body.replaceAll(QUOTED, "");
+  const said = body.replaceAll(QUOTED, (quoted, ...found) => (found.at(-1).code === undefined ? "" : quoted));
   return {
     reverts: said.matchAll(REVERTS).map(([, repository, number]) => `https://github.com/${repository}/pull/${number}`).toArray(),
     causedBy: said.matchAll(CAUSED_BY).map(([, cause]) => cause).toArray(),

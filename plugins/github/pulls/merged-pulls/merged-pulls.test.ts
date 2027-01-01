@@ -44,6 +44,20 @@ test("HEY-636: a pull request's description says what it reverts and what caused
   });
 });
 
+testEach("HEY-636: what only looks like a fence or a comment hides nothing after it, and what is one hides to its close", [
+  { name: "a line that opens with inline code", body: "```foo()``` throws.\n\nCaused-by: HEY-1", causedBy: ["HEY-1"] },
+  { name: "comment marks in inline code", body: "Strip `<!--` marks.\n\nCaused-by: HEY-1\n\nand `-->` too", causedBy: ["HEY-1"] },
+  { name: "a comment never closed in mid-line", body: "a <!-- b\nCaused-by: HEY-1", causedBy: ["HEY-1"] },
+  { name: "a comment never closed that opens its line", body: "<!--\nCaused-by: HEY-1", causedBy: [] },
+  { name: "a shorter fence inside a longer one", body: "````md\n```\nCaused-by: HEY-1\n```\n````", causedBy: [] },
+  { name: "a line with a language inside a fence", body: "```\n```js\nCaused-by: HEY-1\n```", causedBy: [] },
+  { name: "a fence never closed", body: "~~~\nCaused-by: HEY-1", causedBy: [] },
+  { name: "a line after a closed fence", body: "```\r\na\r\n```\r\nCaused-by: HEY-1\r\n", causedBy: ["HEY-1"] },
+], async ({ body, causedBy }) => {
+  const [{ pulls }] = await readMergedPulls(["a/b"], WINDOW, async () => page([{ ...NODE, body }]));
+  assert.deepEqual(pulls?.[0].follows?.causedBy, causedBy);
+});
+
 test("HEY-636: the search asks for each pull request's description", async () => {
   const asked: string[][] = [];
   await readMergedPulls(["a/b"], WINDOW, async (arguments_) => { asked.push(arguments_); return page([NODE]); });

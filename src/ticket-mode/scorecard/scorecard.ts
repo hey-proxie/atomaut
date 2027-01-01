@@ -12,7 +12,7 @@ import { ticketsOf } from "./tickets.ts";
 const NOT_READ: Readonly<Record<string, string>> = {
   record: "the record of runs was not read", outcomes: "the outcome log was not read", waitDays: "the waits on files were not read",
   queue: "the board's queue was not read", prices: "the price table was not read", personEvents: NO_PERSON_EVENTS,
-  pulls: "the merged pull requests were not read", followUps: "the code host does not say what a merged pull request reverts or was caused by",
+  pulls: "the merged pull requests were not read", followUps: "no merged pull request read says what it reverts or was caused by (code host contract 5.18)",
 };
 
 const MERGES_MISSING = "merges of part of the period are on no record that was read";
@@ -37,14 +37,13 @@ function groundOf(sources: ScorecardSources, window: Window): Ground {
   const before = { since: window.since - (window.until - window.since), until: window.since };
   const coverage = coverageOf(sources, window);
   const followUps = followUpsOf(sources.pulls ?? []);
-  return { sources, followUps, window, before, coverage: { ...coverage, pulls: areMergesRead(sources) ? coverage.pulls : null, followUps: followUps.isWhole && areMergesRead(sources) ? coverage.pulls : null, personEvents: personEventsFrom(sources, window) } };
+  const pulls = areMergesRead(sources) ? coverage.pulls : null;
+  const mergeEvents = keptFrom(sources.record?.begun ?? undefined, window);
+  return { sources, followUps, window, before, coverage: { ...coverage, pulls, followUps: followUps.isWhole ? pulls : null, mergeEvents, personEvents: keptFrom(sources.record?.personSince, window) } };
 }
 
-/** From when `record` holds what people did, no further back than it keeps a line before `until`; null when it holds none. PURE. */
-function personEventsFrom({ record }: ScorecardSources, { until }: Window): number | null {
-  const since = record?.personSince;
-  return since === undefined ? null : Math.max(since, until - DAYS_KEPT * DAY_MS);
-}
+/** From when the record still holds the lines it has kept `since`, no further back than it keeps one before `until`; null when it holds none. PURE. */
+const keptFrom = (since: number | undefined, { until }: Window): number | null => (since === undefined ? null : Math.max(since, until - DAYS_KEPT * DAY_MS));
 
 /** Whether the code host gave the merged `pulls` of every repository for the period. PURE. */
 const areMergesRead = ({ pulls }: ScorecardSources): boolean => pulls !== null && pulls.length > 0 && pulls.every((each) => each.pulls !== null);
