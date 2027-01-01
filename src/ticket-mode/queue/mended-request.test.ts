@@ -5,10 +5,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { askedAgain, retryWriter } from "../outside-calls/failed-retry.ts";
 import { dismissFinishedWriters, dismissWriter, emptyQueue, STOPPED_ON_THE_BOARD } from "../queue-store/queue.ts";
-import { shownWriter } from "../queue-view/queue-view.ts";
+import { queueView } from "../queue-view/queue-view.ts";
 import { writersViewOf } from "../read-routes.ts";
 import type { MendableRun } from "./mended-request.types.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";
@@ -103,9 +104,24 @@ test("HEY-691: the queue read, which board_status reads, names the retry and its
   for (const queue of [retried(FILED), dismissWriter(retried(FILED), "w1-retry")]) assertNamesRetry(queue);
 });
 
+/** The board's queue read of `queue`. */
+const readOf = (queue: Queue) =>
+  queueView({ store: { get: () => queue }, pool: {}, update: () => ({ version: null, note: null, next: null }), settings: { ciBudgetMinutes: 0, stateDir: temporaryDirectory("mended-view-") } } as unknown as Parameters<typeof queueView>[0]);
+
 /** Asserts that the first request of `queue`, as the queue read sends it, names its retry and the ticket, without the record kept on it. */
 function assertNamesRetry(queue: Queue) {
-  const runs = present(queue.writers, "the queue's requests");
-  const [first] = runs.map((run) => shownWriter(run, runs));
+  const [first] = readOf(queue).writers;
   assert.deepEqual([first.tickets, first.mendedBy, "mended" in first], [[TICKET], "w1-retry", false]);
 }
+
+test("HEY-691: a retry that leaves records its id and what it ended with, and nothing it did not", () => {
+  const cleared = dismissWriter(retried({ tickets: [TICKET] }), "w1-retry");
+  assert.deepEqual(cleared.writers, [{ ...FAILED, retried: true, mended: { by: "w1-retry", tickets: [TICKET] } }]);
+});
+
+test("HEY-691: dismissing another request writes nothing on a mended one whose retry is still there", () => {
+  const queue = retried(FILED);
+  const other: MendableRun = { ...FAILED, id: "other" };
+  const cleared = dismissWriter({ ...queue, writers: [...present(queue.writers, "the queue's requests"), other] }, "other");
+  assert.deepEqual(cleared.writers, queue.writers);
+});
