@@ -4,18 +4,18 @@
  * The leak sample is built at run time, since the leak scan reads this file too.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { runCiBodyReports } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { isOwned } from "../ownership/owned-path-signoff.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { defaultLabelExists } from "../pr-open/git-and-row-reads.ts";
 import { REPO } from "../project/project-identity.ts";
-import { checkBody, EXIT_NOTHING_SENT, main, standingAgainstRegion } from "../pulls/pr-open.ts";
+import { checkBody, EXIT_NOTHING_SENT, main, runFromCli, standingAgainstRegion } from "../pulls/pr-open.ts";
+import type { MainOptions } from "../pulls/pr-open.types.ts";
 import { fileOverlapReason } from "../row-claim/overlap/file-overlap-rule.ts";
-import { acceptanceFileForBranch, BODY_EXEMPT_AUTHORS, freeAcceptanceFile, isAcceptancePath, isBodyExemptAuthor, resolveAcceptanceSource, sectionsTextOf, sourceLine } from "./acceptance-file.ts";
+import { acceptanceFileForBranch, BODY_EXEMPT_AUTHORS, freeAcceptanceFile, isAcceptancePath, isBodyExemptAuthor, resolveAcceptanceSource, sectionsTextOf, sourceLine, writeAcceptanceFile } from "./acceptance-file.ts";
 import type { CiReportOptions, GitSeam, MainWithOptions } from "./acceptance-file.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
@@ -240,6 +240,7 @@ const originOrCommit = (commandArguments: string[]) => (commandArguments[0] === 
 
 const mainWith = (body: string, { added, written, mode = "create", onBase = [], baseUnreadable = false }: MainWithOptions) => {
   const error: string[] = [];
+  const out: string[] = [];
   const sent: string[][] = [];
   const git = (commandArguments: string[]) => {
     if (commandArguments.includes("--abbrev-ref")) return "agent/example-1";
@@ -252,9 +253,9 @@ const mainWith = (body: string, { added, written, mode = "create", onBase = [], 
   };
   const code = main({ argv: [mode, ...(mode === "edit" ? ["7"] : ["--head", "agent/example-1"]), "--body", body], dependencies: {
     run: (commandArguments) => { sent.push(commandArguments); }, git, prHead: () => ({ ref: "agent/example-1", oid: "deadbeef" }), runAcceptance: () => 0, runMutation: () => 0, owner: () => null,
-    write: (path, text) => { written.push([path, text]); }, readFile: () => acceptanceText(PASSING), out: () => {}, err: (line) => { error.push(line); },
+    write: (path, text) => { written.push([path, text]); }, readFile: () => acceptanceText(PASSING), out: (line) => { out.push(line); }, err: (line) => { error.push(line); },
   } });
-  return { code, err: error.join(""), sent };
+  return { code, err: error.join(""), out, sent };
 };
 
 test("pr-open: a diff that adds no file is refused, naming the file and writing it from a body that carries the Acceptance", () => {
@@ -324,14 +325,17 @@ test("freeAcceptanceFile: skips every taken suffix, and returns the branch's fil
   assert.equal(freeAcceptanceFile("agent/example-1", new Set([own, ".acceptance/agent~example-1-2.md"])), ".acceptance/agent~example-1-3.md");
 });
 
-test("pr-open WIRING: the shipped entry hands `main` the real writer, and `main` runs the file step before `checkBody`", () => {
-  const source = readFileSync(fileURLToPath(new URL("../pulls/pr-open.ts", import.meta.url)), "utf8");
-  assert.match(source, /labelExists: defaultLabelExists, write: writeAcceptanceFile \} \}\);/, "without it the refusal is off in the CLI, which is the only place it matters");
-  const start = source.indexOf("export function main(");
-  assert.ok(start > 0 && source.indexOf("checksBeforeSend({ named, given }", start) > start, "main() makes the checks of checks-before-send.ts");
-  const checks = readFileSync(fileURLToPath(new URL("../pulls/pr-open/checks-before-send.ts", import.meta.url)), "utf8");
-  const step = checks.indexOf("acceptanceFileStep(body");
-  assert.ok(step > 0 && checks.indexOf("checkBody(body") > step, "the file step precedes checkBody inside main()");
+test("pr-open WIRING: the shipped entry hands `main` the real writer, and `main` runs the file step before `checkBody`", async () => {
+  const given: MainOptions[] = [];
+  await runFromCli({}, { run: (options) => { given.push(options); return 0; } });
+  assert.equal(given[0]?.dependencies?.write, writeAcceptanceFile, "without it the refusal is off in the CLI, which is the only place it matters");
+  assert.equal(given[0]?.dependencies?.labelExists, defaultLabelExists);
+  const body = `${acceptanceText(PASSING)}\n${CLOSES}\n`;
+  const refused = mainWith(body, { added: [], written: [] });
+  assert.equal(refused.code, EXIT_NOTHING_SENT);
+  assert.deepEqual(refused.out, [], "the file step refuses before checkBody prints a line");
+  const passed = mainWith(body, { added: [FILE], written: [], mode: "edit" });
+  assert.ok(passed.out.includes(`ACCEPTANCE-SOURCE: file ${FILE}\n`), "control: past the file step, checkBody prints what it read");
 });
 
 const runWithoutWriter = (git: GitSeam) => {
