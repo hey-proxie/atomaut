@@ -99,6 +99,13 @@ test("HEY-645: a word with a single quote after env -S's value is read back as i
   assert.deepEqual(readCommand(given.text).commands, [{ words: ["echo", "it's; git push"], remote: false }]);
 });
 
+test("HEY-645: a value's comment is cut from its # on, and the words after it are kept", () => {
+  assert.deepEqual([...handedScripts(["env", "-S", "rm #old", "x"])].map(({ text }) => text), ["rm  'x'"]);
+});
+
+testEach("HEY-645: a value of several words is read with the words after it, so the command is still followed", ['env -S "sort -u" x', "env -S'sort -u' x"].map((command) => ({ name: command, command })), ({ command }) =>
+  assert.equal(readCommand(command).sure, true));
+
 test("HEY-645: a command with more than twenty split options hands on the first value alone", () => {
   assert.deepEqual(handed(`${"env -S ".repeat(21)}true`), ["env"]);
 });
