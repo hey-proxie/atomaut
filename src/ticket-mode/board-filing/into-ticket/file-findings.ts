@@ -152,7 +152,16 @@ function finished(board: FindingsBoard, found: FiledKey, first: FirstTry): Answe
 
 const isFree = ({ read, key }: FirstTry, { id }: HeldEntry): boolean => !Object.hasOwn(read.marks.dismissed, id) && (read.marks.merged[id] ?? key) === key;
 
-/** Whether the ticket holds this finding as a part: its note line with its whole text under it, since the same words elsewhere in the ticket are no part of it. */
+/**
+ * Whether the ticket holds a finding as a part: its note line with its whole text under it, since the same words elsewhere in the ticket are no part of it.
+ * @param first what is known of the first try
+ * @param first.entries the findings the call named
+ * @param first.texts what the runs' files say of each filing
+ * @param first.ticketWords the words of the ticket's description
+ * @param entry the finding asked about
+ * @param entry.id its id
+ * @param entry.runKey its run
+ */
 function isInTicket({ entries, texts, ticketWords }: FirstTry, { id, runKey }: HeldEntry): boolean {
   if (entries.some((entry) => entry.id === id)) return true;
   const whole = texts.get(id);
