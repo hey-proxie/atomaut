@@ -16,9 +16,10 @@ export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?
 /** Why a head's reviewer could give no verdict (HEY-275), its words cleaned, when it wrote so (`at`, epoch ms), and when the worker was `asked` to mend the acceptance, once for the head. */
 export type Blocked = ReviewBlock & Readonly<{
   asked?: number;
-  /** Set for a head held back for its paperwork (HEY-375): each miss, and the digest of the body they were read from. */
+  /** Set for a head held back for its paperwork (HEY-375): each miss, the digest of the body they were read from, and the release of the tool that read them, absent on a hold kept before HEY-689. */
   misses?: readonly string[];
   body?: string;
+  release?: string;
 }>;
 
 /**

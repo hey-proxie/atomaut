@@ -5,12 +5,13 @@
  * A CGROUP IS THE LEASE'S WHOLE when every process in it and below it is of the tree, and it stays so while it lives, since a helper whose parent has ended is adopted elsewhere. In a shared one, and one with no memory controller,
  * only the private memory (`RssAnon`) and swap of the lease's own processes count, which leaves out shared and tmpfs pages: it can read low and never charges the lease with somebody else's memory. Their CPU time is
  * that of each process and of the children it has reaped (HEY-616), so a command in a person's shell, whose cgroup is the shell's, has a figure too. The `agent` and
- * `commands` groups of a run's scope are always shared (HEY-612).
+ * `commands` groups of a run's scope are always shared (HEY-612), and so is its bare scope (HEY-676).
  */
 import { join } from "node:path";
 
 import { attemptAsync } from "../../../../lib/attempt.ts";
-import { isScopeSubGroup } from "../../../run-scope/commands-limit.ts";
+import { isScopeSubGroup, unitNameOfCgroup } from "../../../run-scope/commands-limit.ts";
+import { isBareScope } from "../../../run-scope/end-left-scopes/scope-names.ts";
 import type { ProcSeams } from "../../host-readings/run-processes.types.ts";
 import type { CgroupUse, TreeLook } from "../lease-trees.types.ts";
 import { CGROUP_ROOT, privateUse, wholeUse } from "./memory-figures.ts";
@@ -25,17 +26,20 @@ export async function cgroupUse(look: TreeLook, cgroup: string, own: readonly nu
   return { ...(await privateUse(look.procs, own)), cgroup, usec: await processUsec(look.procs, own), isWhole: false };
 }
 
-/** Whether every process in `cgroup` is of the tree of `look`, or it was seen so before; null when it is gone. A group of a run's scope never is: it lives as long as the run and holds other commands later (HEY-612). */
+/** Whether every process in `cgroup` is of the tree of `look`, or it was seen so before; null when it is gone. A group of a run's scope never is, nor its bare scope: each lives as long as the run and holds other commands later (HEY-612, HEY-676). */
 async function wholeness(look: TreeLook, cgroup: string): Promise<boolean | null> {
   const pids = await pidsIn(look.procs, cgroup);
   if (pids === null) {
     look.seen.delete(cgroup);
     return null;
   }
-  const isWhole = !isScopeSubGroup(cgroup) && (look.seen.has(cgroup) || (await areAllOfTree(look, pids)));
+  const isWhole = !isLongLived(cgroup) && (look.seen.has(cgroup) || (await areAllOfTree(look, pids)));
   if (isWhole) look.seen.add(cgroup);
   return isWhole;
 }
+
+/** Whether `cgroup` is a group of a run's scope or its bare scope. PURE. */
+const isLongLived = (cgroup: string): boolean => isScopeSubGroup(cgroup) || isBareScope(unitNameOfCgroup(cgroup));
 
 /** The pids in `cgroup` and below it as `procs` read them, or null when it is gone. THROWS when it cannot be read. */
 async function pidsIn(procs: ProcSeams, cgroup: string): Promise<number[] | null> {

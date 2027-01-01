@@ -2,10 +2,12 @@
  * Which test titles a change loses, and whether the pull request's body says so (HEY-356). PURE.
  *
  * Titles are COUNTED over the whole tree, so one that moved to another file is matched there, and one of two copies removed is one title gone.
- * A title that is not a plain string is matched by its source text. A change to such a title, like a rewording of a plain one, reads as gone: the check cannot tell it from a removal.
+ * A title that is not a plain string is matched by its source text. A change to such a title, like a rewording of a plain one, reads as gone, unless its file still holds the old text: the check cannot tell it from a removal.
+ * A missing title whose text its file still holds is not called gone: the check asks whether it is still a test, since a commented-out one looks the same. It is counted with the rest.
  */
 import type { Title } from "./read-titles.types.ts";
-import type { Fall, Scan, Shown, TitleKey, Verdict, VerdictChange } from "./test-titles.types.ts";
+import { stillWritten } from "./still-written.ts";
+import type { Fall, Missing, Scan, Shown, TitleKey, Verdict, VerdictChange } from "./test-titles.types.ts";
 
 const DECLARATION = "Tests-removed:";
 const WHY_PLACEHOLDER = "<why>";
@@ -17,17 +19,19 @@ const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
  * @param change what is judged
  * @param change.base the titles of the files that differ, before
  * @param change.head their titles after
+ * @param change.written the text of each head file that differs, by path
  * @param change.body the pull request's body, empty when there is none
  * @returns every missing title, a note for each fall, and last the line that says why it is green or red
  */
 export function verdictOf(change: VerdictChange): Verdict {
-  const { base, head, body } = change;
-  const gone = goneTitles(base, head);
+  const { base, head, written, body } = change;
+  const missing = missingTitles(base, head);
+  const kept = stillWritten(missing, written);
   const found = [
-    ...gone.map((title) => `gone: ${title.path}: ${title.plain ? "" : "(not a plain string) "}${oneLine(title.text)}`),
+    ...missing.map((title) => `${kept.has(title) ? "still written" : "gone"}: ${title.path}: ${title.plain ? "" : "(not a plain string) "}${oneLine(title.text)}`),
     ...fallenFiles(base, head).map((fall) => `note: ${fall.path}: titles that are not plain strings fell from ${fall.before} to ${fall.after}`),
   ];
-  const { ok, lines } = judge(gone.length, declarationLines(body));
+  const { ok, lines } = judge({ gone: missing.length - kept.size, written: kept.size }, declarationLines(body));
   return { ok, lines: [...found, ...lines] };
 }
 
@@ -38,13 +42,13 @@ const keyOf = (title: Title): string => JSON.stringify([title.plain, title.text]
 const placeOf = (title: Title): string => JSON.stringify([title.path, keyOf(title)]);
 
 /**
- * The titles that are gone, one entry for each copy lost, each naming a file that holds fewer of it than it did.
+ * The titles a change misses, gone or still written, one entry for each copy lost, each naming a file that holds fewer of it than it did.
  * What the files lost, less what files gained under the same title (a move), is what the tree lost.
  * @param base the entries before
  * @param head the entries after
  * @returns the lost entries, by path
  */
-export function goneTitles(base: readonly Title[], head: readonly Title[]): Title[] {
+export function missingTitles(base: readonly Title[], head: readonly Title[]): Title[] {
   const lostByItsFile = unmatched(base, head, placeOf);
   const gainedByItsFile = unmatched(head, base, placeOf);
   return unmatched(lostByItsFile, gainedByItsFile, keyOf).toSorted((a, b) => a.path.localeCompare(b.path));
@@ -140,32 +144,55 @@ function insideComment(line: string): Shown {
 
 const green = (line: string): Verdict => ({ ok: true, lines: [`green: ${line}`] });
 const red = (...lines: string[]): Verdict => ({ ok: false, lines: [`red: ${lines[0]}`, ...lines.slice(1)] });
-const wantedLine = (gone: number): string => `${DECLARATION} ${gone} -- ${WHY_PLACEHOLDER}`;
+const wantedLine = (count: number): string => `${DECLARATION} ${count} -- ${WHY_PLACEHOLDER}`;
+
+const totalOf = ({ gone, written }: Missing): number => gone + written;
 
 /**
- * The verdict on the number of titles gone and the body's declarations.
- * @param gone how many titles are gone
+ * The verdict on the numbers of titles missing and the body's declarations.
+ * @param missing how many titles are gone, and how many are still written
  * @param declarations the body's `Tests-removed:` lines
  * @returns the verdict
  */
-function judge(gone: number, declarations: readonly string[]): Verdict {
+function judge(missing: Missing, declarations: readonly string[]): Verdict {
   const [line] = declarations;
-  if (line === undefined) {
-    return gone === 0 ? green("no test title is gone") : red(`${gone} test title(s) are gone and the body does not say why. If that is meant, add this line to the pull request body:`, wantedLine(gone));
-  }
-  if (gone === 0) return red(`no test title is gone, but the body has a ${DECLARATION} line. Delete it.`);
-  return declarations.length > 1 ? red(`the body has ${declarations.length} ${DECLARATION} lines. Keep one: ${wantedLine(gone)}`) : judgeLine(gone, line);
+  const total = totalOf(missing);
+  if (line === undefined) return total === 0 ? green("no test title is gone") : red(askWords(missing), wantedLine(total));
+  if (total === 0) return red(`no test title is gone, but the body has a ${DECLARATION} line. Delete it.`);
+  return declarations.length > 1 ? red(`the body has ${declarations.length} ${DECLARATION} lines. Keep one: ${wantedLine(total)}`) : judgeLine(missing, line);
+}
+
+/** The red line of a change whose body has no declaration, for the titles `missing`. PURE. */
+function askWords(missing: Missing): string {
+  if (missing.written === 0) return `${countWords(missing)} and the body does not say why. If that is meant, add this line to the pull request body:`;
+  const asked = missing.gone === 0 ? "Are they still tests?" : "Are the still written ones still tests?";
+  return `${countWords(missing)}. ${asked} The body does not say. Answer in this line of the pull request body, whose count is all ${totalOf(missing)}:`;
+}
+
+/** How many titles are `gone` and how many still `written`, in words that call no still-written one gone. PURE. */
+function countWords({ gone, written }: Missing): string {
+  if (written === 0) return `${gone} test title(s) are gone`;
+  const kept = "still written in their files, but no known call registers them";
+  return gone === 0 ? `${written} test title(s) are ${kept}` : `${gone} test title(s) are gone and ${written} are ${kept}`;
 }
 
 /**
- * The verdict on the one declaration of a change that loses titles.
- * @param gone how many titles are gone
+ * The verdict on the one declaration of a change that misses titles.
+ * @param missing how many titles are gone, and how many are still written
  * @param line the body's `Tests-removed:` line
  * @returns the verdict
  */
-function judgeLine(gone: number, line: string): Verdict {
+function judgeLine(missing: Missing, line: string): Verdict {
+  const total = totalOf(missing);
   const [, count, why] = COUNT_AND_WHY.exec(line.slice(DECLARATION.length)) ?? [];
-  if (why === undefined || why === WHY_PLACEHOLDER) return red(`"${line}" does not give a number and a reason. Write: ${wantedLine(gone)}`);
-  if (Number(count) !== gone) return red(`the body says ${count} test title(s) are removed, and the check counts ${gone}. Write: ${wantedLine(gone)}`);
-  return green(`${gone} test title(s) are gone, and the body says why: ${why}`);
+  if (why === undefined || why === WHY_PLACEHOLDER) return red(`"${line}" does not give a number and a reason. Write: ${wantedLine(total)}`);
+  if (Number(count) !== total) return red(wrongCount(Number(count), missing));
+  return green(`${countWords(missing)}, and the body says why: ${why}`);
+}
+
+/** The red line of a declaration that says `count` for the titles `missing`. PURE. */
+function wrongCount(count: number, missing: Missing): string {
+  const total = totalOf(missing);
+  const said = missing.written === 0 ? `${count} test title(s) are removed, and the check counts ${total}` : `${count}, and the check counts ${total} (${missing.gone} gone, ${missing.written} still written)`;
+  return `the body says ${said}. Write: ${wantedLine(total)}`;
 }

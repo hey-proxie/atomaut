@@ -1,5 +1,5 @@
 /**
- * The board's look at a pull request's paperwork before a reviewer of it starts (HEY-375). A miss is kept as a blocked review (HEY-275), with the body it was read from, so the head gets no reviewer, its worker one round and a session an item until the head or the body changes.
+ * The board's look at a pull request's paperwork before a reviewer of it starts (HEY-375). A miss is kept as a blocked review (HEY-275), with the body it was read from, so the head gets no reviewer, its worker one round and a session an item until the head, the body or the release that read it changes.
  * What cannot be read never blocks.
  */
 import { attempt } from "../../lib/attempt.ts";
@@ -8,6 +8,7 @@ import { isSettledPull } from "../../pulls/pr-state/settled-pull.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
+import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import type { Blocked, Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { isReviewerAuthor } from "../reviewer-port/reviewer-port.ts";
@@ -23,11 +24,18 @@ const KEPT = new WeakMap<PoolContext, Set<string>>();
 
 const digestOf = (state: ReviewState): string => bodyDigest(String(state.view.body ?? ""));
 
-/** Whether `blocked` is a paperwork block read from a body the pull request of `state` no longer has, so the head is to be checked again. PURE but for the digest. */
-export const isStaleHold = (blocked: Blocked, state: ReviewState): boolean => blocked.misses !== undefined && blocked.body !== digestOf(state);
+/** Whether `blocked` is a paperwork block read from a body the pull request of `state` no longer has, or made by another release than `context` runs, so the head is to be checked again. */
+export const isStaleHold = (context: PoolContext, blocked: Blocked, state: ReviewState): boolean =>
+  blocked.misses !== undefined && (blocked.body !== digestOf(state) || blocked.release !== releaseOf(context));
+
+/** The release of the tool `context` runs: its version, else its folder. */
+function releaseOf(context: PoolContext): string {
+  const { toolRoot, toolVersion = toolRoot } = toolPinOf(context);
+  return toolVersion;
+}
 
 /**
- * The list of what the pull request's paperwork is missing at this head, which holds its reviewer back, or null when nothing holds it. An unchanged head and body are read once. A merged or closed pull request is held for nothing, an earlier block included (HEY-543).
+ * The list of what the pull request's paperwork is missing at this head, which holds its reviewer back, or null when nothing holds it. An unchanged head and body are read once by each release. A merged or closed pull request is held for nothing, an earlier block included (HEY-543).
  * @param look the pool, the pull request, its state at the head, and how the pool writes its reviewer memory
  */
 export async function paperworkHold(look: Look): Promise<string | null> {
@@ -35,7 +43,7 @@ export async function paperworkHold(look: Look): Promise<string | null> {
   const key = `${url}@${state.head}`;
   if (isSettledPull(state.view.state)) return lift(look, key);
   const blocked = ctx.reviewerReposts.get(key)?.blocked;
-  if (blocked !== undefined && !isStaleHold(blocked, state)) return standingHold(url, blocked);
+  if (blocked !== undefined && !isStaleHold(ctx, blocked, state)) return standingHold(url, blocked);
   const cleared = clearedOf(ctx);
   const seenAs = `${key} ${digestOf(state)}`;
   const reader = ctx.deps.paperwork;
@@ -73,10 +81,13 @@ function judge(look: Look, answer: PaperworkAnswer, { key, seenAs, cleared }: Ju
   return lift(look, key);
 }
 
-/** Says `why` the paperwork of `look` was not read, and holds nothing at the head `key`. */
-function unreadHead(look: Look, key: string, why: string): null {
-  log(`${look.url}: its paperwork could not be read (${why}), so its reviewer is not held back`);
-  return lift(look, key);
+/** Says `why` the paperwork of `look` was not read. A hold at the head `key` read from the description it still has stands, whichever release made it; else nothing is held. */
+function unreadHead(look: Look, key: string, why: string): string | null {
+  const { ctx, url, state } = look;
+  const blocked = ctx.reviewerReposts.get(key)?.blocked;
+  const standing = blocked?.body === digestOf(state) ? standingHold(url, blocked) : null;
+  log(`${url}: its paperwork could not be read (${why}), so ${standing === null ? "its reviewer is not held back" : "the hold read before stands"}`);
+  return standing ?? lift(look, key);
 }
 
 /** Takes an earlier paperwork block of `look` off the head `key`. The time its worker was asked stays, so a head asks for one round. */
@@ -102,12 +113,12 @@ function hold(look: Look, key: string, misses: string[]): string {
   return list;
 }
 
-/** The blocked review a head with `misses` is kept as: since when (the start of the hold `repost` already has, else the time of `ctx`), the digest of the body of `state`, and when its worker was asked if it was. */
+/** The blocked review a head with `misses` is kept as: since when (the start of the hold `repost` already has, else the time of `ctx`), the digest of the body of `state`, the release that read it, and when its worker was asked if it was. */
 function blockOf({ ctx, state }: Look, misses: string[], repost: Repost): Blocked {
   const asked = repost.blocked?.asked ?? repost.asked;
   const since = isHeld(repost) ? repost.blocked.at : ctx.now();
   const reason = `${piecesWords(misses.length)} of paperwork missing`;
-  return { fault: "acceptance", command: "ticket:paperwork", reason, at: since, misses, body: digestOf(state), ...(asked !== undefined && { asked }) };
+  return { fault: "acceptance", command: "ticket:paperwork", reason, at: since, misses, body: digestOf(state), release: releaseOf(ctx), ...(asked !== undefined && { asked }) };
 }
 
 /**

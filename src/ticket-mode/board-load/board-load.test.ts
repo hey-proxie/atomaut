@@ -61,3 +61,15 @@ test("a look says that the board causes a disk stall, and a stall that is noted 
   load.noteSetAside(["io", "load"], 5000);
   assert.deepEqual(load.view().ownStalls, [{ at: 5000, on: "io", share: 1 }]);
 });
+
+test("HEY-677: the view says the processor time of the board's service as last read, and nothing where it cannot be", async () => {
+  const { host, load } = measured();
+  await load.look();
+  assert.equal("serviceCpuUsec" in load.view(), false);
+  const files = [["cpu.stat", "usage_usec 4200\n"], ["/cgroup", "0::/atomaut-instance.service\n"]];
+  const seams: UsageSeams = { pid: 1, now: () => host.at, list: async () => [], exists: async () => true,
+    read: async (path) => files.find(([end]) => path.endsWith(end))?.[1] ?? "cpu  1 1 1 1 1 1 1\n" };
+  const readable = new BoardLoad(seams);
+  await readable.look();
+  assert.equal(readable.view().serviceCpuUsec, 4200);
+});

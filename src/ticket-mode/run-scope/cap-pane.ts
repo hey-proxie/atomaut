@@ -2,7 +2,7 @@
 /**
  * Put the run in one of the pool's panes in its scope, and raise the other panes' OOM scores (HEY-141): herdr names each pane's shell, and `scope.ts` moves or raises it. This never throws: a run that cannot
  * be put in a scope runs, and the pool's log says so once (a reviewer's start says it for itself too), as it does of a run whose bare commands cannot be held to their limit. Only a review's scope has a memory cap
- * (HEY-610); no other has one (HEY-143), though its group for bare commands does (HEY-612), and the names that say "cap" are older.
+ * (HEY-610); no other has one (HEY-143), though where its bare commands are does (HEY-612, HEY-676), and the names that say "cap" are older.
  */
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -10,8 +10,9 @@ import { defaultHerdrCall, HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { ScopePane } from "../reviewer-gate/reviewer-start-async.types.ts";
 import type { CapHost, KeyedPane, Problem, RunPane, ScoperParts, StderrCarrier } from "./cap-pane.types.ts";
+import { paneIdsOf, shellPidOf } from "./herdr-answers.ts";
 import { liveScopeSeams } from "./live.ts";
-import { paneIdsOf, PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell, shellPidOf } from "./scope.ts";
+import { PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell } from "./scope.ts";
 import type { ScopeSeams } from "./scope.types.ts";
 
 /** The scopings under way, by herdr session and pane: one for the process, so the pool's sweep and a reviewer's start do not each make a scope for one pane. */
@@ -92,7 +93,7 @@ export async function raisePanes(context: PoolContext): Promise<void> {
  */
 async function capProblem(context: CapHost, seams: ScopeSeams, run: RunPane): Promise<Problem | null> {
   try {
-    const words = await scopeShell(seams, { unit: run.unit, at: context.now(), shellPid: await shellOf(context, run.pane) });
+    const words = await scopeShell(seams, { unit: run.unit, at: context.now(), shellPid: await shellOf(context, run.pane), session: context.settings.herdrSession });
     return words === null ? null : { words, level: words === PROCESS_ENDED_FIRST ? "info" : "error" };
   } catch (error) {
     return notMade(error);

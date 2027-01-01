@@ -7,8 +7,8 @@ export type LimitsLook = Readonly<{ leases: Ledger; waiting: number; sample: Hos
 /** The cores the scope `scope` is to be held to, null for no limit. */
 export type ScopeLimit = Readonly<{ scope: string; cores: number | null }>;
 
-/** A scope that gets a limit, with the cores that are its own whatever else runs. `isTaken` marks one whose lease has lent cores that others are now booked (HEY-616). */
-export type SharedScope = Readonly<{ scope: ScopeSample; share: number; isTaken?: true }>;
+/** A scope that gets a limit, with the cores that are its own whatever else runs. `isTaken` marks one whose lease has lent cores that others are now booked (HEY-616). `agent` is the run's own scope beside a bare scope (HEY-676). */
+export type SharedScope = Readonly<{ scope: ScopeSample; share: number; isTaken?: true; agent?: ScopeSample }>;
 
 /** The scopes that get a limit, on a host of `cores`. */
 export type SharedHost = Readonly<{ shared: readonly SharedScope[]; cores: number }>;

@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * A run's bare commands are held to a memory limit in a group beside the agent (HEY-612, `docs/adr/0048-a-runs-bare-commands-are-held-in-a-group-beside-the-agent.md`). A run's scope has two sub-groups: `agent`, with no limit,
- * and `commands`, where each Bash command's shell moves itself (`worker-files/commands-group.sh`). The kernel kills only inside the group that reached its limit, so it cannot pick the agent.
+ * and `commands`, where each Bash command's shell moves itself (`worker-files/commands-group.sh`) when the run has no bare scope (HEY-676, `bare-scope.ts`), which has the same limit. The kernel kills only inside the group that reached its limit, so it cannot pick the agent.
  *
  * WHATEVER READS A RUN'S SCOPE FROM A PROCESS'S CGROUP goes through {@link scopeCgroupOf}: a process of a run is in one of the sub-groups, not in the scope itself.
  */

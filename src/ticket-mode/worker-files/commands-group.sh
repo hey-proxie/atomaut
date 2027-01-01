@@ -1,5 +1,6 @@
 # A SessionStart hook of a worker's settings adds this to its `CLAUDE_ENV_FILE`, which Claude Code runs in the shell of each Bash command, before the command (HEY-612).
-# The shell moves itself into the `commands` group of its run's scope, whose memory limit is that of all the run's bare commands, so the kernel kills a command there and never the agent.
+# The shell moves itself into its run's bare scope, `<unit>-bare-<time>.scope` beside the run's `<unit>-<time>.scope`, which weighs little against the agent's and holds all the run's bare commands to one memory limit (HEY-676).
+# With no such scope it moves into the `commands` group of the run's scope, which has that limit too, so the kernel kills a command there and never the agent.
 # A shell that cannot move, as in a scope with no groups, runs where it is. The two `ATOMAUT_CGROUP_*` variables name other paths for a test.
 atomaut_scope=
 while IFS= read -r atomaut_line; do
@@ -9,7 +10,12 @@ atomaut_scope=${atomaut_scope%/agent}
 atomaut_scope=${atomaut_scope%/commands}
 case $atomaut_scope in
   */agent-org-run-*.scope)
-    if { echo $$ >| "${ATOMAUT_CGROUP_ROOT:-/sys/fs/cgroup}$atomaut_scope/commands/cgroup.procs"; } 2>/dev/null; then
+    case $atomaut_scope in
+      */agent-org-run-*-bare-*.scope) atomaut_bare=$atomaut_scope ;;
+      *) atomaut_bare=${atomaut_scope%-*}-bare-${atomaut_scope##*-} ;;
+    esac
+    atomaut_root=${ATOMAUT_CGROUP_ROOT:-/sys/fs/cgroup}
+    if { echo $$ >| "$atomaut_root$atomaut_bare/cgroup.procs"; } 2>/dev/null || { echo $$ >| "$atomaut_root$atomaut_scope/commands/cgroup.procs"; } 2>/dev/null; then
       # Under a memory limit Node takes a heap of about 2 GB, and `tsc --noEmit` aborts. A heap size the caller named is kept.
       case ${NODE_OPTIONS:-} in
         *--max?old?space?size* | *--max?heap?size*) ;;
@@ -18,4 +24,4 @@ case $atomaut_scope in
     fi
     ;;
 esac
-unset atomaut_scope atomaut_line
+unset atomaut_scope atomaut_bare atomaut_root atomaut_line

@@ -277,6 +277,105 @@
       "description": "Slot lines are missing when this host's board sends no figures."
     },
     {
+      "id": 20,
+      "type": "timeseries",
+      "title": "The board's own processor use",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "sum by (host) (rate(atomaut_board_cpu_seconds_total{host=~\"$host\"}[5m]))",
+          "legendFormat": "The board's service"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "sum by (thread) (rate(atomaut_board_thread_cpu_seconds_total{host=~\"$host\"}[5m]))",
+          "legendFormat": "{{thread}} thread"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "This host's board sends no figures",
+          "custom": {
+            "axisLabel": "cores",
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Programs the board starts",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "60 * topk(10, sum by (program) (rate(atomaut_board_programs_total{host=~\"$host\"}[5m])))",
+          "legendFormat": "{{program}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "This host's board sends no figures",
+          "custom": {
+            "axisLabel": "starts a minute"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
       "id": 11,
       "type": "timeseries",
       "title": "Who holds the cores",
@@ -286,7 +385,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 21,
         "w": 12,
         "h": 8
       },
@@ -383,7 +482,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 21,
         "w": 12,
         "h": 8
       },
@@ -443,7 +542,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 29,
         "w": 24,
         "h": 8
       },
@@ -538,7 +637,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 37,
         "w": 24,
         "h": 8
       },
@@ -609,7 +708,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 37,
+        "y": 45,
         "w": 12,
         "h": 8
       },
@@ -659,7 +758,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 37,
+        "y": 45,
         "w": 12,
         "h": 8
       },
@@ -714,7 +813,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 45,
+        "y": 53,
         "w": 8,
         "h": 8
       },
@@ -761,7 +860,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 45,
+        "y": 53,
         "w": 8,
         "h": 8
       },
@@ -800,7 +899,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 45,
+        "y": 53,
         "w": 8,
         "h": 8
       },
@@ -847,7 +946,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 53,
+        "y": 61,
         "w": 20,
         "h": 8
       },
@@ -986,7 +1085,7 @@
       },
       "gridPos": {
         "x": 20,
-        "y": 53,
+        "y": 61,
         "w": 4,
         "h": 8
       },
@@ -1041,7 +1140,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 61,
+        "y": 69,
         "w": 12,
         "h": 8
       },
@@ -1079,7 +1178,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 61,
+        "y": 69,
         "w": 12,
         "h": 8
       },
@@ -1152,7 +1251,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 69,
+        "y": 77,
         "w": 8,
         "h": 8
       },
@@ -1188,7 +1287,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 69,
+        "y": 77,
         "w": 8,
         "h": 8
       },
@@ -1233,7 +1332,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 69,
+        "y": 77,
         "w": 8,
         "h": 8
       },
