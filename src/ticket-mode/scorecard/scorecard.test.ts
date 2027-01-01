@@ -165,8 +165,41 @@ test("HEY-636: where merges of part of the period may be missing the cost is unk
   assert.equal(cardOf({ pulls: HOSTED_NONE, pullsBeforeRead: false }).coverage.pulls, "2026-12-25T00:00:00.000Z");
 });
 
-const entry = (key: string, more: Record<string, unknown>): Queue =>
-  ({ ...QUEUE, entries: [{ ticket: { key }, repos: ["app"], phase: "finished", ...more } as unknown as Queue["entries"][number]] });
+const after = (...events: RetroEvent[]) => cardOf({ record: { begun: at(20), events: [...EVENTS, ...events] } });
+const later = (kind: RetroEvent["kind"], clock: string, why?: string): RetroEvent => {
+  const time = at(25, clock);
+  return event("T-2", kind, { at: time, ...(why !== undefined && { why }) });
+};
+
+testEach("HEY-636: only a queue or retry outside a plan reopens a merged ticket", [
+  { name: "a talk or review session started", events: [later("started", "13:00")], successes: ["T-1", "T-2"], reopenings: 1 },
+  { name: "a next pass, its last run ending with no merge", events: [later("requeued", "13:00", "next-pass"), later("started", "14:00")], successes: ["T-1", "T-2"], reopenings: 1 },
+  { name: "the board's retry in the middle of a plan", events: [later("requeued", "13:00", "next-step"), later("requeued", "14:00", "retry")], successes: ["T-1", "T-2"], reopenings: 1 },
+  { name: "queued again", events: [later("queued", "13:00")], successes: ["T-1"], reopenings: 2 },
+], ({ events, successes, reopenings }) => {
+  const card = after(...events);
+  assert.deepEqual([figureOf(card, "successful tickets per day").tickets, figureOf(card, "tickets reopened").value], [successes, reopenings]);
+});
+
+test("HEY-636: a pull request a retry replaced does not hold its ticket, and one the queue still names does", () => {
+  const first = record("T-2", { since: at(24), prs: [31], rounds: [round(at(24, "09:00"), 1)] });
+  const card = cardOf({ outcomes: [...OUTCOMES, first] });
+  assert.deepEqual(figureOf(card, "successful tickets per day").tickets, ["T-1", "T-2"]);
+  const named = { outcome: { kind: "ready-pr", prs: [{ repo: APP, url: url(31) }] } };
+  const queue = entry(named);
+  assert.deepEqual(figureOf(cardOf({ outcomes: [...OUTCOMES, first], queue }), "successful tickets per day").tickets, ["T-1"]);
+});
+
+test("HEY-636: a queued run's wait on a blocker counts as time blocked, and a short repository name is read as the full one", () => {
+  const waits = { "T-2>T-9": { key: "T-2", on: "T-9", kind: "blocker" as const, since: at(25, "01:00"), seen: at(25, "02:00"), merged: false } };
+  const waitDays = { since: "2026-12-20", days: { "2026-12-25": { waits } } };
+  const card = cardOf({ waitDays, repositories: [] });
+  assert.equal(figureOf(card, "time blocked by other agents").value, 3 * HOUR);
+  assert.deepEqual(card.repositories.map(({ repository }) => repository), [APP]);
+});
+
+const entry = (more: Record<string, unknown>): Queue =>
+  ({ ...QUEUE, entries: [{ ticket: { key: "T-2" }, repos: ["app"], phase: "finished", ...more } as unknown as Queue["entries"][number]] });
 const OPEN = { outcome: { kind: "ready-pr", prs: [{ repo: APP, url: url(3) }, { repo: APP, url: url(30) }] } };
 
 testEach("HEY-636: what the queue holds of a ticket with a merged pull request", [
@@ -177,7 +210,7 @@ testEach("HEY-636: what the queue holds of a ticket with a merged pull request",
   { name: "another pull request open", more: OPEN, successes: ["T-1"] },
   { name: "another pull request closed", more: { ...OPEN, pullStates: { [url(30)]: "closed" } }, successes: ["T-1", "T-2"] },
 ], ({ more, successes }) => {
-  const queue = entry("T-2", more);
+  const queue = entry(more);
   assert.deepEqual(figureOf(cardOf({ queue }), "successful tickets per day").tickets, successes);
 });
 

@@ -279,6 +279,16 @@ test("HEY-636: the route's scorecard reads the board's queue, and reads unknown 
   assert.equal(read.value, 0);
 });
 
+test("HEY-636: the news is worked out with no scorecard, so it reads no queue", async () => {
+  let reads = 0;
+  const dependencies = dependenciesOf(hostOf().codeHost, { queue: () => { reads += 1; return idleQueue(); } });
+  await ask(dependencies, {}, "/api/retro/news");
+  await new Promise((done) => { setTimeout(done, 50); });
+  assert.equal(reads, 0);
+  await ask(dependencies, PERIOD);
+  assert.equal(reads, 1);
+});
+
 testEach("HEY-636: the route's scorecard takes its prices from the host file, the published ones with none", [
   { name: "no host file", host: null, unknown: "no successful ticket in the period" },
   { name: "a host file that names no prices", host: { tickets: {} }, unknown: "no successful ticket in the period" },

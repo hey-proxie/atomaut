@@ -7,7 +7,7 @@ import { testEach } from "../../lib/test-each.ts";
 import type { RetroAnswer } from "../../ticket-mode/retro-figures/figures.types.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { retroCommandAnswer } from "./retro-command.ts";
-import type { Routes } from "./retro-tool.test.types.ts";
+import type { CutAnswer, Routes } from "./retro-tool.test.types.ts";
 import { retroTools } from "./retro-tool.ts";
 
 const NOW = Date.parse("2026-12-27T00:00:00Z");
@@ -66,4 +66,11 @@ test("HEY-636: a long retro leaves the scorecard its own room", async () => {
   const text = await textFrom({}, { "GET /api/retro?": { ...SCORED, tallies: many } });
   assert.match(text, /and \d+ more: call again with detail: true/);
   assert.ok(text.endsWith("  rollbacks: unknown: not yet read"), text.slice(-200));
+});
+
+test("HEY-636: a detail answer over its cap gives up the repositories' figures first, not the whole answer", async () => {
+  const repositories = Array.from({ length: 200 }, (_, index) => ({ repository: `a/${index}`, figures: [{ ...FIGURE, tickets: Array.from({ length: 200 }, () => "T-1234") }] }));
+  const text = await textFrom({ detail: true }, { "GET /api/retro?": { ...SCORED, scorecard: { v: 1, figures: [FIGURE], repositories, coverage: {} } } });
+  const answer = JSON.parse(text) as CutAnswer;
+  assert.deepEqual([answer.scorecard.figures.length, Object.keys(answer.omitted)], [1, ["scorecard.repositories"]]);
 });

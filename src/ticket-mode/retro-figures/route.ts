@@ -8,13 +8,13 @@ import { pricesOf } from "../outcomes/prices-config.ts";
 import { pricesNow } from "../outcomes/route.ts";
 import { log } from "../pool/pool-state.ts";
 import { retroAnswer } from "./figures.ts";
-import type { RetroAnswer, Window } from "./figures.types.ts";
+import type { RetroAnswer, ScorecardReads, Window } from "./figures.types.ts";
 import { byDeadline } from "./host-reads.ts";
 import { keepAnswer } from "./kept-answers.ts";
 import { newsOf, shownNews } from "./news.ts";
 import type { NewsRead } from "./news.types.ts";
 import { DAY_MS } from "./record.ts";
-import type { News, Refused, RetroRouteDependencies, RetroRouteRequest, Served } from "./route.types.ts";
+import type { News, Refused, RetroRouteDependencies, RetroRouteRequest, ScorecardAsk, Served } from "./route.types.ts";
 import { readSources } from "./sources.ts";
 
 /** How long the code host has of the 20 seconds the whole answer ends within. */
@@ -38,7 +38,7 @@ export async function retroRoute(dependencies: RetroRouteDependencies, { method,
   const served = { ...dependencies, stateDir: dependencies.stateDir };
   if (path === "/api/retro/news") return [200, newsRead(served)];
   const period = periodOf(query, served.now());
-  return "error" in period ? [400, period] : [200, await retroOf(served, period)];
+  return "error" in period ? [400, period] : [200, await retroOf(served, period, () => scorecardReadsOf(served))];
 }
 
 /** The news of `served`: nothing, and nothing written, before the first working-out is done. */
@@ -57,14 +57,17 @@ function periodOf(query: URLSearchParams, now: number): Window | Refused {
   return { since, until };
 }
 
-/** The answer of `served` for `period`, with the code host given {@link HOST_MS}. */
-export async function retroOf(served: Served, period: Window): Promise<RetroAnswer> {
+/** The answer of `served` for `period`, with the code host given {@link HOST_MS}, and the scorecard where `scored` says what it reads. */
+export async function retroOf(served: Served, period: Window, scored?: ScorecardAsk): Promise<RetroAnswer> {
   const clock = { now: served.now, wait: served.wait ?? timer };
   const deadline = clock.now() + HOST_MS;
   const repositories = await byDeadline(served.repositories, { clock, deadline });
   const sources = await readSources({ codeHost: served.codeHost, repositories: repositories ?? [], stateDir: served.stateDir, clock, deadline }, period);
-  return retroAnswer({ ...sources, scorecardReads: { queue: served.queue?.() ?? null, prices: pricesOrNone(served.settings?.hostPath) } }, period);
+  return retroAnswer({ ...sources, ...(scored !== undefined && { scorecardReads: scored() }) }, period);
 }
+
+/** What the scorecard of `served` reads besides the retro's own sources. */
+const scorecardReadsOf = (served: Served): ScorecardReads => ({ queue: served.queue?.() ?? null, prices: pricesOrNone(served.settings?.hostPath) });
 
 /** The prices of the host file at `hostPath`, the published ones on a board that names no file, or null when they cannot be read. */
 function pricesOrNone(hostPath: string | undefined): readonly PriceRow[] | null {

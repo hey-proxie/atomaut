@@ -3,8 +3,11 @@ import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { OutcomeRecord, OutcomeReview, PriceRow } from "../outcomes/index.types.ts";
 import { latestOutcomes } from "../outcomes/outcome-record.ts";
 import { runViewOf } from "../outcomes/rollup.ts";
-import { blockedStretches, QUEUE_MARKS, repositoriesByTicket, UNKNOWN_REPOSITORY } from "../retro-figures/samples.ts";
+import { blockedStretches, repositoriesByTicket, UNKNOWN_REPOSITORY } from "../retro-figures/samples.ts";
 import type { Blocked, Found, Own, ScorecardSources, Spend, Standing, TicketFacts } from "./scorecard.types.ts";
+
+/** Why the board queues a ticket again while its plan goes on. */
+const PLAN_GOES_ON: ReadonlySet<string> = new Set(["next-step", "next-pass", "continue", "step-round"]);
 
 /** Every ticket `sources` name. PURE. */
 export function ticketsOf(sources: ScorecardSources): TicketFacts[] {
@@ -33,15 +36,31 @@ const hostMerges = ({ pulls }: ScorecardSources): ReadonlyMap<string, number> =>
 
 /** The pull requests of a ticket and their merges, from what was `found` of it and the merges the code host `hosted`. PURE. */
 function ownOf(found: Found, hosted: ReadonlyMap<string, number>): Own {
-  const { events, records, entry } = found;
+  const { events, entry } = found;
   const queued = entry === undefined ? [] : pullsOf(entry).map(({ url }) => url);
-  const pulls = [...new Set([...events.flatMap(({ url }) => url ?? []), ...records.flatMap(({ prs = [] }) => prs), ...queued])];
   const seen = new Map(events.filter(({ kind }) => kind === "merged").map(({ url = "", at }) => [url, at] as const));
+  const pulls = pullsIn(found, queued, new Set([...hosted.keys(), ...seen.keys()]));
   const merges = pulls.flatMap((url) => {
     const at = hosted.get(url) ?? seen.get(url);
     return at === undefined ? [] : [[url, { at, seen: seen.get(url) ?? at }] as const];
   });
   return { ...found, pulls, merges: new Map(merges) };
+}
+
+/** The pull requests of a ticket, from the `events` and `records` found of it and those the queue names in `queued`: one a retry replaced is left out unless it is in `merged`. PURE. */
+function pullsIn({ events, records }: Found, queued: readonly string[], merged: ReadonlySet<string>): string[] {
+  const superseded = supersededOf(records, new Set(queued));
+  const named = [...events.flatMap(({ url }) => url ?? []), ...records.flatMap(({ prs = [] }) => prs), ...queued];
+  return [...new Set(named)].filter((url) => !superseded.has(url) || merged.has(url));
+}
+
+/**
+ * The pull requests only an earlier run of `records` named, with no merge on record later read for them: a retry replaced them, so they hold the ticket no longer. One the queue still names, in `queued`, is not replaced. PURE.
+ */
+function supersededOf(records: readonly OutcomeRecord[], queued: ReadonlySet<string>): ReadonlySet<string> {
+  const latest = records.toSorted((one, two) => one.at - two.at).at(-1);
+  const current = new Set([...queued, ...(latest?.prs ?? [])]);
+  return new Set(records.flatMap(({ prs = [] }) => prs).filter((url) => !current.has(url)));
 }
 
 /** The facts of `own` that need no other source than itself and the `prices`. PURE. */
@@ -57,14 +76,14 @@ function standingOf(own: Own): Standing {
   return { kind: unmergedOf(own).length > 0 ? "unknown" : "success", at };
 }
 
-/** Whether work of `own` is left: a run or plan step to come, a pull request open, or the ticket taken up after its last merge. PURE. */
+/** Whether work of `own` is left: a run or plan step to come, a pull request open, or the ticket reopened after its last merge. PURE. */
 function isUnfinished(own: Own): boolean {
-  const { entry, events, merges } = own;
+  const { entry, merges } = own;
   const isWorkLeft = entry !== undefined && (entry.phase !== "finished" || (entry.partial !== undefined && entry.completedBy !== "person"));
   const unmerged = new Set(unmergedOf(own));
   const isOpen = entry !== undefined && openPulls(entry).some(({ url }) => unmerged.has(url));
   const lastSeen = Math.max(...merges.values().map(({ seen }) => seen));
-  return isWorkLeft || isOpen || events.some(({ kind, at }) => at > lastSeen && QUEUE_MARKS.has(kind));
+  return isWorkLeft || isOpen || reopenedAt(own).some((at) => at > lastSeen);
 }
 
 /** Those of `pulls` with no merge in `merges` that the queue `entry` does not know to have merged or closed. PURE. */
@@ -99,8 +118,15 @@ function spendOf(part: OutcomeRecord, at: number, prices: readonly PriceRow[]): 
   return { at, dollars: usd, isFloor: floor, isPriced: usd > 0 || !floor };
 }
 
-/** When the ticket was queued, or retried, after one of its `merges`, from its `events`. A next plan step is the board's own requeue and is not one. PURE. */
+/**
+ * When the ticket was reopened: queued, or retried, after one of its `merges` with no next step or pass of its plan taken between, both read from its `events`. A retry in the middle of a plan reopens nothing. PURE.
+ */
 function reopenedAt({ events, merges }: Own): number[] {
-  const first = Math.min(...merges.values().map(({ seen }) => seen));
-  return events.filter(({ kind, at, why }) => at > first && (kind === "queued" || (kind === "requeued" && why === "retry"))).map(({ at }) => at);
+  const seen = merges.values().map((merge) => merge.seen).toArray();
+  const isMidPlan = (from: number, to: number): boolean => events.some(({ why = "", at }) => at >= from && at <= to && PLAN_GOES_ON.has(why));
+  return events.filter(({ kind, at, why }) => {
+    const merged = Math.max(...seen.filter((time) => time < at));
+    const isAgain = kind === "queued" || (kind === "requeued" && why === "retry");
+    return isAgain && Number.isFinite(merged) && !isMidPlan(merged, at);
+  }).map(({ at }) => at);
 }

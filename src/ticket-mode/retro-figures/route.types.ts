@@ -1,5 +1,6 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { ScorecardReads } from "./figures.types.ts";
 import type { Clock } from "./host-reads.types.ts";
 import type { WorkedOut } from "./news.types.ts";
 
@@ -11,6 +12,9 @@ export type RetroRouteDependencies = Readonly<{
 }>;
 
 export type RetroRouteRequest = Readonly<{ method: string; path: string; query: URLSearchParams }>;
+
+/** Reads what the scorecard needs, when an answer is to carry one. */
+export type ScorecardAsk = () => ScorecardReads;
 
 /** What the routes are given once the board is known to have a state directory. */
 export type Served = RetroRouteDependencies & Readonly<{ stateDir: string }>;

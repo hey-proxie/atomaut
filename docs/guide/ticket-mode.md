@@ -691,6 +691,7 @@ The same answer ends with a scorecard: in words after the notes, as the `scoreca
 
 - A ticket **succeeded** when at least one of its pull requests merged, none is still open, and no further plan step or run of it is queued or live. It is dated at its last merge. A ticket with a pull request whose state is not known is left out and counted as left out. A ticket a person took off the board after a partial merge reads as succeeded, since nothing kept says more remained.
 - A ticket queued or retried after a merge is **reopened**: it stops being a success until it merges again, and is then dated there. The board queuing the next step of a plan is not a reopening.
+- The board's own requeue of a plan's next step or pass, a retry in the middle of a plan and a talk or review session reopen nothing. A pull request only an earlier run of the ticket named, and that never merged, was replaced and does not hold it.
 - A run that ended `checked` with no pull request had **nothing to build**. It is counted apart and is not a success.
 
 | Figure | Value | Numerator and denominator |
@@ -699,7 +700,7 @@ The same answer ends with a scorecard: in words after the notes, as the `scoreca
 | first-pass approval | a share | successes whose every pull request was approved at its first review, successes with a review on record |
 | cost per successful ticket | dollars at `tickets.prices` | every round and review that ended in the period, failed and abandoned tickets included, and the period's successes. With no success it is unknown, never 0. |
 | review rounds per successful ticket | a mean | reviews, successes with a review on record |
-| time blocked by other agents | a length | waits on a ticket and on files, joined per ticket so an overlap counts once, and the tickets that waited |
+| time blocked by other agents | a length | waits on a ticket, at work or queued behind it, and on files, joined per ticket so an overlap counts once, and the tickets that waited. The record of queued waits keeps one for each pair of tickets a day. |
 | tickets reopened, tickets with nothing to build | counts | |
 | completed without a person, active human minutes, time waiting for a reply, escaped defects, rollbacks, repeated escalations | unknown | the board does not yet record what they are worked out from |
 

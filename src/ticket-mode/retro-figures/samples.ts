@@ -21,8 +21,7 @@ export const FIGURES = [
 
 export const UNKNOWN_REPOSITORY = "(repository not known)";
 
-/** The events of a ticket being queued or taken up. */
-export const QUEUE_MARKS: ReadonlySet<RetroEvent["kind"]> = new Set<RetroEvent["kind"]>(["queued", "requeued", "started"]);
+const QUEUE_MARKS: ReadonlySet<RetroEvent["kind"]> = new Set<RetroEvent["kind"]>(["queued", "requeued", "started"]);
 const ENDS_A_WAIT: ReadonlySet<RetroEvent["kind"]> = new Set<RetroEvent["kind"]>(["wake", "resumed", "round", "started"]);
 
 /** `owner/name#number` for the pull request at `url`, or the address itself. PURE. */
@@ -47,9 +46,12 @@ export function repositoriesByTicket(sources: Sources): ReadonlyMap<string, read
   const ofRecord = (sources.record?.events ?? []).map(({ ticket, repos, url }) => ({ ticket, names: [...repos, ...repositoryOf(url)] }));
   const ofOutcomes = (sources.outcomes ?? []).map(({ ticket, repos, prs = [] }) => ({ ticket, names: [...repos, ...prs.flatMap(repositoryOf)] }));
   const byTicket = Map.groupBy([...ofRecord, ...ofOutcomes], ({ ticket }) => ticket);
-  const full = (name: string): string => sources.repositories.find((each) => each === name || each.endsWith(`/${name}`)) ?? name;
-  return new Map(byTicket.entries().map(([ticket, rows]) => [ticket, [...new Set(rows.flatMap(({ names }) => names.map(full)))]]));
+  const known = [...sources.repositories, ...[...ofRecord, ...ofOutcomes].flatMap(({ names }) => names).filter((name) => name.includes("/"))];
+  return new Map(byTicket.entries().map(([ticket, rows]) => [ticket, inFull(rows.flatMap(({ names }) => names), known)]));
 }
+
+/** Each of `names` once, a short one as the `owner/name` that `known` gives it. PURE. */
+const inFull = (names: readonly string[], known: readonly string[]): string[] => [...new Set(names.map((name) => known.find((each) => each === name || each.endsWith(`/${name}`)) ?? name))];
 
 const repositoryOf = (url: string | undefined): string[] => {
   const slug = url === undefined ? null : repositorySlugOf(url);
@@ -136,9 +138,11 @@ function buildingStretches(outcomes: readonly OutcomeRecord[]): Stretch[] {
   });
 }
 
-/** The stretches each ticket of `sources` waited on another ticket or on its files (HEY-636). PURE. */
-export const blockedStretches = (sources: Sources): Stretch[] =>
-  [...recordStretches(sources).filter(({ figure }) => figure === "waiting on a ticket"), ...fileStretches(sources.waitDays)];
+/** The stretches each ticket of `sources` waited on another ticket, queued or at work, or on its files (HEY-636). PURE. */
+export const blockedStretches = (sources: Sources): Stretch[] => [
+  ...recordStretches(sources).filter(({ figure }) => figure === "waiting on a ticket"),
+  ...recordedWaits(sources.waitDays).map(({ key, since, seen }) => ({ figure: "waiting on a ticket", ticket: key, at: seen, ms: seen - since })),
+];
 
 const fileStretches = (waitDays: WaitDays | null): Stretch[] =>
   recordedWaits(waitDays).filter(({ kind }) => kind === "files").map(({ key, since, seen }) => ({ figure: "waiting on files", ticket: key, at: seen, ms: seen - since }));

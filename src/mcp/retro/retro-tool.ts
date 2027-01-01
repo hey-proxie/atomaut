@@ -18,6 +18,9 @@ import type { RetroAsk } from "./retro-tool.types.ts";
 /** The most bytes of the words: the answer is several lists, so more than one list takes. */
 const RETRO_BYTES = 4 * CONCISE_BYTES;
 
+/** What a `detail` answer over its cap gives up first, so the scorecard does not cost the whole answer (HEY-636). */
+const BY_REPOSITORY = { path: ["scorecard", "repositories"], drop: "back", get: () => "atomaut retro --json" } as const;
+
 export function retroTools(dependencies: ReadDependencies): Tool[] {
   return [
     readTool(dependencies, { name: "retro", title: "Retro", inputSchema: objectSchema({ since: timeSchema("the start of the period; 7d when not given, at most 17 days back"),
@@ -30,7 +33,7 @@ export function retroTools(dependencies: ReadDependencies): Tool[] {
 async function retro(dependencies: ReadDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
   const now = dependencies.now();
   const answer = await askRetro(dependencies.board, { since: timeArgument(toolArguments, "since", now), until: timeArgument(toolArguments, "until", now) });
-  if (isDetailWanted(toolArguments)) return { text: detailText(answer) };
+  if (isDetailWanted(toolArguments)) return { text: detailText(answer, [BY_REPOSITORY]) };
   const { scorecard, ...rest } = answer;
   return { text: [retroText(rest), scorecardLines(scorecard).join("\n")].filter((part) => part !== "").map(fitted).join("\n") };
 }
