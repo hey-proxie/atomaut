@@ -88,31 +88,75 @@ test("HEY-408: a run waiting for the read is no dead blocker, and starts no wait
   assert.deepEqual(walk.roots, []);
 });
 
-test("HEY-408: a refused read puts the run in the lane at that refresh, with the error in the item and in check_in, and advises no new run", async () => {
+/** The `codeHost` of a world, refusing to give a merged body. */
+function refusingOf({ codeHost }: World) {
+  return { ...codeHost, readMergedDescription: async () => { throw new Error("gh: diff too large (HTTP 406)\nand more"); } };
+}
+
+const REFUSED_SAID = "Off the escalation list: could not read what a11ign/announcement-emulator #2 declared (Closes or Partial:): gh: diff too large (HTTP 406)";
+
+test("HEY-692: a refused read is Waiting for an hour, then in the lane with the code host's reason in the item and in check_in, and advises no new run", async () => {
   const made = world();
-  const refusing = { ...made.codeHost, readMergedDescription: async () => { throw new Error("gh: diff too large (HTTP 406)\nand more"); } };
-  await made.restart({ source: made.source, codeHost: refusing }).refreshTracker();
+  const pool = made.restart({ source: made.source, codeHost: refusingOf(made) });
+  await pool.refreshTracker();
+  assert.deepEqual([seen(made).status, seen(made).count, needsYouEvents(made)], ["waiting", 0, []]);
+  made.clock.now = MERGED_AT + HOUR - 1;
+  await pool.refreshTracker();
+  assert.deepEqual([seen(made).status, seen(made).count], ["waiting", 0]);
+  made.clock.now = MERGED_AT + HOUR;
+  await pool.refreshTracker();
   const { status, line, items, count, checkIn } = seen(made);
-  const said = "Off the escalation list: could not read what a11ign/announcement-emulator #2 declared (Closes or Partial:): gh: diff too large (HTTP 406)";
-  assert.deepEqual([status, line, count], ["needs-you", said, 1]);
-  assert.equal(items[0].reason, said);
+  assert.deepEqual([status, line, count, items[0].since], ["needs-you", REFUSED_SAID, 1, MERGED_AT]);
+  assert.equal(items[0].reason, REFUSED_SAID);
   assert.equal(items[0].act, "no run is needed: the board reads it again at every refresh; mend what stops the read, or dismiss(key: \"NBF-1\", confirm: true) once nothing is left for the run");
-  assert.ok(checkIn.includes(said), checkIn);
+  assert.ok(checkIn.includes(REFUSED_SAID), checkIn);
   assert.equal(needsYouEvents(made).length, 1);
 });
 
-test("HEY-408: a read not done in 10 minutes reaches the lane with the age counted from the merge, not from when the run finished", async () => {
+test("HEY-692: a reason an earlier read was refused with is dropped when a later read is refused nothing", async () => {
   const made = world();
+  const answersNothing = { ...made.codeHost, readMergedDescription: async () => null };
+  await made.restart({ source: made.source, codeHost: refusingOf(made) }).refreshTracker();
+  const pool = made.restart({ source: made.source, codeHost: answersNothing });
+  await pool.refreshTracker();
+  made.clock.now = MERGED_AT + HOUR;
+  await pool.refreshTracker();
+  assert.equal(seen(made).line, "Off the escalation list: could not read what a11ign/announcement-emulator #2 declared (Closes or Partial:): the code host has not given the merged body in 60 minutes");
+});
+
+test("HEY-692: a restart starts no new hour: a refused read still unread an hour after the merge is in the lane at the next refresh", async () => {
+  const made = world();
+  await made.restart({ source: made.source, codeHost: refusingOf(made) }).refreshTracker();
+  made.clock.now = MERGED_AT + HOUR;
+  await made.restart({ source: made.source, codeHost: refusingOf(made) }).refreshTracker();
+  assert.deepEqual([seen(made).status, seen(made).line], ["needs-you", REFUSED_SAID]);
+});
+
+test("HEY-692: a merge the board recorded late is read for an hour from that record, and its age is still counted from the merge", async () => {
+  const made = world({ finished: { pullStates: { [PR]: "merged" } } });
+  const mergedAt = MERGED_AT - 4 * HOUR;
+  made.store.set({ ...made.store.get(), runLog: { "NBF-1": [{ kind: "merged", url: PR, at: MERGED_AT, mergedAt: new Date(mergedAt).toISOString() }] } });
   await made.pool.refreshTracker();
-  made.clock.now = MERGED_AT + 10 * MINUTE - 1;
+  made.clock.now = MERGED_AT + HOUR - 1;
   await made.pool.refreshTracker();
   assert.deepEqual([seen(made).status, seen(made).count], ["waiting", 0]);
-  made.clock.now = MERGED_AT + 12 * MINUTE;
+  made.clock.now = MERGED_AT + HOUR;
+  await made.pool.refreshTracker();
+  assert.deepEqual([seen(made).status, run(made).declarationUnread?.since], ["needs-you", mergedAt]);
+});
+
+test("HEY-408: a read not done in an hour reaches the lane with the age counted from the merge, not from when the run finished", async () => {
+  const made = world();
+  await made.pool.refreshTracker();
+  made.clock.now = MERGED_AT + HOUR - 1;
+  await made.pool.refreshTracker();
+  assert.deepEqual([seen(made).status, seen(made).count], ["waiting", 0]);
+  made.clock.now = MERGED_AT + HOUR + 12 * MINUTE;
   await made.pool.refreshTracker();
   const { status, line, items, checkIn } = seen(made);
-  const said = "Off the escalation list: could not read what a11ign/announcement-emulator #2 declared (Closes or Partial:): the code host has not given the merged body in 10 minutes";
+  const said = "Off the escalation list: could not read what a11ign/announcement-emulator #2 declared (Closes or Partial:): the code host has not given the merged body in 60 minutes";
   assert.deepEqual([status, line, items[0].since], ["needs-you", said, MERGED_AT]);
-  assert.match(checkIn, /\[needs-you\] NBF-1 \(12 min/);
+  assert.match(checkIn, /\[needs-you\] NBF-1 \(1 h/);
   await made.pool.refreshTracker();
   assert.equal(needsYouEvents(made).length, 1, "a later refresh logs it no second time");
 });
@@ -121,7 +165,7 @@ test("HEY-408: an overdue read names a linked pull request that is still open an
   const made = world();
   made.tracker.linkPull("NBF-1", "https://github.com/a11ign/lab/pull/7", "open");
   await made.pool.refreshTracker();
-  made.clock.now = MERGED_AT + 10 * MINUTE;
+  made.clock.now = MERGED_AT + HOUR;
   await made.pool.refreshTracker();
   assert.match(seen(made).line ?? "", /: a11ign\/lab #7, which the tracker links to the ticket, is still open and holds the read back$/);
 });
@@ -129,7 +173,7 @@ test("HEY-408: an overdue read names a linked pull request that is still open an
 test("HEY-408: an overdue read reaches the lane though the tracker's read never settles", async () => {
   const made = world();
   await made.pool.refreshTracker();
-  made.clock.now = MERGED_AT + 10 * MINUTE;
+  made.clock.now = MERGED_AT + HOUR;
   assert.equal(seen(made).status, "waiting", "overdue, and no refresh has looked yet");
   const unanswered = Promise.withResolvers<never>();
   const hung = made.restart({ source: { ...made.source, stateTypes: () => unanswered.promise, pullStates: () => unanswered.promise }, codeHost: made.codeHost });
@@ -142,7 +186,7 @@ test("HEY-408: a later read that succeeds drops the record and queues the next s
   const made = world();
   await made.pool.refreshTracker();
   assert.equal(seen(made).status, "waiting");
-  made.clock.now = MERGED_AT + 10 * MINUTE;
+  made.clock.now = MERGED_AT + HOUR;
   await made.pool.refreshTracker();
   assert.equal(seen(made).count, 1);
   made.seed(`Refs NBF-1\n\nPartial: ${STEP_ONE}\n`);
@@ -178,7 +222,7 @@ for (const [name, finished, reason] of OWN_REASONS) {
   });
 }
 
-test("HEY-408: a merge older than 10 minutes when the board first looks is read before anyone is told", async () => {
+test("HEY-408: a merge older than an hour when the board first looks is read before anyone is told", async () => {
   const made = world({ finished: { pullStates: { [PR]: "merged" } }, body: `Refs NBF-1\n\nPartial: ${STEP_ONE}\n` });
   made.store.set({ ...made.store.get(), runLog: { "NBF-1": [{ kind: "merged", url: PR, at: MERGED_AT - HOUR }] } });
   await made.pool.refreshTracker();
@@ -188,12 +232,12 @@ test("HEY-408: a merge older than 10 minutes when the board first looks is read 
 test("HEY-408: a run whose ticket a person completed is never read, so it does not wait and no failed read is claimed", async () => {
   const made = world({ finished: { completedBy: "person", pullStates: { [PR]: "merged" } } });
   await made.pool.refreshTracker();
-  made.clock.now = MERGED_AT + 10 * MINUTE;
+  made.clock.now = MERGED_AT + HOUR;
   await made.pool.refreshTracker();
   assert.deepEqual([seen(made).status, run(made).declarationUnread, needsYouEvents(made)], ["needs-you", undefined, []]);
 });
 
-test("HEY-408: a merge older than 10 minutes when the board first looks, and still unread after that look's read, reaches the lane in the same refresh", async () => {
+test("HEY-408: a merge older than an hour when the board first looks, and still unread after that look's read, reaches the lane in the same refresh", async () => {
   const made = world({ finished: { pullStates: { [PR]: "merged" } } });
   made.store.set({ ...made.store.get(), runLog: { "NBF-1": [{ kind: "merged", url: PR, at: MERGED_AT - HOUR }] } });
   await made.pool.refreshTracker();

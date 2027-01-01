@@ -5,7 +5,9 @@
  */
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { Level } from "../../lib/text/level-line.types.ts";
-import type { BreakerOutage, BreakerState, OutageClock, OutageLines, OutageSinks, RefusedCall } from "./outage-lines.types.ts";
+import type { BreakerOutage, BreakerState, LimitOutage, OutageClock, OutageLines, OutageSinks, RefusedCall } from "./outage-lines.types.ts";
+import type { PoolHold } from "./outside-client.types.ts";
+import { iso, lastSaid, limitFor, limitSaid, POOL_NAMES, usedUp } from "./outside-client/refusal-words.ts";
 
 /** How long an outage lasts, from its first failed attempt, before it is an error. */
 export const OUTAGE_ERROR_MS = 10 * 60_000;
@@ -17,15 +19,23 @@ const HELD_OFF = "so it is not asked again until";
 const WRITE_NOT_MADE = "so this write was not made";
 
 /** What the breaker's refusal of a read says, which {@link quietRefusedRead} matches: the service's `name`, the `failures` in a row and when it is asked again (`until`, ms since the epoch). PURE. */
-export const readRefusalWords = (name: string, failures: number, until: number): string => `${refusedFor(name, failures)}, ${HELD_OFF} ${new Date(until).toISOString()}`;
+export const readRefusalWords = (name: string, failures: number, until: number): string => `${refusedFor(name, failures)}, ${HELD_OFF} ${iso(until)}`;
 
 /** What the breaker's refusal of a write says, by the service's `name` and the `failures` in a row: nothing matches it, so a write that was not made stays an error. PURE. */
 export const writeRefusalWords = (name: string, failures: number): string => `${refusedFor(name, failures)}, ${WRITE_NOT_MADE}`;
 
-/** How both refusals begin, naming the service (`name`) and the `failures` in a row. PURE. */
+/** What the refusal of a read of a spent allowance says, of the service `name` and its `hold`, which {@link quietRefusedRead} matches. PURE. */
+export const limitReadWords = (name: string, hold: PoolHold): string => `${limitFor(name, hold)}, ${HELD_OFF} ${iso(hold.until)}: ${limitSaid(hold)}`;
+
+/** What the refusal of a write of a spent allowance says, of the service `name` and its `hold`: nothing matches it. PURE. */
+export const limitWriteWords = (name: string, hold: PoolHold): string => `${limitFor(name, hold)} until ${iso(hold.until)}, ${WRITE_NOT_MADE}: ${limitSaid(hold)}`;
+
+/** How both refusals of an open breaker begin, naming the service (`name`) and the `failures` in a row. PURE. */
 const refusedFor = (name: string, failures: number): string => `${name} is unavailable: ${failures} calls in a row failed`;
 
-const REFUSED_READ = new RegExp(String.raw`GitHub is unavailable: \d+ calls in a row failed, ${HELD_OFF} `);
+const POOLS = Object.values(POOL_NAMES).join("|");
+const HELD_WORDS = String.raw`its (?:${POOLS}) limit is reached|GitHub's hourly allowance is used up until \S+ \(the (?:${POOLS}) one\)`;
+const REFUSED_READ = new RegExp(String.raw`GitHub is unavailable: (?:\d+ calls in a row failed|${HELD_WORDS}), ${HELD_OFF} `);
 const STATES_LEVEL = / level=(?:info|warn|warning|error)$/;
 
 /** The tail of a run or a tracker write that failed (`failure-alerts/error-line.ts`): a failure of its own, whatever it quotes. */
@@ -45,6 +55,7 @@ export class GitHubOutageLines implements OutageLines {
   readonly #now: Required<OutageClock>["now"];
   #sinks: OutageSinks | null = null;
   #outage: BreakerOutage | null = null;
+  readonly #limits = new Map<string, LimitOutage>();
   #endSaidAt: number | null = null;
 
   constructor({ now = Date.now }: OutageClock = {}) {
@@ -61,14 +72,30 @@ export class GitHubOutageLines implements OutageLines {
     else this.#failed(state);
   }
 
-  refused(service: string, { isWrite }: RefusedCall): void {
-    if (service !== "github" || this.#outage === null) return;
-    if (!isWrite) this.#outage.waited += 1;
+  limited(service: string, pool: string, hold: PoolHold): void {
+    if (service !== "github") return;
+    const limit = this.#limits.get(pool);
+    if (limit === undefined) this.#openLimit(pool, hold);
+    else limit.until = hold.until;
+    this.#sayErrorWhenDue();
+  }
+
+  limitEnded(service: string, pool: string): void {
+    const limit = this.#limits.get(pool);
+    if (service !== "github" || limit === undefined) return;
+    this.#limits.delete(pool);
+    if (this.#sinks !== null) this.#sayEnd(limit, `${limit.name} calls`);
+  }
+
+  refused(service: string, { isWrite, pool = "" }: RefusedCall): void {
+    const outage = this.#limits.get(pool) ?? this.#outage;
+    if (service !== "github" || outage === null) return;
+    if (!isWrite) outage.waited += 1;
     this.#sayErrorWhenDue();
   }
 
   isOn(service: string): boolean {
-    return service === "github" && this.#sinks !== null && this.#outage?.isOpen === true;
+    return service === "github" && this.#sinks !== null && this.#goingOn().length > 0;
   }
 
   isEndSaidSince(service: string, at: number): boolean {
@@ -76,7 +103,8 @@ export class GitHubOutageLines implements OutageLines {
   }
 
   errorSaid(service: string): void {
-    if (service === "github" && this.#outage !== null) this.#outage.isErrorSaid = true;
+    if (service !== "github") return;
+    for (const outage of [this.#outage, ...this.#limits.values()]) if (outage !== null) outage.isErrorSaid = true;
   }
 
   #failed(state: BreakerState): void {
@@ -85,9 +113,16 @@ export class GitHubOutageLines implements OutageLines {
     this.#sayErrorWhenDue();
   }
 
-  #open({ failures, retryMs }: BreakerState): void {
+  #open({ failures, retryMs, last }: BreakerState): void {
     if (this.#outage !== null) this.#outage.isOpen = true;
-    this.#say(`GitHub is not answering: ${failures} calls in a row failed, so it is asked again every ${lasted(retryMs)} until it answers`, "warn");
+    const lastCall = last === undefined ? "" : `, ${lastSaid(last)}`;
+    this.#say(`GitHub is not answering: ${failures} calls in a row failed${lastCall}, so it is asked again every ${lasted(retryMs)} until it answers`, "warn");
+  }
+
+  #openLimit(pool: string, hold: PoolHold): void {
+    const name = POOL_NAMES[hold.refusal.pool];
+    this.#limits.set(pool, { name, since: this.#now(), until: hold.until, isErrorSaid: false, waited: 0 });
+    this.#say(`GitHub is not answering ${name} calls: ${limitSaid(hold)}${untilClause(hold)}`, "warn");
   }
 
   #answered(): void {
@@ -95,24 +130,42 @@ export class GitHubOutageLines implements OutageLines {
     this.#outage = null;
   }
 
-  #sayEnd(outage: BreakerOutage): void {
+  /** Writes the end of `outage`, of all of GitHub's calls or of the `calls` of one allowance. */
+  #sayEnd(outage: Pick<BreakerOutage, "since" | "waited">, calls?: string): void {
     this.#endSaidAt = this.#now();
-    this.#say(`GitHub answers again, after ${this.#away(outage)}; ${counted(outage.waited, "read")} waited`, "info");
+    const what = calls === undefined ? "" : ` ${calls}`;
+    this.#say(`GitHub answers${what} again, after ${this.#away(outage)}; ${counted(outage.waited, "read")} waited`, "info");
   }
 
   #sayErrorWhenDue(): void {
-    if (this.#outage?.isOpen === true && this.#now() - this.#outage.since >= OUTAGE_ERROR_MS) this.sayError();
+    this.#sayErrors(this.#goingOn().filter(({ since }) => this.#now() - since >= OUTAGE_ERROR_MS));
   }
 
   sayError(): void {
-    if (this.#outage === null || this.#sinks === null || this.#outage.isErrorSaid) return;
-    this.#outage.isErrorSaid = true;
-    const undone = this.#sinks.undone();
-    const meanwhile = undone.length === 0 ? "what reads it or writes to it is not being done" : undone.join("; ");
-    this.#say(`GitHub has not answered for ${this.#away(this.#outage)}, so meanwhile: ${meanwhile}`, "error");
+    this.#sayErrors(this.#goingOn());
   }
 
-  #away({ since }: BreakerOutage): string {
+  /** The open breaker's outage and each limit still held: one whose hold has passed, and that no call has met again, is not going on. */
+  #goingOn(): (BreakerOutage | LimitOutage)[] {
+    const held = this.#limits.values().filter(({ until }) => this.#now() < until);
+    return this.#outage?.isOpen === true ? [this.#outage, ...held] : [...held];
+  }
+
+  #sayErrors(outages: readonly (BreakerOutage | LimitOutage)[]): void {
+    if (this.#sinks === null) return;
+    const unsaid = outages.filter(({ isErrorSaid }) => !isErrorSaid);
+    for (const outage of unsaid) {
+      outage.isErrorSaid = true;
+      this.#sayUnanswered(outage);
+    }
+  }
+
+  #sayUnanswered(outage: BreakerOutage | LimitOutage): void {
+    const meanwhile = meanwhileOf(this.#sinks?.undone() ?? []);
+    this.#say(`GitHub has not answered${callsOf(outage)} for ${this.#away(outage)}, so meanwhile: ${meanwhile}`, "error");
+  }
+
+  #away({ since }: Pick<BreakerOutage, "since">): string {
     return lasted(this.#now() - since);
   }
 
@@ -120,6 +173,15 @@ export class GitHubOutageLines implements OutageLines {
     this.#sinks?.log(levelLine(words, level));
   }
 }
+
+/** Until when the calls of the allowance of `hold` are not made, as the end of its line. PURE. */
+const untilClause = (hold: PoolHold): string => (hold.isUsedUp ? `. ${usedUp(hold)}, so they are not made again before then` : `, so they are not made again until ${iso(hold.until)}`);
+
+/** The calls an `outage` is of, as a clause: an allowance's limit names them, and an open breaker's is of them all. PURE. */
+const callsOf = (outage: BreakerOutage | LimitOutage): string => ("name" in outage ? ` ${outage.name} calls` : "");
+
+/** What is not being done, by the `undone` the board says. PURE. */
+const meanwhileOf = (undone: readonly string[]): string => (undone.length === 0 ? "what reads it or writes to it is not being done" : undone.join("; "));
 
 /** `ms` as seconds under a minute, else as minutes and seconds. PURE. */
 function lasted(ms: number): string {

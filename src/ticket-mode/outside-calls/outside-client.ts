@@ -5,6 +5,7 @@ import type { CallEnvironment, OutsideClient, OutsideClientDependencies, Outside
 import { BREAKER_FAILURES, BREAKER_OPEN_MS, breakersOf } from "./outside-client/breaker.ts";
 import { callService } from "./outside-client/call-service.ts";
 import { OUTAGE_COUNTED_ONCE_MS, outagesOf } from "./outside-client/outage.ts";
+import { holdsByService } from "./outside-client/pool-holds.ts";
 import { boardWrites } from "./person-writes.ts";
 
 /**
@@ -23,13 +24,14 @@ export const RETRY_WAITS_MS: readonly number[] = [200, 800, 2000];
  * (A11-345: a host that loses its network for half a minute fails one call four times, and that is one failed call; a stale connection that times out once and is answered on a new one is no failed call at all);
  * every attempt that is tried again is only observed, so the ledger still learns that the service fails and answers again (A11-399). A call that starts while a brief outage goes on, and fails, is only observed
  * too: the outage is counted once ({@link OUTAGE_COUNTED_ONCE_MS}).
+ * A limit a service answers for one of its allowances ({@link CallOptions.pool}) holds that allowance alone until it returns (HEY-692, `pool-holds.ts`): the call is not tried again and adds nothing to the breaker.
  * A refusal after failed attempts moves no last-call time, because the last failed attempt was already observed.
  * @param dependencies the seams of the client, each defaulting to the board's own
  */
 export function createOutsideClient(dependencies: OutsideClientDependencies = {}): OutsideClient {
   const { ledger = callOutcomes, now = Date.now, sleep = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); }), attemptMs = ATTEMPT_MS, retryWaitsMs = RETRY_WAITS_MS,
     breakerFailures = BREAKER_FAILURES, breakerOpenMs = BREAKER_OPEN_MS, outageCountedOnceMs = OUTAGE_COUNTED_ONCE_MS, writes = boardWrites, outages } = dependencies;
-  const environment: CallEnvironment = { ledger, now, sleep, attemptMs, retryWaitsMs, writes, outages, breakerOf: breakersOf(breakerFailures, breakerOpenMs, now), outageOf: outagesOf(outageCountedOnceMs, now) };
+  const environment: CallEnvironment = { ledger, now, sleep, attemptMs, retryWaitsMs, writes, outages, breakerOf: breakersOf(breakerFailures, breakerOpenMs, now), holdsOf: holdsByService(now), outageOf: outagesOf(outageCountedOnceMs, now) };
   return { call: (service, attempt, options = {}) => callService(environment, { service, attempt, options }) };
 }
 

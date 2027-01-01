@@ -6,7 +6,7 @@ import { rerunFailedJobsOf } from "../../../src/ticket-port/ci-reads.ts";
 import { GhFailureError } from "../gh.ts";
 import { create } from "../index.ts";
 import { rerunRuns, runsInProgressAsync } from "../workflow-runs/rerun-runs.ts";
-import { jobOfDetails, readCheckLog, rerunFailedChecks } from "./check-runs.ts";
+import { jobOfDetails, readCheckLog, readCheckLogAsync, rerunFailedChecks } from "./check-runs.ts";
 import type { ListedRun, RecordedCommand } from "./check-runs.types.ts";
 
 const JOB = "https://github.com/a11ign/agent-org/actions/runs/38391781529/job/112233";
@@ -34,6 +34,18 @@ test("an address that names no job is not read at all, and a log GitHub refuses 
   assert.equal(logged.length, 1);
   const escapedJob = JOB.replaceAll(/[/.]/g, String.raw`\$&`);
   assert.match(logged[0], new RegExp(`${escapedJob} could not be read: Command failed: gh api repos/a11ign/agent-org/actions/jobs/112233/logs --allow-escape-sequences gh: HTTP 403$`), "the command and GitHub's reason, as the pool logged them");
+});
+
+/** The outside client's refusal, as a plugin tells it: by its name. */
+class ServiceUnavailableError extends Error {
+  override name = "ServiceUnavailableError";
+}
+
+test("HEY-692: a log read held off by a limit, whose words quote a 403, is a read with no answer and not a refusal", async () => {
+  const held = new ServiceUnavailableError('GitHub is unavailable: its REST limit is reached: gh api was refused (HTTP 403, "API rate limit exceeded")');
+  const told: string[] = [];
+  const log = await readCheckLogAsync("https://github.com/o/r/actions/runs/1/job/2", async () => { throw held; }, { log: () => {}, onNoAnswer: (why) => { told.push(why); } });
+  assert.deepEqual([log, told], [null, [held.message]]);
 });
 
 test("the failed jobs of each run are rerun once however many of its jobs are named, and an address that names no run is left out", () => {

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
+import { readRefusalWords } from "../outside-calls/outage-lines.ts";
+import type { OutageLines } from "../outside-calls/outage-lines.types.ts";
 import { duringBoardStop } from "../pool/board-stop.ts";
 import { RepeatedReads } from "./repeated-reads.ts";
 import type { Miss } from "./repeated-reads.types.ts";
@@ -132,6 +134,15 @@ test("the outage's error names only the reads that joined this outage and are st
   assert.equal(dropped.lines.at(-1), "GitHub has not answered for 12 minutes, so meanwhile: CI is not counted level=error");
 });
 
+test("HEY-692: a read held off by a limit hands its error to the outage lines while their outage goes on, and says no error of its own", () => {
+  const said = { errors: 0 };
+  const outages = { isOn: () => true, sayError: () => { said.errors += 1; }, isEndSaidSince: () => true } as unknown as OutageLines;
+  const board = world(outages);
+  const held = { ...CI, words: `A-1: CI could not be read: ${readRefusalWords("GitHub", 12, 0)}` };
+  every3Minutes(board, 5, () => board.alone(held));
+  assert.deepEqual([said.errors, board.lines.filter((line) => line.endsWith("level=error"))], [1, []]);
+});
+
 /** Plays `seen` `times` times over `board`, three minutes apart. */
 function every3Minutes(board: ReturnType<typeof world>, times: number, seen: Seen): void {
   for (let at = 0; at < times; at += 1) {
@@ -140,12 +151,12 @@ function every3Minutes(board: ReturnType<typeof world>, times: number, seen: See
   }
 }
 
-/** The rule over a clock the test moves and a ledger of calls: `down` fails a call and then the read, `up` answers a call. */
-function world() {
+/** The rule over a clock the test moves and a ledger of calls, told of `outages`'s lines where given: `down` fails a call and then the read, `up` answers a call. */
+function world(outages?: OutageLines) {
   const clock = { at: 1_000_000 };
   const calls = createCallLedger(() => clock.at);
   const lines: string[] = [];
-  const reads = new RepeatedReads({ now: () => clock.at, calls, log: (line) => void lines.push(line) });
+  const reads = new RepeatedReads({ now: () => clock.at, calls, log: (line) => void lines.push(line), outages });
   const advance = (ms: number): void => { clock.at += ms; };
   const down = (...misses: Miss[]): void => {
     for (const miss of misses) {
