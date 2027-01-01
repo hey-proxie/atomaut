@@ -15,7 +15,7 @@ export const LEAD_MS = 2 * MINUTE_MS;
 export const REPEAT_MS = 30 * 86_400_000;
 
 /** What ends a wait for a reply: an answer, or the run going on. */
-const ENDS_A_REPLY_WAIT: ReadonlySet<RetroEvent["kind"]> = new Set<RetroEvent["kind"]>(["answered", "auto-answered", "resumed", "pane-input", "round", "requeued", "queued", "merged"]);
+const ENDS_A_REPLY_WAIT: ReadonlySet<RetroEvent["kind"]> = new Set<RetroEvent["kind"]>(["answered", "auto-answered", "resumed", "pane-input", "round", "requeued", "queued"]);
 
 /** Whether an event of `kind`, done `by` whom and for `why`, is something a person did on the board: an answer, typing into a pane, a round their word queued, or their retry. PURE. */
 export function isPersonAct({ kind, by, why }: RetroEvent): boolean {
@@ -42,8 +42,8 @@ function pairedReplies(inOrder: readonly RetroEvent[]): Reply[] {
   let from: number | null = null;
   for (const { kind, at } of inOrder) {
     if (kind === "needs-you") from ??= at;
-    else if (from !== null && ENDS_A_REPLY_WAIT.has(kind)) {
-      replies.push({ from, to: at });
+    else if (from !== null && (kind === "merged" || ENDS_A_REPLY_WAIT.has(kind))) {
+      replies.push({ from, to: kind === "merged" ? null : at });
       from = null;
     }
   }

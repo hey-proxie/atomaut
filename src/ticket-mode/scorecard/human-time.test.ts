@@ -144,10 +144,11 @@ test("HEY-636: the words call the minutes an estimate and say how it is made", (
   assert.ok(words.includes("active human minutes per successful ticket: 3 min (12 min over 4), an estimate from acts on the board: those at most 10 min apart are one stretch, counted from 2 min before its first"), words);
 });
 
-test("HEY-636: a merge ends a wait for a reply, and a card still unanswered from before the period is counted as left out", () => {
+test("HEY-636: a merge leaves a card with no reply, however long until the ticket is queued again, and a card still unanswered from before the period is counted as left out", () => {
   const merge = [card("T-1", at(25, "09:00")), merged("T-1", at(25, "10:00")), event("T-1", "queued", { at: at(26, "10:00") })];
   const scorecard = cardOf(merge);
-  assert.equal(figureOf(scorecard, "time waiting for a reply").value, HOUR);
+  const waiting = figureOf(scorecard, "time waiting for a reply");
+  assert.deepEqual([waiting.value, waiting.leftOut], [0, [{ why: "waits with no reply on record", count: 1 }]]);
   const open = cardOf([card("T-2", at(23, "09:00"))]);
   assert.deepEqual(figureOf(open, "time waiting for a reply").leftOut, [{ why: "waits with no reply on record", count: 1 }]);
 });

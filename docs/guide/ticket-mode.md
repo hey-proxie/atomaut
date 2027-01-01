@@ -704,7 +704,7 @@ The same answer ends with a scorecard: in words after the notes, as the `scoreca
 | tickets reopened, tickets with nothing to build | counts | |
 | completed without a person | a share | successes with no needs-you card and no act of a person, and the successes that started after the board began to keep what a person did. Older ones are left out and counted. |
 | active human minutes per successful ticket | minutes, an **estimate** | the estimated minutes of people on every ticket, failed ones included, and the period's successes |
-| time waiting for a reply | a length | from a needs-you card to the next answer, resume or merge, cut to the period, joined per ticket, and the tickets that waited. A card with no reply on record is left out and counted. |
+| time waiting for a reply | a length | from a needs-you card to the next answer or resume, cut to the period, joined per ticket, and the tickets that waited. A card with no reply on record, as of a pull request merged first, is left out and counted. |
 | repeated escalations | a count | cards asking what a card of the same repository asked in the 30 days before, and the cards that name an item of the escalation list. Any other card is left out and counted. |
 | escaped defects, rollbacks | unknown | merged pull requests are not yet read for what they revert or were caused by |
 
