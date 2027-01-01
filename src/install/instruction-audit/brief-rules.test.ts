@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { entryFor, fixtureRepository } from "./fixture.test.support.ts";
 import { auditInstructions } from "./instruction-audit.ts";
+import { renderedBriefs } from "./rendered-briefs.ts";
 
 const BRIEFS = { renderer: "render.mjs", writtenIn: "written" };
 const SHARED = "Never push a branch that another run holds.";
@@ -60,4 +61,16 @@ test("HEY-639: briefs written in a folder with no source file stop the audit", a
 test("HEY-639: a briefs declaration without its folder stops the audit", async () => {
   const root = withBriefs({ "instruction-enforcement.json": JSON.stringify({ briefs: { renderer: "render.mjs" }, entries: [] }) });
   await assert.rejects(auditInstructions(root), /"briefs" needs/v);
+});
+
+test("HEY-639: words of a brief that give no order, quoted by an entry, are listed at their line", async () => {
+  const entry = { ...entryFor("plain", { kind: "none" }), source: "written/a.ts", quote: "Pushes are seen." };
+  const root = withBriefs({ "written/a.ts": 'const A = 1;\nexport const B = "Pushes are seen.";\n', "render.mjs": 'export const renderedBriefs = () => [{ name: "worker", text: "Pushes are seen." }];' }, [entry]);
+  const { verdicts } = await auditInstructions(root);
+  assert.equal(verdicts.find(({ id }) => id === "plain")?.rule.line, 2);
+});
+
+test("HEY-639: this repository renders the planner's, worker's and reviewer's briefs of its fixture ticket", () => {
+  const briefs = renderedBriefs();
+  assert.deepEqual(briefs.map(({ name, text }) => [name, text.includes("FIX-1"), text.includes("/fixture/tickets/FIX-1/outcome.json")]), [["planner", true, true], ["worker", true, true], ["reviewer", true, true]]);
 });

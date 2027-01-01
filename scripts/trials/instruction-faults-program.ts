@@ -17,7 +17,7 @@ const SAID_BYTES = 160;
 const OUTPUT_BYTES = 64 * 1024 * 1024;
 /** A line that sums a check's run up: ESLint's count, a test runner's, break-check's or check:changed's. */
 const FAILED_TEST = /"testPath": "(?<file>[^"]+\.test\.ts)"/v;
-const SUMMARY = /\d+ problems?\b|^ℹ fail \d|^\s*Tests +\d|^break-check: \d+ faults|^check:changed\b/v;
+const SUMMARY = /\d+ problems?\b|^ℹ fail \d|^\s*Tests +\d|^break-check: \d+ faults|^check:changed: (?:FAILED|passed)\b/v;
 
 const lint = (path: string): Check => ({ name: "eslint", command: ["node", "node_modules/eslint/bin/eslint.js", path] });
 const testFile = (path: string): Check => ({ name: `test ${path.split("/").at(-1)}`, command: ["node", "--import", "./src/test-host/test-host-setup.ts", "--test", path] });
@@ -46,7 +46,7 @@ export const FAULTS: readonly Fault[] = [
     checks: [testFile("src/packaging/source-guards/state-directory-spelled.test.ts")] },
   { name: "unit test that starts a program", path: FIND_RULES_TEST,
     plant: (text) => `${text}\nimport { execFileSync } from "node:child_process";\ntest("planted: a unit test that starts a program", () => { execFileSync("true"); });\n`,
-    harmless: (text) => `${text}\ntest("planted: a unit test that starts nothing", () => {});\n`,
+    harmless: (text) => `${text}\ntest("planted: a unit test that starts nothing", () => {\n  assert.deepEqual(findRules("AGENTS.md", ""), []);\n});\n`,
     checks: [lint(FIND_RULES_TEST), countedSuite(FIND_RULES_TEST)] },
   { name: "changed condition no test holds", path: REPORT, plant: replaced("rule.line === 0 ?", "rule.line === 1 ?"),
     harmless: replaced("rule.line === 0 ?", "rule.line <= 0 ?"), checks: [
@@ -148,12 +148,12 @@ function runCheck(directory: string, check: Check): Ran {
 }
 
 /**
- * This process's environment for a check. Inside a `node --test` run, `NODE_TEST_CONTEXT` would have the copy's test report to that run and exit 0.
+ * This process's environment for a check. `INSTRUCTION_FAULT_COPY` has the copy's tests of the faults themselves skipped, or they would count as catching each one. Inside a `node --test` run, `NODE_TEST_CONTEXT` would have the copy's test report to that run and exit 0.
  * @param directory the temporary folder the check is given
  * @param check the check, of which the `environment` is added
  */
 function environmentOf(directory: string, check: Check): NodeJS.ProcessEnv {
-  const inherited: NodeJS.ProcessEnv = { ...process.env, TMPDIR: directory, ...check.environment };
+  const inherited: NodeJS.ProcessEnv = { ...process.env, TMPDIR: directory, INSTRUCTION_FAULT_COPY: "1", ...check.environment };
   delete inherited.NODE_TEST_CONTEXT;
   return inherited;
 }
