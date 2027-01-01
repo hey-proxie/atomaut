@@ -28,18 +28,25 @@ export const liveThreadSeams = (): ThreadSeams => ({ list: (directory) => readdi
  */
 export function threadTimes(seams: ThreadSeams): ThreadTimes {
   const counted: Counter = { totals: new Map(), last: new Map() };
+  const seconds = () => Object.fromEntries(counted.totals.entries().map(([kind, ticks]) => [kind, ticks / TICKS_PER_SECOND]));
+  return { look: oneAtATime(() => readInto(counted, seams)), seconds };
+}
+
+/** `look`, doing nothing while an earlier one is under way, so that an older reading never follows a newer one. */
+function oneAtATime(look: () => Promise<void>): () => Promise<void> {
   let isLooking = false;
-  const look = async (): Promise<void> => {
-    if (isLooking) return;
-    isLooking = true;
+  const guarded = async (): Promise<void> => {
     try {
-      await readInto(counted, seams);
+      await look();
     } finally {
       isLooking = false;
     }
   };
-  const seconds = () => Object.fromEntries(counted.totals.entries().map(([kind, ticks]) => [kind, ticks / TICKS_PER_SECOND]));
-  return { look, seconds };
+  return async () => {
+    if (isLooking) return;
+    isLooking = true;
+    await guarded();
+  };
 }
 
 /** Add what every thread read through `seams` used since the last read to `counted`. Where the threads cannot be listed, as with no `/proc`, nothing changes. */
