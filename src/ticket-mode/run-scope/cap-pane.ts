@@ -92,7 +92,7 @@ export async function raisePanes(context: PoolContext): Promise<void> {
  */
 async function capProblem(context: CapHost, seams: ScopeSeams, run: RunPane): Promise<Problem | null> {
   try {
-    const words = await scopeShell(seams, { unit: run.unit, at: context.now(), shellPid: await shellOf(context, run.pane) });
+    const words = await scopeShell(seams, { unit: run.unit, at: context.now(), shellPid: await shellOf(context, run.pane), session: context.settings.herdrSession });
     return words === null ? null : { words, level: words === PROCESS_ENDED_FIRST ? "info" : "error" };
   } catch (error) {
     return notMade(error);

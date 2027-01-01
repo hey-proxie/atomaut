@@ -276,3 +276,17 @@ test("HEY-559: a leftover reviewer scope found at start is ended at the minute p
   const made = await pass({ scopes: [REVIEWER, live], shells: { "p:1": shellIn(live) }, sessions: { [REVIEWER]: ["s"], [live]: ["s"] } }, 2);
   assert.deepEqual(made.stopped, [REVIEWER]);
 });
+
+const HEY_227_BARE = "agent-org-run-HEY_227-bare-1797800000000.scope";
+const HEY_227_OLD_BARE = "agent-org-run-HEY_227-bare-1797700000000.scope";
+
+test("HEY-676: a live run's bare scope is spared; one older than the run's current scope is ended", async () => {
+  const made = await pass({ scopes: [HEY_227_RUN, HEY_227_BARE, HEY_227_OLD_BARE], shells: { "p:1": shellIn(HEY_227_RUN) } });
+  assert.deepEqual(made.stopped, [HEY_227_OLD_BARE]);
+});
+
+test("HEY-676: a finished run's bare scope is ended with its run's scope, and a run the queue holds keeps it with no pane", async () => {
+  const finished = await pass({ scopes: [HEY_227_BARE, HEY_227_RUN], shells: {} });
+  assert.deepEqual(finished.stopped.toSorted(compareCodeUnits), [HEY_227_BARE, HEY_227_RUN].toSorted(compareCodeUnits));
+  await assertSpared({ scopes: [HEY_227_BARE], shells: {}, live: ["HEY-227"] });
+});

@@ -13,17 +13,35 @@ const SLICE_CGROUP = "/user.slice/agent.slice/agent-org.slice/agent-org-runs.sli
 export const inHerdr = (...children: number[]): FakeProcess => ({ cgroup: HERDR_CGROUP, score: 200, children });
 
 /** A host of `processes`, whose `busctl` refuses a call when `refuse` gives a reason, and which has every unit loaded unless `isLoaded` says otherwise. It makes no control group unless `hasGroups` asks for that, and then keeps in `files` what is written to each, refusing a write that `refuseWrite` gives a reason against. */
-export function fakeHost(processes: Record<number, FakeProcess>, { refuse, isLoaded = async () => true, hasGroups = false, refuseWrite }: Refusing = {}) {
+export function fakeHost(processes: Record<number, FakeProcess>, { refuse, isLoaded = async () => true, hasGroups = false, refuseWrite, hasKeepers = false }: Refusing = {}) {
   const calls: (readonly string[])[] = [];
   const busctl = async (commandArguments: readonly string[]) => {
     calls.push(commandArguments);
     const why = refuse?.(commandArguments);
     if (why !== undefined) throw new Error(why);
+    weigh(weights, commandArguments);
     move(processes, commandArguments);
   };
-  const made: MadeGroups = { processes, files: new Map(), groups: [], refuseWrite };
-  const seams: ScopeSeams = { busctl, isLoaded, ...procOf(processes), wait: async () => {} };
-  return { seams: hasGroups ? withGroups(seams, made) : seams, calls, processes, files: made.files, groups: made.groups };
+  const weights = new Map<string, string>();
+  const made: MadeGroups = { processes, files: new Map(), groups: [], weights, refuseWrite };
+  const keepers: number[] = [];
+  const ended: number[] = [];
+  const seams: ScopeSeams = { busctl, isLoaded, ...procOf(processes), wait: async () => {}, ...(hasKeepers && { startKeeper: keeperIn(processes, keepers, ended) }) };
+  return { seams: hasGroups ? withGroups(seams, made) : seams, calls, processes, files: made.files, groups: made.groups, weights, keepers, ended };
+}
+
+/** Starts a made-up keeper among `processes`, and keeps in `keepers` the pid of each started and in `ended` of each ended. */
+const keeperIn = (processes: Record<number, FakeProcess>, keepers: number[], ended: number[]) => async () => {
+  const pid = 9000 + keepers.length;
+  keepers.push(pid);
+  processes[pid] = inHerdr();
+  return { pid, end: () => { ended.push(pid); delete processes[pid]; } };
+};
+
+/** Keep in `weights` the CPU weight a call of `commandArguments` starts a scope with, by the scope's cgroup. */
+function weigh(weights: Map<string, string>, commandArguments: readonly string[]): void {
+  const at = commandArguments.indexOf("CPUWeight");
+  if (at !== -1) weights.set(`${SLICE_CGROUP}/${commandArguments[commandArguments.indexOf("fail") - 1]}`, commandArguments[at + 2]);
 }
 
 const CGROUP_ROOT = "/sys/fs/cgroup";
@@ -33,10 +51,13 @@ function withGroups(seams: ScopeSeams, tree: MadeGroups): ScopeSeams {
   return {
     ...seams,
     makeGroup: async (path) => void tree.groups.push(path.slice(CGROUP_ROOT.length)),
-    read: (path) => (path.startsWith(CGROUP_ROOT) ? pidsAt(tree.processes, dirname(path.slice(CGROUP_ROOT.length))) : seams.read(path)),
+    read: (path) => (path.startsWith(CGROUP_ROOT) ? groupFile(tree, path.slice(CGROUP_ROOT.length)) : seams.read(path)),
     write: (path, text) => (path.startsWith(CGROUP_ROOT) ? writeGroup(tree, path.slice(CGROUP_ROOT.length), text) : seams.write(path, text)),
   };
 }
+
+/** The text of the cgroup file `path` of `tree`: a scope's weight, or else the processes of its group. PURE. */
+const groupFile = ({ processes, weights }: MadeGroups, path: string): string => (path.endsWith("/cpu.weight") ? `${weights.get(dirname(path)) ?? "100"}\n` : pidsAt(processes, dirname(path)));
 
 /** The `cgroup.procs` text of `group` among `processes`. PURE. */
 const pidsAt = (processes: Record<number, FakeProcess>, group: string): string => Object.entries(processes).filter(([, made]) => made.cgroup === group).map(([pid]) => `${pid}\n`).join("");

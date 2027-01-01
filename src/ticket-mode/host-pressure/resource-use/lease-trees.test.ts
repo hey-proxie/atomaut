@@ -93,3 +93,13 @@ test("HEY-612: the run of a lease with no scope does not hold what runs in anoth
   const uses = await leaseTrees(host.procs)([lease({ unit: "agent-org-run-HEY_1" }), lease({ id: "l2", pid: 900, unit: "agent-org-run-HEY_1", scope: "agent-org-run-HEY_1-cmd-1.scope" })]);
   assert.deepEqual(uses.l1 && "inRun" in uses.l1 ? uses.l1.inRun : uses.l1, { bytes: 40 * MB, swapBytes: 0 });
 });
+
+test("HEY-676: a run's bare scope is the run's and is never counted whole: a lease with no scope counts only its own processes in it", async () => {
+  const bare = RUN.replace(/-(\d+)\.scope$/, "-bare-$1.scope");
+  assert.notEqual(bare, RUN);
+  const host = madeHost();
+  host.process(10, { ppid: 1, cgroup: bare, anon: 40 * MB });
+  host.cgroup(bare, { current: 500 * MB });
+  const uses = await leaseTrees(host.procs)([lease({ unit: "agent-org-run-HEY_1" })]);
+  assert.deepEqual(uses.l1 && "isRunOnly" in uses.l1 ? [uses.l1.isRunOnly, uses.l1.inRun] : uses.l1, [true, { bytes: 40 * MB, swapBytes: 0 }]);
+});
