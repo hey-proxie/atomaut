@@ -11,7 +11,7 @@ import { readRecord, saveRecord, spentUsd } from "./record.ts";
 
 /** The stage is started once more when it is lost, and not a third time. */
 const MAX_STARTS = 2;
-/** The builders' part of `maxUsd`. The rest is the reviewers', so a review can always be paid for. */
+/** The builders' part of `maxUsd`. The rest is the reviewers', so builders that keep their cap cannot spend it. */
 const BUILDERS_PART = 0.75;
 const CANDIDATES: readonly CandidateName[] = ["a", "b"];
 

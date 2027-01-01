@@ -54,7 +54,7 @@ export class World {
 export const built = (candidate: CandidateName, changedLines: number): Built => ({ kind: "built", changedLines, isCheckPassed: true, patch: `${candidate}.patch` });
 
 /** A finished build of `candidate`, of `changedLines` lines, that fails the check. */
-export const failing = (candidate: CandidateName, changedLines: number): Built => ({ kind: "built", changedLines, isCheckPassed: false, patch: `${candidate}.patch` });
+export const failing = (candidate: CandidateName, changedLines: number): Built => ({ ...built(candidate, changedLines), isCheckPassed: false }) as Built;
 
 /** A reviewer's answer: what it `picked`, and the candidates it proved a blocking finding on (`blocks`). */
 export const picks = (picked: Reviewed["picked"], ...blocks: CandidateName[]): Reviewed => ({ picked, blocks });

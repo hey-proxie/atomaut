@@ -24,7 +24,8 @@ export const PLAN: RunPlan = { version: 1, primaryMetric: "held-out-pass-rate", 
 /** What the one ordinary run is taken to cost and take, with either strategy. */
 const ORDINARY = { usd: 1, wallMs: 600_000, tokens: 200_000 };
 
-const NO_MODEL = { model: "no model (simulated)", effort: "none" };
+/** What marks the results as no real run. */
+const SIMULATED = { version: 1, mode: "simulated", model: "no model (simulated)", effort: "none" } as const;
 
 /** The made-up cases: how many, and what each builder does on them. The ordinary run does what builder a does. */
 const CASES: readonly CaseGroup[] = [
@@ -73,7 +74,7 @@ function lineOf({ name, shows }: Scenario, { result, cost, programs }: Played): 
 }
 
 /** A `result` in one phrase: its kind, the winner's name and the reason. */
-export const resultText = (result: Result): string => `${result.kind}${result.kind === "winner" ? ` ${result.candidate}` : ""} (${result.reason})`;
+const resultText = (result: Result): string => `${result.kind}${result.kind === "winner" ? ` ${result.candidate}` : ""} (${result.reason})`;
 
 /**
  * Writes the plan to `out`, then the trials of both strategies and their report, and answers the report with each strategy's outcomes and total cost.
@@ -104,11 +105,10 @@ function totalLines({ trials }: Results): string[] {
 async function resultsOf(scratch: string): Promise<Results> {
   const trials = await playedTrials(scratch);
   return {
-    version: 1,
-    mode: "simulated", planSha: planHash(PLAN),
+    ...SIMULATED,
+    planSha: planHash(PLAN),
     baseline: { ref: "ordinary", sha: "a".repeat(40) },
     candidate: { ref: "competitive", sha: "b".repeat(40) },
-    ...NO_MODEL,
     cases: trials.map(([{ case: name }]) => name),
     trials: trials.flat(),
   };
