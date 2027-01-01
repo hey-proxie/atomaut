@@ -2,11 +2,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import type { HerdrAsync } from "../pool/pool-herdr.types.ts";
-import { shellOf } from "../run-scope/cap-pane.ts";
+import { capPane, raisePanes, shellOf } from "../run-scope/cap-pane.ts";
 import type { CapHost } from "../run-scope/cap-pane.types.ts";
+import { openPanes } from "../run-scope/end-left-scopes/open-panes.ts";
+import type { ScopeSeams } from "../run-scope/scope.types.ts";
 import { livePaneClaudeStart } from "./claude-process-start.ts";
-import { claudePidIn, shellPidIn } from "./pane-process.ts";
+import { claudePidIn, claudePidOf, shellPidIn } from "./pane-process.ts";
 import { livePaneEnvironment } from "./run-environment.ts";
 
 /** The `/proc/<pid>/stat` of a process named `comm` that started `started` ticks after boot, in the group `group` of a terminal whose foreground group is `foreground`. */
@@ -104,4 +108,35 @@ test("HEY-677: the shell of a pane is asked for once while it lives, whatever it
   host.files.set("/proc/4000/stat", statOf({ comm: "zsh", started: 900 }));
   assert.equal(await shellOf(context, "w1:p1", read), 6000, "another process with the old shell's pid is not the pane's shell");
   assert.equal(host.asked.length, 2);
+});
+
+test("HEY-677: the sweep's three askers of a pane's shell share one answer", async () => {
+  const { host, herdr, read } = paneHost();
+  const listing: HerdrAsync = async (commandArguments, timeoutMs) =>
+    commandArguments.includes("list") ? JSON.stringify({ result: { panes: [{ pane_id: "w1:p1" }] } }) : herdr(commandArguments, timeoutMs);
+  const seams = { read: (path: string) => (path.endsWith("/cgroup") ? "0::/runs.slice/atomaut-run-HEY-1-1.scope\n" : read(path)), list: () => [], write: () => {}, isLoaded: async () => false, busctl: async () => {}, wait: async () => {} } as unknown as ScopeSeams;
+  const context = { herdrCall: listing, settings: { herdrSession: "tickets" }, deps: { runScopes: seams }, capSaid: new Set<string>(), now: () => 0 } as unknown as PoolContext;
+
+  const sweep = async () => {
+    await capPane(context, { label: "HEY-1", unit: "atomaut-run-HEY-1", pane: "w1:p1" });
+    await raisePanes(context);
+    await openPanes(context, seams);
+  };
+  await sweep();
+  await sweep();
+
+  assert.deepEqual(host.asked, ["--session tickets pane process-info --pane w1:p1"]);
+});
+
+test("HEY-677: herdr is given its usual time to answer, and a pid that is no whole number names no process", async () => {
+  const timeouts: number[] = [];
+  const herdr: HerdrAsync = async (_commandArguments, timeoutMs) => {
+    timeouts.push(timeoutMs);
+    return "{}";
+  };
+
+  assert.equal(await claudePidIn({ herdrCall: herdr, herdrSession: "tickets", pane: "w1:p1", read: () => "" }), null);
+
+  assert.deepEqual(timeouts, [HERDR_CALL_MS]);
+  assert.equal(claudePidOf(JSON.stringify({ result: { process_info: { foreground_processes: [{ name: "claude", pid: 1.5 }] } } })), null);
 });
