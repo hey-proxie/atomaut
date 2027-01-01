@@ -75,6 +75,14 @@ export function waitsUntil(attempts: readonly Attempt[], fingerprint: string, no
   return until > now ? until : null;
 }
 
+/**
+ * Why the problem `fingerprint` may not be tried on `inputs` again after `attempts`, or null when it may: a live attempt on them that ran no trial would only stop the same way. PURE.
+ */
+export function unchangedRefusal(attempts: readonly Attempt[], fingerprint: string, inputs: string): string | null {
+  const stopped = attempts.find((each) => each.mode === "live" && each.fingerprint === fingerprint && each.end?.inputs === inputs);
+  return stopped === undefined ? null : `nothing has changed since attempt ${stopped.id}, which ran no trial: ${stopped.end?.reason}`;
+}
+
 /** Why no live attempt may start at `now`, when `attempts` hold `perWeek` of them from the last 7 days, or null. PURE. */
 export function weeklyRefusal(attempts: readonly Attempt[], now: number, perWeek: number): string | null {
   const recent = attempts.filter((each) => hasSpent(each) && now - each.at < WEEK_MS);

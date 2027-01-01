@@ -2,21 +2,23 @@
  * `atomaut improve propose` (HEY-642): one attempt at one repeated problem. What refuses it is read before the ledger is written; from its start line on it ends with a verdict, or, killed,
  * stands as interrupted and counts against the limits. Nothing is published.
  */
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { messageOf } from "../../lib/attempt.ts";
 import { compareResults } from "../../ticket-eval/compare-results.ts";
-import { parsePlan } from "../../ticket-eval/plan.ts";
+import { parsePlan, planHash } from "../../ticket-eval/plan.ts";
 import { DAY_MS } from "../retro-figures/record.ts";
 import { makeCandidate, writesAnotherBrief } from "./candidate.ts";
+import type { MadeCandidate } from "./candidate.types.ts";
 import { evidenceTickets, heldOutCases } from "./cases.ts";
 import { lockAttempt, makeFolder, removeFolder, removeWork, WORK_DIR } from "./folders.ts";
-import { appendLedger, attemptsOf, readLedger, refusalOf, weeklyRefusal } from "./ledger.ts";
-import type { Attempt, Candidate as CandidatePatch, Mode } from "./ledger.types.ts";
+import { appendLedger, attemptsOf, readLedger, refusalOf, unchangedRefusal, weeklyRefusal } from "./ledger.ts";
+import type { Attempt, Mode } from "./ledger.types.ts";
 import { wordsHash } from "./patch-check.ts";
 import { keepProposal, keepTried } from "./proposal-files.ts";
-import type { Attempting, Candidates, Chosen, Outcome, Place, Proposal, ProposalAsk, ProposeDependencies, Started, Trials } from "./propose.types.ts";
+import type { Attempting, Candidates, Chosen, LiveCandidate, Outcome, Place, Proposal, ProposalAsk, ProposeDependencies, Started, Trials } from "./propose.types.ts";
 import { rankingOf } from "./rank.ts";
 import type { RankedProblem, RankInput } from "./rank.types.ts";
 import { readRankInput } from "./sources.ts";
@@ -99,16 +101,21 @@ function startAttempt(attempting: Attempting, { id, folder }: Place): Started {
   const { ask, dependencies, chosen } = attempting;
   const made = candidatesOf(dependencies).make({ source: ask.repo ?? dependencies.toolRoot, patch: ask.patch, work: join(folder, WORK_DIR) });
   const candidate = { fingerprint: chosen.problem.fingerprint, patchHash: wordsHash(made.passage) };
+  const inputs = inputsHash(attempting, made);
   const { board: { stateDir }, now } = dependencies;
   const mode = modeOf(ask);
-  const refusal = mode === "live" ? liveRefusal(attemptsOf(readLedger(stateDir)), candidate, now()) : null;
+  const refusal = mode === "live" ? liveRefusal(attemptsOf(readLedger(stateDir)), { ...candidate, inputs }, now()) : null;
   if (refusal !== null) throw new Error(refusal);
   appendLedger(stateDir, { v: 1, kind: "start", id, at: now(), ...candidate, base: made.base, mode });
-  return { id, folder, made };
+  return { id, folder, made, inputs };
 }
 
-const liveRefusal = (attempts: readonly Attempt[], candidate: CandidatePatch, now: number): string | null =>
-  refusalOf(attempts, candidate, now) ?? weeklyRefusal(attempts, now, LIVE_PER_WEEK);
+/** The name of what an attempt is made of: the commit `made`, which holds the base and the patch, and the `cases` and `plan` it is tried on. */
+const inputsHash = ({ cases, plan }: Attempting, made: MadeCandidate): string =>
+  createHash("sha256").update(JSON.stringify([made.candidate, cases, planHash(plan)])).digest("hex");
+
+const liveRefusal = (attempts: readonly Attempt[], candidate: LiveCandidate, now: number): string | null =>
+  unchangedRefusal(attempts, candidate.fingerprint, candidate.inputs) ?? refusalOf(attempts, candidate, now) ?? weeklyRefusal(attempts, now, LIVE_PER_WEEK);
 
 /** Runs what is left of `attempting` after the start line of `tried`, writes its end line and then its folder, and answers them in words. */
 async function finishAttempt(attempting: Attempting, tried: Started): Promise<string> {
@@ -117,7 +124,7 @@ async function finishAttempt(attempting: Attempting, tried: Started): Promise<st
   keepTried(folder, planText, made.diff);
   const outcome = await outcomeOf(attempting, tried);
   const proposal = proposalOf(attempting, tried, outcome);
-  endAttempt(dependencies.board.stateDir, proposal, { isRun: outcome.ran });
+  endAttempt(dependencies.board.stateDir, proposal, { isRun: outcome.ran, inputs: tried.inputs });
   keepProposal(folder, proposal, { outcome, plan: attempting.plan });
   return `${proposal.verdict}: ${proposal.reason}\nproposal: ${folder}`;
 }
@@ -134,9 +141,9 @@ function proposalOf({ ask, dependencies, chosen, cases, evidence }: Attempting, 
   };
 }
 
-/** Writes the end line under `stateDirectory` from a proposal's `id`, `at`, `verdict`, `reason` and `costUsd`; `isRun` is whether any trial was started. */
-function endAttempt(stateDirectory: string, { id, at, verdict, reason, costUsd }: Proposal, { isRun }: Trials): void {
-  appendLedger(stateDirectory, { v: 1, kind: "end", id, at, verdict, reason, costUsd, ...(!isRun && { ran: false }) });
+/** Writes the end line under `stateDirectory` from a proposal's `id`, `at`, `verdict`, `reason` and `costUsd`; `isRun` is whether any trial was started, and `inputs` is kept when none was. */
+function endAttempt(stateDirectory: string, { id, at, verdict, reason, costUsd }: Proposal, { isRun, inputs }: Trials): void {
+  appendLedger(stateDirectory, { v: 1, kind: "end", id, at, verdict, reason, costUsd, ...(!isRun && { ran: false, inputs }) });
 }
 
 /** What the candidate `tried` came to in the attempt `attempting`: stopped before any trial, or judged by the evaluation. */

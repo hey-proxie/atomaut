@@ -8,14 +8,14 @@ import { casesDirectory } from "../../ticket-eval/capture/capture.ts";
 import type { EvaluationAsk } from "./evaluator.types.ts";
 import { improvementsDirectory } from "./folders.ts";
 import { attemptsOf, readLedger } from "./ledger.ts";
-import { askFor, EVIDENCE, heldElsewhere, NOW, repeatedFailure, standIn } from "./propose.test.support.ts";
+import { askFor, EVIDENCE, heldElsewhere, NOW, repeatedFailure, standIn, writeCase } from "./propose.test.support.ts";
 import type { Changes, Shown } from "./propose.test.support.types.ts";
 import { propose } from "./propose.ts";
 import type { Candidates, Proposal } from "./propose.types.ts";
 import type { Board } from "./sources.types.ts";
 
-const candidates = ({ isAnother = true, passage = "Check each one." } = {}): Candidates => ({
-  make: () => ({ clone: "/clone", base: "b", candidate: "c", path: "src/ticket-mode/worker-files/work-brief.ts", passage, diff: "the diff\n" }),
+const candidates = ({ isAnother = true, passage = "Check each one.", candidate = "c" } = {}): Candidates => ({
+  make: () => ({ clone: "/clone", base: "b", candidate, path: "src/ticket-mode/worker-files/work-brief.ts", passage, diff: "the diff\n" }),
   writesAnotherBrief: () => Promise.resolve(isAnother),
 });
 
@@ -94,7 +94,8 @@ test("briefs that cannot be written end the attempt with no trial, so nothing wa
   const broken = { ...candidates(), writesAnotherBrief: () => Promise.reject(new Error("no arm")) };
   assert.match(await propose(askFor(), over(board, { candidates: broken }).dependencies), /^inconclusive: the briefs could not be written: no arm\n/);
   assert.equal(endOf(board)?.ran, false);
-  assert.match(await propose(askFor(), over(board, { now: () => NOW + 1 }).dependencies), /^qualified/);
+  const changed = over(board, { now: () => NOW + 1, candidates: candidates({ candidate: "c2" }) });
+  assert.match(await propose(askFor(), changed.dependencies), /^qualified/);
 });
 
 test("a case that cannot be read refuses the attempt before its start line", async () => {
@@ -138,7 +139,8 @@ test("too few cases and equal briefs stop before any trial, and make nothing wai
   const equal = over(enough.board, { candidates: candidates({ isAnother: false }) });
   assert.match(await propose(askFor(), equal.dependencies), /^inconclusive: not exercised/);
   assert.equal(equal.asked.length, 0);
-  assert.match(await propose(askFor(), over(enough.board, { now: () => NOW + 1 }).dependencies), /^qualified/);
+  const changed = over(enough.board, { now: () => NOW + 1, candidates: candidates({ candidate: "c2" }) });
+  assert.match(await propose(askFor(), changed.dependencies), /^qualified/);
 });
 
 test("an evaluation that throws ends inconclusive with its cost unknown, and the attempt counts", async () => {
@@ -180,4 +182,22 @@ test("while an attempt is under way another is refused", async () => {
   await assert.rejects(propose(askFor(), over(board).dependencies), /another attempt is under way \(pid \d+\)/);
   release();
   assert.match(await propose(askFor(), over(board).dependencies), /^qualified/);
+});
+
+test("a live attempt that ran no trial is not made again until its patch, cases or plan change, while a simulated one still is", async () => {
+  const { root, board } = repeatedFailure(19);
+  const again = (changes = {}) => over(board, { now: () => NOW + 1, ...changes }).dependencies;
+  await propose(askFor({ maxUsd: null }), over(board).dependencies);
+  assert.match(await propose(askFor(), again()), /^inconclusive: too few cases/);
+  await assert.rejects(propose(askFor(), again()), /nothing has changed since attempt \S+, which ran no trial: too few cases: 19/);
+  assert.equal(readLedger(board.stateDir).length, 4);
+  assert.match(await propose(askFor({ maxUsd: null }), again()), /^inconclusive: too few cases/);
+  const moved = again({ candidates: candidates({ candidate: "c2" }) });
+  assert.match(await propose(askFor(), moved), /^inconclusive: too few cases/);
+  const plan = join(root, "plan.json");
+  const stricter = { version: 1, primaryMetric: "held-out-pass-rate", minimumImprovement: 0.1, minimumCases: 21, trialsPerCase: 3, maxMedianCostRise: 0.2 };
+  writeFileSync(plan, JSON.stringify(stricter));
+  assert.match(await propose(askFor({ plan }), again()), /^inconclusive: too few cases/);
+  writeCase(board.stateDir, "H-20", "holdout");
+  assert.match(await propose(askFor(), again({ now: () => NOW + 2 })), /^qualified/);
 });

@@ -2,7 +2,7 @@ import type { RunPlan } from "../../ticket-eval/plan.types.ts";
 import type { Results } from "../../ticket-eval/results.types.ts";
 import type { BriefAsk, CandidateAsk,MadeCandidate } from "./candidate.types.ts";
 import type { Evaluator } from "./evaluator.types.ts";
-import type { Mode, Verdict } from "./ledger.types.ts";
+import type { Candidate, Mode, Verdict } from "./ledger.types.ts";
 import type { RankedProblem, RankInput } from "./rank.types.ts";
 import type { Board } from "./sources.types.ts";
 import type { Ending } from "./verdict.types.ts";
@@ -44,10 +44,13 @@ export type Proposal = Readonly<{
 export type Place = Readonly<{ id: string; folder: string }>;
 
 /** An attempt whose start line is written. */
-export type Started = Place & Readonly<{ made: MadeCandidate }>;
+export type Started = Place & Readonly<{ made: MadeCandidate; inputs: string }>;
 
 /** An outcome with the plan that judges its results. */
 export type Judged = Readonly<{ outcome: Outcome; plan: RunPlan }>;
 
 /** Whether any trial of an attempt was started. */
-export type Trials = Readonly<{ isRun: boolean }>;
+export type Trials = Readonly<{ isRun: boolean; inputs: string }>;
+
+/** What the limits judge a live attempt by: its patch on its problem, and all it is made of. */
+export type LiveCandidate = Candidate & Readonly<{ inputs: string }>;
