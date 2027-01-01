@@ -4,14 +4,24 @@
  * @module
  */
 import { singleQuoted } from "../../lib/text/single-quoted.ts";
-import type { EnvironmentSplit, WrapperName } from "./environment-split.types.ts";
+import type { EnvironmentSplit, EnvironmentValueToken, WrapperName } from "./environment-split.types.ts";
 import type { Given } from "./shell-handoffs.types.ts";
 
 /** `env`'s split option: `-S` at the end of a cluster or with its value joined to it, and `--split-string`. An `S` after `u`, `C`, `P`, `a` or `f` is that option's value. */
 const ENV_SPLIT_OPTION = /^(?:-(?:(?![uCPafS-])\w)*S|--split-string(?:=|$))/;
 
-/** A quoted or escaped stretch of `env`'s value, or, captured, the `#` that opens a word and so a comment. */
-const QUOTED_OR_COMMENT = /'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\\[\s\S]|((?<!\S)#)/g;
+/**
+ * What `env` reads in its value by rules of its own (HEY-663), tried from left to right: where the value ends (`\c`), a comment from a `#` that opens a word, as one does after `\_` too, an escape, a quoted stretch, a line
+ * break `env` splits at, and a character that is an operator to a shell alone. A comment runs to the end of its line, as uutils' `env` reads it: GNU's drops the rest of the value, so reading on sees no less than either runs.
+ * A backslash at a line's end joins the next line to it, so a `#` there opens no word.
+ */
+const ENV_VALUE_TOKEN = /(?<end>\\c)|(?<comment>(?<separator>\\_|(?<!\S|(?<!\\)\\\n))#[^\n]*\n?)|\\(?<escaped>[\s\S])|'(?<single>[^'\\]*(?:\\[\s\S][^'\\]*)*)'|"(?<double>[^"\\]*(?:\\[\s\S][^"\\]*)*)"|(?<lineBreak>[\n\v\f\r])|(?<operator>[;&|<>()])/g;
+
+/** The character each of `env`'s control escapes stands for. */
+const CONTROL_ESCAPES: ReadonlyMap<string, string> = new Map([["f", "\f"], ["n", "\n"], ["r", "\r"], ["t", "\t"], ["v", "\v"]]);
+
+/** What the escapes that a shell reads otherwise come to inside double quotes. The rest mean the same to both. */
+const DOUBLE_QUOTED_ESCAPES: ReadonlyMap<string, string> = new Map([...CONTROL_ESCAPES, ["_", " "], ["#", "#"], ["'", "'"]]);
 
 /**
  * How many split options are joined into one script. Every join is read again one level down, so an unbounded chain would stall the hook; `started-program.ts` refuses a chain of more launchers than this, so
@@ -45,18 +55,57 @@ function splitGiven(words: readonly string[], at: number): Given {
   const value = isJoined ? joined : (words[at + 1] ?? "");
   const splits = words.filter((word) => ENV_SPLIT_OPTION.test(word)).length;
   const after = splits > MOST_SPLITS ? [] : words.slice(at + (isJoined ? 1 : 2));
-  const text = [withoutComment(value), ...after.map(singleQuoted)].join(" ");
+  const text = [asShellText(value), ...after.map(singleQuoted)].join(" ");
   const held = isJoined ? option : value;
   return held === text ? { text, remote: false } : { text, remote: false, holds: held };
 }
 
 /**
- * `value` without its comment, which `env` drops from the value alone: the words after it still run, so it may not comment them out.
+ * Shell text that means what `env` makes of `value`, and otherwise reads as written. It stops where `env` stops reading the value: the words after it still run, so a comment may not hide them. A value that holds a
+ * substitution keeps its line breaks and operators, which the outer shell has still to read.
  * @param value the value of the split option
  */
-function withoutComment(value: string): string {
-  const comment = value.matchAll(QUOTED_OR_COMMENT).find((found) => found[1] !== undefined);
-  return comment === undefined ? value : value.slice(0, comment.index);
+function asShellText(value: string): string {
+  const isFilledLater = /\$\(|`/.test(value);
+  const end = value.matchAll(ENV_VALUE_TOKEN).find((found) => found.groups?.end !== undefined)?.index;
+  return value.slice(0, end).replaceAll(ENV_VALUE_TOKEN, (written: string, ...found: unknown[]) => {
+    const token = found.at(-1) as EnvironmentValueToken;
+    const isShellsToRead = isFilledLater && (token.lineBreak ?? token.operator) !== undefined;
+    return isShellsToRead ? written : inShell(written, token);
+  });
+}
+
+/**
+ * One token of `env`'s value as a shell is to read it.
+ * @param written the token as the value has it
+ * @param token the group of {@link ENV_VALUE_TOKEN} that matched it
+ */
+function inShell(written: string, token: EnvironmentValueToken): string {
+  const { comment, separator, escaped, single, double, operator } = token;
+  if (comment !== undefined) return separator === "" ? "" : " ";
+  if (escaped !== undefined) return unquotedEscape(written, escaped);
+  if (single !== undefined) return singleQuoted(single.replaceAll(/\\([\\'])/g, "$1"));
+  if (double !== undefined) return inDoubleQuotes(double);
+  return operator === undefined ? " " : singleQuoted(operator);
+}
+
+/**
+ * A double-quoted stretch with `env`'s escapes applied where a shell reads them otherwise.
+ * @param stretch what stands between the quotes
+ */
+function inDoubleQuotes(stretch: string): string {
+  return `"${stretch.replaceAll(/\\([\s\S])/g, (pair: string, escape: string) => DOUBLE_QUOTED_ESCAPES.get(escape) ?? pair)}"`;
+}
+
+/**
+ * An unquoted escape: `\_` separates words, a control escape is its character inside the word, and any other stays as written.
+ * @param written the escape as the value has it
+ * @param escape the character after its backslash
+ */
+function unquotedEscape(written: string, escape: string): string {
+  if (escape === "_") return " ";
+  const control = CONTROL_ESCAPES.get(escape);
+  return control === undefined ? written : singleQuoted(control);
 }
 
 /**

@@ -175,7 +175,7 @@ async function ask(context: PoolContext, entry: Entry, { question, escalation }:
   const { threshold = 1, model = "haiku" } = context.settings.autoAnswer ?? {};
   const read = await sourcesOf(context, entry);
   if ("parked" in read) return read;
-  return answerQuestion({ question, escalation, ...read, prompt: answerPrompt, ask: context.deps.answerer ?? askClaude, threshold, model });
+  return answerQuestion({ question, escalation, ...read, prompt: answerPrompt, evidence: null, ask: context.deps.answerer ?? askClaude, threshold, model });
 }
 
 /**
