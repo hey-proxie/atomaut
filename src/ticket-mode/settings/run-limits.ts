@@ -1,5 +1,6 @@
 /** The whole-number limits of a worker's run, the fleet client's command and the CI budget, each read from the `tickets` block with its default. */
 import { DEFAULT_CI_BUDGET_MINUTES } from "../ci-spend/budget.ts";
+import { lineLimitsOf } from "../github-line/limits.ts";
 import { DEFAULT_FLEET_COMMAND } from "../wait-on/wait-read/fleet-client.ts";
 import { filingOf, idleFillOf, operatorSettingsOf } from "./filing-and-operator.ts";
 import type { StallTimeoutHours, TicketSettings } from "./index.types.ts";
@@ -13,7 +14,7 @@ import { isObject, nonNegativeInteger, positiveInteger } from "./value-readers.t
  * The whole-number limits on a worker's run, in the order they are checked: its idle time, the runs a suggestion needs, an eval run's tokens, its CI budget and how long an update may wait for it.
  * @param tickets the `tickets` block of the host file
  */
-export function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick<TicketSettings, "stallMinutes" | "overlapReserveMinutes" | "stallTimeoutHours" | "filing" | "idleFill" | "operator" | "monitoring" | "suggestMinSample" | "evalTokenCap" | "ciBudgetMinutes" | "ciHoldPublic" | "cloneOrganisation" | "updateMaxDeferHours"> {
+export function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick<TicketSettings, "stallMinutes" | "overlapReserveMinutes" | "stallTimeoutHours" | "filing" | "idleFill" | "operator" | "monitoring" | "suggestMinSample" | "evalTokenCap" | "ciBudgetMinutes" | "ciHoldPublic" | "cloneOrganisation" | "githubLineMinutes" | "openPullLimits" | "updateMaxDeferHours"> {
   return {
     stallMinutes: positiveInteger(tickets.stallMinutes, "tickets.stallMinutes", 30),
     overlapReserveMinutes: positiveInteger(tickets.overlapReserveMinutes, "tickets.overlapReserveMinutes", DEFAULT_OVERLAP_RESERVE_MINUTES),
@@ -21,7 +22,7 @@ export function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick
     filing: filingOf(tickets.filing), idleFill: idleFillOf(tickets.idleFill), operator: operatorSettingsOf(tickets.operator), monitoring: monitoringOf(tickets.monitoring),
     suggestMinSample: positiveInteger(tickets.suggestMinSample, "tickets.suggestMinSample", 20),
     evalTokenCap: positiveInteger(tickets.evalTokenCap, "tickets.evalTokenCap", DEFAULT_EVAL_TOKEN_CAP),
-    ...ciLimitsOf(tickets), ...cloneOrganisationOf(tickets),
+    ...ciLimitsOf(tickets), ...cloneOrganisationOf(tickets), ...lineLimitsOf(tickets),
     updateMaxDeferHours: positiveInteger(tickets.updateMaxDeferHours, "tickets.updateMaxDeferHours", 2),
   };
 }

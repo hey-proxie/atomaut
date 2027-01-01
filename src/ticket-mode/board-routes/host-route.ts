@@ -6,6 +6,7 @@ import { readCompileCache } from "../../compile-cache/status.ts";
 import type { RunResult, ServiceName } from "../../install/service.ts";
 import { defaultServiceDependencies, SERVICE_NAMES, serviceStateAsync } from "../../install/service.ts";
 import { readUpdateStatus, updateStatusPath } from "../../install/update/update-safety.ts";
+import { readGithubLine } from "../github-line/state.ts";
 import { runLabel } from "../host-memory/words.ts";
 import { mostRunnable } from "../host-pressure/host-readings/runnable.ts";
 import { heavyServices, serviceTokens, unleasedServices } from "../host-pressure/resource-use/services.ts";
@@ -16,6 +17,7 @@ import { freeTokens } from "../jobserver/booking/ledger.ts";
 import { runCores } from "../jobserver/booking/run-cores.ts";
 import { reserveOf } from "../jobserver/budget.ts";
 import type { Ledger } from "../jobserver/index.types.ts";
+import { ticketStateDirectoryOf } from "../jobserver/ticket-state-directory.ts";
 import type { DefaultReaders, ExecCallback, ExecFailure, HostDependencies, HostRead, HostRouteDependencies, PressureRead, PressureSource, ProcessorPart, RunReject, RunResolve, ServiceRow, TokenRead } from "./host-route.types.ts";
 
 /** The longest one service's state call may take before it is answered as failed. */
@@ -78,8 +80,8 @@ export async function hostRoute(dependencies: HostRouteDependencies, method: str
  * @param dependencies what the host is read through
  */
 export async function readHost(dependencies: HostDependencies = defaultHostDependencies()): Promise<HostRead> {
-  const [services, compileCache, reviewLimits, claudeLimits] = await Promise.all([Promise.all(SERVICE_NAMES.map((name) => serviceRow(dependencies, name))), dependencies.compileCache(), dependencies.reviewLimits?.(), dependencies.claudeLimits?.()]);
-  return { load: dependencies.load(), cores: dependencies.cores(), services, update: dependencies.update(), compileCache, ...(reviewLimits !== undefined && { reviewLimits }), ...(claudeLimits && { claudeLimits }), ...(dependencies.pressure !== undefined && { pressure: dependencies.pressure() }) };
+  const [services, compileCache, reviewLimits, claudeLimits, githubLine] = await Promise.all([Promise.all(SERVICE_NAMES.map((name) => serviceRow(dependencies, name))), dependencies.compileCache(), dependencies.reviewLimits?.(), dependencies.claudeLimits?.(), dependencies.githubLine?.()]);
+  return { load: dependencies.load(), cores: dependencies.cores(), services, update: dependencies.update(), compileCache, ...(reviewLimits !== undefined && { reviewLimits }), ...(claudeLimits && { claudeLimits }), ...(dependencies.pressure !== undefined && { pressure: dependencies.pressure() }), ...(githubLine && { githubLine }) };
 }
 
 /**
@@ -103,7 +105,7 @@ async function serviceRow(dependencies: HostDependencies, name: ServiceName): Pr
  */
 export function defaultHostDependencies({ pressure, ...limits }: DefaultReaders = {}): HostDependencies {
   const service = defaultServiceDependencies();
-  return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), compileCache: () => readCompileCache(process.env, homedir()), ...(pressure !== undefined && { pressure }), ...limits };
+  return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), compileCache: () => readCompileCache(process.env, homedir()), githubLine: () => readGithubLine(ticketStateDirectoryOf(process.env)), ...(pressure !== undefined && { pressure }), ...limits };
 }
 
 /**

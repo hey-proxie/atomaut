@@ -1,5 +1,6 @@
 /** The reads the GitHub code host answers, every one through the asynchronous runner. They answer `null` for "could not ask", never for "there is none". */
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
+import { conditionalReads } from "../calls/conditional-reads.ts";
 import { readCheckLogAsync } from "../checks/check-runs.ts";
 import { readDefaultBranchRedAsync } from "../checks/default-branch-checks.ts";
 import { guardedExecAsync } from "../checks/doctor-gh.ts";
@@ -30,6 +31,7 @@ import { createArtifactFilesReader, readArtifactFile } from "../workflow-runs/ar
 import { readCheckProgress } from "../workflow-runs/check-progress.ts";
 import { readCiRunAsync, readRunArtifactsAsync } from "../workflow-runs/ci-run.ts";
 import { readBranchCi } from "../workflow-runs/ci-spend.ts";
+import { readJobLine } from "../workflow-runs/job-line.ts";
 import { createReleaseCommitsReader } from "../workflow-runs/release-commits.ts";
 import { runsInProgressAsync } from "../workflow-runs/rerun-runs.ts";
 import { readUsualDurations } from "../workflow-runs/usual-durations.ts";
@@ -146,6 +148,22 @@ export function runReadsOf({ ghAsync, restAsync }: HostSeams) {
     readWorkflowStanding: (repository, workflow) => readWorkflowStanding(repository, workflow, restAsync),
     readArtifactFile: (repository, artifactName, fileName) => readArtifactFile({ repository, artifactName, fileName }, ghAsync),
     readArtifactFiles: (repository, artifactName, fileName) => readRecentArtifacts({ repository, artifactName, fileName }),
+  } satisfies Partial<CodeHost>;
+}
+
+/** The line asks two lists of each repository in turn, so this many ETags covers 1000 repositories. */
+const LINE_LISTS_KEPT = 2000;
+
+/**
+ * The read of the line for an organisation's jobs. Its lists keep ETags of their own, so that other reads do not push them out.
+ * @param seams what the operations are made over
+ * @param seams.ghAsync the runner that does not hold the process still
+ * @param seams.counter told of each read GitHub answered with 304
+ */
+export function lineReadsOf({ ghAsync, counter }: HostSeams) {
+  const rest = conditionalReads(ghAsync, counter, LINE_LISTS_KEPT);
+  return {
+    readJobLine: (organisation) => readJobLine(organisation, { run: ghAsync, rest }),
   } satisfies Partial<CodeHost>;
 }
 

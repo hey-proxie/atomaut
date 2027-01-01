@@ -26,8 +26,22 @@ export type WorkflowStanding =
 /** How a job's log is read (contract 5.10): a read the host got no answer to (any failure but an HTTP 4xx other than 429) is told to `onNoAnswer` and not logged, for a caller that asks again. Every other failure is logged. */
 export type CheckLogOptions = Readonly<{ onNoAnswer?: (why: string) => void }>;
 
+/**
+ * The line for an organisation's CI jobs, as read at one moment (contract 5.19): how many jobs run, since when (ms) each waiting job has waited for a runner, and the open pull requests of each of its repositories, by lower-cased
+ * `owner/name`: how many there are, and the addresses of those listed (a repository with very many lists only some).
+ */
+export type JobLine = Readonly<{ running: number; waitingSince: readonly number[]; openPulls: Readonly<Record<string, OpenPulls>> }>;
+
+/** The open pull requests of one repository: how many there are, and the addresses of those listed. */
+export type OpenPulls = Readonly<{ count: number; urls: readonly string[] }>;
+
 /** A code host's checks and workflow runs: what failed or is running, their logs and artifacts, and rerunning and cancelling them. */
 export interface CodeHostCi {
+  /**
+   * The line for the CI jobs of `organisation`, the owner of a repository (contract 5.19), over every repository of it that is not archived, or null for "could not ask": an owner the host cannot read, any call that fails and any list it
+   * could not read whole are all null. Null is never an empty line. A host without it is read as one that cannot be asked, and the board then holds no start for the line or for open pull requests.
+   */
+  readJobLine?(organisation: string): Promise<JobLine | null>;
   /**
    * The checks failing on the head of `repository`'s default branch (contract 1.13), or null for "could not ask": a repository the host cannot read, a branch with no head, and an answer of another shape are all
    * null. Null is never "nothing is red". A host without it is read as one that names none, and no red check is called main's.
