@@ -1,7 +1,7 @@
 /** The `tickets` keys that each hold one switch, one name or the pick scope, each read with its default and refused by name when it has the wrong kind. */
 import type { ProjectPick, TeamPick } from "./feature-readers.types.ts";
 import type { AutoAnswerSettings, PickScope } from "./index.types.ts";
-import { DEFAULT_AUTO_ANSWER_THRESHOLD, IS_AUTO_ANSWER_ON_BY_DEFAULT, IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, IS_READINESS_ON_BY_DEFAULT } from "./setting-defaults.ts";
+import { DEFAULT_AUTO_ANSWER_THRESHOLD, IS_AUTO_ANSWER_ON_BY_DEFAULT, IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, IS_EVAL_LIVE_ON_BY_DEFAULT, IS_READINESS_ON_BY_DEFAULT } from "./setting-defaults.ts";
 import { TicketSettingsRefusalError } from "./settings-refusal.ts";
 import { isObject } from "./value-readers.ts";
 
@@ -74,6 +74,16 @@ export function isReadinessOn(value: unknown): boolean {
 export function isLocalReviewOn(value: unknown): boolean {
   if (value === undefined) return false;
   if (typeof value !== "boolean") throw new TicketSettingsRefusalError("tickets.localReview", `must be true or false, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/**
+ * `tickets.evalLive`: true for `atomaut eval run --live` to call a model. Absent is false, and turning it off stops a run before its next trial. Any other value is refused by name.
+ * @param value the setting as the host file holds it
+ */
+export function isEvalLiveOn(value: unknown): boolean {
+  if (value === undefined) return IS_EVAL_LIVE_ON_BY_DEFAULT;
+  if (typeof value !== "boolean") throw new TicketSettingsRefusalError("tickets.evalLive", `must be true or false, not ${JSON.stringify(value)}`);
   return value;
 }
 

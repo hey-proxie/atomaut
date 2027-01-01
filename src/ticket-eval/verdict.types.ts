@@ -38,7 +38,7 @@ export type Comparison = Readonly<{
   mode: Results["mode"];
   plan: RunPlan;
   planSha: string;
-  provenance: Readonly<{ baseline: Revision; candidate: Revision; model: string; effort: string }>;
+  provenance: Readonly<{ baseline: Revision; candidate: Revision; model: string; effort: string; holdoutUses?: number }>;
   pairs: readonly Pair[];
   unpaired: readonly Unpaired[];
   totals: Totals;

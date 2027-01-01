@@ -14,7 +14,7 @@ import type { Providers } from "../providers/providers.types.ts";
 import type { BlockReport } from "../providers/setting-reads.types.ts";
 import { defaultTakenStates } from "../ticket-picking/pick-taken.ts";
 import { defaultBinDirectory } from "../worker-files/worker-files.ts";
-import { autoAnswerOf, hasDesignTools, isCaptureOn, isDraftsOn, isFixRedMainOn, isLessonsOn, isLocalReviewOn, isReadinessOn, pickOf, prReviewOf } from "./feature-readers.ts";
+import { autoAnswerOf, hasDesignTools, isCaptureOn, isDraftsOn, isEvalLiveOn, isFixRedMainOn, isLessonsOn, isLocalReviewOn, isReadinessOn, pickOf, prReviewOf } from "./feature-readers.ts";
 import type { TicketSettings } from "./index.types.ts";
 import { instanceOf } from "./instance-identity.ts";
 import { plannerOf, planPattern, writerOf } from "./planning-readers.ts";
@@ -180,6 +180,7 @@ function featureSwitchesOf({ tickets }: Head) {
     readiness: isReadinessOn(tickets.readiness),
     autoAnswer: autoAnswerOf(tickets),
     capture: isCaptureOn(tickets.capture),
+    evalLive: isEvalLiveOn(tickets.evalLive),
   };
 }
 
