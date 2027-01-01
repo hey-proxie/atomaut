@@ -39,8 +39,8 @@ const testLine = ({ file, title, kind }: SetAside): string => `- \`${file}\`${ti
 export function setAsideList({ rows }: Table): string {
   const tickets = new Map<string, string[]>();
   for (const { ticket, setAside } of rows) {
-    const lines = setAside.map(testLine);
-    for (const line of lines) tickets.set(line, [...(tickets.get(line) ?? []), ticket]);
+    const listed = setAside.map(testLine);
+    for (const line of listed) tickets.set(line, [...(tickets.get(line) ?? []), ticket]);
   }
   const lines = [...tickets].toSorted(([a], [b]) => a.localeCompare(b));
   return lines.map(([line, each]) => `${line}: ${each.join(", ")}`).join("\n");
