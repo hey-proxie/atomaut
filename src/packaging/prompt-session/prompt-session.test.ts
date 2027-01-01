@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { EXIT } from "../../prompt-session/exit-codes.ts";
 import { DEEP_QUEUE, deepQueueRefusal, queueDepth, queueDepthNote } from "../../prompt-session/queue-depth-refusals.ts";
 import { queueOrLose } from "../../prompt-session/queue-order.ts";
@@ -23,6 +24,7 @@ import { queueable } from "../../prompt-session/queue-write.ts";
 import { attributed, resolveSender, senderName } from "../../prompt-session/sender-identity.ts";
 import { NEEDS_DECISION_FLAG } from "../../prompt-session/stance-declaration.ts";
 import { clearThenPrompt as settlingClearThenPrompt, deliveredText } from "../../prompt-session/terminal-prompt.ts";
+import { main as promptSession } from "../../sessions/prompt-session-program.ts";
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { handoffOrder } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
 import { readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
@@ -375,13 +377,13 @@ test("A DEPTH THAT CANNOT BE READ NEVER REFUSES -- 'could not ask' is not 'too d
   });
 });
 
-test("the flag the rules file tells an author to type is the flag this command accepts", () => {
+test("the flag the rules file tells an author to type is the flag this command accepts", async () => {
   assert.equal(NEEDS_DECISION_FLAG, "--needs-decision");
-  const source = readFileSync(
-    new URL("../../sessions/prompt-session-program.ts", import.meta.url), "utf8");
-  assert.match(source,
-    /refuseUnknownFlags\(\["--ledger", DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG\]/,
-    "the flag is declared to the unknown-flag guard, or typing it is refused before it is read");
+  const entry = new URL("../../sessions/prompt-session.ts", import.meta.url);
+  const typed = (flag: string) => inProcess(asProgram(entry, [flag, "", "no seat is named"], promptSession));
+  const mistyped = await typed("--needs-decisions");
+  assert.deepEqual([mistyped.status, /unknown flag --needs-decisions/.test(mistyped.stderr)], [2, true], "CONTROL: the unknown-flag guard runs here");
+  await assert.rejects(typed(NEEDS_DECISION_FLAG), /^CommandStopError: usage: pnpm run prompt:session/, "the flag passes the guard, and the missing seat is what is refused");
   const rules = readLoadedRules();
   assert.ok(rules.includes(NEEDS_DECISION_FLAG),
     "and the loaded rules name it, so the refusal quotes a rule that exists");
