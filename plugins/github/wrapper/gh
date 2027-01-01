@@ -487,6 +487,8 @@ read_repo_slug() {
 #     would have printed it alone (`--jq` included, measured 2026-10-10, gh 2.100), so the block is cut off by its blank line and the caller gets
 #     its own bytes. A flag that changes what is printed (`--paginate`, `--slurp`, `--template`, `--input`, `--cache`, a body field, `-H`, `-i`)
 #     leaves the call exactly as it was.
+#   - THE BODY MAY BE BINARY (HEY-669): the head is cut with `sed`, never `grep`, which gives no line number for a file holding a NUL, and the tag is
+#     read from the head only. An entry with no body under its tag is not asked with.
 #   - A 304 with no entry to replay (it was swept) is NOT turned into an answer: gh's own exit status and message stand.
 #   - `A11Y_GH_READ_CACHE=off` skips it, with the rest.
 
@@ -517,8 +519,8 @@ etag_eligible() {
 etag_settle() {
   code=$(sed -n '1s/^HTTP\/[0-9.]* \{1,\}\([0-9]\{3\}\).*/\1/p' "$copy" 2>/dev/null)
   [ -n "$code" ] || return 0 # no header block: gh failed before it spoke, and what it printed is the answer
-  split=$(grep -n -m1 '^[[:space:]]*$' "$copy" | cut -d: -f1)
-  tag=$(sed -n 's/^[Ee][Tt][Aa][Gg]: *\(W\/\)\{0,1\}\("[^"]*"\).*/\2/p' "$copy" | head -n 1)
+  split=$(sed -n '/^[[:space:]]*$/{=;q;}' "$copy")
+  tag=$(sed -n '/^[[:space:]]*$/q; s/^[Ee][Tt][Aa][Gg]: *\(W\/\)\{0,1\}\("[^"]*"\).*/\2/p' "$copy" | head -n 1)
   stripped=$copy.body
   if [ -n "$split" ]; then tail -n +"$((split + 1))" "$copy" > "$stripped"; else : > "$stripped"; fi
   case "$code" in
@@ -1110,7 +1112,9 @@ if [ "$cache_on" = 1 ] && [ -n "$copy" ] && etag_eligible "$@"; then
     cond_on=1
     cond_file=$RC/c/$(entry_prefix "$repo_slug")~$key
     cond_tag=
-    [ -f "$cond_file" ] && IFS= read -r cond_tag 2>/dev/null < "$cond_file"
+    # a tag with no body under it (HEY-669) would be answered 304 and replay nothing. Bytes are counted, because `$(...)` drops NULs, and
+    # with no pipe from the body, which would print "Broken pipe" where SIGPIPE is ignored.
+    [ -f "$cond_file" ] && [ "$(wc -c < "$cond_file")" -gt "$(head -n 1 "$cond_file" | wc -c)" ] && IFS= read -r cond_tag 2>/dev/null < "$cond_file"
     shift
     if [ -n "$cond_tag" ]; then set -- api -i -H "If-None-Match: $cond_tag" "$@"; else set -- api -i "$@"; fi
   fi
