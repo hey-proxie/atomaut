@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { GB, hostSample } from "../../host-pressure/samples.test.support.ts";
 import type { Lease } from "../index.types.ts";
-import { smallLeases } from "./elastic.ts";
+import { shareNow, smallLeases } from "./elastic.ts";
 import type { SeenOptions, SmallSeen } from "./elastic.types.ts";
 
 const LEASE: Lease = { id: "a", unit: "agent-org-run-HEY_1", name: "replay", jobs: 3, memoryBytes: 3 * GB, pid: 1, at: 0, baselineBytes: 0 };
@@ -57,4 +57,11 @@ test("HEY-291: what it could hold is bounded by the memory free", () => {
 test("HEY-291: what it could hold is no more than it can use from now on", () => {
   const elastic = { startedJobs: 3, perJobBytes: GB, most: 3 };
   assert.deepEqual(couldHold(seen({ lease: { asked: 14, elastic } })), []);
+});
+
+test("HEY-655: a lease is told the first ask that takes from it, not the first that waits", () => {
+  const lease = { ...LEASE, elastic: { startedJobs: 3, perJobBytes: GB } };
+  const called = { most: new Map([["a", 2]]), waiting: ["HEY-9", "check"], askers: new Map([["a", ["check"]]]) };
+  const look = { sample: hostSample(), state: CALM, ledger: [lease], runCores: 2 };
+  assert.deepEqual(shareNow({ lease, look, owed: 0, settled: true, called }), { jobs: 2, reason: "cores are called back: check waits" });
 });

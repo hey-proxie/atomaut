@@ -14,6 +14,15 @@ const SERVICE = "atomaut-ticket-HEY_654-eval-calibrate.service";
 const LONG_PID = 3;
 const LOOK_MS = 5000;
 
+/** Assert that the long run asked with `over` keeps its 13 cores beside a check that waits. */
+function assertKeepsAll(over: Partial<Ask>): void {
+  const made = incidentHost();
+  longRun(made.desk, over);
+  const waiting = check(made.desk);
+  looks(made, 300_000);
+  assert.deepEqual([waiting.answers.at(-1)?.ok, made.desk.leases()[0].jobs], [false, 13]);
+}
+
 /** A calm host of 16 cores with one core for its live runs, so 13 can be leased, where process 3 is in a service outside every run. */
 function incidentHost(): MadeDesk {
   const made = madeUpDesk();
@@ -134,11 +143,16 @@ test("HEY-655: a lease that named --jobs gives nothing", () => {
   assert.deepEqual([waiting.answers.at(-1)?.ok, leaseOf(made.desk, "eval-calibrate").jobs], [false, 13]);
 });
 
-test("HEY-655: on an idle host a run gets all that is free and keeps it, and gets it back after the check ends", () => {
+test("HEY-655: on an idle host a run gets all that is free and keeps it", () => {
   const made = incidentHost();
   assert.equal(longRun(made.desk).jobs, 13);
   looks(made, 1_800_000);
   assert.equal(leaseOf(made.desk, "eval-calibrate").jobs, 13);
+});
+
+test("HEY-655: a long run that gave cores to a check gets them back after it ends", () => {
+  const made = incidentHost();
+  longRun(made.desk);
   const waiting = check(made.desk);
   looks(made, 115_000);
   const { id } = granted(waiting);
@@ -173,4 +187,30 @@ test("HEY-655: while it waits, atomaut budget names the run that gives back at t
   check(made.desk);
   made.world.now += 60_000;
   assert.deepEqual(made.desk.givingBack(), [{ name: "eval-calibrate", unit: null, service: SERVICE, wide: true, cores: 3, caller: "check-changed (HEY-1)", more: 0 }]);
+});
+
+test("HEY-655: an ask short of memory ahead of a check does not stop the long run giving it cores", () => {
+  const made = incidentHost();
+  const { id } = granted(asked(made.desk, { pid: 4, name: "brief", jobs: 2 }));
+  longRun(made.desk);
+  made.desk.release(id);
+  const short = asked(made.desk, { pid: 2, name: "memory-hog", jobs: 1, memoryBytes: 23 * GB, wait: true });
+  const waiting = check(made.desk);
+  looks(made, 115_000);
+  assert.deepEqual([short.answers.at(-1)?.ok, granted(waiting).jobs], [false, 3]);
+});
+
+test("HEY-655: a run whose command made scopes of its own keeps its cores, which those scopes hold", () => {
+  const made = incidentHost();
+  const scope = "atomaut-cmd-1.scope";
+  longRun(made.desk, { pid: 1, scope });
+  const part = scopeSample({ unit: UNIT_A, scope: "atomaut-cmd-1123-break-check.scope", bytes: GB, cores: 2 });
+  made.world.sample = hostSample({ scopes: [scopeSample({ unit: UNIT_A, scope, bytes: GB, cores: 13 }), part] });
+  const waiting = check(made.desk, { pid: 2 });
+  looks(made, 300_000);
+  assert.deepEqual([waiting.answers.at(-1)?.ok, leaseOf(made.desk, "eval-calibrate").jobs], [false, 13]);
+});
+
+test("HEY-655: a lease of budget acquire, and a break check's, give nothing: their holders were told what they may start", () => {
+  for (const over of [{ detached: true }, { name: "break-check" }]) assertKeepsAll(over);
 });

@@ -64,7 +64,8 @@ export function shareNow(state: ShareState): ShareNow {
   const { jobs, reason } = unbounded(state);
   const own = Math.max(1, Math.min(jobs, mostOf(lease)));
   const most = called?.most.get(lease.id);
-  if (called !== undefined && most !== undefined && most < own) return { jobs: Math.max(1, most), reason: `cores are called back: ${called.waiting[0]} waits` };
+  const [first] = called?.askers?.get(lease.id) ?? called?.waiting ?? [];
+  if (most !== undefined && most < own) return { jobs: Math.max(1, most), reason: `cores are called back: ${first} waits` };
   return { jobs: own, reason };
 }
 

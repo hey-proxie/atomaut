@@ -32,8 +32,17 @@ const NONE_FILLED: IsFilled = () => false;
 /** Nothing is called back. */
 export const NONE_CALLED: CalledBack = { most: new Map(), waiting: [] };
 
-/** Whether the caller of `lease` named no cores: none `asked` by `--jobs` and no least of `--min-jobs` in its `elastic` record. A `single` process and a `suite`'s lease, which gives back down to its least, are not among them. PURE. */
-export const isOfUnnamedCores = ({ asked, elastic, single, suite }: Lease): boolean => asked === undefined && elastic?.least === undefined && single !== true && suite === undefined;
+/**
+ * Whether the caller of `lease` named no cores, so the board may make it smaller: none `asked` by `--jobs` and no least of `--min-jobs` in its `elastic` record. A `single` process and a `suite`'s lease, which gives back down to its least, are not among them.
+ * Nor is one whose holder keeps what it was told: a `detached` one of `budget acquire`, a break check's by its `name`, and one whose command made scopes of its own, as `coresUsed` says, which hold their own quotas. PURE.
+ */
+export const isOfUnnamedCores = (lease: Lease): boolean => !isNamed(lease) && !isHeldWhole(lease);
+
+/** Whether the caller of `lease` said how many cores: by `asked` or a least in `elastic`, or it is one `single` process or a `suite`'s. PURE. */
+const isNamed = ({ asked, elastic, single, suite }: Lease): boolean => asked !== undefined || elastic?.least !== undefined || single === true || suite !== undefined;
+
+/** Whether the holder of `lease` keeps what it was told: it is `detached`, its `name` is a break check's, or `coresUsed` says its command has scopes of its own. PURE. */
+const isHeldWhole = ({ detached, name, coresUsed }: Lease): boolean => detached === true || name === BREAK_CHECK_LEASE || coresUsed?.hasParts === true;
 
 /** Whether `lease` is elastic and names a least. PURE. */
 const isNamingLeast = (lease: Lease): boolean => lease.elastic?.least !== undefined;
@@ -100,10 +109,14 @@ function claimedWith(claimed: Claimed, caller: Caller, context: CallContext): Cl
   const paying = givers.filter((each) => isNamingLeast(each) && !isWide(each));
   const freeing = short === 0 ? 0 : Math.max(0, free) + Math.ceil(short / Math.min(...paying.map((each) => each.elastic.perJobBytes)));
   const jobs = Math.max(claimed.jobs + caller.jobs, freeing);
-  const counted: Counted[] = [...claimed.counted, { ...caller, upTo: jobs }];
+  if (short > 0 && paying.length === 0) return claimed;
+  const counted: Counted[] = [...claimed.counted, { ...(short > 0 ? shortOfMemory(caller) : caller), upTo: jobs }];
   const most = mostFor(context, counted, floorsOf(context, { counted, isShort: short > 0 }));
   return most === null ? claimed : { counted, jobs, memoryBytes, most };
 }
+
+/** `caller`, which is short of memory, as one that takes nothing from a lease of unnamed cores, whose memory stays booked. PURE. */
+const shortOfMemory = (caller: Caller): Caller => ({ ...caller, isPaidBy: (lease) => isPaying(caller, lease) && !isOfUnnamedCores(lease) });
 
 /** The fewest jobs each of the `givers`, beside the `free` cores, keeps beside the `counted` callers that take from it, by {@link floorOf}; one that `isShort` of memory takes no cores that would free none. PURE. */
 function floorsOf({ givers, free }: CallContext, { counted, isShort }: Beside): ReadonlyMap<string, number> {
@@ -111,11 +124,10 @@ function floorsOf({ givers, free }: CallContext, { counted, isShort }: Beside): 
   return new Map(givers.map((each) => [each.id, floorOf(each, { callers: counted.filter((caller) => isPaying(caller, each)).length, givers: givers.length, pool, isShort })]));
 }
 
-/** The fewest jobs `giver` keeps beside the `callers` that take from it, where the `givers` and the free cores hold `pool`: never more than it holds. With a least, that, and for several callers an equal part. Of unnamed cores, an equal part for one caller too, never under 1. Cores that free no memory are not taken for a caller that `isShort` of it: a wide lease keeps all (HEY-528), as does every one of unnamed cores. PURE. */
+/** The fewest jobs `giver` keeps beside the `callers` that take from it, where the `givers` and the free cores hold `pool`: never more than it holds. With a least, that, and for several callers an equal part. Of unnamed cores, an equal part for one caller too, never under 1. A wide lease with a least keeps all beside callers that `isShort` of memory, which its cores would not free (HEY-528). PURE. */
 function floorOf(giver: GivingLease, { callers, givers, pool, isShort }: Floors): number {
   const { jobs, elastic: { least } } = giver;
-  const isFreeingNone = isWide(giver) || least === undefined;
-  if (isFreeingNone && isShort) return jobs;
+  if (least !== undefined && isShort && isWide(giver)) return jobs;
   const part = Math.floor(pool / (callers + givers));
   if (least === undefined) return Math.min(jobs, Math.max(1, part));
   return Math.min(jobs, Math.max(least, callers > 1 ? part : 0));
