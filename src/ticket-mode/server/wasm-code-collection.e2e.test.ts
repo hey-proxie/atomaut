@@ -24,8 +24,8 @@ test("HEY-650: once the setting is made, the board's stage threads collect no We
   }
 });
 
-/** What a stage thread is asked, over an empty `stateDir`. Typed here, because the child's program is a string the typecheck does not read. */
-const askOver = (stateDir: string): StagesAsk => ({ stateDir, repositories: [], period: { from: 0, to: 1 } });
+/** What a stage thread is asked, over an empty `stateDirectory`. Typed here, because the child's program is a string the typecheck does not read. */
+const askOver = (stateDirectory: string): StagesAsk => ({ stateDir: stateDirectory, repositories: [], period: { since: 0, until: 1 } });
 
 /**
  * What V8 traces while a process of its own runs `first` and then starts stage threads over `stateDirectory`, under a flag that makes it collect as often as it can.
