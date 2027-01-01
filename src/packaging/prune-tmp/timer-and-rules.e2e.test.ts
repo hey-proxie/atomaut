@@ -12,7 +12,7 @@ import { test } from "node:test";
 import { directives, shipped } from "./timer-and-rules.test.support.ts";
 
 test("A11-348: --timer is the fixtures, the unfinished trees and the aged entries, and no other family", () => {
-  assert.deepEqual(cliFamilies(["--apply", "--timer"]), ["fixture", "doomed", "aged"]);
+  assert.deepEqual(cliFamilies(["--apply", "--timer"]), ["fixture", "doomed", "aged", "compile-cache"]);
   assert.deepEqual(cliFamilies(["--apply", "--fixtures-only"]), ["fixture", "doomed"]);
   assert.equal(cliFamilies(["--apply"]), undefined);
   const root = fresh("timer");

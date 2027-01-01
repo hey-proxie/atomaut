@@ -1,8 +1,9 @@
 import type { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
+import type { CompileCacheCount } from "./compile-cache-entries.types.ts";
 import type { defaultRun } from "./open-pull-requests.ts";
 import type { RemovalBudget } from "./run-options.ts";
 /** What family a name belongs to, and what it says about it. */
-export type Family = { family: "review", pr: number } | { family: "scratchpad", session: string, project: string } | { family: "fixture", prefix: string } | { family: "doomed" } | { family: "aged" } | { family: "unknown" };
+export type Family = { family: "review", pr: number } | { family: "scratchpad", session: string, project: string } | { family: "fixture", prefix: string } | { family: "doomed" } | { family: "aged" } | { family: "compile-cache" } | { family: "unknown" };
 /** Whose a path is and which filesystem it is on, or `"unknown"`. */
 export type PathStatus = "unknown" | { uid: number, dev: number };
 /** `agedOwner`: the user whose entries the aged family may sweep (A11-348); without it a name from no family is unrecognised. `owner`: whose a path is. */
@@ -23,7 +24,7 @@ export type PruneDependencies = {
 /**
  * `tmpEntries` is how many entries the root held when the run began, read before any removal. `candidates` is every path the walk found and `examined` the ones this run looked at, so the difference is what the run's budget left for the next one. `partial` is a tree whose removal began and was stopped at a leaf by the budget: it is neither removed nor failed.
  */
-export type PruneReport = { tmpEntries: number | "unknown", examined: number, candidates: number, removable: Verdict[], refused: Verdict[], removed: string[], partial: string[], failed: { path: string, reason: string }[] };
+export type PruneReport = { tmpEntries: number | "unknown", examined: number, candidates: number, removable: Verdict[], refused: Verdict[], removed: string[], partial: string[], failed: { path: string, reason: string }[], compileCache?: CompileCacheCount };
 /** A path that could not be removed, and why. */
 export type FailedRemoval = { path: string, reason: string };
 

@@ -27,7 +27,7 @@ Nice=19
 IOSchedulingClass=idle
 
 # `--apply` OR THIS UNIT IS A REPORT NOBODY READS, and `--timer` BECAUSE THE REVIEW AND SCRATCHPAD FAMILIES STILL WAIT FOR #2166's ANNOUNCED CYCLE: a
-# scratchpad can be a live session's, a test fixture cannot be anyone's current work. `--timer` IS THREE FAMILIES (A11-348): the test fixtures, the trees a
+# scratchpad can be a live session's, a test fixture cannot be anyone's current work. `--timer` IS FOUR FAMILIES (A11-348, HEY-664): the old entries of `/tmp/node-compile-cache` (last written over 24 hours ago), the test fixtures, the trees a
 # killed run left half-removed, and the AGED ones -- an entry directly under `/tmp` that the agent user owns, that nothing has written for 24 hours
 # (the newest write two levels down counts, not the entry's own mtime) and that no running process holds: not as an open file, a working directory,
 # an argument, an environment or a bound unix socket. That last one is the board's `/tmp holds N entries` note's remedy and is what its sentence names.
