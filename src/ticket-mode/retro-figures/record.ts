@@ -17,7 +17,7 @@ import { type Entry, isLive, type Queue } from "../queue/queue-entries-and-outco
 import type { RunEvent } from "../queue/run-log.types.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { fingerprintKey, fingerprintOf } from "./fingerprint.ts";
-import type { Fingerprint, Held, HeldAct, Mark, RetroEvent, RetroLine, RetroRecord, Seen } from "./record.types.ts";
+import type { Fingerprint, Held, HeldAct, LineMarks, RetroEvent, RetroLine, RetroRecord, Seen } from "./record.types.ts";
 
 export const DAY_MS = 86_400_000;
 export const DAYS_KEPT = 35;
@@ -169,10 +169,10 @@ function copiedEvents(queue: Queue, fingerprint: Fingerprint): RetroEvent[] {
 }
 
 /** What the line of the run log's `event` keeps, its card marked by `fingerprint`: what the operator run did is the board's. PURE. */
-const marksOf = (event: RunEvent, fingerprint: Fingerprint): Mark => (event.operator === true ? { ...marksOn(event, fingerprint), by: "board" } : marksOn(event, fingerprint));
+const marksOf = (event: RunEvent, fingerprint: Fingerprint): LineMarks => (event.operator === true ? { ...marksOn(event, fingerprint), by: "board" } : marksOn(event, fingerprint));
 
 /** What the line of the run log's `event` keeps beside its time and kind, never its words: of a card, what `fingerprint` makes of them. PURE. */
-function marksOn(event: RunEvent, fingerprint: Fingerprint): Mark {
+function marksOn(event: RunEvent, fingerprint: Fingerprint): LineMarks {
   if (event.kind === "pr-opened" || event.kind === "merged") return { url: event.url };
   if (event.kind === "wake") return event.accepted ? {} : { refused: true };
   if (event.kind === "requeued") return { why: event.why, ...(event.by !== undefined && { by: event.by }) };
@@ -180,7 +180,7 @@ function marksOn(event: RunEvent, fingerprint: Fingerprint): Mark {
 }
 
 /** The mark of a round a person's word queued, or of a card by `fingerprint`; nothing for any other `event`. PURE. */
-function markOfPerson(event: RunEvent, fingerprint: Fingerprint): Mark {
+function markOfPerson(event: RunEvent, fingerprint: Fingerprint): LineMarks {
   if (event.kind === "round") return PERSON_ROUNDS.has(event.cause) ? { by: "person" } : {};
   const print = event.kind === "needs-you" ? fingerprint(event.reason) : undefined;
   return print === undefined ? {} : { fingerprint: print };

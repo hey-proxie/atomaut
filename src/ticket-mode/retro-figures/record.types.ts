@@ -29,7 +29,7 @@ export type RetroRecord = Readonly<{
 }>;
 
 /** What a copied line is marked with. */
-export type Mark = Pick<RetroEvent, "url" | "refused" | "why" | "by" | "fingerprint">;
+export type LineMarks = Pick<RetroEvent, "url" | "refused" | "why" | "by" | "fingerprint">;
 
 /** The fingerprint of a card's words, or nothing. */
 export type Fingerprint = (reason: string) => string | undefined;

@@ -196,7 +196,8 @@ testEach("HEY-636: what ends no wait for a reply, and what ends one", [
 });
 
 test("HEY-636: a card raised after the period is not one it left out", () => {
-  assert.deepEqual(figureOf(cardOf([card("T-1", at(28, "09:00"))]), "time waiting for a reply").leftOut, []);
+  const scorecard = cardOf([card("T-1", at(28, "09:00"))]);
+  assert.deepEqual(figureOf(scorecard, "time waiting for a reply").leftOut, []);
 });
 
 test("HEY-636: repeated escalations are whole where the record reaches 30 days before the period", () => {
