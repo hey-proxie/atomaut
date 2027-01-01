@@ -106,6 +106,8 @@ testEach("HEY-663: a value is handed on as shell text that means what env makes 
   { name: "the escapes both read alike, and one env refuses", value: String.raw`\#\$\"\'\\\q "\"\$\\\q\c"`, text: String.raw`\#\$\"\'\\\q "\"\$\\\q\c"` },
   { name: "single quotes, where two escapes count", value: String.raw`'a\\b\'c\_d;e'`, text: String.raw`'a\b'\''c\_d;e'` },
   { name: "the line breaks between words", value: "a\nb\vc\fd\re", text: "a b c d e" },
+  { name: String.raw`nothing from \c on`, value: String.raw`a\c b`, text: "a" },
+  { name: "escapes, but no line break or operator, beside a substitution", value: "$(a\nb;c)\\_d", text: "$(a\nb;c) d" },
 ], ({ value, text }) => assert.deepEqual([...handedScripts(["env", "-S", value])].map((given) => given.text), [text]));
 
 test("HEY-663: a long value of escapes is read at once", () => {

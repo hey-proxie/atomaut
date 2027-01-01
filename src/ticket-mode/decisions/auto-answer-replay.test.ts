@@ -157,6 +157,8 @@ test("HEY-52: a reviewer's past ask goes through the live gates, and its Reading
 test("HEY-663: a replayed review case that does not cite the reviewer's verdict is parked, and a run's own question that cites only its parent is answered", async () => {
   const uncited = await replayCase(reviewed(), dependencies("Yes."));
   assert.equal(uncited.result === "parked" && uncited.why, "the answerer did not cite the reviewer's verdict, and the rest may be the worker's own words");
+  const unsure = await replayCase(reviewed(), { ...dependencies("Yes."), threshold: 0.99 });
+  assert.equal(unsure.result === "parked" && unsure.why, "the answerer was 95% sure, under the 99% it needs", "a reply parked already keeps its own reason");
   const run = await replayCase(asked(), dependencies("agent-org"));
   assert.equal(run.result, "answered");
 });
