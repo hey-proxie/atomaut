@@ -81,19 +81,14 @@ test("HEY-679: a round given a free place is not marked, whatever an earlier sta
   assert.deepEqual(started(free), [["ROUND", undefined]]);
 });
 
-test("HEY-679: no round starts above the limit while a due short run waits, so the next free place is its own", () => {
-  const full = boardOf(FULL);
-  assert.deepEqual(started(full, { isShortRunWaiting: true }), []);
-});
-
-testEach("HEY-679: a talk session keeps its turn", [
-  { name: "ahead of every round, none starts above the limit", talkPriority: 2, roundPriority: 3, expected: [] },
-  { name: "behind a round, the round starts", talkPriority: 4, roundPriority: 2, expected: [["OTHER", true]] },
-], ({ talkPriority, roundPriority, expected }) => {
+testEach("HEY-679: a talk session takes the place that comes free beside a run above the limit, when it is ahead of the rounds", [
+  { name: "ahead of the rounds", priority: 2, entries: [run("WAS-EXTRA", EXTRA)], expected: [["TALK", undefined]] },
+  { name: "behind a round", priority: 4, entries: [run("WAS-EXTRA", EXTRA)], expected: [["OTHER", true]] },
+  { name: "with no run above the limit, the round starts there and the talk session waits", priority: 2, entries: [run("SEAT", LIVE)], expected: [["OTHER", true]] },
+], ({ priority, entries, expected }) => {
   const talk = run("TALK", { ...ROUND, talk: true });
-  const round = run("OTHER", ROUND);
-  const full = boardOf([run("SEAT", LIVE), { ...talk, ticket: { ...talk.ticket, priority: talkPriority } }, { ...round, ticket: { ...round.ticket, priority: roundPriority } }]);
-  assert.deepEqual(started(full, { fits: ({ ticket }) => ticket.key !== "TALK" }), expected);
+  const full = boardOf([...entries, { ...talk, ticket: { ...talk.ticket, priority } }, run("OTHER", ROUND)]);
+  assert.deepEqual(started(full), expected);
 });
 
 test("HEY-679: the next start of a run drops the mark of an earlier one", () => {

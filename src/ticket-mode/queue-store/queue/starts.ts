@@ -8,16 +8,16 @@ import { isOnOpenPull, isOpenPullRound } from "../../board-view/pull-reviews/ope
 import { keysWithStackAbove } from "../../board-view/steps/stack-wait.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { isLive } from "../../queue/queue-entries-and-outcomes.ts";
-import { runOf, slotsHeld } from "../../queue/queue-transitions.ts";
+import { placesFreeForPerson, runOf, slotsHeld } from "../../queue/queue-transitions.ts";
 import { afterPriority, isSelfQueuedFinding } from "../../self-queued/after-priority.ts";
 import { inStartOrder } from "../../start-order/order.ts";
 import { isPassedOver } from "../passed-over.ts";
-import type { AboveLimitReading, LimitMark, Offer, Offering, StartGiven, StartWalk, WalkReading } from "../queue.types.ts";
+import type { FullBoardWalk, LimitMark, Offer, Offering, StartGiven, StartWalk, WalkReading } from "../queue.types.ts";
 import { isAwaitingOnlyReads, isKeepingSlot, isStartable } from "./held-back.ts";
 
 /**
  * The queued entries to start now, in queue order: none while the queue is paused or the `load` given is past the `cores` (exactly equal does not refuse),
- * and otherwise as many as the free slots allow, or, with none free, one round on an open pull request above the limit ({@link walkAboveLimit}). An entry still waiting on a blocker, or on a path another run holds
+ * and otherwise as many as the free slots allow, or, with none free, one round on an open pull request above the limit ({@link walkFullBoard}). An entry still waiting on a blocker, or on a path another run holds
  * ({@link overlapWait}), or is held back by the reservation of an older run that has waited on overlap for long ({@link reservedBy}, A11-556), is passed over, and holds no slot. So is one whose plan could not be downloaded (`pathsFailure`): it takes no slot another
  * run could use (A11-125). And so is a review round or talk session that a working agent's session holds back (`sessionWait`, A11-154). A batch is one run, so its tickets take one slot between them, live or starting.
  * An entry this call starts holds its paths against the entries after it, as a live run would, so overlapping runs never start in the same pass: the later one waits for the first to push a branch, and is stacked on it in a later pass.
@@ -39,14 +39,12 @@ import { isAwaitingOnlyReads, isKeepingSlot, isStartable } from "./held-back.ts"
  * @param given.cores the host's number of cores
  * @param given.now the pool's clock, when it gives one
  * @param given.fits whether a run fits the host, asked once for a run that everything else lets start
- * @param given.isShortRunWaiting whether a due short run waits for the next free place, so that no round starts above the limit
  */
 export function nextStarts(queue: Queue, given: StartGiven): Entry[] {
-  const { load, cores, now, fits = () => true, isShortRunWaiting = false } = given;
+  const { load, cores, now, fits = () => true } = given;
   if (queue.paused || load > cores) return [];
   const free = queue.max - slotsHeld(queue);
-  const { walked, kept, stacks } = free > 0 ? walkStarts(queue, { free, now, fits }) : walkAboveLimit(queue, { now, fits, isShortRunWaiting });
-  const mark: LimitMark = free > 0 ? {} : { aboveLimit: true };
+  const { walked, kept, stacks, mark } = free > 0 ? { ...walkStarts(queue, { free, now, fits }), mark: {} } : walkFullBoard(queue, { now, fits });
   const started = new Set(walked.filter((entry) => !kept.has(entry)));
   return queue.entries.filter((entry) => started.has(entry)).map((entry) => asChosen(entry, stacks, mark));
 }
@@ -63,16 +61,15 @@ function asChosen(entry: Entry, stacks: StartWalk["stacks"], mark: LimitMark): E
 }
 
 /**
- * What a walk comes to when every place is taken (HEY-679): the first round on an open pull request that may start and fits the host takes one place above the limit, unless a run that started there still holds it. A talk session, a plan's next
- * step and new work never do. A PERSON KEEPS THEIR TURN: while a due short run waits, or a talk session is ahead of every round in the order, no round starts above the limit, so the next place that comes free is theirs. PURE.
+ * What a walk comes to when every place is taken (HEY-679): a talk session that is first of the runs on an open pull request, when a place is free for a person ({@link placesFreeForPerson}), else the first round on an open pull request that may
+ * start and fits the host, above the limit. A plan's next step and new work never do. PURE.
  * @param queue the board's queue of runs
- * @param reading the pool's clock, whether a run fits the host, and whether a due short run waits
+ * @param reading the pool's clock and whether a run fits the host
  */
-function walkAboveLimit(queue: Queue, reading: AboveLimitReading): StartWalk {
-  const { now, fits, isShortRunWaiting } = reading;
-  const free = isShortRunWaiting || isExtraPlaceTaken(queue) ? 0 : 1;
-  const walk = walkStarts(queue, { free, now, fits: (entry) => entry.talk === true || fits(entry), only: isOnOpenPull });
-  return { ...walk, walked: walk.walked.filter(isOpenPullRound) };
+function walkFullBoard(queue: Queue, reading: Omit<WalkReading, "free">): FullBoardWalk {
+  const talk = placesFreeForPerson(queue) > 0 ? walkStarts(queue, { ...reading, free: 1, only: isOnOpenPull }) : null;
+  if (talk?.walked.some((entry) => entry.talk === true)) return { ...talk, mark: {} };
+  return { ...walkStarts(queue, { ...reading, free: isExtraPlaceTaken(queue) ? 0 : 1, only: isOpenPullRound }), mark: { aboveLimit: true } };
 }
 
 /** Whether the one place above the limit of `queue` is in use: a run that started there is live, and more places are held than the limit. PURE. */

@@ -272,6 +272,12 @@ export const slotsHeld = (queue: Queue): number =>
   new Set(queue.entries.filter((entry) => isLive(entry) && !isSlotFree(entry)).map(runOf)).size + (queue.publish !== undefined && LIVE.has(queue.publish.phase) ? 1 : 0) + (queue.writers ?? []).filter(isWriterLive).length;
 
 /**
+ * The places of `queue` free to what a person waits for, a due short run or a talk session: a run that started above the limit (HEY-679) takes none of them, so the place that comes free beside it is theirs. PURE.
+ * @param queue the board's queue
+ */
+export const placesFreeForPerson = (queue: Queue): number => queue.max - slotsHeld(queue) + (queue.entries.some((entry) => entry.aboveLimit === true && isLive(entry)) ? 1 : 0);
+
+/**
  * The run an entry starts in, for counting slots: its batch's, which every ticket in the batch shares, or else its own.
  * @param entry the entry whose run is named
  */

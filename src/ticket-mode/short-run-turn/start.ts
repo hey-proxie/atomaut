@@ -9,7 +9,7 @@ import { fitGate, waitKept } from "../host-pressure/pool-fit.ts";
 import { PUBLISH_KEYS, roleRunKeys } from "../host-pressure/run-keys.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { slotsHeld } from "../queue/queue-transitions.ts";
+import { placesFreeForPerson, slotsHeld } from "../queue/queue-transitions.ts";
 import { writerOf } from "../queue-store/queue.ts";
 import { keptSlots } from "../queue-store/queue/held-back.ts";
 import { writerRole } from "./roles.ts";
@@ -47,8 +47,11 @@ export async function startDueShortRuns(context: PoolContext, at: number, starte
   return { opening: offering.opening, deciders: offering.deciders, unfit: offering.gate.waiting, preflight };
 }
 
-/** Whether `queue` has a slot at `at` that no live run holds and no urgent run keeps (HEY-276). PURE. */
-const hasFreeSlot = (queue: Queue, at: number): boolean => slotsHeld(queue) + keptSlots(queue, at) < queue.max;
+/** Whether `queue` has a slot at `at` for a due short run, that no urgent run keeps (HEY-276). A run above the limit takes none of theirs (HEY-679). PURE. */
+const hasFreeSlot = (queue: Queue, at: number): boolean => placesFreeForPerson(queue) > keptSlots(queue, at);
+
+/** Whether `queue` has a slot at `at` for a short run that is not due: none that a live run holds or an urgent run keeps. PURE. */
+const hasSpareSlot = (queue: Queue, at: number): boolean => slotsHeld(queue) + keptSlots(queue, at) < queue.max;
 
 /** Offer the due short runs of the `offering` their slots, until none is free. A stopping instance offers none. */
 function offerSlots(offering: Offering): void {
@@ -122,7 +125,7 @@ export async function startWaitingRuns(context: PoolContext, at: number, starter
 
 /** Start the run of `turn` in a slot left in the pool `ctx` at `at`, when one is free for it, with `starters`, adding it to `opening`: any due one, and one that is not due, kept in `notDue`. */
 function offerLeftover({ ctx, at, starters, opening, notDue }: Leftover, turn: ShortRunTurn): void {
-  const isShut = ctx.fillState.isStopping() || !hasFreeSlot(ctx.store.get(), at) || (!turn.due && notDue.length > 0);
+  const isShut = ctx.fillState.isStopping() || !(turn.due ? hasFreeSlot : hasSpareSlot)(ctx.store.get(), at) || (!turn.due && notDue.length > 0);
   if (isShut) return;
   const started = startBoardRun(ctx, turn, starters);
   opening.push(...started);

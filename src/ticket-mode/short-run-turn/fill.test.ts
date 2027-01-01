@@ -193,16 +193,20 @@ test("HEY-284: a higher-priority ticket run that is ready does not go before a d
   assert.deepEqual([decider, other, starts], ["running", "queued", 1]);
 });
 
-test("HEY-679: a round does not start above the limit while a new-ticket request that has waited 5 minutes has no place", async () => {
+test("HEY-679: a new-ticket request that has waited 5 minutes takes the place that comes free beside a run above the limit", async () => {
   const board = await fullBoard();
   ask(board, { id: "w1", queuedAt: WAITED, agent: "mcp" });
-  const round = { review: [{ repo: "nbl-ui-netbox", url: "https://github.com/a11ign/nbl-ui-netbox/pull/1" }], feedback: "rename it" };
-  board.store.set(changeEntry(board.store.get(), "NBF-2", round));
-  await board.pool.tick();
-  assert.equal(board.ready(), "queued");
-  board.free();
+  board.store.set(changeEntry(board.store.get(), "NBF-1", { aboveLimit: true }));
   await board.pool.tick();
   assert.equal(board.phase("w1"), "running");
+});
+
+test("HEY-679: a new-ticket request that is not due does not take that place", async () => {
+  const board = await fullBoard();
+  ask(board, { id: "w1", queuedAt: NOW, agent: "mcp" });
+  board.store.set(changeEntry(board.store.get(), "NBF-1", { aboveLimit: true }));
+  await board.pool.tick();
+  assert.equal(board.phase("w1"), "queued");
 });
 
 test("HEY-679: a deciding round that once ran above the limit starts in a free place with no such mark", async () => {
@@ -226,8 +230,14 @@ testEach("HEY-284: a due deciding round is held by what holds it", [
   assert.deepEqual([read.decider, read.other], ["queued", other]);
 });
 
+/** `queue` with no place for anything: a run that started above a limit of none holds the one extra place, and another the place that leaves a person (HEY-679). */
+const withNoPlaceLeft = (queue: Queue): Queue => {
+  const held = { ...queue.entries[1], phase: "starting" as const };
+  return { ...queue, max: 0, entries: [...queue.entries, { ...held, ticket: fakeTicket("NBF-3") as Entry["ticket"], aboveLimit: true }, { ...held, ticket: fakeTicket("NBF-4") as Entry["ticket"] }] };
+};
+
 test("HEY-284: a due deciding round on a board with no free slot asks no preflight, since it could not start", async () => {
-  const { decider, asked } = await decidingRound({ change: (queue) => ({ ...queue, max: 0 }), preflightFails: true });
+  const { decider, asked } = await decidingRound({ change: withNoPlaceLeft, preflightFails: true });
   assert.deepEqual([decider, asked], ["queued", 0]);
 });
 

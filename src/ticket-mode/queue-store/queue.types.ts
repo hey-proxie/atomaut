@@ -6,16 +6,16 @@ import type { Entry, Queue, WriterPhase, WriterRun, WriterTicket } from "../queu
 export type FitCheck = (entry: Entry) => boolean;
 
 /** What the start of the queue is given: the host's load and cores, the pool's clock when it gives one, and whether a run fits the host. */
-export type StartGiven = { load: number; cores: number; now?: number; fits?: FitCheck; isShortRunWaiting?: boolean };
+export type StartGiven = { load: number; cores: number; now?: number; fits?: FitCheck };
 
 /** What a walk of the start order is given: how many slots it may fill, the pool's clock, whether a run fits the host, and `only` which runs they are offered to, when not to all. */
 export type WalkReading = Readonly<{ free: number; now?: number; fits: FitCheck; only?: (entry: Entry) => boolean }>;
 
-/** What a walk above the limit is given (HEY-679): the pool's clock, whether a run fits the host, and whether a due short run waits for the next free place. */
-export type AboveLimitReading = Readonly<{ now?: number; fits: FitCheck; isShortRunWaiting: boolean }>;
-
 /** What marks the runs a pass starts above the limit (HEY-679): nothing for those it starts in a free place. */
 export type LimitMark = Pick<Entry, "aboveLimit">;
+
+/** A walk of a board with every place taken, and the mark its runs start with. */
+export type FullBoardWalk = StartWalk & Readonly<{ mark: LimitMark }>;
 
 /** What a walk came to: the runs that take a slot, in start order, those that only `kept` one, the queued runs nothing holds for a reason of their own (the ready ones), the tickets with a run `stacked` on them, and the overlap stack of each run that starts on one, by key. */
 export type StartWalk = Readonly<{ walked: readonly Entry[]; kept: ReadonlySet<Entry>; ready: ReadonlySet<Entry>; stacked: ReadonlySet<string>; stacks: ReadonlyMap<string, Entry["overlapStack"]> }>;
