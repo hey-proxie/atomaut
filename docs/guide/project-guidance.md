@@ -70,7 +70,7 @@ A new document looks like this:
 - Data loss
 ```
 
-When it sets a machine up for the first time, `atomaut onboard` offers the interview at a terminal for the repositories whose checkout has no `.atomaut/`, with No as the default. On a machine that already has a host file, with no terminal or with a profile it says nothing of it, and neither does a run in which you stopped an earlier question.
+When it sets a machine up for the first time, `atomaut onboard` offers the interview at a terminal for the repositories whose checkout has no `.atomaut/`, with No as the default. It says nothing of it on a machine that already has a host file, with no terminal, or with a profile, and neither does a run in which you stopped an earlier question.
 
 ## Checking them
 
