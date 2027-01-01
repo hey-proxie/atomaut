@@ -27,7 +27,7 @@ const [path] = positionals.map((each) => resolve(each));
 
 const host = runHost();
 const cancelled = new AbortController();
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => cancelled.abort());
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, () => cancelled.abort());
 
 const log = (line: string) => process.stderr.write(`competition: ${line}\n`);
 const asked = jsonOf(readFileSync(path, "utf8"), path);

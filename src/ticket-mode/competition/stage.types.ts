@@ -31,7 +31,7 @@ export type StageHost = Readonly<{
   settings: SettingsOf;
   /** The builder that runs `model`, starting its program with `launch`. */
   builderOf: (model: string, launch: Launcher) => Builder;
-  /** What each program is started as, such as under the host's budget. */
+  /** What a builder or a check is started as, such as under the host's budget. */
   wrap: (launch: Launch) => Launch;
   /** Aborted when the ticket is removed. */
   cancelled: AbortSignal;
@@ -44,8 +44,11 @@ export type StageHost = Readonly<{
 /** What `budget run` is found with. */
 export type BudgetHost = Readonly<{ toolRoot: string; env: Readonly<Record<string, string | undefined>> }>;
 
-/** One stage under way: its request, its host, the folder its work is done in, and what starts a program that ends with the stage. */
-export type StageRun = Readonly<{ request: StageRequest; stage: StageHost; work: string; toolchain: Toolchain; launch: Launcher; deadline: () => number }>;
+/** What starts a program that ends with the stage: a builder or a check as the host wraps it, under its budget; the brief and the install as they are. */
+export type Launchers = Readonly<{ launch: Launcher; unbudgeted: Launcher }>;
+
+/** One stage under way: its request, its host, the folder its work is done in, and what starts its programs. */
+export type StageRun = Readonly<{ request: StageRequest; stage: StageHost; work: string; toolchain: Toolchain; deadline: () => number }> & Launchers;
 
 /** The starting tree, ready for the builders and the checks: its one commit and how the repository checks itself. */
 export type Start = Readonly<{ ready: Pick<ReadyCase, "tree" | "branch">; check: string }>;
@@ -69,7 +72,7 @@ export type CheckAsk = Readonly<{ name: string; start: Start; patch: string | nu
 export type SettingsRead = Readonly<{ path: string; text: (path: string) => string; log: (line: string) => void }>;
 
 /** The switch as it is watched while programs run: `signal` is aborted once it is off. */
-export type Watch = Readonly<{ signal: AbortSignal; stop: () => void }>;
+export type Watch = Readonly<{ signal: AbortSignal; read: () => void; stop: () => void }>;
 
 /** What a stage under way is made from. */
 export type Taken = Readonly<{ request: StageRequest; stage: StageHost; work: string; settings: CompetitiveSettings }>;

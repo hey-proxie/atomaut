@@ -51,7 +51,7 @@ async function tried(run: StageRun, start: Start, { candidate, model, maxUsd }: 
   removeTree(outsideFolder(box));
   const ask = briefed(run, start);
   const place = layOut(box, ask, { toolchain });
-  const refused = await writeBrief(place, ask, { host: stage.host, launch });
+  const refused = await writeBrief(place, ask, { host: stage.host, launch: run.unbudgeted });
   if (refused !== null) return { place, ran: { end: "crashed", reason: refused, tokens: 0, costUsd: 0, output: "" } };
   const ran = await stage.builderOf(model, launch)({ box: place.box, wall: place.wall, timeoutMs: deadline(), maxUsd });
   return { place, ran };

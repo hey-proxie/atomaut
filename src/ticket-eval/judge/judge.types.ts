@@ -79,7 +79,10 @@ export type Reading = () => string;
 export type StagingGit = (command: readonly string[], encoding?: "utf8" | "latin1") => string;
 
 /** A builder's files, staged: the git that reads them, and the commit they are compared with. */
-export type Staged = Readonly<{ git: StagingGit; head: string }>;
+export type Staged = Readonly<{ git: StagingGit; head: string; treeOfStart: () => string }>;
+
+/** Where a folder is copied to be staged, the repository that stages it and the commit it is staged over. */
+export type Copy = Readonly<{ files: string; repository: string; head: string }>;
 
 /** What is read from a builder's staged files. */
 export type Reader<Read> = (staged: Staged) => Read;

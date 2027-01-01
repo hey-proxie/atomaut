@@ -20,10 +20,11 @@ export const budgeted = ({ toolRoot, env }: BudgetHost) => (launch: Launch): Lau
   const needed = Object.fromEntries(NEEDED.flatMap((name) => (env[name] === undefined ? [] : [[name, env[name]]])));
   const boards = env.ATOMAUT_HOST === undefined ? {} : { ATOMAUT_HOST: env.ATOMAUT_HOST };
   const programs = launch.env.ATOMAUT_HOST === undefined ? ["-u", "ATOMAUT_HOST"] : [`ATOMAUT_HOST=${launch.env.ATOMAUT_HOST}`];
+  const its = Object.fromEntries(Object.entries(launch.env).filter(([name]) => name !== "ATOMAUT_HOST"));
   return {
     ...launch,
     program: process.execPath,
     args: [join(toolRoot, "src", "bin.ts"), "budget", "run", "--name=competition", "--", "/usr/bin/env", ...programs, launch.program, ...launch.args],
-    env: { ...needed, ...launch.env, ...boards },
+    env: { ...needed, ...its, ...boards },
   };
 };

@@ -17,15 +17,17 @@ import type { Base, CheckAsk, StageRequest, StageRun,Start } from "./stage.types
 
 /** Where the starting commit is kept: a stage that is started again builds from the same one, and the patches apply to it. */
 const BASE_FILE = "base.json";
+/** Exits 0 when every script of its argument stands in `package.json` as it was. */
+const SCRIPTS_KEPT = 'const now=require("./package.json").scripts??{};process.exit(Object.entries(JSON.parse(process.argv[1])).every(([name,text])=>now[name]===text)?0:1)';
 
-/** Makes the starting tree of the stage under way, with its dependencies installed, from its `request` in its `work` folder with its `toolchain` and `launch`. THROWS saying why no competition can run on it. */
-export async function makeStart({ request, work, toolchain, launch }: StageRun): Promise<Start> {
+/** Makes the starting tree of the stage under way, with its dependencies installed, from its `request` in its `work` folder with its `toolchain`, unbudgeted by `unbudgeted`. THROWS saying why no competition can run on it. */
+export async function makeStart({ request, work, toolchain, unbudgeted }: StageRun): Promise<Start> {
   const folder = join(work, "start");
   const tree = join(folder, "tree");
   const { branch } = request.ticket;
   makeTaskTree(git, { source: request.clone, sha: startingCommit(request), folder: tree, branch });
   const check = checkIn(tree);
-  const refused = await installDependencies({ folder, tree, context: { toolchain, launch } });
+  const refused = await installDependencies({ folder, tree, context: { toolchain, launch: unbudgeted } });
   if (refused !== null) throw new Error(refused.reason);
   return { ready: { tree, branch }, check };
 }
@@ -40,13 +42,16 @@ function startingCommit({ clone, base, folder }: StageRequest): string {
   return sha;
 }
 
-/** The command that runs the check of the repository in `tree`. THROWS when it states none: none is guessed. */
+/** The command that runs the check of the repository in `tree`, failing first when a script the tree has now was changed since, so a change cannot rewrite its own check. THROWS when it states none: none is guessed. */
 function checkIn(tree: string): string {
   const fileAt = (path: string): string | null => (existsSync(join(tree, path)) ? readFileSync(join(tree, path), "utf8") : null);
-  const found = checkScriptOf(JSON.parse(fileAt("package.json") ?? "{}") as Manifest, fileAt);
+  const manifest = JSON.parse(fileAt("package.json") ?? "{}") as Manifest;
+  const found = checkScriptOf(manifest, fileAt);
   if (found === null) throw new Error("the repository states no check:changed or test script for a known package manager");
-  return found.run;
+  return `node -e ${quoted(SCRIPTS_KEPT)} ${quoted(JSON.stringify(manifest.scripts))} && ${found.run}`;
 }
+
+const quoted = (word: string): string => `'${word.replaceAll("'", String.raw`'\''`)}'`;
 
 /**
  * Whether the check passes on a fresh copy of the starting tree, with the patch applied when there is one. A candidate is judged by its patch alone,

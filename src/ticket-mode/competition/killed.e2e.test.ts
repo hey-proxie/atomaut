@@ -32,7 +32,8 @@ test("HEY-641: the stage that follows a killed one ends what it left running and
   await once(stage, "exit");
   assert.equal(leftIn(world).length, 1, "the killed stage's work folder is still there");
   const said: string[] = [];
-  await runStage(world.request, stageHost(world, { fake: "true", log: (line) => { said.push(line); }, settings: () => SETTINGS }));
+  const off = await runStage(world.request, stageHost(world, { log: (line) => { said.push(line); }, settings: () => ({ ...SETTINGS, enabled: false }) }));
+  assert.equal(off.kind, "ordinary");
   assert.equal(said[0], "removed what the crashed run W-1 left");
   await until(() => processesWith(marker).length === 0);
   assert.deepEqual(leftIn(world), []);

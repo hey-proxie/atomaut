@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import type { Places, Reader, Staged, StagingGit, TreePatch } from "./judge.types.ts";
+import type { Copy, Places, Reader, Staged, StagingGit, TreePatch } from "./judge.types.ts";
 
 const BIG_BUFFER = 64 * 1024 * 1024;
 const GIT_TIMEOUT_MS = 120_000;
@@ -31,16 +31,20 @@ export const treeDiff = (base: string, tree: string): string =>
   throughScratch(base, tree, ({ git, head }) => git(["diff", "--cached", "--text", ...PLAIN, head]));
 
 /**
- * The same difference as a patch that `git apply` takes, binary files and modes included, and the size of the change. Nothing is written to either folder.
+ * The change as a patch that `git apply` takes, binary files and modes included, and its size. Both folders are staged the same way and compared with
+ * each other, so what the copy leaves behind or reads as other bytes than the commit holds is no change of the builder's. Nothing is written to either.
  * The patch is bytes, one character each (`latin1`), so a file that is not UTF-8 is not altered: write it with that encoding.
  * @param base the task tree, as the run made it
  * @param tree the folder a builder left
  */
 export const treePatch = (base: string, tree: string): TreePatch =>
-  throughScratch(base, tree, ({ git, head }) => ({
-    patch: git(["diff", "--cached", "--binary", "--full-index", ...PLAIN, head], "latin1"),
-    changedLines: linesOf(git(["diff", "--cached", "--numstat", ...PLAIN, head])),
-  }));
+  throughScratch(base, tree, (staged) => patchBetween(staged));
+
+function patchBetween({ git, treeOfStart }: Staged): TreePatch {
+  const built = git(["write-tree"]).trim();
+  const between = [...PLAIN, treeOfStart(), built];
+  return { patch: git(["diff", "--binary", "--full-index", ...between], "latin1"), changedLines: linesOf(git(["diff", "--numstat", ...between])) };
+}
 
 /** The added and removed lines `numstat` counts. A file with none, such as a binary one or a changed mode, counts as one, so it is still a change. PURE. */
 function linesOf(numstat: string): number {
@@ -69,9 +73,21 @@ function stagedThrough({ scratch, base, tree }: Places): Staged {
   copyOut(tree, files);
   const repository = repositoryOver(join(scratch, "repository"), base);
   const head = gitIn(scratch, [`--git-dir=${join(base, ".git")}`])(["rev-parse", "HEAD"]).trim();
+  const git = stagedIn(files, repository, head);
+  return { git, head, treeOfStart: () => treeOf(base, { files: join(scratch, "start"), repository, head }) };
+}
+
+/** The tree git writes for the files of `tree`, copied into `files` and staged as the builder's are. */
+function treeOf(tree: string, { files, repository, head }: Copy): string {
+  copyOut(tree, files);
+  return stagedIn(files, repository, head)(["write-tree"]).trim();
+}
+
+/** Git on the files in `files`, staged over `head` in the index of `repository`. */
+function stagedIn(files: string, repository: string, head: string): StagingGit {
   const git = gitIn(files, [`--git-dir=${repository}`, `--work-tree=${files}`]);
   stage(git, head);
-  return { git, head };
+  return git;
 }
 
 /** Copies the builder's files from `tree` into `files`. A link stays a link, and a pipe or a socket, which would never end, is not read. */

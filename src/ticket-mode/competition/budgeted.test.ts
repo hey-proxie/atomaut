@@ -15,5 +15,7 @@ test("HEY-641: a program starts under budget run, which finds the board, while t
   assert.deepEqual(live.args.slice(5, 7), ["/usr/bin/env", "ATOMAUT_HOST=/box/no-host.json"]);
   assert.equal(live.env.PATH, "/stand-ins");
   assert.equal(live.env.ATOMAUT_HOST, "/home/me/host.json");
-  assert.equal(budgeted({ toolRoot: "/tool", env: {} })(LAUNCH).env.ATOMAUT_HOST, undefined);
+  const unset = budgeted({ toolRoot: "/tool", env: {} })({ ...LAUNCH, env: { ATOMAUT_HOST: "/box/no-host.json" } });
+  assert.equal(unset.env.ATOMAUT_HOST, undefined, "budget run finds the board as it would without the sandbox's stand-in");
+  assert.ok(unset.args.includes("ATOMAUT_HOST=/box/no-host.json"));
 });
