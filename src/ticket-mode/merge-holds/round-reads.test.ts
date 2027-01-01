@@ -112,5 +112,6 @@ test("HEY-694: a run that ended with no answer is owed nothing new for a spared 
   board.change((queue) => finish(queue, KEY, { outcome: { kind: "crashed", reason: "r" }, now: 2 }));
   const before = board.queue();
   await reconcileRoundScope(board.context, EMULATOR, { head: "e1", isApproved: true });
-  assert.equal(board.queue(), before);
+  await reconcileRoundScope(board.context, CONTROL, { head: "c2", isApproved: true });
+  assert.equal(board.queue(), before, "nor for one the round did not spare");
 });
