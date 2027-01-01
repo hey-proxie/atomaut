@@ -52,6 +52,8 @@ testEach("HEY-636: what only looks like a fence or a comment hides nothing after
   { name: "a shorter fence inside a longer one", body: "````md\n```\nCaused-by: HEY-1\n```\n````", causedBy: [] },
   { name: "a line with a language inside a fence", body: "```\n```js\nCaused-by: HEY-1\n```", causedBy: [] },
   { name: "a fence never closed", body: "~~~\nCaused-by: HEY-1", causedBy: [] },
+  { name: "a line that a closed comment opens", body: "<!-- why -->Caused-by: HEY-1", causedBy: ["HEY-1"] },
+  { name: "a line that inline code opens", body: "`x`Caused-by: HEY-1", causedBy: [] },
   { name: "a line after a closed fence", body: "```\r\na\r\n```\r\nCaused-by: HEY-1\r\n", causedBy: ["HEY-1"] },
 ], async ({ body, causedBy }) => {
   const [{ pulls }] = await readMergedPulls(["a/b"], WINDOW, async () => page([{ ...NODE, body }]));

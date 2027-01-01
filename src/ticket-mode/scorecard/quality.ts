@@ -45,7 +45,7 @@ function chargedIn({ window, tickets, followUps }: Period, isNaming: IsNaming): 
   const merges = tickets.flatMap(({ ticket, merged }) => merged.map((merge) => ({ ...merge, ticket })));
   const dated = (followUps.list ?? []).filter(({ at }) => at >= window.since && at < window.until);
   return dated.flatMap((followUp) => merges
-    .filter((merge) => merge.url !== followUp.url && merge.at < followUp.at && followUp.at - merge.at <= FOLLOW_UP_MS && isNaming(followUp, merge))
+    .filter((merge) => merge.at < followUp.at && followUp.at - merge.at <= FOLLOW_UP_MS && isNaming(followUp, merge))
     .map(({ ticket, url }) => ({ ticket, url, by: followUp.url })));
 }
 

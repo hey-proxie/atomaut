@@ -131,6 +131,20 @@ test("HEY-636: a period before that looks further back than the record keeps its
   assert.equal(figure?.before?.atLeast, true);
 });
 
+test("HEY-636: a revert merged as the period ends is not of the period", () => {
+  assert.equal(rollbacksWith([pull(10, PERIOD.until, reverts(4))]), 0);
+});
+
+test("HEY-636: a period in which nothing merged has no rollback, and is not unknown", () => {
+  const sources = sourcesOf([], { pulls: [{ repository: APP, pulls: [] }] });
+  assert.equal(figureOf(sources, ROLLBACKS).value, 0);
+});
+
+test("HEY-636: a record that has not begun holds no merges", () => {
+  const sources = sourcesOf([], { record: { begun: null, events: EVENTS } });
+  assert.equal(scorecardOf(sources, PERIOD).coverage.mergeEvents, null);
+});
+
 test("HEY-636: successes whose 14 days have not ended are shown as still open to follow-up", () => {
   const { leftOut } = figureOf(sourcesOf([]), "rollbacks");
   assert.deepEqual(leftOut, [{ why: "successful tickets still open to follow-up, their 14 days not ended", count: 2 }]);
