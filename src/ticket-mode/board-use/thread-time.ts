@@ -44,7 +44,7 @@ async function readInto(counted: Counter, seams: ThreadSeams): Promise<void> {
   const tasks = `/proc/${seams.pid}/task`;
   const ids = await listed(seams, tasks);
   if (ids === null) return;
-  const read = await Promise.all(ids.map((id) => readThread(seams, `${tasks}/${id}/stat`, id)));
+  const read = await Promise.all(ids.map((id) => readThread(seams, `${tasks}/${id}/stat`)));
   const now = new Map<string, Seen>();
   for (const [index, id] of ids.entries()) add(counted, { id, thread: read[index], pid: seams.pid }, now);
   Object.assign(counted, { last: now });
@@ -58,9 +58,9 @@ async function listed(seams: ThreadSeams, tasks: string): Promise<readonly strin
   }
 }
 
-async function readThread(seams: ThreadSeams, path: string, id: string): Promise<ThreadStat | null> {
+async function readThread(seams: ThreadSeams, path: string): Promise<ThreadStat | null> {
   try {
-    return threadOf(id, await seams.read(path));
+    return threadOf(await seams.read(path));
   } catch {
     return null;
   }
@@ -79,10 +79,10 @@ function add(counted: Counter, { id, thread, pid }: Listed, now: Map<string, See
   now.set(id, { started: thread.started, ticks: thread.ticks });
 }
 
-/** The thread `id` as the text of its `stat` file says. PURE. */
-function threadOf(id: string, stat: string): ThreadStat {
+/** The thread as the text of its `stat` file says. PURE. */
+function threadOf(stat: string): ThreadStat {
   const close = stat.lastIndexOf(")");
   const fields = stat.slice(close + 2).split(" ");
   const ticks = Number(fields[USER_FIELD]) + Number(fields[SYSTEM_FIELD]);
-  return { id, started: fields[STARTED_FIELD], name: stat.slice(stat.indexOf("(") + 1, close), ticks };
+  return { started: fields[STARTED_FIELD], name: stat.slice(stat.indexOf("(") + 1, close), ticks };
 }

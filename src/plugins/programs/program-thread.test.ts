@@ -42,7 +42,7 @@ test("HEY-490: arguments that cannot be passed to a program fail that program al
 
 test("HEY-677: a program asked of the program thread is counted where it is asked", async () => {
   startProgramThread();
-  const name = "no-such-program-677";
-  await realExecAsync(name, []);
-  assert.equal(programStarts()[name], 1);
+  const missing = "/no-such-folder-677/git";
+  await realExecAsync(missing, ["ls-tree", "HEAD"]);
+  assert.equal(programStarts()["git ls-tree"], 1);
 });

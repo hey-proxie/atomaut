@@ -5,8 +5,8 @@ import type { CpuProfile, ProfileNode } from "../loop-holds/loop-holds.types.ts"
 /** A kind of thread of the board's process. */
 export type ThreadKind = "main" | "v8" | "libuv" | "worker" | "profiler" | "other";
 
-/** One thread as its `stat` file says: which it is, when it started, what it is called, and the processor time it has used, in ticks. */
-export type ThreadStat = Readonly<{ id: string; started: string; name: string; ticks: number }>;
+/** One thread as its `stat` file says: when it started, what it is called, and the processor time it has used, in ticks. */
+export type ThreadStat = Readonly<{ started: string; name: string; ticks: number }>;
 
 /** What a thread had used at the last read. Its start time tells a new thread from one whose id it took. */
 export type Seen = Readonly<{ started: string; ticks: number }>;
@@ -58,3 +58,6 @@ export type TallyParts = Readonly<{ name: string; root: string; err: (line: stri
 
 /** The profiles counted since the last line, in µs. */
 export type TallyTotals = { total: number; idle: number; collecting: number; readonly calls: Map<string, number> };
+
+/** Runs a collection, as `--expose-gc` gives it. */
+export type Collect = () => void;
