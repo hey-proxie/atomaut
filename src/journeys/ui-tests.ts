@@ -10,7 +10,7 @@ const NO_CHROMIUM = "Chromium is not installed: run `pnpm --dir ui exec playwrig
 
 /** What matches the UI's tests that `journeys` name, by the title each has inside its groups. */
 export function namePatternOf(journeys: readonly Journey[]): RegExp {
-  const titles = journeys.flatMap(({ tests }) => tests.filter(({ file }) => isUiTest(file)).map(({ title }) => title.split(" > ").at(-1) ?? title));
+  const titles = journeys.flatMap(({ tests }) => tests.filter(({ file }) => isUiTest(file)).map(({ title }) => title.replace(/^.* > /, "")));
   return new RegExp(titles.map((title) => title.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)).join("|"));
 }
 

@@ -8,15 +8,15 @@ import { chromium } from "playwright-core";
 
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { JOURNEY_FAULT_ENV, JOURNEY_REPORT_ENV } from "./journey-environment.ts";
-import type { JourneyHost, Runner, RunnerAsk, TestReport, TestRun, UiMachine } from "./journeys.types.ts";
+import type { Checkout, JourneyHost, Runner, RunnerAsk, TestReport, TestRun, UiMachine } from "./journeys.types.ts";
 import { isUiTest, mergedRun, uiRunOf } from "./ui-tests.ts";
 
 /** How much of the runner's output is kept when it wrote no report. */
 const OUTPUT_KEPT = 2000;
 
-/** The host of the checkout at `root`. */
-export const journeyHost = (root: string): JourneyHost => ({
-  runTests: (files, fault) => runTests(root, files, fault),
+/** The host of the checkout at `root`, whose page tests drive the Chromium at `chromiumPath`. */
+export const journeyHost = (root: string, chromiumPath: string = chromium.executablePath()): JourneyHost => ({
+  runTests: (files, fault) => runTests({ root, chromiumPath }, files, fault),
   head: () => ({ revision: git(root, ["rev-parse", "HEAD"]), dirty: git(root, ["status", "--porcelain"]) !== "" }),
   changedSince: (revision, paths) => isChangedSince(root, revision, paths),
   now: () => new Date(),
@@ -28,23 +28,24 @@ export const journeyHost = (root: string): JourneyHost => ({
   },
 });
 
-/** Runs `files` of the checkout at `root`, each with the runner of its package, which is off the network and off the live host, breaking `fault`'s journey, and reads the JSON reports. */
-function runTests(root: string, files: readonly string[], fault: string | null): TestRun {
+/** Runs `files` of the `checkout`, each with the runner of its package, which is off the network and off the live host, breaking `fault`'s journey, and reads the JSON reports. */
+function runTests(checkout: Checkout, files: readonly string[], fault: string | null): TestRun {
+  const { root } = checkout;
   const suite = files.filter((file) => !isUiTest(file));
   const ui = files.filter(isUiTest);
   const suiteRun = suite.length === 0 ? NOTHING_RUN : runWith({ cwd: root, config: "scripts/journeys/rstest.config.ts" }, suite, fault);
-  return ui.length === 0 ? suiteRun : mergedRun(suiteRun, uiRunOf(ui, uiMachine(root, fault)));
+  return ui.length === 0 ? suiteRun : mergedRun(suiteRun, uiRunOf(ui, uiMachine(checkout, fault)));
 }
 
 const NOTHING_RUN: TestRun = { report: { tests: [], files: [], unhandledErrors: [] }, output: "" };
 
-/** The machine as the UI's tests need it: the packages and Chromium of the checkout at `root`, its build, and its runner with `fault`. */
-function uiMachine(root: string, fault: string | null): UiMachine {
+/** The machine as the UI's tests need it: the packages of the checkout at `root`, the Chromium at `chromiumPath`, its build, and its runner with `fault`. */
+function uiMachine({ root, chromiumPath }: Checkout, fault: string | null): UiMachine {
   const cwd = join(root, "ui");
   const binary = (name: string): string => join(cwd, "node_modules", ".bin", name);
   return {
     isInstalled: existsSync(binary("rstest")) && existsSync(binary("astro")),
-    hasChromium: existsSync(chromium.executablePath()),
+    hasChromium: existsSync(chromiumPath),
     build: () => buildFailure(binary("astro"), cwd),
     run: (files) => runWith({ cwd, config: "journeys.rstest.config.ts" }, files, fault),
   };

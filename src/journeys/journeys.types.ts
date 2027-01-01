@@ -106,6 +106,9 @@ export type ResultSources = Readonly<{ host: JourneyHost; earlier: Earlier }>;
 /** One run of the runner: where its report goes, and the journey to break. */
 export type RunnerAsk = Readonly<{ reportPath: string; fault: string | null }>;
 
+/** A checkout the journeys run in, and where its Chromium is looked for. */
+export type Checkout = Readonly<{ root: string; chromiumPath: string }>;
+
 /** Where a runner runs: its checkout or package folder, and the config it is given. */
 export type Runner = Readonly<{ cwd: string; config: string }>;
 

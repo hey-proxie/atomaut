@@ -76,4 +76,5 @@ test("the suite's run and the UI's are read as one, and with no report from the 
   assert.equal(verdictOf(mergedRun(suite, skipped))[0], "skipped");
   const none: TestRun = { report: null, output: "suite broke" };
   assert.equal(mergedRun(none, passing), none);
+  assert.equal(mergedRun(suite, none), suite);
 });

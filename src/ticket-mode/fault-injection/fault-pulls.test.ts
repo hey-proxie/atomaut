@@ -71,6 +71,24 @@ test("GitHub merges an approved, armed pull request once the board's rerun of it
   assert.equal(pulls.allMerged(), false);
 });
 
+test("a red required check holds a pull request, with its job's log, until the worker pushes a fix; a push that has nothing to fix moves no head", async () => {
+  const { host, pulls } = world();
+  const red = pulls.open("FIX-1", NOW);
+  const sound = pulls.open("FIX-2", NOW);
+  const headOf = (url: string) => present(host.pullAt(url), "the pull request at the url").head;
+  const [redHead, soundHead] = [headOf(red), headOf(sound)];
+  pulls.failCheck(red, NOW);
+  const held = await host.readPullFeedback(red, "fixture-worker");
+  assert.deepEqual([held?.failing, held?.failedAt, held?.blocked], [["gate"], NOW, true]);
+  const job = present(held?.failures[0].detailsUrl, "the red check's job");
+  assert.match(String(host.checksAndClaims.logs.get(job)), /AssertionError/);
+  pulls.pushFix("FIX-1");
+  pulls.pushFix("FIX-2");
+  assert.deepEqual([headOf(red) === redHead, headOf(sound) === soundHead], [false, true]);
+  const fixed = await host.readPullFeedback(red, "fixture-worker");
+  assert.deepEqual([fixed?.failing, fixed?.blocked, fixed?.verdictAtHead], [[], false, "approved"]);
+});
+
 test("a pull request removed from the merge queue is back in it, and merges, only once the board asks the arm bot to arm it again", async () => {
   const { host, pulls } = world();
   const url = pulls.open("FIX-1", NOW);
