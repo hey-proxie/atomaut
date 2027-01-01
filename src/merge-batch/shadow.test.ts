@@ -88,6 +88,19 @@ test("an interacting attempt takes a partner whose files are known, so a group c
   assert.equal(interaction.grouped.runs - interaction.oneAtATime.runs, 1);
 });
 
+test("the replay puts arrivals in the order of their minutes, so a failed attempt older than a change is tested before it arrives", () => {
+  const later = [pull(1, 100), pull(2, 200, { removals: [removed(50)], mergedAt: at(290) })];
+  const { noInteraction } = shadowed(later);
+  assert.deepEqual(noInteraction.grouped, { landed: 2, returned: 1, runs: 3, runHours: 0.5, landedPerRunHour: 4, delay: { median: 10, p90: 10 } });
+});
+
+test("an interacting attempt follows its partner directly among changes of the same minute", () => {
+  const removals = [removed(1005), removed(2005)];
+  const sameMinute = [pull(1, 0, { removals, mergedAt: at(3000) }), pull(2, 0), pull(3, 0), pull(4, 0)];
+  const { interaction } = shadowed(sameMinute, new Map([1, 2, 3, 4].map((number) => [number, [`${number}.ts`]])));
+  assert.deepEqual([interaction.grouped.runs, interaction.grouped.delay.p90], [13, 110]);
+});
+
 test("the pull requests of a repository are read in the order of their days", () => {
   const days: DayCache = { "2026-12-21": { "o/one": [pull(2, 0)] }, "2026-12-20": { "o/one": [pull(1, 0)] }, "2026-12-22": { "o/two": [pull(9, 0)] } };
   assert.deepEqual(pullsOf(days, "o/one").map(({ number }) => number), [1, 2]);
