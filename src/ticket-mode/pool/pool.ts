@@ -18,6 +18,7 @@ import { claudeLoginSettled } from "../claude-account/claude-login-hold.ts";
 import { tellDecision } from "../decision-telling/tell-decision.ts";
 import { followingOf } from "../followed-pulls/following.ts";
 import { lookAtFollowed } from "../followed-pulls/look.ts";
+import { refreshLine } from "../github-line/live.ts";
 import { heldForFit, isWaitingOnFleetJob, phaseOfRun, tellRun } from "../host-pressure/pool-fit.ts";
 import { noteCommandStopped } from "../host-pressure/pressure-watch/pool-stopped.ts";
 import type { CommandStoppedBody } from "../host-pressure/pressure-watch/pool-stopped.types.ts";
@@ -160,7 +161,7 @@ function watchActions(context: PoolContext) {
     tick: () => runPass(context),
     watchFeedback: () => restackThenWatch(context),
     keptWatchDone: () => context.keptSweep.settled(),
-    reconcile: () => readoptRuns(context),
+    reconcile: async () => { await refreshLine(context); return readoptRuns(context); },
     keepRunsCapped: () => keepRunsCapped(context),
     recoverStalledReviewers: () => recoverStalledReviewers(context),
   };

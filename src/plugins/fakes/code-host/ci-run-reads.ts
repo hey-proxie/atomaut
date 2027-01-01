@@ -4,6 +4,7 @@
  */
 
 import type { CodeHost } from "../../contracts/code-host.types.ts";
+import type { JobLine } from "../../contracts/code-host/ci.types.ts";
 import type { FakeCiRuns } from "../repository/code-host-fake-state.types.ts";
 
 /**
@@ -18,6 +19,20 @@ export function ciRunsOf(state: FakeCiRuns, calls: string[]): Required<Pick<Code
       calls.push(`readCiRun ${key}`);
       state.asked.push(key);
       return state.runs.get(key) ?? null;
+    },
+  };
+}
+
+/**
+ * The read of an organisation's job line (contract 5.19) over what a test seeded, by organisation: null for one it did not seed.
+ * @param lines what the test seeded
+ * @param calls where each read is recorded
+ */
+export function jobLineReadsOf(lines: ReadonlyMap<string, JobLine | null>, calls: string[]): Required<Pick<CodeHost, "readJobLine">> {
+  return {
+    async readJobLine(organisation) {
+      calls.push(`readJobLine ${organisation}`);
+      return lines.get(organisation) ?? null;
     },
   };
 }

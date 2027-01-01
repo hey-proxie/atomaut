@@ -1,6 +1,7 @@
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
 import type { WaitOn } from "../board-view/view-types-and-filters.ts";
-import type { IsFilled, LineOf } from "../filled-tickets/give-way.types.ts";
+import type { Asked, IsFilled, LineOf } from "../filled-tickets/give-way.types.ts";
+import type { GithubGate } from "../github-line/gate.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Claim } from "./admission.types.ts";
 
@@ -12,6 +13,9 @@ export type Wait = Readonly<{ wait: string; brief: string; on?: WaitOn; givesWay
  * is called, the keys of each reviewer started, by its unit, the waits already said, the brief of each re-review `owed` to a head (`url@head`) whose retired reviewer could not be replaced for want of room or of a claim, and what is `starting` now, by what each is called.
  */
 export type FitState = { claims: (Claim & Readonly<{ for: string }>)[]; readonly waits: Map<string, Wait>; readonly reviewerKeys: Map<string, readonly string[]>; readonly said: Set<string>; readonly owed: Map<string, ReviewBrief>; readonly starting: Set<string> };
+
+/** What a pass has settled so far that a reading of its filled starts takes: the answers to those asked, and the gate that holds for GitHub. */
+export type PassSoFar = Readonly<{ asked: Asked; github: GithubGate }>;
 
 /** What a pass keeps for its filled starts: whether a run is filled, and the one answer to them, once one has been asked about. */
 export type FilledStarts = Readonly<{ isFilled: IsFilled; asked: Map<string, Wait | null>; lineOf: LineOf }>;

@@ -94,6 +94,7 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     improvements: undefined,
     ciBudgetMinutes: 300,
     ciHoldPublic: false,
+    githubLineMinutes: 15,
     updateMaxDeferHours: 2,
     reviewComments: [],
   });
@@ -435,6 +436,24 @@ test("HEY-641: tickets.competitive refuses enabled without maxUsd, another numbe
   for (const [value, key] of cases) assert.equal(refused(value), `tickets.competitive${key}`, JSON.stringify(value));
   assert.equal(refused({ _why: "a note", reviewers: 1 }), "accepted");
   assert.throws(() => competitive({ competitive: { builders: 3 } }), /not 3/, "the refusal says the value it was given");
+});
+
+const lineLimits = (tickets: Record<string, unknown>) => {
+  const { githubLineMinutes, openPullLimits } = parseTicketSettings({ clones, tickets }, { home: "/home/me" });
+  return { githubLineMinutes, openPullLimits };
+};
+
+test("HEY-690: the line's threshold is 15 by default and no repository is limited; a limit's repository is kept lower-cased", () => {
+  assert.deepEqual(lineLimits({}), { githubLineMinutes: 15, openPullLimits: undefined });
+  assert.deepEqual(lineLimits({ githubLineMinutes: 0, openPullLimits: { "A11ign/Announcement-Emulator": 6 } }), { githubLineMinutes: 0, openPullLimits: { "a11ign/announcement-emulator": 6 } });
+});
+
+test("HEY-690: a wrong threshold or limit is refused by name", () => {
+  const cases: readonly (readonly [string, unknown])[] = [["githubLineMinutes", -1], ["githubLineMinutes", 1.5], ["githubLineMinutes", "15"],
+    ["openPullLimits", 6], ["openPullLimits", { one: 6 }], ["openPullLimits", { "a/b": 0 }], ["openPullLimits", { "a/b": 1.5 }], ["openPullLimits", { "a/b": "6" }]];
+  for (const [key, value] of cases) {
+    assert.throws(() => lineLimits({ [key]: value }), (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === `tickets.${key}`, JSON.stringify(value));
+  }
 });
 
 const improvements = (tickets: Record<string, unknown>) => parseTicketSettings({ clones, tickets }, { home: "/home/me" }).improvements;

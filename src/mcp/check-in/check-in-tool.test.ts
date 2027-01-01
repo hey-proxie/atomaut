@@ -106,6 +106,12 @@ test("the host says its load, its pressure and of what, its free memory, the ver
   assert.match(text, /Version: v0\.364\.3 deployed, newest release v0\.365\.0/);
 });
 
+test("HEY-690: check_in says that the line for GitHub's jobs holds new tickets, with the figures", async () => {
+  const organisation = { attemptedAt: NOW, readAt: NOW, isHolding: true, figures: { running: 20, waiting: 108, longestMs: 35 * MINUTE, judgedMs: 35 * MINUTE } };
+  const host = { ...HOST, githubLine: { organisations: { a11ign: organisation }, repositories: {}, minutes: 15 } };
+  assert.match(await textOf({ ...ROUTES, "GET /api/host": host }), /\nGitHub a11ign: 20 jobs running, 108 waiting, the longest for 35 min: no new ticket starts there/);
+});
+
 test("at most five errors are listed", async () => {
   const text = await textOf(ROUTES);
   assert.ok(text.includes("error 4") && !text.includes("error 5"), text);
