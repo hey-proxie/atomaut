@@ -60,8 +60,8 @@ test("skips itself by name", ({ skip }) => { skip(); });
 describe.skip("a suite left out", () => { test("inside it", () => {}); });
 `;
 
+/** The fixture's files. `.git` makes it a checkout of its own: the command takes the nearest one for the repository, and the temporary folder may lie inside one. */
 const FILES: Record<string, string> = {
-  // A checkout of its own: the command takes the nearest one for the repository, and the temporary folder may lie inside one.
   ".git": "gitdir: elsewhere",
   "package.json": `{ "type": "module" }`,
   "eslint.config.js": CONFIG,
