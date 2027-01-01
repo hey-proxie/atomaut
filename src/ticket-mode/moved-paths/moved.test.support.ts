@@ -10,6 +10,7 @@ import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/qu
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import type { DiffRow } from "./find.types.ts";
+import { COMMIT_MARK } from "./git-output.ts";
 import type { Branch, Commit, Started } from "./moved.test.support.types.ts";
 
 export const REPO = "announcement-emulator";
@@ -31,7 +32,7 @@ function rowOfLine(line: string): DiffRow {
 }
 
 /** A branch that holds `present`, with no commit that removed anything. */
-export const branchWith = (...present: string[]): Branch => ({ head: "a".repeat(40), present: new Set(present), commits: [], calls: [] });
+export const branchWith = (...present: string[]): Branch => ({ head: "a".repeat(40), start: "a".repeat(40), present: new Set(present), commits: [], calls: [] });
 
 /**
  * Land `commit` on `branch`: what it removes or renames away goes, what it adds comes, and the head moves.
@@ -64,22 +65,39 @@ export const movedGit = (branch: Branch): Git => async (cwd, commandArguments) =
 function answered(branch: Branch, commandArguments: readonly string[]): string {
   const command = commandArguments[0] === "--literal-pathspecs" ? commandArguments[1] : commandArguments[0];
   if (command === "rev-parse") return `${branch.head}\n`;
-  if (command === "ls-tree") return listed(branch, present(commandArguments.at(-1), "the last argument of the git command"));
+  if (command === "ls-tree") return pathsOf(commandArguments).filter((path) => isOn(branch, path)).map((path) => `${path}\0`).join("");
   if (command === "log") return logged(branch, commandArguments);
   if (command === "diff") return diffed(branch, present(commandArguments.at(-1), "the last argument of the git command"));
   throw new Error(`refused: git ${commandArguments.join(" ")}`);
 }
 
-/** What `ls-tree` prints of `path` on `branch`. */
-const listed = (branch: Branch, path: string): string => ([...branch.present].some((file) => file === path || file.startsWith(`${path}/`)) ? `${path}\0` : "");
+/** The paths `commandArguments` name after their `--`. */
+const pathsOf = (commandArguments: readonly string[]): string[] => commandArguments.slice(commandArguments.indexOf("--") + 1);
 
-/** What `log` prints over `branch`: the newest commit since the `--since` of `commandArguments` that removed their last argument. */
+/** Whether `branch` has the file or folder `path`. */
+const isOn = (branch: Branch, path: string): boolean => [...branch.present].some((file) => file === path || file.startsWith(`${path}/`));
+
+/** What `log` prints over `branch` for `commandArguments`: the commits that removed one of the paths asked since `--since`, or, with `--not`, every commit down to the one it names. */
 function logged(branch: Branch, commandArguments: readonly string[]): string {
+  const not = commandArguments.indexOf("--not");
+  if (not !== -1) return newerThan(branch, present(commandArguments[not + 1], "the commit after --not").replace("^@", "")).map(printedCommit).join("");
   const since = Date.parse(present(commandArguments.find((each) => each.startsWith("--since=")), "the since argument of the log command").slice("--since=".length));
-  const path = present(commandArguments.at(-1), "the last argument of the git command");
-  const found = branch.commits.find((commit) => Date.parse(commit.at) >= since && commit.rows.some((row) => doesRemove(row, path)));
-  return found === undefined ? "" : `${found.commit}\0${found.at}\0${found.subject}\n`;
+  const paths = pathsOf(commandArguments);
+  return branch.commits.filter((commit) => Date.parse(commit.at) >= since && commit.rows.some((row) => paths.some((path) => doesRemove(row, path)))).map(printedCommit).join("");
 }
+
+/** The commits of `branch` down to the commit `old`, which ends them when the branch still has it. A head that removed nothing is no commit the stand-in holds, so it is listed as one. */
+function newerThan(branch: Branch, old: string): Commit[] {
+  const at = branch.commits.findIndex(({ commit }) => commit === old);
+  if (at !== -1) return branch.commits.slice(0, at + 1);
+  return old === branch.start ? [...branch.commits, { commit: old, at: "2026-12-01T00:00:00Z", subject: "init", rows: [] }] : branch.commits;
+}
+
+/** One commit, its `commit` id, its time `at`, its `subject` and its `rows`, as `log -z --name-status` prints it: a rename as the removal and the addition `--no-renames` makes of it. */
+const printedCommit = ({ commit, at, subject, rows }: Commit): string => `${COMMIT_MARK}${commit}\0${at}\0${subject}\0\n${rows.flatMap(unrenamed).map(printedRow).join("")}`;
+
+/** A rename of `row` as a removal and an addition; any other row as it is. */
+const unrenamed = (row: DiffRow): DiffRow[] => (row.status === "R" ? [{ status: "D", path: row.path }, { status: "A", path: present(row.to, "the new path of a rename") }] : [row]);
 
 /** Whether a row of `status` at `path` removes the `claimed` path, or a file under that folder. */
 const doesRemove = ({ status, path }: DiffRow, claimed: string): boolean =>
