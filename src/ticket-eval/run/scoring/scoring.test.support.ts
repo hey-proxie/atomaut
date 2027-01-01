@@ -19,6 +19,8 @@ export const OLD = "2000-01-01T00:00:00.000Z";
 const testFile = (imports: string, name: string, body: string): string => `${imports}\nimport assert from "node:assert";\ntest("${name}", () => ${body});\n`;
 export const SUM_TEST = testFile('import { sum } from "./sum.mjs";', "sum adds", "assert.equal(sum(1, 2), 3)");
 const HOST_TEST = testFile("", "needs the host", "assert.fail()");
+/** Passes on the first run in a tree and fails on every later one. */
+const FLAKY_TEST = testFile('import { existsSync, writeFileSync } from "node:fs";', "flips", '{ if (existsSync("ran")) assert.fail("the second run"); writeFileSync("ran", ""); }');
 
 /** Runs the named test files, or every one, and writes the report where the run asks, as rstest's JSON reporter does. */
 const RUNNER = `import { readdirSync, writeFileSync } from "node:fs";
@@ -60,13 +62,13 @@ export function scoringWorld(): ScoringWorld {
 }
 
 /** Writes the case `key` of `world`, whose merged work left `sum.test.mjs` as `merged` says. */
-export function writeScoredCase(world: ScoringWorld, key: string, merged: "plain" | "withHostTest" = "plain"): void {
+export function writeScoredCase(world: ScoringWorld, key: string, merged: "plain" | "withHostTest" | "withFlakyTest" = "plain"): void {
   writeCase(world, { key });
   const held = join(casesDirectory(world.stateDir), key, "held-out");
   const { preWork, repository } = world.target;
   const diff = (...paths: string[]) => fixtureGit(repository, "diff", preWork, world.answers[merged], "--", ...paths);
   writeFileSync(join(held, "merged.diff"), diff());
-  writeFileSync(join(held, "tests.diff"), diff("sum.test.mjs"));
+  writeFileSync(join(held, "tests.diff"), diff("sum.test.mjs", ...(merged === "withFlakyTest" ? ["flaky.test.mjs"] : [])));
 }
 
 /** Writes by hand a scoring of the plain case `key` of `world`, not scorable for `reason` when one is given, as an earlier calibration would have left it. */
@@ -98,7 +100,8 @@ function scoringRepository(repository: string) {
   });
   const plain = commit(repository, { "sum.mjs": "export const sum = (a, b) => a + b;\n", "sum.test.mjs": SUM_TEST });
   const withHostTest = commit(repository, { "sum.test.mjs": `${SUM_TEST}test("sum adds on the host", () => assert.fail());\n` });
-  return { repository, preWork, answer: plain, testsDiff: "", answers: { plain, withHostTest } };
+  const withFlakyTest = commit(repository, { "sum.test.mjs": SUM_TEST, "flaky.test.mjs": FLAKY_TEST });
+  return { repository, preWork, answer: plain, testsDiff: "", answers: { plain, withHostTest, withFlakyTest } };
 }
 
 function commit(repository: string, files: Readonly<Record<string, string>>): string {

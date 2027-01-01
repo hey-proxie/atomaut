@@ -25,7 +25,7 @@ test("a published test names what its error line holds, never the line, and the 
   const list = setAsideList(tableOf([row({ setAside: tests })], { measuredAt: null, node: null }));
   assert.deepEqual(list.split("\n").filter((line) => line !== "").map((line) => line.replace(/^- .*?: (t\d).*$/, "$1")), [
     "### The error line names a cgroup or systemd", "t0", "### The error line names the suite slots", "t1", "### The error line names herdr", "t2",
-    "### The error line names none of these", "t3", "### No error line (a skipped test has none)", "t4",
+    "### The error line names none of these", "t3", "### No error line is kept (a skipped test has none)", "t4",
   ]);
   assert.equal(setAsideList(TABLE).includes("###"), false);
 });

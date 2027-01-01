@@ -28,3 +28,11 @@ test("a case is sorted and proved, no builder is asked for, and it is not measur
   await calibrateWorld(world);
   assert.equal(scoringOf(world, "ABC-1")?.measuredAt, scored?.measuredAt);
 });
+
+test("a test that failed only in a later run keeps the error line of that run", { skip }, async () => {
+  const world = scoringWorld();
+  writeScoredCase(world, "ABC-1", "withFlakyTest");
+  await calibrateWorld(world);
+  const flips = scoringOf(world, "ABC-1")?.setAside.find(({ title }) => title === "flips");
+  assert.deepEqual(flips, { file: "flaky.test.mjs", title: "flips", kind: "unsteady", error: "the second run" });
+});

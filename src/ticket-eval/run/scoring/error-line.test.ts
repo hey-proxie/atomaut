@@ -18,6 +18,12 @@ test("paths, secrets and addresses are taken out of the line", () => {
   assert.equal(of(`refused ${key} for ${address}`), "refused <redacted: aws-access-key> for <redacted: email address>");
 });
 
+test("a path that names a need of the host leaves the need's name, so the line still says it", () => {
+  assert.equal(of("mkdir '/sys/fs/cgroup/x.slice'"), "mkdir <cgroup path>");
+  assert.equal(of("connect ENOENT /run/user/1/herdr/herdr.sock"), "connect ENOENT <herdr path>");
+  assert.equal(of("open /var/lib/x/suite-slots/1"), "open <suite-slots path>");
+});
+
 test("a report with no error, or one with nothing to say, keeps none", () => {
   for (const errors of [undefined, [], [null], [{}], [{ message: "\n \n" }], "boom"]) assert.equal(errorLine(errors), undefined, JSON.stringify(errors));
 });
