@@ -19,7 +19,7 @@ const run = promisify(execFile);
 const REMAKE = "a patch is tried once on a problem, so propose the passage in other words";
 
 /** A base older than this is stale. */
-export const BASE_AGE_MS = 14 * DAY_MS;
+const BASE_AGE_MS = 14 * DAY_MS;
 const COMMIT_MESSAGE = "fix(brief): add one passage against a repeated problem";
 
 /** The `origin` of the checkout `source`, and the default branch there. THROWS when it has none. */

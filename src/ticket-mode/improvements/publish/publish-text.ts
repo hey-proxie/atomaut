@@ -11,7 +11,7 @@ import type { Added, Qualified } from "./publish.types.ts";
 
 export const TITLE = "fix(brief): add one passage to the worker's brief against a repeated problem";
 /** What holds the brief, which the draft's Acceptance runs. */
-export const ACCEPTANCE_COMMAND = "node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/worker-files/worker-brief.test.ts";
+const ACCEPTANCE_COMMAND = "node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/worker-files/worker-brief.test.ts";
 
 const digest = (text: string, length: number): string => createHash("sha256").update(text).digest("hex").slice(0, length);
 

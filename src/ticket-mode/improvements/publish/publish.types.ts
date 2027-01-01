@@ -43,7 +43,7 @@ export type Qualified = Readonly<{ folder: string; proposal: Proposal; attempt: 
 export type Target = Readonly<{ source: string; url: string; repository: string; branch: string }>;
 
 /** The tried candidate made again, and the branch its draft is opened from. */
-export type Remade = Qualified & Readonly<{ made: MadeCandidate; target: Target; head: string; work: string }>;
+export type Remade = Qualified & Readonly<{ made: MadeCandidate; target: Target; head: string }>;
 
 /** The files a draft's commit adds beside the passage. */
 export type Added = Readonly<{ path: string; text: string }>;

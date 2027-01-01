@@ -61,7 +61,7 @@ async function published(ask: PublishAsk, board: Board, publishing: Publishing):
 }
 
 /** What `publish` is asked by `argv`. THROWS the usage unless it names one proposal. */
-export function publicationOf(argv: string[]): PublishAsk {
+function publicationOf(argv: string[]): PublishAsk {
   const { values, positionals } = parseArgs({ args: argv, options: { repo: { type: "string" } }, allowPositionals: true });
   if (positionals.length !== 1) throw new Error(`publish needs the id of one proposal, which \`atomaut improve list\` shows\n${USAGE}`);
   return { id: positionals[0], repo: values.repo ?? null };

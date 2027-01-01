@@ -73,7 +73,7 @@ function remade(found: Qualified, ask: PublishAsk, dependencies: PublishDependen
   const work = join(folder, WORK_DIR);
   const made = treeOf(dependencies).remake({ source: target.source, patch: join(folder, "patch.diff"), work, at: attempt.base });
   refuseOtherCandidate(found, made);
-  return { ...found, made, target, work, head: branchOf(attempt.fingerprint, attempt.patchHash) };
+  return { ...found, made, target, head: branchOf(attempt.fingerprint, attempt.patchHash) };
 }
 
 /** Where the draft of `ask` goes, from the checkout its `repo` names, by the code host and git of `dependencies`. */
