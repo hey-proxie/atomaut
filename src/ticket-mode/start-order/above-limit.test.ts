@@ -75,11 +75,9 @@ test("HEY-679: a round given a free place is not marked, whatever an earlier sta
   assert.deepEqual(started(free), [["ROUND", undefined]]);
 });
 
-test("HEY-679: no round starts above the limit while a short run that has waited is due, so the next free place is its own", () => {
-  const request = { id: "w1", queuedAt: 0, phase: "queued", mode: "quick", request: "x", agent: "mcp" } as unknown as NonNullable<Queue["writers"]>[number];
-  const waiting = boardOf(FULL, { writers: [request] });
-  assert.deepEqual(started(waiting, { now: 10 * 60_000 }), []);
-  assert.deepEqual(started(waiting, { now: 60_000 }), [["FIRST-ROUND", true]]);
+test("HEY-679: no round starts above the limit while a due short run waits, so the next free place is its own", () => {
+  const full = boardOf(FULL);
+  assert.deepEqual(started(full, { isShortRunWaiting: true }), []);
 });
 
 testEach("HEY-679: a talk session keeps its turn", [

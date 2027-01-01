@@ -193,6 +193,18 @@ test("HEY-284: a higher-priority ticket run that is ready does not go before a d
   assert.deepEqual([decider, other, starts], ["running", "queued", 1]);
 });
 
+test("HEY-679: a round does not start above the limit while a new-ticket request that has waited 5 minutes has no place", async () => {
+  const board = await fullBoard();
+  ask(board, { id: "w1", queuedAt: WAITED, agent: "mcp" });
+  const round = { review: [{ repo: "nbl-ui-netbox", url: "https://github.com/a11ign/nbl-ui-netbox/pull/1" }], feedback: "rename it" };
+  board.store.set(changeEntry(board.store.get(), "NBF-2", round));
+  await board.pool.tick();
+  assert.equal(board.ready(), "queued");
+  board.free();
+  await board.pool.tick();
+  assert.equal(board.phase("w1"), "running");
+});
+
 test("HEY-679: a deciding round that once ran above the limit starts in a free place with no such mark", async () => {
   const { marked } = await decidingRound({ change: (queue) => changeEntry(queue, "NBF-1", { aboveLimit: true }) });
   assert.equal(marked("NBF-1"), undefined);

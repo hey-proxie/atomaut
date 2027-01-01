@@ -10,10 +10,9 @@ import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { isLive } from "../../queue/queue-entries-and-outcomes.ts";
 import { runOf, slotsHeld } from "../../queue/queue-transitions.ts";
 import { afterPriority, isSelfQueuedFinding } from "../../self-queued/after-priority.ts";
-import { shortRunTurns } from "../../short-run-turn/turn.ts";
 import { inStartOrder } from "../../start-order/order.ts";
 import { isPassedOver } from "../passed-over.ts";
-import type { LimitMark, Offer, Offering, StartGiven, StartWalk, WalkReading } from "../queue.types.ts";
+import type { AboveLimitReading, LimitMark, Offer, Offering, StartGiven, StartWalk, WalkReading } from "../queue.types.ts";
 import { isAwaitingOnlyReads, isKeepingSlot, isStartable } from "./held-back.ts";
 
 /**
@@ -40,12 +39,13 @@ import { isAwaitingOnlyReads, isKeepingSlot, isStartable } from "./held-back.ts"
  * @param given.cores the host's number of cores
  * @param given.now the pool's clock, when it gives one
  * @param given.fits whether a run fits the host, asked once for a run that everything else lets start
+ * @param given.isShortRunWaiting whether a due short run waits for the next free place, so that no round starts above the limit
  */
 export function nextStarts(queue: Queue, given: StartGiven): Entry[] {
-  const { load, cores, now, fits = () => true } = given;
+  const { load, cores, now, fits = () => true, isShortRunWaiting = false } = given;
   if (queue.paused || load > cores) return [];
   const free = queue.max - slotsHeld(queue);
-  const { walked, kept, stacks } = free > 0 ? walkStarts(queue, { free, now, fits }) : walkAboveLimit(queue, { now, fits });
+  const { walked, kept, stacks } = free > 0 ? walkStarts(queue, { free, now, fits }) : walkAboveLimit(queue, { now, fits, isShortRunWaiting });
   const mark: LimitMark = free > 0 ? {} : { aboveLimit: true };
   const started = new Set(walked.filter((entry) => !kept.has(entry)));
   return queue.entries.filter((entry) => started.has(entry)).map((entry) => asChosen(entry, stacks, mark));
@@ -66,16 +66,14 @@ function asChosen(entry: Entry, stacks: StartWalk["stacks"], mark: LimitMark): E
  * What a walk comes to when every place is taken (HEY-679): the first round on an open pull request that may start and fits the host takes one place above the limit, unless a run that started there still holds it. A talk session, a plan's next
  * step and new work never do. A PERSON KEEPS THEIR TURN: while a due short run waits, or a talk session is ahead of every round in the order, no round starts above the limit, so the next place that comes free is theirs. PURE.
  * @param queue the board's queue of runs
- * @param reading the pool's clock and whether a run fits the host
+ * @param reading the pool's clock, whether a run fits the host, and whether a due short run waits
  */
-function walkAboveLimit(queue: Queue, { now, fits }: Omit<WalkReading, "free">): StartWalk {
-  const free = isExtraPlaceTaken(queue) || isShortRunDue(queue, now) ? 0 : 1;
+function walkAboveLimit(queue: Queue, reading: AboveLimitReading): StartWalk {
+  const { now, fits, isShortRunWaiting } = reading;
+  const free = isShortRunWaiting || isExtraPlaceTaken(queue) ? 0 : 1;
   const walk = walkStarts(queue, { free, now, fits: (entry) => entry.talk === true || fits(entry), only: isOnOpenPull });
   return { ...walk, walked: walk.walked.filter(isOpenPullRound) };
 }
-
-/** Whether a short run of `queue` has waited long enough at `now` to take the next free place (HEY-284). Without a clock none has. PURE. */
-const isShortRunDue = (queue: Queue, now: number | undefined): boolean => now !== undefined && shortRunTurns(queue, now).some(({ due }) => due);
 
 /** Whether the one place above the limit of `queue` is in use: a run that started there is live, and more places are held than the limit. PURE. */
 const isExtraPlaceTaken = (queue: Queue): boolean => slotsHeld(queue) > queue.max && queue.entries.some((entry) => entry.aboveLimit === true && isLive(entry));

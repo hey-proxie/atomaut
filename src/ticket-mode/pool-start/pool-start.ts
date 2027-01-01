@@ -14,6 +14,7 @@ import { nextStarts } from "../queue-store/queue/starts.ts";
 import { isAwaitingPushAnswer } from "../repo-holds/push-access.ts";
 import { nothingToOffer, startDueShortRuns, startWaitingRuns, withStarting } from "../short-run-turn/start.ts";
 import type { Starters } from "../short-run-turn/start.types.ts";
+import { shortRunTurns } from "../short-run-turn/turn.ts";
 import { isDraining, isRebootHeld } from "./pool-drain.ts";
 import { heldRuns, noteFillCompleted, noteFillHeld, noteFillHolding } from "./pool-figures.ts";
 import { followOverlaps, recordStacks } from "./pool-overlap.ts";
@@ -134,7 +135,9 @@ async function chooseRuns({ context, load, cores, at, short }: ChosenRunsArgumen
   let unfit = short.unfit;
   const chosen = await startsAfterLoginCheck(context, () => {
     const gate = fitGate(context, short.deciders);
-    const next = nextStarts(withStarting(context.store.get(), short.deciders), { load, cores, now: at, fits: gate.fits });
+    const queue = withStarting(context.store.get(), short.deciders);
+    const isShortRunWaiting = shortRunTurns(queue, at).some(({ due }) => due);
+    const next = nextStarts(queue, { load, cores, now: at, fits: gate.fits, isShortRunWaiting });
     unfit = new Map([...short.unfit, ...gate.waiting]);
     return next;
   });
