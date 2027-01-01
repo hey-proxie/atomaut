@@ -180,3 +180,27 @@ testEach("HEY-588: link and unlink add to their answer that the blockers could n
   const answer = await call(tool, { key: "A11-1", other: "A11-2", kind: "blocks", reason: "r", confirm: true }, routes);
   assert.deepEqual({ text: answer.text, isError: answer.isError }, { text, isError: undefined });
 });
+
+test("HEY-674: file_ticket sends the findings, needs no description with them, and says which were taken", async () => {
+  const routes: Routes = { "POST /api/tracker/tickets": { key: "A11-482", url: "u", team: "A11", label: "Ticket mode", title: "t", findings: ["found:A11-1:aa", "found:A11-2:bb"] } };
+  const answer = await call("file_ticket", { title: "t", findings: ["found:A11-1:aa"], confirm: true }, routes);
+  assert.equal(answer.text, "filed A11-482 \"t\" in A11 with label Ticket mode: u\ntaken from the queue (2): found:A11-1:aa, found:A11-2:bb");
+  assert.deepEqual(answer.calls[0].body, { title: "t", priority: "none", findings: ["found:A11-1:aa"], confirm: true });
+});
+
+test("HEY-674: file_ticket says a ticket whose findings could not be marked is not finished", async () => {
+  const routes: Routes = { "POST /api/tracker/tickets": { key: "A11-482", url: "u", team: "A11", label: "", title: "t", findings: ["a"], unmarked: "finish with filing_merge" } };
+  const answer = await call("file_ticket", { title: "t", findings: ["a"], confirm: true }, routes);
+  assert.equal(answer.text, "filed A11-482 \"t\" in A11: u\nNOT FINISHED: finish with filing_merge");
+});
+
+testEach("HEY-674: file_ticket asks the board nothing", [
+  { name: "without confirm, saying how many findings it would take", args: { title: "t", findings: ["a", "b"] }, said: /filing "t" from 2 named findings and the others of each group needs confirm: true/ },
+  { name: "with findings that are no list", args: { title: "t", findings: "all", confirm: true }, said: /^findings must be a list of 1 to 50 held filings' ids$/ },
+  { name: "with no findings and no description", args: { title: "t", confirm: true }, said: /^description must be a non-empty string/ },
+], async ({ args: arguments_, said }) => {
+  const answer = await call("file_ticket", arguments_);
+  assert.equal(answer.isError, true);
+  assert.match(answer.text, said);
+  assert.deepEqual(answer.calls, []);
+});

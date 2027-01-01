@@ -1,4 +1,5 @@
 import type { Unreadable } from "../../lib/unreadable.types.ts";
+import type { HeldCounts } from "../../ticket-mode/board-filing/into-ticket/into-ticket.types.ts";
 import type { ListedAnswers, RunChange } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
 import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import type { PaperworkHold } from "../../ticket-mode/paperwork/held-now.types.ts";
@@ -29,6 +30,8 @@ export type Attention = Readonly<{ items: readonly LanedItem[]; counts: Readonly
 export type CheckIn = Readonly<{
   since: number; attention: Attention | null; changes: readonly RunChange[]; running: readonly RunningRow[]; queued: readonly QueuedRow[];
   asks: readonly AskRow[];
+  /** How many findings are held (HEY-674), null when the filings were not read or the board gives no counts. */
+  heldFindings: HeldCounts | null;
   /** The longest wait first; such a round is in no other list. */
   waitingRounds: readonly WaitingRoundRow[];
   slotIdle: readonly SlotIdleRow[];

@@ -13,6 +13,9 @@ export type PlacedGroup = Readonly<{ group: TicketGroup; placement: Placement }>
 /** A tracker's answer that a ticket covers the finding. */
 export type Covered = Extract<Covering, { state: "covered" }>;
 
+/** What settles a group while its ids are taken (HEY-674). */
+export type Settling = () => Promise<void>;
+
 /** The key of a ticket the tracker has filed. */
 export type FiledTicket = { key: string };
 

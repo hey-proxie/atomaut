@@ -8,6 +8,8 @@ import { oneLine } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
+import { FINDINGS_SCHEMA, findingsArgument, takenWords } from "../tool-findings.ts";
+import type { TakenAnswer } from "../tool-findings.types.ts";
 import type { ChoiceSpec, Filed, FiledOnOwner, Linked, Moved, TrackerToolDependencies, Unlinked } from "./tracker-tools.types.ts";
 
 /** How long a filing that names a repository may take: the board may send it on to another board, which the usual limit would give up on while it files. */
@@ -51,13 +53,13 @@ export function trackerTools(dependencies: TrackerToolDependencies): Tool[] {
 
 function fileTicketTool(dependencies: TrackerToolDependencies): Tool {
   return actionTool({ name: "file_ticket", title: "File a ticket", annotations: WRITES_TRACKER,
-    inputSchema: objectSchema({ title: { type: "string", description: "the ticket's title, one line of at most 200 characters" }, description: { type: "string", description: "the ticket's description, in markdown" },
+    inputSchema: objectSchema({ title: { type: "string", description: "the ticket's title, one line of at most 200 characters" }, description: { type: "string", description: "the ticket's description, in markdown; may be left out with findings" }, findings: FINDINGS_SCHEMA,
       priority: { type: "string", enum: [...PRIORITIES], description: "the ticket's priority; none when left out" }, parent: { ...KEY_SCHEMA, description: "the key of the ticket this one is part of, such as A11-475" },
       repo: { type: "string", description: "the clone key of the repository the ticket is for, such as atomaut: give it when you know it, so a ticket for a repository that moved is not filed on this board" },
-      who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["title", "description", "confirm"]),
+      who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["title", "confirm"]),
     description: "File a ticket in the tracker through the board's tracker adapter, in the parent's team (else tickets.pick's team, else the workspace's only one), with the instance's ticket label "
       + "(tickets.providers.tracker.ticketLabel) and a Decisions entry saying it was filed here. Refused, filing nothing, when that label is unset or the team lacks it. When repo names a clone whose repository moved, it is filed on the "
-      + "board that owns that repository (the connection in connections.json that lists it in repos), or refused naming where it went. Needs confirm: true." }, (arguments_) => fileTicket(dependencies, arguments_));
+      + "board that owns that repository (the connection in connections.json that lists it in repos), or refused naming where it went. With findings, one ticket is filed from those held filings, and is refused with a repo that moved. Needs confirm: true." }, (arguments_) => fileTicket(dependencies, arguments_));
 }
 
 function commentTool(dependencies: TrackerToolDependencies): Tool {
@@ -181,12 +183,14 @@ async function commentOn(dependencies: TrackerToolDependencies, arguments_: Argu
  */
 async function fileTicket(dependencies: TrackerToolDependencies, arguments_: Arguments): Promise<ToolAnswer> {
   const title = textArgument(arguments_, "title");
-  const description = textArgument(arguments_, "description");
+  const findings = findingsArgument(arguments_);
+  const description = findings === undefined ? textArgument(arguments_, "description") : optionalText(arguments_, "description");
   const priority = choiceArgument({ args: arguments_, name: "priority", names: PRIORITIES, fallback: "none" });
   const parent = arguments_.parent === undefined ? undefined : keyArgument(arguments_, "parent");
   const repository = optionalText(arguments_, "repo");
-  const unconfirmed = confirmRefusal(arguments_, `filing "${oneLine(title, 80)}"`);
-  return unconfirmed ?? sendTicket(dependencies, withWho(arguments_, { title, description, priority, ...(parent !== undefined && { parent }), ...(repository !== undefined && { repo: repository }), confirm: true }));
+  const taking = findings === undefined ? "" : ` from ${findings.length} named finding${findings.length === 1 ? "" : "s"} and the others of each group`;
+  const unconfirmed = confirmRefusal(arguments_, `filing "${oneLine(title, 80)}"${taking}`);
+  return unconfirmed ?? sendTicket(dependencies, withWho(arguments_, { title, ...(description !== undefined && { description }), priority, ...(parent !== undefined && { parent }), ...(repository !== undefined && { repo: repository }), ...(findings !== undefined && { findings }), confirm: true }));
 }
 
 /**
@@ -197,7 +201,7 @@ async function fileTicket(dependencies: TrackerToolDependencies, arguments_: Arg
  */
 async function sendTicket(dependencies: TrackerToolDependencies, body: Readonly<Record<string, unknown>>): Promise<ToolAnswer> {
   const { repo } = body;
-  const filed = (await dependencies.board.send("/api/tracker/tickets", body, { accepts: true, ...(repo !== undefined && { timeoutMs: ELSEWHERE_MS }) })) as Filed | FiledOnOwner;
+  const filed = (await dependencies.board.send("/api/tracker/tickets", body, { accepts: true, ...(repo !== undefined && { timeoutMs: ELSEWHERE_MS }) })) as (Filed & TakenAnswer) | FiledOnOwner;
   if ("movedTo" in filed) return { text: `filed ${filed.key} on ${filed.board} (${String(repo)} moved to ${filed.movedTo}): ${filed.url}` };
-  return { text: `filed ${filed.key} "${oneLine(filed.title, 90)}" in ${filed.team}${filed.label === "" ? "" : ` with label ${filed.label}`}: ${filed.url}` };
+  return { text: `filed ${filed.key} "${oneLine(filed.title, 90)}" in ${filed.team}${filed.label === "" ? "" : ` with label ${filed.label}`}: ${filed.url}${takenWords(filed)}` };
 }

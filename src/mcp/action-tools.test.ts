@@ -394,3 +394,10 @@ test("HEY-285: dismiss reads a ticket key that looks like a request id as the ti
   const answer = await act("dismiss", { key: "website-12", confirm: true }, routes);
   assert.deepEqual(posts(answer.calls).filter(({ path }) => path.startsWith("/api/writer/")), []);
 });
+
+test("HEY-674: add_decision sends the findings and says which were taken", async () => {
+  const routes = { ...ROUTES, "POST /api/queue/A11-1/decision": { key: "A11-1", added: true, heading: "## Decisions (x)", findings: ["found:A11-2:bb"] } };
+  const { text, calls } = await act("add_decision", { key: "A11-1", text: "Take it.", findings: ["found:A11-2:bb"] }, routes);
+  assert.match(text, /\ntaken from the queue \(1\): found:A11-2:bb$/);
+  assert.deepEqual(calls[0].body, { text: "Take it.", findings: ["found:A11-2:bb"] });
+});
