@@ -3,8 +3,11 @@
  * the source sees, and turned into the importer map the module takes.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { describe, test } from "node:test";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, describe, test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { chainToRowMode, mixedCycles, rowModeEdges, seamDrift, stronglyConnectedComponents } from "./import-cycles.ts";
 import type { Sides } from "./import-cycles.types.ts";
@@ -112,8 +115,14 @@ describe("chainToRowMode", () => {
   });
 });
 
-test("the module imports only its types, so it resolves in an installed copy, which ships no scripts/", () => {
-  const source = readFileSync(new URL("import-cycles.ts", import.meta.url), "utf8");
-  const imported = source.matchAll(/^import .* from "(.+)";$/gm).map((match) => match[1]).toArray();
-  assert.deepEqual(imported, ["./import-cycles.types.ts"]);
+const installed = mkdtempSync(join(tmpdir(), "import-cycles-alone-"));
+after(() => rmSync(installed, { recursive: true, force: true }));
+
+test("the module imports only its types, so it resolves in an installed copy, which ships no scripts/", async () => {
+  const copy = join(installed, "import-cycles.ts");
+  copyFileSync(new URL("import-cycles.ts", import.meta.url), copy);
+  const alone = await import(pathToFileURL(copy).href);
+  const components = alone.stronglyConnectedComponents(importerMap([["a", "b"], ["b", "a"]]));
+  assert.deepEqual(sorted(components), [["a", "b"]],
+    "the module runs with no other file beside it");
 });
