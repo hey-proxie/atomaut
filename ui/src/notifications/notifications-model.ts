@@ -52,7 +52,7 @@ export function writerNotificationOf(run: Run, queue: QueueReading = NO_QUEUE): 
  */
 function noteOf(run: Run): string | null {
   const nothing = nothingNoteOf(run);
-  if (!("mendedBy" in run)) return nothing;
+  if (run.mendedBy === undefined) return nothing;
   return nothing === null ? "Failed first, then filed on its retry" : `Failed first; its retry found ${nothing.replace("Nothing", "nothing")}`;
 }
 

@@ -8,6 +8,7 @@ import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { askedAgain, retryWriter } from "../outside-calls/failed-retry.ts";
 import { dismissFinishedWriters, dismissWriter, emptyQueue, STOPPED_ON_THE_BOARD } from "../queue-store/queue.ts";
+import { shownWriter } from "../queue-view/queue-view.ts";
 import { writersViewOf } from "../read-routes.ts";
 import type { MendableRun } from "./mended-request.types.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";
@@ -31,7 +32,7 @@ const askedTwice = (over: Partial<MendableRun>): Queue =>
 const shown = (queue: Queue, id = "w1") => present(writersViewOf(queue).runs.find((run) => run.id === id), `the request ${id}`);
 const outcomeOf = (queue: Queue) => {
   const run = shown(queue);
-  return [run.status, run.tickets.map(({ key }) => key), run.afterWriting, "mendedBy" in run ? run.mendedBy : null];
+  return [run.status, run.tickets.map(({ key }) => key), run.afterWriting, run.mendedBy ?? null];
 };
 const DONE_BY = (by: string) => ["done", ["A11-917"], { queued: 1 }, by];
 const STILL_FAILED = ["failed", [], undefined, null];
@@ -97,3 +98,14 @@ test("HEY-691: dismissing a failed retry leaves the first request failed, with n
   const cleared = dismissWriter(retried({ failure: "again" }), "w1-retry");
   assert.deepEqual(cleared.writers, [{ ...FAILED, retried: true }]);
 });
+
+test("HEY-691: the queue read, which board_status reads, names the retry and its ticket, before and after it leaves the board", () => {
+  for (const queue of [retried(FILED), dismissWriter(retried(FILED), "w1-retry")]) assertNamesRetry(queue);
+});
+
+/** Asserts that the first request of `queue`, as the queue read sends it, names its retry and the ticket, without the record kept on it. */
+function assertNamesRetry(queue: Queue) {
+  const runs = present(queue.writers, "the queue's requests");
+  const [first] = runs.map((run) => shownWriter(run, runs));
+  assert.deepEqual([first.tickets, first.mendedBy, "mended" in first], [[TICKET], "w1-retry", false]);
+}

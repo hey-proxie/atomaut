@@ -14,5 +14,8 @@ export type MendableRun = WriterRun & Readonly<{
   retriedBefore?: string;
 }>;
 
+/** A request as the board sends it: without what is kept only to read it, and naming the retry that mended it. */
+export type ShownRun<Run extends MendableRun> = Omit<Run, "startedFrom" | "boardRecords" | "mended" | "retriedBefore"> & Readonly<{ mendedBy?: string }>;
+
 /** Whether a request stays on the board. */
 export type IsKept = (run: MendableRun) => boolean;
