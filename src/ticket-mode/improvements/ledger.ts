@@ -10,6 +10,7 @@ import type { Attempt, Candidate, EndedLine, LedgerLine, StartedLine } from "./l
 
 /** How long a problem waits after a live attempt that did not help. */
 export const WAIT_MS = 30 * DAY_MS;
+const WEEK_MS = 7 * DAY_MS;
 
 export const ledgerPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "improvements", "ledger.jsonl");
 
@@ -53,12 +54,15 @@ export function attemptsOf(lines: readonly LedgerLine[]): Attempt[] {
   return lines.filter((line): line is StartedLine => line.kind === "start").map((line) => ({ ...line, end: ends.get(line.id) ?? null }));
 }
 
+/** Whether an attempt, by its `mode` and `end`, was a live one that could have spent on trials: an interrupted one may have. */
+const hasSpent = ({ mode, end }: Attempt): boolean => mode === "live" && end?.ran !== false;
+
 /** Whether a live attempt showed no gain, by its `end`: rejected, inconclusive, or none, interrupted before it could say. */
 const didNotHelp = ({ end }: Attempt): boolean => end === null || end.verdict === "rejected" || end.verdict === "inconclusive";
 
 /** Why the patch `patchHash` on the problem `fingerprint` may not be tried at `now` after `attempts`, or null when it may. PURE. */
 export function refusalOf(attempts: readonly Attempt[], { fingerprint, patchHash }: Candidate, now: number): string | null {
-  const tried = attempts.find((each) => each.mode === "live" && each.fingerprint === fingerprint && each.patchHash === patchHash);
+  const tried = attempts.find((each) => hasSpent(each) && each.fingerprint === fingerprint && each.patchHash === patchHash);
   if (tried !== undefined) return `this patch was already tried on this problem (attempt ${tried.id})`;
   const until = waitsUntil(attempts, fingerprint, now);
   return until === null ? null : `this problem waits until ${new Date(until).toISOString()} after an attempt that did not help`;
@@ -66,7 +70,21 @@ export function refusalOf(attempts: readonly Attempt[], { fingerprint, patchHash
 
 /** Until when the problem `fingerprint` waits at `now` after `attempts`, or null when it does not. A simulated attempt measured nothing, so it makes none wait. PURE. */
 export function waitsUntil(attempts: readonly Attempt[], fingerprint: string, now: number): number | null {
-  const failed = attempts.filter((each) => each.fingerprint === fingerprint && each.mode === "live" && didNotHelp(each));
+  const failed = attempts.filter((each) => each.fingerprint === fingerprint && hasSpent(each) && didNotHelp(each));
   const until = Math.max(...failed.map(({ at, end }) => (end === null ? at : end.at) + WAIT_MS));
   return until > now ? until : null;
+}
+
+/**
+ * Why the problem `fingerprint` may not be tried on `inputs` again after `attempts`, or null when it may: a live attempt on them that ran no trial would only stop the same way. PURE.
+ */
+export function unchangedRefusal(attempts: readonly Attempt[], fingerprint: string, inputs: string): string | null {
+  const stopped = attempts.find((each) => each.mode === "live" && each.fingerprint === fingerprint && each.end?.inputs === inputs);
+  return stopped === undefined ? null : `nothing has changed since attempt ${stopped.id}, which ran no trial: ${stopped.end?.reason}`;
+}
+
+/** Why no live attempt may start at `now`, when `attempts` hold `perWeek` of them from the last 7 days, or null. PURE. */
+export function weeklyRefusal(attempts: readonly Attempt[], now: number, perWeek: number): string | null {
+  const recent = attempts.filter((each) => hasSpent(each) && now - each.at < WEEK_MS);
+  return recent.length < perWeek ? null : `${recent.length} live attempts started in the last 7 days, and ${perWeek} may`;
 }
