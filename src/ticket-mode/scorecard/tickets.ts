@@ -6,6 +6,7 @@ import { runViewOf } from "../outcomes/rollup.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import type { RetroEvent } from "../retro-figures/record.types.ts";
 import { blockedStretches, repositoriesByTicket, UNKNOWN_REPOSITORY } from "../retro-figures/samples.ts";
+import { cardsOf, isPersonAct, repliesOf } from "./human-time.ts";
 import type { Blocked, Found, Own, ScorecardSources, Spend, Standing, TicketFacts } from "./scorecard.types.ts";
 
 /** Why the board queues a ticket again while its plan goes on. */
@@ -21,7 +22,7 @@ export function ticketsOf(sources: ScorecardSources): TicketFacts[] {
     const own = ownOf(found.get(ticket) ?? { events: [], records: [], entry: undefined }, hosted);
     const waits = (blocked.get(ticket) ?? []).map(({ at, ms }): Blocked => ({ from: ms === null ? null : at - ms, to: at }));
     const named = repositories.get(ticket) ?? [];
-    return { ticket, repositories: named.length > 0 ? named : [UNKNOWN_REPOSITORY], ...factsOf(own, sources.prices ?? []), blocked: waits };
+    return { ticket, repositories: named.length > 0 ? named : [UNKNOWN_REPOSITORY], ...factsOf(own, sources.prices ?? []), ...peopleOf(own), blocked: waits };
   });
 }
 
@@ -74,6 +75,12 @@ function supersededOf(records: readonly OutcomeRecord[], queued: ReadonlySet<str
 /** The facts of `own` that need no other source than itself and the `prices`. PURE. */
 const factsOf = (own: Own, prices: readonly PriceRow[]) => ({
   standing: standingOf(own), reviews: reviewsOf(own.records), spends: spendsOf(own.records, prices), reopenedAt: reopenedAt(own), mergedAt: own.merges.values().map(({ at }) => at).toArray(),
+});
+
+/** What a ticket needed of people, by its `events`, and when they or the `records` first saw it. PURE. */
+const peopleOf = ({ events, records }: Own) => ({
+  firstAt: Math.min(...events.map(({ at }) => at), ...records.flatMap(({ rounds }) => rounds.map(({ startedAt, endedAt }) => startedAt ?? endedAt))),
+  acts: events.filter(isPersonAct).map(({ at }) => at), cards: cardsOf(events), replies: repliesOf(events),
 });
 
 /** Where the ticket of `own` stands. PURE. */

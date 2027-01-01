@@ -41,8 +41,9 @@ function figureLine(figure: ScorecardFigure): string {
   const why = unknown === undefined ? "" : `: ${unknown}`;
   const behind = numerator === null || denominator === null ? "" : ` (${BEHIND[unit](numerator, denominator)})`;
   const was = before === null ? "" : `, was ${valueWords(before, unit)}`;
+  const estimate = figure.estimate === undefined || figure.value === null ? "" : `, an estimate ${figure.estimate}`;
   const left = leftOut.map(({ why: reason, count }) => `, ${count} left out: ${reason}`).join("");
-  return `  ${name}: ${valueWords(figure, unit)}${why}${behind}${was}${left}`;
+  return `  ${name}: ${valueWords(figure, unit)}${why}${behind}${estimate}${was}${left}`;
 }
 
 /** The `value` of a measure in `unit`, "at least" it where `atLeast` says it is a floor. PURE. */

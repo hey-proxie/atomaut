@@ -119,7 +119,7 @@ export const doesRequeueOnSecondLoss = (entry: Entry): boolean =>
 /** The `ended` queue with the run `lost` names queued again at the front, marked lost at its time, with the fallbacks it keeps. PURE. */
 function requeueLost(ended: Queue, lost: LostRequeue): Queue {
   const { key, now, why, fallbacks } = lost;
-  const queued = replace(retry(ended, key, { now, why }), key, (entry) => (entry.phase === "queued" ? { ...entry, ...(fallbacks !== undefined && { fallbacks }), lostInRestart: { at: now }, interruptedAt: now } : entry));
+  const queued = replace(retry(ended, key, { now, why, by: "board" }), key, (entry) => (entry.phase === "queued" ? { ...entry, ...(fallbacks !== undefined && { fallbacks }), lostInRestart: { at: now }, interruptedAt: now } : entry));
   return toFront(queued, key, now);
 }
 
