@@ -8,4 +8,4 @@ export type EnvironmentSplit = { at: number; given: Given };
 export type WrapperName = (at: number) => string;
 
 /** The group of `ENV_VALUE_TOKEN` that matched one token of `env -S`'s value. The one that ends the value is cut before any is read. */
-export type EnvironmentValueToken = Readonly<Partial<Record<"escaped" | "single" | "double" | "lineBreak" | "operator", string>>>;
+export type EnvironmentValueToken = Readonly<Partial<Record<"comment" | "separator" | "escaped" | "single" | "double" | "lineBreak" | "operator", string>>>;

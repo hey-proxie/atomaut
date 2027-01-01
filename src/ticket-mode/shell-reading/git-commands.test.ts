@@ -177,6 +177,13 @@ testEach("HEY-663: env -S's value is read by env's rules, so the push it runs is
   { name: "env -S inside env -S", command: String.raw`env -S 'env -S git\\_push'` },
 ], ({ command }) => assert.deepEqual(pushesOf(command, "/x"), [ONE_PUSH]));
 
+testEach("HEY-663: a comment in env -S's value ends with its line, as uutils' env reads it, so a push on the next line is seen", [
+  { name: "a comment that opens the value", command: "env -S '#c\ngit push'" },
+  { name: "a comment between words", command: "env -S 'git #c\npush'" },
+  { name: String.raw`a comment after \_`, command: "env -S 'git\\_#c\npush'" },
+  { name: "a # on a line joined to the one before", command: "env -S 'git -c a=b\\\n#c push'" },
+], ({ command }) => assert.deepEqual(pushesOf(command, "/x"), [ONE_PUSH]));
+
 testEach("HEY-663: a substitution in env -S's value is kept whole, so its push is read both where the shell fills it in and in the value handed on", [
   { name: "after a ;", command: 'env -S "$(true; git push)"' },
   { name: "over two lines", command: 'env -S "$(true\ngit push)"' },

@@ -11,10 +11,11 @@ import type { Given } from "./shell-handoffs.types.ts";
 const ENV_SPLIT_OPTION = /^(?:-(?:(?![uCPafS-])\w)*S|--split-string(?:=|$))/;
 
 /**
- * What `env` reads in its value by rules of its own (HEY-663), tried from left to right: where the value ends (`\c`, or a `#` that opens a word, as one does after `\_` too), an escape, a quoted stretch, a line
- * break `env` splits at, and a character that is an operator to a shell alone.
+ * What `env` reads in its value by rules of its own (HEY-663), tried from left to right: where the value ends (`\c`), a comment from a `#` that opens a word, as one does after `\_` too, an escape, a quoted stretch, a line
+ * break `env` splits at, and a character that is an operator to a shell alone. A comment runs to the end of its line, as uutils' `env` reads it: GNU's drops the rest of the value, so reading on sees no less than either runs.
+ * A backslash at a line's end joins the next line to it, so a `#` there opens no word.
  */
-const ENV_VALUE_TOKEN = /(?<end>\\c|(?:\\_|(?<!\S))#)|\\(?<escaped>[\s\S])|'(?<single>[^'\\]*(?:\\[\s\S][^'\\]*)*)'|"(?<double>[^"\\]*(?:\\[\s\S][^"\\]*)*)"|(?<lineBreak>[\n\v\f\r])|(?<operator>[;&|<>()])/g;
+const ENV_VALUE_TOKEN = /(?<end>\\c)|(?<comment>(?<separator>\\_|(?<!\S|(?<!\\)\\\n))#[^\n]*\n?)|\\(?<escaped>[\s\S])|'(?<single>[^'\\]*(?:\\[\s\S][^'\\]*)*)'|"(?<double>[^"\\]*(?:\\[\s\S][^"\\]*)*)"|(?<lineBreak>[\n\v\f\r])|(?<operator>[;&|<>()])/g;
 
 /** The character each of `env`'s control escapes stands for. */
 const CONTROL_ESCAPES: ReadonlyMap<string, string> = new Map([["f", "\f"], ["n", "\n"], ["r", "\r"], ["t", "\t"], ["v", "\v"]]);
@@ -80,7 +81,8 @@ function asShellText(value: string): string {
  * @param token the group of {@link ENV_VALUE_TOKEN} that matched it
  */
 function inShell(written: string, token: EnvironmentValueToken): string {
-  const { escaped, single, double, operator } = token;
+  const { comment, separator, escaped, single, double, operator } = token;
+  if (comment !== undefined) return separator === "" ? "" : " ";
   if (escaped !== undefined) return unquotedEscape(written, escaped);
   if (single !== undefined) return singleQuoted(single.replaceAll(/\\([\\'])/g, "$1"));
   if (double !== undefined) return inDoubleQuotes(double);
