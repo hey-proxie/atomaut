@@ -146,7 +146,10 @@ export type Ledger = readonly Lease[];
 /** The whole `sentence` for a queued ask and, when it cannot start while the runs now live are live, the clause that says so (`stuck`). */
 export type QueueWords = Readonly<{ sentence: string; stuck: string | null }>;
 
-export type WaitingAsk = Readonly<{ name: string; pid?: number; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; shortOfMemory?: true; reserved?: true; cannotStart?: string; unused?: readonly UnusedBooking[] }>;
+export type WaitingAsk = Readonly<{ name: string; pid?: number; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; shortOfMemory?: true; reserved?: true; cannotStart?: string; unused?: readonly UnusedBooking[]; holder?: Holder }>;
+
+/** The lease that holds the most cores, as an ask that waits for cores is told of it (HEY-655): its `name`, its holder's `label`, the `jobs` booked to it and the host's `cores`. */
+export type Holder = Readonly<{ name: string; label: string; jobs: number; cores: number }>;
 
 
 /** Says that a named wait for a lease is over. */

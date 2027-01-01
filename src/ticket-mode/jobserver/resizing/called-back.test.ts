@@ -13,10 +13,10 @@ import type { Caller, LeaseShape } from "./called-back.types.ts";
 /** An elastic lease of `jobs` under `id`, which may go down to `least` (0 for none); `over` changes the lease. */
 const lease = (id: string, jobs: number, { least = 1, over = {} }: LeaseShape = {}): Lease => {
   const elastic: Elastic = { startedJobs: jobs, perJobBytes: GB, ...(least !== 0 && { least }) };
-  return { id, unit: null, name: "break-check", jobs, memoryBytes: jobs * GB, pid: 10, at: 0, baselineBytes: 0, elastic, ...over };
+  return { id, unit: null, name: "break-check", jobs, memoryBytes: jobs * GB, pid: 10, at: 0, baselineBytes: 0, asked: jobs, elastic, ...over };
 };
 
-const fixed = (jobs: number): Lease => ({ id: "fixed", unit: null, name: "other", jobs, memoryBytes: GB, pid: 20, at: 0, baselineBytes: 0 });
+const fixed = (jobs: number): Lease => ({ id: "fixed", unit: null, name: "other", jobs, memoryBytes: GB, pid: 20, at: 0, baselineBytes: 0, asked: jobs });
 
 /** A calm host of 16 cores, 2 of which the runs hold and 2 of which are kept for short work, with `ledger` leased. */
 const look = (...ledger: Lease[]): ReadLook => ({ sample: hostSample(), state: { state: "calm", why: "", quiet: 0 }, ledger, runCores: 2 });

@@ -12,6 +12,10 @@ import { holderWords } from "../resizing/elastic.ts";
 
 const MS_PER_MINUTE = 60_000;
 
+/** How long an ask waits for cores before the lease that holds the most is named (HEY-655). */
+export const HOLDER_NAMED_AFTER_MS = 600_000;
+
+
 /** The whole minutes of `ms`, as `30 min`. PURE. */
 export const minutesWords = (ms: number): string => `${Math.floor(ms / MS_PER_MINUTE)} min`;
 
@@ -37,7 +41,15 @@ export function askedWords({ jobs, memoryBytes }: Pick<WaitingAsk, "jobs" | "mem
 export function waitingLine(ask: WaitingAsk): string {
   const { name, waitedMs, freeJobs, least, reason, reserved, unused = [] } = ask;
   const why = freeJobs === undefined ? reason : `${freeJobs} free${least === undefined ? "" : `, ${least} would do`}`;
-  return `waiting: ${name} (${holderWords(ask)}) asked for ${askedWords(ask)} ${minutesWords(waitedMs)} ago: ${why}${reserved === true ? "; cores are kept for it" : ""}${unused.map(unusedWords).join("")}`;
+  const held = holderClause(ask);
+  return `waiting: ${name} (${holderWords(ask)}) asked for ${askedWords(ask)} ${minutesWords(waitedMs)} ago: ${why}${reserved === true ? "; cores are kept for it" : ""}${held === null ? "" : `; ${held} cores`}${unused.map(unusedWords).join("")}`;
+}
+
+/** Who holds the most cores and how many, by the `holder` of an ask, as `eval-calibrate (HEY-654) holds 13 of 16`, once its `waitedMs` is {@link HOLDER_NAMED_AFTER_MS}; null before, and with no holder, as for one that is short of no cores. PURE. */
+export function holderClause({ holder, waitedMs }: Pick<WaitingAsk, "holder" | "waitedMs">): string | null {
+  if (holder === undefined || waitedMs < HOLDER_NAMED_AFTER_MS) return null;
+  const { name, label, jobs, cores } = holder;
+  return `${name} (${label}) holds ${jobs} of ${cores}`;
 }
 
 /** What an ask that waits is told of the lease `name`, which booked `bookedBytes` and used no more than `peakBytes`. PURE. */

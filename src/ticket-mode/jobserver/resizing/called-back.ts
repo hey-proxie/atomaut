@@ -1,49 +1,67 @@
 // @ts-check
 /**
- * What the elastic leases that name a least give back to those who wait (HEY-526, `docs/adr/0028-a-grown-lease-is-lent.md`). PURE.
+ * What leases give back to those who wait (HEY-526, `docs/adr/0028-a-grown-lease-is-lent.md`; HEY-655, `docs/adr/0051-a-caller-that-named-no-jobs-gives-back-to-a-fair-share.md`). PURE.
  *
- * WHO CALLS: each round on an open pull request that waits for CPU, at once, and each ask that has waited {@link ASK_CALLS_AFTER_MS}. Rounds come first. WHO GIVES: a lease with a `least` (`--min-jobs`), down to it, and, when several wait, no
- * lower than an equal part. A caller that all they may give cannot satisfy is passed over, so no core stands idle for it.
+ * WHO CALLS: each round on an open pull request that waits for CPU, at once, and each ask that has waited {@link ASK_CALLS_AFTER_MS}. Rounds come first. A caller that all it may be given from cannot satisfy is passed over, so no core stands idle for it.
  *
- * NOTHING IS STOPPED: this only bounds what the holder is told at its next ask, so what runs finishes first. THE RESERVE outranks the least: what short work and runs take of it still shrinks a lease as before.
+ * WHO GIVES: a lease with a `least` (`--min-jobs`), down to it, and, when several wait, no lower than an equal part. And a lease whose caller named no cores ({@link isOfUnnamedCores}), down to an equal part of the givers and callers, even for one caller;
+ * it gives nothing to a round, nor to an ask that is short of memory. An ask of a ticket the board queued itself takes only from the latter and from other such tickets' leases.
+ *
+ * NOTHING IS STOPPED: this bounds what an elastic holder is told at its next ask, so what runs finishes first, and the cores the board holds any other lease to. THE RESERVE outranks the least: what short work and runs take of it still shrinks a lease as before.
  */
 import { present } from "../../../lib/present.ts";
 import { ticketKeyOf } from "../../host-memory/words.ts";
 import type { Peaks } from "../../host-pressure/resource-use/peaks.types.ts";
+import { TICKET_UNIT } from "../../ticket-process/record.ts";
 import { cutTo } from "../booking/booking.ts";
 import { BREAK_CHECK_LEASE } from "../booking/lease-parts.ts";
 import { isWide, tokensLeft } from "../booking/ledger.ts";
 import { memoryRoom, reserveOf } from "../budget.ts";
 import type { Waiter } from "../desk.types.ts";
 import type { Lease, Ledger, ReadLook, Wanted } from "../index.types.ts";
-import type { CallContext, CalledBack, Caller, Callers, Claimed, GivingBack, GivingLease, NextShare, Spare } from "./called-back.types.ts";
+import { fixedAsWide } from "../waiting/resumed-lease.ts";
+import type { Beside, CallContext, CalledBack, Caller, Callers, Claimed, Counted, Floors, GivingBack, GivingLease, NextShare, Taking } from "./called-back.types.ts";
 import { holderWords, isElastic } from "./elastic.ts";
-import type { HolderNames } from "./elastic.types.ts";
+import type { HolderNames, IsFilled } from "./elastic.types.ts";
 
 /** How long an ask waits before it calls cores back. */
 export const ASK_CALLS_AFTER_MS = 60_000;
 
+const NONE_FILLED: IsFilled = () => false;
+
 /** Nothing is called back. */
 export const NONE_CALLED: CalledBack = { most: new Map(), waiting: [] };
 
-/** Whether `lease` gives cores back: elastic, with a least, and not parked, since a parked one holds nothing. PURE. */
-const isGiver = (lease: Lease): lease is GivingLease => isElastic(lease) && lease.elastic.least !== undefined && lease.parked === undefined;
+/** Whether the caller of `lease` named no cores: none `asked` by `--jobs` and no least of `--min-jobs` in its `elastic` record. A `single` process and a `suite`'s lease, which gives back down to its least, are not among them. PURE. */
+export const isOfUnnamedCores = ({ asked, elastic, single, suite }: Lease): boolean => asked === undefined && elastic?.least === undefined && single !== true && suite === undefined;
 
-/** The caller the ask of `waiter` is: its name and holder, and what it is `owed`. PURE. */
-const callerOf = (waiter: Waiter, owed: Wanted): Caller => {
+/** Whether `lease` is elastic and names a least. PURE. */
+const isNamingLeast = (lease: Lease): boolean => lease.elastic?.least !== undefined;
+
+/** The leases of `ledger` that give cores back, each as the elastic lease it gives as: a fixed one of unnamed cores as a wide one of its own size. A parked one holds nothing, so gives nothing. PURE. */
+const giversOf = (ledger: Ledger): GivingLease[] => ledger.filter((lease) => lease.parked === undefined && (isNamingLeast(lease) || isOfUnnamedCores(lease))).map((lease) => (isElastic(lease) ? lease : fixedAsWide(lease)));
+
+/** The caller the ask of `waiter` is: its name and holder, what it is `owed`, and, for one of a ticket the board queued itself by `isFilled`, the leases it takes from. PURE. */
+const callerOf = (waiter: Waiter, owed: Wanted, isFilled: IsFilled): Caller => {
   const { ask, asker: { unit }, service } = waiter;
   const { jobs, memoryBytes } = owed;
-  return { label: `${ask.name} (${holderLabel({ unit, ...(service !== null && { service }) })})`, jobs, memoryBytes };
+  const isPaidBy = (lease: Lease): boolean => isOfUnnamedCores(lease) || isFilled(lease.unit);
+  return { label: `${ask.name} (${holderLabel({ unit, ...(service !== null && { service }) })})`, jobs, memoryBytes, ...(isFilled(unit) && { isPaidBy }) };
 };
 
-/** How a person reads who holds `unit`, or `service`: its ticket's key, else {@link holderWords}. PURE. */
-export const holderLabel = ({ unit, service }: Readonly<HolderNames>): string => ticketKeyOf({ unit: unit ?? "" }) ?? holderWords({ unit, ...(service !== undefined && { service }) });
+/** How a person reads who holds `unit`, or `service`: its ticket's key, also for a process of a ticket, else {@link holderWords}. PURE. */
+export const holderLabel = ({ unit, service }: Readonly<HolderNames>): string =>
+  ticketKeyOf({ unit: unit ?? "" }) ?? ticketOfService(service) ?? holderWords({ unit, ...(service !== undefined && { service }) });
+
+/** The key of the ticket whose process the `service` is (`atomaut process start`), or null. PURE. */
+const ticketOfService = (service = ""): string | null => TICKET_UNIT.exec(service)?.[1].replace("_", "-") ?? null;
 
 /** What is called back from the leases of `look` by those of `from` who call: every one of its `rounds`, then each of its `waiters` that has waited long enough by `now`, sized by its `--min-jobs` with the `peaks`, else by `owedTo`. PURE. */
 export function calledBy(look: ReadLook, from: Callers): CalledBack {
-  const { rounds, waiters, now, owedTo, peaks } = from;
+  const { rounds, waiters, now, owedTo, peaks, isFilled = NONE_FILLED } = from;
   const long = waiters.filter((waiter) => now - waiter.since >= ASK_CALLS_AFTER_MS);
-  const called = calledBack(look, [...rounds.map(({ key, jobs }) => ({ label: key, jobs, memoryBytes: 0 })), ...long.map((waiter) => callerOf(waiter, leastWanted(waiter, peaks) ?? owedTo(waiter)))]);
+  const asking = rounds.map(({ key, jobs }) => ({ label: key, jobs, memoryBytes: 0, isPaidBy: isNamingLeast }));
+  const called = calledBack(look, [...asking, ...long.map((waiter) => callerOf(waiter, leastWanted(waiter, peaks) ?? owedTo(waiter), isFilled))]);
   const served = rounds.map(({ key }) => key).filter((key) => called.waiting.includes(key));
   return served.length === 0 ? called : { ...called, rounds: served };
 }
@@ -59,51 +77,77 @@ function leastWanted(waiter: Waiter, peaks: Peaks): Wanted | null {
 
 /** What the `callers`, in their order, call back from the leases of `look`. PURE. */
 export function calledBack(look: ReadLook, callers: readonly Caller[]): CalledBack {
-  const givers = look.ledger.filter(isGiver);
+  const givers = giversOf(look.ledger);
   if (givers.length === 0) return NONE_CALLED;
   const free = tokensLeft(look.ledger, look.sample, look.runCores) - reserveOf(look.sample).tokens;
   const context: CallContext = { givers, free, spare: memoryRoom(look) };
-  let claimed: Claimed = { waiting: [], jobs: 0, memoryBytes: 0, floors: new Map() };
+  let claimed: Claimed = { counted: [], jobs: 0, memoryBytes: 0, most: new Map() };
   for (const caller of callers) claimed = claimedWith(claimed, caller, context);
-  if (claimed.waiting.length === 0) return NONE_CALLED;
-  return { most: mostFor(givers, claimed, free), waiting: claimed.waiting };
+  const { counted, most } = claimed;
+  if (counted.length === 0) return NONE_CALLED;
+  const askers = new Map(givers.map((each) => [each.id, counted.filter((caller) => isPaying(caller, each)).map(({ label }) => label)]));
+  return { most, waiting: counted.map(({ label }) => label), askers };
 }
+
+/** Whether the caller whose `isPaidBy` this is takes from `lease`: from every one when it has none. PURE. */
+const isPaying = ({ isPaidBy }: Pick<Caller, "isPaidBy">, lease: Lease): boolean => isPaidBy?.(lease) ?? true;
 
 /** What `claimed` becomes with `caller` on the host of `context`, or `claimed` again when the givers cannot satisfy it too. PURE. */
 function claimedWith(claimed: Claimed, caller: Caller, context: CallContext): Claimed {
   const { givers, free, spare } = context;
   const memoryBytes = claimed.memoryBytes + caller.memoryBytes;
   const short = Math.max(0, memoryBytes - spare);
-  const floors = floorsOf(givers, claimed.waiting.length + 1, { free, isShort: short > 0 });
-  const paying = givers.filter((each) => !isWide(each));
+  const paying = givers.filter((each) => isNamingLeast(each) && !isWide(each));
   const freeing = short === 0 ? 0 : Math.max(0, free) + Math.ceil(short / Math.min(...paying.map((each) => each.elastic.perJobBytes)));
   const jobs = Math.max(claimed.jobs + caller.jobs, freeing);
-  const loose = givers.reduce((sum, each) => sum + each.jobs - jobsOf(floors, each), 0);
-  return jobs - free <= loose ? { waiting: [...claimed.waiting, caller.label], jobs, memoryBytes, floors } : claimed;
+  const counted: Counted[] = [...claimed.counted, { ...caller, upTo: jobs }];
+  const most = mostFor(context, counted, floorsOf(context, { counted, isShort: short > 0 }));
+  return most === null ? claimed : { counted, jobs, memoryBytes, most };
 }
 
-/** The fewest jobs each of the `givers` keeps beside `callers` that wait, where `free` cores are free: its least, and for several callers an equal part of all the givers could hold. Never more than it holds. A wide one keeps all it holds for callers that `isShort` of memory, which its cores would not free (HEY-528). PURE. */
-function floorsOf(givers: readonly GivingLease[], callers: number, { free, isShort }: Spare): ReadonlyMap<string, number> {
+/** The fewest jobs each of the `givers`, beside the `free` cores, keeps beside the `counted` callers that take from it, by {@link floorOf}; one that `isShort` of memory takes no cores that would free none. PURE. */
+function floorsOf({ givers, free }: CallContext, { counted, isShort }: Beside): ReadonlyMap<string, number> {
   const pool = free + givers.reduce((sum, each) => sum + each.jobs, 0);
-  const part = callers > 1 ? Math.floor(pool / (callers + givers.length)) : 0;
-  return new Map(givers.map((each) => [each.id, isShort && isWide(each) ? each.jobs : Math.min(each.jobs, Math.max(each.elastic.least, part))]));
+  return new Map(givers.map((each) => [each.id, floorOf(each, { callers: counted.filter((caller) => isPaying(caller, each)).length, givers: givers.length, pool, isShort })]));
 }
 
-/** The most each of the `givers` may hold for what is `claimed` where `free` cores are free: what is short is taken a core at a time from the largest, the youngest of equals; what is over may be grown into. PURE. */
-function mostFor(givers: readonly GivingLease[], claimed: Claimed, free: number): ReadonlyMap<string, number> {
-  const over = claimed.jobs - free;
-  const most = new Map(givers.map((each) => [each.id, each.jobs + Math.max(0, -over)]));
+/** The fewest jobs `giver` keeps beside the `callers` that take from it, where the `givers` and the free cores hold `pool`: never more than it holds. With a least, that, and for several callers an equal part. Of unnamed cores, an equal part for one caller too, never under 1. Cores that free no memory are not taken for a caller that `isShort` of it: a wide lease keeps all (HEY-528), as does every one of unnamed cores. PURE. */
+function floorOf(giver: GivingLease, { callers, givers, pool, isShort }: Floors): number {
+  const { jobs, elastic: { least } } = giver;
+  const isFreeingNone = isWide(giver) || least === undefined;
+  if (isFreeingNone && isShort) return jobs;
+  const part = Math.floor(pool / (callers + givers));
+  if (least === undefined) return Math.min(jobs, Math.max(1, part));
+  return Math.min(jobs, Math.max(least, callers > 1 ? part : 0));
+}
+
+/**
+ * The most each of the `givers` may hold for the `counted` callers where `free` cores are free, or null when what they take is not there above the `floors`. Each caller in turn takes what is short, a core at a time from the largest it takes from, the youngest of equals;
+ * what is free beyond the callers that take from a lease may be grown into by it. PURE.
+ */
+function mostFor({ givers, free }: CallContext, counted: readonly Counted[], floors: ReadonlyMap<string, number>): ReadonlyMap<string, number> | null {
+  const owedBy = (lease: Lease): number => Math.max(0, ...counted.filter((caller) => isPaying(caller, lease)).map(({ upTo }) => upTo));
+  const most = new Map(givers.map((each) => [each.id, each.jobs + Math.max(0, free - owedBy(each))]));
   const youngestFirst = givers.toSorted((a, b) => b.at - a.at);
-  for (let left = over; left > 0; left--) takeOne(most, youngestFirst, claimed.floors);
-  return most;
+  const short = [0, ...counted.map(({ upTo }) => Math.max(0, upTo - free))];
+  const takings = counted.map((caller, index) => ({ givers: youngestFirst.filter((each) => isPaying(caller, each)), floors, cores: short[index + 1] - short[index] }));
+  return takings.every((taking) => isAllTaken(most, taking)) ? most : null;
 }
 
-/** Take one core of `most` from the largest of the `givers` above its floor among `floors`, the first of equals. */
-function takeOne(most: Map<string, number>, givers: readonly GivingLease[], floors: ReadonlyMap<string, number>): void {
+/** Take the `cores` of `most`, one at a time, from the `givers` above their `floors`; false when they are not all there. */
+function isAllTaken(most: Map<string, number>, { givers, floors, cores }: Taking): boolean {
+  for (let left = cores; left > 0; left--) if (!isOneTaken(most, givers, floors)) return false;
+  return true;
+}
+
+/** Take one core of `most` from the largest of the `givers` above its floor among `floors`, the first of equals; false when none is above it. */
+function isOneTaken(most: Map<string, number>, givers: readonly GivingLease[], floors: ReadonlyMap<string, number>): boolean {
   const above = givers.filter((each) => jobsOf(most, each) > jobsOf(floors, each));
+  if (above.length === 0) return false;
   const size = Math.max(...above.map((each) => jobsOf(most, each)));
   const largest = present(above.find((each) => jobsOf(most, each) === size), "the largest lease above its floor");
   most.set(largest.id, size - 1);
+  return true;
 }
 
 /** The jobs that `jobs`, which has a figure for every lease that gives, has for `lease`. PURE. */
@@ -111,9 +155,22 @@ const jobsOf = (jobs: ReadonlyMap<string, number>, lease: GivingLease): number =
 
 /** Each lease of `ledger` that holds more than the `next` its ask would be given, because of what is `called` back. PURE. */
 export function givingBackOf(ledger: Ledger, called: CalledBack, next: NextShare): GivingBack[] {
-  const over = ledger.filter(isGiver).filter((lease) => (called.most.get(lease.id) ?? Infinity) < lease.jobs);
+  const over = giversOf(ledger).filter((lease) => (called.most.get(lease.id) ?? Infinity) < lease.jobs);
   const given = over.map((lease) => ({ lease, cores: lease.jobs - next(lease) })).filter(({ cores }) => cores > 0);
-  return given.map(({ lease, lease: { name, unit, service }, cores }) => ({ name, unit, ...(service !== undefined && { service }), ...(isWide(lease) && { wide: true as const }), cores, caller: called.waiting[0], more: called.waiting.length - 1 }));
+  return given.map(({ lease, cores }) => givingBackFrom(lease, called, cores));
+}
+
+/** What says that `lease` gives back `cores` to those called: its `askers`, or else all that are `waiting`. PURE. */
+function givingBackFrom(lease: GivingLease, { askers, waiting }: CalledBack, cores: number): GivingBack {
+  const { id, name, unit, service } = lease;
+  const names = askers?.get(id) ?? waiting;
+  return { name, unit, ...(service !== undefined && { service }), ...(isWide(lease) && { wide: true as const }), cores, caller: names[0], more: names.length - 1 };
+}
+
+/** The line the board logs as `lease` is made smaller, to `jobs`, for its `askers`, or else all that are `waiting`. PURE. */
+export function gaveBackWords(lease: Lease, jobs: number, { askers, waiting }: CalledBack): string {
+  const [first] = askers?.get(lease.id) ?? waiting;
+  return `jobserver: ${lease.name} (${holderLabel(lease)}) gives back ${lease.jobs - jobs} of its ${lease.jobs} cores: ${first} waits`;
 }
 
 /** The line `atomaut budget` says of the lease `given`, which gives back. PURE. */
