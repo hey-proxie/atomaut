@@ -89,14 +89,14 @@ test("HEY-135: a run that crashed with its crash retries used up still gets its 
 });
 
 test("HEY-135: two Decisions rounds start in the order their changes came, both ahead of the fresh runs", async () => {
-  const { finishHoldingPull, change, addDecisions, tick, order, started } = board();
+  const { finishHoldingPull, addDecisions, tick, order, started, entry } = board();
   finishHoldingPull("NBF-1");
   finishHoldingPull("NBF-2");
   await addDecisions("NBF-2");
   await addDecisions("NBF-1");
   assert.deepEqual(order(), ["NBF-2", "NBF-1", "NBF-3", "NBF-4"]);
   await tick();
-  assert.deepEqual(started().toSorted(), ["NBF-1", "NBF-2"], "the second starts above the limit (HEY-679)");
+  assert.deepEqual(new Set(started()), new Set(["NBF-1", "NBF-2"]), "the second starts above the limit (HEY-679)");
   assert.deepEqual([entry("NBF-2").aboveLimit, entry("NBF-1").aboveLimit], [undefined, true]);
 });
 

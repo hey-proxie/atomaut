@@ -69,7 +69,7 @@ function placeReason(placed: Placed): string {
   return [
     ...(isLastFinding ? [FINDING_WORDS] : levelWords(leader, now)),
     kindWords(leader, now),
-    ...(!isOnOpenPull(leader) ? [] : ["before new tickets, as its pull request is open"]),
+    ...(isOnOpenPull(leader) ? ["before new tickets, as its pull request is open"] : []),
     ...(leader === entry ? [] : [`in one batch with ${leader.ticket.key}`]),
     ...(isStackedOn ? ["a run is stacked on it"] : []),
   ].join(", ");

@@ -1,18 +1,18 @@
 // @ts-check
 /** module: which queued runs start now: the free slots offered to them in start order. PURE */
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { overlapWait } from "../../board-view/file-holds/overlap-hold.ts";
 import { reservedBy } from "../../board-view/file-holds/overlap-reserve.ts";
 import { overlapRecordOf, overlapStackOf } from "../../board-view/file-holds/overlap-stack.ts";
 import { isOpenPullRound } from "../../board-view/pull-reviews/open-pull-rounds.ts";
 import { keysWithStackAbove } from "../../board-view/steps/stack-wait.ts";
-import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { isLive } from "../../queue/queue-entries-and-outcomes.ts";
 import { runOf, slotsHeld } from "../../queue/queue-transitions.ts";
 import { afterPriority, isSelfQueuedFinding } from "../../self-queued/after-priority.ts";
 import { inStartOrder } from "../../start-order/order.ts";
 import { isPassedOver } from "../passed-over.ts";
-import type { Offer, Offering, StartGiven, StartWalk, WalkReading } from "../queue.types.ts";
+import type { LimitMark, Offer, Offering, StartGiven, StartWalk, WalkReading } from "../queue.types.ts";
 import { isAwaitingOnlyReads, isKeepingSlot, isStartable } from "./held-back.ts";
 
 /**
@@ -44,21 +44,28 @@ export function nextStarts(queue: Queue, given: StartGiven): Entry[] {
   const { load, cores, now, fits = () => true } = given;
   if (queue.paused || load > cores) return [];
   const free = queue.max - slotsHeld(queue);
-  const isAboveLimit = free <= 0;
-  const { walked, kept, stacks } = isAboveLimit ? walkAboveLimit(queue, { now, fits }) : walkStarts(queue, { free, now, fits });
+  const { walked, kept, stacks } = free > 0 ? walkStarts(queue, { free, now, fits }) : walkAboveLimit(queue, { now, fits });
+  const mark: LimitMark = free > 0 ? {} : { aboveLimit: true };
   const started = new Set(walked.filter((entry) => !kept.has(entry)));
-  return queue.entries.filter((entry) => started.has(entry)).map((entry) => asChosen(entry, stacks, isAboveLimit));
+  return queue.entries.filter((entry) => started.has(entry)).map((entry) => asChosen(entry, stacks, mark));
 }
 
-/** The queued `entry` as a pass starts it: with the overlap stack `stacks` gives it, and marked when it starts above the limit. The mark of an earlier start is dropped. PURE. */
-function asChosen(entry: Entry, stacks: StartWalk["stacks"], isAboveLimit: boolean): Entry {
-  const chosen = { ...withoutKeys(entry, "aboveLimit"), ...(isAboveLimit && { aboveLimit: true as const }) };
+/**
+ * The queued entry as a pass starts it, with the mark of an earlier start dropped.
+ * @param entry the run that starts
+ * @param stacks the overlap stack of each run that starts on one, by key
+ * @param mark what marks a run of this pass that starts above the limit
+ */
+function asChosen(entry: Entry, stacks: StartWalk["stacks"], mark: LimitMark): Entry {
+  const chosen = { ...withoutKeys(entry, "aboveLimit"), ...mark };
   return stacks.has(entry.ticket.key) ? { ...chosen, overlapStack: stacks.get(entry.ticket.key) } : chosen;
 }
 
 /**
  * What a walk comes to when every place is taken (HEY-679): the first round on an open pull request that may start and fits the host takes one place above the limit, unless a run that started there still holds it. A talk session, a plan's next
  * step and new work never do. PURE.
+ * @param queue the board's queue of runs
+ * @param reading the pool's clock and whether a run fits the host
  */
 function walkAboveLimit(queue: Queue, reading: Omit<WalkReading, "free">): StartWalk {
   return walkStarts(queue, { ...reading, free: isExtraPlaceTaken(queue) ? 0 : 1, only: isOpenPullRound });

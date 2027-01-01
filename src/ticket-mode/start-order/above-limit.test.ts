@@ -21,24 +21,34 @@ const run = (key: string, over: Partial<Entry> = {}): Entry => ({
 }) as Entry;
 
 const boardOf = (entries: readonly Entry[], over: Partial<Queue> = {}): Queue => ({ ...emptyQueue(1), paused: false, entries, ...over });
-const started = (queue: Queue, given: Partial<Parameters<typeof nextStarts>[1]> = {}): [string, true | undefined][] =>
-  nextStarts(queue, { load: 0, cores: 4, ...given }).map(({ ticket, aboveLimit }) => [ticket.key, aboveLimit]);
+const keyAndMark = ({ ticket, aboveLimit }: Entry): [string, true | undefined] => [ticket.key, aboveLimit];
+const started = (queue: Queue, given: Partial<Parameters<typeof nextStarts>[1]> = {}): [string, true | undefined][] => {
+  const chosen = nextStarts(queue, { load: 0, cores: 4, ...given });
+  return chosen.map(keyAndMark);
+};
+const isNotFirstRound = ({ ticket }: Entry): boolean => ticket.key !== "FIRST-ROUND";
+const fitsNothing = (): boolean => false;
 
 const FULL = [run("SEAT", LIVE), run("NEW"), run("FIRST-ROUND", ROUND), run("SECOND-ROUND", ROUND)];
 
 test("HEY-679: with every place taken one waiting round starts above the limit, and a second does not", () => {
-  assert.deepEqual(started(boardOf(FULL)), [["FIRST-ROUND", true]]);
-  assert.deepEqual(started(boardOf([run("SEAT", LIVE), run("FIRST-ROUND", EXTRA), run("NEW"), run("SECOND-ROUND", ROUND)])), []);
+  const full = boardOf(FULL);
+  assert.deepEqual(started(full), [["FIRST-ROUND", true]]);
+  const taken = boardOf([run("SEAT", LIVE), run("FIRST-ROUND", EXTRA), run("NEW"), run("SECOND-ROUND", ROUND)]);
+  assert.deepEqual(started(taken), []);
 });
 
 test("HEY-679: none starts above the limit while the board is paused or the load is above the cores", () => {
-  assert.deepEqual(started(boardOf(FULL, { paused: true })), []);
-  assert.deepEqual(started(boardOf(FULL), { load: 5 }), []);
+  const paused = boardOf(FULL, { paused: true });
+  const full = boardOf(FULL);
+  assert.deepEqual(started(paused), []);
+  assert.deepEqual(started(full, { load: 5 }), []);
 });
 
 test("HEY-679: the round above the limit must fit the host, and the next one that fits takes the place", () => {
-  assert.deepEqual(started(boardOf(FULL), { fits: () => false }), []);
-  assert.deepEqual(started(boardOf(FULL), { fits: ({ ticket }) => ticket.key !== "FIRST-ROUND" }), [["SECOND-ROUND", true]]);
+  const full = boardOf(FULL);
+  assert.deepEqual(started(full, { fits: fitsNothing }), []);
+  assert.deepEqual(started(full, { fits: isNotFirstRound }), [["SECOND-ROUND", true]]);
 });
 
 testEach("HEY-679: nothing but a round starts above the limit", [
@@ -46,7 +56,8 @@ testEach("HEY-679: nothing but a round starts above the limit", [
   { name: "a talk session", over: { ...ROUND, talk: true } },
   { name: "a plan's next step", over: { steps: [{ step: 1, prs: [PULL.url] }] as unknown as Entry["steps"] } },
 ], ({ over }) => {
-  assert.deepEqual(started(boardOf([run("SEAT", LIVE), run("OTHER", over)])), []);
+  const full = boardOf([run("SEAT", LIVE), run("OTHER", over)]);
+  assert.deepEqual(started(full), []);
 });
 
 testEach("HEY-679: the extra place is free", [
@@ -54,11 +65,13 @@ testEach("HEY-679: the extra place is free", [
   { name: "once the run that started there has ended", entries: [run("SEAT", LIVE), run("DONE", { ...EXTRA, phase: "finished" })] },
   { name: "once the board is back at its limit, its run still live", entries: [run("WAS-EXTRA", EXTRA)] },
 ], ({ entries }) => {
-  assert.deepEqual(started(boardOf([...entries, run("ROUND", ROUND)])), [["ROUND", true]]);
+  const full = boardOf([...entries, run("ROUND", ROUND)]);
+  assert.deepEqual(started(full), [["ROUND", true]]);
 });
 
 test("HEY-679: a round given a free place is not marked, whatever an earlier start of it was", () => {
-  assert.deepEqual(started(boardOf([run("ROUND", { ...ROUND, aboveLimit: true })])), [["ROUND", undefined]]);
+  const free = boardOf([run("ROUND", { ...ROUND, aboveLimit: true })]);
+  assert.deepEqual(started(free), [["ROUND", undefined]]);
 });
 
 test("HEY-679: the next start of a run drops the mark of an earlier one", () => {
@@ -66,6 +79,27 @@ test("HEY-679: the next start of a run drops the mark of an earlier one", () => 
   assert.equal(markStarting(queue, "ROUND", { now: 2 }).entries[0].aboveLimit, undefined);
   assert.equal(markStarting(queue, "ROUND", { now: 2, aboveLimit: true }).entries[0].aboveLimit, true);
 });
+
+/** What the board's log was given while `pass` ran. */
+async function logOfPass(pass: () => Promise<void>): Promise<string[]> {
+  const { write } = process.stderr;
+  try {
+    return await linesWritten(pass);
+  } finally {
+    process.stderr.write = write;
+  }
+}
+
+/** Replace the board's log with a list while `pass` runs, and give that list. The caller puts the log back. */
+async function linesWritten(pass: () => Promise<void>): Promise<string[]> {
+  const written: string[] = [];
+  process.stderr.write = ((line: string) => {
+    written.push(line);
+    return true;
+  }) as typeof process.stderr.write;
+  await pass();
+  return written;
+}
 
 test("HEY-679: the pool marks the run it starts above the limit, logs it, and starts no new ticket until it is back under", async () => {
   const made = poolFixture({ keys: ["NBF-1", "NBF-2", "NBF-3"], max: 1 });
@@ -75,14 +109,7 @@ test("HEY-679: the pool marks the run it starts above the limit, logs it, and st
   };
   change("NBF-1", LIVE);
   change("NBF-3", { review: [{ repo: "nbl-ui-netbox", url: "https://github.com/a11ign/nbl-ui-netbox/pull/1" }], feedback: "rename it" });
-  const written: string[] = [];
-  const { write } = process.stderr;
-  process.stderr.write = ((line: string) => written.push(line) > 0) as typeof process.stderr.write;
-  try {
-    await made.restart({}).tick();
-  } finally {
-    process.stderr.write = write;
-  }
+  const written = await logOfPass(() => made.restart({}).tick());
   const round = made.store.get().entries.find(({ ticket }) => ticket.key === "NBF-3");
   assert.deepEqual([round?.phase, round?.aboveLimit], ["running", true]);
   assert.deepEqual(written.filter((line) => line.includes("above the limit")), ["ticket:serve: NBF-3: started above the limit of 1, as its pull request is open and every place is taken\n"]);
