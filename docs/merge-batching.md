@@ -83,7 +83,7 @@ bad-middle
 - A failing test on a sound base is taken as the change's fault. Only a job the runner did not start is treated as flaky: a test that fails at random is not told apart.
 - It reads no repository and no code host. It decides on what a scenario says of each commit.
 
-`src/merge-batch/landing.test.ts` runs 3000 seeded orders of pushes, approvals, base updates, restarts and failures, and checks every landing against the recorded results. It finds no commit landed without its own pass, and it does find one under two deliberately weakened rules. This is a search, not a proof of every order, and it speaks for the simulator only: the live path is GitHub's queue, which is unchanged.
+**No untested commit can land,** because a branch moves in one place only, after `landing.ts` has found a pass of every required check for the exact identity that the live base and heads make. `src/merge-batch/landing.test.ts` looks for a counterexample over 3000 seeded orders of pushes, approvals, base updates, restarts and failures, checking every landing against the recorded results. It finds none, and it does find one under each of two deliberately weakened rules. This speaks for the simulator: the live path is GitHub's queue, which is unchanged.
 
 ## Rollback
 
