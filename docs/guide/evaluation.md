@@ -84,7 +84,7 @@ Before a trial is scored, the listed test files and the runner's config are put 
 - A hook that fails after its tests passed, or an error outside any test, is not one test's result and fails nothing.
 - A test that is unsteady but agreed in every calibration run can fail a right solution.
 
-A case with a scoring is reported from it and not measured again, unless `--again` is given, so a stopped calibration goes on where it was. `--jobs` follows the rule of `run`. `--out` writes `result.json` and `table.md`. Logs stay in `<stateDir>/evals/runs/`. It runs no builder, has no `--live` and logs no holdout use. It exits 0 when every case was settled, scorable or not, 2 for a refused command and 130 when cancelled.
+A case with a scoring is reported from it and not measured again, unless `--again` is given, so a stopped calibration goes on where it was. Calibrating every case takes hours, and one booking of the budget holds its cores for as long as it runs, so on a shared host measure a few cases at a time, each part its own `atomaut budget run --jobs=5` with `--case` for its cases, and print the whole table with one last run. `--jobs` follows the rule of `run`. `--out` writes `result.json` and `table.md`. Logs stay in `<stateDir>/evals/runs/`. It runs no builder, has no `--live` and logs no holdout use. It exits 0 when every case was settled, scorable or not, 2 for a refused command and 130 when cancelled.
 
 ## Running two versions
 
@@ -226,10 +226,10 @@ Both are over the default `tickets.evalTokenCap`, so raise it for the run or it 
 
 ## The results file
 
-`version` 1; `mode` (`simulated` or `live`); `planSha`; `baseline` and `candidate`, each `{ ref, sha }` with a null `sha` for a revision that does not exist; `model`; `effort`; `cases`, every case the run set out to cover; and `trials`. A trial has `case`, `arm`, `trial`, `outcome` (`passed`, `failed`, `timeout`, `crashed`, `missing-revision`, `not-started`), `reason`, `taskCommit`, `checks` (name to true or false), `interventions`, `wallMs`, `tokens` and `costUsd`. An unknown figure is null, never 0. Unknown fields are refused. `demo --out` writes a full example.
+`version` 1; `mode` (`simulated` or `live`); `planSha`; `baseline` and `candidate`, each `{ ref, sha }` with a null `sha` for a revision that does not exist; `model`; `effort`; `cases`, every case the run set out to cover; `scoring`, when a case was calibrated, the counts `{ calibrated, scorable, setAside }`; and `trials`. A trial has `case`, `arm`, `trial`, `outcome` (`passed`, `failed`, `timeout`, `crashed`, `missing-revision`, `not-started`), `reason`, `taskCommit`, `checks` (name to true or false), `interventions`, `wallMs`, `tokens` and `costUsd`. An unknown figure is null, never 0. Unknown fields are refused. `demo --out` writes a full example.
 
 The report pairs quality, interventions, elapsed time, tokens and cost. A case with an unknown figure on either side is left out of that figure's total, and counted. It also gives the spread between cases and the number of cases whose trials disagreed.
 
 ## Rollback
 
-To stop live runs, leave `tickets.evalLive` out of the host file or set it to `false`. `compare` and `demo` write only under `--out`; `capture` and `run` write under `<stateDir>/evals/` and under `--out`, and `run` keeps its work folders under `TMPDIR`, which it removes. To roll back, remove `tickets.evalLive` from the host file, remove the release that added these commands and delete `<stateDir>/evals/cases/` and `<stateDir>/evals/runs/`.
+To stop live runs, leave `tickets.evalLive` out of the host file or set it to `false`. `compare` and `demo` write only under `--out`; `capture`, `calibrate` and `run` write under `<stateDir>/evals/` and under `--out` (`calibrate` writes `held-out/scoring.json` in each case, and deleting it makes the case uncalibrated), and `calibrate` and `run` keep its work folders under `TMPDIR`, which it removes. To roll back, remove `tickets.evalLive` from the host file, remove the release that added these commands and delete `<stateDir>/evals/cases/` and `<stateDir>/evals/runs/`.

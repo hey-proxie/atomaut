@@ -2,6 +2,7 @@
  * The scorings of the cases as one table, in JSON and in Markdown. It is made to be published, so a row holds only keys, numbers, reasons and the names of public tests. PURE.
  */
 import type { SetAsideKind } from "../run/scoring.types.ts";
+import type { SetAside } from "../run/scoring.types.ts";
 import type { Row, Table } from "./calibrate.types.ts";
 
 const KINDS: Readonly<Record<SetAsideKind, string>> = { failed: "failed on the merged solution", skipped: "skipped", unsteady: "unsteady" };
@@ -33,8 +34,14 @@ export const caseTable = ({ rows }: Table): string => [
   ...rows.map(rowLine),
 ].join("\n");
 
-/** Each set-aside test of the `rows` by its path and title, under its case. */
-export const setAsideList = ({ rows }: Table): string => rows.filter(({ setAside }) => setAside.length > 0).map(({ ticket, setAside }) => [
-  `### ${ticket}`, "",
-  ...setAside.map(({ file, title, kind }) => `- \`${file}\`${title === "" ? " (the whole file)" : `: ${title}`} (${KINDS[kind]})`),
-].join("\n")).join("\n\n");
+const testLine = ({ file, title, kind }: SetAside): string => `- \`${file}\`${title === "" ? " (the whole file)" : `: ${title}`} (${KINDS[kind]})`;
+
+/** Each set-aside test of the `rows` once, by its path and title, with the cases it was set aside in. */
+export function setAsideList({ rows }: Table): string {
+  const tickets = new Map<string, string[]>();
+  for (const { ticket, setAside } of rows) {
+    for (const line of setAside.map(testLine)) tickets.set(line, [...(tickets.get(line) ?? []), ticket]);
+  }
+  const lines = [...tickets].toSorted(([a], [b]) => a.localeCompare(b));
+  return lines.map(([line, each]) => `${line}: ${each.join(", ")}`).join("\n");
+}
