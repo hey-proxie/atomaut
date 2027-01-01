@@ -6,6 +6,9 @@ import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { ProofAsk, ProofFound } from "./proof.types.ts";
 import type { Checked, Judgement, LineProof } from "./triage.types.ts";
 
+/** How a refusal opens when the code host gave no answer, which a run lists among its failures: it refuses every proof by pull request, and reads as a judge that proved little. */
+export const UNASKED = "the code host could not be asked about";
+
 /** The least a proof's line must say, so that a brace or a blank line proves nothing. */
 const LEAST_LINE = 12;
 
@@ -52,7 +55,7 @@ async function checkPull(ask: ProofAsk, pull: string): Promise<ProofFound> {
   const repository = slug === undefined ? undefined : repositoryNamed(ask, slug);
   if (repository === undefined) return { why: `${pull} is no pull request of the board's repositories` };
   const merge = await ask.seams.readPullMerge(`https://github.com/${repository.slug}/pull/${number}`);
-  if (merge?.state !== "merged") return { why: merge === null ? `the code host could not be asked about ${pull}` : `${pull} is not merged` };
+  if (merge?.state !== "merged") return { why: merge === null ? `${UNASKED} ${pull}` : `${pull} is not merged` };
   if (ask.mergedBefore !== undefined && !(Date.parse(merge.mergedAt ?? "") <= Date.parse(ask.mergedBefore))) return { why: `${pull} was not merged when the code was read` };
   return { mergedAt: merge.mergedAt ?? undefined };
 }

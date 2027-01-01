@@ -6,7 +6,7 @@ import { judgementsIn } from "./answers.ts";
 import { batchFile } from "./batch-file.ts";
 import { inTurn } from "./in-turn.ts";
 import { judgePrompt } from "./prompts.ts";
-import { checkProof } from "./proof.ts";
+import { checkProof, UNASKED } from "./proof.ts";
 import type { Judged, RunContext } from "./run.types.ts";
 import type { Judgement, Note } from "./triage.types.ts";
 
@@ -29,13 +29,12 @@ export async function judgeBatch({ ask, seams, budget, folder }: RunContext, bat
   const byId = new Map(answer.judgements.map((each) => [each.id, each]));
   const proofs = { repositories: ask.repositories, seams, mergedBefore: ask.mergedBefore };
   const verdicts = await inTurn(ids, (id) => checkProof(proofs, byId.get(id) ?? unanswered(id)));
-  return { verdicts, unjudged: [], failures: faultsOf(batchFile(at), answer.refused, ids.length - byId.size) };
+  const unasked = verdicts.filter(({ refused }) => refused?.startsWith(UNASKED) === true).length;
+  return { verdicts, unjudged: [], failures: faultsOf(batchFile(at), { "entries of the answer were refused": answer.refused, "notes got no verdict": ids.length - byId.size, "proofs could not be checked, as the code host gave no answer": unasked }) };
 }
 
-/** What a batch's `file` says went wrong with an answer that was a list: `refused` entries, and `silent` notes it gave no verdict on. */
-const faultsOf = (file: string, refused: number, silent: number): string[] => [
-  ...(refused === 0 ? [] : [`${file}: ${refused} entries of the answer were refused`]),
-  ...(silent === 0 ? [] : [`${file}: ${silent} notes got no verdict`]),
-];
+/** What a batch's `file` says went wrong with an answer that was a list: each of `counts` that is not nothing, in its words. */
+const faultsOf = (file: string, counts: Readonly<Record<string, number>>): string[] =>
+  Object.entries(counts).flatMap(([words, count]) => (count === 0 ? [] : `${file}: ${count} ${words}`));
 
 const unanswered = (id: string): Judgement => ({ id, verdict: "unsure", impact: "The session gave no verdict on it.", importance: "medium" });
