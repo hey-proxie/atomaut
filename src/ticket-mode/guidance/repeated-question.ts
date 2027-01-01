@@ -6,7 +6,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { decisionsWithoutAutomatic } from "../auto-answers/entry.ts";
 import { ESCALATION_ITEMS, escalationItem, escalationReason } from "../decisions/escalation.ts";
 import { decisionsIn, isInLabels, readDecisions, verdictOf } from "./decisions.ts";
-import { fileAddressOf, guidanceSourceOf } from "./git-source.ts";
+import { guidanceSourceOf } from "./git-source.ts";
 import type { Decision, GuidanceSource, Unused } from "./guidance.types.ts";
 import { wantedOf } from "./guidance-text.ts";
 import { isSameQuestion, questionShare } from "./question-match.ts";
@@ -59,7 +59,7 @@ async function matchesIn(asked: RepeatedAsk, repository: string): Promise<Matche
   const judged = await decisionsIn(source, asked);
   const hidden = await namedByUnreadable(source, matching);
   const inForce = matching.filter((decision) => judged.usable.some(({ path }) => path === decision.path) && isDecidable(decision.escalation) && !hidden.has(decision.path));
-  const usable = await Promise.all(inForce.map(async (decision) => ({ decision, share: questionShare(decision.question, asked.question), url: await fileAddressOf(clone, source.ref, decision.path) })));
+  const usable = await Promise.all(inForce.map(async (decision) => ({ decision, share: questionShare(decision.question, asked.question), url: await source.addressOf?.(decision.path) })));
   return { usable, unused: matching.filter((decision) => !inForce.includes(decision)).map((decision) => ({ path: decision.path, why: hidden.get(decision.path) ?? whyNot(decision, judged.unused) })) };
 }
 

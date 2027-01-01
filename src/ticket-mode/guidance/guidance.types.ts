@@ -8,6 +8,8 @@ export type GuidanceSource = Readonly<{
   files: readonly GuidanceFile[];
   /** The file's text; throws when it cannot be read. */
   read: (path: string) => Promise<string>;
+  /** The web address of the file at `path`, when the code host has one. */
+  addressOf?: (path: string) => Promise<string | undefined>;
   /** Whether the commit holds a file or folder at `path`. */
   exists: (path: string) => Promise<boolean>;
 }>;

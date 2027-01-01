@@ -11,21 +11,21 @@ import type { Match } from "../guidance/repeated-question.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { hasDecisions } from "./decision-repositories.ts";
 import type { HandedBackOutcome } from "./plan-attach.types.ts";
 import type { Answered, Settled } from "./pool-auto-answer.types.ts";
 
 const reposOf = (entry: Entry): (string | null)[] => [repositoryOf(entry), ...entry.repos];
 
 /**
- * Whether the decisions are to be looked at before this stop is parked: a question a decision may answer, asked for the first time by a run that has an agent to tell, in a repository the host file has a clone of.
+ * Whether the decisions are to be looked at before this stop is parked: a question a decision may answer, asked for the first time by a run that has an agent to tell, in a repository that keeps decisions.
  * @param context the pool
- * @param context.settings the host's settings, which name its clones
  * @param entry the run
  * @param outcome how it stopped
  */
-export function canAnswerFromDecisions({ settings }: PoolContext, entry: Entry, outcome: Outcome): outcome is HandedBackOutcome {
+export function canAnswerFromDecisions(context: PoolContext, entry: Entry, outcome: Outcome): outcome is HandedBackOutcome {
   if (outcome.kind !== "needs-human" || !isNewQuestion(entry, outcome)) return false;
-  return wantedOf({ clones: settings.clones, repos: reposOf(entry) }).length > 0;
+  return wantedOf({ clones: context.settings.clones, repos: reposOf(entry) }).some((repository) => hasDecisions(context, repository));
 }
 
 /**

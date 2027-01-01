@@ -6,6 +6,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { repositoryOf } from "../board-view/waits-on.ts";
 import { guidanceSourceOf } from "../guidance/git-source.ts";
 import { wantedOf } from "../guidance/guidance-text.ts";
+import { dropExpired } from "../guidance/proposal-store.ts";
 import { proposeDecision } from "../guidance/proposals.ts";
 import type { Answering } from "../guidance/proposals.types.ts";
 import { bareQuestion } from "../guidance/repeated-question.ts";
@@ -13,6 +14,16 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import type { Said } from "./pool-proposal.types.ts";
 import { log, messageOf } from "./pool-state.ts";
+
+/**
+ * Deletes the proposals over their time, beside the pass and not waited for.
+ * @param context the pool
+ * @param context.settings the host's settings, which name its state directory
+ * @param context.now the clock
+ */
+export function dropExpiredProposals({ settings, now }: PoolContext): void {
+  void dropExpired(settings.stateDir, now()).catch((error: unknown) => log(`the expired proposals were not deleted (${messageOf(error)})`));
+}
 
 /**
  * Proposes what the person said on the run `entry`, as it was when they answered.

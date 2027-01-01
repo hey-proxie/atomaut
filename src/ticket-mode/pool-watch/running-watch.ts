@@ -17,6 +17,7 @@ import { logUnreadBlock } from "../pool-resume/pool-blocked-read.ts";
 import { isUntoldDecline, reportLostDecline, retellDeclined } from "../pool-resume/pool-decline.ts";
 import { freshAgentOnce } from "../pool-resume/pool-fresh-agent.ts";
 import { resumeAfterRestart, watchIdle } from "../pool-resume/pool-resume.ts";
+import { readDecisionRepositories } from "../pool-settle/decision-repositories.ts";
 import { resettleRefusedPlans } from "../pool-settle/parked-plans.ts";
 import { isOutcomeWritten, parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { recordWrittenStep, settle } from "../pool-settle/pool-settle.ts";
@@ -61,6 +62,8 @@ export async function watch(context: PoolContext): Promise<void> {
 }
 
 async function watchResumedRuns(context: PoolContext, status: ReadonlyMap<string, string>): Promise<void> {
+  const reading = readDecisionRepositories(context);
+  if (reading !== null) await reading;
   const resumed = resumeAfterRestart(context, status);
   await watchRunning(context, status, { resumed: resumed instanceof Promise ? await resumed : resumed, quick: false });
 }

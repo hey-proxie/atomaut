@@ -32,7 +32,9 @@ export async function proposeDecision(source: GuidanceSource, answering: Answeri
 const hasDecisionsFolder = ({ files }: GuidanceSource): boolean => files.some(({ path }) => path.startsWith(`${GUIDANCE_FOLDER}/decisions/`));
 
 const isKeepable = async ({ question, answer, escalation }: Answering): Promise<boolean> =>
-  question !== "" && !NEVER_KEPT.has(escalation ?? "") && !await isSensitive(`${question}\n${answer}`);
+  question !== "" && !isNeverKept(escalation) && !await isSensitive(`${question}\n${answer}`);
+
+const isNeverKept = (escalation = ""): boolean => NEVER_KEPT.has(escalation);
 
 const plain = (text: string): string => text.replaceAll(/[^\p{L}\p{N}]+/gu, " ").trim().toLowerCase();
 

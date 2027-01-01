@@ -78,7 +78,7 @@ test("HEY-638: accepting refuses a linked guidance folder and never replaces a f
 
 test("HEY-638: nothing is proposed for access or legal, for a planted secret, or for a repository that keeps no decisions", async () => {
   const more = [`CLIENT_SECRET=${"abc123".repeat(2)}`, `sk_live_${"a1".repeat(8)}`, `Bearer ${"b2".repeat(10)}`, `postgres://u:${"pw".repeat(3)}@localhost`];
-  const secrets = [...more, `Use ghp_${"a1B2".repeat(6)} for it.`, `The password is ${"hunter2".repeat(2)}`, "Ask sam@example.com.", `It runs on ${[10, 1, 2, 3].join(".")}.`];
+  const secrets = [...more, `Use ghp_${"a1B2".repeat(6)} for it.`, `DB_PASSWORD=${"hunter2".repeat(2)}`, "Ask sam@example.com.", `It runs on ${[10, 1, 2, 3].join(".")}.`];
   const { propose, waiting } = board();
   for (const escalation of ["access", "legal"]) await propose({ escalation });
   for (const answer of secrets) await propose({ answer });

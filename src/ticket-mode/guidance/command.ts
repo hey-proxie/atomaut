@@ -45,7 +45,7 @@ export async function runGuidance(arguments_: string[], command: GuidanceCommand
   const request = asked(arguments_);
   if (request.action === "proposals") return sayProposals(command);
   if (request.action === "accept" || request.action === "reject") return decideProposal(request, command);
-  const root = checkoutAt(resolve(command.cwd, request.repo ?? "."));
+  const root = checkoutAt(resolve(command.cwd, folderOf(request)));
   return request.action === "check" ? check(root, command) : interview(root, command);
 }
 
@@ -64,7 +64,9 @@ const NAMING_ACTIONS: ReadonlySet<string> = new Set(["accept", "reject"]);
 
 const isAction = (action: string): action is GuidanceAsked["action"] => ACTIONS.has(action);
 
-const listOf = (words: string | undefined): string[] => (words ?? "").split(",").map((word) => word.trim()).filter((word) => word !== "");
+const listOf = (words = ""): string[] => words.split(",").map((word) => word.trim()).filter((word) => word !== "");
+
+const folderOf = ({ repo: folder = "." }: GuidanceAsked): string => folder;
 
 /** Tells `say` what `check` found at `root` as of `today`: 1 when something would not reach a brief. */
 async function check(root: string, { today, say }: GuidanceCommand): Promise<number> {
