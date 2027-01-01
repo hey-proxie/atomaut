@@ -59,6 +59,16 @@ test("A11-282: an SSH connection's health is passed on but never kept, since it 
   assert.deepEqual(await proxy(up.remotes, "personal", { request, forward: instance.forward, lastKnown: store }), [502, { error: CANNOT_REACH_INSTANCE }]);
 });
 
+test("HEY-636: an SSH connection's scorecard is passed on but never kept, since its period ends as it is read", async () => {
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")));
+  const up = fixed(overSsh("/s"));
+  const instance = flaky({ since: 1 });
+  const request = { method: "GET", path: "/api/retro", body: null };
+  assert.deepEqual(await proxy(up.remotes, "personal", { request, forward: instance.forward, lastKnown: store }), [200, { since: 1 }]);
+  instance.state.down = true;
+  assert.deepEqual(await proxy(up.remotes, "personal", { request, forward: instance.forward, lastKnown: store }), [502, { error: CANNOT_REACH_INSTANCE }]);
+});
+
 test("A11-270: one run's full read is passed on as a GET only, and never kept as last known, so a path for each run does not push the pages' own out", async () => {
   assert.equal(isPassedOn("GET", "/api/queue/A11-270"), true);
   assert.equal(isPassedOn("POST", "/api/queue/A11-270"), false, "the path alone is no write");

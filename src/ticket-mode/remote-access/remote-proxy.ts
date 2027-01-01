@@ -18,11 +18,11 @@ export type { ForwardAnswer, ForwardRequest } from "./remote-proxy.types.ts";
 const FORWARD_MS = 30_000;
 /** The most an instance's answer may hold. The largest is a list of tickets. */
 const ANSWER_BYTES = 8 * 1024 * 1024;
-const READS = new Set(["/api/config", "/api/tickets", "/api/people", "/api/projects", "/api/search", "/api/parents", "/api/pick", "/api/queue", "/api/writer", "/api/settings", "/api/plugins", "/api/health", "/api/interventions", "/api/flakes", "/api/ci-weeks", "/api/outcomes", "/api/suggestion", "/api/lessons", "/api/filings"]);
+const READS = new Set(["/api/config", "/api/tickets", "/api/people", "/api/projects", "/api/search", "/api/parents", "/api/pick", "/api/queue", "/api/writer", "/api/settings", "/api/plugins", "/api/health", "/api/interventions", "/api/flakes", "/api/ci-weeks", "/api/outcomes", "/api/suggestion", "/api/lessons", "/api/filings", "/api/retro"]);
 const WRITES = new Set(["/api/queue", "/api/queue-children", "/api/choice", "/api/publish", "/api/paused", "/api/max", "/api/terminal-pair", "/api/terminal-run", "/api/writer", "/api/writer/dismiss-finished", "/api/grill-ticket",
   "/api/settings/preview", "/api/settings/save", "/api/settings/restore", "/api/plugins/action", "/api/plugins/secret", "/api/readiness", "/api/lessons/edit", "/api/lessons/delete"]);
-/** Reads that are passed on but never kept for an SSH connection's last known: the loop's health (A11-282) changes on every read, is polled every 10 s, and is no use once old. */
-const NEVER_KEPT = new Set(["/api/health"]);
+/** Reads that are passed on but never kept for an SSH connection's last known: the loop's health (A11-282) changes on every read, is polled every 10 s, and is no use once old; the scorecard's read (HEY-636) is of a period that ends now, and the page shows no old one. */
+const NEVER_KEPT = new Set(["/api/health", "/api/retro"]);
 /**
  * The Settings page's edits of a file, its install, enable, disable and uninstall of a plugin (A11-163), and a plugin's secret (A11-445): they change a `.agent-org` file or a secret, which
  * only the machine that holds it may do (A11-132). So a secret typed on the page goes to this machine's own instance and never over a connection to another.

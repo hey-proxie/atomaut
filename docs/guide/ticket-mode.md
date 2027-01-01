@@ -730,6 +730,8 @@ Both are dated at the later merge and count when it is at most 14 days after the
 
 "At least" marks a floor: tokens that could not be read or priced, a successful ticket with no round on record, or a record that begins inside the period (for repeated escalations, inside the 30 days before it too). Each repository has its own figures; a ticket with work in two counts whole in each, so they do not add up to the total. The period before is shown only where the sources reach back over it, and is otherwise null. The sources are those above, so the record's 35 days bound what can be compared, and an older record still reads.
 
+**On the Outcomes page.** The Scorecard section, above the tables, shows each figure of the route for the page's period: its value, what it counts out of what, the change from the period before, and why a ticket was left out or a figure is unknown. No difference is given where either side is a floor. The repository picker filters the section only. The section is read once, after the tables are drawn, and says so with **Try again** when it cannot be read. A period that begins more than 17 days ago is cut to what the scorecard reaches, and says so; one that ends before then shows no figures. The read goes over a connection to another instance as the page's other reads do. The event loop's hour check does not time it by this read, which waits on the code host.
+
 Sample, from the test fixture (not a measurement):
 
 ```

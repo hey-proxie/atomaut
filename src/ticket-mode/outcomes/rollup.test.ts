@@ -130,6 +130,10 @@ test("A11-430: the window is the query's, a week to now by default; a query that
   assert.deepEqual([status, (answer as ErrorAnswer).error], [500, `line 6 of the outcome log ${outcomesPath(reads.stateDir)} is not JSON`], "an unreadable log is an error, not empty");
 });
 
+test("HEY-636: the page's proxy passes on the scorecard's read, and no write to it", () => {
+  assert.deepEqual([isPassedOn("GET", "/api/retro"), isPassedOn("POST", "/api/retro")], [true, false]);
+});
+
 test("A11-430: the page's proxy passes on the read of the outcomes, and no write to it", () => {
   assert.equal(isPassedOn("GET", "/api/outcomes"), true);
   assert.equal(isPassedOn("POST", "/api/outcomes"), false);
