@@ -31,11 +31,6 @@ const state = { isStarted: false };
 
 after(removeByProjectName);
 
-/** Removes the store of an earlier test in this file: its volumes would give the next one its database, whose admin password is not the new one's. */
-function removeByProjectName(): void {
-  if (state.isStarted) execFileSync("docker", ["compose", "--project-name", project, "down", "--volumes"], { stdio: "inherit" });
-}
-
 export async function startStore(): Promise<Store> {
   removeByProjectName();
   const directory = temporaryDirectory("monitoring-replay-");
@@ -47,6 +42,11 @@ export async function startStore(): Promise<Store> {
   const store = { dir: directory, metrics: `http://127.0.0.1:${metrics}`, logs: `http://127.0.0.1:${logs}`, grafana: `http://127.0.0.1:${grafana}`, authorization: `Basic ${Buffer.from(`admin:${password}`).toString("base64")}` };
   await until("the store answers", async () => (await isAnswering(`${store.grafana}/api/health`)) && (await isAnswering(`${store.logs}/health`)));
   return store;
+}
+
+/** Removes the store of an earlier test in this file: its volumes would give the next one its database, whose admin password is not the new one's. */
+function removeByProjectName(): void {
+  if (state.isStarted) execFileSync("docker", ["compose", "--project-name", project, "down", "--volumes"], { stdio: "inherit" });
 }
 
 /**
