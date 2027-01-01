@@ -10,12 +10,15 @@ import type { AnnotationCache, RunAnnotations, RunAnnotationsQuery, RunRef } fro
 /** Failed runs whose annotations one run of the watcher will read: each costs a jobs call and one per failed job, so a backlog drains over runs. */
 export const ANNOTATION_READS_PER_RUN = 6;
 
+/** A run that ended at its first failure (HEY-680) concludes `cancelled` and holds a failed job. */
+const ANNOTATED_CONCLUSIONS = new Set(["failure", "cancelled"]);
+
 const ANNOTATIONS_FILE = "ci-annotations.json";
 
 export async function readRunAnnotations({ github, repo, runs, stateDir }: RunAnnotationsQuery): Promise<RunAnnotations> {
   const store = jsonStore(join(stateDir, ANNOTATIONS_FILE));
   const known = store.read();
-  const unread = runs.filter((run) => run.conclusion === "failure" && known[String(run.id)] === undefined);
+  const unread = runs.filter((run) => ANNOTATED_CONCLUSIONS.has(String(run.conclusion)) && known[String(run.id)] === undefined);
   try {
     for (const run of unread.slice(0, ANNOTATION_READS_PER_RUN)) known[String(run.id)] = await annotationsOf({ github, repo, run });
     return { known, unreadCount: unread.length };

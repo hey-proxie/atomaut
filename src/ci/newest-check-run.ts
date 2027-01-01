@@ -160,6 +160,19 @@ const ROLL_UP_CHECK = /(^|[\s/])gate$/i;
  */
 export const isRollUpCheck = (name: string): boolean => ROLL_UP_CHECK.test(name);
 
+const END_JOB_CHECK = /^end-(.+)$/;
+
+/**
+ * Whether the check `name` is the job that ends a run for another of `names` (HEY-680): `end-lint` beside `lint`, which failed and of which it says nothing more. Alone, as for a job cut at its
+ * time limit, it is the red check that names that job. A job that is merely named `end-…`, as an end-to-end suite is, has no such other check.
+ * @param name the check's name
+ * @param names the names of the checks it is red among
+ */
+export function isEndJobAmong(name: string, names: readonly string[]): boolean {
+  const ended = END_JOB_CHECK.exec(name)?.[1];
+  return ended !== undefined && names.some((other) => other === ended || other.startsWith(`${ended} (`) || other.startsWith(`${ended} / `));
+}
+
 const isCancelled = (check: CancellableCheck): boolean => String(check?.conclusion ?? check?.state ?? "").toUpperCase() === "CANCELLED";
 
 /**

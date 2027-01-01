@@ -3,7 +3,7 @@
  * The rule that brings a pull request held as red on main up to date with main (A11-215), and the update that follows once the fix ticket the board filed for
  * its check merges (A11-428): what the held pull request waits on, and the update the code host is asked for.
  */
-import { isRollUpCheck } from "../../ci/newest-check-run.ts";
+import { isEndJobAmong, isRollUpCheck } from "../../ci/newest-check-run.ts";
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { UpdateBranchResult } from "../../plugins/contracts/code-host/pull-writes.types.ts";
@@ -182,13 +182,18 @@ async function heldMainAnswer({ ctx: context, entry, pull, head, known, checks, 
 
 /**
  * The failing checks a round is about: the ones the board answers (`failing`), except that a roll-up `gate` among them reports other jobs' results and names no cause, so the jobs
- * behind it are named in its place, with the logs that do. PURE.
+ * behind it are named in its place, with the logs that do. The job that ended the run for another of them is left out too (HEY-680): the failure is that other job's. PURE.
  * @param read what the board read of the pull request
  */
 export function checksToAnswer(read: PullFeedback): readonly FailingCheck[] {
   const counted = read.failures.filter(({ name }) => read.failing.includes(name));
   const behind = counted.some(({ name }) => isRollUpCheck(name)) ? read.failures.filter(({ name }) => !isRollUpCheck(name)) : counted;
-  return behind.length > 0 ? behind : counted;
+  return withoutEndJobs(behind.length > 0 ? behind : counted);
+}
+
+function withoutEndJobs(checks: readonly FailingCheck[]): readonly FailingCheck[] {
+  const names = checks.map(({ name }) => name);
+  return checks.filter(({ name }) => !isEndJobAmong(name, names));
 }
 
 /**
