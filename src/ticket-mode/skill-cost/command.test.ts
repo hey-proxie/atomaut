@@ -243,3 +243,25 @@ test("a redirect to a file outside the checkout is not a command that may have e
   ] } }));
   assert.deepEqual([report.laterReviews.none.count, report.laterReviews.shell.count], [1, 1]);
 });
+
+const fileRead = (filePath: string) => line({ type: "user", message: { content: [{ type: "tool_result" }] }, toolUseResult: { file: { filePath, content: "x".repeat(40) } } });
+
+/** The instructions of a review in which the file at `filePath` is read. */
+function instructionsAfter(filePath: string): number {
+  const lines = [turn("m1", 1, { input: 100 }), skill(2, "clean-code-review"), fileRead(filePath), turn("m2", 3, { input: 200 })];
+  const report = reportOf(projects({ "T-1": { lines } }));
+  return skillRow(report, "clean-code-review").spend.parts.instructions;
+}
+
+test("a skill's reference file that is read is instructions, and any other file read is not", () => {
+  assert.equal(instructionsAfter("/p/skills/clean-code-review/references/testing.md"), 10);
+  assert.equal(instructionsAfter("/h/repo/src/a.ts"), 0);
+});
+
+test("a turn read wholly from the cache is counted, a call written twice is one call, and a cause that cost nothing is left out", () => {
+  const report = reportOf(projects({ "T-1": { lines: [turn("m1", 1, { input: 100 }), skill(2, "clean-code-review"), skill(2, "clean-code-review"), turn("m2", 3, { read: 100 })] } }));
+  const row = skillRow(report, "clean-code-review");
+  assert.equal(row.calls, 1);
+  assert.equal(unitsOfParts(row.spend), 110);
+  assert.deepEqual(report.causes.map(({ name, units }) => [name, units]), [["first reviews", 110]]);
+});
