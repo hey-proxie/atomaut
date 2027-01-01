@@ -5,7 +5,7 @@
  */
 import { PerformanceObserver } from "node:perf_hooks";
 
-import type { BoardUseReading, Action, Collection, Measuring, Repeat, ThreadSeams } from "./board-use.types.ts";
+import type { Action, BoardUseReading, Collection, Measuring, Repeat, ThreadSeams } from "./board-use.types.ts";
 import { collectionTimes } from "./gc-time.ts";
 import { countProgramsOfThisThread, programStarts } from "./program-count.ts";
 import { liveThreadSeams, threadTimes } from "./thread-time.ts";
