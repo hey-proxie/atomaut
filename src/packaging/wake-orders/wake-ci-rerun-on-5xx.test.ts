@@ -68,6 +68,6 @@ test("the port: `redRunOfHead` is `null` for a head that moved, no red, or a red
   assert.equal(redRunOfHead(REPO, { number: 77, head8: "abcdef12" }, host({ checks: [{ name: "vercel", conclusion: "failure", details_url: "https://vercel.com/x" }] }).gh), null);
   const world = host();
   rerunFailedJobsOf(REPO, 555, world.gh);
-  assert.deepEqual(world.asked, [RERUN_CALL]);
+  assert.deepEqual(world.asked, [`api -H Cache-Control: no-cache repos/${REPO}/actions/runs/555 --jq .conclusion`, RERUN_CALL]);
   assert.throws(() => rerunFailedJobsOf(REPO, 555, host({ refuse: "run rerun" }).gh), /HTTP 403/);
 });

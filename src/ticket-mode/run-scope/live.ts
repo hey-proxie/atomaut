@@ -1,12 +1,14 @@
 // @ts-check
 /** The machine's own reads and calls for a run's scope (HEY-141): `busctl` and `/proc` */
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
 import { readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 
 import { attempt } from "../../lib/attempt.ts";
 import { liveUnitSeams } from "../ticket-process/machine.ts";
+import type { Keeper } from "./bare-scope.types.ts";
 import { AGENT_GROUP, COMMANDS_GROUP, unitNameOfCgroup } from "./commands-limit.ts";
 import type { ProcessSeams, ProcInfo } from "./end-left-processes.types.ts";
 import type { AskManager, ListingBasis, ProcStat, ReadText, ReadValue } from "./live.types.ts";
@@ -40,7 +42,15 @@ const systemctl = (commandArguments: readonly string[]): Promise<string> => new 
 const resetFailed = async (unit: string): Promise<void> => void (await systemctl(["reset-failed", unit]));
 
 export function liveScopeSeams(): ScopeSeams {
-  return { resetFailed, busctl, isLoaded: isUnitLoaded, read: (path) => readFileSync(path, "utf8"), list: (path) => readdirSync(path), write: (path, text) => writeFileSync(path, text), makeGroup, wait: (ms) => wait(ms), scopes: async () => scopesOf(await showScopes()), processes: liveUnitSeams() };
+  return { resetFailed, busctl, isLoaded: isUnitLoaded, read: (path) => readFileSync(path, "utf8"), list: (path) => readdirSync(path), write: (path, text) => writeFileSync(path, text), makeGroup, startKeeper, wait: (ms) => wait(ms), scopes: async () => scopesOf(await showScopes()), processes: liveUnitSeams() };
+}
+
+/** Start the keeper of a bare scope, in a process group of its own so that it outlives the board, with no variable but the herdr `session`, which says whose scope it is. */
+async function startKeeper(session: string): Promise<Keeper> {
+  const keeper = spawn("sleep", ["infinity"], { detached: true, stdio: "ignore", cwd: "/", env: { PATH: process.env.PATH, HERDR_SESSION: session } });
+  await once(keeper, "spawn");
+  keeper.unref();
+  return { pid: keeper.pid as number, end: () => void keeper.kill("SIGKILL") };
 }
 
 /** Make the control group at `path`. Not recursive: a scope that is gone must not be made again as a bare control group. */

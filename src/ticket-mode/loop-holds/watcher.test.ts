@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { ProfileTaker } from "../board-use/board-use.types.ts";
 import type { Sampler, StopTicks, Tick } from "./loop-holds.types.ts";
 import { profileOf } from "./profile-fixture.test.support.ts";
 import { createHoldRecord } from "./record.ts";
@@ -10,14 +11,14 @@ import type { MadeThread } from "./watcher.types.ts";
 
 /**
  * A watcher whose clock, processor time and profiles are the test's: `made` is what the test sets and reads. `tick(lateMs)` passes one tick's time and `lateMs` more, then looks. `wallAheadMs` moves the clock the
- * lines are limited by, without holding the thread.
+ * lines are limited by, without holding the thread. `tally` takes each profile in place of the watcher's own.
  */
-function madeWatcher() {
+function madeWatcher(tally?: ProfileTaker) {
   const made: MadeThread = { at: 0, wallAheadMs: 0, cpuUs: 0, starts: 0, stops: 0, takesMs: 0, isProfilerBroken: false, isStopped: false, profile: profileOf([]), look: async () => undefined };
   const said: string[] = [];
   const record = createHoldRecord(() => made.at);
   const watcher = startHoldWatcher({ name: "test", record, root: "/checkout", now: () => made.at, wall: () => made.at + made.wallAheadMs, cpu: () => ({ user: made.cpuUs, system: 0 }),
-    repeat: repeatOn(made), err: (line) => { said.push(line); }, sampler: samplerOf(made) });
+    repeat: repeatOn(made), err: (line) => { said.push(line); }, sampler: samplerOf(made), ...(tally !== undefined && { tally }) });
   const tick = async (lateMs = 0): Promise<void> => {
     made.at += TICK_MS + lateMs;
     await made.look();
@@ -152,4 +153,21 @@ test("a hold exactly a minute after a line has a line of its own", async () => {
   made.wallAheadMs = 60_000 - (TICK_MS + 1500);
   await tick(1500);
   assert.equal(said.length, 2);
+});
+
+test("HEY-677: each profile the watcher ends is handed to the tally, one a hold ended early too", async () => {
+  const tallied: unknown[] = [];
+  const { made, tick } = madeWatcher((profile) => { tallied.push(profile); });
+  made.profile = profileOf([["spin", 1500]]);
+  await tick(1500);
+  assert.deepEqual(tallied, [made.profile]);
+  while (made.stops < 2) await tick();
+  assert.equal(tallied.length, 2);
+});
+
+test("HEY-677: a tally that throws does not lose the hold", async () => {
+  const { made, record, tick } = madeWatcher(() => { throw new Error("unreadable"); });
+  made.profile = profileOf([["spin", 1600]]);
+  await tick(1500);
+  assert.equal(record.figures()?.lastHour, 1);
 });

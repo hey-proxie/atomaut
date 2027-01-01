@@ -1,3 +1,5 @@
+import type { ProfileTaker } from "../board-use/board-use.types.ts";
+
 /** The last hour's holds of the board thread: how many there were, the longest, and what was running in it, null when there was none. */
 export type LoopHoldFigures = Readonly<{ lastHour: number; longestMs: number; longestIn: string | null }>;
 
@@ -51,6 +53,8 @@ export type WatcherDependencies = Readonly<{
   repeat?: (run: Tick, ms: number) => StopTicks;
   err?: (line: string) => void;
   root?: string;
+  /** Takes each profile the watcher ends (HEY-677). */
+  tally?: ProfileTaker;
 }>;
 
 /** Reads the thread's processor time. */

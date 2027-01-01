@@ -215,6 +215,8 @@ The figures are `atomaut_slots_used`, `atomaut_slots_total`, `atomaut_runs{state
 
 The suite slots are sent on the same minute (HEY-506), each with the label `host`: `atomaut_suite_slots_total` (how many suites the host's cores hold at their least, 3 cores each beside the reserve: it is no limit, since memory and pressure decide what starts, HEY-552), `atomaut_suite_slots_held` (suites that run), `atomaut_suite_slot_waits` (runs that wait to start), and, with the label `slot`, `atomaut_suite_slot_held_seconds` and `atomaut_suite_slot_holder_cores` (the cores the holder's processes used since the last send; a holder seen for the first time has none). A slot number that has been used and is free reads 0 in both. A run ended for doing nothing is logged at `level=error`, with or without a metrics store, naming its ticket, command and slot.
 
+The board also sends the line for GitHub's jobs (HEY-690), each with the labels `host` and `organisation`: `atomaut_github_jobs{state="waiting"|"running"}`, `atomaut_github_job_wait_longest_seconds`, `atomaut_github_line_holding` (1 while it starts no new ticket there) and `atomaut_github_line_read_at_seconds`. While a reading fails, the jobs and the wait are not sent, so a gap never looks like an empty line. A held ticket counts under `other` in `atomaut_tickets_held`.
+
 ## How work flows
 
 The dashboard **How work flows** shows how long each stage of a change takes, the pull requests, and the Claude and Codex allowance. It opens on the last 7 days, with a Host and a Repository picker, and one row for each repository. It links to the other two dashboards, and they link to it.

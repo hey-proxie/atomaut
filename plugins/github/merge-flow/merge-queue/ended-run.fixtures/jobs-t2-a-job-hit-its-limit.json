@@ -1,0 +1,185 @@
+{
+  "total_count": 3,
+  "jobs": [
+    {
+      "id": 164614234061,
+      "run_id": 53158747680,
+      "workflow_name": "trial-t2",
+      "head_branch": "admin/hey-680-trial-early-end",
+      "run_url": "https://api.github.com/repos/hey-proxie/toolchain/actions/runs/53158747680",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOU8PSjM8AAAAmU8XfzQ",
+      "head_sha": "56580039472c31e42423c3e92b797b511073e8cb",
+      "url": "https://api.github.com/repos/hey-proxie/toolchain/actions/jobs/164614234061",
+      "html_url": "https://github.com/hey-proxie/toolchain/actions/runs/53158747680/job/164614234061",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "created_at": "2027-01-01T15:27:44Z",
+      "started_at": "2027-01-01T15:27:49Z",
+      "completed_at": "2027-01-01T15:29:05Z",
+      "name": "limited",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2027-01-01T15:27:50Z",
+          "completed_at": "2027-01-01T15:27:52Z"
+        },
+        {
+          "name": "Run sleep 200",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "number": 2,
+          "started_at": "2027-01-01T15:27:52Z",
+          "completed_at": "2027-01-01T15:29:02Z"
+        },
+        {
+          "name": "Run hey-proxie/toolchain/actions/end-run@3aa68e38a556087f1630095a4c8b81ee15fdc580",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 3,
+          "started_at": "2027-01-01T15:29:02Z",
+          "completed_at": "2027-01-01T15:29:03Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2027-01-01T15:29:03Z",
+          "completed_at": "2027-01-01T15:29:03Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/hey-proxie/toolchain/check-runs/164614234061",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000066331,
+      "runner_name": "GitHub Actions 1000066331",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164614234491,
+      "run_id": 53158747680,
+      "workflow_name": "trial-t2",
+      "head_branch": "admin/hey-680-trial-early-end",
+      "run_url": "https://api.github.com/repos/hey-proxie/toolchain/actions/runs/53158747680",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOU8PSjM8AAAAmU8Xhew",
+      "head_sha": "56580039472c31e42423c3e92b797b511073e8cb",
+      "url": "https://api.github.com/repos/hey-proxie/toolchain/actions/jobs/164614234491",
+      "html_url": "https://github.com/hey-proxie/toolchain/actions/runs/53158747680/job/164614234491",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "created_at": "2027-01-01T15:27:44Z",
+      "started_at": "2027-01-01T15:28:35Z",
+      "completed_at": "2027-01-01T15:29:18Z",
+      "name": "sleeps",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2027-01-01T15:28:36Z",
+          "completed_at": "2027-01-01T15:28:36Z"
+        },
+        {
+          "name": "Run sleep 300",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "number": 2,
+          "started_at": "2027-01-01T15:28:36Z",
+          "completed_at": "2027-01-01T15:29:15Z"
+        },
+        {
+          "name": "Run hey-proxie/toolchain/actions/end-run@3aa68e38a556087f1630095a4c8b81ee15fdc580",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2027-01-01T15:29:15Z",
+          "completed_at": "2027-01-01T15:29:16Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2027-01-01T15:29:16Z",
+          "completed_at": "2027-01-01T15:29:16Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/hey-proxie/toolchain/check-runs/164614234491",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000066342,
+      "runner_name": "GitHub Actions 1000066342",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164614804725,
+      "run_id": 53158747680,
+      "workflow_name": "trial-t2",
+      "head_branch": "admin/hey-680-trial-early-end",
+      "run_url": "https://api.github.com/repos/hey-proxie/toolchain/actions/runs/53158747680",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOU8PSjM8AAAAmU86U9Q",
+      "head_sha": "56580039472c31e42423c3e92b797b511073e8cb",
+      "url": "https://api.github.com/repos/hey-proxie/toolchain/actions/jobs/164614804725",
+      "html_url": "https://github.com/hey-proxie/toolchain/actions/runs/53158747680/job/164614804725",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2027-01-01T15:29:18Z",
+      "started_at": "2027-01-01T15:29:20Z",
+      "completed_at": "2027-01-01T15:29:23Z",
+      "name": "gate",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2027-01-01T15:29:20Z",
+          "completed_at": "2027-01-01T15:29:21Z"
+        },
+        {
+          "name": "Run hey-proxie/toolchain/actions/run-verdict@3aa68e38a556087f1630095a4c8b81ee15fdc580",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 2,
+          "started_at": "2027-01-01T15:29:21Z",
+          "completed_at": "2027-01-01T15:29:22Z"
+        },
+        {
+          "name": "Run [ \"true\" = false ]",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 3,
+          "started_at": "2027-01-01T15:29:22Z",
+          "completed_at": "2027-01-01T15:29:22Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2027-01-01T15:29:22Z",
+          "completed_at": "2027-01-01T15:29:22Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/hey-proxie/toolchain/check-runs/164614804725",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000066354,
+      "runner_name": "GitHub Actions 1000066354",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    }
+  ]
+}

@@ -1,18 +1,22 @@
 // @ts-check
 /**
- * A run's pane is moved into a systemd scope of its own (HEY-141), so the board can count what the run takes and freeze it alone. ONLY A REVIEW'S SCOPE HAS A MEMORY CAP (HEY-610): its commands get no
- * scope of their own, so it starts capped and `review-cap/` keeps the cap. No other scope has one (HEY-143): the jobserver shares the host and the pressure guard freezes, and a scope an earlier release capped has its cap lifted.
- * A scope that is no review's gets a group for its bare commands, which alone has a limit (HEY-612, `commands-limit.ts`).
+ * A run's pane is moved into a systemd scope of its own (HEY-141), so the board can count what the run takes and freeze it alone. OF THE SCOPES WITH AN AGENT, ONLY A REVIEW'S HAS A MEMORY CAP (HEY-610): its commands get no
+ * scope of their own, so it starts capped and `review-cap/` keeps the cap. No other has one (HEY-143): the jobserver shares the host and the pressure guard freezes, and a scope an earlier release capped has its cap lifted.
+ * A run that is no review's gets a second scope beside its own for its bare commands, which has a low CPU weight and their memory limit, while its own scope has the highest weight (HEY-676, `bare-scope.ts`).
+ * Its own scope also gets a group for bare commands with that limit (HEY-612, `commands-limit.ts`), which they fall back to when there is no bare scope.
  *
  * THE SHELL IS MOVED, THE AGENT COMMAND IS NOT WRAPPED, because herdr's `agent start --kind claude` runs a fixed executable. A process born after the move is born in the scope and inherits
  * its scope and its score. One born before it is moved by itself, each before its children are listed, so no child can slip past between the listing and the move.
  */
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
-import { RUNS_SLICE } from "../../install/service/service-memory.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { isReviewScope, REVIEW_BASE_BYTES } from "../review-cap/review-scope.ts";
+import { isReviewScope } from "../review-cap/review-scope.ts";
+import { hasBareScope, makeBareScope, weighsAsAgent } from "./bare-scope.ts";
+import type { BareScope } from "./bare-scope.types.ts";
 import { AGENT_GROUP, makeCommandsGroup, scopeCgroupOf, unitNameOfCgroup } from "./commands-limit.ts";
+import { bareScopeName } from "./end-left-scopes/scope-names.ts";
 import type { Move, PidTake, ReadOnce, RunShell, ScopeSeams, ScopeStop } from "./scope.types.ts";
+import { propertiesOf } from "./scope-properties.ts";
 
 /** The variable a pane's shell carries with its run's unit name, which `atomaut budget run` names a heavy command's scope after. */
 export const RUN_UNIT_ENV = "ATOMAUT_RUN_UNIT";
@@ -45,20 +49,39 @@ export const runUnitName = (runId: string): string => `agent-org-run-${runId.rep
  */
 export async function scopeShell(seams: ScopeSeams, run: RunShell): Promise<string | null> {
   const from = cgroupOf(seams, run.shellPid);
-  if (from !== null && isRunScope(scopeCgroupOf(from))) return finishScope(seams, from, run.shellPid);
-  return fillScope({ seams, scope: `${run.unit}-${run.at}.scope`, isLeft: (cgroup) => cgroup === from }, run.shellPid);
+  if (from !== null && isRunScope(scopeCgroupOf(from))) return finishScope(seams, from, run);
+  return fillScope({ seams, scope: `${run.unit}-${run.at}.scope`, isLeft: (cgroup) => cgroup === from }, run);
 }
 
 /**
- * The shell `shellPid` is in the run's scope of `cgroup` already. An earlier release may have capped that scope, so its caps are lifted, over `seams`; a review's keeps its cap. A scoping that was cut short (the instance stopped, or the
- * shell moved late) left processes in herdr's cgroup: they are moved into the scope. A scope an earlier release made gets its groups here.
+ * The shell of `run`, at `shellPid`, whose keeper would name its herdr `session`, is in the run's scope of `cgroup` An earlier release may have capped that scope, so its caps are lifted, over `seams`; a review's keeps its cap. A scoping that was cut short (the instance stopped, or the
+ * shell moved late) left processes in herdr's cgroup: they are moved into the scope. A scope an earlier release made gets its groups here, and one with a bare scope that has gone gets another.
  */
-async function finishScope(seams: ScopeSeams, cgroup: string, shellPid: number): Promise<string | null> {
+async function finishScope(seams: ScopeSeams, cgroup: string, { shellPid, session }: RunShell): Promise<string | null> {
   const move = { seams, scope: unitNameOfCgroup(cgroup), isLeft: (at: string | null) => at?.endsWith(`/${HERDR_UNIT.systemd}`) === true };
   const stillCapped = isReviewScope(move.scope) ? null : await liftCaps(move);
-  const uncapped = await holdCommands(move, scopeCgroupOf(cgroup));
+  const own = scopeCgroupOf(cgroup);
+  const uncapped = await holdCommands(move, own);
   const stayed = await takeInto(uncapped === null ? intoAgentGroup(move) : move, shellPid);
-  return stillCapped ?? stayed ?? uncapped;
+  const unbared = weighsAsAgent(seams, own) && !hasBareScope(seams, own) ? await holdBare(move, session) : null;
+  return stillCapped ?? stayed ?? uncapped ?? unbared;
+}
+
+/** Make, over `seams`, the bare scope of the run whose scope is `scope`, its keeper naming `session`: every run's but a review's. Returns what says that it could not be made, or null. */
+async function holdBare({ seams, scope }: Move, session: string): Promise<string | null> {
+  const bare = isReviewScope(scope) ? null : bareScopeName(scope);
+  return bare === null ? null : bareRefusal({ seams, scope: bare, session, start: startScope }, scope);
+}
+
+/** Make the `bare` scope. Returns what refused it, or null: a run whose own scope, `runScope`, is gone needs none. */
+async function bareRefusal(bare: BareScope, runScope: string): Promise<string | null> {
+  try {
+    await makeBareScope(bare);
+    return null;
+  } catch (error) {
+    if (await isScopeGone(bare.seams, runScope)) return null;
+    return `the run's bare commands have no scope of their own (${reasonOf(error)})`;
+  }
 }
 
 /** Lift, over the `seams` of the move, the memory caps of its `scope`. Returns why one may still stand, or null: none stands on a scope that is gone. */
@@ -110,15 +133,16 @@ async function uncappedReason(move: Move, cgroup: string): Promise<string | null
 /** `move` with its processes attached to the scope's `agent` group, where the scope has one: a scope with groups holds no process of its own. */
 const intoAgentGroup = (move: Move): Move => (hasGroups(move) ? { ...move, group: `/${AGENT_GROUP}` } : move);
 
-/** Make `move`'s scope around `shellPid` and take what runs under the shell with it. Returns what stayed out of a scope, or null. */
-async function fillScope(move: Move, shellPid: number): Promise<string | null> {
+/** Make `move`'s scope around `shellPid`, and a bare scope that names `session`, and take what runs under the shell with it. Returns what stayed out of a scope, or null. */
+async function fillScope(move: Move, { shellPid, session }: RunShell): Promise<string | null> {
   const refused = await makeScope(move, shellPid);
   if (refused !== null) return leftOutside(move.seams, shellPid, refused);
   raiseScore(move.seams, shellPid);
   const stayed = await takeInto(move, shellPid);
   const at = cgroupOf(move.seams, shellPid);
   const uncapped = await holdCommands(move, at === null ? null : scopeCgroupOf(at));
-  return stayed ?? uncapped;
+  const unbared = await holdBare(move, session);
+  return stayed ?? uncapped ?? unbared;
 }
 
 /** Whether the scope was `refused` because the shell `shellPid` had ended. Both must hold: `seams` reads no cgroup for a live shell on a host with no `/proc`, and a live one can be refused for another reason. */
@@ -160,27 +184,13 @@ async function startScope({ seams, scope }: Move, pid: number): Promise<void> {
 }
 
 /**
- * The `StartTransientUnit` call that makes `scope` around `pid`, with no memory limit unless it is a review's. `OOMPolicy=continue` keeps the scope when the kernel kills one of its processes, so the agent sees its command fail.
+ * The `StartTransientUnit` call that makes `scope` around `pid`, with no memory limit unless it is a review's or a bare scope; a run's own scope that has a bare one gets the highest CPU weight. `OOMPolicy=continue` keeps the scope when the kernel kills one of its processes, so the agent sees its command fail.
  * `PartOf` herdr's unit keeps what stopping herdr did before a pane left its cgroup: every process of its panes ends with it. Without `Delegate` the manager refuses to attach the processes
  * that already run under the shell ("Process migration not available on non-delegated units", measured on systemd 259). PURE.
  */
 export function startScopeArguments(scope: string, pid: number): string[] {
-  const properties = [...scopeProperties(pid), ...(isReviewScope(scope) ? REVIEW_CAP_PROPERTIES : [])];
+  const properties = propertiesOf(scope, pid);
   return [...MANAGER, "StartTransientUnit", "ssa(sv)a(sa(sv))", scope, "fail", String(properties.length), ...properties.flat(), "0"];
-}
-
-const REVIEW_CAP_PROPERTIES: readonly (readonly string[])[] = [["MemoryMax", "t", String(REVIEW_BASE_BYTES)], ["MemorySwapMax", "t", "0"]];
-
-/** A run scope's properties, each as `busctl` takes it: its name, its type and its value. It starts around `pid`. PURE. */
-function scopeProperties(pid: number): readonly (readonly string[])[] {
-  return [
-    ["PIDs", "au", "1", String(pid)],
-    ["Slice", "s", RUNS_SLICE],
-    ["OOMPolicy", "s", "continue"],
-    ["PartOf", "as", "1", HERDR_UNIT.systemd],
-    ["Delegate", "b", "true"],
-    ["CollectMode", "s", "inactive-or-failed"],
-  ];
 }
 
 /** The call returns before the manager has moved `pid` into `scope`, so wait until `seams` reads it there. THROWS when it does not move. */
@@ -276,18 +286,6 @@ const isRunScope = (cgroup: string): boolean => /\/agent-org-run-[^/]*\.scope$/.
 
 /** The first line of what `error` says. PURE. */
 const reasonOf = (error: unknown): string => (Error.isError(error) ? error.message : String(error)).split("\n", 1)[0];
-
-/** The pid of the shell herdr's `pane process-info` answer, `processInfo`, names, or null. PURE. */
-export function shellPidOf(processInfo: string): number | null {
-  const pid = orElse(() => JSON.parse(processInfo)?.result?.process_info?.shell_pid as unknown, null);
-  return Number.isSafeInteger(pid) && Number(pid) > 0 ? Number(pid) : null;
-}
-
-/** The ids of the panes herdr's `pane list` answer, `paneListAnswer`, names. PURE. */
-export function paneIdsOf(paneListAnswer: string): string[] {
-  const panes = orElse(() => JSON.parse(paneListAnswer)?.result?.panes as unknown, null);
-  return Array.isArray(panes) ? panes.flatMap((pane) => (typeof pane?.pane_id === "string" ? [pane.pane_id] : [])) : [];
-}
 
 /** The answer of `read`, or `otherwise` for a process that has ended, a `/proc` that is not there or an answer that does not parse. */
 function orElse<T>(read: ReadOnce<T>, otherwise: T): T {

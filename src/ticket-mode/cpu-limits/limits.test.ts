@@ -100,3 +100,32 @@ test("HEY-528: with cores called back nothing is free, so a lease's scope is hel
 test("HEY-541: a lease that gave its cores back holds its scope to them while another ask waits", () => {
   assert.equal(limits([{ ...lease(HOG, 2), mostJobs: 12, coresUsed: { jobs: 2, gaveBack: { of: 12, used: 1 } } }], [scope(HOG, 1)], 1)[HOG], 2);
 });
+
+const BARE = `${RUN}-bare-100.scope`;
+
+test("HEY-676: a run's bare scope is held as its own scope was, and the agent's scope beside it to 4 cores", () => {
+  assert.deepEqual(limits([lease(BOOKED, 16)], [scope(OWN, 1), scope(BARE, 3), scope(BOOKED, 3)]), { [OWN]: 4, [BARE]: 1, [BOOKED]: null });
+  assert.equal(limits([lease("", 3), lease(BOOKED, 13)], [scope(OWN, 1), scope(BARE, 3)])[BARE], 3, "the jobs of a lease with no scope are the bare scope's");
+});
+
+test("HEY-676: on a host of 4 cores the agent's scope has no limit", () => {
+  const sample = hostSample({ cores: 4, scopes: [scope(OWN, 1), scope(BARE, 1)] });
+  assert.deepEqual(cpuLimits({ leases: [], waiting: 1, sample, now: 60_000 }).find(({ scope: name }) => name === OWN), { scope: OWN, cores: null });
+});
+
+test("HEY-676: a run scope whose bare scope is not in the sample, or is an earlier run's, gets the limit it had", () => {
+  assert.deepEqual(limits([lease(BOOKED, 16)], [scope(OWN, 16)]), { [OWN]: 1 });
+  const left = `${RUN}-bare-90.scope`;
+  assert.deepEqual(limits([lease(BOOKED, 16)], [scope(OWN, 16), scope(left, 0)]), { [OWN]: 1, [left]: 1 });
+});
+
+test("HEY-676: what a run's agent and bare commands use is counted once, up to 1 core, against what is free", () => {
+  const used: [number | undefined, number | undefined][] = [[0.1, 0.2], [0.6, 0.6], [0, undefined], [undefined, 0]];
+  assert.deepEqual(used.map(([agent, bare]) => limits([lease(HOG, 1), lease(BOOKED, 3)], [scope(HOG, 1), scope(BOOKED, 0), scope(OWN, agent), scope(BARE, bare)])[HOG]), [12, 12, 12, 12]);
+  assert.equal(limits([lease(HOG, 1), lease(BOOKED, 3)], [scope(HOG, 1), scope(BOOKED, 0), scope(OWN, 0), scope(BARE, 0)])[HOG], 13);
+});
+
+test("HEY-676: a review's scope, which holds its agent and its commands, gets its share and 1 core", () => {
+  const review = "agent-org-run-reviewer_7-100.scope";
+  assert.deepEqual(limits([lease(BOOKED, 16)], [scope(review, 2)]), { [review]: 2 });
+});

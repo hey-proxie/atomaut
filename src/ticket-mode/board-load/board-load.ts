@@ -67,6 +67,7 @@ export class BoardLoad {
   }
 
   view(): BoardLoadView {
-    return { minutes: this.#minutes, share: this.#share, ownStalls: this.#ownStalls.values().toArray() };
+    const serviceCpuUsec = this.#usage?.cpu?.boardUsec;
+    return { minutes: this.#minutes, share: this.#share, ownStalls: this.#ownStalls.values().toArray(), ...(serviceCpuUsec !== undefined && { serviceCpuUsec }) };
   }
 }

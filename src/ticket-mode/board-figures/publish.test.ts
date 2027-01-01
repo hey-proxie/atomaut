@@ -114,3 +114,10 @@ test("HEY-497: one send holds the figures of the slots and of how work flows", a
   assert.ok(stand.bodies[0].includes("atomaut_slots_used"));
   assert.ok(stand.bodies[0].includes("opened_to_first_review"));
 });
+
+test("HEY-677: the service's processor seconds go with the board's other figures", async () => {
+  const { url, bodies } = await store();
+  const pool = board(url, { boardLoad: () => ({ minutes: [], share: null, ownStalls: [], serviceCpuUsec: 1_000_000 }) });
+  await logged(() => pool.keepRunsCapped());
+  assert.match(bodies[0], /atomaut_board_cpu_seconds_total/);
+});

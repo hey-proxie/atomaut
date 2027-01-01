@@ -15,6 +15,9 @@ const MISSING_RUN_ID = 2_000_000_000;
 /** An address that names no job and no run. */
 const NO_JOB = "https://example.invalid/checks/not-a-job";
 
+/** An owner no host holds (contract 5.19). */
+const MISSING_ORGANISATION = "no-such-organisation-hey-690";
+
 /** A commit no repository holds (contract 5.11). */
 const MISSING_COMMIT = "0".repeat(40);
 
@@ -56,6 +59,8 @@ export const CI_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
     async ({ host }) => expect(await host.readUsualDurations(NO_JOB) === null, "readUsualDurations must answer null for an address that names no job: null is never 'it never ran'")),
   "readCheckProgress answers null for an address that names no job": withFeature("readCheckProgress", "the code host has no readCheckProgress, which is optional (contract 5.15)",
     async ({ host }) => expect(await host.readCheckProgress(NO_JOB) === null, "readCheckProgress must answer null for an address that names no job: null is never 'no step has finished'")),
+  "readJobLine answers null for an organisation it cannot read": withFeature("readJobLine", "the code host has no readJobLine, which is optional (contract 5.19)",
+    async ({ host }) => expect(await host.readJobLine(MISSING_ORGANISATION) === null, "readJobLine must answer null for an organisation it cannot read: null is never an empty line")),
   "cancelRuns of no runs cancels nothing and says so": withFeature("cancelRuns", "the code host has no cancelRuns, which is optional (contract 4.17)",
     async ({ host }) => expect(await host.cancelRuns([]) === null && await host.cancelRuns([NO_JOB]) === null, "cancelRuns must answer null for no addresses, and leave out an address that names no run")),
   "listenToPull answers the function that stops it, and tells nothing once stopped": withFeature("listenToPull", "the code host has no listenToPull, which is optional (contract 4.18)", ({ host, probe }) => {

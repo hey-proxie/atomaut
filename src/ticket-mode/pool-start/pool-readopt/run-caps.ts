@@ -4,10 +4,14 @@
  */
 
 import { rootPaneOf } from "../../../agents/herdr-agents.ts";
+import { attemptAsync } from "../../../lib/attempt.ts";
 import { publishBoardFigures } from "../../board-figures/publish.ts";
 import { isParked } from "../../board-view/waits/crashed-blockers.ts";
+import { publishLineFigures } from "../../github-line/figures.ts";
+import { watchGithubLine } from "../../github-line/watch.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
-import { publishPlace, runPlace, writerPlace } from "../../pool/pool-state.ts";
+import { log, messageOf, publishPlace, runPlace, writerPlace } from "../../pool/pool-state.ts";
+import { underWay } from "../../pool/work-under-way.ts";
 import { isLive } from "../../queue/queue-entries-and-outcomes.ts";
 import { capPane, raisePanes } from "../../run-scope/cap-pane.ts";
 import { endLeftProcesses } from "../../run-scope/end-left-processes.ts";
@@ -27,7 +31,19 @@ import type { Seated } from "./run-caps.types.ts";
  * @param context the pool whose herdr agents are read
  */
 export async function keepRunsCapped(context: PoolContext): Promise<void> {
-  await Promise.all([publishBoardFigures(context), publishSuiteSlotFigures(context), capRuns(context)]);
+  watchGithubLineBeside(context);
+  await Promise.all([publishBoardFigures(context), publishSuiteSlotFigures(context), publishLineFigures(context), capRuns(context)]);
+}
+
+/** Read the line for GitHub's jobs of `context` in the background (HEY-690), so that a slow host delays no cap. */
+function watchGithubLineBeside(context: PoolContext): void {
+  void underWay(context, "the watch on the line for GitHub's jobs", watchOrSay(context));
+}
+
+/** {@link watchGithubLine} on `context`, which says a failure and never rejects. */
+async function watchOrSay(context: PoolContext): Promise<void> {
+  const watched = await attemptAsync(() => watchGithubLine(context));
+  if (!watched.ok) log(`the line for GitHub's jobs could not be watched: ${messageOf(watched.error)}`);
 }
 
 /**

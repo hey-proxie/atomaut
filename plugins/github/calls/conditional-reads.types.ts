@@ -5,7 +5,7 @@ import type { CallCounter } from "./call-counter.types.ts";
 export type Kept = Readonly<{ etag: string; body: string }>;
 
 /** The inputs a conditional read is made with: the `gh` runner, the kept answers and the counter. */
-export type ReadThrough = Readonly<{ gh: AsyncGh; kept: Map<string, Kept>; counter?: Pick<CallCounter, "notModified"> }>;
+export type ReadThrough = Readonly<{ gh: AsyncGh; kept: Map<string, Kept>; counter?: Pick<CallCounter, "notModified">; most: number }>;
 
 /** What a conditional read came to: the text `gh api -i` printed, or the body kept for a 304. */
 export type Fetched = { text: string } | { notModified: string };

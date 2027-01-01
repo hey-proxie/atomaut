@@ -22,8 +22,8 @@ export type TitlesGit = Readonly<{
 /** The source files of one revision: each file's blob, by path. */
 export type Tree = ReadonlyMap<string, string>;
 
-/** The titles of the files that differ, on each side. */
-export type Sides = Readonly<{ base: readonly Title[]; head: readonly Title[] }>;
+/** The titles of the files that differ, on each side, and the text of those at the head, by path. */
+export type Sides = Readonly<{ base: readonly Title[]; head: readonly Title[]; written: ReadonlyMap<string, string> }>;
 
 /** What the CLI reads and where a line goes. */
 export type CliDependencies = Readonly<{ argv: readonly string[]; body: string; read: (arguments_: CheckArguments) => Sides; say: (line: string) => void }>;

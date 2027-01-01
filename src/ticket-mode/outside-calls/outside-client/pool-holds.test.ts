@@ -205,7 +205,9 @@ test("HEY-692: a limit that nothing describes, or of a call that names no allowa
   const made = board();
   await made.call({ exit: { status: 1, stderr: "HTTP 429" } });
   assert.equal(made.made.count, 4);
-  await made.client.call("github", async () => limit(), { exitOf: (answer: ProgramExit) => answer });
+  let unnamed = 0;
+  await made.client.call("github", async () => { unnamed += 1; return limit(); }, { exitOf: (answer: ProgramExit) => answer });
+  assert.equal(unnamed, 4);
   assert.equal(await made.isMade(), true);
   assert.deepEqual(made.lines, []);
 });

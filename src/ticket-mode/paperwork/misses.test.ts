@@ -16,11 +16,12 @@ const FILE = ".acceptance/a11ign~hey-1-thing.md";
 const ACCEPTANCE = "Acceptance:\n```bash\nnode --test src/a.test.ts\n```\n";
 const COMPLETE = "Closes HEY-1\n\n## After merge: how and by whom\n\n- \"the check\"\n  - **Who:** an agent\n  - **How:** it reads the log\n";
 const ticket = (...afterMerge: string[]) => ({ regionText: "## Region\n\n- `src/`\n", afterMerge: afterMerge.map((line) => ({ line, who: "an agent" })), keywords: DEFAULT_KEYWORDS });
+const NONE: ReadonlyMap<string, string> = new Map();
 const title = (text: string) => ({ path: "src/a.test.ts", text, plain: true });
 
 const facts = (over: Partial<PaperworkFacts> = {}, acceptance = ACCEPTANCE): PaperworkFacts => ({
   body: COMPLETE, branch: BRANCH, author: "worker", tree: "app", changed: ["src/a.ts", FILE], added: [FILE], root: { rootFiles: new Set(["package.json"]), rootDirs: ["src", "lib"] }, headFiles: new Set(["src/a.test.ts"]),
-  ticket: ticket("the check"), titles: { base: [title("works")], head: [title("works")] }, owesAcceptance: true, read: () => acceptance, ...over,
+  ticket: ticket("the check"), titles: { written: NONE, base: [title("works")], head: [title("works")] }, owesAcceptance: true, read: () => acceptance, ...over,
 });
 
 const kindsOf = (over: Partial<PaperworkFacts> = {}) => paperworkOf(facts(over)).misses.map(({ kind }) => kind);
@@ -67,7 +68,7 @@ test("partial: a Partial: line with work left needs an After-merge section", () 
 });
 
 test("tests-removed: a gone title needs its count and reason, and each gone title is shown beside the line", () => {
-  const titles = { base: [title("works"), title("also works")], head: [title("works")] };
+  const titles = { written: NONE, base: [title("works"), title("also works")], head: [title("works")] };
   assert.match(entriesOf({ titles }), /gone: src\/a\.test\.ts: also works[\s\S]*Tests-removed: 1 -- <why>/);
   assert.deepEqual(kindsOf({ titles, body: `${COMPLETE}\nTests-removed: 2 -- wrong count` }), ["tests-removed"]);
   assert.deepEqual(kindsOf({ titles, body: `${COMPLETE}\nTests-removed: 1 -- merged into the first` }), []);
@@ -153,8 +154,18 @@ test("HEY-433: a path joined to an operator or a closing parenthesis is read", (
   }
 });
 
+test("HEY-689: a missing title its file still holds is listed for the worker as still written, and counted with the gone ones", () => {
+  const titles = { base: [title("kept"), title("dropped"), title("works")], head: [title("works")], written: new Map([["src/a.test.ts", `other("kept", f);\ntest("works", f);\n`]]) };
+  const entries = entriesOf({ titles });
+  assert.match(entries, /^ *still written: src\/a\.test\.ts: kept$/m);
+  assert.match(entries, /^ *gone: src\/a\.test\.ts: dropped$/m);
+  assert.doesNotMatch(entries, /gone: src\/a\.test\.ts: kept/);
+  assert.match(entries, /Tests-removed: 2 -- <why>/);
+  assert.deepEqual(kindsOf({ titles, body: `${COMPLETE}\nTests-removed: 2 -- one runs through a helper\n` }), []);
+});
+
 test("all five kinds come in one answer", () => {
-  const every = { body: "Partial: step 1 of 2", changed: ["lib/b.ts"], added: [], titles: { base: [title("works")], head: [] } };
+  const every = { body: "Partial: step 1 of 2", changed: ["lib/b.ts"], added: [], titles: { written: NONE, base: [title("works")], head: [] } };
   assert.deepEqual(kindsOf(every), ["region", "after-merge", "partial", "tests-removed", "acceptance"]);
   const misses = paperworkOf(facts(every)).misses;
   assert.match(missList("u", missEntries(misses)), /^u is missing 5 pieces of paperwork:\n1\. /);

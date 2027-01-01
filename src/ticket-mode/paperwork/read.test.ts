@@ -35,7 +35,7 @@ function seams(asked: string[] = []): ReadSeams {
       const known = Object.keys(ANSWERS).filter((start) => line.startsWith(start)).toSorted((one, other) => other.length - one.length)[0];
       return known === undefined ? "" : ANSWERS[known];
     },
-    titles: () => ({ base: [], head: [] }),
+    titles: () => ({ base: [], head: [], written: new Map() }),
     ticket: async () => null,
   };
 }

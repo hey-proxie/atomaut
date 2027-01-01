@@ -39,7 +39,7 @@ async function assertSpared(setup: ScopesBoardSetup): Promise<void> {
 
 /** A board over the host of `setup`, passed over `passes` times: what it was asked to stop, the scopes left and the log. */
 async function pass(setup: ScopesBoardSetup, passes = 1) {
-  const { failed = [], stoppedAtCap = false, scopes, shells, folders = ["HEY-227", "HEY-226", "HEY-237"], live: runs = [], refuse, listFails = false, shellFails, closesAfterListing, sessions = {}, commands = {}, writers = [], publish, failedPasses = [], closedFrom, lingers = false, gonePasses = [] } = setup;
+  const { failed = [], stoppedAtCap = false, scopes, shells, folders = ["HEY-227", "HEY-226", "HEY-237"], live: runs = [], refuse, listFails = false, shellFails, closesAfterListing, sessions = {}, commands = {}, writers = [], publish, failedPasses = [], closedFrom, lingers = false, gonePasses = [], processes: held = 3 } = setup;
   let passNumber = 0;
   const stateDirectory = temporaryDirectory("left-scopes-");
   for (const folder of folders) mkdirSync(join(stateDirectory, "tickets", folder), { recursive: true });
@@ -66,7 +66,7 @@ async function pass(setup: ScopesBoardSetup, passes = 1) {
       if (!lingers) live.splice(live.indexOf(commandArguments[at + 2]), 1);
     },
     resetFailed: async (unit) => void cleared.push(unit),
-    scopes: async (): Promise<SliceScope[]> => live.map((name) => ({ name, processes: 3, ...(failed.includes(name) && { failed: { result: stoppedAtCap ? "oom-kill" : "timeout", peakBytes: stoppedAtCap ? 2 : 1, capBytes: 2 } }), ...(sessions[name] !== undefined && { sessions: sessions[name] }), ...(commands[name] !== undefined && { commands: commands[name] }) })),
+    scopes: async (): Promise<SliceScope[]> => live.map((name) => ({ name, processes: held, ...(failed.includes(name) && { failed: { result: stoppedAtCap ? "oom-kill" : "timeout", peakBytes: stoppedAtCap ? 2 : 1, capBytes: 2 } }), ...(sessions[name] !== undefined && { sessions: sessions[name] }), ...(commands[name] !== undefined && { commands: commands[name] }) })),
   };
   const panes = Object.keys(shells);
   const paneList = (): string => {
@@ -275,4 +275,31 @@ test("HEY-559: a leftover reviewer scope found at start is ended at the minute p
   const live = "agent-org-run-reviewer_2541-1797856724574.scope";
   const made = await pass({ scopes: [REVIEWER, live], shells: { "p:1": shellIn(live) }, sessions: { [REVIEWER]: ["s"], [live]: ["s"] } }, 2);
   assert.deepEqual(made.stopped, [REVIEWER]);
+});
+
+const HEY_227_BARE = "agent-org-run-HEY_227-bare-1797800000000.scope";
+const HEY_227_OLD_BARE = "agent-org-run-HEY_227-bare-1797700000000.scope";
+
+test("HEY-676: a live run's bare scope is spared; one older than the run's current scope is ended", async () => {
+  const made = await pass({ scopes: [HEY_227_RUN, HEY_227_BARE, HEY_227_OLD_BARE], shells: { "p:1": shellIn(HEY_227_RUN) } });
+  assert.deepEqual(made.stopped, [HEY_227_OLD_BARE]);
+});
+
+test("HEY-676: a finished run's bare scope is ended with its run's scope, and a run the queue holds keeps it with no pane", async () => {
+  const finished = await pass({ scopes: [HEY_227_BARE, HEY_227_RUN], shells: {} });
+  assert.deepEqual(finished.stopped.toSorted(compareCodeUnits), [HEY_227_BARE, HEY_227_RUN].toSorted(compareCodeUnits));
+  await assertSpared({ scopes: [HEY_227_BARE], shells: {}, live: ["HEY-227"] });
+});
+
+test("HEY-676: ending a bare scope that holds its keeper alone is not said; one that holds more is", async () => {
+  const quiet = await pass({ scopes: [HEY_227_BARE], shells: {}, commands: { [HEY_227_BARE]: ["sleep"] }, processes: 1 });
+  assert.deepEqual([quiet.stopped, quiet.lines.filter((line) => line.includes("ended its left scope"))], [[HEY_227_BARE], []]);
+  const held = await pass({ scopes: [HEY_227_BARE], shells: {}, commands: { [HEY_227_BARE]: ["sleep", "node"] } });
+  assert.equal(held.lines.filter((line) => line.includes(`ended its left scope ${HEY_227_BARE}`)).length, 1, held.lines.join(""));
+});
+
+test("HEY-676: a folderless run's bare scope is the board's once its run's scope was seen in a pane, whatever sessions its processes name", async () => {
+  const bare = REVIEWER.replace(/-(\d+)\.scope$/, "-bare-$1.scope");
+  const made = await pass({ scopes: [REVIEWER, bare], shells: { "p:1": shellIn(REVIEWER) }, closedFrom: 1, sessions: { [bare]: ["another"] } }, 3);
+  assert.deepEqual(made.stopped.toSorted(compareCodeUnits), [REVIEWER, bare].toSorted(compareCodeUnits));
 });

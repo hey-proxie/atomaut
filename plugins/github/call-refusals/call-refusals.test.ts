@@ -9,7 +9,7 @@ import { createCallLedger } from "../../../src/ticket-mode/outside-calls/call-ou
 import { GitHubOutageLines } from "../../../src/ticket-mode/outside-calls/outage-lines.ts";
 import { createOutsideClient } from "../../../src/ticket-mode/outside-calls/outside-client.ts";
 import type { CallRefusal } from "../../../src/ticket-mode/outside-calls/outside-client.types.ts";
-import { asyncGhRunner } from "../gh.ts";
+import { asyncGhRunner, GhFailureError } from "../gh.ts";
 import { counterOf, kindOf, poolOf } from "./call-names.ts";
 import type { Probed } from "./call-refusals.test.types.ts";
 import { described, PROBE_TIMEOUT_MS } from "./call-refusals.ts";
@@ -49,6 +49,12 @@ test("HEY-692: a limit that printed no head asks one real call of its pool, as t
   assert.deepEqual([rest.refusal.status, rest.probes[0].arguments_], [403, ["api", "-i", "user"]]);
   const search = await refusalOf(failed("HTTP 403: API rate limit exceeded (https://api.github.com/search)\n"), { asked: ["search", "prs", "x"] });
   assert.deepEqual([search.refusal.status, search.refusal.message, search.probes[0].arguments_[2]], [403, "API rate limit exceeded", "search/users?q=a&per_page=1"]);
+});
+
+test("HEY-692: a spent pool whose head names no reset to speak of gives none", async () => {
+  const noReset = failed("", head("403 Forbidden", { "X-Ratelimit-Remaining": 0, "X-Ratelimit-Reset": 0 }));
+  const { refusal } = await refusalOf(failed(`GraphQL: ${EXCEEDED}\n`), { probed: noReset });
+  assert.equal(refusal.reset, null);
 });
 
 test("HEY-692: a pool with calls left gives no reset, retry-after is read first, and the plugin's own token reader is believed", async () => {
@@ -144,6 +150,11 @@ async function failureOf(call: Promise<unknown>): Promise<string> {
     return (error as Error).message;
   }
 }
+
+test("HEY-692: a failed call nobody described carries no refusal at all", () => {
+  const { exit } = new GhFailureError(["api", "user"], { status: 1, stdout: "", stderr: "boom" });
+  assert.deepEqual(exit, { status: 1, stderr: "boom" });
+});
 
 test("HEY-692: through the board's runner one refusal holds GraphQL and not REST, and no line or refusal carries a token GitHub printed", async () => {
   const token = `ghs_${"a1B2".repeat(9)}`;

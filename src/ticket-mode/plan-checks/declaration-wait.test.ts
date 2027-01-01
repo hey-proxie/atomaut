@@ -124,6 +124,31 @@ test("HEY-692: a reason an earlier read was refused with is dropped when a later
   assert.equal(seen(made).line, "Off the escalation list: could not read what a11ign/announcement-emulator #2 declared (Closes or Partial:): the code host has not given the merged body in 60 minutes");
 });
 
+test("HEY-692: the record of a pull request that is not the run's own starts no hour", async () => {
+  const made = world({ finished: { pullStates: { [PR]: "merged" } } });
+  const merged = { kind: "merged" as const, mergedAt: new Date(MERGED_AT).toISOString() };
+  made.store.set({ ...made.store.get(), runLog: { "NBF-1": [{ ...merged, url: PR, at: MERGED_AT }, { ...merged, url: `${PR}0`, at: MERGED_AT + HOUR }] } });
+  await made.pool.refreshTracker();
+  made.clock.now = MERGED_AT + HOUR;
+  await made.pool.refreshTracker();
+  assert.equal(seen(made).status, "needs-you");
+});
+
+test("HEY-692: each of two runs refused at once keeps its own reason", async () => {
+  const made = world({ finished: { pullStates: { [PR]: "merged" } } });
+  const [first] = made.store.get().entries;
+  const otherPull = `${PR}1`;
+  const other = { ...first, ticket: { ...first.ticket, key: "NBF-2" }, outcome: { kind: "ready-pr", prs: [{ repo: "announcement-emulator", url: otherPull }], partial: STEP_ONE } as Outcome, opened: [{ repo: "announcement-emulator", url: otherPull }], pullStates: { [otherPull]: "merged" } } as Entry;
+  made.store.set({ ...made.store.get(), entries: [first, other] });
+  const codeHost = { ...made.codeHost, readMergedDescription: async (url: string) => { throw new Error(url === otherPull ? "second refusal" : "first refusal"); } };
+  const pool = made.restart({ source: made.source, codeHost });
+  await pool.refreshTracker();
+  made.clock.now = MERGED_AT + HOUR;
+  await pool.refreshTracker();
+  const reasons = made.store.get().entries.map((entry) => entry.declarationUnread?.why.split(": ").at(-1));
+  assert.deepEqual(reasons, ["first refusal", "second refusal"]);
+});
+
 test("HEY-692: a restart starts no new hour: a refused read still unread an hour after the merge is in the lane at the next refresh", async () => {
   const made = world();
   await made.restart({ source: made.source, codeHost: refusingOf(made) }).refreshTracker();
