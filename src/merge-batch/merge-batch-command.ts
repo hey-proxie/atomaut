@@ -15,12 +15,10 @@ import type { QueueGroup, QueueGroups } from "./measure.types.ts";
 import { textOf } from "./measure-text.ts";
 import type { Asked, FileRead, QueueHost, Reading, Replaying, Seams, Stored } from "./merge-batch-command.types.ts";
 import { historyOf, pullsOf, shadowOf } from "./shadow.ts";
-import { shadowText } from "./shadow-text.ts";
+import { FILES_PAGE, shadowText } from "./shadow-text.ts";
 import { simulateCommand } from "./simulate-command.ts";
 
 const USAGE = "usage: node scripts/trials/merge-batch.ts measure|shadow [--offline] [<state directory>] | simulate [<scenario>]";
-/** The most files one page of a pull request's listing holds. A full page may not be the whole list, which is then not known. */
-const FILES_PAGE = 100;
 const USAGE_EXIT = 2;
 
 /** Run what `argv` asks through `seams`; answers the exit code. */
@@ -42,12 +40,12 @@ async function report(asked: Asked, seams: Seams): Promise<number> {
     seams.out(`${stateDirectory} holds no stored day of merged pull requests; the board stores them when \`retro\` reads its figures`);
     return 1;
   }
-  await printed(asked, { days, repositories }, seams);
+  await readAndPrint(asked, { days, repositories }, seams);
   return 0;
 }
 
 /** Read what the command `asked` for needs beside the days of `stored`, and print it through `seams`. */
-async function printed(asked: Asked, stored: Stored, seams: Seams): Promise<void> {
+async function readAndPrint(asked: Asked, stored: Stored, seams: Seams): Promise<void> {
   const { days, repositories } = stored;
   const host = asked.isOffline ? null : await seams.host();
   const groups = host === null ? {} : await groupsOf({ host, seams }, repositories);

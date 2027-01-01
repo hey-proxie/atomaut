@@ -1,7 +1,7 @@
 import type { Spread } from "./measure.types.ts";
 import type { Cell, Failing, Happening, ScenarioPull } from "./simulator.types.ts";
 
-/** One change as the replay puts it in the queue: the minute it arrives, and the files it touches, or null when they were not read. */
+/** One change as the replay puts it in the queue: the minute it arrives, and the files it touches, or null when they are not known. */
 export type Arrival = Readonly<{ at: number; files: readonly string[] | null; failing: "never" | "alone" | Readonly<{ with: number }> }>;
 
 /** An arrival with the number it has in the replay. */
@@ -14,7 +14,7 @@ export type History = Readonly<{ merged: readonly Arrival[]; failed: readonly Ar
 export type Replayed = Readonly<{ pulls: ScenarioPull[]; happenings: Happening[]; failing: Failing[]; required: Cell[] }>;
 
 /** What one rule did with one history. Delays are in minutes, from a change's arrival to its landing. */
-export type Outcomes = Readonly<{ landed: number; returned: number; runs: number; runHours: number; landedPerRunHour: number; delay: Readonly<{ median: number | null; p90: number | null }> }>;
+export type Outcomes = Readonly<{ landed: number; returned: number; runs: number; runHours: number; landedPerRunHour: number; delay: Pick<Spread, "median" | "p90"> }>;
 
 /** Both rules on the same arrivals. */
 export type Comparison = Readonly<{ oneAtATime: Outcomes; grouped: Outcomes }>;
