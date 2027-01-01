@@ -1,13 +1,11 @@
 import type { RetroAnswer, Scorecard, ScorecardFigure } from "../api/types.ts";
-import type { Poll, PollState } from "../api/use-poll.types.ts";
-import type { ScorecardAsked } from "./scorecard-model.types.ts";
+import type { Poll } from "../api/use-poll.types.ts";
 
-/** The props of the section: its read is held back while `pageState` says the page's own is still out. */
-export type ScorecardSectionProps = Readonly<{ pageState: PollState }>;
+export type ScorecardAttemptProps = Readonly<{ onRetry: () => void }>;
 
-export type ScorecardReadProps = ScorecardSectionProps & Readonly<{ asked: ScorecardAsked & Readonly<{ query: string }> }>;
+export type ScorecardReadProps = ScorecardAttemptProps & Readonly<{ query: string; isShortened: boolean }>;
 
-export type ScorecardViewProps = Readonly<{ view: Poll<RetroAnswer>; isShortened: boolean }>;
+export type ScorecardViewProps = ScorecardAttemptProps & Readonly<{ view: Poll<RetroAnswer>; isShortened: boolean }>;
 
 export type ScorecardFailedProps = Readonly<{ refusal: string | null; onRetry: () => void }>;
 

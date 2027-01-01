@@ -16,7 +16,9 @@ describe("the period the scorecard is asked for (HEY-636)", () => {
     ["a week that ends later than now ends now", search(NOW - 3 * DAY, NOW + 4 * DAY), { query: query(NOW - 3 * DAY, NOW), isShortened: false }],
     ["a month is cut to the longest period", search(NOW - 30 * DAY, NOW), { query: query(NOW - 17 * DAY, NOW), isShortened: true }],
     ["a week that begins out of reach is cut there", search(NOW - 20 * DAY, NOW - 13 * DAY), { query: query(NOW - 17 * DAY, NOW - 13 * DAY), isShortened: true }],
-    ["a week out of reach asks for nothing", search(NOW - 30 * DAY, NOW - 23 * DAY), { query: null, isShortened: true }],
+    ["a week out of reach asks for nothing", search(NOW - 30 * DAY, NOW - 23 * DAY), { query: null, why: "The scorecard reaches 17 days back, and this period ends before that." }],
+    ["a week that has not begun asks for nothing", search(NOW + DAY, NOW + 8 * DAY), { query: null, why: "This period has not begun." }],
+    ["dates are read as the page's own read takes them", "?from=2026-12-25&to=2026-12-31", { query: query(Date.parse("2026-12-25"), Date.parse("2026-12-31")), isShortened: false }],
   ])("%s", (_name, asked, answer) => {
     expect(scorecardAsk(asked, NOW)).toEqual(answer);
   });

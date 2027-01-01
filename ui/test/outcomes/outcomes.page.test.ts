@@ -116,6 +116,7 @@ describe("the Scorecard section (HEY-636)", () => {
     state = "full";
     await section.getByRole("button", { name: "Try again" }).click();
     await section.getByRole("table").waitFor();
+    await section.getByRole("table").waitFor();
     expect(await section.getByRole("alert").count()).toBe(0);
   });
 });

@@ -24,9 +24,9 @@
 .scorecard {
   margin-bottom: var(--space-24);
 }
-/* The read takes up to 15 s: its room is held, so the tables under it do not move when it answers. */
+/* The read takes up to 15 s: about the room of its table is held, so the tables under it move little when it answers. */
 .scorecard-reading {
-  min-height: 36rem;
+  min-height: 44rem;
 }
 .scorecard-picker {
   display: flex;

@@ -23,7 +23,7 @@ export function OutcomesPage() {
   return (
     <>
       <Header view={outcomes.data} loading={outcomes.state === "loading"} />
-      <Scorecard pageState={outcomes.state} />
+      {outcomes.state === "loading" ? null : <Scorecard />}
       <OutcomesLifecycle outcomes={outcomes} connection={connection} />
     </>
   );

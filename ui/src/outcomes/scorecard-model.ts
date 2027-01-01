@@ -1,6 +1,7 @@
 /**
  * What the Scorecard section of the Outcomes page (HEY-636) asks for and says. PURE: the component only draws it, and the words of a figure are the ones `atomaut retro` prints.
  */
+import { momentOf } from "../../../src/ticket-mode/outcomes/moment.ts";
 import { DEFAULT_DAYS, MAX_DAYS } from "../../../src/ticket-mode/retro-figures/reach.ts";
 import { behindWords, valueWords } from "../../../src/ticket-mode/scorecard/text.ts";
 import type { Measure, Scorecard, ScorecardFigure, Unit } from "../api/types.ts";
@@ -18,8 +19,8 @@ export const ALL_REPOSITORIES = "";
  */
 export function scorecardAsk(search: string, now: number): ScorecardAsked {
   const asked = new URLSearchParams(search);
-  const from = momentOf(asked.get("from"));
-  const to = momentOf(asked.get("to"));
+  const from = namedMoment(asked.get("from"));
+  const to = namedMoment(asked.get("to"));
   return from === null && to === null ? { query: "", isShortened: false } : askedPeriod(from, to, now);
 }
 
@@ -30,17 +31,17 @@ function askedPeriod(from: number | null, to: number | null, now: number): Score
   const until = Math.min(end, now);
   const since = Math.max(begin, now - MAX_DAYS * DAY_MS, until - MAX_DAYS * DAY_MS);
   const isShortened = since > begin;
-  if (until <= since) return { query: null, isShortened };
-  return { query: `?${new URLSearchParams({ since: String(since), until: String(until) })}`, isShortened };
+  if (until > since) return { query: `?${new URLSearchParams({ since: String(since), until: String(until) })}`, isShortened };
+  return { query: null, why: begin >= now ? "This period has not begun." : `The scorecard reaches ${MAX_DAYS} days back, and this period ends before that.` };
 }
 
 /**
- * A time of the page's query, or null for one it does not name as a number.
+ * A time of the page's query, or null for one it does not name as the page's own read takes it.
  * @param value the parameter as typed, or null
  */
-function momentOf(value: string | null): number | null {
-  const moment = Number(value ?? "");
-  return value === null || value === "" || !Number.isFinite(moment) ? null : moment;
+function namedMoment(value: string | null): number | null {
+  const moment = momentOf(value ?? "");
+  return Number.isNaN(moment) ? null : moment;
 }
 
 /**
@@ -103,9 +104,10 @@ const isExact = (measure: Measure): measure is Exact => measure.value !== null &
  * @param unit what the figure counts in
  */
 function differenceText(difference: number, unit: Unit): string {
-  const size = Math.abs(difference);
-  const words = unit === "share" ? `${Math.round(size * 100)} points` : valueWords({ value: size, numerator: null, denominator: null, leftOut: [] }, unit);
-  const isNone = words === (unit === "share" ? "0 points" : valueWords({ value: 0, numerator: null, denominator: null, leftOut: [] }, unit));
-  if (isNone) return "no change";
+  const words = sizeWords(Math.abs(difference), unit);
+  if (words === sizeWords(0, unit)) return "no change";
   return `${difference > 0 ? "+" : "−"}${words}`;
 }
+
+const sizeWords = (size: number, unit: Unit): string =>
+  (unit === "share" ? `${Math.round(size * 100)} points` : valueWords({ value: size, numerator: null, denominator: null, leftOut: [] }, unit));
