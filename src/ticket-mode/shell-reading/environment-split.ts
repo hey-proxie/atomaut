@@ -6,8 +6,11 @@
 import type { EnvironmentSplit, WrapperName } from "./environment-split.types.ts";
 import type { Given } from "./shell-handoffs.types.ts";
 
-/** `env`'s split option: `-S` at the end of a cluster or with its value joined to it, and `--split-string`. An `S` after `u`, `C`, `P` or `a` is that option's value. */
-const ENV_SPLIT_OPTION = /^(?:-(?:(?![uCPaS-])\w)*S|--split-string(?:=|$))/;
+/** `env`'s split option: `-S` at the end of a cluster or with its value joined to it, and `--split-string`. An `S` after `u`, `C`, `P`, `a` or `f` is that option's value. */
+const ENV_SPLIT_OPTION = /^(?:-(?:(?![uCPafS-])\w)*S|--split-string(?:=|$))/;
+
+/** A quoted or escaped stretch of `env`'s value, or, captured, the `#` that opens a word and so a comment. */
+const QUOTED_OR_COMMENT = /'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\\[\s\S]|((?<!\S)#)/g;
 
 /**
  * How many split options are joined into one script. Every join is read again one level down, so an unbounded chain would stall the hook; `started-program.ts` refuses a chain of more launchers than this, so
@@ -47,9 +50,18 @@ function splitGiven(words: readonly string[], at: number): Given {
   const value = isJoined ? joined : (words[at + 1] ?? "");
   const splits = words.filter((word) => ENV_SPLIT_OPTION.test(word)).length;
   const after = splits > MOST_SPLITS ? [] : words.slice(at + (isJoined ? 1 : 2));
-  const text = [value, ...after.map(singleQuoted)].join(" ");
+  const text = [withoutComment(value), ...after.map(singleQuoted)].join(" ");
   const held = isJoined ? option : value;
   return held === text ? { text, remote: false } : { text, remote: false, holds: held };
+}
+
+/**
+ * `value` without its comment, which `env` drops from the value alone: the words after it still run, so it may not comment them out.
+ * @param value the value of the split option
+ */
+function withoutComment(value: string): string {
+  const comment = value.matchAll(QUOTED_OR_COMMENT).find((found) => found[1] !== undefined);
+  return comment === undefined ? value : value.slice(0, comment.index);
 }
 
 /**

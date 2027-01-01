@@ -79,6 +79,7 @@ testEach("HEY-539: the scripts handed on by the program, its wrappers and their 
   { name: "the S of env -C", command: "env -CS true", expected: [] },
   { name: "the S of env -P", command: "env -PS true", expected: [] },
   { name: "the S of env -a", command: "env -aS true", expected: [] },
+  { name: "the S of env -f", command: "env -fS true", expected: [] },
   { name: "flock -c", command: "flock f -c true", expected: ["true"] },
   { name: "su -c as a user named env", command: "su env -c true", expected: ["true"] },
   { name: "a user named env before env -S", command: "sudo -u env env -S true", expected: ["true"] },

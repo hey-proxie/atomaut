@@ -21,7 +21,7 @@ const valueOption = (short: string, long: string): RegExp => new RegExp(`^(?:-[^
 const WRAPPER_VALUE_OPTIONS: Readonly<Record<string, RegExp>> = {
   sudo: valueOption("ughpCDRTrtU", "user|group|host|prompt|close-from|chdir|chroot|role|type|other-user|command-timeout"),
   doas: valueOption("aCu", ""),
-  env: valueOption("uCSPa", "unset|chdir|split-string|argv0"),
+  env: valueOption("uCSPaf", "unset|chdir|split-string|argv0|file"),
   timeout: valueOption("ks", "kill-after|signal"),
   nice: valueOption("n", "adjustment"),
   exec: valueOption("a", ""),

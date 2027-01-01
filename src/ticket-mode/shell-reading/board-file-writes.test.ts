@@ -224,4 +224,10 @@ testEach("HEY-645: a value of several words that only reads a board file is let 
   'env --split-string="grep x ready-run" y',
 ]), ({ command }) => assert.equal(doesWrite(command), false));
 
+testEach("HEY-645: a comment in env -S's value hides none of the words after it", named([
+  'env -S "rm #" ready-run',
+  'env -S "rm -f #old" ready-run',
+  'env --split-string="cp x #" ready-run',
+]), ({ command }) => assert.equal(doesWrite(command), true));
+
 testEach("HEY-645: a board file env -S's command writes is refused", named(["env -S cp a ready-run"]), ({ command }) => assert.equal(doesWrite(command), true));
