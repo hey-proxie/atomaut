@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { UnqueuedPull } from "../../plugins/contracts/code-host-unqueued.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
+import { changeQueueReturn } from "../queue-returns/store.ts";
 import { unqueuedRoute } from "./unqueued-route.ts";
-import type { UnqueuedReadAnswer } from "./unqueued-route.types.ts";
+import type { ToldPull, UnqueuedReadAnswer } from "./unqueued-route.types.ts";
 
 const pull = (failedJobs: readonly string[] | null): UnqueuedPull => ({
   url: "https://github.com/o/r/pull/1", repository: "o/r", number: 1, title: "t", author: "a", draft: false, holds: [], head: "h", armed: false, uncheckedSince: null, removal: { at: "2026-12-25T06:12:23Z", reason: "failed_checks", by: null, headMoved: false, failedJobs },
@@ -33,4 +35,19 @@ test("HEY-396: the route refuses a code host without the read (400), and says an
   const unasked = { ...createFakeCodeHost(), readApprovedUnqueued: async () => null };
   const [unaskedStatus] = await unqueuedRoute({ now: Date.now, codeHost: unasked, repositories: oneRepository });
   assert.equal(unaskedStatus, 503);
+});
+
+test("HEY-679: the list says of a pull request the queue's time ran out on what the board did about it, as of now", async () => {
+  const stateDirectory = temporaryDirectory("unqueued-returns-");
+  const codeHost = createFakeCodeHost();
+  codeHost.unqueued.set("o/r", [pull(null)]);
+  const { url, head, removal } = pull(null);
+  const at = Date.parse(present(removal, "the removal").at);
+  await changeQueueReturn(stateDirectory, url, { now: at, change: () => ({ head, at, timedOut: true, returned: { at, after: at }, putBack: [at] }) });
+  const toldAfter = async (minutes: number) => {
+    const [, answer] = await unqueuedRoute({ now: () => at + minutes * 60_000, codeHost, repositories: oneRepository, stateDir: stateDirectory });
+    return ((answer as UnqueuedReadAnswer).repositories[0].pulls[0] as ToldPull).unstarted;
+  };
+  assert.equal(await toldAfter(1), "the merge queue's time for its checks ran out; put back at 06:12Z");
+  assert.equal(await toldAfter(60), "the merge queue's time for its checks ran out; the arm bot was asked at 06:12Z and it is still out: queue it by hand");
 });

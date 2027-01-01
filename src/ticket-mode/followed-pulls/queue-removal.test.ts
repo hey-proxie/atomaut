@@ -402,3 +402,51 @@ test("HEY-545: a real failure after a put-back is told as two removals at the he
   assert.match(reasons(run).join("\n"), /was thrown out of the merge queue twice at this head: .*; it is left to you/);
   assert.equal(asks(run), 1);
 });
+
+test("HEY-679: a followed pull request the queue's time ran out on is put back at once, and its failed jobs are not read", async () => {
+  const run = await approved();
+  removedBy(run, removal(1, { reason: "checks_timed_out" }));
+  await run.sweep();
+  await run.sweep();
+  assert.equal(asks(run), 1);
+  assert.deepEqual(reasons(run), ["was thrown out of the merge queue: the merge queue's time for its checks ran out; the board queued it once more"]);
+});
+
+test("HEY-679: a followed pull request thrown out for a check main has red too waits for main, and goes back once it is mended", async () => {
+  const run = await approved();
+  run.host.seedDefaultBranch(run.repo, ["ui"], { passing: [] });
+  removedBy(run, removal(1));
+  await run.sweep();
+  assert.equal(asks(run), 0);
+  assert.deepEqual(kinds(run), ["followed-pull-waiting"]);
+  assert.match(run.items()[0].act, /^nothing is needed while the board waits on the default branch/);
+  assert.deepEqual(reasons(run), [`was thrown out of the merge queue: the merge queue's run failed in ui, which the default branch had red too (${RUN_URL}); not queued again: it waits for the default branch to mend ui`]);
+  run.host.seedDefaultBranch(run.repo, [], { passing: ["ui"] });
+  await run.sweep();
+  assert.equal(asks(run), 1);
+});
+
+test("HEY-679: a followed failure first held back, then judged the change's own, names the failed test", async () => {
+  const run = await approved();
+  run.host.seedDefaultBranch(run.repo, [], { passing: [], pending: ["ui"] });
+  removedBy(run, removal(1));
+  await run.sweep();
+  run.host.seedDefaultBranch(run.repo, [], { passing: ["ui"] });
+  await run.sweep();
+  assert.deepEqual(reasons(run), [`was thrown out of the merge queue: ${CAUSE}; the board queued it once more`]);
+});
+
+test("HEY-679: a run read only at the second try, held back and then judged the change's own, names the failed test", async () => {
+  const run = await approved();
+  run.host.seedDefaultBranch(run.repo, [], { passing: [], pending: ["ui"] });
+  const { readQueueFailure } = run.host;
+  run.host.readQueueFailure = async () => null;
+  removedBy(run, removal(1));
+  await run.sweep();
+  run.host.readQueueFailure = readQueueFailure;
+  run.clock.now += RETRY_MS;
+  await run.sweep();
+  run.host.seedDefaultBranch(run.repo, [], { passing: ["ui"] });
+  await run.sweep();
+  assert.match(reasons(run)[0], /^was thrown out of the merge queue: `ui` failed, first failing test: `opens the board`;/);
+});

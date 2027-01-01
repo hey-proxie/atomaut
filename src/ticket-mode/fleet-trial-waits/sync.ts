@@ -2,7 +2,7 @@
 /**
  * The board's half of the fleet's trial waits (HEY-558; the contract is `a11ign/control`'s `src/fleet-trial-waits/`). Each pass, off the tick: a wait is ended for each run that no longer waits for boxes, the wait of
  * each run that does is registered or refreshed once a minute, and each question the fleet answers with is typed into the pane of the ticket that holds the idle box. `told` starts that holder's 10 minutes, so it is
- * said only after the pane took the text.
+ * said only after the pane took the text. The fleet's notices (`notices.ts`) are delivered the same way.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { FleetClientAbsentError } from "../fleet-boxes/read.ts";
@@ -11,10 +11,11 @@ import { untilStop } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { underWay } from "../pool/work-under-way.ts";
-import { waitAnswerOf } from "./answer.ts";
-import { FleetTrialUnknownError } from "./call.ts";
-import type { Ask, BoxWaiter, Failure, Refreshed, Sync, WaitAnswer } from "./index.types.ts";
+import { answerOf } from "./answer.ts";
+import type { Ask, BoxWaiter, Failure, Refreshed, Sync } from "./index.types.ts";
 import { TrialMemory } from "./memory.ts";
+import { dueNotices } from "./notices.ts";
+import { FleetTrialUnknownError } from "./unknown.ts";
 import { boxWaiters, stopArguments, toldArguments, waitArguments } from "./waiting.ts";
 
 /** The least time between two calls that refresh one run's wait. */
@@ -25,7 +26,7 @@ export const WAIT_LAPSES_MS = 5 * 60_000;
 const memories = new WeakMap<PoolContext, TrialMemory>();
 
 /**
- * Starts one sync of `context`'s board unless one is under way, the client is off, or there is nothing to register or end. It returns at once.
+ * Starts one sync of `context`'s board unless one is under way, the client is off, or there is nothing to register, end or ask for. It returns at once.
  * @param context the pool
  */
 export function syncTrialWaits(context: PoolContext): void {
@@ -33,7 +34,7 @@ export function syncTrialWaits(context: PoolContext): void {
   const at = context.now();
   if (!memory.isIdleAt(at)) return;
   const waiters = boxWaiters(context.store.get().entries);
-  if (waiters.length === 0 && memory.registered.size === 0) return;
+  if (waiters.length === 0 && memory.registered.size === 0 && !memory.areNoticesDue(at)) return;
   memory.begin();
   void underWay(context, "the sync of the fleet's trial waits", syncOnce({ context, memory, at }, waiters));
 }
@@ -44,12 +45,12 @@ function memoryOf(context: PoolContext): TrialMemory {
   return held;
 }
 
-/** The `sync` of the runs `waiters`: stops, then refreshes, then deliveries. It never rejects. */
+/** The `sync` of the runs `waiters`: stops, then refreshes and their deliveries beside the notices call, then the notices' deliveries, so a slow notices call holds back no question of a wait. It never rejects. */
 async function syncOnce(sync: Sync, waiters: readonly BoxWaiter[]): Promise<void> {
   const done = await attemptAsync(async () => {
     await stopEnded(sync, waiters);
-    const answers = await Promise.all(waiters.filter((waiter) => isRefreshDue(sync, waiter)).map((waiter) => refresh(sync, waiter)));
-    await deliverAll(sync, answers.flat());
+    const refreshes = waiters.filter((waiter) => isRefreshDue(sync, waiter)).map((waiter) => refresh(sync, waiter));
+    await deliverBoth(sync, Promise.all(refreshes), dueNotices(sync));
   });
   if (!done.ok) log(`fleet trial waits: ${messageOf(done.error)}`);
   sync.memory.end();
@@ -86,7 +87,7 @@ async function refresh(sync: Sync, waiter: BoxWaiter): Promise<readonly Ask[]> {
   const { key } = waiter;
   const held = { want: waiter.want.join(" "), calledAt: at, liveAt: memory.registered.get(key)?.liveAt ?? at };
   memory.registered.set(key, held);
-  const called = await attemptAsync(async () => answerOf(await context.fleetReads.fleetTrial(waitArguments(waiter))));
+  const called = await attemptAsync(async () => answerOf("wait", await context.fleetReads.fleetTrial(waitArguments(waiter))));
   if (called.ok) return recordAnswer(sync, { key, held, answer: called.value });
   noteFailure(sync, { about: `call:${key}`, ticket: key, error: called.error });
   return [];
@@ -104,18 +105,26 @@ function recordAnswer(sync: Sync, refreshed: Refreshed): readonly Ask[] {
   return asks;
 }
 
-/** The answer `text` holds. THROWS when it holds none. */
-function answerOf(text: string): WaitAnswer {
-  const answer = waitAnswerOf(text);
-  if (answer === undefined) throw new Error("fleet trial wait printed no answer");
-  return answer;
-}
-
-/** A `failure` of a call of `sync`: a client with no `trial` turns the feature off for a while, and any other failure is said once. */
+/** A `failure` of a call of `sync`: a client too old for it, or none, turns the feature off for a while, and any other failure is said once. */
 function noteFailure(sync: Sync, failure: Failure): void {
   const { about, ticket, error } = failure;
-  if (error instanceof FleetClientAbsentError || error instanceof FleetTrialUnknownError) return sync.memory.turnOff(sync.at, messageOf(error));
-  sync.memory.sayOnce(about, `${ticket}: ${messageOf(error)}`);
+  if (!(error instanceof FleetClientAbsentError || error instanceof FleetTrialUnknownError)) return sync.memory.sayOnce(about, `${ticket}: ${messageOf(error)}`);
+  sync.memory.turnOff(sync.at);
+  sync.memory.sayOff(`${messageOf(error)}, so no holder of an idle trial box is asked`);
+}
+
+/** Delivers for `sync` what the refreshes `answered`, then what was `noticed` and not among it. */
+async function deliverBoth(sync: Sync, answered: Promise<readonly (readonly Ask[])[]>, noticed: Promise<readonly Ask[]>): Promise<void> {
+  const answers = await answered;
+  const asks = answers.flat();
+  await deliverAll(sync, asks);
+  await deliverAll(sync, unlisted(await noticed, asks));
+}
+
+/** The `notices` whose ids are not among `asks`, which were delivered already. */
+function unlisted(notices: readonly Ask[], asks: readonly Ask[]): readonly Ask[] {
+  const listed = new Set(asks.map(({ id }) => id));
+  return notices.filter(({ id }) => !listed.has(id));
 }
 
 /** Delivers for `sync` each question of `asks` once, however many answers listed it. A stopping board types no more. */

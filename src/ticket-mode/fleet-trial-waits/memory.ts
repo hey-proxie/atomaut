@@ -5,8 +5,10 @@
 import { log } from "../pool/pool-state.ts";
 import type { Registered } from "./index.types.ts";
 
-/** How long nothing is called after the client turned out not to know `trial`, or not to be there. */
+/** How long a call is left alone after the client turned out not to know it, or not to be there. */
 export const OFF_FOR_MS = 10 * 60_000;
+/** The least time between two calls for the fleet's notices. */
+export const NOTICES_EVERY_MS = 60_000;
 
 export class TrialMemory {
   /** The waits the board asked the fleet to record, by ticket. */
@@ -15,7 +17,8 @@ export class TrialMemory {
   readonly untold = new Set<string>();
   private readonly said = new Set<string>();
   private offUntil = 0;
-  private offSaid = false;
+  private noticesDueAt = 0;
+  private readonly saidOff = new Set<string>();
   private running = false;
 
   /** Whether a sync may start at `at`: none is under way and the feature is not off. */
@@ -31,11 +34,28 @@ export class TrialMemory {
     this.running = false;
   }
 
-  /** Calls nothing for {@link OFF_FOR_MS} from `at`, and says `why` the first time since the board started. */
-  turnOff(at: number, why: string): void {
+  /** Calls nothing for {@link OFF_FOR_MS} from `at`. */
+  turnOff(at: number): void {
     this.offUntil = at + OFF_FOR_MS;
-    if (!this.offSaid) log(`fleet trial waits: ${why}, so no holder of an idle trial box is asked`);
-    this.offSaid = true;
+  }
+
+  areNoticesDue(at: number): boolean {
+    return at >= this.noticesDueAt;
+  }
+
+  noticesCalled(at: number): void {
+    this.noticesDueAt = at + NOTICES_EVERY_MS;
+  }
+
+  /** Asks for no notices for {@link OFF_FOR_MS} from `at`; the box waits are not touched. */
+  turnNoticesOff(at: number): void {
+    this.noticesDueAt = at + OFF_FOR_MS;
+  }
+
+  /** Logs `line`, which says why something is off, once since the board started. */
+  sayOff(line: string): void {
+    if (!this.saidOff.has(line)) log(`fleet trial waits: ${line}`);
+    this.saidOff.add(line);
   }
 
   /** Logs `line` unless one was said of `about` since it last went well. */

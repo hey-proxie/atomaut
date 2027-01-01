@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { waitAnswerOf } from "./answer.ts";
+import { answerOf, waitAnswerOf } from "./answer.ts";
 import { boxWaiters } from "./waiting.ts";
 
 const note = (over: object = {}) => ({ reason: "waiting", at: 1, waits: [{ kind: "fleetFree", boxes: 2 }], ...over });
@@ -39,4 +39,8 @@ test("HEY-558: an answer is read past a banner, and says why the fleet was not r
 test("HEY-558: an ask that could be read as an option, has no ticket, or is not one line is left out", () => {
   const bad = [{ ...ASK, id: "--stop" }, { ...ASK, id: "" }, { ...ASK, id: 7 }, { ...ASK, holder: "not a key" }, { ...ASK, holder: 3 }, { ...ASK, text: " " }, { ...ASK, text: "one\ntwo" }, { ...ASK, text: "one\rtwo" }, { ...ASK, text: null }, null];
   assert.deepEqual(waitAnswerOf(JSON.stringify({ asks: [...bad, ASK] })), { asks: [ASK], skipped: bad.length, unread: null });
+});
+
+test("HEY-673: an output that holds no answer is an error that names the subcommand", () => {
+  assert.throws(() => answerOf("notices", "nonsense"), { message: "fleet trial notices printed no answer" });
 });
