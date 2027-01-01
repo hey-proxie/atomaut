@@ -39,7 +39,7 @@ export const treeDiff = (base: string, tree: string): string =>
  */
 export const treePatch = (base: string, tree: string): TreePatch => inScratch((scratch) => patchBetween({ scratch, base: resolve(base), tree: resolve(tree) }));
 
-/** The patch between the two folders of `places`. The builder's files are added over the index the starting tree was staged in. */
+/** The patch from the files of `base` to those of `tree`, staged in `scratch`: the builder's files are added over the index the starting tree was staged in. */
 function patchBetween({ scratch, base, tree }: Places): TreePatch {
   const repository = repositoryOver(join(scratch, "repository"), base);
   const start = join(scratch, "start");
