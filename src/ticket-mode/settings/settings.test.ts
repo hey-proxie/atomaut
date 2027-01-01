@@ -431,4 +431,5 @@ test("HEY-641: tickets.competitive refuses enabled without maxUsd, another numbe
   ];
   for (const [value, key] of cases) assert.equal(refused(value), `tickets.competitive${key}`, JSON.stringify(value));
   assert.equal(refused({ _why: "a note", reviewers: 1 }), "accepted");
+  assert.throws(() => competitive({ competitive: { builders: 3 } }), /not 3/, "the refusal says the value it was given");
 });

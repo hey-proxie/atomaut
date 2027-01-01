@@ -26,4 +26,9 @@ test("HEY-641: a tracked dependency folder and a file with CRLF endings are no c
   writeFileSync(join(root, "change.patch"), patch, "latin1");
   fixtureGit(base, "apply", "--binary", join(root, "change.patch"));
   assert.equal(fixtureGit(base, "status", "--porcelain").trim(), "M run.bat");
+  writeFileSync(join(built, "blob.bin"), new Uint8Array([0, 1, 255]));
+  writeFileSync(join(built, "latin.txt"), "caf\xE9\n", "latin1");
+  const binary = treePatch(base, built);
+  assert.equal(binary.changedLines, 2, "a binary file counts one line, beside the one line of the other");
+  assert.ok(binary.patch.includes("+caf\xE9"), "a byte that is not UTF-8 is carried as it is");
 });
