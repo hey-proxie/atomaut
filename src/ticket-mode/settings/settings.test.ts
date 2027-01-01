@@ -89,6 +89,7 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     evalTokenCap: 300_000_000,
     evalLive: false,
     competitive: undefined,
+    improvements: undefined,
     ciBudgetMinutes: 300,
     ciHoldPublic: false,
     updateMaxDeferHours: 2,
@@ -432,4 +433,22 @@ test("HEY-641: tickets.competitive refuses enabled without maxUsd, another numbe
   for (const [value, key] of cases) assert.equal(refused(value), `tickets.competitive${key}`, JSON.stringify(value));
   assert.equal(refused({ _why: "a note", reviewers: 1 }), "accepted");
   assert.throws(() => competitive({ competitive: { builders: 3 } }), /not 3/, "the refusal says the value it was given");
+});
+
+const improvements = (tickets: Record<string, unknown>) => parseTicketSettings({ clones, tickets }, { home: "/home/me" }).improvements;
+
+test("HEY-642: tickets.improvements is off when absent, and its keys default to off", () => {
+  assert.equal(improvements({}), undefined);
+  assert.deepEqual(improvements({ improvements: {} }), { enabled: false, draftPulls: false, perWeek: 1, maxUsd: null });
+  assert.deepEqual(improvements({ improvements: { enabled: true, draftPulls: true, perWeek: 3, maxUsd: 7.5, _why: "a note" } }), { enabled: true, draftPulls: true, perWeek: 3, maxUsd: 7.5 });
+});
+
+test("HEY-642: tickets.improvements refuses by name enabled without maxUsd, draftPulls without enabled, and a wrong key or type", () => {
+  const cases: readonly (readonly [unknown, string])[] = [
+    [true, ""], [[], ""], [{ enabled: true }, ".maxUsd"], [{ draftPulls: true, maxUsd: 5 }, ".draftPulls"], [{ enabled: "yes" }, ".enabled"], [{ draftPulls: 1 }, ".draftPulls"],
+    [{ perWeek: 0 }, ".perWeek"], [{ perWeek: 1.5 }, ".perWeek"], [{ maxUsd: 0 }, ".maxUsd"], [{ maxUsd: "5" }, ".maxUsd"], [{ perweek: 2 }, ".perweek"],
+  ];
+  for (const [value, key] of cases) {
+    assert.throws(() => improvements({ improvements: value }), (error: unknown) => error instanceof TicketSettingsRefusalError && error.field === `tickets.improvements${key}`, JSON.stringify(value));
+  }
 });

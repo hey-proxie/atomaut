@@ -2,7 +2,7 @@
 
 `atomaut improve` ranks the problems that keep coming back, tests a change to the worker's brief that is meant to lower one, and lists the attempts made. `rank` and `list` only read the board's files: they ask no model and no code host. Nothing on the board runs any of them.
 
-A model-written patch and publishing a draft are not built yet. [The checklist](../continuous-improvement/HEY-642.md) says what is left.
+A model writes the patch only when the host file turns that on. Publishing a draft is not built yet. [The checklist](../continuous-improvement/HEY-642.md) says what is left.
 
 ## Commands
 
@@ -11,6 +11,7 @@ atomaut improve rank            # the last 28 days
 atomaut improve rank --days=14  # 1 to 35, the days the record keeps
 atomaut improve list            # every attempt on record
 atomaut improve propose --problem=send-back:acceptance --patch=criteria.patch --hypothesis='Checking each criterion lowers acceptance misses.'
+atomaut improve propose --problem=send-back:acceptance --live --max-usd=20   # a model writes the patch
 ```
 
 A sample of `rank`, made up to show the form (no figure in it is a measurement):
@@ -42,19 +43,48 @@ Not ranked:
 
 ## Testing a patch
 
-`propose` takes one ranked problem and a patch a person wrote. It is simulated unless it says `--live --max-usd=<n>`, and a simulated attempt calls no model and measures nothing: it shows that the patch is accepted and the chain runs. A live one also needs `tickets.evalLive` ([judging a change](evaluation.md)).
+`propose` takes one ranked problem and a patch, a person's or a model's. It is simulated unless it says `--live --max-usd=<n>`, and a simulated attempt calls no model and measures nothing: it shows that the patch is accepted and the chain runs. A live one also needs `tickets.evalLive` ([judging a change](evaluation.md)).
 
 | Word | Meaning |
 | --- | --- |
 | `--problem` | a fingerprint `rank` lists as ranked |
-| `--patch` | a unified diff against the `HEAD` of the atomaut checkout |
-| `--hypothesis` | what the change is expected to do, logged with the use of the holdout set |
+| `--patch` | a unified diff against the `HEAD` of the atomaut checkout. Left out, a model writes the patch |
+| `--hypothesis` | what the change is expected to do, logged with the use of the holdout set. It goes with `--patch`: a model gives its own |
 | `--days` | the ranked period, 28 when not given |
 | `--plan` | the evaluation plan, `default-plan.json` when not given |
 | `--repo` | the atomaut checkout the patch is against. It is only read. Name it when the installed tool is a release, which is no git checkout |
 | `--live --max-usd=<n>` | real trials, and the most they may spend |
 
 An example patch, labelled as one and not a measured gain, adds to step 3 of the brief: "Check each criterion by running something, and write down what it showed."
+
+### The setting
+
+```json
+{ "tickets": { "improvements": { "enabled": true, "maxUsd": 20 } } }
+```
+
+Absent, everything it allows is off.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | a model may write the patch. With it off, `--patch` still tests your own |
+| `draftPulls` | `false` | a qualified proposal may be published as a draft. Needs `enabled`. Nothing reads it yet |
+| `perWeek` | `1` | the live attempts that may start in any 7 days while `enabled` is true; with it off, 1 |
+| `maxUsd` | none, required with `enabled` | the most one attempt may spend. While `enabled` is true `--max-usd` can lower it, never raise it |
+
+A key it does not have is ignored by the board, and `propose` refuses it by name.
+
+### A patch a model writes
+
+With `enabled` true, `propose` with no `--patch` asks a model for the patch. Asking costs money, so it needs `--live --max-usd=<n>` and `tickets.evalLive`, and a simulated one is refused.
+
+- The model (`sonnet`, through headless `claude` on the board's account) is given no tool. The question holds the problem's name and count, the lesson's text when it is one, and the brief's source. No case, no ticket of the evidence and no path of the board is in it.
+- It answers with a sentence of the brief, the text to add after it and a hypothesis. The tool makes the patch, which passes the same check as yours. The sentence must be in the file exactly once.
+- The question may spend $2 at most, out of the attempt's limit; the evaluation gets what is left. A question that does not say what it cost is taken to have used its limit, and the attempt's cost reads unknown.
+- Once asked, the attempt counts against the weekly limit and makes its problem wait like any other live one, also when no trial ran: an answer that cannot be read, a passage that may not be proposed, equal briefs.
+- `enabled` is read again before the model is asked and before the evaluation, so setting it false stops the next stage. `tickets.evalLive` still stops a live run between trials.
+
+The folder keeps what the model printed in `answer.txt`.
 
 ### What a patch may change
 
@@ -76,7 +106,7 @@ One passage of at most 600 characters, added inside one text of `src/ticket-mode
 | `inconclusive` | no useful difference, insufficient evidence, too few cases, not exercised, interrupted, or a failed evaluation |
 | `simulated` | the trials were simulated |
 
-An attempt that stopped before any trial (too few cases, not exercised, or briefs that could not be written) makes nothing wait, blocks no patch and counts against no limit, since nothing was spent. A live one is not made again on the same commit, cases and plan, so change one of them first; that includes briefs that failed for a fault of the machine. An attempt that started any trial counts in full, however it ended. Live attempts are off by default. One attempt is under way on a host at a time, and one live attempt may start in any 7 days.
+An attempt that stopped before any trial and before any question to a model (too few cases, not exercised, or briefs that could not be written) makes nothing wait, blocks no patch and counts against no limit, since nothing was spent. A live one is not made again on the same commit, cases and plan, so change one of them first; that includes briefs that failed for a fault of the machine. An attempt that started any trial counts in full, however it ended. Live attempts are off by default. One attempt is under way on a host at a time, and `perWeek` live attempts may start in any 7 days, 1 unless the setting says otherwise.
 
 Until the sandbox can run merged work on a repository (HEY-654), a live attempt on atomaut's own cases ends inconclusive.
 

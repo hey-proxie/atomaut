@@ -12,6 +12,9 @@ import type { MonitoringSettings } from "./monitoring-settings.types.ts";
  */
 export type DenyRule = Readonly<{ pattern: string; reason: string; readsCalls?: true }>;
 
+/** What `atomaut improve` may do by itself, and spend (HEY-642). `maxUsd` is null only while `enabled` is false. */
+export type ImprovementSettings = Readonly<{ enabled: boolean; draftPulls: boolean; perWeek: number; maxUsd: number | null }>;
+
 /** What one competition between two builds of a ticket may use (HEY-641). `maxUsd` is null only while `enabled` is false. */
 export type CompetitiveSettings = Readonly<{
   enabled: boolean;
@@ -191,6 +194,8 @@ export type TicketSettings = Readonly<{
   evalLive?: boolean;
   /** `tickets.competitive` (HEY-641). Absent is off. */
   competitive?: CompetitiveSettings;
+  /** `tickets.improvements` (HEY-642). Absent is off. */
+  improvements?: ImprovementSettings;
   /**
    * The weighted CI minutes one ticket's pushes may run before the board warns its worker, and, at twice that, holds the run (A11-261); 0 is none. {@link DEFAULT_CI_BUDGET_MINUTES} by default. The figures show whatever it is.
    */

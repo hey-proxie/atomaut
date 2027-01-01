@@ -1,6 +1,14 @@
 /** The patch file a candidate is made of, the checkout it is tried on and the folder its clone goes in. */
 export type CandidateAsk = Readonly<{ source: string; patch: string; work: string }>;
 
+export type CloneAsk = Readonly<{ source: string; work: string }>;
+
+/** A clone at its base, with the brief's source there. */
+export type OpenClone = Readonly<{ clone: string; base: string; brief: string }>;
+
+/** Where a passage goes: after the sentence `after`, and what it says. */
+export type Place = Readonly<{ after: string; add: string }>;
+
 /** A candidate: the clone that holds both commits, the one file changed, the passage added to it and the diff. */
 export type MadeCandidate = Readonly<{ clone: string; base: string; candidate: string; path: string; passage: string; diff: string }>;
 

@@ -14,10 +14,10 @@ import { propose } from "./propose.ts";
 import type { Candidates, Proposal } from "./propose.types.ts";
 import type { Board } from "./sources.types.ts";
 
-const candidates = ({ isAnother = true, passage = "Check each one.", candidate = "c" } = {}): Candidates => ({
-  make: () => ({ clone: "/clone", base: "b", candidate, path: "src/ticket-mode/worker-files/work-brief.ts", passage, diff: "the diff\n" }),
-  writesAnotherBrief: () => Promise.resolve(isAnother),
-});
+const candidates = ({ isAnother = true, passage = "Check each one.", candidate = "c" } = {}): Candidates => {
+  const made = { clone: "/clone", base: "b", candidate, path: "src/ticket-mode/worker-files/work-brief.ts", passage, diff: "the diff\n" };
+  return { make: () => made, open: () => ({ clone: "/clone", base: "b", brief: "the brief" }), insert: () => made, writesAnotherBrief: () => Promise.resolve(isAnother) };
+};
 
 const over = (board: Board, { shown = {}, ...changes }: Changes = {}) => {
   const { evaluator, asked } = standIn(shown);

@@ -11,7 +11,7 @@ import type { ArmRequest } from "../../ticket-eval/run/arm-brief.types.ts";
 import { ARM_ENTRY } from "../../ticket-eval/run/arms.ts";
 import { git } from "../../ticket-eval/run/task-tree.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
-import type { BriefAsk, CandidateAsk, GitFailure, MadeCandidate } from "./candidate.types.ts";
+import type { BriefAsk, CandidateAsk, CloneAsk, GitFailure, MadeCandidate, OpenClone, Place } from "./candidate.types.ts";
 import { CHANGEABLE, checkedPassage } from "./patch-check.ts";
 
 const BRIEF_MS = 120_000;
@@ -23,7 +23,31 @@ const PLAIN_CHANGE = /^:100644 100644 \S+ \S+ M\t(?<path>.+)$/;
 export function makeCandidate({ source, patch, work }: CandidateAsk): MadeCandidate {
   const clone = join(work, "repo");
   const base = cloneAtHead(source, clone);
-  const candidate = commitPatch(clone, resolve(patch));
+  applyTo(clone, resolve(patch));
+  return committed({ clone, base });
+}
+
+/** A clone of `source` under `work` at its `HEAD`, with the brief's source there. */
+export function openClone({ source, work }: CloneAsk): OpenClone {
+  const clone = join(work, "repo");
+  const base = cloneAtHead(source, clone);
+  return { clone, base, brief: git(["show", `${base}:${CHANGEABLE[0]}`], clone) };
+}
+
+/** Makes the commit on `base` that adds `add` to the `brief` in `clone`, right after the one place `after` is at. THROWS when it is there twice or never, or the passage may not be proposed. */
+export function insertedCandidate({ clone, base, brief }: OpenClone, { after, add }: Place): MadeCandidate {
+  const found = brief.split(after).length - 1;
+  if (found !== 1) throw new Error(`the sentence to insert after is in the brief ${found === 0 ? "never" : `${found} times`}, and must be there once`);
+  const end = brief.indexOf(after) + after.length;
+  writeFileSync(join(clone, CHANGEABLE[0]), `${brief.slice(0, end)} ${add}${brief.slice(end)}`);
+  git(["add", "--", CHANGEABLE[0]], clone);
+  return committed({ clone, base });
+}
+
+/** The candidate that what is staged in `clone` makes on `base`. */
+function committed({ clone, base }: Pick<OpenClone, "clone" | "base">): MadeCandidate {
+  git(["commit", "--quiet", "--message", "the proposed passage"], clone);
+  const candidate = git(["rev-parse", "HEAD"], clone).trim();
   const path = changedPath(git(["diff", "--raw", "--no-renames", base, candidate], clone));
   const checked = checkedPassage({ before: git(["show", `${base}:${path}`], clone), after: git(["show", `${candidate}:${path}`], clone) });
   if (checked.refusal !== null) throw new Error(checked.refusal);
@@ -47,12 +71,6 @@ function headOf(source: string): string {
   } catch (error) {
     throw new Error(`${source} is not a git checkout with a commit: name an atomaut checkout with --repo`, { cause: error });
   }
-}
-
-function commitPatch(clone: string, patch: string): string {
-  applyTo(clone, patch);
-  git(["commit", "--quiet", "--message", "the proposed passage"], clone);
-  return git(["rev-parse", "HEAD"], clone).trim();
 }
 
 function applyTo(clone: string, patch: string): void {
