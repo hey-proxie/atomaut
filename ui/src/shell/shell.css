@@ -43,17 +43,14 @@
 .mark {
   flex: 0 0 auto;
 }
-.mark-ring-light {
-  stroke: var(--color-accent-lighter);
+.mark-tile {
+  fill: var(--color-accent);
 }
-.mark-ring-mid {
-  stroke: var(--color-accent-light);
+.mark-letter {
+  stroke: var(--color-on-accent);
 }
-.mark-ring-base {
-  stroke: var(--color-accent);
-}
-.mark-core {
-  fill: var(--color-text);
+.mark-dot {
+  fill: var(--color-on-accent);
 }
 
 .switcher {
