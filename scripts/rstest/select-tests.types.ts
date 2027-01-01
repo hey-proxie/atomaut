@@ -14,7 +14,7 @@ export type TreeReader = Pick<SelectedTest, "file" | "why">;
 export type FolderReading = Readonly<{ readers: TreeReader[]; listed: ReadonlySet<string> }>;
 
 /** What one changed path reaches. */
-export type ReachOf = (path: string) => ReadonlyMap<string, Reach>;
+export type ReachOf = (path: string, searched: readonly SourceText[]) => ReadonlyMap<string, Reach>;
 
 /** A rule that says which paths fall back to the whole suite, and why. */
 export interface FallbackRule { matches: (path: string) => boolean; why: string }

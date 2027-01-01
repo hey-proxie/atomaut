@@ -59,6 +59,20 @@ test("two changed files below one named folder are both accounted for", () => {
   assert.deepEqual(testsFor(NAMES_FOLDER, "evals/review/case/diff.patch", "evals/review/case/pull.json"), ["src/x/recorded.test.ts"]);
 });
 
+test("a data file takes no source file's credit for a module that names both", () => {
+  const files: Tree = {
+    "src/x/both.ts": 'export const BOTH = [new URL("../../evals/review/", import.meta.url), new URL("./data.json", import.meta.url)];\n',
+    "src/x/both.test.ts": 'import { BOTH } from "./both.ts";\nBOTH;\n',
+    "src/x/data.json": "{}\n",
+  };
+  assert.deepEqual(testsFor(files, "evals/review/case/pull.json", "src/x/data.json"), ["src/x/both.test.ts"]);
+});
+
+test("a data file that a test only names by its path is accounted for", () => {
+  const files: Tree = { "src/x/names.test.ts": 'const stored = "evals/new/result.json";\nstored;\n' };
+  assert.deepEqual(testsFor(files, "evals/new/result.json"), ["src/x/names.test.ts"]);
+});
+
 test("a folder that only a module no test imports names accounts for nothing", () => {
   const files: Tree = { "scripts/x/run.ts": 'export const RECORDED = new URL("../../evals/review/", import.meta.url);\n' };
   assert.deepEqual(fallbacksFor(files, "evals/review/case/pull.json"), ["evals/review/case/pull.json"]);

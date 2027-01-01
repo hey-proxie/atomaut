@@ -66,6 +66,11 @@ test("a new evals set selects the test that lists and reads every set (HEY-662)"
   assert.ok(selectedFiles(selection).includes("src/run-eval/set.test.ts"));
 });
 
+test("the pilot's README, a note no rule follows, selects the test that reads it (HEY-662)", () => {
+  const selection = selectTests({ changed: ["evals/pilot/README.md"], ...REPOSITORY });
+  assert.ok(selectedFiles(selection).includes("src/ticket-eval/calibrate/pilot-result.test.ts"));
+});
+
 test("a test behind one wrapper in `src/packaging/` is selected, and so is a test behind two", () => {
   const files: Tree = {
     ...WRAPPED,

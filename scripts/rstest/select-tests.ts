@@ -4,7 +4,7 @@
 import { builtUsers, withBuiltImporters } from "./built-paths.ts";
 import type { ChangedDeclarations } from "./changed-declarations.types.ts";
 import { filesReachingDeclarations, seedsOf, unitsOfSource } from "./declaration-graph.ts";
-import { isUnderDataRoot, withFolderNamers } from "./folder-namers.ts";
+import { isUnderDataRoot, testedData, withFolderNamers } from "./folder-namers.ts";
 import { filesReaching } from "./import-graph.ts";
 import type { Declarations, Fallback, ImporterMap, LintScope, Origin, Reach, SelectedTest, SourceAt, SourceText, TestSelection } from "./index.types.ts";
 import { moduleSourcePlaces } from "./module-source-reads.ts";
@@ -127,25 +127,17 @@ function fallbacksAmong(changed: readonly string[]): Fallback[] {
   });
 }
 
+/** What the change reaches. The data files are walked apart and merged under the rest, so that one takes no other file's credit for what both lead to. */
 function followChange({ changed, testFiles, importers, sources, declarations }: SelectionInput): Followed {
   const follow = { followNamers: (path: string) => !isNotReadByRootSuite(path) };
   const seeds = declarationSeeds(changed, sources, declarations);
   const builders = builtUsers(sources, unitsOfSource);
   const whole = withFolderNamers(withBuiltImporters(importers, builders), sources, changed);
-  const reached = filesReaching(whole, sources, { changed: changed.filter((path) => !seeds.has(path)), ...follow });
+  const reachFrom = (paths: readonly string[]): Map<string, Reach> => filesReaching(whole, sources, { changed: paths.filter((path) => !seeds.has(path)), ...follow });
+  const reached = new Map([...reachFrom(changed.filter(isUnderDataRoot)), ...reachFrom(changed.filter((path) => !isUnderDataRoot(path)))]);
   const byDeclaration = declarations === undefined ? new Map<string, Origin>() : filesReachingDeclarations({ root: declarations.root, sources, importers, builders, seeds });
-  return { reached, byDeclaration, tested: testedData(changed, testFiles, (path) => filesReaching(whole, sources, { changed: [path], ...follow })) };
-}
-
-/**
- * The changed files under the data roots that a suite test reaches. Each is asked alone: `reached` credits a file that several changed ones lead to only to the first.
- * @param changed the changed paths
- * @param testFiles every test file in the suite
- * @param reachOf what one changed path reaches
- */
-function testedData(changed: readonly string[], testFiles: readonly string[], reachOf: ReachOf): ReadonlySet<string> {
-  const suite = new Set(testFiles);
-  return new Set(changed.filter((path) => isUnderDataRoot(path) && reachOf(path).keys().some((file) => suite.has(file))));
+  const reachOf: ReachOf = (path, searched) => filesReaching(whole, searched, { changed: [path], ...follow });
+  return { reached, byDeclaration, tested: testedData({ changed, testFiles, sources }, reachOf) };
 }
 
 function reachedTests({ changed, testFiles }: SelectionInput, { reached, byDeclaration }: Followed): SelectedTest[] {
@@ -168,12 +160,12 @@ function addTreeReaders(tests: SelectedTest[], { changed, testFiles, importers, 
 
 function judgeCoverage({ changed, testFiles }: SelectionInput, { reached, byDeclaration, tested, listed }: Accounting, tests: SelectedTest[]): TestSelection {
   const reachedFrom = new Set(reached.values().map((reach) => reach.changed));
-  const isAccountedFor = (path: string): boolean => (isUnderDataRoot(path) ? tested.has(path) || listed.has(path) : reachedFrom.has(path));
-  const opaque = changed.filter((path) => isOpaqueData(path) && !isAccountedFor(path));
+  const opaque = changed.filter((path) => isOpaqueData(path) && !(isUnderDataRoot(path) ? tested.has(path) || listed.has(path) : reachedFrom.has(path)));
   if (opaque.length > 0) {
     return { kind: "fallback", fallbacks: opaque.map((path) => ({ path, why: "no test imports or names it, and it is data the suite may read by a path it builds" })) };
   }
   for (const origin of byDeclaration.values()) reachedFrom.add(origin.changed);
+  for (const path of tested) reachedFrom.add(path);
   const suite = new Set(testFiles);
   const unreached = changed.filter((path) => !suite.has(path) && !reachedFrom.has(path));
   return { kind: "selected", tests: tests.toSorted((a, b) => a.file.localeCompare(b.file)), unreached };

@@ -9,10 +9,11 @@ import type { PilotEntry } from "../pilot.types.ts";
 import type { Table } from "./calibrate.types.ts";
 import { caseTable, setAsideList, tableOf, totalsLine } from "./table.ts";
 
-const read = (path: string): string => readFileSync(new URL(`../../../evals/${path}`, import.meta.url), "utf8");
-const pilot = JSON.parse(read("sets/pilot.json")) as PilotEntry[];
-const result = JSON.parse(read("pilot/result.json")) as Table;
-const readme = read("pilot/README.md");
+/** Each caller spells its path whole, so that `check:changed` selects this file for a change to it (HEY-662). */
+const read = (url: URL): string => readFileSync(url, "utf8");
+const pilot = JSON.parse(read(new URL("../../../evals/sets/pilot.json", import.meta.url))) as PilotEntry[];
+const result = JSON.parse(read(new URL("../../../evals/pilot/result.json", import.meta.url))) as Table;
+const readme = read(new URL("../../../evals/pilot/README.md", import.meta.url));
 
 const named = (entries: readonly (readonly [string, number | null])[]) => entries.map(([ticket, pull]) => `${ticket} ${pull}`).toSorted((a, b) => a.localeCompare(b));
 
