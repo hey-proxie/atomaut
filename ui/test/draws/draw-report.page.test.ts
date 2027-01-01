@@ -12,7 +12,7 @@ import { NOW, outcomesFiles } from "../outcomes/outcomes-stand.ts";
 import { DETAIL_KEY, serveResponsive } from "../responsive/responsive-stand.ts";
 import { launchBrowser, startSite } from "../site.ts";
 import type { SharedSite } from "../site.types.ts";
-import type { Appended, DrawGlobal, Opener } from "./draw-report.page.types.ts";
+import type { Appended, DrawGlobal, HeldFrames, Opener } from "./draw-report.page.types.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {
@@ -83,7 +83,29 @@ async function reportsOf(context: BrowserContext): Promise<unknown[]> {
 /** Waits for the tab of `page` to have kept the plugins, which the sidebar's badge reads on every Settings page. */
 const pluginsKept = (page: Page) => page.waitForFunction((key) => sessionStorage.getItem(key) !== null, cacheKey({ name: "here", kind: "local" }, "/api/plugins"), { timeout: DRAW_MS });
 
-const visibleSkeleton = (page: Page) => page.locator('[aria-busy="true"]').first().waitFor({ timeout: DRAW_MS });
+/** Waits until a skeleton of `page` is visible and the page's own draw watch has counted it: reads released between the two are drawn as a navigation that showed none (HEY-665). */
+const visibleSkeleton = async (page: Page): Promise<void> => {
+  await page.locator('[aria-busy="true"]').first().waitFor({ timeout: DRAW_MS });
+  await page.waitForFunction(() => (globalThis as unknown as DrawGlobal).__atomautDraw.skeleton, undefined, { timeout: DRAW_MS });
+};
+
+/** Run in the page before its own scripts: its frame callbacks, the draw watch's among them, wait until `releaseFrames`. */
+function holdFrames(): void {
+  const request = globalThis.requestAnimationFrame.bind(globalThis);
+  let held: FrameRequestCallback[] | undefined = [];
+  globalThis.requestAnimationFrame = (callback) => {
+    if (held === undefined) return request(callback);
+    held.push(callback);
+    return held.length;
+  };
+  Object.assign(globalThis, {
+    releaseFrames: () => {
+      const waiting = held ?? [];
+      held = undefined;
+      for (const callback of waiting) request(callback);
+    },
+  });
+}
 
 describe("a page's report of its draw", () => {
   it("on a tab's first visit names the page, a first load, the time it took and the skeleton it showed", async () => {
@@ -134,6 +156,26 @@ describe("a page's report of its draw", () => {
     const second = await reportNumber(reports, 3, page);
     expect(second).toEqual({ page: "Lessons", kind: "navigation", ms: second.ms, skeleton: false });
     release();
+    await context.close();
+  });
+
+  it("names a first visit a first load with its skeleton, though the page's watch has not run when the skeleton is first visible (HEY-665)", async () => {
+    const { context, reports, hold, release } = await boardFor("/tickets");
+    const page = await context.newPage();
+    await page.goto(`${shared.site.origin}/tickets`);
+    await reportNumber(reports, 1, page);
+    await page.addInitScript(holdFrames);
+    hold();
+    await page.goto(`${shared.site.origin}/lessons`);
+    await page.locator('[aria-busy="true"]').first().waitFor({ timeout: DRAW_MS });
+    expect(await page.evaluate(() => (globalThis as unknown as DrawGlobal).__atomautDraw.skeleton), "CONTROL: the skeleton is visible and the page has not counted it").toBe(false);
+    await page.evaluate((afterMs) => {
+      setTimeout((globalThis as unknown as HeldFrames).releaseFrames, afterMs);
+    }, HELD_MS);
+    await visibleSkeleton(page);
+    release();
+    const report = await reportNumber(reports, 2, page);
+    expect(report).toEqual({ page: "Lessons", kind: "first-load", ms: report.ms, skeleton: true });
     await context.close();
   });
 
