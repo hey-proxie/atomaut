@@ -1,6 +1,8 @@
 import type { MergedPullsRepository } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
-import type { OutcomeRecord } from "../outcomes/index.types.ts";
+import type { OutcomeRecord, PriceRow } from "../outcomes/index.types.ts";
 import type { SendBack } from "../paperwork/send-backs.types.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Scorecard } from "../scorecard/scorecard.types.ts";
 import type { SpanRecord } from "../span-record/record.types.ts";
 import type { WaitDays } from "../wait-days/record.types.ts";
 import type { RetroRecord } from "./record.types.ts";
@@ -25,7 +27,12 @@ export type Sources = Readonly<{
   /** The repositories the board names, each `owner/name`. */
   repositories: readonly string[];
   notRead: readonly string[];
+  /** What the scorecard reads besides (HEY-636): absent where no scorecard is asked for. */
+  scorecardReads?: ScorecardReads;
 }>;
+
+/** The board's queue and price table, each null when it was not read. */
+export type ScorecardReads = Readonly<{ queue: Queue | null; prices: readonly PriceRow[] | null }>;
 
 /** A time figure of one repository: median and 9 in 10, in ms, the runs or pull requests behind it, and the figure of the period before (null when that is not covered). */
 export type Duration = Readonly<{
@@ -48,6 +55,8 @@ export type RetroAnswer = Readonly<{
   /** Whether every source was read. */
   isWhole: boolean;
   notes: readonly string[];
+  /** Autonomy and quality (HEY-636), in the answers of the route; absent from one worked out with no queue. */
+  scorecard?: Scorecard;
 }>;
 
 /** One stretch measured: its repository, its figure, how long it took (null for one with an end missing) and the run behind it. */

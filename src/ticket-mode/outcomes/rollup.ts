@@ -128,7 +128,7 @@ function priced(prices: readonly PriceRow[], tokens: ModelTokens): Dollars {
  * Whether the reviewer approved each of the run's reviewed pull requests at its first review; null when it reviewed none. The queue footer's suggestion counts runs by it too. PURE.
  * @param record the run's latest record
  */
-export function firstPassOf(record: OutcomeRecord): boolean | null {
+export function firstPassOf(record: Pick<OutcomeRecord, "reviews">): boolean | null {
   const reviews = record.reviews ?? [];
   if (reviews.length === 0) return null;
   const first = new Map<string, string>();
