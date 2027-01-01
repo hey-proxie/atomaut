@@ -4,7 +4,10 @@ import type { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 /** The stand-in `fleet` script of a test, and the files that steer it. */
 export type Stub = {
   script: string;
+  /** Every call but those for the notices, which are listed apart. */
   calls: () => string[];
+  noticesCalls: () => string[];
+  notices: (notices: readonly object[], unread?: string) => void;
   asks: (asks: readonly object[]) => void;
   unread: (why: string) => void;
   set: (name: Broken) => void;
@@ -14,7 +17,7 @@ export type Stub = {
 };
 
 /** What a stand-in may be broken by. */
-export type Broken = "older" | "hang" | "break-stop" | "break-told";
+export type Broken = "older" | "hang" | "break-stop" | "break-told" | "break-notices" | "no-notices" | "hang-notices";
 
 /** The board a test sets up. */
 export type BoardOptions = {
@@ -25,6 +28,10 @@ export type BoardOptions = {
   broken?: Broken;
   client?: string;
   settle?: boolean;
+  /** Whether the notices call starts the stand-in program, as the other calls do. */
+  realNotices?: boolean;
+  /** Whether the client knows `trial` but not `trial notices`, from its first call. */
+  withoutNotices?: boolean;
 };
 
 /** A board with its stand-in client, and the clock a test moves by half a minute a pass. */

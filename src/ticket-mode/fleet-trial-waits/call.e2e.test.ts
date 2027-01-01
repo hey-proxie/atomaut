@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { FleetTrialUnknownError,fleetTrialVia } from "./call.ts";
+import { fleetTrialVia } from "./call.ts";
+import { FleetTrialUnknownError } from "./unknown.ts";
 
 /** A `fleet` that does what `body` says. */
 function clientThat(body: string): string {
@@ -18,6 +19,16 @@ function clientThat(body: string): string {
 test("HEY-558: the usage line of a client that knows trial is an ordinary failure, not an older client", async () => {
   const client = clientThat('echo "usage: fleet trial wait --label <ticket>" >&2; exit 2');
   await assert.rejects(fleetTrialVia({ command: [client] })(["wait"]), (error: Error) => !(error instanceof FleetTrialUnknownError) && error.message === "fleet trial wait failed: usage: fleet trial wait --label <ticket>");
+});
+
+test("HEY-673: both older usage lines are told apart from each other and from that of a client that knows the subcommand", async () => {
+  const noTrial = clientThat('echo "usage: fleet capture|job|lease|status ..." >&2; exit 2');
+  const noNotices = clientThat('echo "usage: fleet trial wait --label <ticket> | told <ask> | idle   [--json]" >&2; exit 2');
+  const knows = clientThat('echo "usage: fleet trial wait --label <ticket> | idle | notices   [--json]" >&2; exit 2');
+  await assert.rejects(fleetTrialVia({ command: [noTrial] })(["notices"]), { name: "FleetTrialUnknownError", message: `${noTrial} does not know \`trial\`` });
+  await assert.rejects(fleetTrialVia({ command: [noNotices] })(["notices"]), { name: "FleetTrialSubcommandUnknownError", message: `${noNotices} does not know \`trial notices\`` });
+  await assert.rejects(fleetTrialVia({ command: [knows] })(["notices"]), { name: "Error" });
+  await assert.rejects(fleetTrialVia({ command: [noNotices] })(["wait"]), { name: "Error" });
 });
 
 test("HEY-558: a client that ignores the polite signal is killed at its time limit, and the failure says so", async () => {

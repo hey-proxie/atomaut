@@ -6,11 +6,16 @@ import type { QueuePull } from "../merge-queue-types.types.ts";
 
 /** The reason the queue gives for a removal after a failed `merge_group` run. */
 const FAILED_CHECKS = /^failed_checks$/i;
+/** The reason the queue gives for a removal because its time for the checks ran out. */
+const TIMED_OUT = /^checks_timed_out$/i;
 /** The account the queue itself removes as: a removal by anyone else is a person's decision. */
 const QUEUE_ACTOR = /^github-merge-queue(?:\[bot\])?$/i;
 
 /** Whether the queue's `reason` says it removed the pull request after a failed `merge_group` run. PURE. */
 export const isFailedChecks = ({ reason }: QueueRemoval): boolean => FAILED_CHECKS.test(reason);
+
+/** Whether the queue's `reason` says it removed the pull request because its time for the checks ran out. PURE. */
+export const isTimedOut = ({ reason }: QueueRemoval): boolean => TIMED_OUT.test(reason);
 
 /** Whether `actor` is the queue itself: a removal by anybody else, or by nobody the host names, may be a person's. PURE. */
 export const isByQueue = ({ actor }: QueueRemoval): boolean => actor !== null && QUEUE_ACTOR.test(actor);
