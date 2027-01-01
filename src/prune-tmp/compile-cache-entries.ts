@@ -30,15 +30,15 @@ export function sweepCompileCache(run: SweepRun): CompileCacheCount | undefined 
   if (uid === undefined) return undefined;
   const isThere = attempt({ path: root, count }, () => statOrNull(root) !== null);
   if (isThere === false) return undefined;
-  if (isThere) takeRoot(root, { run, count });
+  if (isThere) takeRoot(root, uid, { run, count });
   return count;
 }
 
-function takeRoot(root: string, pass: CompileCachePass): void {
+function takeRoot(root: string, uid: number, pass: CompileCachePass): void {
   const { run, count } = pass;
   if (rootRefusal(root) !== null || !isOwn(root, run)) return;
   for (const folder of namesIn(root, count)) {
-    if (cacheFolderOf(folder, run.uid as number) !== null) takeFolder(join(root, folder), pass);
+    if (cacheFolderOf(folder, uid) !== null) takeFolder(join(root, folder), pass);
   }
 }
 
