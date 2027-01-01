@@ -43,7 +43,7 @@ async function measureOrEnd(settings: Settings, recorder: Recorder): Promise<voi
 async function measure(settings: Settings, recorder: Recorder): Promise<void> {
   const { started, progress } = await opened(settings, recorder);
   process.stdout.write(`These check_in calls mark the automatic answers as read. At your next check_in pass since=${new Date(started.startedAt).toISOString()} to list them again.\n`);
-  await measured(started, progress);
+  await measuredBursts(started, progress);
   await sleepUntil(Date.now() + settings.settleMs);
   await closed(recorder);
   await quiet(started, progress);
@@ -66,7 +66,7 @@ async function opened(settings: Settings, recorder: Recorder): Promise<Opened> {
 }
 
 /** The bursts of the run `started` that are measured, noted in `progress`, until there are as many as asked. */
-async function measured(started: Run, progress: Progress): Promise<void> {
+async function measuredBursts(started: Run, progress: Progress): Promise<void> {
   while (progress.made.length - progress.voids < started.settings.bursts) await measuredBurst(started, progress);
 }
 
