@@ -51,7 +51,7 @@ export function shadowOf(history: History): Shadow {
   return {
     history, rate,
     noInteraction: comparisonOf(recorded, runMinutes),
-    interaction: comparisonOf([...recorded, ...interactingOf(merged, rate)], runMinutes),
+    interaction: comparisonOf([...recorded, ...interactingOf(merged, failed.length)], runMinutes),
   };
 }
 
@@ -96,18 +96,21 @@ function outcomesOf(simulation: Simulation, scenario: Replayed, runMinutes: numb
   const arrived = new Map(scenario.happenings.flatMap((happening) => (happening.kind === "approve" ? [[happening.number, happening.at]] : [])));
   const delays = landed.flatMap(({ at, members }) => members.map(({ number }) => at - (arrived.get(number) as number)));
   const runs = log.filter(({ kind }) => kind === "run").length;
-  const testingHours = (runs * runMinutes) / HOUR_MINUTES;
+  const runHours = (runs * runMinutes) / HOUR_MINUTES;
   const { median, p90 } = spreadOf(delays);
   return {
-    landed: delays.length, returned: log.filter(({ kind }) => kind === "returned").length, runs, testingHours,
-    landedPerTestingHour: delays.length / testingHours, delay: { median, p90 },
+    landed: delays.length, returned: log.filter(({ kind }) => kind === "returned").length, runs, runHours,
+    landedPerRunHour: delays.length / runHours, delay: { median, p90 },
   };
 }
 
 /**
- * One more failed attempt for each share `rate` of the `merged` changes, evenly spread: it arrives with a change and fails only together with it. `with` is that change's place in `merged`. It touches no file, so it can always be grouped. PURE.
+ * `count` more failed attempts, evenly spread over the `merged` changes that can be grouped (those whose files are known, or all when none are): each arrives with its partner and fails only together with it. `with` is the partner's place in `merged`. An attempt touches no file, so nothing it holds keeps it out of its partner's group. The shares are counted in whole numbers before the division, since 49 shares of a rounded 1/49 add up to less than one. PURE.
  */
-function interactingOf(merged: readonly Arrival[], rate: number): Arrival[] {
-  const isPartner = (index: number): boolean => Math.floor((index + 1) * rate) > Math.floor(index * rate);
-  return merged.map(({ at }, index): Arrival => ({ at, files: [], failing: { with: index } })).filter((_, index) => isPartner(index));
+function interactingOf(merged: readonly Arrival[], count: number): Arrival[] {
+  const all = merged.map(({ at, files }, place) => ({ at, files, place }));
+  const known = all.filter(({ files }) => files !== null);
+  const partners = known.length > 0 ? known : all;
+  const upTo = (index: number): number => Math.floor((index * count) / partners.length);
+  return partners.flatMap(({ at, place }, index) => Array.from({ length: upTo(index + 1) - upTo(index) }, (): Arrival => ({ at, files: [], failing: { with: place } })));
 }

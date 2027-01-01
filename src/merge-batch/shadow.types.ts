@@ -14,7 +14,7 @@ export type History = Readonly<{ merged: readonly Arrival[]; failed: readonly Ar
 export type Replayed = Readonly<{ pulls: ScenarioPull[]; happenings: Happening[]; failing: Failing[]; required: Cell[] }>;
 
 /** What one rule did with one history. Delays are in minutes, from a change's arrival to its landing. */
-export type Outcomes = Readonly<{ landed: number; returned: number; runs: number; testingHours: number; landedPerTestingHour: number; delay: Readonly<{ median: number | null; p90: number | null }> }>;
+export type Outcomes = Readonly<{ landed: number; returned: number; runs: number; runHours: number; landedPerRunHour: number; delay: Readonly<{ median: number | null; p90: number | null }> }>;
 
 /** Both rules on the same arrivals. */
 export type Comparison = Readonly<{ oneAtATime: Outcomes; grouped: Outcomes }>;

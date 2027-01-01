@@ -17,7 +17,7 @@ export function shadowText(shadow: Shadow, perRun: number | null): string[] {
     `  files read for ${read} of ${merged.length} merged pull requests; one of 100 files or more, or not read, is grouped with none`,
     `  measured, the queue as it is: approval to merged ${minutesText(measured)}`,
     ...comparisonLines("no two changes fail together", noInteraction, perRun),
-    ...comparisonLines(`changes also fail together, at ${(rate * PERCENT).toFixed(1)}% of merged pull requests`, interaction, perRun),
+    ...comparisonLines(`as many attempts again fail only together, ${(rate * PERCENT).toFixed(1)}% of merged pull requests`, interaction, perRun),
   ];
 }
 
@@ -29,7 +29,7 @@ function comparisonLines(title: string, comparison: Comparison, perRun: number |
 
 /** What `rule` did, as `outcomes` has it; its runner minutes only where `perRun`, the median of a merge group, was read. PURE. */
 function outcomesLine(rule: string, outcomes: Outcomes, perRun: number | null): string {
-  const { landed, returned, runs, testingHours, landedPerTestingHour, delay } = outcomes;
+  const { landed, returned, runs, runHours, landedPerRunHour, delay } = outcomes;
   const cost = perRun === null ? "runner minutes not read" : `${Math.round(runs * perRun)} runner minutes`;
-  return `    ${rule}: landed ${landed}, returned ${returned}, ${runs} runs, ${cost}, ${testingHours.toFixed(1)} h of testing, ${landedPerTestingHour.toFixed(1)} landed per testing hour, arrival to landing ${minutesText(delay)}`;
+  return `    ${rule}: landed ${landed}, returned ${returned}, ${runs} runs, ${cost}, ${runHours.toFixed(1)} h of runs, ${landedPerRunHour.toFixed(1)} landed per hour of runs, arrival to landing ${minutesText(delay)}`;
 }

@@ -1,6 +1,6 @@
 # Merge queue batching
 
-On the history recorded so far, testing up to three pull requests in one merge group does not clearly pay: it saves some runs when no two changes fail together, and costs more than it saves when they do at the rate changes now fail. This page holds what the queue costs today, a simulator of the rules a batching queue would follow, a shadow report that replays the history through them, and the boundary a live batch would have to cross. **Live batching does not exist:** nothing here arms, merges, pushes or changes a setting, and the board starts none of it.
+On the history recorded so far, testing up to three pull requests in one merge group does not clearly pay: it saves some runs when no two changes fail together, and costs more than it saves when, on top of the failures recorded, as many changes again fail only together with another. This page holds what the queue costs today, a simulator of the rules a batching queue would follow, a shadow report that replays the history through them, and the boundary a live batch would have to cross. **Live batching does not exist:** nothing here arms, merges, pushes or changes a setting, and the board starts none of it.
 
 ## The baseline
 
@@ -93,7 +93,7 @@ node scripts/trials/merge-batch.ts shadow --offline    # stored days only
 node scripts/trials/merge-batch.ts shadow <state dir>  # another board's state folder
 ```
 
-Run it as `measure` is run. It is a command a person runs: it reads and prints, calls no write operation of the code host (`merge-batch-command.test.ts`), and the board never starts it. Nothing configures it and it keeps nothing.
+Run it as `measure` is run. It is a command a person runs: it reads and prints, asks the code host for three reads only (`merge-batch-command.test.ts` holds it to them with a stand-in host), and the board never starts it. Nothing configures it and it keeps nothing.
 
 A live run reads the files of every stored pull request one at a time, and took about 20 minutes for 1,052 of them on 2027-01-01. `--offline` reads no files, so no two changes are grouped and both rules print the same figures.
 
@@ -101,23 +101,23 @@ A live run reads the files of every stored pull request one at a time, and took 
 
 Each stored pull request arrives at its last approval. Each time the queue removed one for failed checks is one more change that fails alone, arriving one run earlier. Both rules get the same arrivals and run on the simulator, which differs between them in the group size only (1 or 3).
 
-- **One run** takes the median from approval to merge of the pull requests the queue never removed, and costs the median runner minutes of a merge group, whatever the size of the group.
-- **Files** decide what can be grouped. A list of 100 files or more may be cut short, so it counts as unknown, as does one that was not read: that change is grouped with none.
-- **The range.** History cannot say whether two changes would have failed together. The low end is that none would. The high end adds, at the rate of failed attempts per merged pull request, a change that fails only together with the one approved just before it.
+- **One run** takes the median from approval to merge of the pull requests the queue never removed, so it includes what GitHub waits as well as what CI takes: "hours of runs" is not testing time. It costs the median runner minutes of a merge group, whatever the size of the group.
+- **Files** decide what can be grouped, by the names a pull request leaves: the old name of a renamed file is not read, so a change to it can be grouped with the rename. A list of 100 files or more may be cut short, so it counts as unknown, as does one that was not read: that change is grouped with none.
+- **The range.** History cannot say whether two changes would have failed together. The low end is that none would. The high end adds, to the recorded failures, as many attempts again, each failing only together with one change whose files are known and arriving with it.
 
 ### What this board's history gave, 2027-01-01
 
 hey-proxie/atomaut, 12 to 30 December 2026: 989 merged pull requests, 69 failed attempts, 7.2 min and 50 runner minutes a run, files known for 857. **These are projections**, except the first row.
 
-| | Runs | Runner minutes | Hours of testing | Landed per testing hour | Arrival to landing, median / p90 |
+| | Runs | Runner minutes | Hours of runs | Landed per hour of runs | Arrival to landing, median / p90 |
 | --- | --- | --- | --- | --- | --- |
 | Measured: the queue as it is | not read | not read | not read | not read | 7.4 / 14.6 min |
 | No interaction, one at a time | 1058 | 52900 | 126.7 | 7.8 | 7.2 / 19.5 min |
 | No interaction, up to three | 1011 | 50550 | 121.0 | 8.2 | 7.2 / 14.0 min |
-| Interaction at 7.0%, one at a time | 1127 | 56350 | 134.9 | 7.3 | 7.2 / 24.2 min |
-| Interaction at 7.0%, up to three | 1198 | 59900 | 143.4 | 6.9 | 8.3 / 37.0 min |
+| Interaction at 7.0%, one at a time | 1127 | 56350 | 134.9 | 7.3 | 7.2 / 24.1 min |
+| Interaction at 7.0%, up to three | 1202 | 60100 | 143.9 | 6.9 | 8.9 / 43.1 min |
 
-So groups of three would take between 4% fewer and 6% more runs, and move the p90 wait between 5.5 min less and 12.8 min more. The other three repositories (32, 2 and 29 pull requests) had no removal for failed checks and never had two approved changes waiting to be grouped: both rules give the same figures there.
+So groups of three would take between 4% fewer and 7% more runs, and move the p90 wait between 5.5 min less and 19.0 min more. The other three repositories (32, 2 and 29 pull requests) had no removal for failed checks and never had two approved changes waiting to be grouped: both rules give the same figures there.
 
 ### What the projection does not show
 

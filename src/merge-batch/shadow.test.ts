@@ -48,8 +48,8 @@ test("a history with no run to time is none", () => {
 test("groups of up to three take fewer runs and land sooner than one at a time", () => {
   const { noInteraction, rate } = shadowed(TOGETHER);
   assert.equal(rate, 1 / 3);
-  assert.deepEqual(noInteraction.oneAtATime, { landed: 3, returned: 1, runs: 4, testingHours: 4 / 6, landedPerTestingHour: 4.5, delay: { median: 20, p90: 30 } });
-  assert.deepEqual(noInteraction.grouped, { landed: 3, returned: 1, runs: 2, testingHours: 2 / 6, landedPerTestingHour: 9, delay: { median: 10, p90: 10 } });
+  assert.deepEqual(noInteraction.oneAtATime, { landed: 3, returned: 1, runs: 4, runHours: 4 / 6, landedPerRunHour: 4.5, delay: { median: 20, p90: 30 } });
+  assert.deepEqual(noInteraction.grouped, { landed: 3, returned: 1, runs: 2, runHours: 2 / 6, landedPerRunHour: 9, delay: { median: 10, p90: 10 } });
 });
 
 test("changes that share a file, or whose files were not read, are not grouped", () => {
@@ -69,6 +69,25 @@ test("an attempt that fails only with the change before it costs a group more ru
   assert.equal(interaction.grouped.delay.p90, 30);
 });
 
+/** How many attempts the interaction adds to a history of `merged` changes and `failures` failed attempts. */
+function added(merged: number, failures: number): number {
+  const removals = Array.from({ length: failures }, () => removed(5));
+  const later = Array.from({ length: merged - 1 }, (_, index) => pull(index + 1, (index + 1) * 100));
+  const { noInteraction, interaction } = shadowed([pull(0, 0, { removals, mergedAt: at(60) }), ...later], new Map());
+  return interaction.oneAtATime.returned - noInteraction.oneAtATime.returned;
+}
+
+test("as many attempts are added as failed, however the share of them rounds, and more than one to a change when there are more", () => {
+  assert.equal(added(49, 1), 1);
+  assert.equal(added(2, 3), 3);
+});
+
+test("an interacting attempt takes a partner whose files are known, so a group can hold both", () => {
+  const apart = [pull(1, 0), pull(2, 100), pull(3, 200, { removals: [removed(205)], mergedAt: at(290) })];
+  const { interaction } = shadowed(apart, new Map([[2, ["b.ts"]]]));
+  assert.equal(interaction.grouped.runs - interaction.oneAtATime.runs, 1);
+});
+
 test("the pull requests of a repository are read in the order of their days", () => {
   const days: DayCache = { "2026-12-21": { "o/one": [pull(2, 0)] }, "2026-12-20": { "o/one": [pull(1, 0)] }, "2026-12-22": { "o/two": [pull(9, 0)] } };
   assert.deepEqual(pullsOf(days, "o/one").map(({ number }) => number), [1, 2]);
@@ -81,7 +100,7 @@ test("the report says what was replayed, both rules under both ends of the range
   assert.match(text, /one run takes 10\.0 min and 50 runner minutes/);
   assert.match(text, /files read for 3 of 3/);
   assert.match(text, /measured, the queue as it is: approval to merged median 10\.0 min, p90 60\.0 min/);
-  assert.match(text, /no two changes fail together:\n {4}one at a time: landed 3, returned 1, 4 runs, 200 runner minutes, 0\.7 h of testing, 4\.5 landed per testing hour, arrival to landing median 20\.0 min, p90 30\.0 min\n {4}up to three: landed 3, returned 1, 2 runs, 100 runner minutes/);
-  assert.match(text, /changes also fail together, at 33\.3% of merged pull requests:\n {4}one at a time:/);
+  assert.match(text, /no two changes fail together:\n {4}one at a time: landed 3, returned 1, 4 runs, 200 runner minutes, 0\.7 h of runs, 4\.5 landed per hour of runs, arrival to landing median 20\.0 min, p90 30\.0 min\n {4}up to three: landed 3, returned 1, 2 runs, 100 runner minutes/);
+  assert.match(text, /as many attempts again fail only together, 33\.3% of merged pull requests:\n {4}one at a time:/);
   assert.match(shadowText(shadow, null).join("\n"), /up to three: landed 3, returned 1, 2 runs, runner minutes not read,/);
 });
