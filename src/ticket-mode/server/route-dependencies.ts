@@ -5,7 +5,8 @@ import { existsSync } from "node:fs";
 
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { versionSettingsOf } from "../../install/tool-copy/version-settings.ts";
-import { defaultHostDependencies, readHost } from "../board-routes/host-route.ts";
+import { defaultHostDependencies, hostReader } from "../board-routes/host-route.ts";
+import type { HostReader } from "../board-routes/host-route.types.ts";
 import type { McpRouteDependencies } from "../board-routes/mcp-routes.types.ts";
 import { pageAddressOf } from "../board-routes/page-address-route.ts";
 import { readClaudeLimits } from "../claude-limits/reading.ts";
@@ -79,11 +80,21 @@ async function rereadLinked(board: Board, write: LinkWrite): Promise<BlockersUnr
  * @param board.store holds the runs
  * @param board.settings names the state folder
  */
-function hostReaderOf({ deps, store, settings }: Board): Pick<McpRouteDependencies, "host"> {
+function hostReaderOf(board: Board): Pick<McpRouteDependencies, "host"> {
+  const made = hostReaders.get(board) ?? newHostReader(board);
+  hostReaders.set(board, made);
+  return { host: made };
+}
+
+/** Each board's one kept reader: its parts hold the read under way and the last reading, and these dependencies are built again for every request. */
+const hostReaders = new WeakMap<Board, HostReader>();
+
+/** A reader of a board's host: `deps` give its pressure and reviewer, `store` its runs, `settings` its state folder. */
+function newHostReader({ deps, store, settings }: Board): HostReader {
   const { pressure } = deps;
   const reviewLimits = reviewLimitsReaderOf(deps.settings.providers.blocks.reviewer);
   const claudeLimits = () => claudeLimitsOrNone(store.get(), settings);
-  return { host: () => readHost(defaultHostDependencies({ claudeLimits, ...(pressure !== undefined && { pressure }), ...(reviewLimits !== undefined && { reviewLimits }) })) };
+  return hostReader(defaultHostDependencies({ claudeLimits, ...(pressure !== undefined && { pressure }), ...(reviewLimits !== undefined && { reviewLimits }) }));
 }
 
 /** Claude's allowance from the live runs of `queue` under the state folder of `settings`, or none, said on the error stream, when a file cannot be read: one file must not cost the whole host read. */

@@ -19,8 +19,8 @@ import { localRoute, readBoardOf } from "./request-thread.ts";
 import { createBoard } from "./server.ts";
 import { claimantOf } from "./settings/instance-identity.ts";
 import { parseTicketSettings } from "./settings/settings-parse.ts";
-import { copiesOf, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData } from "./thread-messages.ts";
-import type { Known, ToBoard, ToRequests } from "./thread-messages.types.ts";
+import { copiesOf, LISTEN_FAILED, namedKeys, queueAfter, REQUEST_THREAD, type RequestThreadData } from "./thread-messages.ts";
+import type { Known, SnapshotPost, ToBoard, ToRequests } from "./thread-messages.types.ts";
 
 const KEY = "a".repeat(48);
 /**
@@ -179,8 +179,18 @@ class StandIn extends EventEmitter {
   say(message: ToBoard): void { this.emit("message", message); }
 }
 
-/** The queues `thread` was told, oldest first: a snapshot whose queue did not change carries none. */
-const queuesTold = (thread: StandIn): readonly Queue[] => thread.told().flatMap((message) => (message.kind === "snapshot" && message.snapshot.queue !== undefined ? [message.snapshot.queue] : []));
+/** Whether a posted snapshot says nothing of the queue: neither a `queue` nor its `queueParts`. */
+const isQueueless = ({ queue, queueParts }: SnapshotPost): boolean => queue === undefined && queueParts === undefined;
+
+/** The queues `thread`, started with `data`, had after each snapshot that carried one or its changed fields, oldest first: one whose queue did not change carries neither. */
+function queuesTold(thread: StandIn, data: RequestThreadData): readonly Queue[] {
+  let held = data.snapshot.queue;
+  return thread.told().flatMap((message) => {
+    if (message.kind !== "snapshot" || isQueueless(message.snapshot)) return [];
+    held = queueAfter(held, message.snapshot);
+    return [held];
+  });
+}
 
 /** The board thread over `boardOver()`'s board with stand-in threads, its interval driven by the test, and with `budgetWaits` and `eventSources` when given. */
 function startedThread(budgetWaits?: BudgetWaitsReader, eventSources?: EventSourcesReader) {
@@ -231,7 +241,7 @@ test("the request thread starts with the board's snapshot, and is posted another
   assert.deepEqual(started[0].snapshot.loop, HEALTH.loop.board);
   await board.api("POST", "/api/paused", { body: { paused: false } });
   thread.queueChanged();
-  assert.deepEqual(queuesTold(threads[0]).map(({ paused }) => paused), [false], "the started queue is posted");
+  assert.deepEqual(queuesTold(threads[0], started[0]).map(({ paused }) => paused), [false], "the started queue is posted");
   const before = threads[0].told().length;
   ticks[0]();
   await settle();
@@ -244,28 +254,28 @@ test("HEY-274: a queue that did not change is not posted again, a request thread
   thread.queueChanged();
   ticks[0]();
   thread.queueChanged();
-  assert.equal(queuesTold(threads[0]).length, 1, "posted once, though three snapshots followed");
+  assert.equal(queuesTold(threads[0], started[0]).length, 1, "posted once, though three snapshots followed");
   threads[0].emit("exit", 1);
   assert.equal(started[1].snapshot.queue, board.store.get(), "the new thread starts with it");
   ticks[0]();
-  assert.equal(queuesTold(threads[1]).length, 0);
+  assert.equal(queuesTold(threads[1], started[1]).length, 0);
   threads[1].refuseNext();
   await board.api("POST", "/api/max", { body: { max: 5 } });
   thread.queueChanged();
   ticks[0]();
-  assert.deepEqual(queuesTold(threads[1]).map(({ max }) => max), [5]);
+  assert.deepEqual(queuesTold(threads[1], started[1]).map(({ max }) => max), [5]);
 });
 
 test("HEY-306: the snapshot's queue says what a run's command waits for, and is not posted again while that reads the same", async () => {
   let waits: readonly WaitingAsk[] = [];
-  const { board, thread, threads, ticks } = startedThread(() => waits);
+  const { board, thread, threads, started, ticks } = startedThread(() => waits);
   await board.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high" } });
   board.store.set({ ...board.store.get(), entries: board.store.get().entries.map((entry) => ({ ...entry, phase: "running" as const })) });
   thread.queueChanged();
   waits = [{ name: "replay", unit: "agent-org-run-NBF_1", jobs: 6, freeJobs: 4, since: 0, waitedMs: 60_000, reason: "waits for CPU" }];
   ticks[0]();
   ticks[0]();
-  assert.deepEqual(queuesTold(threads[0]).map(({ entries }) => entries[0].working?.reason), [undefined, "Waiting for 6 jobs, 4 free, for 1 min: replay has not started"]);
+  assert.deepEqual(queuesTold(threads[0], started[0]).map(({ entries }) => entries[0].working?.reason), [undefined, "Waiting for 6 jobs, 4 free, for 1 min: replay has not started"]);
   assert.equal(board.store.get().entries[0].working, undefined, "nothing is stored");
 });
 

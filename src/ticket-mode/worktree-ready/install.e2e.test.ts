@@ -15,6 +15,7 @@ import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { main, TICKET_ENV } from "../worktree-command.ts";
 import { installDependencies } from "./install.ts";
 import type { Condition, MachineOptions } from "./install.types.ts";
+import { defaultGit } from "./worktree.ts";
 
 const PNPM_TIMEOUT_MS = 60_000;
 const MANIFEST = { name: "fixture", type: "module", dependencies: { dep: "file:./dep" } };
@@ -68,7 +69,7 @@ const loads = (worktree: string) => spawnSync(process.execPath, ["check.js"], { 
 
 test("a new worktree's first run loads its dependencies", { timeout: PNPM_TIMEOUT_MS }, async () => {
   const { settings, path, env } = unchangedMachine();
-  const made = await main(["repo-a"], env, { settings: () => settings });
+  const made = await main(["repo-a"], env, { settings: () => settings, git: defaultGit });
   assert.equal(made.code, 0, made.out);
   assert.match(made.out, /Work and commit only there\.\ndependencies installed$/);
   const run = loads(path);
@@ -77,7 +78,7 @@ test("a new worktree's first run loads its dependencies", { timeout: PNPM_TIMEOU
 
 test("a dependency whose build script is not approved is installed, the script is not run, and the line says so", { timeout: PNPM_TIMEOUT_MS }, async () => {
   const { settings, path, env } = machine({ scripts: { postinstall: "node -e \"require('node:fs').writeFileSync('built', '')\"" } });
-  const made = await main(["repo-a"], env, { settings: () => settings });
+  const made = await main(["repo-a"], env, { settings: () => settings, git: defaultGit });
   assert.match(made.out, /\ndependencies installed( \(pnpm ran no build script of a package that is not approved\))?$/);
   assert.equal(loads(path).stdout, "42");
   assert.equal(existsSync(join(path, "node_modules", "dep", "built")), false);
@@ -86,7 +87,7 @@ test("a dependency whose build script is not approved is installed, the script i
 
 test("a failed install leaves a worktree, exits 0 and says why", { timeout: PNPM_TIMEOUT_MS }, async () => {
   const { settings, path, env } = machine({ manifest: { ...MANIFEST, dependencies: { ...MANIFEST.dependencies, other: "file:./dep" } } });
-  const made = await main(["repo-a"], env, { settings: () => settings });
+  const made = await main(["repo-a"], env, { settings: () => settings, git: defaultGit });
   assert.equal(made.code, 0, made.out);
   assert.match(made.out, /\ndependencies not installed: .*ERR_PNPM_OUTDATED_LOCKFILE.*\. Run pnpm install --frozen-lockfile --config\.strict-dep-builds=false there\.$/);
   assert.ok(existsSync(join(path, "check.js")));
@@ -95,7 +96,7 @@ test("a failed install leaves a worktree, exits 0 and says why", { timeout: PNPM
 test("an install that runs out of time is ended, and the worktree is still made", { timeout: PNPM_TIMEOUT_MS }, async () => {
   const { settings } = unchangedMachine();
   const { path, env } = ticketOn(settings.worktreeRoot, "NBF-2");
-  const made = await main(["repo-a"], env, { settings: () => settings, install: (worktree) => installDependencies(worktree, { budgetMs: 1 }) });
+  const made = await main(["repo-a"], env, { settings: () => settings, install: (worktree) => installDependencies(worktree, { budgetMs: 1 }), git: defaultGit });
   assert.equal(made.code, 0, made.out);
   assert.match(made.out, /\ndependencies not installed: error: the install ran out of time after 0 s\. Run /);
   assert.ok(existsSync(join(path, "check.js")));

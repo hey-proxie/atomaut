@@ -10,7 +10,10 @@ export type Hold = Readonly<{ ms: number; running: string }>;
 export type KeptHold = Hold & Readonly<{ at: number }>;
 
 /** The last hour's holds. `figures` answers nothing until a watcher watches, so that a board nothing watches is never taken for one with no hold. */
-export type HoldRecord = Readonly<{ watch: () => void; add: (hold: Hold) => void; figures: () => LoopHoldFigures | undefined }>;
+export type HoldRecord = Readonly<{ watch: () => void; add: (hold: Hold) => void; figures: () => LoopHoldFigures | undefined; heldByCall: () => readonly HeldByCall[] }>;
+
+/** The longest hold of one call in the last hour, in ms, and the call, as `execFile at src/a.ts:117`. */
+export type HeldByCall = Readonly<{ heldBy: string; ms: number }>;
 
 /** One node of a CPU profile: a function, as the stack held it. */
 export type ProfileNode = Readonly<{ id: number; callFrame: Readonly<{ functionName: string; url: string; lineNumber: number }>; children?: readonly number[] }>;

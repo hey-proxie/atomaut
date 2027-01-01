@@ -102,7 +102,7 @@ const TODAYS_TEXT = {
  * The GitHub plugin renders the template, and the two programs it runs moved to `plugins/github/`, so the test puts them back before hashing.
  * The default state directory moved too (HEY-569), so the two state entries the wrapper names are put back the same way.
  */
-const TODAYS_GH_WRAPPER = "a4116101642cfa97b42bc3b106c1d97a76b8751dc11e17200dcc6d3b288fa5ce";
+const TODAYS_GH_WRAPPER = "796f4180404bd63a8e8d6f842dfb89826b8291cf2c4ce4d58809536b786e8d94";
 const TODAYS_LEADS_LIST_HASH = "dbca070c4bb7934ff1e9cdc9505f9edee638d98fcff10963b18d5d3a743770a2";
 
 test("#2620: the two tool units, the wrapper and the leads list render to TODAY'S text for the recorded a11ign values", () => {

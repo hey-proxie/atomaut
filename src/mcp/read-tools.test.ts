@@ -168,7 +168,8 @@ test("A11-478: a host route the busy board thread does not answer in time is one
   const started = Date.now();
   const { text } = await toolOf("board_status", busy).call({});
   assert.ok(Date.now() - started < HOST_READ_MS + 2000, "answered once the host read's own limit passed");
-  assert.match(text, /\nHost: unknown \(\/api\/host: no answer within 5 s: the board thread is busy\)\nQueued/);
+  assert.match(text, /\nHost: unknown \(\/api\/host: no answer within 5 s \(this process was itself held for 0\.\d s of that time\)\)\nQueued/);
+  assert.doesNotMatch(text, /board thread is busy/);
 });
 
 test("board_status on a board that does not answer says so as an answer, not a refusal", async () => {

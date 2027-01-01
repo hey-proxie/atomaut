@@ -114,3 +114,8 @@ test("the host's own name, when asked for, leaves out lines another name wrote",
   const all = await journal.read({ sinceMs: SINCE });
   assert.equal(all.failedUnits.length, 2);
 });
+
+test("a child that could not be started at all, with no streams, is refused with its error", async () => {
+  const journal = journalReader({ host: "agents", platform: "linux", env: { ...process.env, PAST_THE_LENGTH_LIMIT: "x".repeat(200_000) } });
+  await assert.rejects(journal.read({ sinceMs: SINCE }), /E2BIG/);
+});
