@@ -13,6 +13,7 @@ import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { MergedPull } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
 import type { OutcomeRecord, OutcomeReview, OutcomeRound } from "../outcomes/index.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { retroAnswer } from "../retro-figures/figures.ts";
@@ -84,8 +85,8 @@ const SOURCES: ScorecardSources = {
 
 const READS = { queue: QUEUE, prices: PRICES };
 
-/** The merged pull request of a `merged` event as the code host gives it, reverting pull request 3 when it is number 20. */
-const hosted = ({ url: address = "", at: time }: RetroEvent) => {
+/** The pull request of a merged event, at `address` and merged at `time`, as the code host gives it: the one at number 20 reverts number 3. */
+const hosted = ({ url: address = "", at: time }: RetroEvent): MergedPull => {
   const mergedAt = new Date(time).toISOString();
   const reverts = address === url(20) ? [url(3)] : [];
   return { url: address, repository: APP, number: 1, openedAt: mergedAt, mergedAt, firstReviewAt: null, approvedAt: null, removals: [], follows: { reverts, causedBy: [] } };
