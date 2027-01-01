@@ -14,7 +14,7 @@ import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { OVERRUNS_LOG } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { MAX_HOLD_MS, runUnderSlot } from "../../suite-slots/suite-slots-program.ts";
-import { environment, freed, freshIn, isGone, killAll, LOOP, overruns, pause, pidIn, procText, slotLock, until, waitsFor } from "../slot-ceiling/slot-ceiling.test.support.ts";
+import { environment, freed, freshIn, isGone, killAll, LOOP, overruns, pause, pidIn, procText, slotLock, until, untilGone, waitsFor } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { isLockFree } from "../slot-ceiling/slot-lock.test.support.ts";
 
 const SKIP = { skip: needsProc() };
@@ -125,6 +125,6 @@ describe("the watcher behind a caller's timer", () => {
     process.kill(watcher, "SIGSTOP");
     writeFileSync(release, "");
     assert.equal(await done, 0);
-    await until("the watcher to be gone", () => isGone(watcher));
+    await untilGone("the watcher to be gone", watcher);
   });
 });

@@ -17,6 +17,7 @@ import type { PluginDependencies } from "../manifest/dependencies.types.ts";
 import type { PluginModule, PluginSettings } from "../manifest/module.types.ts";
 import { blockSettings, pluginNamed } from "../registry.ts";
 import type { Building, DefaultLoaded, DefaultLoaderOptions, Enabled, ImportedEnabled, ImportModule, LoaderOptions, Loading, LoadResult, ModuleOfPlugin, Refusal } from "./loader.types.ts";
+import { withSafeRefusal } from "./refusal-message.ts";
 export type { LoadResult } from "./loader.types.ts";
 
 /** The service whose figure a plugin of each concern calls through the outside client: core names no tracker's address, so the tracker's calls are the `linear` figure whichever plugin it is. */
@@ -134,7 +135,7 @@ export function settingsOfBlock(report: BlockReport): PluginSettings {
 export function dependenciesFor(concern: Concern, dependencies: PluginDependencies, client: OutsideClient = outsideClient): PluginDependencies {
   const service = SERVICE_OF[concern];
   if (service === undefined) return dependencies;
-  return { ...dependencies, outside: (attempt, options) => client.call(service, attempt, options) };
+  return { ...dependencies, outside: (attempt, options) => client.call(service, attempt, withSafeRefusal(options)) };
 }
 
 /**

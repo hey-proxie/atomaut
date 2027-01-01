@@ -7,14 +7,36 @@ import type { PersonWrites } from "./person-writes.types.ts";
 /** What kind of failure an outside call had, which decides whether it is retried. */
 export type FailureKind = "network" | "server" | "rate-limit" | "unavailable" | "refused";
 
-/** The exit of a program that ran and stopped: its status and what it wrote to stderr. */
-export type ProgramExit = Readonly<{ status: number | null; stderr: string }>;
+/** One of GitHub's allowances, each counted and reset on its own. */
+export type CallPool = "graphql" | "rest" | "search";
+
+/**
+ * What a service answered a call that failed, as the plugin that made it read it: the kind of call, the allowance it spends, the HTTP status when one was printed, the first line of the message (with no
+ * secret in it) and when a limit's allowance returns, in ms since the epoch, or null when the service gave no such time. `isSpent` says the service showed that nothing is left of the allowance.
+ */
+export type CallRefusal = Readonly<{ kind: string; pool: CallPool; status: number | null; message: string; reset: number | null; isSpent?: boolean }>;
+
+/** The exit of a program that ran and stopped: its status, what it wrote to stderr and, where its plugin describes a failed call, what the service answered. */
+export type ProgramExit = Readonly<{ status: number | null; stderr: string; refusal?: CallRefusal }>;
 
 /** The outside services the ticket mode calls. */
 export type OutsideService = CallService;
 
-/** A service whose breaker is open: the failures in a row that opened it, and when it lets a call through again, in ms since the epoch. */
-export type OpenBreaker = Readonly<{ service: OutsideService; failures: number; until: number }>;
+/** A service whose breaker is open: the failures in a row that opened it, when it lets a call through again, in ms since the epoch, and what the service answered the last of them. */
+export type OpenBreaker = Readonly<{ service: OutsideService; failures: number; until: number; last?: CallRefusal }>;
+
+/** An allowance that is spent: until when its calls are not made, in ms since the epoch, and what the service answered the call that met the limit. */
+export type PoolHold = Readonly<{ until: number; refusal: CallRefusal; isUsedUp: boolean }>;
+
+/** The allowances that are spent, each by the name its calls give it ({@link CallOptions.pool}). */
+export type PoolHolds = Readonly<{
+  /** The hold on `pool` now, or null when its calls may be made. */
+  holding: (pool: string | undefined) => PoolHold | null;
+  /** Notes that a call of `pool` met a limit, and answers the hold that now stands. */
+  limited: (pool: string, refusal: CallRefusal) => PoolHold;
+  /** Notes that `pool` answered, and says whether that ended its limit: an answer to a call made before a hold that still stands ends nothing. */
+  answered: (pool: string | undefined) => boolean;
+}>;
 
 /** What one attempt at an outside call came to. */
 export type AttemptOutcome = Readonly<{ failed: boolean; failure: unknown; kind: FailureKind | null; threw: boolean; retryInMs: number | null }>;
@@ -29,6 +51,11 @@ export type CallOptions<T> = Readonly<{
   exitOf?: (value: T) => ProgramExit | undefined;
   /** How long each attempt may take, in ms, where the call names its own time; else its service's {@link ATTEMPT_MS}. */
   attemptMs?: number;
+  /**
+   * The allowance the call spends, and of which account where the service counts each apart (`graphql`, `graphql@reviewer`). A call whose failure is a limit, and that carries a {@link CallRefusal}, holds
+   * this name: its calls are refused until the allowance returns, and no other's.
+   */
+  pool?: string;
   /**
    * The call is made once: a write a second try could repeat (a comment GitHub posted before its answer was lost, a workflow dispatched twice). The breaker still refuses it and the figure still counts it; a
    * failure is the caller's at once.
@@ -63,8 +90,8 @@ export type OutsideClientDependencies = Readonly<{
 export type Breaker = Readonly<{
   /** The refusal for a call at this moment, or null when the call may be made. */
   refusal: (isWrite: boolean) => ServiceUnavailableError | null;
-  /** Notes an attempt: a failure a retry could get past adds to the failures in a row, and anything else (an answer, or a refusal, which is the service answering) clears them. */
-  note: (kind: FailureKind | null) => BreakerState;
+  /** Notes an attempt: a failure a retry could get past adds to the failures in a row, and anything else (an answer, or a refusal, which is the service answering) clears them. `refusal` is what the service answered. */
+  note: (kind: FailureKind | null, refusal?: CallRefusal) => BreakerState;
 }>;
 
 /** The record of an outage of a service that is being counted once. */
@@ -90,6 +117,7 @@ export type CallEnvironment = Readonly<{
   retryWaitsMs: readonly number[];
   writes: PersonWrites;
   breakerOf: (service: OutsideService) => Breaker;
+  holdsOf: (service: OutsideService) => PoolHolds;
   outageOf: (service: OutsideService) => Outage;
 }>;
 
@@ -127,6 +155,12 @@ export type Clock = () => number;
 
 /** The breaker of a service. */
 export type BreakerOf = (service: OutsideService) => Breaker;
+
+/** The held allowances of a service. */
+export type HoldsOf = (service: OutsideService) => PoolHolds;
+
+/** A failure that may carry a program's exit. */
+export type CarriedExit = Readonly<{ exit?: ProgramExit }>;
 
 /** The outage record of a service. */
 export type OutageOf = (service: OutsideService) => Outage;

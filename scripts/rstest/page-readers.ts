@@ -1,10 +1,7 @@
-/** Which tests a changed path reaches through what they list, and which list the folder of a changed docs page (HEY-639). Part of `select-tests.ts`. */
-import type { Place } from "./index.types.ts";
+/** Which tests a changed path reaches through what they list: source-tree content for the tree readers, and any other file for the tests that list its folder (HEY-639, HEY-662). Part of `select-tests.ts`. */
+import type { Place, SourceAt, SourceText } from "./index.types.ts";
 import { listedPlaces } from "./repository-listings.ts";
-import type { SelectionInput, TreeReach, TreeReader } from "./select-tests.types.ts";
-
-/** A page under `docs/`, such as an ADR or a guide: nothing imports it, and a test that lists its folder judges the set of them. */
-const DOCS_PAGE = /^docs\/.+\.md$/;
+import type { FolderReading, SelectionInput, TreeReach, TreeReader } from "./select-tests.types.ts";
 
 /** Whether a listing of the place `dir`, `open` or not, sees `path`. */
 const isCovered = (path: string, { dir, open }: Place): boolean => {
@@ -13,21 +10,28 @@ const isCovered = (path: string, { dir, open }: Place): boolean => {
 };
 
 /**
- * The tests that list the folder of a changed docs page. One that reads the whole tree is left out: most of them judge source, and CI runs them all.
+ * The tests that list a named folder holding one of `paths`, and the `paths` so listed. One that reads the whole tree, or lists only the root, is left out: most of them judge source, and CI runs them all.
  * @param input what the selection is made from
- * @param input.changed the changed paths
  * @param input.testFiles every test file in the suite
  * @param input.sources the text of each source file in the checkout
+ * @param paths the changed paths no other rule follows into folder listings
  */
-export function pageReaders({ changed, testFiles, sources }: SelectionInput): TreeReader[] {
-  const pages = changed.filter((path) => DOCS_PAGE.test(path));
-  if (pages.length === 0) return [];
+export function folderReaders({ testFiles, sources }: SelectionInput, paths: readonly string[]): FolderReading {
+  const listed = new Set<string>();
+  if (paths.length === 0) return { readers: [], listed };
   const byPath = new Map(sources.map((source) => [source.path, source]));
-  return testFiles.flatMap((file) => {
-    const source = byPath.get(file);
-    const listed = source === undefined ? [] : listedPlaces(source, (path) => byPath.get(path));
-    return listed === "tree" ? [] : whyRead(file, listed.filter(({ dir }) => dir === "docs" || dir.startsWith("docs/")), pages);
+  const readers = testFiles.flatMap((file) => {
+    const folders = namedFolders(byPath.get(file), (path) => byPath.get(path));
+    for (const path of paths) if (folders.some((folder) => isCovered(path, folder))) listed.add(path);
+    return whyRead(file, folders, paths);
   });
+  return { readers, listed };
+}
+
+/** The folders of the repository the test `source` lists by name, not its root nor the whole tree; `sourceAt` reads the files it imports from. */
+function namedFolders(source: SourceText | undefined, sourceAt: SourceAt): Place[] {
+  const places = source === undefined ? [] : listedPlaces(source, sourceAt);
+  return places === "tree" ? [] : places.filter(({ dir }) => dir !== "");
 }
 
 /**

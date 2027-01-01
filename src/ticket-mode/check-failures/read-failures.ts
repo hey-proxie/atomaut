@@ -17,6 +17,12 @@ export const FULL_EXCERPT_CHARS = 12_000;
 /** The most red checks whose logs are read for one answer. */
 export const MAX_LOGS = 8;
 
+/** The most cancelled checks whose logs are read beside them: a run ended at its first failure (HEY-680) leaves one among every job the cancel stopped, and only the logs tell which. */
+export const MAX_CANCELLED_LOGS = 40;
+
+/** What the toolchain's `end-run` writes in the log of the job it ends a run for, which GitHub reads as cancelled. */
+const ENDED_EARLY_LINE = "##[error]ENDED EARLY: ";
+
 /**
  * The failures of the red checks among `checks`, in their order.
  * @param codeHost the host the logs are read through
@@ -25,8 +31,12 @@ export const MAX_LOGS = 8;
  */
 export async function checkFailuresOf(codeHost: CodeHost, checks: readonly PullRecordCheck[], chars: number): Promise<CheckFailure[]> {
   const limits = { chars, patterns: await instanceLeakPatterns() };
-  return Promise.all(checks.filter(isRed).map((check, at) => failureOf(check, at < MAX_LOGS ? codeHost : null, limits)));
+  const red = checks.filter(isRed);
+  const read = new Set([...red.filter((check) => !isCancelled(check)).slice(0, MAX_LOGS), ...red.filter(isCancelled).slice(0, MAX_CANCELLED_LOGS)]);
+  return Promise.all(red.map((check) => failureOf(check, read.has(check) ? codeHost : null, limits)));
 }
+
+const isCancelled = (check: Pick<PullRecordCheck, "conclusion">): boolean => check.conclusion === "CANCELLED";
 
 /**
  * The failures of `jobs` already known to have failed, such as those of a merge queue run, in their order.
@@ -48,12 +58,18 @@ export async function jobFailuresOf(codeHost: CodeHost, jobs: readonly FailedJob
 async function failureOf(check: Pick<PullRecordCheck, "name" | "conclusion" | "detailsUrl">, codeHost: CodeHost | null, limits: ExcerptLimits): Promise<CheckFailure> {
   const said = { name: check.name, conclusion: check.conclusion ?? "" };
   const none = (note: string): CheckFailure => ({ ...said, excerpt: null, note });
-  if (check.conclusion === "CANCELLED") return none("cancelled, so its log names no failure");
-  if (codeHost === null) return none(`log not read: only the first ${MAX_LOGS} red checks' logs are`);
+  if (codeHost === null) return none(logNotRead(check));
   const log = check.detailsUrl === null ? null : await readCheckLogOrNull(codeHost, check.detailsUrl);
+  if (isCancelled(check) && !log?.includes(ENDED_EARLY_LINE)) return none(log === null ? "cancelled, and no log of it could be read" : "cancelled, so its log names no failure");
   if (log === null) return none("its log could not be read: its address names no job, or the host refused");
   const excerpt = logExcerpt(log, limits);
   return excerpt === "" ? none("its log is empty") : { ...said, excerpt };
+}
+
+/** Why the log of `check` was not read: it is past the limit of its kind. PURE. */
+function logNotRead(check: Pick<PullRecordCheck, "conclusion">): string {
+  const [limit, kind] = isCancelled(check) ? [MAX_CANCELLED_LOGS, "cancelled"] : [MAX_LOGS, "red"];
+  return `log not read: only the first ${limit} ${kind} checks' logs are`;
 }
 
 /**

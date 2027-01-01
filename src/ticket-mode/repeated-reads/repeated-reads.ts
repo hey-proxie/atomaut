@@ -5,6 +5,7 @@
  */
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { CallService } from "../outside-calls/call-outcomes.types.ts";
+import { quietRefusedRead } from "../outside-calls/outage-lines.ts";
 import { isBoardStopping } from "../pool/board-stop.ts";
 import type { Failing, Joined, Miss, Outage, ReadsDependencies } from "./repeated-reads.types.ts";
 
@@ -112,8 +113,20 @@ export class RepeatedReads {
     if (held.isSaid || !this.hasFailedLong(key)) return;
     const outage = service === undefined ? undefined : this.#outages.get(service);
     if (service !== undefined && outage !== undefined && !this.#hasAnsweredSince(service, held.firstAt)) return this.#sayOutage(service, outage);
+    if (this.#isSaidByOutageLines(held)) return this.#sayHeld(held);
     this.#failing.set(key, { ...held, isSaid: true });
     this.#error(`${held.miss.words}; it has failed for ${minutes(this.#dependencies.now() - held.firstAt)}`);
+  }
+
+  /** Whether the read is refused by an outage the outage lines say themselves: its `words` quote the refusal, and their outage of its `service` is going on. */
+  #isSaidByOutageLines({ miss: { service, words } }: Failing): boolean {
+    return service !== undefined && this.#dependencies.outages?.isOn(service) === true && quietRefusedRead(words) !== words;
+  }
+
+  /** The error of a read that is `held` off is the outage lines' one, not its own. */
+  #sayHeld(held: Failing): void {
+    this.#failing.set(held.miss.key, { ...held, isSaid: true });
+    this.#dependencies.outages?.sayError();
   }
 
   /** Whether the read counted under `key` has failed for long enough to be an error. */

@@ -7,7 +7,7 @@ import type { VerdictDoor } from "../contracts/code-host/review.types.ts";
 import { branchCiOf, workflowRunsOf, workflowStandingsOf } from "./checks/code-host-ci.ts";
 import { checksAndClaimsOf } from "./checks/code-host-fake-checks.ts";
 import type { FakeHost } from "./code-host.types.ts";
-import { ciRunsOf, runArtifactsOf } from "./code-host/ci-run-reads.ts";
+import { ciRunsOf, jobLineReadsOf, runArtifactsOf } from "./code-host/ci-run-reads.ts";
 import { closedWorkOf } from "./code-host/closed-work.ts";
 import { mergeFlowsOf, repositoryNamesOf } from "./code-host/repository-reads.ts";
 import { sweepOf } from "./code-host/retarget-sweep.ts";
@@ -78,7 +78,7 @@ function ciHostOf(world: FakeWorld) {
   const hasRepository = (repository: string): boolean => world.repositories.has(repository) || world.pulls.values().some((pull) => pull.repository === repository);
   return {
     ...ciRunsOf(world.ciRuns, world.calls), ...runArtifactsOf(world.ciRuns, world.calls), ...branchCiOf(world.branchCi, world.calls),
-    ...workflowRunsOf(world.workflowRuns, world.calls),
+    ...workflowRunsOf(world.workflowRuns, world.calls), ...jobLineReadsOf(world.jobLines, world.calls),
     ...workflowStandingsOf(world.workflowStandings, hasRepository, world.calls), ...releasesOf(world.releases, hasRepository, world.calls),
     ...stackSettlesOf(world.stackSettles, world.calls), ...repositoryPathsOf(world.repoPaths, world.calls),
   };

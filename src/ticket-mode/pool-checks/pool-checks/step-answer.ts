@@ -110,7 +110,7 @@ export async function perform({ ctx: context, entry, known, step, failedAt }: Pe
 }
 
 /**
- * Rerun the failed jobs of the runs behind `checks`. Returns why the code host refused, or null once they are rerun.
+ * Rerun what failed of the runs behind `checks` (`rerunFailedChecks`). Returns why the code host refused, or null once they are rerun.
  * @param context the pool's context: the code host
  * @param checks the checks whose runs are rerun
  */

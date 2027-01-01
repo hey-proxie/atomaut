@@ -84,7 +84,7 @@ export type TicketSettings = Readonly<{
    * Every other connector stays refused. None by default.
    */
   connectors: readonly string[];
-  /** The paths that never hold a run (`tickets.neverHold`, HEY-319), each `<path>` or `<repo>:<path>`, where a path is one file or `<folder>/**`. None by default. Optional, so a settings object made by hand (a test's) leaves it off. */
+  /** The paths that never hold a run (`tickets.neverHold`, HEY-319), each `<path>` or `<repo>:<path>`, where a path is one file or `<folder>/**`. None by default. Optional: absent is the 15 of the default, as the board's start sets it. */
   neverHold?: readonly string[];
   /** How a person's chosen pull requests are published once they are ready to merge, or null when this machine publishes none. */
   publish: Publisher | null;
@@ -100,7 +100,7 @@ export type TicketSettings = Readonly<{
   designTools: boolean;
   /**
    * Whether the board files a fix ticket for a check that holds a pull request as red on main with no owner, queues it, and brings the held pull requests up to date with main once it merges (A11-428). True by default;
-   * false keeps the hold as it was before: the card names only an owner a `Blocked-by:` line or the check's refusal names. Optional, so a settings object made by hand (a test's) leaves it off.
+   * false keeps the hold as it was before: the card names only an owner a `Blocked-by:` line or the check's refusal names. Optional: absent is the 15 of the default, as the board's start sets it.
    */
   fixRedMain?: boolean;
   /**
@@ -111,17 +111,17 @@ export type TicketSettings = Readonly<{
   /**
    * Whether a worker runs the reviewer on its local diff before it opens a pull request (A11-440, `local-review.ts`), and `pr:open` refuses a create until that review ran at the
    * worker's current commit. The board's own review of each new head still runs. False by default: the feature turns on only once the offline eval shows a better first-pass verdict
-   * at no more tokens than the rounds it saves. Optional, so a settings object made by hand (a test's) leaves it off.
+   * at no more tokens than the rounds it saves. Optional: absent is the 15 of the default, as the board's start sets it.
    */
   localReview?: boolean;
   /**
    * Whether the Tickets page shows each ticket's readiness score, which a cheap model makes once per description (A11-443, `readiness.ts`), and offers the writer for a low one. False by default:
-   * the feature turns on only once the offline check shows low scores go with more rounds, re-plans or Needs-you. Optional, so a settings object made by hand (a test's) leaves it off.
+   * the feature turns on only once the offline check shows low scores go with more rounds, re-plans or Needs-you. Optional: absent is the 15 of the default, as the board's start sets it.
    */
   readiness?: boolean;
   /**
    * The answerer (A11-438, `auto-answer.ts`): whether a cheap model tries to answer a worker's `needs-human` question from what is written down before the run is parked for a person (`on`, off by default), the confidence
-   * an answer needs (`threshold`, 0.9 by default) and the model asked (`model`, `haiku` by default). Optional, so a settings object made by hand (a test's) leaves it off.
+   * an answer needs (`threshold`, 0.9 by default) and the model asked (`model`, `haiku` by default). Optional: absent is the 15 of the default, as the board's start sets it.
    */
   autoAnswer?: AutoAnswerSettings;
   /**
@@ -201,11 +201,17 @@ export type TicketSettings = Readonly<{
    */
   ciBudgetMinutes: number;
   /**
-   * Whether a ticket whose run works only in public repositories is held for its CI spend too (`tickets.ciHoldPublic`, HEY-122). False by default: their minutes are not billed, so it is warned only. Optional, so a settings object made by hand (a test's) leaves it off.
+   * Whether a ticket whose run works only in public repositories is held for its CI spend too (`tickets.ciHoldPublic`, HEY-122). False by default: their minutes are not billed, so it is warned only. Optional: absent is the 15 of the default, as the board's start sets it.
    */
   ciHoldPublic?: boolean;
   /** Whether the board clones every repository of the organisation by itself, and one a plan or a worker names (`tickets.cloneOrganisation`). False by default: only repositories a person picked are cloned. */
   cloneOrganisation?: boolean;
+  /**
+   * The minutes an organisation's CI jobs may wait before no new ticket of its repositories starts (`tickets.githubLineMinutes`, HEY-690); 0 is no hold, 15 by default. Optional: absent is the 15 of the default, as the board's start sets it.
+   */
+  githubLineMinutes?: number;
+  /** The most open pull requests a repository has before no new ticket of it starts, by lower-cased `owner/name` (`tickets.openPullLimits`, HEY-690). Absent is no limit. */
+  openPullLimits?: Readonly<Record<string, number>>;
   /**
    * How many whole hours a BREAKING release (a changeset whose first line starts `Breaking:`) drains for: no new run starts, the live runs finish, and those still live
    * once it has passed are stopped and queued again, and the update applies (A11-90, A11-169). A release that is not breaking waits for nothing. 2 by default.

@@ -6,7 +6,7 @@ import { rerunFailedJobsOf } from "../../../src/ticket-port/ci-reads.ts";
 import { GhFailureError } from "../gh.ts";
 import { create } from "../index.ts";
 import { rerunRuns, runsInProgressAsync } from "../workflow-runs/rerun-runs.ts";
-import { jobOfDetails, readCheckLog, rerunFailedChecks } from "./check-runs.ts";
+import { jobOfDetails, readCheckLog, readCheckLogAsync, rerunFailedChecks, rerunFailedChecksAsync } from "./check-runs.ts";
 import type { ListedRun, RecordedCommand } from "./check-runs.types.ts";
 
 const JOB = "https://github.com/a11ign/agent-org/actions/runs/38391781529/job/112233";
@@ -36,16 +36,32 @@ test("an address that names no job is not read at all, and a log GitHub refuses 
   assert.match(logged[0], new RegExp(`${escapedJob} could not be read: Command failed: gh api repos/a11ign/agent-org/actions/jobs/112233/logs --allow-escape-sequences gh: HTTP 403$`), "the command and GitHub's reason, as the pool logged them");
 });
 
+/** The outside client's refusal, as a plugin tells it: by its name. */
+class ServiceUnavailableError extends Error {
+  override name = "ServiceUnavailableError";
+}
+
+test("HEY-692: a log read held off by a limit, whose words quote a 403, is a read with no answer and not a refusal", async () => {
+  const held = new ServiceUnavailableError('GitHub is unavailable: its REST limit is reached: gh api was refused (HTTP 403, "API rate limit exceeded")');
+  const told: string[] = [];
+  const log = await readCheckLogAsync("https://github.com/o/r/actions/runs/1/job/2", async () => { throw held; }, { log: () => {}, onNoAnswer: (why) => { told.push(why); } });
+  assert.deepEqual([log, told], [null, [held.message]]);
+});
+
 test("the failed jobs of each run are rerun once however many of its jobs are named, and an address that names no run is left out", () => {
   const calls: string[][] = [];
   assert.equal(rerunFailedChecks([JOB, OTHER_JOB_SAME_RUN, OTHER_RUN, "https://github.com/a11ign/agent-org/pull/1"], (arguments_) => { calls.push(arguments_); return ""; }), null);
-  assert.deepEqual(calls, [["run", "rerun", "38391781529", "--failed", "-R", "a11ign/agent-org"], ["run", "rerun", "7", "--failed", "-R", "a11ign/other"]]);
+  assert.deepEqual(calls.filter(([command]) => command === "run"), [["run", "rerun", "38391781529", "--failed", "-R", "a11ign/agent-org"], ["run", "rerun", "7", "--failed", "-R", "a11ign/other"]]);
   assert.equal(rerunFailedChecks([], () => { throw new Error("no call is made for no checks"); }), null);
 });
 
 test("a rerun GitHub refuses answers the first line of why, and the runs after it are not tried", () => {
   const calls: string[][] = [];
-  const refused = rerunFailedChecks([JOB, OTHER_RUN], (arguments_) => { calls.push(arguments_); throw failure(arguments_); });
+  const refused = rerunFailedChecks([JOB, OTHER_RUN], (arguments_) => {
+    if (arguments_[0] !== "run") return "failure\n";
+    calls.push(arguments_);
+    throw failure(arguments_);
+  });
   assert.equal(refused, "Command failed: gh run rerun 38391781529 --failed -R a11ign/agent-org");
   assert.equal(calls.length, 1);
 });
@@ -55,7 +71,11 @@ test("the code host the plugin makes runs both through its one gh, as the proces
   const host = create({}, fakePluginDependencies({ execAsync: async (file, arguments_, options) => { calls.push({ file, args: arguments_, env: options?.env }); return { status: 0, stdout: "log text", stderr: "" }; } }));
   assert.equal(await host.readCheckLog(JOB), "log text");
   assert.equal(await host.rerunFailedChecks([JOB]), null);
-  assert.deepEqual(calls.map(({ file, args }) => [file, ...args]), [["gh", "api", "repos/a11ign/agent-org/actions/jobs/112233/logs", "--allow-escape-sequences"], ["gh", "run", "rerun", "38391781529", "--failed", "-R", "a11ign/agent-org"]]);
+  assert.deepEqual(calls.map(({ file, args }) => [file, ...args]), [
+    ["gh", "api", "repos/a11ign/agent-org/actions/jobs/112233/logs", "--allow-escape-sequences"],
+    ["gh", "api", "-H", "Cache-Control: no-cache", "repos/a11ign/agent-org/actions/runs/38391781529", "--jq", ".conclusion"],
+    ["gh", "run", "rerun", "38391781529", "--failed", "-R", "a11ign/agent-org"],
+  ]);
 });
 
 test("the plugin's rerun is one spelling with core's `rerunFailedJobsOf`, which wake still calls until step 7 moves it, so the two cannot drift", () => {
@@ -63,8 +83,42 @@ test("the plugin's rerun is one spelling with core's `rerunFailedJobsOf`, which 
   rerunFailedJobsOf("a11ign/agent-org", 38_391_781_529, (arguments_) => { core.push(arguments_); return ""; });
   const plugin: string[][] = [];
   rerunFailedChecks([JOB], (arguments_) => { plugin.push(arguments_); return ""; });
-  assert.equal(core.length, 1, "POSITIVE CONTROL: core's helper made its call");
+  assert.equal(core.length, 2, "POSITIVE CONTROL: core's helper made its read and its write");
   assert.deepEqual(plugin, core);
+});
+
+test("HEY-680: a run that concluded cancelled is rerun whole by every rerun of failed checks, and a failed one with --failed", async () => {
+  await assertRerunsWith("cancelled", "run rerun 38391781529 -R a11ign/agent-org");
+  await assertRerunsWith("failure", "run rerun 38391781529 --failed -R a11ign/agent-org");
+});
+
+/** Holds all three reruns of failed checks, over a run that concluded `conclusion`, to the one `command`. */
+async function assertRerunsWith(conclusion: string, command: string): Promise<void> {
+  const held = concluded(conclusion);
+  assert.equal(rerunFailedChecks([JOB], held.gh), null);
+  const awaited = concluded(conclusion);
+  assert.equal(await rerunFailedChecksAsync([JOB], async (arguments_) => awaited.gh(arguments_)), null);
+  const core = concluded(conclusion);
+  rerunFailedJobsOf("a11ign/agent-org", 38_391_781_529, core.gh);
+  assert.deepEqual([held.reruns, awaited.reruns, core.reruns], [[command], [command], [command]], conclusion);
+}
+
+/** A `gh` that answers every run's conclusion with `conclusion` and records the reruns asked. */
+function concluded(conclusion: string) {
+  const reruns: string[] = [];
+  const gh = (arguments_: string[]): string => {
+    if (arguments_[0] !== "run") return `${conclusion}\n`;
+    reruns.push(arguments_.join(" "));
+    return "";
+  };
+  return { reruns, gh };
+}
+
+test("HEY-680: a run whose conclusion cannot be read is not rerun, and the refusal is answered", () => {
+  const calls: string[][] = [];
+  const refused = rerunFailedChecks([JOB], (arguments_) => { calls.push(arguments_); throw failure(arguments_); });
+  assert.match(refused ?? "", /actions\/runs\/38391781529/);
+  assert.equal(calls.length, 1);
 });
 
 test("A11-342: rerunRuns reruns the whole run each address names, once, with no --failed, and answers why GitHub refused", () => {

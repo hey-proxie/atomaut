@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -138,10 +138,20 @@ function scratchMachine() {
   }));
   const stub = join(home, "linear-stub.mjs");
   writeFileSync(stub, LINEAR_STUB);
-  const environment = { HOME: home, ATOMAUT_HOME: state, ATOMAUT_HOST: join(state, "host.json"), PATH: `${bin}:${process.env.PATH ?? ""}`, USER: "demo", LANG: "C", NODE_OPTIONS: `--import=${stub}` };
+  const environment = { HOME: home, TMPDIR: temporaryFolderIn(home), ATOMAUT_HOME: state, ATOMAUT_HOST: join(state, "host.json"), PATH: `${bin}:${process.env.PATH ?? ""}`, USER: "demo", LANG: "C", NODE_OPTIONS: `--import=${stub}` };
   const run = (...arguments_: string[]) => spawnSync(process.execPath, [BIN, ...arguments_], { env: environment, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
   const calls = () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "");
   return { home, state, keyFile, env: environment, run, calls };
+}
+
+/**
+ * The scratch machine's own temporary folder, gone with its HOME (HEY-664): without one, the pnpm that corepack unpacks under each new HOME writes Node's compile cache to /tmp.
+ * @param home the throwaway HOME the folder is made in
+ */
+function temporaryFolderIn(home: string): string {
+  const temporary = join(home, "tmp");
+  mkdirSync(temporary);
+  return temporary;
 }
 
 test("A11-163 done-when: a fresh machine's onboard enables the Linear and GitHub plugins, `plugin list` reads both from their blocks, and the board's /api/plugins shows them under Tracker and Code host", async () => {
@@ -151,13 +161,13 @@ test("A11-163 done-when: a fresh machine's onboard enables the Linear and GitHub
   assert.match(onboard.stdout, /^installed linear as the tracker$/m, "the internal names are there with --verbose");
   assert.match(onboard.stdout, /^installed github as the code host$/m);
   assert.match(onboard.stdout, /^tracker: linear \(enabled, contract 1\.16, plugins\/linear\)$/m, "and --verbose ends with the doctor's whole report, a section per plugin");
-  assert.match(onboard.stdout, /^code host: github \(enabled, contract 5\.18, plugins\/github\)$/m);
+  assert.match(onboard.stdout, /^code host: github \(enabled, contract 5\.19, plugins\/github\)$/m);
   assert.doesNotMatch(onboard.stdout + onboard.stderr, new RegExp(KEY), "the key is never printed");
 
   const list = machine.run("plugin", "list");
   assert.equal(list.status, 0, list.stderr);
   assert.match(list.stdout, /^tracker: linear \(from tickets\.providers\.tracker\)\n(?: {2}\S+ +available .*\n)* {2}linear +enabled +contract 1\.16 +plugins\/linear$/m, "both are read from their blocks, as installed and enabled");
-  assert.match(list.stdout, /^code host: github \(from tickets\.providers\.codeHost\)\n {2}github +enabled +contract 5\.18 +plugins\/github$/m);
+  assert.match(list.stdout, /^code host: github \(from tickets\.providers\.codeHost\)\n {2}github +enabled +contract 5\.19 +plugins\/github$/m);
 
   const answer = await askPlugins(machine);
   const entry = (concern: string, name: string) => answer.concerns.find((candidate) => candidate.concern === concern)?.plugins.find((plugin) => plugin.name === name);
@@ -181,14 +191,16 @@ function assertNothingMachineWide(calls: readonly string[]): void {
   assert.deepEqual(reach, [], "a throwaway HOME is not a throwaway machine: onboard called a machine-wide program");
 }
 
-/** The one plain onboard of a fresh machine, which two cases read, held in an object so the cache is not a top-level assignment. */
-const plainOnboardCache: { plain: { machine: ReturnType<typeof scratchMachine>; onboard: ReturnType<ReturnType<typeof scratchMachine>["run"]> } | undefined } = { plain: undefined };
+/** The one plain onboard of a fresh machine, which three cases read, held in an object so the cache is not a top-level assignment. Its HOME goes with the case that ran it, so what was cached there is listed at once. */
+const plainOnboardCache: { plain: { machine: ReturnType<typeof scratchMachine>; onboard: ReturnType<ReturnType<typeof scratchMachine>["run"]>; cached: string[] } | undefined } = { plain: undefined };
 
 function plainOnboard() {
   const cached = plainOnboardCache.plain;
   if (cached !== undefined) return cached;
   const machine = scratchMachine();
-  const created = { machine, onboard: machine.run("onboard", "--profile", "laptop", "--linear-key-file", machine.keyFile, "--no-start", "--no-terminal", "--no-auto-update") };
+  const onboard = machine.run("onboard", "--profile", "laptop", "--linear-key-file", machine.keyFile, "--no-start", "--no-terminal", "--no-auto-update");
+  const compileCache = join(machine.home, "tmp", "node-compile-cache");
+  const created = { machine, onboard, cached: existsSync(compileCache) ? readdirSync(compileCache) : [] };
   plainOnboardCache.plain = created;
   return created;
 }
@@ -207,6 +219,12 @@ test("A11-163: onboard in a throwaway HOME never calls a machine-wide program th
   const changes = tailscale.filter((call) => !/^tailscale (?:status|version|serve status)\b/.test(call));
   assert.deepEqual(changes, [], "and it only reads: no serve, no off, no reset");
   assert.deepEqual(tailnet.calls().filter((call) => !call.startsWith("tailscale")).filter((call) => !SCRATCH_SAFE.test(call)), []);
+});
+
+test("HEY-664: what onboard's child programs cache goes under the throwaway HOME, not the machine's /tmp", () => {
+  const { onboard, cached } = plainOnboard();
+  assert.equal(onboard.status, 0, `${onboard.stdout}\n${onboard.stderr}`);
+  assert.notDeepEqual(cached, []);
 });
 
 test("A11-222: a profile's onboard reads as setup steps, one ✓ or ✗ line each, in setup words, with the internal names left out, and ends with how many steps need fixing and the next commands", async () => {

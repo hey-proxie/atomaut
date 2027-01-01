@@ -317,9 +317,9 @@ const JOB_URLS = [JOB_URL, "https://github.com/owner/repo/actions/runs/5/job/7",
 
 test("A11-395: rerunFailedChecksAsync reruns each run once, in order, and stops at the first refusal, as rerunFailedChecks does", async () => {
   const rerun = await assertSameOver(() => "", { sync: (gh) => rerunFailedChecks(JOB_URLS, gh), asynchronous: (gh) => rerunFailedChecksAsync(JOB_URLS, gh), atLeast: 2 });
-  assert.deepEqual([rerun.value, rerun.calls.length], [null, 2], "the two runs the addresses name, and none for the address that names no job");
-  const stopped = await assertSameOver((arguments_) => (arguments_[2] === "5" ? REFUSED : ""), { sync: (gh) => rerunFailedChecks(JOB_URLS, gh), asynchronous: (gh) => rerunFailedChecksAsync(JOB_URLS, gh), atLeast: 1 });
-  assert.deepEqual([stopped.value, stopped.calls.length], ["Command failed: gh run rerun 5 --failed -R owner/repo", 1], "the first line of the refusal, and the second run is not asked after the first was refused");
+  assert.deepEqual([rerun.value, rerun.calls.filter((call) => call.startsWith("run rerun ")).length], [null, 2], "the two runs the addresses name, and none for the address that names no job");
+  const stopped = await assertSameOver((arguments_) => (arguments_[0] === "run" && arguments_[2] === "5" ? REFUSED : ""), { sync: (gh) => rerunFailedChecks(JOB_URLS, gh), asynchronous: (gh) => rerunFailedChecksAsync(JOB_URLS, gh), atLeast: 1 });
+  assert.deepEqual([stopped.value, stopped.calls.length], ["Command failed: gh run rerun 5 --failed -R owner/repo", 2], "the first line of the refusal, and the second run is not asked after the first was refused");
 });
 
 test("A11-395: rerunRunsAsync reruns each whole run once, in order, and stops at the first refusal, as rerunRuns does", async () => {

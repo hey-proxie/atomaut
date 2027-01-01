@@ -5,6 +5,7 @@
  */
 import type { WorkflowRun } from "../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { CiJob, RedRun, RowsRun as Run } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
+import { conclusionArguments, rerunArguments } from "../checks/check-runs.ts";
 import type { ChangeBody, ChangeHead, CheckRunListBody, CheckRunPage, JobListBody, RowStateBody, RunListBody, WorkflowRunsSelection } from "./ci-reads.types.ts";
 
 const parse = <Body>(text: string, what: string): Body => {
@@ -107,11 +108,13 @@ export function checkRunsOfHead(repository: string, head: string, run: Run): Che
 }
 
 /**
- * THE WRITE: rerun the failed jobs of one workflow run. A refused rerun THROWS, so a caller cannot read it as done.
+ * THE WRITE: rerun the failed jobs of one workflow run, or the whole of a cancelled one ({@link rerunArguments}). A refused read or rerun THROWS, so a caller cannot read it as done.
  * @param repository the repository, as `owner/name`
  * @param runId the workflow run's id
  * @param run the executor that runs `gh`
  */
 export function rerunFailedJobsOf(repository: string, runId: string | number, run: Run): void {
-  run(["run", "rerun", String(runId), "--failed", "-R", repository]);
+  const named = { repo: repository, runId: Number(runId) };
+  const conclusion = run(conclusionArguments(named));
+  run(rerunArguments(named, conclusion));
 }

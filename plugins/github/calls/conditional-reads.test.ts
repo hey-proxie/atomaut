@@ -81,3 +81,15 @@ test("the reply is read: its status, its ETag whatever its case, and its body wh
   assert.deepEqual(parseReply("HTTP/2.0 200 OK\r\netag: W/\"abc\"\r\n\r\n{\"a\":1}\n\n{\"b\":2}"), { status: 200, etag: "W/\"abc\"", body: "{\"a\":1}\n\n{\"b\":2}" });
   assert.equal(parseReply("not a reply"), null);
 });
+
+test("HEY-690: a reader that asks more paths in turn than it keeps is never answered from a kept body, and one with room for them is", async () => {
+  const paths = ["repos/a/b/one", "repos/a/b/two"];
+  const isAskedWithEtag = async (most: number): Promise<boolean> => {
+    const { gh, calls } = github();
+    const read = conditionalReads(gh, undefined, most);
+    for (const path of [...paths, ...paths]) await read(["api", path]);
+    return calls.some((arguments_) => arguments_.includes("-H"));
+  };
+  assert.equal(await isAskedWithEtag(1), false);
+  assert.equal(await isAskedWithEtag(2), true);
+});

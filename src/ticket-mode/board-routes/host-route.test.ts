@@ -30,6 +30,13 @@ const DEPS: HostDependencies = {
   pressure: () => PRESSURE,
 };
 
+test("HEY-690: the line for GitHub's jobs is served once the watch has kept one, and not before", async () => {
+  const githubLine = { organisations: {}, repositories: {}, minutes: 15 };
+  const served = await readHost({ ...DEPS, githubLine: async () => githubLine });
+  assert.deepEqual(served.githubLine, githubLine);
+  assert.equal(Object.hasOwn(await readHost({ ...DEPS, githubLine: async () => undefined }), "githubLine"), false);
+});
+
 test("the host's load, cores, each service's state and the update status are read; a service whose state throws is unknown with why, and the rest are read", async () => {
   const host = await readHost(DEPS);
   assert.deepEqual(host, {

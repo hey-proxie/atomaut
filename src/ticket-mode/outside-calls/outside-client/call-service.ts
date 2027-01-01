@@ -1,11 +1,11 @@
 // @ts-check
 /** module: one call, attempt after attempt: whether each may be made, whether it is tried again, and how it is counted */
 import { watchCall } from "../../accepted-writes/scope.ts";
-import type { Admission, AdmissionCheck, AttemptedTo, AttemptFunction, AttemptState, CallEnvironment, CallOptions, CallRequest, FailureKind, FirstFailure, RetryDecision, Round, Settled, Tried } from "../outside-client.types.ts";
+import type { Admission, AdmissionCheck, AttemptedTo, AttemptFunction, AttemptState, CallEnvironment, CallOptions, CallRefusal, CallRequest, CarriedExit, FirstFailure, RetryDecision, Round, Settled, Tried } from "../outside-client.types.ts";
 import { trackerCall } from "../tracker-wait.ts";
 import { failureOf, tellAttempt, tryOnce } from "./attempt.ts";
 import { isServiceFailing, RETRIED } from "./failure-kind.ts";
-import type { ServiceUnavailableError } from "./service-unavailable.ts";
+import { limitReached, limitWriteNotMade, type ServiceUnavailableError } from "./service-unavailable.ts";
 
 export async function callService<T>(environment: CallEnvironment, request: CallRequest<T>): Promise<T> {
   const watch = watchCall(request.service);
@@ -31,7 +31,7 @@ async function attemptedUntilSettled<T>(to: AttemptedTo, attempt: AttemptFunctio
 }
 
 async function attemptRound<T>(round: AttemptState<T>): Promise<Round<T>> {
-  const { refusal, probe } = await admission({ writes: round.env.writes, service: round.service, breaker: round.breaker, isWrite: isGitHubWrite(round) });
+  const { refusal, probe } = await admitted(round);
   if (refusal !== null) {
     refusedPartWay(round, refusal);
     throw refusal;
@@ -40,11 +40,20 @@ async function attemptRound<T>(round: AttemptState<T>): Promise<Round<T>> {
   return settleAttempt(round, { tried, once: probe || round.options.once });
 }
 
+/** Whether the attempt of `round` may be made: a spent allowance refuses it before the breaker is asked. */
+async function admitted<T>(round: AttemptState<T>): Promise<Admission> {
+  const { env, service, breaker, options: { pool } } = round;
+  const isWrite = isGitHubWrite(round);
+  const hold = env.holdsOf(service).holding(pool);
+  if (hold === null) return admission({ writes: env.writes, service, breaker, isWrite });
+  return { refusal: (isWrite ? limitWriteNotMade : limitReached)(service, hold), probe: false };
+}
+
 /** Whether a call of `service` with these `options` writes to GitHub: the GitHub plugin makes once every call that does not only read. PURE. */
 const isGitHubWrite = <T>({ service, options }: AttemptState<T>): boolean => service === "github" && options.once === true;
 
 function refusedPartWay<T>(round: AttemptState<T>, refusal: ServiceUnavailableError): void {
-  round.env.outages?.refused(round.service, { isWrite: isGitHubWrite(round) });
+  round.env.outages?.refused(round.service, { isWrite: isGitHubWrite(round), pool: round.options.pool });
   round.watch.tried(refusal);
   if (round.tries === 0 || round.brief) return;
   round.env.ledger.count(round.service, true);
@@ -67,19 +76,42 @@ function willRetryAfterRecording<T>(round: AttemptState<T>, settled: Settled<T>)
   const { first } = round;
   round.watch.tried(tried.failure);
   if (tried.failure !== null) first.at ??= round.env.now();
-  noteAttempt(round, tried.kind);
+  const isLimit = noteAttempt(round, tried);
   if (!isServiceFailing(tried.kind)) round.outage.end();
-  const isRetry = willRetry({ kind: tried.kind, once, tries: round.tries, waits: round.env.retryWaitsMs });
+  const isRetry = !isLimit && willRetry({ kind: tried.kind, once, tries: round.tries, waits: round.env.retryWaitsMs });
   if (isRetry) round.env.ledger.observe(round.service, tried.failure !== null);
   else endedCall(round, tried);
   return isRetry;
 }
 
-/** Notes the attempt's `kind` in the `breaker`, then tells the outage lines of `env` what the breaker of `service` says: the note is made whether or not anyone is told. */
-function noteAttempt<T>({ breaker, env, service }: AttemptState<T>, kind: FailureKind | null): void {
-  const state = breaker.note(kind);
+/**
+ * Notes what an attempt of `round` came to, its `failure` and that failure's `kind`, then tells the outage lines, and answers whether it met a limit: one holds the call's allowance and leaves the breaker,
+ * which counts the other failures of every allowance, as it was. Any other is noted in the breaker, and an answer ends its allowance's limit. Each note is made whether or not anyone is told.
+ */
+function noteAttempt<T>(round: AttemptState<T>, { failure, kind }: Pick<Tried<T>, "failure" | "kind">): boolean {
+  const { breaker, env, service, options: { pool } } = round;
+  const refusal = refusalOf(failure);
+  if (kind === "rate-limit" && refusal !== undefined && pool !== undefined) {
+    noteLimit(round, pool, refusal);
+    return true;
+  }
+  if (!isServiceFailing(kind)) noteAnswer(round, pool);
+  const state = breaker.note(kind, refusal);
   env.outages?.noted(service, state);
+  return false;
 }
+
+function noteLimit<T>({ env, service }: AttemptState<T>, pool: string, refusal: CallRefusal): void {
+  const hold = env.holdsOf(service).limited(pool, refusal);
+  env.outages?.limited(service, pool, hold);
+}
+
+function noteAnswer<T>({ env, service }: AttemptState<T>, pool: string | undefined): void {
+  if (pool !== undefined && env.holdsOf(service).answered(pool)) env.outages?.limitEnded(service, pool);
+}
+
+/** What the service answered the call that ended in `failure`, where the plugin that made it read that. PURE. */
+const refusalOf = (failure: unknown): CallRefusal | undefined => (failure as CarriedExit | null)?.exit?.refusal;
 
 function endedCall<T>(round: AttemptState<T>, ended: Pick<Tried<T>, "failure" | "kind">): void {
   const isFailed = ended.failure !== null;
