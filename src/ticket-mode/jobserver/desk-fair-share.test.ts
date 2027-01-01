@@ -196,7 +196,7 @@ test("HEY-655: an ask short of memory ahead of a check does not stop the long ru
   longRun(made.desk);
   made.desk.release(id);
   const short = asked(made.desk, { pid: 2, name: "memory-hog", jobs: 1, memoryBytes: 23 * GB, wait: true });
-  const waiting = check(made.desk);
+  const waiting = check(made.desk, { suite: false, jobs: 3, minJobs: undefined });
   looks(made, 115_000);
   assert.deepEqual([short.answers.at(-1)?.ok, granted(waiting).jobs], [false, 3]);
 });
@@ -214,4 +214,72 @@ test("HEY-655: a run whose command made scopes of its own keeps its cores, which
 
 test("HEY-655: a lease of budget acquire, and a break check's, give nothing: their holders were told what they may start", () => {
   for (const over of [{ detached: true }, { name: "break-check" }]) assertKeepsAll(over);
+});
+
+/** The lines of the log in the `world` of `made` that say a run gives back. */
+const saidGivingBack = ({ world }: MadeDesk): string[] => world.logged.filter((line) => line.includes("gives back"));
+
+/** A lease of `--min-jobs` for process 2 on `desk`, of `jobs` cores that may go down to one. */
+const leastLease = (desk: Desk, jobs: number): Lease => granted(asked(desk, { pid: 2, name: "replay", jobs, minJobs: 1, elastic: true }));
+
+test("HEY-655: nothing is logged of a --min-jobs lease that gives back", () => {
+  const made = incidentHost();
+  const replay = leastLease(made.desk, 13);
+  check(made.desk);
+  made.world.now += 60_000;
+  const answer = made.desk.share(shareAsk(replay, 10));
+  assert.deepEqual([answer.ok && answer.jobs, saidGivingBack(made)], [10, []]);
+});
+
+test("HEY-655: a run that a busy host makes smaller beside a round is not logged as giving back to it", () => {
+  const made = incidentHost();
+  leastLease(made.desk, 8);
+  const long = longRun(made.desk, { elastic: true });
+  made.world.starts = [{ key: "HEY-9", jobs: 1 }];
+  made.world.runs = 3;
+  const answer = made.desk.share(shareAsk(long, 1));
+  assert.ok(answer.ok && answer.jobs < long.jobs, JSON.stringify(answer));
+  assert.deepEqual(saidGivingBack(made), []);
+});
+
+test("HEY-655: an ask short of memory ahead of a check does not stop an elastic long run being told to give", () => {
+  const made = incidentHost();
+  const { id } = granted(asked(made.desk, { pid: 4, name: "brief", jobs: 2 }));
+  const long = longRun(made.desk, { elastic: true });
+  made.desk.release(id);
+  asked(made.desk, { pid: 2, name: "memory-hog", jobs: 1, memoryBytes: 23 * GB, wait: true });
+  check(made.desk, { suite: false, jobs: 3, minJobs: undefined });
+  made.world.now += 60_000;
+  const answer = made.desk.share(shareAsk(long, long.jobs));
+  assert.deepEqual([long.jobs, answer.ok && answer.jobs], [11, 10]);
+});
+
+test("HEY-655: a ticket the board queued itself that is short of memory takes nothing from a person's --min-jobs lease", () => {
+  const made = incidentHost();
+  made.world.filled = [UNIT_A];
+  leastLease(made.desk, 13);
+  check(made.desk, { memoryBytes: 40 * GB, suite: false });
+  made.world.now += 60_000;
+  assert.deepEqual(made.desk.givingBack(), []);
+});
+
+test("HEY-655: an ask that a little memory is lacking for does not stop the long run giving cores to a check behind it", () => {
+  const made = incidentHost();
+  const { id } = granted(asked(made.desk, { pid: 4, name: "brief", jobs: 2 }));
+  const long = longRun(made.desk, { elastic: true });
+  made.desk.release(id);
+  const short = asked(made.desk, { pid: 2, name: "memory-hog", jobs: 1, memoryBytes: 12 * GB, wait: true });
+  check(made.desk, { suite: false, jobs: 3, minJobs: undefined });
+  made.world.now += 60_000;
+  const answer = made.desk.share(shareAsk(long, long.jobs));
+  assert.deepEqual([short.answers.at(-1)?.ok, answer.ok && answer.jobs], [false, 10]);
+});
+
+test("HEY-655: an ask short of memory takes no cores from the long run, whose memory stays booked", () => {
+  const made = incidentHost();
+  leastLease(made.desk, 5);
+  longRun(made.desk, { elastic: true, memoryBytes: GB });
+  const short = asked(made.desk, { pid: 4, name: "memory-hog", jobs: 1, memoryBytes: 19 * GB, wait: true });
+  made.world.now += 60_000;
+  assert.deepEqual([short.answers.at(-1)?.ok, made.desk.givingBack().map(({ name, cores }) => [name, cores])], [false, [["replay", 3]]]);
 });

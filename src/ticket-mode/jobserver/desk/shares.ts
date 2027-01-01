@@ -47,16 +47,23 @@ export class Shares {
 
   /** Resize the lease `found`, whose holder asks `ask`, to its share now. What it has on loan is still its own here and is lent again after (HEY-616), so its booking follows its use and not what it has under way. */
   #resizedShare(found: ElasticLease, ask: ShareAsk): ShareAnswer {
-    const { seams, book, serve } = this.#parts;
+    const { book, serve } = this.#parts;
     const lease = withMost(loanReturned(found) as ElasticLease, ask.jobs);
     book.put(lentAgain(lease, found));
     const { jobs, reason } = this.#shareOf(lease);
     const resized = resizedTo(lease, Math.max(jobs, ask.running, Math.min(lease.suite ?? 0, lease.jobs)));
-    const noted = restartedWhenGrown(resized, lease, seams.now());
-    book.put(lentAgain(noted, found));
-    this.#noteGivenBack(lease, resized.jobs, this.#owed.called());
+    this.#bookResized(resized, lease, found);
     serve();
     return { ok: true, jobs, memoryBytes: capFigure(resized), reason };
+  }
+
+  /** Book `resized`, which was `lease`, with what `found` had on loan lent again. Who is called is read first, beside the `lease` as it was, so a busy host's shrink is not logged as giving back. */
+  #bookResized(resized: ElasticLease, lease: ElasticLease, found: ElasticLease): void {
+    const { seams, book } = this.#parts;
+    const called = this.#owed.called();
+    const noted = restartedWhenGrown(resized, lease, seams.now());
+    book.put(lentAgain(noted, found));
+    this.#noteGivenBack(lease, resized.jobs, called);
   }
 
   /** What the elastic `lease` may have under way now, by the rules for one that holds all it may use: what it lent counts as its own, so what others took of that is what the host is short of (HEY-616). */

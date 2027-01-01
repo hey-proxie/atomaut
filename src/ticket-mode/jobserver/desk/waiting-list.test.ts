@@ -28,3 +28,17 @@ test("HEY-655: a wait for memory names no holder, and neither does one on a host
   world.sample = { at: 0, unavailable: "no /proc", cores: 16, freeBytes: 0 };
   assert.equal(desk.waiting()[1].holder, undefined);
 });
+
+test("HEY-655: a wait that is short of both cores and memory names no holder", () => {
+  const { desk } = madeUpDesk();
+  asked(desk, { pid: 3, name: "long", jobs: 12 });
+  asked(desk, { pid: 1, name: "both", jobs: 12, minJobs: 12, memoryBytes: 26 * GB, wait: true });
+  assert.deepEqual([desk.waiting()[0].shortOfMemory, desk.waiting()[0].holder], [true, undefined]);
+});
+
+test("HEY-655: a wait for cores that no lease holds names no holder", () => {
+  const { desk, world } = madeUpDesk();
+  world.runs = 16;
+  asked(desk, { pid: 1, name: "check-changed", jobs: 4, minJobs: 4, wait: true });
+  assert.deepEqual([desk.waiting().length, desk.waiting()[0].holder], [1, undefined]);
+});
