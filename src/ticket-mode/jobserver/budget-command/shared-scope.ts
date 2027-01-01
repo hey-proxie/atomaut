@@ -13,7 +13,7 @@ import { askOf } from "./lease-ask.ts";
 
 /**
  * The least the changed-files check is limited at (HEY-618, HEY-659). Its peak follows the change, not the command, so a history of small runs says nothing of a broad one. Its stages run apart (HEY-633), and the test stage,
- * rstest's process and its workers together, sets this: on 2027-01-01 two checks were stopped at 4.5 GiB during their tests, holding 4.3 and 4.4 GiB before file cache. No check seen to then passed 5.5 GiB.
+ * rstest's process and its workers together, sets this: on 2027-01-01 two checks were stopped at 4.5 GiB during their tests, holding 4.3 and 4.4 GiB before file cache. No peak in a sample of checks up to then passed 5.5 GiB.
  */
 const CHANGED_CHECK_BYTES = 5.5 * BYTES_PER_GB;
 
