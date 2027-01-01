@@ -75,6 +75,7 @@ export const COMMAND_TABLE = {
   "reading:put": { program: "commands/ticket-mode/readings/put-cli.ts", description: "Give the board a reading that was built on this host" },
   "rescue:hunk": { program: "commands/worktree/rescue-hunk-cli.ts", description: "Take one file's change from a stranded branch without undoing newer work on `main`" },
   "row-claim": { program: "row-claim.ts", description: "Check, claim or decline a tracker row by its labels" },
+  "skill-cost": { program: "commands/readings/skill-cost-cli.ts", description: "Say what each skill costs a ticket session, from the transcripts on this host" },
   "session:claim": { program: "commands/claims/session-claim-cli.ts", description: "Claim this checkout for your own interactive session" },
   "row-file": { program: "commands/row-file-cli.ts", description: "File a backlog row, refusing one with a missing section or a wrong label" },
   "ruling:record": { program: "commands/decisions/ruling-record-cli.ts", description: "Record a ruling in this host's state directory" },
