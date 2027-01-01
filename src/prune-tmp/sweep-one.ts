@@ -17,7 +17,7 @@ import { classifyEntry } from "./verdicts.ts";
  * A synchronous sleep: the whole tool is synchronous, and the pause is the point of the run's shape.
  * @param ms the pause, in milliseconds
  */
-const sleep: Pause = (ms): void => {
+export const sleep: Pause = (ms): void => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 };
 
