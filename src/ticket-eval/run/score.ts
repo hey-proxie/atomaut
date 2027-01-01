@@ -14,8 +14,8 @@ import { inWall } from "./wall.ts";
  * @param context what starts the checks
  */
 export async function score(place: Box, ready: ReadyCase, context: RunContext): Promise<Judged> {
-  const command = ready.input.check as string;
-  const required = await checkIn(place, ready, { script: withoutInstall(command), readable: [], context });
+  const command = withoutInstall(ready.input.check as string);
+  const required = await checkIn(place, ready, { script: command, readable: [], context });
   const accepted = await checkIn(place, ready, { script: acceptanceScript(ready), readable: [ready.heldOut], context });
   const checks = { [command]: required.status === 0 };
   if (required.isTimedOut || accepted.isTimedOut) return { outcome: "timeout", reason: "the check ran past the trial's time", checks };

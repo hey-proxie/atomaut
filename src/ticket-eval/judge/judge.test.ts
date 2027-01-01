@@ -120,21 +120,30 @@ test("the checks decide before the judge, which is not asked", async () => {
   assert.equal(questions.length, 0);
 });
 
-test("an answer that names nothing, a judge that fails and a diff too long are inconclusive", async () => {
+test("an answer that names nothing is inconclusive", async () => {
   const unread = await judgeBuilds(request(), hostOf(heard(["ANSWER: 1 is my pick, probably"]).ask));
   assert.deepEqual([unread.verdict, unread.winner], ["inconclusive", null]);
   assert.match(unread.reason as string, /names neither/);
+});
+
+test("a judge that fails is inconclusive, with why", async () => {
   const failed = await judgeBuilds(request(), hostOf(spent));
   assert.deepEqual([failed.verdict, failed.reason], ["inconclusive", "the account is spent"]);
+});
+
+test("a diff too long is inconclusive, and the judge is not asked", async () => {
   const { questions, ask } = heard([]);
   const long = await judgeBuilds(request(), { ...hostOf(ask), diffOf: () => "x".repeat(MAX_DIFF_CHARACTERS + 1) });
   assert.deepEqual([long.verdict, questions.length], ["inconclusive", 0]);
   assert.match(long.reason as string, /too long/);
 });
 
-test("a diff at the limit is judged, and two builds of one label are refused", async () => {
+test("a diff at the limit is judged", async () => {
   const at = await judgeBuilds(request(), { ...hostOf(heard(["ANSWER: tie", "ANSWER: tie"]).ask), diffOf: () => "-".repeat(MAX_DIFF_CHARACTERS) });
   assert.equal(at.verdict, "tie");
+});
+
+test("two builds of one label are refused", async () => {
   const [one] = request().builds;
   const twice = request({ builds: [one, one] });
   const { ask } = heard([]);
