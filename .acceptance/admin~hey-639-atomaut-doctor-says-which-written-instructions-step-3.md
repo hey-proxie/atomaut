@@ -2,7 +2,7 @@ A new ADR must take an unused number and an `rm` written in an instruction must 
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/instruction-gaps src/packaging/check-changed src/install/instruction-audit
+npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/instruction-gaps src/packaging/check-changed/check-changed-pages.test.ts src/install/instruction-audit
 ```
 
 Mutation: in `pageReaders` (`scripts/rstest/page-readers.ts`) return no reader, and `HEY-639: a changed page under docs/ selects the tests that list its folder` fails.
