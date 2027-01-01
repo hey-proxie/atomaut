@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { SCHEMA } from "../config-schema/config-schema.ts";
+import { IMPROVEMENT_ROWS } from "../config-schema/config-schema-improvements.ts";
 import { clones } from "../settings-view/settings-fixture.ts";
 import { defaultInstance } from "./instance-identity.ts";
 import { hasPlansInBatches } from "./planning-readers.ts";
@@ -441,6 +442,13 @@ test("HEY-642: tickets.improvements is off when absent, and its keys default to 
   assert.equal(improvements({}), undefined);
   assert.deepEqual(improvements({ improvements: {} }), { enabled: false, draftPulls: false, perWeek: 1, maxUsd: null });
   assert.deepEqual(improvements({ improvements: { enabled: true, draftPulls: true, perWeek: 3, maxUsd: 7.5, _why: "a note" } }), { enabled: true, draftPulls: true, perWeek: 3, maxUsd: 7.5 });
+});
+
+test("HEY-642: the defaults the schema states for tickets.improvements are the ones it is read with", () => {
+  const stated = IMPROVEMENT_ROWS.filter(({ absent }) => absent === "default").map(({ key, default: value }) => [key.split(".").at(-1), JSON.parse(value as string) as unknown]);
+  const { maxUsd, ...defaults } = improvements({ improvements: {} }) as ImprovementSettings;
+  assert.equal(maxUsd, null);
+  assert.deepEqual(Object.fromEntries(stated), defaults);
 });
 
 test("HEY-642: tickets.improvements refuses by name enabled without maxUsd, draftPulls without enabled, and a wrong key or type", () => {

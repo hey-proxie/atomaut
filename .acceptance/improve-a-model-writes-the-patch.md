@@ -3,5 +3,5 @@
 Acceptance:
 
 ```bash
-node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/improvements/author.test.ts src/ticket-mode/improvements/candidate-insert.e2e.test.ts src/ticket-mode/improvements/candidate.e2e.test.ts src/ticket-mode/improvements/propose.test.ts src/ticket-mode/improvements/command.test.ts src/ticket-mode/improvements/ledger.test.ts src/ticket-mode/settings/settings.test.ts src/ticket-mode/config-schema/config-schema.test.ts
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/improvements/author.test.ts src/ticket-mode/improvements/switch.test.ts src/ticket-mode/improvements/candidate-insert.e2e.test.ts src/ticket-mode/improvements/candidate.e2e.test.ts src/ticket-mode/improvements/propose.test.ts src/ticket-mode/improvements/command.test.ts src/ticket-mode/improvements/ledger.test.ts src/ticket-mode/settings/settings.test.ts src/ticket-mode/config-schema/config-schema.test.ts
 ```

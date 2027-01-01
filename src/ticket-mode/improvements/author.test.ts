@@ -5,12 +5,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import type { ExecResult } from "../../plugins/manifest.ts";
+import { writeLessons } from "../retro/lessons-store.ts";
 import type { Changes } from "./author.test.types.ts";
 import { answeredBy, questionFor } from "./author.ts";
 import type { Author, AuthorAsk } from "./author.types.ts";
 import { improvementsDirectory } from "./folders.ts";
 import { attemptsOf, readLedger } from "./ledger.ts";
-import { askFor, NOW, repeatedFailure, standIn } from "./propose.test.support.ts";
+import { askFor, EVIDENCE, NOW, repeatedFailure, standIn } from "./propose.test.support.ts";
 import { propose } from "./propose.ts";
 import type { Candidates, Proposal, ProposalAsk, ProposeDependencies } from "./propose.types.ts";
 import type { Board } from "./sources.types.ts";
@@ -235,10 +236,43 @@ test("too few cases asks no model, and is not tried again until the cases change
   await assert.rejects(propose(modelAsk(), over(board, { now: soon }).dependencies), /nothing has changed since attempt/);
 });
 
+test("the passage the model answered with is what is put in the brief", async () => {
+  const { board } = repeatedFailure();
+  const inserted: unknown[] = [];
+  const stand = candidates();
+  const recording: Candidates = { ...stand, insert: (opened, addition) => {
+    inserted.push(addition);
+    return stand.insert(opened, addition);
+  } };
+  await propose(modelAsk(), over(board, { candidates: recording }).dependencies);
+  assert.deepEqual(inserted, [DRAFT]);
+});
+
+test("the text of the lesson that is the problem is asked about", async () => {
+  const { board } = repeatedFailure();
+  const runs = EVIDENCE.map((ticket) => `${ticket}@${NOW - 86_400_000}`);
+  writeLessons(board.stateDir, "o/app", [{ id: "L1", text: "Run every criterion.", since: NOW, confirmedAt: NOW, runs }]);
+  const { dependencies, questions } = over(board);
+  await propose(modelAsk({ fingerprint: "lesson:o/app:L1" }), dependencies);
+  assert.match(questions[0].prompt, /The lesson written about it: Run every criterion\./);
+});
+
+test("why a run never started is kept with what it printed", async () => {
+  const { board } = repeatedFailure();
+  const neverStarted = { status: null, stdout: "", stderr: "", spawnError: "spawn claude ENOENT" };
+  const { dependencies } = over(board, { answer: neverStarted });
+  const answer = await propose(modelAsk(), dependencies);
+  assert.match(textIn(answer, "answer.txt"), /spawn claude ENOENT/);
+});
+
 test("what a run printed is read for its draft and its cost", () => {
   const drafted = JSON.stringify({ ...DRAFT, hypothesis: "Two\nlines." });
   const { stdout } = printed(`Here it is:\n\`\`\`json\n${drafted}\n\`\`\``);
   assert.deepEqual(answeredBy(stdout), { draft: { ...DRAFT, hypothesis: "Two lines." }, costUsd: 0.5 });
   assert.deepEqual(answeredBy(""), { draft: null, costUsd: null });
+  const unplaced = JSON.stringify({ add: DRAFT.add, hypothesis: DRAFT.hypothesis });
+  const { stdout: withoutAfter } = printed(unplaced);
+  assert.equal(answeredBy(withoutAfter).draft, null);
+  assert.equal(answeredBy('{"result":"x","total_cost_usd":1e999}').costUsd, null);
   assert.equal(answeredBy(JSON.stringify({ is_error: true, result: "x", total_cost_usd: 2 })).costUsd, 2);
 });
