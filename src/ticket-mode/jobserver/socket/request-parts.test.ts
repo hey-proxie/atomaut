@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import { closedAfter, until } from "../desk.test.support.ts";
 import { connectJobserver } from "./client.ts";
+import { HOLD_PARTS, partsOf } from "./request-parts.ts";
 import { raw, served } from "./served-desk.test.support.ts";
 
 test("HEY-143: a request that is none is refused, saying why", async () => {
@@ -67,4 +68,10 @@ test("HEY-528: wide goes with an acquire and workers with a hold, so a restarted
   assert.deepEqual(await client.hold({ ...hold, elastic }), { ok: false, reason: "elastic is not of its kind" });
   await client.hold({ ...hold, elastic: { ...elastic, workers: 6 } });
   assert.equal(desk.leases()[1].elastic?.workers, 6);
+});
+
+test("HEY-655: a share put back may say its command runs a break check", () => {
+  const message = { pid: 1, name: "verify", jobs: 5, memoryBytes: 1, at: 0, runsBreakCheck: true };
+  assert.deepEqual(partsOf(message, HOLD_PARTS), message);
+  assert.equal(partsOf({ ...message, runsBreakCheck: "yes" }, HOLD_PARTS), "runsBreakCheck is not of its kind");
 });

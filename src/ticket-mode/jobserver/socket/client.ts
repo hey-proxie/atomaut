@@ -9,7 +9,7 @@ import { attemptAsync } from "../../../lib/attempt.ts";
 import type { LearntLine } from "../booking/learnt-cores.types.ts";
 import type { LeaseMemory } from "../booking/lease-memory.types.ts";
 import { RUN_ENV, RUN_NAMESPACE_ENV } from "../budget-arguments.ts";
-import type { Answer, Budget, BudgetAnswer, Held, JobserverClient, Message, Released, ShareAnswer, SmallLease, StoppedAnswer, WaitingAsk } from "../index.types.ts";
+import type { Answer, Budget, BudgetAnswer, Held, JobserverClient, KeptAnswer, Message, Released, ShareAnswer, SmallLease, StoppedAnswer, WaitingAsk } from "../index.types.ts";
 import type { GivingBack } from "../resizing/called-back.types.ts";
 import type { HeldBack } from "../resizing/held-back.types.ts";
 import type { IdleCores } from "../resizing/idle-cores.types.ts";
@@ -42,6 +42,7 @@ function clientOf(socket: Socket, send: Send): JobserverClient {
     release: async (lease) => (await send({ op: "release", lease })) as Released,
     hold: async (ask) => (await send({ op: "hold", ...ask })) as Released,
     stopped: async (ask) => (await send({ op: "stopped", ...ask })) as StoppedAnswer,
+    keep: async (pid) => (await send({ op: "keep", pid })) as KeptAnswer,
     ...parkingOf(send), ...closingOf(socket),
   };
 }

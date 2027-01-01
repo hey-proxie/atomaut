@@ -14,7 +14,7 @@ import type { Refused } from "../share/budget-share.types.ts";
 import { runCommand } from "./command-start.ts";
 import { namedWait } from "./lease-ask.ts";
 import { refused } from "./replies.ts";
-import { oneCoreWords, shareWords } from "./share-words.ts";
+import { givesBackWords, oneCoreWords, shareWords } from "./share-words.ts";
 import { isTerminatedForMemory, killedWords, sliceOomCount } from "./stop-words.ts";
 
 /** How a command ends that SIGKILL ended, as the kernel ends one past its memory cap. */
@@ -26,6 +26,8 @@ export async function runShared(dependencies: CommandDependencies, shared: Share
   const share = await namedWait(dependencies, () => shareWhenFree(dependencies, shared));
   if ("refused" in share) return refused(dependencies, share.refused);
   dependencies.err(shareWords(share, ask, { isCapped: scope?.isCapped === true, goesBack: scope !== null }) + oneCoreWords(shared.oneProcess));
+  const kind = givesBackWords(ask);
+  if (kind !== null) dependencies.err(kind);
   if (share.learnt !== undefined) dependencies.err(`budget: ${bookedCoresWords(share.jobs, share.learnt)}`);
   sayUncapped(dependencies, shared);
   return underShare(dependencies, share, shared);

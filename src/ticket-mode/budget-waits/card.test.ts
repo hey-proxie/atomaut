@@ -21,6 +21,14 @@ const running = (working?: WorkingNote): Entry =>
 
 const queueOf = (...entries: Entry[]): Queue => ({ entries }) as unknown as Queue;
 
+/** Assert that the card of `note` says `added` from 10 minutes, and is left as it is before. */
+function assertAdded(note: WorkingNote, added: string): void {
+  const said = card(running(note), held(12)).laid.working;
+  const words = [said?.reason, said?.waitText, said?.waitingOn].join("\n");
+  assert.ok(words.includes(added), words);
+  assert.equal(card(running(note), held(9)).laid.working, note);
+}
+
 /** The card's line and status of `entry` once the `waits` are laid over it. */
 function card(entry: Entry, ...waits: WaitingAsk[]) {
   const [laid] = budgetCard(() => waits)(queueOf(entry)).entries as unknown as ViewEntry[];
@@ -75,4 +83,25 @@ test("HEY-306: with nobody waiting the very same queue is answered, and an uncha
   assert.equal(lay(queue), first);
   waits = [ask({ waitedMs: 31 * MINUTE })];
   assert.notEqual(lay(queue), first);
+});
+
+const HOLDER = { name: "eval-calibrate", label: "HEY-654", jobs: 13, cores: 16 };
+const held = (minutes: number, over: Partial<WaitingAsk> = {}): WaitingAsk => ask({ holder: HOLDER, waitedMs: minutes * MINUTE, ...over });
+
+test("HEY-655: the card names the run that holds the places from 10 minutes, not before", () => {
+  const before = held(10, { waitedMs: 10 * MINUTE - 1000 });
+  assert.equal(card(running(PARKED), before).line, "Waiting for 6 jobs, 4 free, for 9 min: replay has not started");
+  assert.equal(card(running(PARKED), held(10)).line, "Waiting for 6 jobs, 4 free, for 10 min: replay has not started; eval-calibrate (HEY-654) holds 13 of 16 cores");
+  assert.equal(card(running(), held(10), ask({ name: "suite" })).line, "Waiting for 6 jobs, 4 free, for 10 min: replay has not started; eval-calibrate (HEY-654) holds 13 of 16 cores; 1 more waits");
+});
+
+test("HEY-655: a card with words of its own keeps them, and adds the holder after them from 10 minutes", () => {
+  const added = "; replay has waited 12 min for cores: eval-calibrate (HEY-654) holds 13 of 16";
+  const notes: WorkingNote[] = [{ ...PARKED, waits: [], waitText: "Waiting on fleet job 1" }, { ...PARKED, stalled: true }, { reason: "reading the code", at: 0 }, { ...PARKED, waits: [] }, { ...PARKED, waits: [], waitingOn: "a run" }];
+  for (const note of notes) assertAdded(note, added);
+  assert.equal(card(running({ ...PARKED, waits: [], waitText: "Waiting on fleet job 1" }), held(12)).line, `Waiting on fleet job 1${added}`);
+  assert.equal(card(running({ reason: "reading the code", at: 0 }), held(12)).line, `reading the code${added}`);
+  assert.equal(card(running({ ...PARKED, waits: [], waitingOn: "a run" }), held(12)).laid.working?.waitingOn, `a run${added}`);
+  assert.equal(card(running({ ...PARKED, waits: [] }), held(12)).laid.working?.reason, `${PARKED.reason}${added}`);
+  assert.equal(card(running({ ...PARKED, stalled: true, waitText: "old" }), held(12)).laid.working?.reason, `${PARKED.reason}${added}`);
 });

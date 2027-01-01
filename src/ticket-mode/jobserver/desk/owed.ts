@@ -8,7 +8,7 @@ import type { Lease, Look, Wanted } from "../index.types.ts";
 import { calledBy, NONE_CALLED } from "../resizing/called-back.ts";
 import type { CalledBack } from "../resizing/called-back.types.ts";
 import { cutAsk, owedBy } from "../resizing/wide.ts";
-import { claimantsOn } from "../waiting/gives-way.ts";
+import { callingAsks, claimantsOn } from "../waiting/gives-way.ts";
 import { leastNow, sizedOn } from "./desk-sizing.ts";
 import type { OwedParts } from "./owed.types.ts";
 
@@ -20,13 +20,13 @@ export class Owed {
     this.#parts = parts;
   }
 
-  /** What is called back from the elastic leases now (HEY-526), or from `lease`: nothing while the host is under pressure or its floor, when nothing is given. */
-  called(lease?: Lease): CalledBack {
+  /** What is called back from the leases now (HEY-526, HEY-655): nothing while the host is under pressure or its floor, when nothing is given. */
+  called(): CalledBack {
     const { seams, queue, book } = this.#parts;
     const look = book.look();
     const { sample } = look;
     if ("unavailable" in sample || look.state?.state === "pressure" || shortReason(sample) !== null) return NONE_CALLED;
-    return calledBy({ ...look, sample }, { rounds: seams.starts?.() ?? [], waiters: claimantsOn(queue.asks(), lease), now: seams.now(), owedTo: (waiter) => this.#owedTo(waiter, look), peaks: seams.peaks() });
+    return calledBy({ ...look, sample }, { rounds: seams.starts?.() ?? [], waiters: callingAsks(queue.asks()), now: seams.now(), owedTo: (waiter) => this.#owedTo(waiter, look), peaks: seams.peaks(), isFilled: seams.isFilled });
   }
 
   /** The jobs owed to the asks that wait, by all leases or by `lease`: none while the host is under pressure or its floor, when nothing is given. A wide lease owes nothing to an ask short of memory, which its cores would not free (HEY-528). */
