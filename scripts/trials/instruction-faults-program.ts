@@ -15,8 +15,9 @@ import type { Baseline, Check, Chosen, CopyRun, Fault, Outcome, Ran } from "./in
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SAID_BYTES = 160;
 const OUTPUT_BYTES = 64 * 1024 * 1024;
-/** A line that sums a check's run up: ESLint's count, a test runner's, break-check's or check:changed's. */
+/** A failing test's file, as a suite's report names it. */
 const FAILED_TEST = /"testPath": "(?<file>[^"]+\.test\.ts)"/v;
+/** A line that sums a check's run up: ESLint's count, a test runner's, break-check's or check:changed's. */
 const SUMMARY = /\d+ problems?\b|^ℹ fail \d|^\s*Tests +\d|^break-check: \d+ faults|^check:changed: (?:FAILED|passed)\b/v;
 
 const lint = (path: string): Check => ({ name: "eslint", command: ["node", "node_modules/eslint/bin/eslint.js", path] });
@@ -101,8 +102,8 @@ async function inCopy(root: string, fault: Fault, checks: readonly Check[]): Pro
 async function plantedIn(root: string, fault: Fault, { directory, checks }: CopyRun): Promise<Outcome[]> {
   const copy = join(directory, "copy");
   await makeCopy(root, copy, { linked: { packages: await packageDirectoriesOf(root), paths: [] }, leftOut: null, folder: "" });
-  const before = await baselinesThenPlant(join(copy, fault.path), fault, { directory, checks });
-  return before.map(({ check, before }) => (before.isFlagged || !before.isDone
+  const baselined = await baselinesThenPlant(join(copy, fault.path), fault, { directory, checks });
+  return baselined.map(({ check, before }) => (before.isFlagged || !before.isDone
     ? { fault: fault.name, check: check.name, result: "not run", said: `with no fault: ${before.said}` }
     : outcomeOf(fault, check, runCheck(directory, check))));
 }
