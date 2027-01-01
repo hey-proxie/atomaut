@@ -1,12 +1,12 @@
 /**
- * Brings the installed store's alert rules up to date (HEY-542), as one of the upkeep steps `atomaut update` runs: the installer copies them, so without this a release's new or changed rule reaches no
- * store until somebody runs it again. Grafana reads the files as it starts, so it is restarted, and only when a file differs. A rule Grafana does not stay up on gives way to the files before it.
- * A replaced file is kept in `alerting.bak/`, outside the folder Grafana reads.
+ * Brings all of the installed store's `grafana/provisioning/` up to date (alert rules, HEY-542; data sources, dashboard providers and any folder a release adds, HEY-648), as one of the upkeep steps
+ * `atomaut update` runs: the installer copies the files, so without this a release's new or changed one reaches no store until somebody runs it again. Grafana reads them as it starts, so it is
+ * restarted, and only when a file differs. A file Grafana does not stay up on gives way to the files before it. A replaced file is kept in `<its folder's name>.bak/`, outside what Grafana reads.
  * @module
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 
 import { composeArguments, missedRulesText } from "../install-program/store-files.ts";
 import { MONITORING_DIR } from "../journal.ts";
@@ -17,24 +17,23 @@ import { containersOf, refuseDown, refuseRestarted } from "../store-settings/sto
 import type { ContainerState } from "../store-settings/store-settings.types.ts";
 import type { AlertRulesSeams, AlertStore, PreviousFile, RefreshAlertRulesOptions, RuleFile } from "./refresh-alert-rules.types.ts";
 
-/** How long a restarted Grafana is given to stop again before it is believed: it reads its rules late in its start, which a loaded host draws out. */
+/** How long a restarted Grafana is given to stop again before it is believed: it reads its provisioning late in its start, which a loaded host draws out. */
 const SETTLE_MS = 30_000;
 /** Left in the store's folder while Grafana has not been seen to run on the files in place, with what each held before: an update cut off in between restarts it the next time, and can still put them back. */
 const OWED = "alerts.owed";
-const ALERTING = "grafana/provisioning/alerting";
-const BACKUPS = "alerting.bak";
+const PROVISIONING = "grafana/provisioning";
 /** The one file the installer renders rather than copies. */
-const MISSED_RULES = "should-have-run.yaml";
+const MISSED_RULES = "alerting/should-have-run.yaml";
 
 const liveSeams: AlertRulesSeams = {
-  release: join(MONITORING_DIR, ALERTING),
+  release: join(MONITORING_DIR, PROVISIONING),
   docker: (commandArguments) => execFileSync("docker", [...commandArguments], { encoding: "utf8", stdio: "pipe" }),
   say: (line) => console.log(line),
   settle: () => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, SETTLE_MS),
 };
 
 /**
- * Writes the alerting files of the store installed in `place` that are not this release's and restarts its Grafana; any other host does nothing and says nothing. THROWS when Grafana does not stay up.
+ * Writes the provisioning files of the store installed in `place` that are not this release's and restarts its Grafana; any other host does nothing and says nothing. THROWS when Grafana does not stay up.
  * @param options where the store is installed, and what the refresh runs through
  * @param options.place where the store is installed
  * @param options.seams what the refresh runs through, where it is not the live one
@@ -42,13 +41,13 @@ const liveSeams: AlertRulesSeams = {
 export function refreshAlertRules({ place = defaultPlace(), seams = {} }: RefreshAlertRulesOptions = {}): void {
   if (!isStore(place)) return;
   const all: AlertRulesSeams = { ...liveSeams, ...seams };
-  const store = { compose: composeArguments(place), owed: join(place.dir, OWED), backups: join(place.dir, BACKUPS), seams: all };
-  const folder = join(place.dir, ALERTING);
+  const store = { compose: composeArguments(place), owed: join(place.dir, OWED), directory: place.dir, seams: all };
+  const folder = join(place.dir, PROVISIONING);
   const changed = changedFiles(folder, all.release);
   if (changed.length === 0 && !existsSync(store.owed)) return;
   if (!hasGrafana(store)) return;
   apply(changed, store);
-  all.say(`the alert rules in ${folder} are this release's, and Grafana was restarted`);
+  all.say(`the provisioning files in ${folder} are this release's, and Grafana was restarted`);
 }
 
 /**
@@ -61,11 +60,17 @@ export function clearAlertRulesRecord(directory: string): void {
 
 /** The files of `folder` that are not what `release` has. */
 function changedFiles(folder: string, release: string): RuleFile[] {
-  const copied = readdirSync(release).map((name) => ({ name, rendered: readFileSync(join(release, name), "utf8") }));
+  const copied = filesUnder(release).map((name) => ({ name, rendered: readFileSync(join(release, name), "utf8") }));
   const files = [...copied, { name: MISSED_RULES, rendered: missedRulesText(join(folder, MISSED_RULES)) }];
   return files
     .map(({ name, rendered }) => ({ path: join(folder, name), installed: textOf(join(folder, name)), rendered }))
     .filter(({ installed, rendered }) => installed !== rendered);
+}
+
+/** The files of `folder` at any depth, each as its path from there. */
+function filesUnder(folder: string): string[] {
+  const entries = readdirSync(folder, { recursive: true, withFileTypes: true });
+  return entries.filter((entry) => entry.isFile()).map((entry) => relative(folder, join(entry.parentPath, entry.name)));
 }
 
 function textOf(path: string): string | null {
@@ -85,7 +90,7 @@ function hasGrafana({ compose, seams }: AlertStore): boolean {
 /** Puts the `changed` files in place and restarts the Grafana of `store` on them, or puts the files before them back. */
 function apply(changed: readonly RuleFile[], store: AlertStore): void {
   const before = noteOwed(changed, store.owed);
-  keepBackups(changed, store.backups);
+  keepBackups(before, store.directory);
   for (const { path, rendered } of changed) replaceFile(path, rendered);
   startOrPutBack(before, store);
 }
@@ -104,15 +109,17 @@ function noteOwed(changed: readonly RuleFile[], owed: string): PreviousFile[] {
   return before;
 }
 
-/** Keeps what each of the `changed` files held in the folder `backups`, for a person whose own change a release's file replaces. */
-function keepBackups(changed: readonly RuleFile[], backups: string): void {
-  mkdirSync(backups, { recursive: true });
-  for (const file of changed) keepBackup(file, backups);
+/** Keeps what each file of `before` held under the store's folder `directory`, for a person whose own change a release's file replaces. A text Grafana was never seen to run on is not one of them. */
+function keepBackups(before: readonly PreviousFile[], directory: string): void {
+  for (const file of before) keepBackup(file, directory);
 }
 
-/** Keeps the `installed` text of the file at `path` under its name in `backups`; a new file has none. */
-function keepBackup({ path, installed }: RuleFile, backups: string): void {
-  if (installed !== null) writeFileSync(join(backups, basename(path)), installed);
+/** Keeps the `installed` text of the file at `path` under its name, in the backups under the store's folder `directory` of the folder it is in; a new file has none. */
+function keepBackup({ path, installed }: PreviousFile, directory: string): void {
+  if (installed === null) return;
+  const backups = join(directory, `${basename(dirname(path))}.bak`);
+  mkdirSync(backups, { recursive: true });
+  writeFileSync(join(backups, basename(path)), installed);
 }
 
 /** Starts the Grafana of `store` on the files in place; when it does not stay up, puts back what `before` holds and throws. */
@@ -121,7 +128,7 @@ function startOrPutBack(before: readonly PreviousFile[], store: AlertStore): voi
     startOwed(store);
   } catch (error) {
     const back = putBack(before, store);
-    throw new Error(`Grafana did not stay up on this release's alert rules; ${back}. ${said(error)}`, { cause: error });
+    throw new Error(`Grafana did not stay up on this release's provisioning files; ${back}. ${said(error)}`, { cause: error });
   }
 }
 
@@ -131,6 +138,7 @@ function startOrPutBack(before: readonly PreviousFile[], store: AlertStore): voi
  * @param text what it holds after
  */
 function replaceFile(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.new`, text);
   renameSync(`${path}.new`, path);
 }

@@ -31,11 +31,13 @@ const state = { isStarted: false };
 
 after(removeByProjectName);
 
+/** Removes the store of an earlier test in this file: its volumes would give the next one its database, whose admin password is not the new one's. */
 function removeByProjectName(): void {
   if (state.isStarted) execFileSync("docker", ["compose", "--project-name", project, "down", "--volumes"], { stdio: "inherit" });
 }
 
 export async function startStore(): Promise<Store> {
+  removeByProjectName();
   const directory = temporaryDirectory("monitoring-replay-");
   writeStoreFilesAfterARemoval(directory);
   const [grafana, logs, metrics] = [await freePort(), await freePort(), await freePort()];
@@ -132,15 +134,23 @@ export async function firingAlerts(store: Store): Promise<Alert[]> {
 }
 
 /**
- * Delivers the alerting files of `release` to `store` as an update's upkeep step does, with `docker` told the test's own project and not the installed one.
+ * Delivers the provisioning files of `release` to `store` as an update's upkeep step does, with `docker` told the test's own project and not the installed one.
  * @param store the running store
- * @param release the folder that stands for the release's alerting files
+ * @param release the folder that stands for the release's `grafana/provisioning`
  */
-export function updateAlertRules(store: Store, release: string): void {
+export function updateProvisioning(store: Store, release: string): void {
   const place = { ...defaultPlace(temporaryDirectory("alert-rules-home-")), dir: store.dir };
   mkdirSync(place.unitDir, { recursive: true });
   writeFileSync(join(place.unitDir, "monitoring-vector.service"), "unit");
   refreshAlertRules({ place, seams: { release, docker: dockerOfTheTest, say: () => {} } });
+}
+
+/**
+ * Restarts the Grafana of the test's own project, so that it reads its provisioning files again.
+ * @param store the running store
+ */
+export function restartGrafana(store: Store): void {
+  dockerOfTheTest(["compose", "--project-name", PROJECT, "--project-directory", store.dir, "--file", join(store.dir, "compose.yaml"), "restart", "grafana"]);
 }
 
 function dockerOfTheTest(words: readonly string[]): string {

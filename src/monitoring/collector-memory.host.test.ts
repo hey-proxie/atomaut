@@ -6,10 +6,13 @@ import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { parse, stringify } from "yaml";
+
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import type { FoundDashboard, ServedDashboard } from "./collector-memory.types.ts";
+import type { DataSource, DataSources, FoundDashboard, ServedDashboard } from "./collector-memory.types.ts";
 import { MONITORING_DIR } from "./journal.ts";
-import { firesExactly, firingAlerts, isAnswering, skip, startStore, until, updateAlertRules, WAIT_MS } from "./store-fixture.ts";
+import { firesExactly, firingAlerts, isAnswering, restartGrafana, skip, startStore, until, updateProvisioning, WAIT_MS } from "./store-fixture.ts";
 import type { Store } from "./store-fixture.types.ts";
 
 const LIMIT = 256 * 1024 * 1024;
@@ -41,12 +44,40 @@ test("a collector at 86% of its limit is an alert, one at 84% and one with no li
 test("an update gives a running Grafana the files before back when it refuses a new one, and it answers again", { skip, timeout: 3 * WAIT_MS }, async () => {
   const store = await startStore();
   const release = temporaryDirectory("collector-memory-release-");
-  cpSync(join(MONITORING_DIR, "grafana/provisioning/alerting"), release, { recursive: true });
-  writeFileSync(join(release, "broken.yaml"), "apiVersion: 1\ngroups:\n  - { orgId: 1, name: broken, folder: Monitoring, interval: 1m, rules: [{ uid: broken, title: Broken }] }\n");
+  cpSync(join(MONITORING_DIR, "grafana/provisioning"), release, { recursive: true });
+  writeFileSync(join(release, "alerting/broken.yaml"), "apiVersion: 1\ngroups:\n  - { orgId: 1, name: broken, folder: Monitoring, interval: 1m, rules: [{ uid: broken, title: Broken }] }\n");
   const rule = join(store.dir, "grafana/provisioning/alerting/collector-memory.yaml");
   writeFileSync(rule, "apiVersion: 1\n");
-  assert.throws(() => updateAlertRules(store, release), /did not stay up on this release's alert rules; the files before them are back/);
+  assert.throws(() => updateProvisioning(store, release), /did not stay up on this release's provisioning files; the files before them are back/);
   assert.equal(readFileSync(rule, "utf8"), "apiVersion: 1\n");
   assert.equal(existsSync(join(store.dir, "grafana/provisioning/alerting/broken.yaml")), false);
   await until("Grafana answers", () => isAnswering(`${store.grafana}/api/health`));
+});
+
+/** The names of the data sources the Grafana of `store` holds, sorted. */
+async function dataSources(store: Store): Promise<string> {
+  const response = await fetch(`${store.grafana}/api/datasources`, { headers: { authorization: store.authorization } });
+  const held = (await response.json()) as DataSource[];
+  return held.map(({ name }) => name).toSorted(compareCodeUnits).join(",");
+}
+
+/**
+ * Gives the Grafana of `store` the data source file of a release that had no VictoriaLogs. Provisioning removes no data source by itself, so the file also tells Grafana to delete it.
+ * @param store the running store
+ */
+function installWithoutVictoriaLogs(store: Store): void {
+  const installed = join(store.dir, "grafana/provisioning/datasources/datasources.yaml");
+  const { datasources } = parse(readFileSync(installed, "utf8")) as DataSources;
+  const others = datasources.filter(({ name }) => name !== "VictoriaLogs");
+  writeFileSync(installed, stringify({ apiVersion: 1, deleteDatasources: [{ name: "VictoriaLogs", orgId: 1 }], datasources: others }));
+  restartGrafana(store);
+}
+
+test("an update gives a running Grafana the release's data sources where its installed file lacks one (HEY-648)", { skip, timeout: 3 * WAIT_MS }, async () => {
+  const store = await startStore();
+  installWithoutVictoriaLogs(store);
+  await until("Grafana holds VictoriaMetrics alone", async () => (await dataSources(store)) === "VictoriaMetrics");
+  updateProvisioning(store, join(MONITORING_DIR, "grafana/provisioning"));
+  await until("Grafana holds both data sources", async () => (await dataSources(store)) === "VictoriaLogs,VictoriaMetrics");
+  assert.equal(await dataSources(store), "VictoriaLogs,VictoriaMetrics");
 });
