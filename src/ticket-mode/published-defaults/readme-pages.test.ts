@@ -15,7 +15,7 @@ const TASK_PAGES = ["install", "onboard", "services", "ticket-mode", "plugins", 
 const GUIDE_PAGES = [
   "docs/guide/install.md", "docs/guide/onboard.md", "docs/guide/services.md", "docs/guide/ticket-mode.md", "docs/guide/configuration.md",
   "docs/guide/plugins.md", "docs/guide/other-machines.md", "docs/guide/troubleshooting.md", "docs/guide/development.md", "docs/guide/voice-cut-over.md", "docs/guide/monitoring.md",
-  "docs/guide/elastic-commands.md", "docs/guide/project-guidance.md",
+  "docs/guide/elastic-commands.md", "docs/guide/evaluation.md", "docs/guide/project-guidance.md",
 ];
 /** The files npm puts in every package, listed in `files` or not. */
 const ALWAYS_SHIPPED = ["package.json", "README.md", "LICENSE"];
