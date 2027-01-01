@@ -3,6 +3,8 @@ import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { OutcomeRecord, OutcomeReview, PriceRow } from "../outcomes/index.types.ts";
 import { latestOutcomes } from "../outcomes/outcome-record.ts";
 import { runViewOf } from "../outcomes/rollup.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import type { RetroEvent } from "../retro-figures/record.types.ts";
 import { blockedStretches, repositoriesByTicket, UNKNOWN_REPOSITORY } from "../retro-figures/samples.ts";
 import type { Blocked, Found, Own, ScorecardSources, Spend, Standing, TicketFacts } from "./scorecard.types.ts";
 
@@ -27,8 +29,15 @@ export function ticketsOf(sources: ScorecardSources): TicketFacts[] {
 function foundIn({ record, outcomes, queue }: ScorecardSources): ReadonlyMap<string, Found> {
   const events = Map.groupBy(record?.events ?? [], ({ ticket }) => ticket);
   const records = Map.groupBy(latestOutcomes(outcomes ?? []), ({ ticket }) => ticket);
+  const own = (ticket: string): RetroEvent[] => withReasons(events.get(ticket) ?? [], queue?.runLog?.[ticket] ?? []);
   return new Map([...new Set([...events.keys(), ...records.keys()])].map((ticket) =>
-    [ticket, { events: events.get(ticket) ?? [], records: records.get(ticket) ?? [], entry: queue?.entries.find((each) => each.ticket.key === ticket) }]));
+    [ticket, { events: own(ticket), records: records.get(ticket) ?? [], entry: queue?.entries.find((each) => each.ticket.key === ticket) }]));
+}
+
+/** The `events` of a ticket, a requeue written before the record kept why given the reason the queue's run log, `logged`, still holds for that time. PURE. */
+function withReasons(events: readonly RetroEvent[], logged: readonly RunEvent[]): RetroEvent[] {
+  const reasons = new Map(logged.flatMap((event) => (event.kind === "requeued" ? [[event.at, event.why] as const] : [])));
+  return events.map((event) => (event.kind === "requeued" && event.why === undefined ? { ...event, why: reasons.get(event.at) } : event));
 }
 
 /** When the code host says each merged pull request of `pulls` was merged, by address. PURE. */
@@ -118,14 +127,14 @@ function spendOf(part: OutcomeRecord, at: number, prices: readonly PriceRow[]): 
 }
 
 /**
- * When the ticket was reopened: queued, or retried, after one of its `merges` with no next step or pass of its plan taken between, both read from its `events`. A retry in the middle of a plan reopens nothing. PURE.
+ * When the ticket was reopened: queued, or retried, after one of its `merges` with no next step or pass of its plan taken between, both read from its `events`. A retry in the middle of a plan reopens nothing. A requeue with no reason on record is a ticket started again. PURE.
  */
 function reopenedAt({ events, merges }: Own): number[] {
   const seen = merges.values().map((merge) => merge.seen).toArray();
   const isMidPlan = (from: number, to: number): boolean => events.some(({ why = "", at }) => at >= from && at <= to && PLAN_GOES_ON.has(why));
   return events.filter(({ kind, at, why }) => {
     const merged = Math.max(...seen.filter((time) => time < at));
-    const isAgain = kind === "queued" || (kind === "requeued" && why === "retry");
+    const isAgain = kind === "queued" || (kind === "requeued" && (why === undefined || why === "retry"));
     return isAgain && Number.isFinite(merged) && !isMidPlan(merged, at);
   }).map(({ at }) => at);
 }

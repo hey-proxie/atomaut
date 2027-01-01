@@ -691,7 +691,7 @@ The same answer ends with a scorecard: in words after the notes, as the `scoreca
 
 - A ticket **succeeded** when at least one of its pull requests merged, none is still open, and no further plan step or run of it is queued or live. It is dated at its last merge. A ticket with a pull request whose state is not known is left out and counted as left out. A ticket a person took off the board after a partial merge reads as succeeded, since nothing kept says more remained.
 - A ticket queued or retried after a merge is **reopened**: it stops being a success until it merges again, and is then dated there. The board queuing the next step of a plan is not a reopening.
-- The board's own requeue of a plan's next step or pass, a retry in the middle of a plan and a talk or review session reopen nothing. A pull request only an earlier run of the ticket named, and that never merged, was replaced and does not hold it.
+- The board's own requeue of a plan's next step or pass, a retry in the middle of a plan and a talk or review session reopen nothing. A pull request only an earlier run of the ticket named, and that never merged, was replaced and does not hold it. A requeue written before the record kept its reason takes the reason the queue's run log still holds, and with none it reopens.
 - A run that ended `checked` with no pull request had **nothing to build**. It is counted apart and is not a success.
 
 | Figure | Value | Numerator and denominator |

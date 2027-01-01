@@ -182,6 +182,18 @@ testEach("HEY-636: only a queue or retry outside a plan reopens a merged ticket"
   assert.deepEqual([figureOf(card, "successful tickets per day").tickets, figureOf(card, "tickets reopened").value], [successes, reopenings]);
 });
 
+testEach("HEY-636: a requeue written before its reason was kept reopens a merged ticket, unless the queue's run log shows it did not", [
+  { name: "no reason anywhere", why: undefined, successes: ["T-1"], reopenings: 2 },
+  { name: "the run log says a next step", why: "next-step", successes: ["T-1", "T-2"], reopenings: 1 },
+  { name: "the run log says a retry", why: "retry", successes: ["T-1"], reopenings: 2 },
+], ({ why, successes, reopenings }) => {
+  const time = at(25, "13:00");
+  const runLog = why === undefined ? {} : { "T-2": [{ kind: "requeued", why, at: time }] };
+  const queue = { ...QUEUE, runLog } as unknown as Queue;
+  const card = cardOf({ queue, record: { begun: at(20), events: [...EVENTS, later("requeued", "13:00")] } });
+  assert.deepEqual([figureOf(card, "successful tickets per day").tickets, figureOf(card, "tickets reopened").value], [successes, reopenings]);
+});
+
 test("HEY-636: a pull request a retry replaced does not hold its ticket, and one the queue still names does", () => {
   const first = record("T-2", { since: at(24), prs: [31], rounds: [round(at(24, "09:00"), 1)] });
   const card = cardOf({ outcomes: [...OUTCOMES, first] });
