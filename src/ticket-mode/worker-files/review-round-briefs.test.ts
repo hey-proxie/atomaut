@@ -206,7 +206,7 @@ test("A11-86: every review round runs the skill on the whole diff before its pus
 function assertReviewsBeforePush(name: string, roundWith: PrReviewText): void {
   const named = roundWith(PR_REVIEW);
   assert.ok(named.includes(`BEFORE you push, review the whole diff of each pull request, base to head: call the Skill tool with \`${PR_REVIEW}\``), `${name} round: the review`);
-  assert.ok(named.includes("The hook refuses a push until the skill has run since your last commit, so after you commit fixes run it again."), `${name} round: the gate`);
+  assert.ok(named.includes("Then run the skill again, to review what changed. The hook refuses a push while a change is not as the skill last reviewed it"), `${name} round: the gate`);
   assert.equal(named.includes("Commit with a conventional commit message, and push. Never force-push."), false, `${name} round: the push step is the review's`);
   const absent = roundWith();
   assert.equal(absent.includes("Skill tool"), false, `${name} round: no review when none is named`);

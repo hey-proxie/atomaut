@@ -59,7 +59,7 @@ function report(tickets: ReadonlyMap<string, TicketFigures>, reviews: readonly R
 }
 
 /** The later reviews of one session, with what stood before each and what came after; `events` is its transcript. */
-export function laterReviews(events: readonly TranscriptEvent[]): Omit<Replayed, "ticket" | "units">[] {
+function laterReviews(events: readonly TranscriptEvent[]): Omit<Replayed, "ticket" | "units">[] {
   const tools = events.filter((event): event is Tool => event.kind === "tool");
   const at = tools.flatMap((tool, index) => (isReview(tool) ? [index] : []));
   return at.slice(1).map((here, before) => {

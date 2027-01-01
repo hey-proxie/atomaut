@@ -41,10 +41,10 @@ function checkoutsOf(ticketDirectory: string): string[] {
 function checkoutContent(folder: string, run: GitRun): CheckoutContent {
   const git: Git = (commandArguments, given) => run(folder, commandArguments, given);
   const base = git(["merge-base", "HEAD", `origin/${defaultBranchOf(git)}`]).trim();
-  const commit = git(["rev-parse", "HEAD"]).trim();
+  const [commit = "", committed, branch = ""] = git(["rev-parse", "HEAD", "HEAD^{tree}", "--abbrev-ref", "HEAD"]).trim().split("\n", 3);
   const tree = workingTree(folder, git);
-  const branch = git(["rev-parse", "--abbrev-ref", "HEAD"]).trim();
-  return { branch, commit, tree, head: filesChanged(git, { from: base, to: commit }), working: filesChanged(git, { from: base, to: tree }) };
+  const head = filesChanged(git, { from: base, to: commit });
+  return { branch, commit, tree, head, working: tree === committed ? head : filesChanged(git, { from: base, to: tree }) };
 }
 
 /**
@@ -86,7 +86,8 @@ function fingerprint(git: Git, raw: string, which: string[]): string {
 
 /** The id of the patch `git` shows for `which`, which no line number changes and every space does; null for a file it shows no lines of, which its blob then stands for. */
 function patchId(git: Git, which: string[]): string | null {
-  if (git(["diff", "--numstat", ...PLAIN, ...which]).startsWith("-")) return null;
-  const id = git(["patch-id", "--verbatim"], { input: git(["diff", ...PLAIN, "--unified=3", ...which]) }).split(" ", 1)[0];
+  const patch = git(["diff", ...PLAIN, "--unified=3", ...which]);
+  if (!patch.includes("\n@@ ")) return null;
+  const id = git(["patch-id", "--verbatim"], { input: patch }).split(" ", 1)[0];
   return id === "" ? null : id;
 }
