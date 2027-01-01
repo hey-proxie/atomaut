@@ -5,7 +5,7 @@ import type { PullRecordCheck } from "../../plugins/contracts/code-host-pull-rec
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
-import { checkFailuresOf, MAX_LOGS } from "./read-failures.ts";
+import { checkFailuresOf, MAX_CANCELLED_LOGS, MAX_LOGS } from "./read-failures.ts";
 import type { ReadFailures } from "./read-failures.types.ts";
 
 const job = (at: number): string => `https://github.com/o/r/actions/runs/1/job/${at}`;
@@ -19,7 +19,7 @@ test("each red check is explained from its own log, a green or running one is le
     ["unit", "VERDICT fail: 1 of 2 tests failed\nlast lines before the step failed:\nVERDICT fail: 1 of 2 tests failed"],
     ["gone", "its log could not be read: its address names no job, or the host refused"],
     ["status", "its log could not be read: its address names no job, or the host refused"],
-    ["old", "cancelled, so its log names no failure"],
+    ["old", "cancelled, and no log of it could be read"],
   ]);
 });
 
@@ -28,6 +28,24 @@ test("only the first few red checks' logs are read", async () => {
   const failures = await checkFailuresOf(host, Array.from({ length: MAX_LOGS + 1 }, (_, at) => check(`c${at}`, "FAILURE", job(at))), 2000);
   assert.equal(host.calls.filter((made) => made.startsWith("readCheckLog")).length, MAX_LOGS);
   assert.match(failures.at(-1)?.note ?? "", /^log not read/);
+});
+
+test("HEY-680: a cancelled job a run was ended for is explained from its log, and one the cancel only stopped is not", async () => {
+  const host = createFakeCodeHost();
+  host.checksAndClaims.logs.set(job(1), "2027-01-01T15:29:02.1Z ##[error]ENDED EARLY: job `unit` failed at step `Run pnpm test`");
+  host.checksAndClaims.logs.set(job(2), "##[error]The operation was canceled.");
+  const [ended, stopped] = await checkFailuresOf(host, [check("unit", "CANCELLED", job(1)), check("sleeps", "CANCELLED", job(2))], 2000);
+  assert.match(ended.excerpt ?? "", /ENDED EARLY: job `unit` failed at step/);
+  assert.deepEqual([stopped.excerpt, stopped.note], [null, "cancelled, so its log names no failure"]);
+});
+
+test("HEY-680: cancelled checks take no log from the red ones, and are read up to their own limit", async () => {
+  const host = createFakeCodeHost();
+  const cancelled = Array.from({ length: MAX_CANCELLED_LOGS + 1 }, (_, at) => check(`c${at}`, "CANCELLED", job(at)));
+  const failures = await checkFailuresOf(host, [...cancelled, check("gate", "FAILURE", job(100))], 2000);
+  assert.equal(host.calls.filter((made) => made.startsWith("readCheckLog")).length, MAX_CANCELLED_LOGS + 1);
+  assert.equal(failures.at(-2)?.note, `log not read: only the first ${MAX_CANCELLED_LOGS} cancelled checks' logs are`);
+  assert.doesNotMatch(failures.at(-1)?.note ?? "", /^log not read/);
 });
 
 test("the board's record route answers failures only when asked, and reads no log otherwise", async () => {

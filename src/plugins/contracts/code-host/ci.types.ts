@@ -76,7 +76,7 @@ export interface CodeHostCi {
   readCheckLog(detailsUrl: string, options?: CheckLogOptions): Promise<string | null>;
   /**
    * Reruns the failed jobs of the runs the addresses name (`FailingCheck.detailsUrl`), each run once however many of its jobs are named, and answers why the host refused (its own first line), or null
-   * once they are rerun. An address that names no run is left out (contract 1.5).
+   * once they are rerun. An address that names no run is left out (contract 1.5). A run that concluded `cancelled` is rerun whole (HEY-680): in a run ended at its first failure the job that failed is cancelled, not failed.
    * @param detailsUrls the addresses of the failing checks whose runs are rerun
    */
   rerunFailedChecks(detailsUrls: readonly string[]): Promise<string | null>;
