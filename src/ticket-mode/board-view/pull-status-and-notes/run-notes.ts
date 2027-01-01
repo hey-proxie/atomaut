@@ -1,4 +1,5 @@
 /** The notes the board shows on a run's row: its worker's working note, a verdict or a retarget still owed, and the override of an overlap. */
+import { currentProviderWait } from "../../claude-account/current-provider-wait.ts";
 import { openPulls, type ViewEntry } from "../view-types-and-filters.ts";
 import { untilOf } from "../waits/wait-deadline.ts";
 import type { WorkingNote } from "./run-notes.types.ts";
@@ -31,8 +32,8 @@ export function workingNote(entry: ViewEntry, now?: number): WorkingNote | null 
  * @param entry the run
  */
 export function providerNote(entry: ViewEntry): string | null {
-  const wait = entry.providerWait;
-  if (wait === undefined || entry.phase !== "running" || wait.at < (entry.startedAt ?? 0)) return null;
+  const wait = currentProviderWait(entry);
+  if (wait === undefined || entry.phase !== "running") return null;
   const told = wait.tries === 0 ? "" : `, ${wait.tries} so far, the last at ${new Date(wait.at).toISOString().slice(11, 16)}Z`;
   return `Waiting for the model provider: the worker is told to carry on after a wait${told}`;
 }

@@ -9,7 +9,8 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunSeen } from "./allowance.types.ts";
 import { transcriptSaid } from "./allowance/transcript.ts";
-import type { HeldRun, ProviderWait, SaidRead, ToldRun } from "./provider-wait.types.ts";
+import { currentProviderWait } from "./current-provider-wait.ts";
+import type { ProviderWait, SaidRead, ToldRun } from "./provider-wait.types.ts";
 
 const MINUTE = 60_000;
 
@@ -34,11 +35,10 @@ export const PROVIDER_BACK_PROMPT = "The model provider did not answer, which st
  */
 export async function waitOnProvider(context: PoolContext, entry: Entry, { place, seen }: RunSeen): Promise<boolean> {
   if (!isRead(entry, seen)) return false;
-  const since = entry.startedAt ?? 0;
   const said = await transcriptSaid(context, entry);
-  if (said === null || said.at < since) return false;
-  if (!isStillUnanswered(entry, said, since)) return forget(context, entry);
-  return isStoppedWorking(seen) && await holdRun(context, entry, { place, since });
+  if (said === null || said.at < (entry.startedAt ?? 0)) return false;
+  if (!isStillUnanswered(entry, said)) return forget(context, entry);
+  return isStoppedWorking(seen) && await holdRun(context, entry, place);
 }
 
 /**
@@ -55,10 +55,9 @@ function isRead(entry: Entry, seen: RunSeen["seen"]): boolean {
  * Whether the provider has still not answered. A `user` entry after an unanswered turn says nothing either way: the board's own prompt is one, and herdr may still read the agent idle just after it.
  * @param entry the run's entry on the queue
  * @param said the last thing in the run's transcript
- * @param since when the run started: a wait recorded before it was an earlier agent's
  */
-function isStillUnanswered({ providerWait }: Entry, said: SaidRead, since: number): boolean {
-  return said.unanswered === true || (said.role === "user" && providerWait !== undefined && providerWait.at >= since);
+function isStillUnanswered(entry: Entry, said: SaidRead): boolean {
+  return said.unanswered === true || (said.role === "user" && currentProviderWait(entry) !== undefined);
 }
 
 /**
@@ -76,14 +75,12 @@ function forget(context: PoolContext, entry: Entry): false {
  * Hold the run through its next wait.
  * @param context the pool's context
  * @param entry the run's entry on the queue
- * @param run where the run's agent is, and when the run started
- * @param run.place where the run's agent is in herdr
- * @param run.since when the run started: a wait recorded before it was an earlier agent's
+ * @param place where the run's agent is in herdr
  * @returns whether the run is still held
  */
-async function holdRun(context: PoolContext, entry: Entry, { place, since }: HeldRun): Promise<boolean> {
-  const held = entry.providerWait;
-  if (held === undefined || held.at < since) return startWait(context, entry);
+async function holdRun(context: PoolContext, entry: Entry, place: RunSeen["place"]): Promise<boolean> {
+  const held = currentProviderWait(entry);
+  if (held === undefined) return startWait(context, entry);
   if (context.now() - held.at < waitAfter(held)) return true;
   if (held.tries >= PROVIDER_WAITS_MS.length) return false;
   await tellToCarryOn(context, entry, { place, held });
