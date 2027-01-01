@@ -5,7 +5,10 @@ import { join } from "node:path";
 
 import { herdrName } from "../../pool/pool.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
-import type { Commit, QueueHold, Reply, WorkersInput } from "../fixture-instance.types.ts";
+import type { Commit, QueueHold, Reply, TurnEnd, WorkersInput } from "../fixture-instance.types.ts";
+
+/** The plan a scripted planner writes. */
+const PLAN = ["# Fixture plan", "", "## Approach", "", "Make the change.", "", "## Done-when", "", "* The tests pass.", ""].join("\n");
 
 /** What Claude Code writes when the provider is overloaded, after its own retries. */
 const OVERLOADED: Reply = { text: "API Error: 529 Overloaded", error: "server_error", apiErrorStatus: 529 };
@@ -20,7 +23,8 @@ const OVERLOADED: Reply = { text: "API Error: 529 Overloaded", error: "server_er
  * @param input.hold the queue file held in memory, which locates each key's pane
  */
 export function workersOf(input: WorkersInput) {
-  return { ...turnsOf(input), ...commitsOf(input), ...modelOf(input), ...faultsOf(input) };
+  const turns = turnsOf(input);
+  return { ...turns, ...plansOf(input, turns.finish), ...commitsOf(input), ...modelOf(input), ...faultsOf(input) };
 }
 
 /**
@@ -38,6 +42,32 @@ function turnsOf(input: WorkersInput) {
     finishRun(input, key, outcome);
   };
   return { working, finish, outcomes };
+}
+
+/**
+ * A planner's turn ends with its plan written.
+ * @param input what the workers work with
+ * @param finish how a turn ends on an outcome
+ */
+function plansOf(input: WorkersInput, finish: TurnEnd) {
+  return {
+    plan: (key: string): void => {
+      writePlan(input, key);
+      finish(key, { kind: "planned" });
+    },
+  };
+}
+
+/**
+ * A planner's plan, as a file in its ticket's folder.
+ * @param input what the workers work with
+ * @param input.settings the ticket settings, which locate the ticket's folder
+ * @param key the ticket planned
+ */
+function writePlan({ settings }: WorkersInput, key: string): void {
+  const directory = join(ticketDirectory(settings, key), "plan");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, `${key}-0001-plan-fixture.md`), PLAN);
 }
 
 /**

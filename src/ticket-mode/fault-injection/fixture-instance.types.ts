@@ -25,7 +25,7 @@ export type FixtureTracker = Readonly<{
  * What a scenario's fixture is made with: the tickets its scripted workers serve, how many runs may go at once, and the tracker. With the default tracker every key is queued from the start; with another one the queue
  * starts empty, and the test queues the tickets it read from that tracker (`enqueue`), as the board's Queue does.
  */
-export type FixtureOptions = Readonly<{ keys: readonly string[]; max?: number; tracker?: FixtureTracker }>;
+export type FixtureOptions = Readonly<{ keys: readonly string[]; max?: number; tracker?: FixtureTracker; planFirst?: boolean }>;
 
 /** The queue file, held in memory: every instance of the fixture reads it, and the running one writes it. */
 export type QueueHold = { current: Queue };
@@ -35,6 +35,9 @@ export type Clock = { now: number };
 
 /** What the scripted workers work with: their ticket keys, settings, herdr, clock and the queue file held in memory. */
 export type WorkersInput = { keys: readonly string[]; dir: string; settings: TicketSettings; herdr: FaultyHerdr; clock: Clock; hold: QueueHold };
+
+/** Ends the turn of `key`'s worker on `outcome`. */
+export type TurnEnd = (key: string, outcome: Readonly<Record<string, unknown>>) => void;
 
 /** A commit a scripted worker made: the file that stands for it in its run's folder. */
 export type Commit = Readonly<{ key: string; name: string; path: string }>;
@@ -59,6 +62,9 @@ export type CodeHostWithRerunRuns = { rerunRuns?: unknown };
 
 /** What the throwaway host file is written as: the ticket settings it is read back to, and where it is. */
 export type ThrowawaySettings = Readonly<{ settings: TicketSettings; hostPath: string }>;
+
+/** What a throwaway host differs from the default in. */
+export type ThrowawayOptions = Readonly<{ tracker?: FixtureTracker["block"]; isPlanning: boolean }>;
 
 /** The providers block of a host file's tickets. */
 export type TicketProviders = { providers: Record<string, unknown> };
@@ -91,7 +97,7 @@ type Instances = ReturnType<typeof instancesOf>;
 export type FakesInput = { keys: FixtureOptions["keys"]; chosen: FixtureOptions["tracker"]; files: Files };
 
 /** What the queue held in memory starts from. */
-export type HoldParts = { max: number; fakes: Fakes; clock: ClockParts };
+export type HoldParts = { max: number; planFirst: boolean; fakes: Fakes; clock: ClockParts };
 
 /** The queue held in memory, the store the pool reads it through, and how a test queues and reads a run. */
 export type HeldQueue = { hold: QueueHold; queueFile: QueueStore; queueTickets: (tickets: readonly Ticket[]) => void; entry: (key: string) => Queue["entries"][number] | undefined };

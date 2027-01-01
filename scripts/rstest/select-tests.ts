@@ -5,8 +5,9 @@ import { builtUsers, withBuiltImporters } from "./built-paths.ts";
 import type { ChangedDeclarations } from "./changed-declarations.types.ts";
 import { filesReachingDeclarations, seedsOf, unitsOfSource } from "./declaration-graph.ts";
 import { filesReaching } from "./import-graph.ts";
-import type { Declarations, Fallback, ImporterMap, LintScope, Origin, Place, Reach, SelectedTest, SourceAt, SourceText, TestSelection } from "./index.types.ts";
+import type { Declarations, Fallback, ImporterMap, LintScope, Origin, Reach, SelectedTest, SourceAt, SourceText, TestSelection } from "./index.types.ts";
 import { moduleSourcePlaces } from "./module-source-reads.ts";
+import { pageReaders, whyRead } from "./page-readers.ts";
 import { listedPlaces } from "./repository-listings.ts";
 import type { FallbackRule, Followed, Readers, SelectionInput, TestReachInput, TreeReach, TreeReader } from "./select-tests.types.ts";
 export type { TestSelection } from "./index.types.ts";
@@ -105,6 +106,7 @@ export function selectTests(input: SelectionInput): TestSelection {
   const followed = followChange(input);
   const tests = reachedTests(input, followed);
   addTreeReaders(tests, input, followed);
+  addReaders(tests, pageReaders(input));
   return judgeCoverage(input, followed, tests);
 }
 
@@ -188,12 +190,6 @@ export function fallbackReasonFor(path: string): string | null {
   return FALLBACK_RULES.find((rule) => rule.matches(path))?.why ?? null;
 }
 
-/** Whether a listing of the place `dir`, `open` or not, sees `path`. */
-const isCovered = (path: string, { dir, open }: Place): boolean => {
-  const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
-  return path === dir || parent === dir || (open && (dir === "" || path.startsWith(`${dir}/`)));
-};
-
 /**
  * The `testFiles` of `readers` that read the tree rather than import what they judge, with why: those that import a tree-walking helper or a wrapper of one, found in `importers` (every transitive
  * importer is most of the suite), and those of `sources` that read it themselves, where `treeContent` changed. A change that `touched` a file loaded at run time takes the wider rule.
@@ -233,16 +229,6 @@ const wrappersOf = (module: string, importers: ImporterMap): string[] =>
 function testReach(source: SourceText, { wide, usesHelper, readingModules, sourceAt }: TestReachInput): TreeReach {
   const own = wide && source.text.includes("readdirSync(") ? "tree" : treeReachOf(source, sourceAt);
   return usesHelper ? helperReach(source, own, readingModules) : own;
-}
-
-/** Why `file`, whose reading is `reach`, runs for the changed `treeContent`; empty when nothing it reads changed. */
-function whyRead(file: string, reach: TreeReach, treeContent: readonly string[]): TreeReader[] {
-  if (reach === "tree" || reach.some((place) => place.dir === "" && place.open)) return [{ file, why: `reads the whole tree, and ${treeContent[0]} changed` }];
-  for (const path of treeContent) {
-    const place = reach.find((each) => isCovered(path, each));
-    if (place !== undefined) return [{ file, why: `reads ${place.dir === "" ? "the root" : place.dir}, and ${path} changed` }];
-  }
-  return [];
 }
 
 /** A helper, one of `readingModules`, reads the whole tree, unless it is one whose reads the calls of `source` name, which then add to its `own` reading. */
