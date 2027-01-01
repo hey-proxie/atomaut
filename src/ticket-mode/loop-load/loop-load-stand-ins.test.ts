@@ -126,3 +126,8 @@ test("HEY-518: the account's own memory base is never removed, even when it is e
   assert.deepEqual(removalOf(base, base), []);
   assert.equal(existsSync(base), true);
 });
+
+test("HEY-653: the throwaway board runs no doctor, and writes no doctor row", async () => {
+  const { env } = await throwawayIn(temporaryDirectory("loop-load-stand-ins-doctor-"));
+  assert.equal(env.ATOMAUT_DOCTOR_ROWS, "off");
+});

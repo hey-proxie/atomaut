@@ -7,6 +7,7 @@ import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.su
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
+import { standInStore } from "../failure-alerts/journal-store-fixture.ts";
 import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
@@ -37,8 +38,9 @@ const mergedBoard = (toolRoot: string, commits: readonly string[]) =>
  * @param options.reviews the review state of each pull request, by its URL
  * @param options.toolRoot the tool folder the board runs from
  * @param options.runLog the run log of the queue
+ * @param options.logs the address of the board's log store, when it has one
  */
-function world(entries: Entries, { comments = true, reviews = new Map<string, ReviewState>(), toolRoot = "/tool", runLog = {} as NonNullable<Queue["runLog"]> } = {}) {
+function world(entries: Entries, { comments = true, reviews = new Map<string, ReviewState>(), toolRoot = "/tool", runLog = {} as NonNullable<Queue["runLog"]>, logs = undefined as string | undefined } = {}) {
   const stateDirectory = temporaryDirectory("after-merge-sweep-");
   const queue = { entries, runLog };
   const posted: PostedComment[] = [];
@@ -51,7 +53,7 @@ function world(entries: Entries, { comments = true, reviews = new Map<string, Re
   const codeHost: Pick<CodeHost, "readReviewState"> = { readReviewState: async (url) => reviews.get(url) ?? null };
   const clock = { at: 50_000 };
   const store = { get: () => queue as unknown as Queue, set: (next: Queue) => { Object.assign(queue, next); } };
-  const context = { settings: { stateDir: stateDirectory, plan: PLAN, writer: null }, store, source, codeHost, now: () => clock.at, hook: { bin: join(toolRoot, "src", "bin.ts") } } as never;
+  const context = { settings: { stateDir: stateDirectory, plan: PLAN, writer: null, ...(logs !== undefined && { monitoring: { logs } }) }, store, source, codeHost, now: () => clock.at, hook: { bin: join(toolRoot, "src", "bin.ts") } } as never;
   const path = afterMergeChecksPath(stateDirectory);
   const plan = (key: string, text: string) => {
     const directory = join(ticketDirectory({ stateDir: stateDirectory } as never, key), "paths");
@@ -325,4 +327,18 @@ test("HEY-469: a released wait on a merge into the tool's own repository is due 
   saveChecks(board.path, { checks: { [open.id]: waitingFor(2323) } });
   await answeringPrograms(git, board.sweep);
   assert.equal(board.checks()[open.id].dueAt, board.clock.at);
+});
+
+test("HEY-653: a check parked on agents-doctor with a try left is given to a verifier run once the store holds agents' rows, and no second ticket is filed", async () => {
+  const logs = await standInStore([{ at: 40_000, host: "agents", unit: "atomaut-instance.service", text: "ticket:serve: doctor row: node: ok: v24 level=info" }]);
+  const board = world([], { logs: logs.url, runLog: { "HEY-595": [{ kind: "merged", url: "https://github.com/a11ign/lab/pull/9", at: 1000 }] } });
+  saveChecks(board.path, { checks: { "HEY-595#1": {
+    id: "HEY-595#1", key: "HEY-595", url: null, line: "no overlap on both hosts", owner: null, runner: "agent", listedAt: 1000, state: "open", dueAt: 2000,
+    verifier: { run: null, tries: 1 }, needs: { capability: "agents-doctor", why: "only this host's doctor is read", request: "f-1" },
+  } } });
+  await board.sweep();
+  logs.close();
+  const check = board.checks()["HEY-595#1"];
+  assert.deepEqual([check.state, check.needs?.routedTo, check.verifier?.tries, typeof check.verifier?.run], ["open", "this host's verifier run", 2, "string"]);
+  assert.deepEqual((board.queue as unknown as Queue).writers?.map(({ mode }) => mode), ["verify"]);
 });

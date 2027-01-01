@@ -14,6 +14,7 @@ import { wrapperInputsOf } from "../../src/plugins/handed-to-plugins/host-place.
 import { gateHelpers } from "../../src/plugins/handed-to-plugins/reviewing-gate.ts";
 import { defaultCatalog } from "../../src/plugins/registry.ts";
 import { BASE_ENV, privateBase } from "../../src/test-host/private-temporary.ts";
+import { DOCTOR_ROWS_ENV } from "../../src/ticket-mode/doctor-rows/write.ts";
 import { RUNS_CGROUP_ENV } from "../../src/ticket-mode/host-memory/reading.ts";
 import { HOST_FILE_ENV } from "../../src/ticket-mode/jobserver/ticket-state-directory.ts";
 import { accountMemoryBase, liveMemoryPlaceSeams, memoryBaseOf } from "../../src/ticket-mode/memory-folder/place.ts";
@@ -149,7 +150,7 @@ function environmentOf({ dir, stub, boardHold, quiet, passes }: EnvironmentInput
   const hostPath = join(dir, "host.json");
   return { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(dir, "xdg"), PATH: `${stub}${delimiter}${process.env.PATH ?? ""}`,
     NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${OFFLINE}`, ...(boardHold === null ? [] : [`--import=${HOLD_PRELOAD}`]), ...(quiet ? [`--import=${QUIET_PRELOAD}`] : []), ...(passes === "asked" ? [`--import=${PASS_PRELOAD}`] : [])].filter(Boolean).join(" "),
-    ...temporaryPlacesIn(dir), ...boardHold?.env, ATOMAUT_CLONE_INSTALL_MS: String(NO_CLONE_SWEEP_MS), ...sweepsEvery(quiet ? QUIET_SWEEP_MS : SWEEP_MS), ...(quiet && { ...quietLooks(), ...quietHostIn(dir) }), ...passesEvery(dir, { quiet, passes }) };
+    ...temporaryPlacesIn(dir), ...boardHold?.env, [DOCTOR_ROWS_ENV]: "off", ATOMAUT_CLONE_INSTALL_MS: String(NO_CLONE_SWEEP_MS), ...sweepsEvery(quiet ? QUIET_SWEEP_MS : SWEEP_MS), ...(quiet && { ...quietLooks(), ...quietHostIn(dir) }), ...passesEvery(dir, { quiet, passes }) };
 }
 
 /**

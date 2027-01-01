@@ -1,10 +1,11 @@
 /**
- * The `measure` command (HEY-643), against a stand-in code host that has only the two reads it may make.
+ * The `measure` and `shadow` commands (HEY-643), against a stand-in code host that has only the three reads they may make.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { BranchCiRun } from "../plugins/contracts/code-host.ts";
+import type { MergedPull } from "../plugins/contracts/code-host-merged-pulls.types.ts";
 import type { DayCache } from "../ticket-mode/retro-figures/day-cache.types.ts";
 import { mergeBatchCommand, queueHostOf } from "./merge-batch-command.ts";
 import type { QueueHost, Seams } from "./merge-batch-command.types.ts";
@@ -39,6 +40,11 @@ function standIn(days: DayCache = DAYS) {
       asked.push(`runs ${repository} ${branch}`);
       return BRANCHES[branch] ?? null;
     },
+    changedFiles: (repository, number) => {
+      asked.push(`files ${repository} ${number}`);
+      if (number === 3) throw new Error("no such pull request");
+      return Array.from({ length: number === 2 ? 100 : 99 }, (_, file) => `${number}/${file}.ts`);
+    },
   };
   const seams: Seams = {
     out: (line) => void printed.push(line),
@@ -49,8 +55,35 @@ function standIn(days: DayCache = DAYS) {
     },
     host: async () => host,
   };
-  return { seams, asked, text: () => printed.join("\n") };
+  return { seams, host, asked, text: () => printed.join("\n") };
 }
+
+const merged = (number: number): MergedPull => ({
+  url: "", repository: "o/one", number, openedAt: "2026-12-20T09:00:00Z", approvedAt: "2026-12-20T10:00:00Z", mergedAt: "2026-12-20T10:10:00Z", firstReviewAt: null, removals: [],
+});
+
+const MERGED: DayCache = { "2026-12-20": { "o/one": [merged(1), merged(2), merged(3)], "o/two": [] } };
+
+test("shadow reads the files of each merged pull request, takes a full page and a refused read as unknown, and asks the code host for nothing but reads", async () => {
+  const { seams, host, asked, text } = standIn(MERGED);
+  const used = new Set<string | symbol>();
+  const watched = new Proxy(host, { get: (target, name) => (name === "then" ? undefined : (used.add(name), Reflect.get(target, name))) });
+  assert.equal(await mergeBatchCommand(["shadow"], { ...seams, host: async () => watched }), 0);
+  assert.deepEqual([...used].map(String).toSorted((one, two) => one.localeCompare(two)), ["branchRuns", "changedFiles", "queueBranches"]);
+  assert.deepEqual(asked.filter((read) => read.startsWith("files")), ["files o/one 1", "files o/one 2", "files o/one 3"]);
+  assert.match(text(), /o\/one: the files of 1 pull requests were not read, the first because: no such pull request/);
+  assert.match(text(), /files read for 1 of 3 merged/);
+  assert.match(text(), /up to three: landed 3, returned 0,/);
+  assert.match(text(), /o\/two\n {2}not replayed/);
+});
+
+test("shadow --offline asks the code host nothing, and replays with no files and no runner minutes", async () => {
+  const { seams, asked, text } = standIn(MERGED);
+  assert.equal(await mergeBatchCommand(["shadow", "--offline"], seams), 0);
+  assert.deepEqual(asked, ["days /live"]);
+  assert.match(text(), /files read for 0 of 3 merged/);
+  assert.match(text(), /3 runs, runner minutes not read,/);
+});
 
 test("measure reads each branch once, counts a group for each head on it and none for a branch with no run or not read, and says why a repository was refused", async () => {
   const { seams, asked, text } = standIn();
@@ -76,15 +109,16 @@ test("a state folder with no stored day is said, and nothing is asked of the cod
 });
 
 test("arguments that are not understood print the usage and read nothing", async () => {
-  for (const argv of [[], ["shadow"], ["measure", "--offlin"], ["measure", "/one", "/two"]]) await assertUsage(argv);
+  for (const argv of [[], ["shade"], ["measure", "--offlin"], ["measure", "/one", "/two"]]) await assertUsage(argv);
 });
 
 test("a branch's runs are asked with every job, and a code host that cannot read them answers not read", async () => {
   const asked: unknown[][] = [];
-  const reading = queueHostOf({ readBranchCi: async (...given) => (asked.push(given), []) }, () => []);
+  const lists = { queueBranches: () => [], changedFiles: () => [] };
+  const reading = queueHostOf({ readBranchCi: async (...given) => (asked.push(given), []) }, lists);
   assert.deepEqual(await reading.branchRuns("o/one", "queue/pr-1"), []);
   assert.deepEqual(asked, [["o/one", "queue/pr-1", new Map()]]);
-  assert.equal(await queueHostOf({}, () => []).branchRuns("o/one", "queue/pr-1"), null);
+  assert.equal(await queueHostOf({}, lists).branchRuns("o/one", "queue/pr-1"), null);
 });
 
 test("simulate prints the named scenario, or every one, and reads nothing", async () => {
