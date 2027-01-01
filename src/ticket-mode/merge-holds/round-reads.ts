@@ -4,9 +4,10 @@
  * @module
  */
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { scopeAfterRead } from "../queue/rounds/round-scope.ts";
 import type { PullNow } from "../queue/rounds/round-scope.types.ts";
+import { hasUnansweredRound } from "./decide.ts";
 import { recordedHolds } from "./store.ts";
 import { reconcileAskHold, sweepAfterRunning } from "./sweep.ts";
 
@@ -17,9 +18,15 @@ export async function readWatchedHeads(context: PoolContext): Promise<void> {
   for (const url of urls) await readWatchedHead(context, url);
 }
 
-/** The pull requests the record of a live round of `queue` spares or has not yet held. */
-const scopedPulls = (queue: Queue): string[] => queue.entries.flatMap(({ phase, roundScope }) =>
-  (phase === "finished" || roundScope === undefined ? [] : Object.keys({ ...roundScope.spares, ...roundScope.unapproved })));
+/** The pull requests the record of a round of `queue` still watches: those a live one spares or has not yet held, and those one that ended with no answer spares. */
+const scopedPulls = (queue: Queue): string[] => queue.entries.flatMap(watchedBy);
+
+function watchedBy(entry: Entry): string[] {
+  const { phase, roundScope } = entry;
+  if (roundScope === undefined) return [];
+  if (phase !== "finished") return Object.keys({ ...roundScope.spares, ...roundScope.unapproved });
+  return hasUnansweredRound(entry) ? Object.keys(roundScope.spares) : [];
+}
 
 async function readWatchedHead(context: PoolContext, url: string): Promise<void> {
   const record = await context.codeHost.readPullRecord?.(url);
@@ -29,7 +36,7 @@ async function readWatchedHead(context: PoolContext, url: string): Promise<void>
   await reconcileAskHold(context, url, record.head);
 }
 
-/** Write on the queue of `context` what the read of `url` as `now` changes of a live round's record, and have the code host follow at once. */
+/** Write on the queue of `context` what the read of `url` as `now` changes of a round's record, and have the code host follow at once. */
 export async function reconcileRoundScope(context: PoolContext, url: string, now: PullNow): Promise<void> {
   const queue = context.store.get();
   const next = scopeAfterRead(queue, url, now);

@@ -6,6 +6,7 @@
  */
 import { parsePull, repositorySlugOf } from "../../board-view/pull-url.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
+import { hasUnansweredRound } from "../../merge-holds/decide.ts";
 import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
 import type { HeadMove, HeadOfPull, NumberedMention, PullNow, RoundScope } from "./round-scope.types.ts";
 
@@ -75,13 +76,14 @@ const without = (heads: Readonly<Record<string, string>>, urls: readonly string[
   Object.fromEntries(Object.entries(heads).filter(([url]) => !urls.includes(url)));
 
 /**
- * `queue` once the pull request at `url` is read as `now`: a live round spares it no longer when its head has moved, and no longer waits to hold it once it is approved. `queue` itself when no round's record changes. PURE.
+ * `queue` once the pull request at `url` is read as `now`: a live round spares it no longer when its head has moved, and no longer waits to hold it once it is approved. A round that ended with no answer is owed the hold of one it spared and then
+ * pushed to before a read saw it. `queue` itself when no round's record changes. PURE.
  * @param queue the board's queue
  * @param url the pull request's address
  * @param now what the read says of it
  */
 export function scopeAfterRead(queue: Queue, url: string, now: PullNow): Queue {
-  const entries = queue.entries.map((entry) => (entry.phase === "finished" ? entry : entryAfterRead(entry, url, now)));
+  const entries = queue.entries.map((entry) => (entry.phase === "finished" ? endedAfterRead(entry, url, now) : entryAfterRead(entry, url, now)));
   return entries.every((entry, at) => entry === queue.entries[at]) ? queue : { ...queue, entries };
 }
 
@@ -93,6 +95,15 @@ function entryAfterRead(entry: Entry, url: string, { head, isApproved }: PullNow
   const isNowApproved = isApproved && unapproved[url] !== undefined;
   if (!hasMoved && !isNowApproved) return entry;
   return { ...entry, roundScope: { spares: hasMoved ? without(spares, [url]) : spares, unapproved: isNowApproved ? without(unapproved, [url]) : unapproved } };
+}
+
+/** The run `entry`, over, once `url` is read at `head`: one spared at another head is owed its hold when the round did not answer. */
+function endedAfterRead(entry: Entry, url: string, { head }: PullNow): Entry {
+  const { roundScope } = entry;
+  if (roundScope === undefined || !hasUnansweredRound(entry)) return entry;
+  const spared = roundScope.spares[url];
+  if (spared === undefined || spared === head) return entry;
+  return { ...entry, roundScope: { spares: without(roundScope.spares, [url]), unapproved: { ...roundScope.unapproved, [url]: head } } };
 }
 
 /** The record of `spares` and `unapproved` once the board's own push has moved a head from `from` to `to`: that push is not the round's. PURE. */

@@ -8,6 +8,7 @@ import { keptPullRound } from "../../pool-base-merge/pool-base-merge/conflict-ro
 import { retry } from "../person-actions/queue-retry.ts";
 import { feedbackRound, finish, respond } from "../queue-transitions.ts";
 import { standoffRound } from "../review/queue-standoff.ts";
+import { ticketTextRead } from "../ticket-reads/queue-held-text.ts";
 import { capDecided, capPlannerRound } from "./queue-cap.ts";
 import { decisionsRound } from "./queue-decisions.ts";
 import { pullsNamedIn } from "./round-scope.ts";
@@ -84,6 +85,16 @@ test("HEY-694: the round after the cap's decision keeps what the planner's round
   const planner = capPlannerRound(ended(), entryIn(ended()), { feedback: CONTROL, now: 2 });
   const decided = capDecided(roundEnded(planner, [EMULATOR, CONTROL], 3), KEY, { decision: { decision: "round", reason: "go on" }, now: 4 });
   assert.deepEqual(entryIn(decided).roundScope, ABOUT_CONTROL);
+});
+
+const DECIDED = "## Decisions\n\n* **Decision:** squash them.";
+
+test("HEY-694: a Decision added while a round runs widens it to what it names, or to all when it names none", () => {
+  const running = inPhase(feedbackRound(ended(), KEY, { feedback: CONTROL, now: 2, heads: undefined }), "running");
+  const readWith = (line: string) => entryIn(ticketTextRead(running, KEY, { description: `${DECIDED}\n* **Decision:** ${line}`, updatedAt: null })).roundScope?.spares;
+  assert.deepEqual(readWith("rebase control#300."), { [EMULATOR]: "e1" });
+  assert.deepEqual(readWith("rebase announcement-emulator#552."), {});
+  assert.deepEqual(readWith("rebase both."), {});
 });
 
 test("HEY-694: a retried round keeps its record, and a Respond holds every pull request", () => {

@@ -48,8 +48,8 @@ const isSpared = (entry: Entry, url: string): boolean => entry.roundScope?.spare
 
 const isOwedHold = (hold: Hold | undefined): boolean => hold === undefined || (hold.refused === true && hold.forPerson !== true);
 
-/** Whether the run `entry` is over and what its round or run was for is not answered. */
-function hasUnansweredRound(entry: Entry): boolean {
+/** Whether the run `entry` is over and what its round or run was for is not answered. PURE. */
+export function hasUnansweredRound(entry: Entry): boolean {
   const isOver = entry.phase === "finished" && entry.review !== undefined && entry.talk !== true;
   return isOver && !LIFTING_OUTCOMES.has(entry.outcome?.kind ?? "");
 }
@@ -94,14 +94,14 @@ function unwanted(queue: Queue, url: string, { key, forPerson }: Hold): "lift" |
   const entry = queue.entries.find((each) => each.ticket.key === key);
   if (entry === undefined) return "lift";
   if (hasMerged(entry, url)) return "forget";
-  if (forPerson !== true && isWaitedOn(entry, url)) return "keep";
+  if (forPerson !== true && isWaitedOn(entry)) return "keep";
   const card = entry.queueHeads?.[url];
   return (card?.holding?.before ?? card)?.step === "held" ? "forget" : "lift";
 }
 
-/** Whether a round of the run `entry` that holds `url` has not answered: one that spares it does not hold it. */
-function isWaitedOn(entry: Entry, url: string): boolean {
-  if (isSpared(entry, url) || parksClearOfMerge(entry)) return false;
+/** Whether a round of the run `entry` has not answered. A hold already placed waits on it even on a pull request the round spares: an earlier round that did not answer may have left it. */
+function isWaitedOn(entry: Entry): boolean {
+  if (parksClearOfMerge(entry)) return false;
   return entry.phase !== "finished" || !LIFTING_OUTCOMES.has(entry.outcome?.kind ?? "");
 }
 

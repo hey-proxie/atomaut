@@ -12,7 +12,6 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Hold } from "./decide.types.ts";
 import { holdEndOf } from "./ends.ts";
 import { boardHoldOn, mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
 import { sweepMergeHolds } from "./sweep.ts";
@@ -193,20 +192,6 @@ test("HEY-585: a lift records when the hold ended, and a refused one records non
 const SIBLING = `https://github.com/${REPO}/pull/17`;
 const BOTH = [PR, { repo: "atomaut", url: SIBLING }];
 
-test("HEY-694: a round holds the pull requests it is for, not those it spares", async () => {
-  const board = scoped({ roundScope: { spares: { [SIBLING]: "h" }, unapproved: {} } });
-  assert.deepEqual(await board.pass(), [{ url: URL, on: true }]);
-  assert.deepEqual(await scoped({}).pass(), [{ url: URL, on: true }, { url: SIBLING, on: true }], "a round with no record holds all");
-});
-
-/** A round that spares a pull request held for `reason` leaves that hold and its record. */
-async function assertSparedKeeps(reason: Partial<Hold>): Promise<void> {
-  const held = scoped({ roundScope: { spares: { [SIBLING]: "h" }, unapproved: {} } });
-  writeHolds(held.stateDir, { [SIBLING]: { key: "HEY-299", since: 1, ...reason } });
-  assert.deepEqual(await held.pass(), [{ url: URL, on: true }], Object.keys(reason)[0]);
-  assert.ok(readHolds(held.stateDir)[SIBLING], "the record stays");
-}
-
 /** A board whose round, queued at 1 000 and changed by `over`, has both pull requests open. */
 function scoped(over: Partial<Entry>) {
   const board = world(round({ review: BOTH, queuedAt: 1000, ...over }));
@@ -214,13 +199,18 @@ function scoped(over: Partial<Entry>) {
   return board;
 }
 
-test("HEY-694: a hold left on a pull request the round spares is lifted, and one a person or a review has stays", async () => {
+test("HEY-694: a round holds the pull requests it is for, not those it spares", async () => {
+  const board = scoped({ roundScope: { spares: { [SIBLING]: "h" }, unapproved: {} } });
+  assert.deepEqual(await board.pass(), [{ url: URL, on: true }]);
+  assert.deepEqual(await scoped({}).pass(), [{ url: URL, on: true }, { url: SIBLING, on: true }], "a round with no record holds all");
+});
+
+test("HEY-694: a round that spares a pull request leaves the hold an earlier unanswered round placed on it", async () => {
   const board = scoped({});
   await board.pass();
   board.set(round({ review: BOTH, roundScope: { spares: { [SIBLING]: "h" }, unapproved: {} } }));
-  assert.deepEqual(await board.pass(), [{ url: SIBLING, on: false }]);
-  await assertSparedKeeps({ byHand: { who: null, at: "now" } });
-  await assertSparedKeeps({ review: { head: "h", by: "a" } });
+  assert.deepEqual(await board.pass(), []);
+  assert.ok(readHolds(board.stateDir)[SIBLING], "the record stays");
 });
 
 test("HEY-694: a pull request known not to be approved is held once the round has lasted 3 minutes, and not before", async () => {

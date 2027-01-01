@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
-import { feedbackRound } from "../queue/queue-transitions.ts";
+import { feedbackRound, finish } from "../queue/queue-transitions.ts";
 import { moveOutcomeHeads } from "../queue/review/queue-pull-heads.ts";
 import { reconcileHolds } from "./review.ts";
 import { readWatchedHeads, reconcileRoundScope } from "./round-reads.ts";
@@ -45,6 +45,16 @@ test("HEY-694: a finished run's record is not changed by a read, and neither is 
   const before = ended.queue();
   await reconcileRoundScope(ended.context, EMULATOR, { head: "e2", isApproved: true });
   assert.equal(ended.queue(), before);
+});
+
+test("HEY-694: a push to a spared pull request is held although the round ended with no answer before a read saw it", async () => {
+  const board = boardWithRound();
+  board.change((queue) => finish(queue, KEY, { outcome: { kind: "crashed", reason: "r" }, now: 2 }));
+  assert.deepEqual(await board.pass(2), [{ url: CONTROL, on: true }]);
+  board.host.seedPull("a11ign/announcement-emulator", 552, { head: "e2" });
+  board.host.seedPull("a11ign/control", 300, { head: "c1" });
+  await readWatchedHeads(board.context);
+  assert.deepEqual(board.host.queues.holds, [{ url: EMULATOR, on: true }]);
 });
 
 test("HEY-694: the board's own push to a spared pull request does not end the sparing", async () => {
