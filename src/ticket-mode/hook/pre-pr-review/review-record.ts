@@ -1,6 +1,6 @@
 /**
  * What the last review saw, as the log holds it, against what the run's checkouts hold now (HEY-678). A review is needed again only for a file whose own
- * patch changed, so a commit, a clean merge of the default branch or a release note asks for none. PURE.
+ * change is not the one it saw, so a commit, a clean merge of the default branch or a release note asks for none. PURE.
  */
 import { resolve } from "node:path";
 

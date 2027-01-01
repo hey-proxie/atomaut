@@ -86,13 +86,16 @@ function preToolVerdict(ticketDirectory: string, tool: string, payload: ToolPayl
   const input = payload.tool_input ?? {};
   const folder = readFolderSettings(ticketDirectory);
   const resolved = resolvedInput(input);
-  const released = releasedRefusal({ ticketDirectory, tool, input: resolved, cwd: typeof payload.cwd === "string" ? payload.cwd : undefined, git: gitIn });
+  const released = releasedRefusal({ ticketDirectory, tool, input: resolved, cwd: cwdOf(payload), git: gitIn });
   if (released !== null) return withNotes(refuse(`refused, because ${released}`), folder.notes);
   const verdict = toolVerdict(tool, resolved, toolOptions(ticketDirectory, payload, folder));
-  const reviewed = reviewedVerdict({ toolName: tool, input: resolved, ticketDir: ticketDirectory, cwd: typeof payload.cwd === "string" ? payload.cwd : undefined, git: gitIn, verdict });
+  const reviewed = reviewedVerdict({ toolName: tool, input: resolved, ticketDir: ticketDirectory, cwd: cwdOf(payload), git: gitIn, verdict });
   const gated = tool === "Bash" && reviewed.code === 0 ? checkVerdict(input, payload.cwd) : reviewed;
   return withNotes(gated, folder.notes);
 }
+
+/** The folder the call of `payload` is made in, when it names one. */
+const cwdOf = ({ cwd }: ToolPayload): string | undefined => (typeof cwd === "string" ? cwd : undefined);
 
 function readFolderSettings(ticketDirectory: string): FolderSettings {
   const machine = machineRefusals(ticketDirectory);
@@ -113,7 +116,7 @@ function toolOptions(ticketDirectory: string, payload: ToolPayload, folder: Fold
   return {
     machine: folder.refusals, connectors: folder.connectors, approved: approvedPulls(ticketDirectory), publish: publishConnectors(ticketDirectory) ?? undefined,
     searchRoots: folder.searchRoots, held: folder.held, ready: existsSync(join(ticketDirectory, READY_FILE)), opened: folder.opened, hostPrograms: folder.hostPrograms, writer: existsSync(join(ticketDirectory, WRITER_FILE)),
-    grants: writerGrants(ticketDirectory), ...createdRecord(ticketDirectory), ticketDir: ticketDirectory, cwd: typeof payload.cwd === "string" ? payload.cwd : undefined,
+    grants: writerGrants(ticketDirectory), ...createdRecord(ticketDirectory), ticketDir: ticketDirectory, cwd: cwdOf(payload),
     defaultBranch: () => defaultBranchOf((commandArguments) => gitIn(payload.cwd, commandArguments)),
   };
 }
