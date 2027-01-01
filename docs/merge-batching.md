@@ -23,8 +23,8 @@ hey-proxie/atomaut
   removals from the queue: failed_checks 64, invalid_merge_commit 8, manual 37, merge_conflict 16
   last approval to first leaving the queue: median 7.0 min, p90 10.2 min (905 samples)
   last approval to merged: median 7.2 min, p90 13.7 min (905 samples)
-  merge groups read: 47 since 2026-12-30T14:39:51Z; 0 not read, 0 still running
-  runner minutes for each group: median 50 min, p90 54 min (47 samples)
+  merge groups read: 50 since 2026-12-30T14:39:51Z; 0 not read, 0 still running
+  runner minutes for each group: median 50 min, p90 52 min (50 samples)
   runner minutes of those groups: 2486, 2486 weighted
 ```
 
