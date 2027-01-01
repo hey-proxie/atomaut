@@ -10,7 +10,7 @@ import { timedRead } from "../../../scripts/loop-load-program/reads.ts";
 import type { BurstRun, Form, ProfiledThread } from "./check-in-burst.e2e.types.ts";
 import { assertBurstOf, assertRead, assertUninspectedPort, burst } from "./check-in-burst.test.support.ts";
 
-// No wait between the bursts: the board starts programs for as long as it lives, and more of them on a slower host.
+/** Two bursts with no wait between them: the board starts programs for as long as it lives, and more of them on a slower host. */
 const INSPECTED: Form = { options: ["--quiet=1", "--settle=0", "--every=0"], ends: String.raw`2 bursts, \d+ calls failed, inspector closed` };
 
 test("a burst profiles the board, names what held it and leaves no inspector open", { skip: process.platform !== "linux" }, async () => {
