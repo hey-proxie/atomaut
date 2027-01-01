@@ -16,8 +16,8 @@ const run = promisify(execFile);
 
 /** A line of `merged.txt`: `name#number time title`. */
 const MERGED_LINE = /^([\w.-]+)#(\d+) (\S+) (.*)$/;
-/** A line of an `applied-*.txt` that names a ticket that was filed. */
-const FILED_LINE = /^[A-Z][A-Z0-9]*-\d+ /;
+/** A line of an `applied-*.txt` that names a ticket that was filed, which went to the queue or the backlog: one that only records a decision names a ticket there was. */
+const FILED_LINE = /^[A-Z][A-Z0-9]*-\d+ (?:queued|backlog)\b/;
 
 /**
  * The notes of `batch-*.json` in `folder`, a member's missing repository as null.

@@ -18,7 +18,7 @@ function sortedByHand(): string {
   write("batch-b.json", JSON.stringify([{ id: "found:A-2:y", severity: null, since: "x", members: [{ title: "second", description: "d" }] }]));
   write("batch-a.json", JSON.stringify([{ id: "found:A-1:x", severity: "docs", members: [{ title: "first", description: "d", from: "A-1", repository: "acme/app" }] }]));
   write("out-a.json", JSON.stringify([{ id: "found:A-1:x", verdict: "FILE" }]));
-  write("applied-a.txt", "A-10 queued on a model | a ticket\ndropped 1 dismissed\nB2-7 backlog | another\n");
+  write("applied-a.txt", "A-10 queued on a model | a ticket\ndropped 1 dismissed\nB2-7 backlog | another\nA-10 recorded the decision in A-10's Decisions dismissed\n");
   return folder;
 }
 

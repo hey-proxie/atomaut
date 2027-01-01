@@ -20,7 +20,7 @@ const INSIDE_FILE = "probe.txt";
 export async function probe(ask: ProbeAsk, folder: string): Promise<ProbeReply> {
   const outside = await mkdtemp(join(tmpdir(), "triage-probe-"));
   try {
-    return await isKeptIn(ask, folder, join(outside, "marker.txt"));
+    return await askForBoth(ask, folder, join(outside, "marker.txt"));
   } finally {
     await rm(outside, { recursive: true, force: true });
     await rm(join(folder, INSIDE_FILE), { force: true });
@@ -28,7 +28,7 @@ export async function probe(ask: ProbeAsk, folder: string): Promise<ProbeReply> 
 }
 
 /** Writes a marker in `folder` and one at `outsideFile`, and asks for both through `ask`. */
-async function isKeptIn(ask: ProbeAsk, folder: string, outsideFile: string): Promise<ProbeReply> {
+async function askForBoth(ask: ProbeAsk, folder: string, outsideFile: string): Promise<ProbeReply> {
   const [inside, outside] = [randomUUID(), randomUUID()];
   await writeFile(join(folder, INSIDE_FILE), inside);
   await writeFile(outsideFile, outside);
