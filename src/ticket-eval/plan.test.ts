@@ -19,6 +19,8 @@ test("a wrong, missing or unknown field of a plan is refused by name", () => {
   const refused = (changed: object, why: RegExp) => assert.throws(() => parsePlan(JSON.stringify({ ...PLAN, ...changed })), why);
   refused({ minimumImprovement: 0 }, /minimumImprovement must be/);
   refused({ minimumImprovement: 10 }, /minimumImprovement must be/);
+  refused({ minimumImprovement: "0.5" }, /minimumImprovement must be/);
+  refused({ maxMedianCostRise: -1 }, /maxMedianCostRise must be/);
   refused({ minimumCases: 0 }, /minimumCases must be/);
   refused({ trialsPerCase: 1.5 }, /trialsPerCase must be/);
   refused({ maxMedianCostRise: null }, /maxMedianCostRise must be/);
@@ -36,6 +38,8 @@ test("results are read strictly: a wrong field of a run, a revision or a trial i
   assert.deepEqual(parseResults(JSON.stringify(results)), results);
   refused({ mode: "real" }, /mode must be simulated or live/);
   refused({ cases: ["a", "a"] }, /each once/);
+  refused({ cases: [1] }, /a list of case names/);
+  refused(trial({ checks: 5 }), /checks must be/);
   refused({ baseline: { ref: "main" } }, /baseline: sha must be/);
   refused({ candidate: { ref: "", sha: null } }, /candidate: ref must be/);
   refused(trial({ outcome: "skipped" }), /trial 1: outcome must be/);

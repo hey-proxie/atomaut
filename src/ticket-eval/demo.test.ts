@@ -36,6 +36,7 @@ test("the demo shows an improvement, a regression, a tie, a timeout and a missin
   assert.match(sectionOf(printed, "tie"), /Verdict: \*\*no useful difference\*\*/);
   assert.match(sectionOf(printed, "timeout"), /Verdict: \*\*insufficient evidence\*\*/);
   assert.match(sectionOf(printed, "timeout"), /case-01, candidate, trial 1: timeout \(no answer in 30 minutes\)/);
+  assert.deepEqual(sectionOf(printed, "timeout").match(/case-\d+, candidate, trial 1: timeout/g)?.map((line) => line.split(",", 1)[0]), ["case-01", "case-02", "case-03"]);
   assert.match(sectionOf(printed, "missing-revision"), /no-such-branch \(no such revision\)/);
   assert.match(sectionOf(printed, "missing-revision"), /case-01, case-02, .*case-40: candidate has 0 of 3 trials \(missing-revision/);
 });
@@ -45,7 +46,7 @@ test("compare reads what the demo kept and writes the same report in Markdown an
   run(["demo", "--out", folder]);
   assert.deepEqual(readdirSync(folder).toSorted(compareCodeUnits), ["improvement", "missing-revision", "regression", "tie", "timeout"]);
   const kept = join(folder, "improvement");
-  const out = join(folder, "again");
+  const out = join(folder, "again", "nested");
   const { code, printed } = run(["compare", "--results", join(kept, "results.json"), "--plan", join(kept, "plan.json"), "--out", out]);
   assert.equal(code, 0);
   assert.equal(readFileSync(join(out, "report.md"), "utf8"), printed);
@@ -71,6 +72,7 @@ test("compare exits 2 on results made under another plan, and refuses what it ca
   stops(["compare", "--results", results], /compare needs --results and --plan/);
   stops(["compare", "--plan", plan], /compare needs --results and --plan/);
   stops(["compare", "--results", join(folder, "none.json"), "--plan", plan], /REFUSED: ENOENT/);
+  assert.throws(() => run(["compare", "--results", join(folder, "none.json"), "--plan", plan]), (error: Error) => (error.cause as NodeJS.ErrnoException).code === "ENOENT");
   stops(["demo", "--live"], /REFUSED: Unknown option '--live'/);
   stops(["run"], /usage: atomaut eval compare/);
 });
