@@ -15,7 +15,7 @@ import type { Peaks } from "../../host-pressure/resource-use/peaks.types.ts";
 import { TICKET_UNIT } from "../../ticket-process/record.ts";
 import { cutTo } from "../booking/booking.ts";
 import { BREAK_CHECK_LEASE } from "../booking/lease-parts.ts";
-import { isWide, tokensLeft } from "../booking/ledger.ts";
+import { growBackOf, heldToGrowBack, isWide, tokensLeft } from "../booking/ledger.ts";
 import { memoryRoom, reserveOf } from "../budget.ts";
 import type { Waiter } from "../desk.types.ts";
 import type { Lease, Ledger, ReadLook, Wanted } from "../index.types.ts";
@@ -73,7 +73,7 @@ const callerOf = (waiter: Waiter, owed: Wanted, isFilled: IsFilled): Caller => {
   const { ask, asker: { unit }, service } = waiter;
   const { jobs, memoryBytes } = owed;
   const isPaidBy = (lease: Lease): boolean => isOfUnnamedCores(lease) || isFilled(lease.unit);
-  return { label: `${ask.name} (${holderLabel({ unit, ...(service !== null && { service }) })})`, jobs, memoryBytes, ...(isFilled(unit) && { isPaidBy }) };
+  return { label: `${ask.name} (${holderLabel({ unit, ...(service !== null && { service }) })})`, jobs, memoryBytes, growBackBytes: growBackOf(owed), ...(isFilled(unit) && { isPaidBy }) };
 };
 
 /** How a person reads who holds `unit`, or `service`: its ticket's key, also for a process of a ticket, else {@link holderWords}. PURE. */
@@ -108,7 +108,7 @@ export function calledBack(look: ReadLook, callers: readonly Caller[]): CalledBa
   if (givers.length === 0) return NONE_CALLED;
   const free = tokensLeft(look.ledger, look.sample, look.runCores) - reserveOf(look.sample).tokens;
   const context: CallContext = { givers, free, spare: memoryRoom(look) };
-  let claimed: Claimed = { counted: [], jobs: 0, memoryBytes: 0, most: new Map() };
+  let claimed: Claimed = { counted: [], jobs: 0, memoryBytes: 0, heldBytes: heldToGrowBack(look.ledger), most: new Map() };
   for (const caller of callers) claimed = claimedWith(claimed, caller, context);
   const { counted, most } = claimed;
   if (counted.length === 0) return NONE_CALLED;
@@ -122,7 +122,7 @@ const isPaying = ({ isPaidBy }: Pick<Caller, "isPaidBy">, lease: Lease): boolean
 /** What `claimed` becomes with `caller` on the host of `context`, or `claimed` again when the givers cannot satisfy it too. PURE. */
 function claimedWith(claimed: Claimed, caller: Caller, context: CallContext): Claimed {
   const { givers, free, spare } = context;
-  const memoryBytes = claimed.memoryBytes + caller.memoryBytes;
+  const { memoryBytes, heldBytes } = memoryWith(claimed, caller);
   const short = Math.max(0, memoryBytes - spare);
   const paying = givers.filter((each) => isNamingLeast(each) && !isWide(each));
   const freeing = short === 0 ? 0 : Math.max(0, free) + Math.ceil(short / Math.min(...paying.map((each) => each.elastic.perJobBytes)));
@@ -130,7 +130,13 @@ function claimedWith(claimed: Claimed, caller: Caller, context: CallContext): Cl
   if (short > 0 && paying.length === 0) return claimed;
   const counted: Counted[] = [...claimed.counted, { ...(short > 0 ? shortOfMemory(caller) : caller), upTo: jobs }];
   const most = mostFor(context, counted, floorsOf(context, { counted, isShort: short > 0 }));
-  return most === null ? claimed : { counted, jobs, memoryBytes, most };
+  return most === null ? claimed : { counted, jobs, memoryBytes, heldBytes, most };
+}
+
+/** The memory that those `claimed` and the caller of `memoryBytes`, which could grow back `growBackBytes`, take together, and what is then held to grow back: one such amount for all (HEY-658). PURE. */
+function memoryWith(claimed: Claimed, { memoryBytes, growBackBytes = 0 }: Caller): Pick<Claimed, "memoryBytes" | "heldBytes"> {
+  const added = Math.max(0, growBackBytes - claimed.heldBytes);
+  return { memoryBytes: claimed.memoryBytes + memoryBytes + added, heldBytes: claimed.heldBytes + added };
 }
 
 /** `caller`, which is short of memory, as one that takes nothing from a lease of unnamed cores, whose memory stays booked. PURE. */

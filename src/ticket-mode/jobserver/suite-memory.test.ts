@@ -97,13 +97,13 @@ test("a run short of memory whose words name the cores is still not one that cor
 
 const booking = ({ memoryBytes, allowedBytes = memoryBytes, isLimitBooked }: Lease): unknown[] => [memoryBytes, allowedBytes, isLimitBooked];
 
-test("HEY-618: a run with a history of small ones is booked the least its ask names, and limited to it", () => {
-  assert.deepEqual(booking(changedCheck(1)), [4.5 * GB, 4.5 * GB, true]);
+test("HEY-658: a run with a history of small ones is limited to the least its ask names, and booked what it typically takes", () => {
+  assert.deepEqual(booking(changedCheck(1)), [2 * GB, 4.5 * GB, true]);
 });
 
-for (const [peak, booked] of [[3, 4.5], [5, 6]]) {
-  test(`HEY-633: 3 kept peaks of ${peak} GB with as many workers as the check starts book it ${booked} GB, which is its limit`, () => {
-    assert.deepEqual(booking(changedCheck(peak, NAMING_LEAST, 3)), [booked * GB, booked * GB, true]);
+for (const [peak, booked, limit] of [[3, 3.6, 4.5], [5, 6, 6]]) {
+  test(`HEY-658: 3 kept peaks of ${peak} GB with as many workers as the check starts book it ${booked} GB and limit it to ${limit} GB`, () => {
+    assert.deepEqual(booking(changedCheck(peak, NAMING_LEAST, 3)), [Math.ceil(booked * GB), limit * GB, true]);
   });
 }
 

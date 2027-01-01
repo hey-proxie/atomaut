@@ -173,9 +173,8 @@ test("HEY-525: a lease keeps its booking while its scope is not seen", () => {
   assert.equal(figures(made)[0], before);
 });
 
-test("HEY-525: a lease keeps its booking when it named memory, or is detached", () => {
-  const kept = [{ jobs: 4, memoryBytes: 4 * GB }, { jobs: 4, detached: true }].map(keptBooking);
-  assert.deepEqual(kept, [true, true]);
+test("HEY-525: a lease keeps its booking when it is detached", () => {
+  assert.equal(keptBooking({ jobs: 4, detached: true }), true);
 });
 
 test("HEY-525: a single command that names no memory gives back too", () => {
@@ -364,4 +363,80 @@ test("HEY-525: two commands that grow at the same look share the free memory, no
   for (const minutes of [0, 0]) lookAtBoth(made, { bytes: 3 * GB, minutes, availableBytes: FLOOR + 2.4 * GB });
   const booked = made.desk.leases().map((lease) => lease.memoryBytes);
   assert.deepEqual(booked.map(tenths), [3.4, 3]);
+});
+
+const check = (over: Partial<Ask> = {}) => run({ wide: true, jobs: 2, minJobs: 2, ...over });
+
+test("HEY-658: a lone check waits while only its booking and not its room to grow is free", () => {
+  const made = deskOfChecks(5);
+  assert.equal(tenths(made.desk.budget(null).memoryBytes), 5);
+  const answer = asked(made.desk, check()).answers[0];
+  assert.match(answer?.ok === false ? answer.reason : "granted", /^waits for memory: needs about 5\.3 GB/);
+  assert.equal(made.desk.leases().length, 0);
+});
+
+test("HEY-658: a lone check is granted where its room to grow is free too", () => {
+  const made = deskOfChecks(5.4);
+  const lease = granted(asked(made.desk, check()));
+  assert.equal(tenths(lease.memoryBytes), 3.1);
+});
+
+/** The room for a second check beside a first, with `leasableGigabytes` then free. */
+function secondBeside(leasableGigabytes: number) {
+  const made = deskOfChecks(24);
+  const first = granted(asked(made.desk, check()));
+  const taken = present(first.allowedBytes, "the limit of the first check") + 2 * GB;
+  const availableBytes = FLOOR + taken + leasableGigabytes * GB;
+  Object.assign(made.world, { sample: hostSample({ availableBytes }) });
+  assert.equal(tenths(made.desk.budget(null).memoryBytes), leasableGigabytes);
+  return asked(made.desk, check({ pid: 2, scope: OTHER_SCOPE })).answers[0];
+}
+
+/** A desk with a history of `tests` that books it 3.1 GB and limits it at 5.3 GB, with `leasableGigabytes` that a lease may take. */
+function deskOfChecks(leasableGigabytes: number): MadeDesk {
+  const made = madeUpDesk();
+  const peaks = [2.6, 2.6, 4.4].map((gigabytes) => ({ memoryBytes: gigabytes * GB, cores: 1, at: 0, jobs: 8 }));
+  const availableBytes = FLOOR + (leasableGigabytes + 2) * GB;
+  Object.assign(made.world, { peaks: { "cmd:tests": peaks }, sample: hostSample({ availableBytes }) });
+  return made;
+}
+
+
+test("HEY-658: a second check needs only its booking, since the room to grow is held once", () => {
+  const answer = secondBeside(3.2);
+  assert.equal(answer?.ok === true ? tenths(answer.lease.memoryBytes) : answer?.reason, 3.1);
+  const short = secondBeside(3);
+  assert.match(short?.ok === false ? short.reason : "granted", /needs about 3\.1 GB/);
+});
+
+test("HEY-658: as many workers are started as fit with their room to grow", () => {
+  const made = deskOfChecks(6);
+  made.world.peaks = { "cmd:tests": [2.6, 2.6, 4.4].map((gigabytes) => ({ memoryBytes: gigabytes * GB, cores: 1, at: 0, jobs: 1 })) };
+  const lease = granted(asked(made.desk, check({ jobs: 8, minJobs: 1 })));
+  assert.equal(lease.elastic?.workers, 3);
+});
+
+test("HEY-658: a check that takes no fewer than its cores says it is short of memory for them with their room to grow", () => {
+  const made = deskOfChecks(6);
+  made.world.peaks = { "cmd:tests": [2.6, 2.6, 4.4].map((gigabytes) => ({ memoryBytes: gigabytes * GB, cores: 1, at: 0, jobs: 1 })) };
+  const answer = asked(made.desk, check({ jobs: 8, minJobs: 8 })).answers[0];
+  assert.match(answer?.ok === false ? answer.reason : "granted", /needs about 7\.0 GB/);
+});
+
+test("HEY-658: a check taken on again by hold books and may use what it did, and the difference is still held", () => {
+  const first = deskOfChecks(24);
+  const lease = granted(asked(first.desk, check()));
+  const next = deskOfChecks(24);
+  const { name, scope, jobs, memoryBytes, allowedBytes, at, givesBack, isLimitBooked, elastic } = lease;
+  next.desk.hold({ pid: 1, name, scope, jobs, memoryBytes, allowedBytes, at, givesBack, isLimitBooked, elastic });
+  const [held] = next.desk.leases() as [Lease];
+  assert.deepEqual([held.memoryBytes, held.allowedBytes, held.startBytes, held.isLimitBooked], [lease.memoryBytes, lease.allowedBytes, lease.allowedBytes, true]);
+  assert.equal(next.desk.budget(null).memoryBytes, first.desk.budget(null).memoryBytes);
+});
+
+test("HEY-658: the log says what a check that waits for something else first needs, its room to grow with it", () => {
+  const made = deskOfChecks(5);
+  Object.assign(made.world, { state: { state: "pressure", why: "made up", quiet: 0 } });
+  asked(made.desk, check());
+  assert.match(made.world.logged.join("\n"), /and for memory; it needs 5\.3 GB/);
 });

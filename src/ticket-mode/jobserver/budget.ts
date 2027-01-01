@@ -18,7 +18,7 @@
 import { heldByService, unleasedServices } from "../host-pressure/resource-use/services.ts";
 import type { HostSample, Sample, ServiceSample } from "../host-pressure/sample.types.ts";
 import { ordinaryFloor, shortReason } from "./booking/floor.ts";
-import { freeMemory, freeTokens, holderOf, isAnyLowered } from "./booking/ledger.ts";
+import { freeMemory, freeTokens, heldToGrowBack, holderOf, isAnyLowered, roomNeeded } from "./booking/ledger.ts";
 import type { Cores, TokensAndMemory } from "./budget.types.ts";
 import type { Asker, Budget, Ledger, Look, ReadLook, Reserve, Wanted } from "./index.types.ts";
 
@@ -180,8 +180,9 @@ const SHORT_OF_MEMORY = "waits for memory";
 /** Whether `reason` says an ask waits for memory. PURE. */
 export const isShortOfMemoryWords = (reason: string): boolean => reason.startsWith(SHORT_OF_MEMORY);
 
-/** Why the `memoryBytes` wanted do not fit on `look`, or null. PURE. */
-export function shortOfMemory({ memoryBytes }: Wanted, look: ReadLook): string | null {
+/** Why the memory that `wanted` takes ({@link roomNeeded}) does not fit on `look`, or null. PURE. */
+export function shortOfMemory(wanted: Wanted, look: ReadLook): string | null {
+  const memoryBytes = roomNeeded(wanted, heldToGrowBack(look.ledger));
   const { memory } = leasable(look);
   return memoryBytes > memory ? memoryWait(memoryBytes, memory, unleasedServices(look.ledger, look.sample.services)) : null;
 }

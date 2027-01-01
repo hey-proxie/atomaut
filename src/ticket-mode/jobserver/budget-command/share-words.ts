@@ -12,7 +12,8 @@ const UNCAPPED: Capping = { isCapped: false };
 /** What a lease booked at less than it may use (`bookedBytes` under `memoryBytes`), taken for `ask`, is told: what it may use, that it is stopped past its cap when it `isCapped`, and, for one that named no memory and has a scope (`goesBack`), that what it does not use goes back; for one booked at all of it, nothing but that it is stopped past that, when its `isLimitBooked` (HEY-446, HEY-525, HEY-560). PURE. */
 const bookedWords = ({ memoryBytes, bookedBytes, isLimitBooked }: Share, ask: Ask, { isCapped, goesBack }: Capping): string => {
   if (bookedBytes === undefined) return isLimitBooked === true && isCapped ? " (stopped past what it booked)" : "";
-  const stopped = isCapped ? `, stopped past ${gigabytes(capOf(memoryBytes))}` : "";
+  const cap = isLimitBooked === true ? memoryBytes : capOf(memoryBytes);
+  const stopped = isCapped ? `, stopped past ${gigabytes(cap)}` : "";
   if (ask.memoryBytes !== undefined) return ` (${gigabytes(memoryBytes)} named; booked at its measured peak${stopped})`;
   const back = goesBack === true ? "; what it does not use goes back" : "";
   return ` (no --memory named: may use ${gigabytes(memoryBytes)}${stopped}${back})`;

@@ -11,7 +11,7 @@ import { neverFits } from "../budget.ts";
 import type { Waiter } from "../desk.types.ts";
 import type { Lease, Wanted } from "../index.types.ts";
 import { startingLent } from "../resizing/loans.ts";
-import { givingBack } from "../resizing/memory-return.ts";
+import { givingBack, owedFromStart } from "../resizing/memory-return.ts";
 import { inServingOrder } from "../waiting/gives-way.ts";
 import { endingOf } from "../waiting/memory-wait-log.ts";
 import { answeredAsSettled, bookResumed } from "../waiting/parking.ts";
@@ -55,7 +55,7 @@ export class Admission {
     if (waiter.below === true) return waiter.reply(answerOf(book.heldBy(waiter.ask.pid)));
     notePassed(waiter, inServingOrder(queue.asks(waiter)), seams.now());
     if (waiter.resumes !== undefined) return this.#bookAgain(waiter, wanted);
-    const made = { ...leaseOf(book.maker(), waiter, wanted), ...mark, ...givingBack(waiter.ask) };
+    const made = { ...leaseOf(book.maker(), waiter, wanted), ...mark, ...givingBack(waiter.ask), ...owedFromStart(wanted) };
     const sized = isElasticAsk(waiter.ask) ? { ...made, elastic: elasticOf(seams.peaks(), waiter.ask, wanted) } : made;
     const learnt = asLearntLease(sized);
     const lease = waiter.ask.suite === true ? asStarted(learnt, waiter.ask, book.look().sample) : learnt;

@@ -9,22 +9,13 @@ import { FLOOR, GB, hostSample } from "../../host-pressure/samples.test.support.
 import { asked, madeUpDesk } from "../desk.test.support.ts";
 import type { Ask, Lease } from "../index.types.ts";
 import { nextAllowed } from "./booking.ts";
+import { typicalWorkerBytes, workerBytes } from "./worker-memory.ts";
 
 /** A history of `sw` with one peak for each pair of `kept`, its gigabytes and its jobs; 0 jobs for one that says none. */
 function history(...kept: [number, number][]): Peaks {
   let peaks: Peaks = {};
   for (const [gigabytes, jobs] of kept) peaks = withPeak(peaks, commandKey("sw"), { memoryBytes: gigabytes * GB, cores: 1, at: 0, ...(jobs > 0 && { jobs }) });
   return peaks;
-}
-
-/** The lease of the test run `ask` of the `peaks`, on a host of 16 cores with `room` GB above its floor. */
-function leased(peaks: Peaks, ask: Partial<Ask> = {}, room = 24): Lease {
-  const { desk, world } = madeUpDesk();
-  world.peaks = peaks;
-  world.sample = hostSample({ availableBytes: FLOOR + room * GB });
-  const answer = present(asked(desk, { pid: 1, name: "sw", wide: true, ...ask }).answers[0], "the desk's answer");
-  assert.ok(answer.ok, JSON.stringify(answer));
-  return answer.lease;
 }
 
 const workers = (lease: Lease): number => present(lease.elastic?.workers, "the workers of the lease");
@@ -160,4 +151,60 @@ test("HEY-615: with two such peaks, or three of which one is under 1 GB, each wo
 test("HEY-615: a peak of exactly 1 GB counts toward the three", () => {
   const lease = leasedFor13(history([4.6, 13], [3, 13], [1, 13], [4.6, 8]));
   assert.equal(tenths(lease.memoryBytes), 5.5);
+});
+
+/** The lease of the test run of the `peaks` that has a scope its client holds it to, as `budget run` asks, with `over` for what else it names. */
+const scoped = (peaks: Peaks, over: Partial<Ask> = {}): Lease => leased(peaks, { jobs: 8, minJobs: 8, capsApart: true, scope: "agent-org-run-HEY_1-cmd-1.scope", ...over });
+
+/** The lease of the test run `ask` of the `peaks`, on a host of 16 cores with `room` GB above its floor. */
+function leased(peaks: Peaks, ask: Partial<Ask> = {}, room = 24): Lease {
+  const { desk, world } = madeUpDesk();
+  world.peaks = peaks;
+  world.sample = hostSample({ availableBytes: FLOOR + room * GB });
+  const answer = present(asked(desk, { pid: 1, name: "sw", wide: true, ...ask }).answers[0], "the desk's answer");
+  assert.ok(answer.ok, JSON.stringify(answer));
+  return answer.lease;
+}
+
+/** Twenty peaks of 8 workers: a median of 2.6 GB and a largest of 4.4 GB. */
+const TWENTY = history(...Array.from({ length: 9 }, (): [number, number] => [2.4, 8]), [2.6, 8], [2.6, 8], ...Array.from({ length: 8 }, (): [number, number] => [3, 8]), [4.4, 8]);
+
+const figuresOf = ({ memoryBytes, allowedBytes = memoryBytes }: Lease): number[] => [tenths(memoryBytes), tenths(allowedBytes)];
+
+test("HEY-658: a test run is booked its typical peak with 20% over and limited at its worst", () => {
+  const lease = scoped(TWENTY, { leastBytes: 4.5 * GB });
+  assert.deepEqual([workers(lease), ...figuresOf(lease), lease.isLimitBooked, lease.startBytes], [8, 3.1, 5.3, true, lease.allowedBytes]);
+});
+
+test("HEY-658: the 4.5 GB least of a run bounds its limit and not its booking", () => {
+  const peaks = history(...Array.from({ length: 20 }, (): [number, number] => [2.6, 8]));
+  assert.deepEqual(figuresOf(scoped(peaks, { leastBytes: 4.5 * GB })), [3.1, 4.5]);
+});
+
+test("HEY-658: with fewer than three peaks of 1 GB or more a test run is booked its limit, and with three it is not", () => {
+  const two = scoped(history([2.6, 8], [4.4, 8], [0.9, 8]));
+  assert.deepEqual([...figuresOf(two), two.startBytes], [5.3, 5.3, undefined]);
+  const three = scoped(history([1, 8], [2.6, 8], [4.4, 8]));
+  assert.deepEqual(figuresOf(three), [3.1, 5.3]);
+});
+
+test("HEY-658: a test run with no scope, one from a client that caps at its booking and a detached one are booked their limit", () => {
+  const without = [{ scope: undefined }, { capsApart: false }, { detached: true }].map((over) => figuresOf(scoped(TWENTY, over)));
+  assert.deepEqual(without, [[5.3, 5.3], [5.3, 5.3], [5.3, 5.3]]);
+});
+
+const typical = (peaks: Peaks): number[] => {
+  const kept = peaks[commandKey("sw")].map(({ memoryBytes, jobs }) => ({ memoryBytes, jobs: present(jobs, "the jobs of a peak"), cores: 1, at: 0 }));
+  const sizing = { workers: 8, margin: 1.2 };
+  return [typicalWorkerBytes(kept, sizing), workerBytes(kept, sizing)].map(tenths);
+};
+
+test("HEY-658: the typical figure is the median of the peaks of 1 GB or more, never under 2 GB nor over the limit", () => {
+  assert.deepEqual(typical(history([4, 8], [1, 8], [3, 8], [2, 8])), [3, 4.8]);
+  assert.deepEqual(typical(history([1, 8], [1.2, 8], [1.4, 8], [3, 8])), [2, 3.6]);
+  assert.deepEqual(typical(history([0.1, 8], [0.1, 8], [0.1, 8], [3, 8], [3, 8], [4, 8])), [3.6, 4.8]);
+});
+
+test("HEY-658: a typical figure adds the workers a peak lacked as the limit does", () => {
+  assert.deepEqual(typical(history([2, 4], [3, 4], [4, 4])), [4.6, 5.8]);
 });

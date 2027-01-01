@@ -13,10 +13,10 @@ import { noteStop } from "../desk/desk-stop.ts";
 import type { Ask, Lease, ReadLook } from "../index.types.ts";
 import { parkedLease } from "../waiting/parking.ts";
 import { calledBack, calledBy, givingBackOf, givingBackWords } from "./called-back.ts";
-import { couldHoldOf, resizedTo, shareNow } from "./elastic.ts";
+import { couldHoldOf, owedJobs, resizedTo, shareNow } from "./elastic.ts";
 import type { ElasticLease } from "./elastic.types.ts";
 import { returnedMemory } from "./memory-return.ts";
-import { wideElastic, wideResized, wideSized } from "./wide.ts";
+import { isAnyShort, wideElastic, wideResized, wideSized } from "./wide.ts";
 
 /** A lease of 4 cores, grown from 1, named by its `id`, whose 8 workers or 4 items take its memory, with `over` in place of what it names: a wide one. */
 const leaseOf = (id: string, over: Partial<Lease> = {}): ElasticLease => ({
@@ -265,4 +265,20 @@ test("HEY-552: the lease the desk makes for a run short of memory keeps how many
   const answer = present(suite.answers[0], "the desk's answer to the suite");
   assert.ok(answer.ok, JSON.stringify(answer));
   assert.equal(answer.lease.elastic?.added, 3);
+});
+
+test("HEY-658: a claim booked under its limit is short of memory until what it could grow back is free or held", () => {
+  const claim = { jobs: 1, memoryBytes: 3 * GB, allowedBytes: 10 * GB, isLimitBooked: true as const };
+  const sample = hostSample({ availableBytes: FLOOR + 13 * GB });
+  const held = { ...leaseOf("held"), memoryBytes: 0, startBytes: 7 * GB };
+  const isShort = (ledger: Lease[]): boolean => isAnyShort([claim], { sample, state: null, ledger, runCores: 0 });
+  assert.deepEqual([isShort([]), isShort([held])], [false, false]);
+  const larger = { ...claim, allowedBytes: 20 * GB };
+  assert.equal(isAnyShort([larger], { sample, state: null, ledger: [], runCores: 0 }), true);
+});
+
+test("HEY-658: two waiting claims are owed their jobs where what they could grow back is free once", () => {
+  const claim = { jobs: 1, memoryBytes: 3 * GB, allowedBytes: 10 * GB, isLimitBooked: true as const };
+  const sample = hostSample({ availableBytes: FLOOR + 16 * GB });
+  assert.equal(owedJobs([claim, claim], { sample, state: null, ledger: [], runCores: 0 }), 2);
 });

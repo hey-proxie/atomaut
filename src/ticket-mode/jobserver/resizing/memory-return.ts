@@ -1,22 +1,34 @@
 // @ts-check
 /**
- * The booking of a command that named no memory follows what it uses while it runs (HEY-525, `docs/adr/0039-memory-a-command-did-not-name-goes-back-while-it-runs.md`). PURE.
+ * The booking of a command follows what it uses while it runs (HEY-525, `docs/adr/0039-memory-a-command-did-not-name-goes-back-while-it-runs.md`). PURE.
  *
  * ONLY THE BOOKING MOVES. What the lease is allowed, which its scope's `MemoryMax` follows, stays as it was at the start, so giving back is never why a command is stopped.
+ *
+ * A COMMAND THAT NAMED ITS MEMORY gives back too, once {@link IDLE_WINDOW_MS} of its use have been watched, since naming it is how a caller says its peak comes late (HEY-658). An elastic one keeps it: its booking is a figure for each job.
+ *
+ * A TEST RUN BOOKED UNDER ITS LIMIT owes the difference from its start (HEY-658, {@link owedFromStart}).
  *
  * WHAT CAME BACK IS OWED (HEY-560): a lease of a fixed size keeps its `startBytes`, is booked at once what it uses above its booking, up to that, with room or without, and `ledger.ts` holds the largest such difference out of the free memory.
  *
  * WHAT IT KEEPS is the most its scopes held together in the last {@link IDLE_WINDOW_MS} and a margin (HEY-560): a test run's lint and typecheck peak in its first minutes, which its tests do not need. Until that long is watched, and for an elastic lease, whose figure is for each job, it is the most they ever held. Half of what is booked above that goes back each {@link RETURN_EVERY_MS}; a command that grows is booked up at the next look, past its start booking only as far as memory is free.
  */
-import { MARGIN } from "../booking/booking.ts";
+import { isElasticAsk, MARGIN } from "../booking/booking.ts";
 import { fullJobs, isWide, leaseBytes } from "../booking/ledger.ts";
 import { BYTES_PER_GB, isShortOfMemoryWords, memoryRoom } from "../budget.ts";
-import type { Ask, Lease, Ledger, UnusedBooking, WaitingAsk } from "../index.types.ts";
+import type { Ask, Lease, Ledger, UnusedBooking, WaitingAsk, Wanted } from "../index.types.ts";
 import { IDLE_WINDOW_MS } from "./idle-cores.ts";
 import type { Booking, Peaked, ReadSeen, Returning, ReturnSeen, UseSeen } from "./memory-return.types.ts";
 
-/** What marks the lease of an ask that named no `memoryBytes`, so what its command does not use goes back: none for a `detached` one, whose process is gone. PURE. */
-export const givingBack = ({ memoryBytes, detached }: Ask): Pick<Lease, "givesBack"> => (memoryBytes === undefined && detached !== true ? { givesBack: true } : {});
+/** What marks the lease of an `ask` whose command gives back what it does not use: none for a `detached` one, whose process is gone, and one that named its `memoryBytes` (`namedMemory`) only with a `scope` and no elastic lease. PURE. */
+export function givingBack(ask: Ask): Pick<Lease, "givesBack" | "namedMemory"> {
+  const { memoryBytes, detached, scope } = ask;
+  if (detached === true) return {};
+  if (memoryBytes === undefined) return { givesBack: true };
+  return scope === undefined || isElasticAsk(ask) ? {} : { givesBack: true, namedMemory: true };
+}
+
+/** What a lease booked under the limit of its scope (`isLimitBooked`), its `memoryBytes` under the `allowedBytes`, owes its command from the start: that limit (HEY-658). PURE. */
+export const owedFromStart = ({ memoryBytes, allowedBytes = memoryBytes, isLimitBooked }: Pick<Wanted, "memoryBytes" | "allowedBytes" | "isLimitBooked">): Pick<Lease, "startBytes"> => (isLimitBooked === true && allowedBytes > memoryBytes ? { startBytes: allowedBytes } : {});
 
 /** How long a booking stands before a part of it goes back, the first time and each time after. */
 export const RETURN_EVERY_MS = 60_000;
@@ -71,10 +83,13 @@ function followed(lease: Returning, { look, now }: ReadSeen): Lease {
   const needed = neededBytes(lease, now);
   const kept = Math.min(allowed, keptOver(needed));
   if (booked < kept) return bookedAs(lease, grownTo(lease, kept * share, look) / share, booking);
-  if (booked === kept || now - (lease.stepAt ?? lease.at) < RETURN_EVERY_MS) return lease;
+  if (booked === kept || now - (lease.stepAt ?? lease.at) < RETURN_EVERY_MS || isNamedUnwatched(lease, now)) return lease;
   const excess = booked - kept;
   return { ...bookedAs(lease, excess <= STEP_BYTES ? kept : booked - excess / 2, booking), stepAt: now, ...startKept(lease) };
 }
+
+/** Whether a lease's command named its memory (`namedMemory`) and its `recent` use has not been watched for {@link IDLE_WINDOW_MS} by `now`, so nothing of it goes back yet. PURE. */
+const isNamedUnwatched = ({ namedMemory, recent }: Lease, now: number): boolean => namedMemory === true && (recent === undefined || now - recent.since < IDLE_WINDOW_MS);
 
 /** What `lease`, about to come down, owes its command again: its start booking. An elastic one owes none, since it grows by asking. PURE. */
 const startKept = (lease: Lease): Pick<Lease, "startBytes"> => (lease.elastic === undefined || isWide(lease) ? { startBytes: lease.startBytes ?? lease.memoryBytes } : {});

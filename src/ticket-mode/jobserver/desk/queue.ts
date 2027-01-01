@@ -4,6 +4,7 @@
  *
  * AN ASK THAT HAS WAITED LONG MAY START ON FEWER JOBS, AND CORES ARE KEPT FOR ONE THAT STILL DOES NOT FIT (HEY-306, `reservation.ts`), so smaller asks that come later do not hold it off for ever. None are kept for one short of memory (HEY-552). A wait for memory is said on the board's log as it starts and as it ends (HEY-615, `memory-wait-log.ts`).
  */
+import { heldToGrowBack, roomNeeded } from "../booking/ledger.ts";
 import { waitReason } from "../budget.ts";
 import type { DeskSeams, Judging, Pending, Reservation, Waiter } from "../desk.types.ts";
 import type { Wanted } from "../index.types.ts";
@@ -67,7 +68,7 @@ export class Queue {
   noteMemoryWaits(): void {
     for (const waiter of this.#waiters) {
       const wanted = () => wantedNow(this.judging, waiter);
-      this.#memoryWaits.looked({ waiter, shortage: () => this.shortage(waiter, wanted()), isShort: () => isShortOfMemoryFor(this.judging, waiter), neededBytes: () => wanted().memoryBytes, look: () => this.#book.look() });
+      this.#memoryWaits.looked({ waiter, shortage: () => this.shortage(waiter, wanted()), isShort: () => isShortOfMemoryFor(this.judging, waiter), neededBytes: () => roomNeeded(wanted(), heldToGrowBack(this.#book.leases())), look: () => this.#book.look() });
     }
   }
 

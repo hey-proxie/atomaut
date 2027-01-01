@@ -23,8 +23,8 @@ export type SeenOptions = Readonly<{ lease?: Partial<Lease>; over?: Partial<Smal
 /** Where a lease is held: by its `unit` run, or by its `service` outside the runs. */
 export type HolderNames = Readonly<{ unit: string | null; service?: string }>;
 
-/** What the asks that wait are owed of the cores: the jobs owed, and the memory they take. */
-export type Owed = Readonly<{ jobs: number; bytes: number }>;
+/** What the asks that wait are owed of the cores: the jobs owed, the memory they take, and what is held to grow back once they have it. */
+export type Owed = Readonly<{ jobs: number; bytes: number; heldBytes: number }>;
 
 /** What the owing of jobs is worked out on: the host, its loans, the cores that cover them, and the room for memory. */
 export type OwedContext = Readonly<{ look: ReadLook; lent: Lent; cover: number; spare: number }>;
