@@ -4,6 +4,7 @@ import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { appendSendBack } from "../paperwork/send-backs.ts";
 import { lessonsPath, writeLessons } from "../retro/lessons-store.ts";
@@ -28,6 +29,7 @@ test("on an empty state directory rank and list say there is nothing and write n
   const empty = board();
   const ranked = await improveAnswer(["rank"], () => empty, NOW);
   assert.match(ranked, /No repeated problem in the period\./);
+  assert.doesNotMatch(ranked, /not read/);
   assert.equal(await improveAnswer(["list"], () => empty, NOW), "No attempt on record.");
   assert.deepEqual(readdirSync(empty.stateDir), []);
 });
@@ -92,8 +94,10 @@ test("the tickets of a window are those with work from its start up to, and not 
   const since = NOW - 86_400_000;
   mkdirSync(join(filled.stateDir, "tickets"));
   writeFileSync(join(filled.stateDir, "tickets", "retro-events.jsonl"), [queued("T-before", since - 1), queued("T-start", since), queued("T-end", NOW)].join(""));
+  const outcome = { v: 1, run: `T-outcome@${since}`, ticket: "T-outcome", at: since, model: "m", effort: "high", repos: ["app"], labels: [], rounds: [], final: "ready-pr", needsYou: 0, wallMs: 0, tokens: {} };
+  writeFileSync(join(filled.stateDir, "tickets", "outcomes.jsonl"), `${JSON.stringify(outcome)}\n`);
   const { input } = await readRankInput(filled, since, NOW);
-  assert.deepEqual(input.tickets.map(({ ticket }) => ticket), ["T-start"]);
+  assert.deepEqual(input.tickets.map(({ ticket }) => ticket).toSorted(compareCodeUnits), ["T-outcome", "T-start"]);
 });
 
 test("--days sets the period, from 1 to the 35 days the record keeps", async () => {
