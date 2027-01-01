@@ -671,6 +671,54 @@
       }
     },
     {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Board thread held over 2 s, by what held it",
+      "description": "The longest hold of the board's thread over 2 s in the last hour, by the function that held it and the nearest frame of the tool. While it is held, every page and tool call of the board waits. Empty is the healthy state.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "atomaut_loop_hold_over_2s_longest_ms{host=~\"$host\"}",
+          "legendFormat": "{{host}}: {{held_by}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "always"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
       "id": 11,
       "type": "timeseries",
       "title": "Log collector memory: $host",
@@ -684,7 +732,7 @@
       "maxPerRow": 1,
       "gridPos": {
         "x": 0,
-        "y": 52,
+        "y": 60,
         "w": 24,
         "h": 7
       },
@@ -769,54 +817,6 @@
             ]
           }
         ]
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 12,
-      "type": "timeseries",
-      "title": "Board thread held over 2 s, by what held it",
-      "description": "The longest hold of the board's thread over 2 s in the last hour, by the function that held it and the nearest frame of the tool. While it is held, every page and tool call of the board waits. Empty is the healthy state.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "victoriametrics"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 59,
-        "w": 24,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "victoriametrics"
-          },
-          "expr": "atomaut_loop_hold_over_2s_longest_ms{host=~\"$host\"}",
-          "legendFormat": "{{host}}: {{held_by}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "min": 0,
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 0,
-            "showPoints": "always"
-          }
-        },
-        "overrides": []
       },
       "options": {
         "legend": {
