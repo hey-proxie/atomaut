@@ -9,6 +9,7 @@ import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { fleetTrialVia } from "./call.ts";
 import { stubClient } from "./client.test.support.ts";
+import type { FleetTrial } from "./index.types.ts";
 import type { Board, BoardOptions, HerdrRun, Refusing, Rig } from "./sync.e2e.types.ts";
 
 const HALF_MINUTE = 30_000;
@@ -16,6 +17,8 @@ const T0 = Date.UTC(2026, 11, 28, 14, 0, 0);
 export const HOLDER = "NBF-3";
 export const TEXT = `a11y-worker-10, on your trial (${HOLDER}), has been idle (42 min), and NBF-1 waits for a box. To keep it: fleet trial keep a11y-worker-10 --label ${HOLDER} --for 1h --reason "<why you need it>"`;
 export const ASK = { id: "ta-1a2b3c4d", holder: HOLDER, box: "a11y-worker-10", toldAt: null, text: TEXT };
+export const NOTICE_TEXT = `Idle on your trial (${HOLDER}): a11y-worker-10 (42 min). Job fj-1 (NBF-1) is queued and has no box it can use. Nothing is put back unless you do it.`;
+export const NOTICE = { id: "tn-5e6f7a8b", holder: HOLDER, toldAt: null, text: NOTICE_TEXT };
 
 /**
  * The runs of `waits` wrote `working` declaring a box wait and went idle, and {@link HOLDER} is at work (or parked). One pass has registered the waits.
@@ -30,16 +33,29 @@ export async function boardOf(options: BoardOptions): Promise<Board> {
 
 /** The pool over a stand-in client, a herdr that can refuse prompts, and a clock the test moves, as `options` says. */
 function rigOf(options: BoardOptions): Rig {
-  const { waits, asks = [], client } = options;
-  const stub = stubClient();
-  stub.asks(asks);
+  const { waits, client } = options;
+  const stub = stubFor(options);
   const clock = { at: T0 };
   const herdr: Refusing = { refusing: false };
   const made = poolFixture({ keys: [...new Set([...Object.keys(waits), "NBF-2", HOLDER])], now: () => clock.at });
   const run = refusablePrompts(herdr, made);
-  const fleetTrial = fleetTrialVia({ command: [client ?? stub.script] });
+  const fleetTrial = noticesBy(options, fleetTrialVia({ command: [client ?? stub.script] }));
   const pool = made.restart({ codeHost: createFakeCodeHost(), herdr: run, fleetTrial, waitSeams: { fleetLeases: async () => stub.leases(), fleetJobStatus: async () => "{}" } });
   return { stub, clock, herdr, made, pool };
+}
+
+/** A stand-in client that lists the asks of `asks`, and knows no `trial notices` when `withoutNotices` says so. */
+function stubFor({ asks = [], withoutNotices = false }: BoardOptions): Rig["stub"] {
+  const stub = stubClient();
+  if (withoutNotices) stub.set("no-notices");
+  stub.asks(asks);
+  return stub;
+}
+
+/** `client`, whose notices call is answered with none in this process unless `realNotices` asks for the program: a board makes it every minute, and a test file may start only so many programs. */
+function noticesBy({ realNotices = false }: BoardOptions, client: FleetTrial): FleetTrial {
+  if (realNotices) return client;
+  return async (trialArguments) => (trialArguments[0] === "notices" ? '{"asks":[],"unread":null}' : client(trialArguments));
 }
 
 /** The herdr of `made`, which refuses a prompt while `herdr` says so. */
