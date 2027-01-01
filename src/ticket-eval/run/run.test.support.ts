@@ -110,7 +110,7 @@ const caseFile = ({ key, split = "development" }: CaseFixture) => ({ version: 1,
 const builderFile = ({ key, isWithoutPreWork, trialMinutes = 2 }: CaseFixture, preWork: string) => ({
   ticket: { key, title: "sum adds" }, acceptance: "sum adds", repository: "acme/widgets", preWorkCommit: isWithoutPreWork ? null : preWork,
   environment: { platform: "linux", node: null, packageManager: "npm" }, provider: null, model: null, modelIds: [], effort: null,
-  budgets: { trialMinutes, timeBudget: null }, check: { command: "npm test", from: "test" }, attachments: [],
+  budgets: { trialMinutes, timeBudget: null }, check: { command: "node --test", from: "test" }, attachments: [],
 });
 
 /** The results file of the run kept in `folder`. */

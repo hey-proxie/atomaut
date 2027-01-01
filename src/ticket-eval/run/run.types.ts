@@ -146,6 +146,8 @@ export type GroupRecorder = (group: ProcessGroup) => void;
 /** Where a run's report goes, and what cancels the run. */
 export type RunSignals = Readonly<{ write: (text: string) => void; cancelled: AbortSignal }>;
 
+export type LivePlaces = Readonly<{ outside: string; temporary: string; cwd: string }>;
+
 export type LiveAsk = Pinned & Readonly<{ ticketDir: string; maxUsd: number | null }>;
 
 export type ArmCheckout = Readonly<{ repository: string; revision: Revision; folder: string; modules: string }>;
@@ -156,6 +158,8 @@ export type CaseChoice = Readonly<{ cases: readonly string[]; set: string | null
 export type CasePlaces = Readonly<{ tree: string; folder: string; context: RunContext }>;
 
 export type HeldOutTests = Readonly<{ folder: string; removed: readonly string[] }>;
+
+export type RunFolders = Readonly<{ runFolder: string; recordFolder: string }>;
 
 export type OpenRun = Readonly<{ work: string; live: Readonly<{ add: GroupRecorder; close: () => void }> }>;
 
@@ -205,6 +209,5 @@ export type Worked = Readonly<{ judged: Judged; built: Built | null; interventio
 /** The part of a builder's outcome file a trial reads. */
 export type OutcomeKind = Readonly<{ kind?: unknown }>;
 
-export type Programs = { readable: Set<string>; path: Set<string>; home: string };
+export type Programs = { readable: Set<string>; path: Set<string>; hidden: readonly string[] };
 
-export type HostPrograms = Readonly<{ env: Readonly<Record<string, string | undefined>>; node?: string; home?: string }>;

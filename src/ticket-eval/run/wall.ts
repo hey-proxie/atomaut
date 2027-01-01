@@ -14,6 +14,8 @@ const SYSTEM = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc/alter
 /** What a program needs to reach a registry, given to the dependency install alone. */
 const NETWORK = ["/etc/resolv.conf", "/etc/hosts", "/etc/ssl", "/etc/ca-certificates", "/etc/pki", "/run/systemd/resolve"];
 const PACKAGE_MANAGERS = ["pnpm", "npm", "yarn"];
+/** `bwrap` by its whole path: a live builder's shell commands start outside the sandbox, where no name is looked up on a `PATH`. */
+export const BWRAP = ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"].find((path) => existsSync(path)) ?? "bwrap";
 
 const readOnly = (flag: string, paths: readonly string[]): string[] => paths.flatMap((path) => [flag, path, path]);
 
@@ -33,15 +35,19 @@ function wallArguments(wall: Wall): string[] {
   ];
 }
 
-/** A script that runs its one argument in `wall`, from the folder it is called in: what `CLAUDE_CODE_SHELL_PREFIX` names for a live builder. PURE. */
-export function wallScript(wall: Wall): string {
-  const words = wallArguments(wall).map(singleQuoted).join(" ");
-  return `#!/bin/bash\nexec bwrap ${words} --chdir "$PWD" -- /bin/bash -c "$1" < /dev/null\n`;
+/**
+ * A script that runs its one argument in `wall`: what `CLAUDE_CODE_SHELL_PREFIX` names for a live builder. PURE.
+ * @param wall the sandbox
+ * @param scratch a folder of the host's, which the sandbox sees as an empty one of its own, so nothing written there reaches the host
+ */
+export function wallScript(wall: Wall, scratch: string): string {
+  const words = [...walled(wall, []).slice(0, -1), "--tmpfs", scratch].map(singleQuoted).join(" ");
+  return `#!/bin/bash\nexec ${BWRAP} ${words} -- /bin/bash -c "$1" < /dev/null\n`;
 }
 
 /** Why this host can make no sandbox, or null when it can. */
 export function wallRefusal(): string | null {
-  const probe = spawnSync("bwrap", ["--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "true"], { encoding: "utf8" });
+  const probe = spawnSync(BWRAP, ["--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "true"], { encoding: "utf8" });
   if (probe.status === 0) return null;
   const [said] = (probe.stderr ?? "").trim().split("\n", 1);
   return `bwrap cannot make a sandbox on this host (${said || probe.error?.message || "it did not run"})`;
@@ -50,22 +56,24 @@ export function wallRefusal(): string | null {
 /**
  * Node and the package managers of the host, read-only, with corepack's downloads: a sandbox with no network runs the repository's own scripts with them.
  * @param environment the host's environment
+ * @param hidden the folders no sandbox may read: the host's home and the board's state directory. A folder that holds one of them is never bound.
  * @param node the Node that runs this command
- * @param home the host's home, which is never bound whole
  */
-export function toolchainOf(environment: Readonly<Record<string, string | undefined>>, node = process.execPath, home = homedir()): Toolchain {
+export function toolchainOf(environment: Readonly<Record<string, string | undefined>>, hidden: readonly string[], node = process.execPath): Toolchain {
   const realNode = realpathSync(node);
-  const programs: Programs = { readable: new Set([nodeFolder(realNode, home)]), path: new Set([dirname(realNode)]), home };
+  const programs: Programs = { readable: new Set([nodeFolder(realNode, hidden)]), path: new Set([dirname(realNode)]), hidden };
   const managers = packageManagersOn((environment.PATH ?? "").split(delimiter).filter(Boolean));
   for (const found of managers) addProgram(found, programs);
-  return withCorepack(programs, environment.COREPACK_HOME ?? join(home, ".cache", "node", "corepack"));
+  return withCorepack(programs, environment.COREPACK_HOME ?? join(homedir(), ".cache", "node", "corepack"));
 }
 
-/** The folder of Node's installation, or its `bin` alone where the installation of `node` holds `home`. */
-function nodeFolder(node: string, home: string): string {
+/** The folder of Node's installation, or its `bin` alone where the installation of `node` holds one of the `hidden` folders. */
+function nodeFolder(node: string, hidden: readonly string[]): string {
   const prefix = dirname(dirname(node));
-  return isInside(home, prefix) ? dirname(node) : prefix;
+  return isHoldingHidden(prefix, hidden) ? dirname(node) : prefix;
 }
+
+const isHoldingHidden = (folder: string, hidden: readonly string[]): boolean => hidden.some((each) => isInside(each, folder));
 
 const isInside = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder}${sep}`);
 
@@ -79,7 +87,7 @@ function addProgram(found: string, programs: Programs): void {
   const folders = [dirname(found), dirname(realpathSync(found))];
   for (const folder of folders) {
     const isRead = [...programs.readable, "/usr"].some((known) => isInside(folder, known));
-    if (!isRead && !isInside(programs.home, folder)) programs.readable.add(folder);
+    if (!isRead && !isHoldingHidden(folder, programs.hidden)) programs.readable.add(folder);
   }
   programs.path.add(folders[0]);
 }

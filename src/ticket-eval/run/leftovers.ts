@@ -1,7 +1,7 @@
 /**
  * What a run has on disk and running is written down before it starts, and removed when it ends. A run that crashed is cleaned up by the next `atomaut eval` command.
  */
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { processStart } from "../../messaging/listen/listener-lock.ts";
@@ -40,6 +40,7 @@ function writeRecord(runFolder: string, record: LiveRecord): void {
 function forget(runFolder: string, folders: readonly string[]): void {
   for (const folder of folders) removeTree(folder);
   rmSync(join(runFolder, LIVE_FILE), { force: true });
+  if (readdirSync(runFolder).length === 0) rmdirSync(runFolder);
 }
 
 /**
@@ -74,8 +75,8 @@ function isAlive(pid: number): boolean {
   }
 }
 
-/** Whether the number `pgid` may still be the run's group: its leader started at `start`, or has ended and left members. */
-const isRunsGroup = ({ pgid, start }: ProcessGroup): boolean => !isAlive(pgid) || isSameProcess(pgid, start);
+/** Whether `pgid` is still the run's group: its leader is the one that started at `start`. A group with no leader is left alone, since its number may be another's by now. */
+const isRunsGroup = ({ pgid, start }: ProcessGroup): boolean => start !== null && isSameProcess(pgid, start);
 
 /**
  * Ends the processes and removes the folders of each run under `stateDirectory` whose command is gone, and answers what it removed.

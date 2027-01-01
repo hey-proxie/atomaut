@@ -19,9 +19,18 @@ export function runHost(): RunHost {
   const settings = readTicketSettings();
   const { model, effort } = readChoice(join(settings.stateDir, "tickets", "choice.json"));
   return {
-    stateDir: settings.stateDir, isLiveOn: () => readTicketSettings().evalLive === true, tokenCap: settings.evalTokenCap,
+    stateDir: settings.stateDir, isLiveOn, tokenCap: settings.evalTokenCap,
     sourceOf: sourceFinder(settings), toolRoot: TOOL_ROOT, claude: "claude", model, effort, env: process.env, now: Date.now,
   };
+}
+
+/** `tickets.evalLive` as the host file has it now. A file that cannot be read turns it off. */
+function isLiveOn(): boolean {
+  try {
+    return readTicketSettings().evalLive === true;
+  } catch {
+    return false;
+  }
 }
 
 /** Reads a commit's history from the checkout `clones` name for its repository when that holds it, else from the code host. */

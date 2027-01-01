@@ -13,7 +13,7 @@ import type { Results } from "../results.types.ts";
 import { revisionOf } from "./arms.ts";
 import { selectedCases } from "./cases.ts";
 import { openLiveRun, runsDirectory, WORK_PREFIX } from "./leftovers.ts";
-import type { OpenRun, Planned, RunHost, Running, RunOptions, RunSignals } from "./run.types.ts";
+import type { OpenRun, Planned, RunFolders, RunHost, Running, RunOptions, RunSignals } from "./run.types.ts";
 import { git } from "./task-tree.ts";
 import { trialsOf } from "./trials.ts";
 import { wallRefusal } from "./wall.ts";
@@ -29,8 +29,9 @@ const CANCELLED = 130;
  */
 export async function runEvaluation(options: RunOptions, host: RunHost, signals: RunSignals): Promise<number> {
   const planned = plannedRun(options, host);
-  const runFolder = options.out ?? join(runsDirectory(host.stateDir), `run-${host.now()}-${process.pid}`);
-  const record = openRecord(runFolder, host);
+  const recordFolder = join(runsDirectory(host.stateDir), `run-${host.now()}-${process.pid}`);
+  const runFolder = options.out ?? recordFolder;
+  const record = openRecord({ runFolder, recordFolder }, host);
   try {
     const running = { host, runFolder, record, signals };
     return report(await trialsOf(planned, running), planned, running);
@@ -68,11 +69,11 @@ function revisionsOf(repository: string, options: RunOptions): Pick<Planned, "ba
   return { baseline, candidate };
 }
 
-/** The work folder and the record, kept in `runFolder`, of a run on `host`, which a crash leaves for the next command to remove. */
-function openRecord(runFolder: string, host: RunHost): OpenRun {
+/** The work folder and the record of a run on `host`, which a crash leaves for the next command to remove. The record is in `recordFolder`, where that command looks, wherever `runFolder` keeps the results. */
+function openRecord({ runFolder, recordFolder }: RunFolders, host: RunHost): OpenRun {
   mkdirSync(join(runFolder, "logs"), { recursive: true, mode: 0o700 });
   const work = mkdtempSync(join(host.env.TMPDIR ?? tmpdir(), WORK_PREFIX));
-  return { work, live: openLiveRun(runFolder, [work]) };
+  return { work, live: openLiveRun(recordFolder, [work]) };
 }
 
 /** Writes the report on `results`, judged by `plan`, into `runFolder`, prints it through `signals`, and answers the exit code. */

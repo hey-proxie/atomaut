@@ -86,12 +86,12 @@ Each case is run `trialsPerCase` times in each arm, and the order of the arms al
 
 Every command of a builder, the checks and the brief writer run in `bwrap`: an empty home, a cleared environment, no network, and one writable folder, the trial's own. It can read the system's program folders and the node toolchain, and nothing else: not the other arm, the held-out tests, your checkouts, the state directory or a credential. The one exception to "no network" is the dependency install, which runs before any builder and without the case's held-out files. A host where `bwrap` cannot make a sandbox (macOS, or a kernel that refuses user namespaces) runs nothing.
 
-A live builder's program, Claude Code itself, runs outside the sandbox, because it must reach the provider with your account. It is given no settings file, no MCP server and one tool, `Bash`, each command of which runs in the sandbox ([ADR 0031](../adr/0031-the-claude-reviewer.md)).
+A live builder's program, Claude Code itself, runs outside the sandbox, because it must reach the provider with your account. It starts in, and keeps its temporary files in, folders the sandbox cannot write, and no folder the sandbox can write is on its `PATH`. It is given no settings file, no MCP server and one tool, `Bash`, each command of which runs in the sandbox ([ADR 0031](../adr/0031-the-claude-reviewer.md)).
 
 ### Limits and stopping
 
 - **Time:** each trial has the case's `trialMinutes`. Past it, the trial is a `timeout`.
-- **Tokens:** no trial starts once `tickets.evalTokenCap` is spent. Trials already running finish.
+- **Tokens:** no trial starts once `tickets.evalTokenCap` is spent. Trials already running finish. A builder that was stopped or crashed before printing its result has an unknown count, which adds nothing to this cap.
 - **Dollars:** `--max-usd` is shared between the slots, and each builder is held to its share with `--max-budget-usd`. A trial whose cost is unknown is counted at its share.
 - **Switch:** `tickets.evalLive` is read again before every trial of a live run.
 - **Ctrl-C** ends the processes, removes the work folders and reports what ran. The rest is `not-started`, and the exit code is 130.

@@ -9,11 +9,12 @@ import { offlineEnvironment } from "../../run-eval/sandbox.ts";
 import { resultOf, tokensOfResult } from "../../run-eval/worker.ts";
 import { failureOf } from "../../run-eval/worker-run.ts";
 import { firstPrompt } from "../../ticket-mode/worker-files/worker-files.ts";
-import type { BuildAsk, Builder, Built, Launcher, LiveAsk, Pinned, Ran, RunHost } from "./run.types.ts";
-import { walled, wallScript } from "./wall.ts";
+import type { BuildAsk, Builder, Built, Launcher, LiveAsk, LivePlaces, Pinned, Ran, RunHost } from "./run.types.ts";
+import { BWRAP, walled, wallScript } from "./wall.ts";
 
 const LIVE_SETTINGS = JSON.stringify({ autoMemoryEnabled: false, skipDangerousModePermissionPrompt: true });
 const EXECUTABLE = 0o700;
+const CENTS = 100;
 
 const outputOf = ({ stdout, stderr }: Ran): string => `${stdout}${stderr}`;
 
@@ -28,7 +29,7 @@ const ended = (ran: Ran, reason: string | null): Pick<Built, "end" | "reason"> =
  * @param launch starts the sandbox
  */
 export const fakeBuilder = (script: string, launch: Launcher): Builder => async ({ wall, timeoutMs }) => {
-  const ran = await launch({ program: "bwrap", args: walled(wall, ["/bin/sh", "-c", script]), cwd: wall.cwd, env: {}, timeoutMs });
+  const ran = await launch({ program: BWRAP, args: walled(wall, ["/bin/sh", "-c", script]), cwd: wall.cwd, env: {}, timeoutMs });
   return { ...ended(ran, null), tokens: 0, costUsd: 0, output: outputOf(ran) };
 };
 
@@ -39,9 +40,9 @@ export const fakeBuilder = (script: string, launch: Launcher): Builder => async 
  * @param launch starts the program
  */
 export const liveBuilder = (host: RunHost, pinned: Pinned, launch: Launcher): Builder => async (ask) => {
-  const { box, wall, timeoutMs, maxUsd } = ask;
+  const { box, timeoutMs, maxUsd } = ask;
   const arguments_ = liveArguments({ ticketDir: join(box, "ticket"), ...pinned, maxUsd });
-  return liveOutcome(await launch({ program: host.claude, args: arguments_, cwd: wall.cwd, env: liveEnvironment(host, ask), timeoutMs }));
+  return liveOutcome(await launch({ program: host.claude, args: arguments_, cwd: outsideOf(box).cwd, env: liveEnvironment(host, ask), timeoutMs }));
 };
 
 /**
@@ -54,7 +55,7 @@ export const liveBuilder = (host: RunHost, pinned: Pinned, launch: Launcher): Bu
  */
 export function liveArguments({ ticketDir, model, effort, maxUsd }: LiveAsk): string[] {
   return [firstPrompt(ticketDir), "-p", "--output-format", "json", "--strict-mcp-config", "--setting-sources", "", "--tools", "Bash", "--dangerously-skip-permissions",
-    "--settings", LIVE_SETTINGS, "--model", model, "--effort", effort, ...(maxUsd === null ? [] : ["--max-budget-usd", maxUsd.toFixed(2)])];
+    "--settings", LIVE_SETTINGS, "--model", model, "--effort", effort, ...(maxUsd === null ? [] : ["--max-budget-usd", (Math.floor(maxUsd * CENTS) / CENTS).toFixed(2)])];
 }
 
 /**
@@ -65,13 +66,23 @@ export function liveArguments({ ticketDir, model, effort, maxUsd }: LiveAsk): st
  * @param ask.wall its sandbox
  */
 function liveEnvironment(host: RunHost, { box, wall }: BuildAsk): Record<string, string> {
-  const outside = `${box}.outside`;
+  const { outside, temporary } = outsideOf(box);
   const shell = join(outside, "wall.sh");
-  mkdirSync(outside, { recursive: true });
-  writeFileSync(shell, wallScript(wall), { mode: EXECUTABLE });
-  const temporary = join(box, "tmp");
-  const offline = offlineEnvironment(host.env, { standIns: join(box, "bin"), ghConfig: join(outside, "gh"), noHost: join(outside, "no-host.json") });
+  writeFileSync(shell, wallScript(wall, temporary), { mode: EXECUTABLE });
+  const offline = offlineEnvironment(host.env, { standIns: join(outside, "bin"), ghConfig: join(outside, "gh"), noHost: join(outside, "no-host.json") });
   return { ...offline, CLAUDE_CODE_SHELL_PREFIX: shell, CLAUDE_CODE_TMPDIR: temporary, TMPDIR: temporary };
+}
+
+/**
+ * The folders of the program of a live builder, beside the trial's `box` and never in it: what the sandbox can write, the program must not run, read or start in.
+ * @param box the trial's folder
+ */
+function outsideOf(box: string): LivePlaces {
+  const outside = `${box}.outside`;
+  const folders = { outside, temporary: join(outside, "tmp"), cwd: join(outside, "cwd") };
+  mkdirSync(folders.temporary, { recursive: true });
+  mkdirSync(folders.cwd, { recursive: true });
+  return folders;
 }
 
 /** What the program of a live builder printed and how it ended (`ran`), as the trial counts it. */

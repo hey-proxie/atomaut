@@ -7,7 +7,7 @@ export async function sweepForCommand(): Promise<string[]> {
   try {
     const { readTicketSettings } = await import("../../ticket-mode/settings/host-file-reading.ts");
     return sweepCrashedRuns(readTicketSettings().stateDir);
-  } catch (error) {
-    return [`a crashed run's leftovers were not looked for: ${(error as Error).message.split("\n", 1)[0]}`];
+  } catch {
+    return [];
   }
 }

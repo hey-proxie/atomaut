@@ -17,6 +17,6 @@ test("what a killed run left is removed by the next atomaut eval command", { ski
   await started.exited;
   assert.notDeepEqual(leftIn(world), []);
   const next = runNode({ dir: world.root, env: started.environment }, ROOT, ["src/bin.ts", "eval", "demo"]);
-  assert.match(next.output, /eval: removed what the crashed run mine left/);
+  assert.match(next.output, /eval: removed what the crashed run run-\d+-\d+ left/);
   await assertNothingLeft(world, started);
 });

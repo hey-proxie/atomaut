@@ -2,6 +2,7 @@
  * The trials of a run, some at a time. The first limit reached stops new starts, and every trial that was asked for has its row, with why it did not run.
  */
 import { existsSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { planHash } from "../plan.ts";
@@ -29,9 +30,16 @@ export async function trialsOf(planned: Planned, running: Running): Promise<Resu
   const turn = firstTurn(planned, running);
   logUse(planned, running.host);
   const slots = Array.from({ length: planned.options.jobs }, (_, at) => takeJobs(turn, planned.options.jobs - at));
-  await Promise.all(slots);
+  await allEnded(slots);
   turn.save();
   return resultsOf(planned, running.host, turn.trials);
+}
+
+/** Resolves once every one of `slots` has ended, and only then throws what one of them threw: nothing is removed under a builder that is still running. */
+async function allEnded(slots: readonly Promise<void>[]): Promise<void> {
+  const ended = await Promise.allSettled(slots);
+  const failed = ended.find((each) => each.status === "rejected");
+  if (failed !== undefined) throw failed.reason;
 }
 
 /** Everything the slots of a run share: the jobs of `planned`, and what `running` needs to do them. */
@@ -50,7 +58,7 @@ function firstTurn(planned: Planned, running: Running): Turn {
 function contextOf(options: RunOptions, { host, runFolder, record, signals }: Running): RunContext {
   const launch = launcher(record.live.add, signals.cancelled);
   const builder = options.isLive ? liveBuilder(host, pinnedOf(options, host), launch) : fakeBuilder(options.fake, launch);
-  return { work: record.work, logs: join(runFolder, "logs"), toolchain: toolchainOf(host.env), git, launch, builder, host };
+  return { work: record.work, logs: join(runFolder, "logs"), toolchain: toolchainOf(host.env, [homedir(), host.stateDir]), git, launch, builder, host };
 }
 
 const pinnedOf = ({ isLive, model, effort }: RunOptions, host: RunHost): Pinned => ({ model: model ?? (isLive ? host.model : FAKE_MODEL), effort: effort ?? host.effort });
