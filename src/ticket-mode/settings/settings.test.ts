@@ -366,6 +366,7 @@ test("tickets.preflight: absent is none, and each command carries its name, its 
 test("HEY-637: a machine that says nothing of tickets.evalLive starts no live eval run", () => {
   assert.equal(parseTicketSettings({ clones }, { home: "/home/me" }).evalLive, false);
   assert.equal(parseTicketSettings({ clones, tickets: { evalLive: true } }, { home: "/home/me" }).evalLive, true);
+  assert.throws(() => parseTicketSettings({ clones, tickets: { evalLive: "yes" } }, { home: "/home/me" }), /`tickets\.evalLive` in the host file must be true or false/);
 });
 
 test("A11-431: a machine names the tokens one worker eval run may spend, 300 million by default, and a cap that is not a whole number of 1 or more is refused by name", () => {

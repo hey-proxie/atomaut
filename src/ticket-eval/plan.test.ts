@@ -37,6 +37,8 @@ test("results are read strictly: a wrong field of a run, a revision or a trial i
   const trial = (changed: object) => ({ trials: [{ ...results.trials[0], ...changed }] });
   assert.deepEqual(parseResults(JSON.stringify(results)), results);
   refused({ mode: "real" }, /mode must be simulated or live/);
+  for (const holdoutUses of [-1, 1.5, "2"]) refused({ holdoutUses }, /holdoutUses must be a whole number from 0/);
+  assert.equal(parseResults(JSON.stringify({ ...results, holdoutUses: 2 })).holdoutUses, 2);
   refused({ cases: ["a", "a"] }, /each once/);
   refused({ cases: [1] }, /a list of case names/);
   refused(trial({ checks: 5 }), /checks must be/);
