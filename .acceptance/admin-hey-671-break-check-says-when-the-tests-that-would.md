@@ -2,7 +2,12 @@ break-check reads the tests that a run without a fault skipped, from a report or
 
 Acceptance:
 ```bash
-for f in one-run/output-verdict verdict trials table journal break-check-skipped.e2e; do node --import ./src/test-host/test-host-setup.ts --test "src/break-check/$f.test.ts" || exit 1; done
+node --import ./src/test-host/test-host-setup.ts --test src/break-check/one-run/output-verdict.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/break-check/verdict.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/break-check/trials.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/break-check/table.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/break-check/journal.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/break-check/break-check-skipped.e2e.test.ts
 ```
 
 Consumer-declaration: none -- no file a host or project declares changes.
