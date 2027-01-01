@@ -2,5 +2,5 @@ A lease whose caller named no `--jobs` gives cores back, down to a fair share, t
 
 Acceptance:
 ```bash
-node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/jobserver/desk-fair-share.test.ts src/ticket-mode/jobserver/desk/waiting-list.test.ts src/ticket-mode/budget-waits/card.test.ts src/ticket-mode/jobserver/budget-command/show.test.ts src/ticket-mode/jobserver/desk-kept-cores.test.ts src/break-check/host-share/kept-cores.test.ts src/ticket-mode/jobserver/budget-command/share-words.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/jobserver/desk-fair-share.test.ts src/ticket-mode/jobserver/desk/waiting-list.test.ts src/ticket-mode/budget-waits/card.test.ts src/ticket-mode/jobserver/budget-command/show.test.ts src/ticket-mode/jobserver/desk-kept-cores.test.ts src/break-check/host-share/kept-cores.test.ts src/ticket-mode/jobserver/budget-command/share-words.test.ts src/ticket-mode/jobserver/budget-command-kept-cores.test.ts
 ```
