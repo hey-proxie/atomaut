@@ -44,10 +44,11 @@ test("a UI test is one under ui/", () => {
 
 const naming = (file: string, title: string): Journey => ({ ...journey, tests: [{ file, title }] });
 
-test("only the UI's named tests are matched, each by the title inside its groups, its marks read as text", () => {
-  const pattern = namePatternOf([naming(FILE, "a group > saves (once) at $width px?"), naming("src/b.test.ts", "the suite's")]);
-  assert.equal(pattern.test("a group saves (once) at $width px?"), true);
-  assert.deepEqual(["a group saves once at $width px", "the suite's", "another"].map((name) => pattern.test(name)), [false, false, false]);
+test("only the UI's named tests are matched, each by its whole name with its groups, its marks read as text", () => {
+  const pattern = namePatternOf([naming(FILE, "a group > saves (once) at $width px?"), naming(FILE, "queues"), naming("src/b.test.ts", "the suite's")]);
+  assert.deepEqual(["a group > saves (once) at $width px?", "queues"].map((name) => pattern.test(name)), [true, true]);
+  const others = ["a group > saves once at $width px", "saves (once) at $width px?", "not a group > saves (once) at $width px?", "queues twice", "never queues", "the suite's"];
+  assert.deepEqual(others.filter((name) => pattern.test(name)), []);
 });
 
 test("the UI is built and its files are run from its folder, and their results are named from the repository's root", () => {

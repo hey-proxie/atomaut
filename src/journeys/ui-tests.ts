@@ -8,10 +8,10 @@ export const isUiTest = (file: string): boolean => file.startsWith(UI_FOLDER);
 const NOT_INSTALLED = "the UI's packages are not installed: run `pnpm --dir ui install`";
 const NO_CHROMIUM = "Chromium is not installed: run `pnpm --dir ui exec playwright-core install chromium`";
 
-/** What matches the UI's tests that `journeys` name, by the title each has inside its groups. */
+/** What matches the UI's tests that `journeys` name and no other: the whole of each title, which is how the runner names a test to a pattern that holds the `>` between its groups. */
 export function namePatternOf(journeys: readonly Journey[]): RegExp {
-  const titles = journeys.flatMap(({ tests }) => tests.filter(({ file }) => isUiTest(file)).map(({ title }) => title.replace(/^.* > /, "")));
-  return new RegExp(titles.map((title) => title.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)).join("|"));
+  const titles = journeys.flatMap(({ tests }) => tests.filter(({ file }) => isUiTest(file)).map(({ title }) => title));
+  return new RegExp(`^(?:${titles.map((title) => title.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)).join("|")})$`);
 }
 
 /**
