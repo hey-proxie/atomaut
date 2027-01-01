@@ -39,9 +39,9 @@ async function watchAlone(context: PoolContext): Promise<void> {
 
 /** One watch over the organisations of `context`: what it finds is held for the gate, and written when it changed. */
 async function watch(context: PoolContext): Promise<void> {
-  await refreshLine(context);
+  const { minutes } = await refreshLine(context);
   const held = heldLine(context);
-  const line = await watched(context, held.line, held.settings?.minutes ?? 0);
+  const line = await watched(context, held.line, minutes);
   const isChanged = JSON.stringify(line) !== JSON.stringify(held.line);
   held.line = line;
   if (isChanged && Object.keys(line.organisations).length > 0) await writeGithubLine(context.settings.stateDir, line);

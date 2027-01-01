@@ -17,6 +17,9 @@ export type FitState = { claims: (Claim & Readonly<{ for: string }>)[]; readonly
 /** What a pass has settled so far that a reading of its filled starts takes: the answers to those asked, and the gate that holds for GitHub. */
 export type PassSoFar = Readonly<{ asked: Asked; github: GithubGate }>;
 
+/** Where one pass keeps its answers: why each held run waits, and the GitHub gate told of each start. */
+export type Admitting = Readonly<{ waiting: Map<string, Wait>; github: GithubGate }>;
+
 /** What a pass keeps for its filled starts: whether a run is filled, and the one answer to them, once one has been asked about. */
 export type FilledStarts = Readonly<{ isFilled: IsFilled; asked: Map<string, Wait | null>; lineOf: LineOf }>;
 

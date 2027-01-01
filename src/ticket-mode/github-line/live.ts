@@ -18,11 +18,12 @@ const pools = new WeakMap<PoolContext, Held>();
 /** What was said of a host file that could not be read, by pool. */
 const said = new WeakMap<PoolContext, string>();
 
-/** Read the settings again for `context`, and on the first call the line a board before this one kept, so a restart forgets no hold. */
-export async function refreshLine(context: PoolContext): Promise<void> {
+/** Read the settings again for `context`, and on the first call the line a board before this one kept, so a restart forgets no hold. Answers the settings now in force. */
+export async function refreshLine(context: PoolContext): Promise<LineSettings> {
   const held = heldLine(context);
   held.line ??= await readGithubLine(context.settings.stateDir);
   held.settings = await liveSettings(context, held.settings);
+  return held.settings;
 }
 
 /** What the pool `context` holds of the line, empty before {@link refreshLine}. */
