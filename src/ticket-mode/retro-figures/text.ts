@@ -1,4 +1,5 @@
 /** The words of `retro`'s answer, for the MCP's tool and the command. PURE. */
+import { scorecardLines } from "../scorecard/text.ts";
 import type { Duration, RetroAnswer, Shown, Tally, TallySection } from "./figures.types.ts";
 
 /** The most runs a line names without `detail`. */
@@ -23,7 +24,7 @@ export function retroText(answer: RetroAnswer, shown: Shown = BRIEF): string {
   });
   const both = answer.inTwoRepositories === 0 ? [] : [`${answer.inTwoRepositories} runs have work in two repositories and count in each.`];
   const head = `Retro of ${dayWords(answer.since)}Z to ${dayWords(answer.until)}Z`;
-  return [head, ...timeLines, ...both, ...counted, ...answer.notes.map((note) => `Note: ${note}`)].join("\n");
+  return [head, ...timeLines, ...both, ...counted, ...answer.notes.map((note) => `Note: ${note}`), ...scorecardLines(answer.scorecard)].join("\n");
 }
 
 /** The line of `figure`, naming as many runs as `shown` says. PURE. */
