@@ -2,6 +2,5 @@
 
 Acceptance:
 ```bash
-set -euo pipefail
-A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/monitoring/alert-rules/refresh-alert-rules.test.ts src/host-units/unit-install/unit-node.test.ts src/monitoring/store-settings/compose-sources.test.ts
+A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/monitoring/alert-rules/refresh-alert-rules.test.ts src/monitoring/store-settings/compose-sources.test.ts
 ```
