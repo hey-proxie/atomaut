@@ -143,10 +143,13 @@ function linkModules(source: string, clone: string): void {
   if (existsSync(modules) && !existsSync(join(clone, "node_modules"))) symlinkSync(modules, join(clone, "node_modules"));
 }
 
-/** Opens the draft. What `pr:open`'s sender says is written for a run the board watches, so it is kept, and shown only when the create fails. */
+/**
+ * Opens the draft for the branch `head` against `branch` of `repository`, with the body in `bodyFile`, through `codeHost`. What `pr:open`'s sender says is written for a run the board watches, so it is
+ * kept, and shown only when the create fails.
+ */
 function send({ target: { repository, branch }, head }: Remade, bodyFile: string, { codeHost }: PublishDependencies): void {
   const rest = ["--repo", repository, "--head", head, "--base", branch, "--draft", "--title", TITLE, "--body-file", bodyFile];
   const said: string[] = [];
-  const code = sendToGitHub("create", rest, { run: codeHost.gh, git: () => head, owner: () => null, arm: false, err: (line) => said.push(line) });
+  const code = sendToGitHub("create", rest, { run: codeHost.gh, git: () => head, owner: () => null, arm: false, err: (line) => { said.push(line); } });
   if (code !== 0) throw new Error(`the draft was not opened. ${head} is pushed, so the same command again opens it\n${said.join("")}`);
 }

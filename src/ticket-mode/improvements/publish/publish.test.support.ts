@@ -21,7 +21,7 @@ const MADE = { clone: "/clone", base: "b", candidate: "c", path: "src/ticket-mod
 /** Candidates that answer `made` and make nothing. */
 const candidatesOf = (made: typeof MADE): Candidates => ({ make: () => made, open: () => ({ clone: "/clone", base: "b", brief: "" }), insert: () => made, writesAnotherBrief: () => Promise.resolve(true) });
 
-/** A qualified proposal, and what publishes it with its git and code host standing in: no program is started. */
+/** A qualified proposal that adds `passage`, and what publishes it with its git and code host standing in: no program is started. */
 export async function standInWorld(passage = MADE.passage): Promise<StandInWorld> {
   const { board } = repeatedFailure(60);
   const id = await qualifiedId({ board, now: () => NOW, toolRoot: "/tool", evaluator: standIn().evaluator, candidates: candidatesOf({ ...MADE, passage }), settings: () => ON }, "example.patch");
