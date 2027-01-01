@@ -33,8 +33,9 @@ for (const file of named.length > 0 ? named : readdirSync(".").filter((name) => 
   globalThis.afterAll = (body) => { after = body; };
   globalThis.test = (name, body) => {
     let status = "pass";
-    try { body(); } catch { status = "fail"; }
-    tests.push({ testPath: file, fullName: name, name, status });
+    let errors;
+    try { body(); } catch (error) { status = "fail"; errors = [{ message: error.message }]; }
+    tests.push({ testPath: file, fullName: name, name, status, errors });
   };
   let status = "pass";
   try { await import(resolve(file)); after(); } catch { status = "fail"; }

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { TestId, TestRun, TestStatus } from "../run/scoring/scoring.types.ts";
 import { keyOf } from "../run/scoring/test-report.ts";
-import { sortTests, unsteadyTests } from "./sort-tests.ts";
+import { sortTests, unsteadyTests, withErrorLines } from "./sort-tests.ts";
 
 const FILE = "a.test.ts";
 const key = (title: string) => keyOf({ file: FILE, title });
@@ -33,6 +33,14 @@ test("a change on the base alone is unsteady too", () => {
   const first = { merged: runOf({ one: "passed" }), base: runOf({ one: "failed" }) };
   assert.deepEqual(unsteadyTests(first, { merged: first.merged, base: runOf({ one: "passed" }) }), new Set([key("one")]));
   assert.deepEqual(unsteadyTests(first, first), new Set());
+});
+
+test("a set-aside test keeps the error line of the first run that has one, and a test with none keeps none", () => {
+  const failing = (title: string, error?: string): TestRun => new Map([[key(title), { file: FILE, title, name: title, status: "failed", ...(error !== undefined && { error }) }]]);
+  const sorted = sortTests({ merged: runOf({ flips: "passed", broken: "failed" }), base: runOf({}), heldOutFiles: [], unsteady: new Set([key("flips")]) });
+  const runs = [failing("broken", "first"), failing("flips"), failing("flips", "second"), failing("broken", "later")];
+  assert.deepEqual(withErrorLines(sorted, runs).setAside.map(({ title, error }) => [title, error]), [["broken", "first"], ["flips", "second"]]);
+  assert.deepEqual(withErrorLines(sorted, []).setAside, sorted.setAside);
 });
 
 test("a held-out file the merged solution reports no test of is set aside as a whole", () => {

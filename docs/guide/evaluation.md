@@ -81,8 +81,10 @@ Before a trial is scored, the listed test files and the runner's config are put 
 - When only a helper of a held-out test file changed, a set-aside test that uses it is not recognised as the ticket's.
 - Held-out tests import the names the merged work chose. A right solution with other names fails them.
 - The tests run the builder's code, which could write the report they are judged by, as it could fake a check's exit status.
-- A hook that fails after its tests passed, or an error outside any test, is not one test's result and fails nothing.
+- In a file that did not pass as a whole on the merged solution, a hook that fails after its tests passed fails nothing.
 - A test that is unsteady but agreed in every calibration run can fail a right solution.
+
+The first line of each set-aside test's error is kept in `scoring.json`, with secrets, addresses and paths taken out. The table never holds the line, only whether it names a cgroup or systemd, the suite slots, herdr or none of these, and the list of set-aside tests is grouped by that. A scoring made before lines were kept gives one ungrouped list.
 
 A case with a scoring is reported from it and not measured again, unless `--again` is given, so a stopped calibration goes on where it was. Calibrating every case takes hours, and one booking of the budget holds its cores for as long as it runs, so on a shared host measure a few cases at a time, each part its own `atomaut budget run --jobs=5` with `--case` for its cases, and print the whole table with one last run. `--jobs` follows the rule of `run`. `--out` writes `result.json` and `table.md`. Logs stay in `<stateDir>/evals/runs/`. It runs no builder, has no `--live` and logs no holdout use. It exits 0 when every case was settled, scorable or not, 2 for a refused command and 130 when cancelled.
 

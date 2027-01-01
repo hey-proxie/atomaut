@@ -2,7 +2,7 @@
  * Types of `atomaut eval calibrate`: what is asked, a case on its way to a scoring, and the table that is published.
  */
 import type { Box, ReadyCase, RunContext, RunHost, RunSignals } from "../run/run.types.ts";
-import type { Proof, Scoring, SetAside, TestRun } from "../run/scoring/scoring.types.ts";
+import type { Proof, Scoring, SetAsideKind, TestId, TestRun } from "../run/scoring/scoring.types.ts";
 
 export type CalibrateOptions = Readonly<{ cases: readonly string[]; jobs: number; isAgain: boolean; out: string | null }>;
 
@@ -63,9 +63,15 @@ export type LogFile = Readonly<{ name: string; text: string }>;
 
 export type RunName = Readonly<{ name: TreeName; number: number }>;
 
-export type ProofAsk = Readonly<{ plan: CasePlan; measuring: Measuring; first: Trees<TestRun>; unsteady: ReadonlySet<string> }>;
+export type ProofAsk = Readonly<{ plan: CasePlan; measuring: Measuring; first: Trees<TestRun>; second: Trees<TestRun>; unsteady: ReadonlySet<string> }>;
 
 export type PlannedTests = Readonly<{ isWholeSuite: boolean; files: readonly string[] }>;
+
+/** What the error line of a set-aside test names of the host. */
+export type Need = "cgroup" | "suite-slots" | "herdr" | "not-named";
+
+/** A set-aside test as it is published: without its error line, and with what that line names, when one was kept. */
+export type Published = TestId & Readonly<{ kind: SetAsideKind; need?: Need }>;
 
 /** One row of the published table. It holds nothing private: no output, path, host name or ticket text. */
 export type Row = Readonly<{
@@ -78,7 +84,7 @@ export type Row = Readonly<{
   base: Proof | null;
   targets: number;
   guards: number;
-  setAside: readonly SetAside[];
+  setAside: readonly Published[];
 }>;
 
 export type Table = Readonly<{ version: 1; measuredAt: string | null; node: string | null; cases: number; scorable: number; setAside: number; rows: readonly Row[] }>;

@@ -18,7 +18,7 @@ import { toolchainOf, wallRefusal } from "../run/wall.ts";
 import type { CalibrateOptions, Calibrating, CapturedPull, CasePlan, Finding, Row, Session, SessionPlaces, Table, Task } from "./calibrate.types.ts";
 import { measureCase, planCase, removeTrees, unmeasured, UnscorableError } from "./measure.ts";
 import { Slots } from "./slots.ts";
-import { caseTable, renderTable, tableOf, totalsLine } from "./table.ts";
+import { caseTable, published, renderTable, tableOf, totalsLine } from "./table.ts";
 
 const CANCELLED = 130;
 /** Some case could not be measured, and is not marked either. */
@@ -143,7 +143,7 @@ function rowOf({ key, split, folder }: CaseInput, failure: string | undefined): 
   return {
     ticket: key, pullRequest: pullRequestOf(folder), set: split, scorable: reason === null, reason,
     merged: scoring?.proof.merged ?? null, base: scoring?.proof.base ?? null,
-    targets: scoring?.targets.length ?? 0, guards: scoring?.guards.length ?? 0, setAside: scoring?.setAside ?? [],
+    targets: scoring?.targets.length ?? 0, guards: scoring?.guards.length ?? 0, setAside: (scoring?.setAside ?? []).map((test) => published(test)),
   };
 }
 

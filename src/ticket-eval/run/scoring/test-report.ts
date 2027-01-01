@@ -1,6 +1,7 @@
 /**
  * The JSON report of an rstest run, read into one result for each test. PURE.
  */
+import { errorLine } from "./error-line.ts";
 import type { Reported, ReportedFile, ReportFile, TestId, TestResult, TestRun, TestStatus } from "./scoring.types.ts";
 
 /** A test that ran twice under one title counts by its worst result. */
@@ -31,8 +32,13 @@ function reportIn(text: string): ReportFile | null {
 function wholeResults({ files, unhandledErrors }: ReportFile): TestResult[] {
   const listed = Array.isArray(files) ? files as readonly ReportedFile[] : [];
   const isClean = !Array.isArray(unhandledErrors) || unhandledErrors.length === 0;
-  const run = whole("", isClean ? "passed" : "failed");
-  return [run, ...listed.map(({ testPath, status }) => whole(String(testPath), STATUSES[String(status)] ?? "failed"))];
+  const run = { ...whole("", isClean ? "passed" : "failed"), ...keptError(unhandledErrors) };
+  return [run, ...listed.map(({ testPath, status, errors }) => ({ ...whole(String(testPath), STATUSES[String(status)] ?? "failed"), ...keptError(errors) }))];
+}
+
+function keptError(errors: unknown): Pick<TestResult, "error"> {
+  const error = errorLine(errors);
+  return error === undefined ? {} : { error };
 }
 
 const whole = (file: string, status: TestStatus): TestResult => ({ file, title: "", name: "", status });
@@ -46,8 +52,8 @@ function worstOfEach(results: readonly TestResult[]): TestRun {
 
 function resultOf(reported: unknown): TestResult | null {
   if (typeof reported !== "object" || reported === null) return null;
-  const { testPath: file, fullName: title, name, status } = reported as Reported;
+  const { testPath: file, fullName: title, name, status, errors } = reported as Reported;
   const known = STATUSES[String(status)];
   if (typeof file !== "string" || typeof title !== "string" || known === undefined) return null;
-  return { file, title, name: typeof name === "string" ? name : title, status: known };
+  return { file, title, name: typeof name === "string" ? name : title, status: known, ...keptError(errors) };
 }

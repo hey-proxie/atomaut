@@ -24,4 +24,5 @@ test("a case whose ticket's test fails is measured again with --again, marked, a
   assert.match(printed, /0 of 1 cases are scorable\. 2 tests were set aside/);
   const table = JSON.parse(readFileSync(join(out, "result.json"), "utf8")) as Table;
   assert.deepEqual(table.rows.map(({ ticket, scorable }) => [ticket, scorable]), [["ABC-2", false]]);
+  assert.deepEqual(table.rows[0].setAside.find(({ title }) => title === "needs the host"), { file: "host.test.mjs", title: "needs the host", kind: "failed", need: "not-named" });
 });

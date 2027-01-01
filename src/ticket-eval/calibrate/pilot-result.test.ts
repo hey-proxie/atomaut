@@ -34,6 +34,12 @@ test("the totals and the published tables are those of the rows", () => {
   for (const part of [totalsLine(result), caseTable(result), setAsideList(result)]) assert.ok(readme.includes(part), part.slice(0, 80));
 });
 
+test("a list with no kept error line says it is not grouped, and guesses nothing of what a test needs", () => {
+  assert.ok(result.rows.every(({ setAside }) => setAside.every(({ need }) => need === undefined)));
+  assert.match(readme, /The list is not grouped by what each test needs from the host: the calibration kept no output per test, so that cannot be known\./);
+  assert.doesNotMatch(readme, /From their files and titles/);
+});
+
 test("neither file holds an absolute path, a home folder or an address", () => {
   for (const text of [JSON.stringify(result, null, 1), readme]) assert.doesNotMatch(text, /(^|[\s"'`(=])(\/home\/|\/Users\/|\/tmp\/|~\/)|[\w.+-]+@[\w-]+\.[a-z]{2,}|\b\d{1,3}(\.\d{1,3}){3}\b/m);
 });

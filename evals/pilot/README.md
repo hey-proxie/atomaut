@@ -33,11 +33,12 @@ A scorable case passes on its targets (tests that fail on the untouched base and
 
 - HEY-653: the merged diff does not apply to the pre-work commit.
 - HEY-572: the merged diff imports a function that the branch got from a merge of main, and that the pre-work commit does not have. Its ticket's own tests pass on the host at the merge commit.
-- HEY-634, HEY-596, HEY-584: a test of the ticket itself needs the host (its cgroup and systemd, or its suite slots), which a trial's sandbox does not give, so it cannot tell a right answer from a wrong one.
+- HEY-634 and HEY-584: a test of the ticket itself was skipped in the sandbox, so nothing there says whether an answer to it is right.
+- HEY-596: a test of the ticket itself failed on the merged solution in the sandbox.
 
 ## Tests set aside
 
-A test set aside in several cases is counted once for each in the totals; the 417 different lines below each name their cases. From their files and titles, many need what only the host has: a cgroup and systemd, the host's suite slots, or herdr. The calibration keeps no error output of a test, so the cause of each was not read.
+A test set aside in several cases is counted once for each in the totals; the 417 different lines below each name their cases. The list is not grouped by what each test needs from the host: the calibration kept no output per test, so that cannot be known.
 
 - `plugins/voice/helper-link/voice-helper-build.e2e.test.ts`: the capture, run by the helper's own --self-test with a stand-in engine and real notifications: a client or an audio change from the engine that finds it stopped opens it again (skipped): HEY-596, HEY-573, HEY-558
 - `src/acceptance-commands/fleet-or-lab-rules-unchanged.test.ts`: ROUTED_TO, FLEET_LAB_PATTERNS and fleetOrLabAcceptance are byte-identical to origin/main; an edited fixture fails the check (skipped): HEY-596, HEY-573, HEY-558

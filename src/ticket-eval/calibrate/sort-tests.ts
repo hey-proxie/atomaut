@@ -8,6 +8,7 @@
  * | set aside | failed, skipped or unsteady | any | not used, counted and named |
  */
 import type { SetAside, TestId, TestRun } from "../run/scoring/scoring.types.ts";
+import { keyOf } from "../run/scoring/test-report.ts";
 import type { Sorted, Sorting, Trees } from "./calibrate.types.ts";
 
 const order = (a: TestId, b: TestId): number => a.file.localeCompare(b.file) || a.title.localeCompare(b.title);
@@ -29,6 +30,16 @@ export function sortTests({ merged, base, heldOutFiles, unsteady }: Sorting): So
   }
   setAside.push(...goneFrom(merged, base, unsteady));
   return { targets: targets.toSorted(order), guards: guards.toSorted(order), setAside: setAside.toSorted(order), cleanFiles: cleanFilesOf(merged, unsteady) };
+}
+
+/** `sorted`, each set-aside test with the error line of the first of `runs` that has one for it. */
+export function withErrorLines(sorted: Sorted, runs: readonly TestRun[]): Sorted {
+  return { ...sorted, setAside: sorted.setAside.map((test) => ({ ...test, ...errorAmong(keyOf(test), runs) })) };
+}
+
+function errorAmong(key: string, runs: readonly TestRun[]): Pick<SetAside, "error"> {
+  const error = runs.map((run) => run.get(key)?.error).find((line) => line !== undefined);
+  return error === undefined ? {} : { error };
 }
 
 const singleTests = (merged: TestRun) => [...merged].filter(([, { title }]) => title !== "");

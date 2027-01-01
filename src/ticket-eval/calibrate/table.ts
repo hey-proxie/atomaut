@@ -2,7 +2,7 @@
  * The scorings of the cases as one table, in JSON and in Markdown. It is made to be published, so a row holds only keys, numbers, reasons and the names of public tests. PURE.
  */
 import type { SetAside, SetAsideKind } from "../run/scoring/scoring.types.ts";
-import type { Row, Table } from "./calibrate.types.ts";
+import type { Need, Published, Row, Table } from "./calibrate.types.ts";
 
 const KINDS: Readonly<Record<SetAsideKind, string>> = { failed: "failed on the merged solution", skipped: "skipped", unsteady: "unsteady" };
 
@@ -33,10 +33,42 @@ export const caseTable = ({ rows }: Table): string => [
   ...rows.map(rowLine),
 ].join("\n");
 
-const testLine = ({ file, title, kind }: SetAside): string => `- \`${file}\`${title === "" ? " (the whole file)" : `: ${title}`} (${KINDS[kind]})`;
+const NAMED: readonly (readonly [Need, RegExp])[] = [["cgroup", /cgroup|systemd/i], ["suite-slots", /suite[ -]?slot/i], ["herdr", /herdr/i]];
+
+/** The heading of each group of the list. Each says what the error line holds and no more. */
+const HEADINGS: Readonly<Record<Need | "no-line", string>> = {
+  cgroup: "The error line names a cgroup or systemd",
+  "suite-slots": "The error line names the suite slots",
+  herdr: "The error line names herdr",
+  "not-named": "The error line names none of these",
+  "no-line": "No error line (a skipped test has none)",
+};
+
+/** The set-aside `test` as it is published. Its error line stays with the case. */
+export function published(test: SetAside): Published {
+  const { file, title, kind, error } = test;
+  const need = error === undefined ? undefined : NAMED.find(([, words]) => words.test(error))?.[0] ?? "not-named";
+  return { file, title, kind, ...(need !== undefined && { need }) };
+}
+
+const testLine = ({ file, title, kind }: Published): string => `- \`${file}\`${title === "" ? " (the whole file)" : `: ${title}`} (${KINDS[kind]})`;
+
+/** Each set-aside test of the `rows` once, with its cases: in groups by what its error line names, when any line was kept, else as one list. */
+export function setAsideList({ rows }: Table): string {
+  const isKept = rows.some(({ setAside }) => setAside.some(({ need }) => need !== undefined));
+  return isKept ? groupsOf(rows) : listOf(rows);
+}
+
+function groupsOf(rows: readonly Row[]): string {
+  const groups = Object.entries(HEADINGS).map(([group, heading]) => {
+    const list = listOf(rows.map((row) => ({ ...row, setAside: row.setAside.filter(({ need }) => (need ?? "no-line") === group) })));
+    return list === "" ? "" : `### ${heading}\n\n${list}`;
+  });
+  return groups.filter((group) => group !== "").join("\n\n");
+}
 
 /** Each set-aside test of the `rows` once, by its path and title, with the cases it was set aside in. */
-export function setAsideList({ rows }: Table): string {
+function listOf(rows: readonly Row[]): string {
   const tickets = new Map<string, string[]>();
   for (const { ticket, setAside } of rows) {
     const listed = setAside.map(testLine);

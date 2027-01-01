@@ -20,6 +20,12 @@ test("a title that ran twice counts by its worst result, whichever came first", 
   }
 });
 
+test("the error line of a test, of a file and of the run is read with it", () => {
+  const errors = [{ message: "boom\nmore" }];
+  const run = parseTestReport(JSON.stringify({ tests: [{ ...listed("breaks", "fail"), errors }], files: [{ testPath: "a.test.ts", status: "fail", errors }], unhandledErrors: errors }));
+  assert.deepEqual([...(run?.values() ?? [])].map(({ error }) => error), ["boom", "boom", "boom"]);
+});
+
 test("what is no report is none", () => {
   for (const text of ["", "no", "{}", textOf(null), textOf({ fullName: "x", status: "pass" }), textOf({ testPath: "a", status: "pass" }), textOf(listed("x", "odd")), "null"]) assert.equal(parseTestReport(text), null, text);
 });

@@ -16,7 +16,7 @@ import { overlayScript, runTests, SUITE_CONFIG, TESTING } from "../run/scoring/t
 import { inWall } from "../run/wall.ts";
 import type { CasePlan, Finding, LogFile, Measuring, PlannedTests, ProofAsk, RunName, Sorted, TreeName, TreeRun, Trees } from "./calibrate.types.ts";
 import { isTestFile, plannedTests } from "./plan-output.ts";
-import { sortTests, unsteadyTests } from "./sort-tests.ts";
+import { sortTests, unsteadyTests, withErrorLines } from "./sort-tests.ts";
 import { ticketTestAmong } from "./ticket-tests.ts";
 
 const WORKERS = 2;
@@ -139,18 +139,19 @@ function proofsOf({ merged, base }: Trees<boolean>): Finding["proof"] {
 
 async function testsFinding(plan: CasePlan, measuring: Measuring): Promise<Finding> {
   const first = await round(plan, measuring, 1);
-  const sorted = sortTests({ ...first, heldOutFiles: plan.heldOutFiles, unsteady: new Set() });
+  const sorted = withErrorLines(sortTests({ ...first, heldOutFiles: plan.heldOutFiles, unsteady: new Set() }), [first.merged, first.base]);
   const refused = refusalOf(plan, sorted, first);
   if (refused !== null) return findingOf(plan, sorted, { reason: refused });
   const second = await round(plan, measuring, 2);
   const unsteady = unsteadyTests(first, second);
   if (unsteady.size === 0) return proved(plan, sorted, second);
-  return provedAgain({ plan, measuring, first, unsteady });
+  return provedAgain({ plan, measuring, first, second, unsteady });
 }
 
-/** Sorts the `first` runs of the `plan` again without the `unsteady` tests, and proves that sorting with a third run, made as `measuring` says. */
-async function provedAgain({ plan, measuring, first, unsteady }: ProofAsk): Promise<Finding> {
-  const steady = sortTests({ ...first, heldOutFiles: plan.heldOutFiles, unsteady });
+/** Sorts the `first` runs of the `plan` again without the `unsteady` tests, which differed in the `second`, and proves that sorting with a third run, made as `measuring` says. */
+async function provedAgain({ plan, measuring, first, second, unsteady }: ProofAsk): Promise<Finding> {
+  const runs = [first.merged, first.base, second.merged, second.base];
+  const steady = withErrorLines(sortTests({ ...first, heldOutFiles: plan.heldOutFiles, unsteady }), runs);
   const refused = refusalOf(plan, steady, first);
   return refused === null ? proved(plan, steady, await round(plan, measuring, 3)) : findingOf(plan, steady, { reason: refused });
 }

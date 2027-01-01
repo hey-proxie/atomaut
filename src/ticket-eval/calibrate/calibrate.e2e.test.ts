@@ -19,7 +19,7 @@ test("a case is sorted and proved, no builder is asked for, and it is not measur
   const scored = scoringOf(world, "ABC-1");
   assert.deepEqual(scored?.targets, [{ file: "sum.test.mjs", title: "sum adds" }]);
   assert.deepEqual(scored?.guards, [{ file: "double.test.mjs", title: "double doubles" }]);
-  assert.deepEqual(scored?.setAside, [{ file: "host.test.mjs", title: "needs the host", kind: "failed" }]);
+  assert.deepEqual(scored?.setAside, [{ file: "host.test.mjs", title: "needs the host", kind: "failed", error: "Failed" }]);
   assert.deepEqual(scored?.testFiles, ["double.test.mjs", "host.test.mjs", "sum.test.mjs"]);
   assert.deepEqual(scored?.cleanFiles, ["", "double.test.mjs", "host.test.mjs", "sum.test.mjs"]);
   assert.deepEqual([scored?.reason, scored?.proof], [null, { merged: "passed", base: "failed" }]);
