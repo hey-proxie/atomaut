@@ -176,6 +176,7 @@ test("the route names only itself, and the shipping hosts are those with a line 
   const logs = await store([line(NOW - MINUTE, "x"), { ...line(NOW - 2 * DAY, "x"), host: "old" }]);
   const hosts = await readShippingHosts(logs.url, NOW);
   assert.deepEqual(hosts, ["agents"]);
+  assert.equal(logs.queries.at(-1)?.get("query"), "* | stats by (host) count() lines", "every line of a host counts");
 });
 
 testEach<RefusedQuery>("the route refuses a query that leaves out what it needs, and searches nothing", [

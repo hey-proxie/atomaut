@@ -10,6 +10,7 @@ import type { CheckRecord } from "../../after-merge/checks.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../../after-merge/store.ts";
 import { runnerWith } from "../../after-merge/verify/capability.ts";
 import { journalCapabilityOf, journalRunners, refreshJournalHosts, verdictRunnersOf } from "../../after-merge/verify/journal-runners.ts";
+import type { Work } from "../../doctor-rows/write.types.ts";
 import { standInStore } from "../../failure-alerts/journal-store-fixture.ts";
 import type { StandInStore } from "../../failure-alerts/journal-store-fixture.types.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
@@ -193,3 +194,20 @@ test("HEY-653: a doctor list that cannot be read stops no journal, and files no 
   const doctor = await swept(logs, "agents-doctor");
   assert.deepEqual([modes(journal.writers()), modes(doctor.writers())], [["verify"], []]);
 });
+
+test("HEY-653: a store read whole says nothing", async () => {
+  const logs = await storeOf(["agents"]);
+  const said: string[] = [];
+  await capture(said, () => refreshJournalHosts({ settings: { monitoring: { logs: logs.url } }, now: () => NOW } as unknown as PoolContext));
+  assert.deepEqual(said, []);
+});
+
+async function capture(said: string[], work: Work): Promise<void> {
+  const real = process.stderr.write;
+  try {
+    process.stderr.write = ((chunk: string) => { said.push(chunk); return true; }) as typeof real;
+    await work();
+  } finally {
+    process.stderr.write = real;
+  }
+}
