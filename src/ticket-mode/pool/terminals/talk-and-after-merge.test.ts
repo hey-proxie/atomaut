@@ -28,7 +28,7 @@ import { finish, markResumed, park } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { finishRunning, mergedWith, STEP_2_PR, stepsTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { answerNbf3, batchToTalkTo, batchWithQuestions } from "../fixtures/plan-and-ci-fixture/batch-with-questions.test.support.ts";
-import { agentIs, captureStderr, endedOn, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { agentIs, captureStderr, endedOn, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
 import { completing, MERGED_PR } from "../fixtures/run-setup-fixture/completing-run.test.support.ts";
 import type { PostedComment } from "../fixtures/run-setup-fixture/completing-run.test.support.types.ts";
 import { ticket } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
@@ -289,7 +289,9 @@ test("HEY-25: the After-merge list comment is posted before the sweep posts any 
 
 const NINE_STEPS = ["# Plan", "", "### The steps", "", "| Step | What |", "| --- | --- |", ...Array.from({ length: 9 }, (_, i) => `| ${i + 1}. | step ${i + 1} |`), "", "### Proof", ""].join("\n");
 
-/** NBF-1's step 2 of a nine-step plan ended on a ready pull request whose `Partial:` line is `partial`, over a tracker whose plan file is `plan`: the run before the board kept a record of steps. */
+/** NBF-1's step 2 of a nine-step plan ended on a ready pull request whose `Partial:` line is `partial`, over a tracker whose plan file is `plan`: the run before the board kept a record of steps.
+ * The pull request is open while the run ends and merged after it, so the refresh the end starts cannot count the step, and log it, before a caller's capture begins (HEY-665).
+ */
 async function stepTwoMerged(partial: string, plan = NINE_STEPS) {
   const { tracker, source: tracked } = stepsTracker();
   const withPlan: TicketSource = { ...tracked, download: async (_ticket, directory) => {
@@ -298,7 +300,10 @@ async function stepTwoMerged(partial: string, plan = NINE_STEPS) {
     return [file];
   } };
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-platform-libs", url: STEP_2_PR }], partial };
-  const made = await endedOn(outcome, { max: 1, keys: ["NBF-1"], tickets: { plan: String.raw`-plan-[^/]*\.md$` }, options: { source: withPlan, codeHost: mergedWith(outcome) } });
+  const codeHost = mergedWith(outcome, undefined, "open");
+  const made = await endedOn(outcome, { max: 1, keys: ["NBF-1"], tickets: { plan: String.raw`-plan-[^/]*\.md$` }, options: { source: withPlan, codeHost } });
+  await settled();
+  mergedWith(outcome, codeHost);
   tracker.linkPull("NBF-1", STEP_2_PR, "merged");
   return { ...made, tracker };
 }
