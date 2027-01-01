@@ -163,6 +163,45 @@ test("HEY-664: an entry that cannot be removed is counted and said, spends no bu
   assert.match(formatAppliedReport(report), /1 failed.*\n.*node-compile-cache.*EACCES/);
 });
 
+test("HEY-664: a version folder that cannot be listed is counted and said, and the run goes on", { skip: ME === 0 ? "root lists any folder" : false }, () => {
+  const { root, folder } = cache("cc-unlisted");
+  const other = join(root, "node-compile-cache", `v22.0.0-x64-0a1b2c3d-${ME}`);
+  mkdirSync(other);
+  const free = entry(folder, "a");
+  const report = sweepClosed(root, other);
+  assert.equal(existsSync(free), false);
+  assert.deepEqual(report.compileCache?.failed.map(({ path }) => path), [other]);
+});
+
+test("HEY-664: a cache that cannot be listed or looked at is counted and said, and does not stop the run", { skip: ME === 0 ? "root lists any folder" : false }, () => {
+  const { root } = cache("cc-closed");
+  const shared = join(root, "node-compile-cache");
+  assert.deepEqual(sweepClosed(root, shared).compileCache?.failed.map(({ path }) => path), [shared]);
+  const notADirectory = entry(fresh("cc-file"), "root");
+  const failed = sweep(notADirectory).compileCache?.failed.map(({ path }) => path);
+  assert.deepEqual(failed, [join(notADirectory, "node-compile-cache")]);
+});
+
+/** One run over `root` while `folder` cannot be opened at all. */
+function sweepClosed(root: string, folder: string): ReturnType<typeof sweep> {
+  chmodSync(folder, 0o000);
+  return sweepThenRestore(root, folder);
+}
+
+test("HEY-664: the report says the first ten failures, as errors, and counts them all", () => {
+  const failed = Array.from({ length: 11 }, (_, index) => ({ path: `/tmp/entry-${index}`, reason: "EACCES" }));
+  const report = sweep(cache("cc-many").root);
+  const printed = formatAppliedReport({ ...report, compileCache: { dryRun: false, read: 11, removed: 0, failed } });
+  assert.match(printed, /, 11 failed level=info$/m);
+  assert.equal(printed.match(/^ {2}\/tmp\/entry-\d+ -- EACCES level=error$/gm)?.length, 10);
+});
+
+test("HEY-664: a run given no pause of its own still removes", () => {
+  const { root, folder } = cache("cc-pause");
+  entry(folder, "a");
+  assert.deepEqual(sweep(root, { pause: undefined }).compileCache, { dryRun: false, read: 1, removed: 1, failed: [] });
+});
+
 test("HEY-664: the compile cache is the timer's family, and no other flag's", () => {
   assert.ok(cliFamilies(["--apply", "--timer"])?.includes("compile-cache"));
   assert.equal(cliFamilies(["--apply", "--fixtures-only"])?.includes("compile-cache"), false);

@@ -27,16 +27,19 @@ export function sweepCompileCache(run: SweepRun): CompileCacheCount | undefined 
   const root = join(run.temporaryRoot, COMPILE_CACHE_DIR_NAME);
   const count: CompileCacheCount = { dryRun: run.deps.dryRun ?? true, read: 0, removed: 0, failed: [] };
   const { uid } = run;
-  if (uid === undefined || !isThere(root, count)) return undefined;
-  if (rootRefusal(root) !== null || !isOwn(root, run)) return count;
-  for (const folder of namesIn(root, count)) {
-    if (cacheFolderOf(folder, uid) !== null) takeFolder(join(root, folder), { run, count });
-  }
+  if (uid === undefined) return undefined;
+  const isThere = attempt({ path: root, count }, () => statOrNull(root) !== null);
+  if (isThere === false) return undefined;
+  if (isThere) takeRoot(root, { run, count });
   return count;
 }
 
-function isThere(root: string, count: CompileCacheCount): boolean {
-  return attempt({ path: root, count }, () => statOrNull(root) !== null) ?? true;
+function takeRoot(root: string, pass: CompileCachePass): void {
+  const { run, count } = pass;
+  if (rootRefusal(root) !== null || !isOwn(root, run)) return;
+  for (const folder of namesIn(root, count)) {
+    if (cacheFolderOf(folder, run.uid as number) !== null) takeFolder(join(root, folder), pass);
+  }
 }
 
 function namesIn(directory: string, count: CompileCacheCount): string[] {
