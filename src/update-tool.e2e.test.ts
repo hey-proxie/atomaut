@@ -6,16 +6,18 @@
 import "./packaging/host-units-project.ts";
 
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { realWorld } from "./install/update/release-world-real.ts";
 import { withGitSandbox } from "./lib/git/git-sandbox.ts";
+import { inProcess } from "./lib/stand-ins/in-process-command.test.support.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { liveToolVersion } from "./lib/versions/tool-version.ts";
 import type { CloneScratch } from "./update-tool.types.ts";
-import { updateTool } from "./update-tool/update-tool-program.ts";
+import { moveAndRestart, updateTool } from "./update-tool/update-tool-program.ts";
 
 /**
  * git in the directory `directory`, every `GIT_*` variable stripped. Real git is used, not a fake, because a fake answers any argv and would pass a flag git rejects (exit 129).
@@ -84,3 +86,54 @@ function assertRollbackPinsPrevious({ tool, project, git, projectHead, nine }: R
   assert.equal(gitAt(project)(["rev-parse", "HEAD"]), projectHead, "the project checkout beside the tool was never moved");
   assert.equal(gitAt(project)(["tag", "--list"]).trim(), "", "and never fetched from");
 }
+
+test("#714: the move asks for the install, and `main` hands it the real one and restarts the units when only node_modules changed", async () => {
+  const lacking = await updatedWithoutMoving(toolCheckout());
+  assert.deepEqual([...new Set(lacking.events)], ["fresh tree", "checkout", "restart"], "the install is made before the checkout call, and the units restart though HEAD did not change");
+  assert.equal(installedDependency(lacking.root), "1.0.0", "the real installer ran pnpm and swapped its node_modules in");
+  assert.match(lacking.stdout, /installed dep for v1\.0\.0 into /);
+  const again = await updatedWithoutMoving(lacking.root);
+  assert.deepEqual(again.events, ["checkout"], "control: with the dependency held, nothing is installed and nothing restarts");
+});
+
+/** A checkout of the tool that holds no `node_modules`, in a folder of its own. */
+function toolCheckout(): string {
+  const root = join(temporaryDirectory("update-tool-main-"), "tool");
+  mkdirSync(join(root, ".git"), { recursive: true });
+  return root;
+}
+
+/**
+ * `moveAndRestart` on a checkout already at its release, which declares `dep`: git and the service manager are stand-ins, and the `pnpm` found on the PATH is a script that leaves `dep` installed.
+ * @param root the tool's checkout
+ */
+async function updatedWithoutMoving(root: string) {
+  const events: string[] = [];
+  const ran = await inProcess(() => moveAndRestart(root, { run: gitAtRelease(events), start: endedWell, exec: () => { events.push("restart"); } }),
+    { PATH: pnpmFolder(), npm_execpath: undefined });
+  return { ...ran, events, root };
+}
+
+const endedWell = () => ({ status: 0, signal: null, stdout: "", stderr: "" });
+
+function gitAtRelease(events: string[]) {
+  const answers: Record<string, string> = { "tag": "v1.0.0\n", "rev-parse": "released\n", "ls-tree": "package.json\n", "show": JSON.stringify({ dependencies: { dep: "^1.0.0" } }) };
+  return (commandArguments: string[]) => {
+    const [command, action] = commandArguments;
+    if (command === "checkout") events.push("checkout");
+    if (command === "worktree" && action === "add") {
+      events.push("fresh tree");
+      mkdirSync(commandArguments[3]);
+    }
+    return answers[command] ?? "";
+  };
+}
+
+/** A folder whose `pnpm` installs `dep` at 1.0.0 in the directory it is started in. */
+function pnpmFolder(): string {
+  const folder = temporaryDirectory("update-tool-pnpm-");
+  writeFileSync(join(folder, "pnpm"), "#!/bin/sh\n/bin/mkdir -p node_modules/dep\necho '{\"version\":\"1.0.0\"}' > node_modules/dep/package.json\n", { mode: 0o755 });
+  return folder;
+}
+
+const installedDependency = (root: string): string => JSON.parse(readFileSync(join(root, "node_modules", "dep", "package.json"), "utf8")).version;
