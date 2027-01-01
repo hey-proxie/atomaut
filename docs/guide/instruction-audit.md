@@ -1,6 +1,6 @@
 # The instruction audit
 
-[Back to the README](../../README.md).
+[Back to the README](../../README.md). See also [Troubleshooting](troubleshooting.md) for plain `atomaut doctor`.
 
 `atomaut doctor --instructions` says which written rules of a repository are really enforced. Run it from anywhere inside the repository. It reads files, writes none and runs no test.
 
