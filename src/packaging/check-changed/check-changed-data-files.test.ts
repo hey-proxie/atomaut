@@ -55,6 +55,24 @@ test("a file below a folder that a module names selects the test that imports th
   assert.deepEqual(testsFor(NAMES_FOLDER, "evals/review/case/diff.patch"), ["src/x/recorded.test.ts"]);
 });
 
+test("a data file that one test names by a relative path keeps it beside the tests of the folder's module", () => {
+  const files: Tree = {
+    ...NAMES_FOLDER,
+    "src/x/reads-one.test.ts": 'new URL("../../evals/review/case/pull.json", import.meta.url);\n',
+    "evals/review/case/pull.json": "{}\n",
+  };
+  assert.deepEqual(testsFor(files, "evals/review/case/pull.json"), ["src/x/reads-one.test.ts", "src/x/recorded.test.ts"]);
+});
+
+test("a data file selects no test that reads the whole tree", () => {
+  const files: Tree = { "src/x/tracked.test.ts": 'const command = "ls-files";\ncommand;\n', "src/x/lists.test.ts": lists("./") };
+  assert.deepEqual(testsFor(files, "src/x/data.json"), ["src/x/lists.test.ts"]);
+});
+
+test("data outside the source and data roots that nothing reads runs no test", () => {
+  assert.deepEqual(testsFor(NAMES_FOLDER, "notes/new.json"), []);
+});
+
 test("two changed files below one named folder are both accounted for", () => {
   assert.deepEqual(testsFor(NAMES_FOLDER, "evals/review/case/diff.patch", "evals/review/case/pull.json"), ["src/x/recorded.test.ts"]);
 });
