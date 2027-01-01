@@ -4,12 +4,14 @@
  */
 import { availableParallelism, hostname, loadavg } from "node:os";
 
+import { boardUse } from "../board-use/board-use.ts";
 import { sendSamples } from "../failure-alerts/remote-write.ts";
 import { reviewersUnderWay } from "../host-pressure/pool-fit.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { isDraining, isRebootHeld } from "../pool-start/pool-drain.ts";
 import { PREFLIGHT_FAILING } from "../pool-start/pool-start.ts";
+import { boardUseFigures } from "./board-use-figures.ts";
 import { sentNames } from "./budget-figures.ts";
 import { boardFigures } from "./figures.ts";
 import type { FigureReads, SentNames } from "./figures.types.ts";
@@ -52,7 +54,8 @@ async function trySend(context: PoolContext, metrics: string): Promise<void> {
  */
 async function send(context: PoolContext, metrics: string): Promise<void> {
   const host = hostname();
-  const samples = [...boardFigures(host, readsOf(context)), ...flowFigures(host, flowReadsOf(context))];
+  const own = boardUseFigures(host, context.deps.boardLoad?.().serviceCpuUsec, boardUse());
+  const samples = [...boardFigures(host, readsOf(context)), ...flowFigures(host, flowReadsOf(context)), ...own];
   await sendSamples(metrics, samples, context.now());
   lastNames.set(context, sentNames(samples));
   unsent.delete(context);

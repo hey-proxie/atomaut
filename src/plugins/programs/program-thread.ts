@@ -7,6 +7,7 @@
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 
+import { countProgramStart } from "../../ticket-mode/board-use/program-count.ts";
 import type { Abort, ProgramAnswer, ProgramAnswered, ProgramRequest, ProgramThread } from "./program-thread.types.ts";
 
 const state: ProgramThread = { isOn: false, thread: null, asked: 0, waiting: new Map() };
@@ -30,6 +31,7 @@ export const hasProgramThread = (): boolean => state.isOn;
  * @param signal ends the program when it fires
  */
 export function askProgramThread(request: Omit<ProgramRequest, "id">, signal?: AbortSignal): Promise<ProgramAnswer> {
+  countProgramStart(request.file, request.commandArguments);
   state.asked += 1;
   const id = state.asked;
   return new Promise((done) => ask({ ...request, id }, done, signal));

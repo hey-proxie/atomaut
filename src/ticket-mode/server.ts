@@ -6,6 +6,7 @@ import { toolVersionOf } from "../plugins/health-report/health-read.ts";
 import { BoardLoad } from "./board-load/board-load.ts";
 import { liveUsageSeams } from "./board-load/usage.ts";
 import { startBoardThread } from "./board-thread.ts";
+import { startBoardUse } from "./board-use/board-use.ts";
 import { declaredRepositories } from "./change-hints/declared.ts";
 import { sourceBook } from "./change-hints/source-book.ts";
 import type { SourceBook } from "./change-hints/source-book.types.ts";
@@ -53,6 +54,7 @@ export { checkGhWrapperAtStart, runNodeProgram } from "./server/start-up-check.t
  */
 export async function serve(): Promise<void> {
   refuseUnknownFlags(["--no-open"], { entry: new URL("../commands/ticket-mode/server-cli.ts", import.meta.url).href, command: "atomaut ticket:serve" });
+  startBoardUse();
   const load = new BoardLoad(liveUsageSeams());
   const health = startHealth("ticket:serve", load);
   const settings = await settingsAtStart();
