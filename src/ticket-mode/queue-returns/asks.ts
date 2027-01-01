@@ -33,6 +33,12 @@ async function hostFailure(context: PoolContext, url: string, { groupCommit }: Q
   return (await context.codeHost.readQueueFailure(url, groupCommit)) ?? null;
 }
 
+/** Why the pull request at `url`, read through `context`, is not asked for because it is a draft, or null: the queue's removal does not say, and one may have been made a draft since. */
+export async function draftRefusal(context: PoolContext, url: string): Promise<string | null> {
+  const read = await attemptAsync(async () => await context.codeHost.readPullRecord?.(url));
+  return read.ok && read.value?.draft === true ? "it is a draft" : null;
+}
+
 /** Why a review's or a person's hold on the pull request at `url`, or one that cannot be read through `context`, stops an ask of the arm bot, or null. A person's is read fresh, just before the ask. */
 export async function holdRefusal(context: PoolContext, url: string): Promise<string | null> {
   const recorded = standingHoldWords(context.settings.stateDir, url) ?? reviewNoteOf(context.settings.stateDir, url);

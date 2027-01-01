@@ -47,6 +47,7 @@ export const groupCommitOf = (number: number): string => `9e0c${String(number).p
  * @param tracker the tracker's links to each pull request
  */
 export function pullWorld(host: FixtureCodeHost, tracker: PullLinks) {
+  host.seedDefaultBranch(FIXTURE_REPOSITORY, []);
   const world: FixtureWorld = { host, tracker, pulls: new Map(), seen: { reruns: 0, rearms: 0 } };
   return {
     open: (key: string, now: number): string => openPull(world, key, now),

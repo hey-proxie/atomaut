@@ -16,10 +16,11 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readRemovalFailure } from "./asks.ts";
 import { ARMED_EVENTS, CAUSE, ejection, logOf, REAL, recordedFailure, RUN_URL, WORDS } from "./fixture.ts";
 import type { Looked } from "./fixture.types.ts";
-import type { QueueReturn, ReturnAsk, ReturnOutcome, UnstartedReturn } from "./queue-returns.types.ts";
+import type { QueueReturn, ReturnAsk, ReturnOutcome } from "./queue-returns.types.ts";
 import { judgeRemoval, keptReturn, RETURN_RETRY_MS, returnToQueue } from "./returns.ts";
 import { changeQueueReturn, KEEP_MS, loadQueueReturns, queueReturnsPath } from "./store.ts";
-import { isForUnstartedJobs, ownEjection, returnBlockedBy, toldOfReturn, unstartedCauseOf, unstartedWords, wasArmedAtEntry } from "./unstarted.ts";
+import { toldOfReturn } from "./told.ts";
+import { ownEjection, returnBlockedBy, unstartedCauseOf, unstartedWords, wasArmedAtEntry } from "./unstarted.ts";
 
 const URL = "https://github.com/hey-proxie/atomaut/pull/3070";
 const HEAD = "b".repeat(40);
@@ -62,12 +63,12 @@ async function judgeAt(on: Board, { failure, index, head }: Looked) {
 
 async function answer(on: Board, over: Partial<ReturnAsk> = {}) {
   const entry = await kept(on);
-  return returnToQueue({ context: on.context, url: URL, read: approved(), entry: unstartedReturn(entry), lead: "ticketless:", ...over });
+  return returnToQueue({ context: on.context, url: URL, read: approved(), entry: unstartedReturn(entry), spared: { words: WORDS }, lead: "ticketless:", ...over });
 }
 
 /** The kept `entry`, which is of a removal for jobs GitHub could not start. */
-function unstartedReturn(entry: QueueReturn | undefined): UnstartedReturn {
-  assert.ok(isForUnstartedJobs(entry));
+function unstartedReturn(entry: QueueReturn | undefined): QueueReturn {
+  assert.ok(entry?.unstarted !== undefined);
   return entry;
 }
 
@@ -215,11 +216,11 @@ test("HEY-545: changes made at once are all kept", async () => {
 test("HEY-545: what check_in says of a kept entry", () => {
   const unstarted = { jobs: ["suite (3)"], cause: CAUSE, runUrl: RUN_URL };
   const kept: QueueReturn = { head: HEAD, at: 1, unstarted };
-  assert.equal(toldOfReturn({ head: HEAD, at: 1, real: true }), null);
-  assert.equal(toldOfReturn(kept), WORDS);
-  assert.equal(toldOfReturn({ ...kept, returned: { at: NOW, after: 1 } }), `${WORDS}; put back once at this head at 13:05Z`);
-  assert.equal(toldOfReturn({ ...kept, at: 2, returned: { at: NOW, after: 1 } }), `${WORDS}; already put back once at this head, so it is left to you`);
-  assert.equal(toldOfReturn({ ...kept, why: "it conflicts with its base" }), `${WORDS}; not put back: it conflicts with its base`);
+  assert.equal(toldOfReturn({ head: HEAD, at: 1, real: true }, NOW), null);
+  assert.equal(toldOfReturn(kept, NOW), WORDS);
+  assert.equal(toldOfReturn({ ...kept, returned: { at: NOW, after: 1 } }, NOW), `${WORDS}; put back once at this head at 13:05Z`);
+  assert.equal(toldOfReturn({ ...kept, at: 2, returned: { at: NOW, after: 1 } }, NOW), `${WORDS}; already put back once at this head, so it is left to you`);
+  assert.equal(toldOfReturn({ ...kept, why: "it conflicts with its base" }, NOW), `${WORDS}; not put back: it conflicts with its base`);
 });
 
 const eventOf = (type: string): HoldEvent => ({ __typename: type });
@@ -273,7 +274,7 @@ test("HEY-545: a put-back claimed while another look reads the run, or decides n
   };
   await judgeRemoval(on.context, { url: URL, head: HEAD, removal: ejection(1) }, readRun);
   const judged = await kept(on);
-  await returnToQueue({ context: on.context, url: URL, read: approved(), entry: unstartedReturn(stale), lead: "followed:", barred: "it is held" });
+  await returnToQueue({ context: on.context, url: URL, read: approved(), entry: unstartedReturn(stale), spared: { words: WORDS }, lead: "followed:", barred: "it is held" });
   const barred = await kept(on);
   assert.deepEqual([judged?.returned?.at, barred?.returned?.at, on.state.asked], [NOW, NOW, 1]);
 });
@@ -291,7 +292,7 @@ test("HEY-545: two looks at once ask once, and a new head is asked for although 
   const failure = await recordedFailure();
   await judge(on, failure);
   const [entry, other] = [await kept(on), await kept(on)];
-  const ask = (of: UnstartedReturn) => returnToQueue({ context: on.context, url: URL, read: approved(), entry: of, lead: "ticketless:" });
+  const ask = (of: QueueReturn) => returnToQueue({ context: on.context, url: URL, read: approved(), entry: of, spared: { words: WORDS }, lead: "ticketless:" });
   const both = await Promise.all([ask(unstartedReturn(entry)), ask(unstartedReturn(other))]);
   assert.deepEqual([both.map(({ kind }) => kind), on.state.asked], [["asked", "waiting"], 1]);
   const moved = "c".repeat(40);
@@ -350,3 +351,13 @@ async function assertNoRecord(stateDirectory: string, text: string): Promise<voi
   writeFileSync(queueReturnsPath(stateDirectory), text);
   await assert.rejects(loadQueueReturns(stateDirectory), /is not a record/);
 }
+
+test("HEY-679: a look that read the record before the head spent its put-backs does not ask again", async () => {
+  const on = board();
+  const failure = await recordedFailure();
+  await judge(on, failure);
+  const stale = unstartedReturn(await kept(on));
+  await changeQueueReturn(on.stateDirectory, URL, { now: on.state.now, change: (current) => (current === undefined ? undefined : { ...current, putBack: [1, 2], unstartedAsked: true }) });
+  await returnToQueue({ context: on.context, url: URL, read: approved(), entry: stale, spared: { words: WORDS }, lead: "ticketless:" });
+  assert.equal(on.state.asked, 0);
+});

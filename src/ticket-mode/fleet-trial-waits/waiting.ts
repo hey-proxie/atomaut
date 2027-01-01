@@ -36,5 +36,8 @@ export const waitArguments = (waiter: BoxWaiter): string[] => ["wait", "--label"
 /** Ends the wait of the ticket `key`. */
 export const stopArguments = (key: string): string[] => ["wait", "--label", key, "--stop", "--json"];
 
+/** Asks for the notices nobody was told yet (HEY-673). */
+export const NOTICES_ARGUMENTS: readonly string[] = ["notices", "--json"];
+
 /** Says the question `id` was delivered, which starts its holder's time. */
 export const toldArguments = (id: string): string[] => ["told", id, "--json"];
