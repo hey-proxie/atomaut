@@ -1,5 +1,3 @@
-import type { Prompts } from "../../install/prompts/prompts.types.ts";
-
 /** One file of a repository's `.atomaut/`, as the tree holds it. */
 export type GuidanceFile = Readonly<{ path: string; bytes: number; isLink?: boolean }>;
 
@@ -102,9 +100,6 @@ export type Question = Readonly<{ heading: string; ask: string }>;
 /** One document the interview writes: its file name, its title and its questions. */
 export type Asked = Readonly<{ file: string; title: string; questions: readonly Question[] }>;
 
-/** What the interview is given: the checkout it writes into, how it asks and where it says what it did. */
-export type Interview = Readonly<{ root: string; prompts: Pick<Prompts, "text" | "confirm">; say: (line: string) => void }>;
-
 /** One document and the sections its answers make; empty when every question was skipped. */
 export type Answered = Readonly<{ document: Asked; sections: string }>;
 
@@ -116,9 +111,6 @@ export type Written = Readonly<{ name: string; text: string }>;
 
 /** A write the interview has settled on: a new file, or an addition to one. */
 export type Write = Written & Readonly<{ isNew: boolean }>;
-
-/** What `atomaut guidance` is run with. */
-export type GuidanceCommand = Readonly<{ cwd: string; interactive: boolean; prompts: Interview["prompts"]; today: string; say: Interview["say"] }>;
 
 /** What one repository's parts are read with: its guidance and the bytes left. */
 export type PartRequest = Readonly<{ source: GuidanceSource; left: number }>;

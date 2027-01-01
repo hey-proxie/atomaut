@@ -10,8 +10,9 @@ import { parseArgs } from "node:util";
 import { clackPrompts } from "../../install/prompts/prompts.ts";
 import { messageOf } from "../../lib/attempt.ts";
 import { checkGuidance } from "./check.ts";
-import type { GuidanceAsked, GuidanceCommand } from "./guidance.types.ts";
+import type { GuidanceAsked } from "./guidance.types.ts";
 import { runInterview } from "./interview.ts";
+import type { GuidanceCommand } from "./interview.types.ts";
 
 const USAGE = "usage: atomaut guidance <interview|check> [--repo <path>]";
 

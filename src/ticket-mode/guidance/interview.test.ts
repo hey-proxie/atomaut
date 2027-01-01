@@ -8,8 +8,9 @@ import { snapshot } from "../../install/onboard/onboard-world-fixture.ts";
 import { clackPrompts } from "../../install/prompts/prompts.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { runGuidance } from "./command.ts";
-import type { GuidanceCommand, HeldTexts, Person } from "./guidance.types.ts";
+import type { HeldTexts, Person } from "./guidance.types.ts";
 import { put } from "./guidance-checkout.test.support.ts";
+import type { GuidanceCommand } from "./interview.types.ts";
 
 /** A checkout holding `files`: a folder with a `.git`, which is all the command looks for. */
 function checkout(files: HeldTexts = {}): string {

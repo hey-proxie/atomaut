@@ -7,8 +7,9 @@ import { join } from "node:path";
 
 import { attemptAsync } from "../../lib/attempt.ts";
 import { GUIDANCE_FOLDER } from "./git-source.ts";
-import type { Answered, Asked, Interview, Question, Write, Written } from "./guidance.types.ts";
+import type { Answered, Asked, Question, Write, Written } from "./guidance.types.ts";
 import { DOCUMENTS } from "./guidance-text.ts";
+import type { Interview } from "./interview.types.ts";
 
 /** The questions that fill each document a brief takes. */
 const QUESTIONS: Readonly<Record<(typeof DOCUMENTS)[number]["file"], readonly Question[]>> = {
