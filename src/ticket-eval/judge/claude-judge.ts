@@ -11,6 +11,7 @@ import { failureOf } from "../../run-eval/worker-run.ts";
 import type { Ask, ClaudeHost, ClaudeJudgeAsk, Question } from "./judge.types.ts";
 
 const BIG_BUFFER = 16 * 1024 * 1024;
+const FULL_WIDTH_AT = "\u{FF20}";
 
 /**
  * The arguments of the judge. PURE.
@@ -44,9 +45,15 @@ function printed(host: ClaudeHost, ask: ClaudeJudgeAsk, { folder, prompt }: Ques
       else reject(new Error(failureOf(stdout, stderr) ?? `the judge did not answer: ${error.killed ? "it ran past its time" : error.message}`));
     });
     child.stdin?.on("error", () => {});
-    child.stdin?.end(prompt);
+    child.stdin?.end(withoutMentions(prompt));
   });
 }
+
+/**
+ * Claude Code reads the file an `@path` of its prompt names and sends it to the model, tools or none. A diff is the builder's text, so every at sign of the `prompt` is shown
+ * to the judge as a full-width one, which names no file. PURE.
+ */
+const withoutMentions = (prompt: string): string => prompt.split("@").join(FULL_WIDTH_AT);
 
 function answerOf(stdout: string): string {
   const result = resultOf(stdout);

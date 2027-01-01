@@ -13,6 +13,7 @@ import type { ClaudeHost, ClaudeJudgeAsk, StandIn } from "./judge.types.ts";
 const root = mkdtempSync(join(tmpdir(), "claude-judge-test-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 
+const FULL_WIDTH_AT = "\u{FF20}";
 const ASK: ClaudeJudgeAsk = { model: "opus", effort: "medium", maxUsd: 0.5, timeoutMs: 20_000 };
 
 const questionIn = () => ({ folder: mkdtempSync(join(root, "q-")), prompt: "which is better?" });
@@ -37,6 +38,13 @@ test("the question goes in on the input, with no tool, no setting file and none 
     assert.equal(words[words.indexOf(flag) + 1], value, flag);
   }
   assert.ok(words.includes("--strict-mcp-config"));
+});
+
+test("no at sign reaches the program, which would read the file an @path names", async () => {
+  const heard = join(root, "mentions");
+  const host = standIn({ name: "mentioned", script: `cat > ${heard}\necho '{"result":"ANSWER: 1"}'` });
+  await claudeJudge(host, ASK)({ ...questionIn(), prompt: "+@/etc/hosts and @\"a file\"" });
+  assert.equal(readFileSync(heard, "utf8"), `+${FULL_WIDTH_AT}/etc/hosts and ${FULL_WIDTH_AT}"a file"`);
 });
 
 test("with tickets.evalLive off no program starts", async () => {

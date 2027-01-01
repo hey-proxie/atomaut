@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { blinded } from "./blind.ts";
-import type { Asked, Build, Change, InFolder, Judged, JudgeHost, JudgeRequest, Questioning } from "./judge.types.ts";
+import type { Asked, Build, Change, InFolder, Judged, JudgeHost, JudgeRequest, Kept, Questioning } from "./judge.types.ts";
 
 /** A diff longer than this is not judged: a judge shown a part of a change would judge another change. */
 export const MAX_DIFF_CHARACTERS = 200_000;
@@ -61,16 +61,18 @@ async function bothOrders(order: readonly Change[], questioning: Questioning): P
 }
 
 /** One question about `changes`, its order written to the record of `questioning` before it is asked, after those `before` it. */
-async function askedAndKept(changes: readonly Change[], before: readonly Asked[], questioning: Questioning): Promise<Asked> {
-  keep(questioning.record, [...before, { order: labelsOf(changes), picked: null }]);
-  const asked = await question(changes, questioning);
+async function askedAndKept(changes: readonly Change[], before: readonly Kept[], questioning: Questioning): Promise<Kept> {
+  const unanswered = { order: labelsOf(changes), isAnswered: false, picked: null };
+  keep(questioning.record, [...before, unanswered]);
+  const asked = { ...(await question(changes, questioning)), isAnswered: true };
   keep(questioning.record, [...before, asked]);
   return asked;
 }
 
 const labelsOf = (changes: readonly Change[]): string[] => changes.map(({ label }) => label);
 
-const hidden = ({ base, builds, hide }: JudgeRequest): string[] => [...hide, base, ...builds.map(({ tree }) => tree)];
+/** What is hidden from the judge: the words of `hide`, the `base`, and the folder of each of the `builds` with the one that holds it, which can be named after the build. */
+const hidden = ({ base, builds, hide }: JudgeRequest): string[] => [...hide, base, ...builds.flatMap(({ tree }) => [tree, dirname(tree)])];
 
 /** Each build of `request` as the judge reads it, its diff read by `diffOf`. THROWS on a diff too long to judge. */
 function changesOf(request: JudgeRequest, { diffOf }: JudgeHost): Change[] {
@@ -82,7 +84,7 @@ function changesOf(request: JudgeRequest, { diffOf }: JudgeHost): Change[] {
 }
 
 /** Writes to `record` which label each question in `asked` showed as 1 and as 2, and what it picked. */
-function keep(record: string, asked: readonly Asked[]): void {
+function keep(record: string, asked: readonly Kept[]): void {
   mkdirSync(dirname(record), { recursive: true });
   writeFileSync(record, `${JSON.stringify({ version: 1, asked }, null, 2)}\n`, { mode: 0o600 });
 }

@@ -45,6 +45,9 @@ export type Change = Readonly<{ label: string; diff: string }>;
 /** What one question showed, in order, and the label the answer picked, null for a tie. */
 export type Asked = Readonly<{ order: readonly string[]; picked: string | null }>;
 
+/** A question as the record keeps it: one not answered yet, or never, has no pick. */
+export type Kept = Asked & Readonly<{ isAnswered: boolean }>;
+
 export type Questioning = Readonly<{ criteria: string; folder: string; ask: Ask; record: string }>;
 
 /** What is asked once the folder of the judge's process is made. */
@@ -62,6 +65,15 @@ export type ClaudeHost = Readonly<{
   /** `tickets.evalLive`, read before every question. */
   isLiveOn: () => boolean;
 }>;
+
+/** Where a diff is read: a folder of its own, the task tree and the builder's folder. */
+export type Places = Readonly<{ scratch: string; base: string; tree: string }>;
+
+/** A task tree of a test, and where its builder's copy of it goes. */
+export type TaskFolders = Readonly<{ base: string; tree: string }>;
+
+/** Answers a diff, in a test. */
+export type Reading = () => string;
 
 /** Runs git on a build's files, and answers what it printed. */
 export type StagingGit = (command: readonly string[]) => string;

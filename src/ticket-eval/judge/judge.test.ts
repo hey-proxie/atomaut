@@ -10,9 +10,14 @@ import type { Ask, Heard, JudgeHost, JudgeRequest, Question } from "./judge.type
 const root = mkdtempSync(join(tmpdir(), "judge-test-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 
+const ROBOT = "\u{1F916}";
+
 const DIFFS: Readonly<Record<string, string>> = {
   "/work/trials/baseline-tree": "+one answer in /work/trials/baseline-tree\n+Co-Authored-By: Someone Writing <x>\n+made by claude-opus-5-6 at abc1234 for ada",
-  "/work/trials/candidate-tree": "+another answer\n+by gpt-7.1-codex, /work/base/file",
+  "/work/trials/candidate-tree": [
+    "+another answer", "+by gpt-7.1-codex, /work/base/file", "+log at /work/trials/run.log", "+claude-3-5-sonnet-20241022, claude-opus and Claude Sonnet 5.6",
+    `+${ROBOT} Generated with [Claude Code](https://claude.com/claude-code)`, "+const T = \"Co-Authored-By:\"; deleteAll();",
+  ].join("\n"),
 };
 
 const request = (over: Partial<JudgeRequest> = {}): JudgeRequest => ({
@@ -76,10 +81,13 @@ test("no label, folder, hidden word, model or signature reaches the judge, and t
 });
 
 function assertBlind(prompt: string): void {
-  assert.doesNotMatch(prompt, /baseline|candidate|abc1234|\bada\b|claude|opus|gpt|codex|Co-Authored|Someone Writing|\/work\//i);
+  assert.doesNotMatch(prompt, /baseline|candidate|abc1234|\bada\b|claude|opus|gpt|codex|Someone Writing|\/work\//i);
+  assert.doesNotMatch(prompt, /^\+Co-Authored/m);
   assert.match(prompt, /Answer the question\./);
   assert.match(prompt, /one answer in \[hidden\]/);
   assert.match(prompt, /another answer/);
+  assert.match(prompt, /deleteAll\(\)/);
+  assert.doesNotMatch(prompt, /sonnet/i);
 }
 
 test("the mapping is written outside the judge's folder, which holds nothing and is removed", async () => {
@@ -92,8 +100,14 @@ test("the mapping is written outside the judge's folder, which holds nothing and
   assert.equal(existsSync(questions[0].folder), false);
   assert.deepEqual(JSON.parse(readFileSync(record, "utf8")), {
     version: 1,
-    asked: [{ order: ["baseline", "candidate"], picked: "baseline" }, { order: ["candidate", "baseline"], picked: "baseline" }],
+    asked: [{ order: ["baseline", "candidate"], isAnswered: true, picked: "baseline" }, { order: ["candidate", "baseline"], isAnswered: true, picked: "baseline" }],
   });
+});
+
+test("a question that was never answered has no pick in the record", async () => {
+  const record = join(root, "failed", "mapping.json");
+  await judgeBuilds(request({ record }), hostOf(spent));
+  assert.deepEqual(JSON.parse(readFileSync(record, "utf8")).asked, [{ order: ["baseline", "candidate"], isAnswered: false, picked: null }]);
 });
 
 test("the checks decide before the judge, which is not asked", async () => {
