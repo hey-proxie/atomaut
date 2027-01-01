@@ -61,7 +61,8 @@ function halvedIfKeeping(sizer: Sizer, waiter: Waiter, sized: Wanted): Wanted {
   const others = sizer.runs() - (waiter.asker.unit === null ? 0 : 1);
   if (!isKeptOnceGiven(waiter.ask) || others <= 0 || "unavailable" in sample) return sized;
   const half = Math.max(1, Math.floor(sample.cores / 2));
-  return sized.jobs <= half ? sized : cutAsk(sizer.peaks(), waiter.ask, { sized, jobs: half });
+  if (sized.jobs <= half) return sized;
+  return waiter.ask.memoryBytes === undefined ? cutAsk(sizer.peaks(), waiter.ask, { sized, jobs: half }) : { ...sized, jobs: half };
 }
 
 /** Whether what is given for `ask` is kept: it names no cores, and is of `budget acquire` or runs a break check. PURE. */

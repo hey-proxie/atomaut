@@ -56,10 +56,10 @@ export function keptFor(lease: Lease): Lease | null {
 }
 
 /** Whether the board makes `lease` no smaller whatever runs inside it: it is of named cores, a break check's own by its `name`, or `parked`. A `detached` one, of `budget acquire`, has no process that could run one inside it. PURE. */
-const isNeverShrunk = (lease: Lease): boolean => isNamed(lease) || isHeldElsewhere(lease);
+const isNeverShrunk = (lease: Lease): boolean => isNamed(lease) || isBreakChecksOrParked(lease);
 
 /** Whether `lease` is a break check's own by its `name`, or `parked`. PURE. */
-const isHeldElsewhere = ({ name, parked }: Lease): boolean => name === BREAK_CHECK_LEASE || parked !== undefined;
+const isBreakChecksOrParked = ({ name, parked }: Lease): boolean => name === BREAK_CHECK_LEASE || parked !== undefined;
 
 /** Whether `lease` is elastic and names a least. PURE. */
 const isNamingLeast = (lease: Lease): boolean => lease.elastic?.least !== undefined;

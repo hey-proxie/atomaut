@@ -97,3 +97,8 @@ test("HEY-655: on a host that cannot be read, no lease is cut to half", () => {
   for (const { world } of [readable, unreadable]) world.sample = { at: 0, unavailable: "no /proc", cores: 2, freeBytes: 16 * 1024 ** 3 };
   assert.equal(taken(unreadable.desk, { detached: true }).jobs, taken(readable.desk, { detached: true }).jobs);
 });
+
+test("HEY-655: a lease cut to half keeps all the memory its caller named", () => {
+  const lease = taken(host(1).desk, { detached: true, memoryBytes: 8 * 1024 ** 3 });
+  assert.deepEqual([lease.jobs, lease.memoryBytes], [8, 8 * 1024 ** 3]);
+});

@@ -39,8 +39,13 @@ async function asked(dependencies: CommandDependencies, sized: BudgetRequest, { 
   const wide = canBeWide && isStartingWide(sized) ? { wide: true as const } : {};
   const suite = sized.suite === true ? { suite: true as const, askedAt: dependencies.now() } : {};
   const least = isChangedCheck(sized.command) ? { leastBytes: CHANGED_CHECK_BYTES } : {};
-  const checks = sized.suite !== true && isNamingNoCores(sized) && sized.command.some((word) => RUNS_BREAK_CHECK.test(word)) ? { runsBreakCheck: true } : {};
-  return { ...askOf(dependencies, sized, name), ...wide, ...suite, ...least, ...checks, ...(key !== undefined && { command: key }) };
+  return { ...askOf(dependencies, sized, name), ...wide, ...suite, ...least, ...keepingMark(sized), ...(key !== undefined && { command: key }) };
+}
+
+/** That the lease of `sized` keeps its cores (HEY-655): one that names none, is no suite's, and has a word of its command that runs break check. PURE. */
+function keepingMark(sized: BudgetRequest): Pick<Ask, "runsBreakCheck"> {
+  const isMarked = sized.suite !== true && isNamingNoCores(sized) && sized.command.some((word) => RUNS_BREAK_CHECK.test(word));
+  return isMarked ? { runsBreakCheck: true } : {};
 }
 
 /** `request` as its lease is sized, run from `cwd`: one core for a command read as `oneProcess`; else elastic when it asked for that, or when its `command` is a break check that names `minJobs`, so it can give the other cores back (HEY-526); and a suite's when its command is one. */
