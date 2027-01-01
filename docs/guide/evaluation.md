@@ -40,9 +40,11 @@ The start of the demo's first scenario:
 | `held-out/` | the merged diff, the tests it changed (`tests.diff`), its pull requests, review comments and later fixes |
 
 - **The pre-work commit** is the parent of the oldest commit of the ticket's first pull request. Only that pull request's repository is captured.
-- **The ticket's text** is `as-started` when the saved brief was read before the first pull request was opened; `saved-later` when a later round rewrote it, in which case its comments are left out; and `as-now` when none was saved, in which case today's description is taken with no attachment. A later text can hold what was learnt during the work, so report cases that are not `as-started` apart.
-- **A later fix** is a commit made after the merge whose message names the ticket. A fix that does not name it is not found.
-- **Held-out addresses.** A pull request address or later commit named in the builder's files is replaced by `[held out]`. An answer described in other words is not detected.
+- **The ticket's text** is `as-started` when the saved brief was read before the first pull request was opened; `saved-later` when a later round rewrote it (a review brief quotes the description), in which case its comments and attachments are left out; and `as-now` when none was saved, in which case today's description is taken with no attachment. A later text can hold what was learnt during the work, so report cases that are not `as-started` apart.
+- **A later fix** is a commit made after the last of the ticket's pull requests merged whose message names the ticket's exact key, merge commits apart. A fix that does not name it, or that landed between two steps' merges, is not found. The code host's search gives the first hundred commits.
+- **The check recipe** is the repository's `check:changed` script, else `test`, at the pre-work commit, run with pnpm, npm or yarn as `packageManager` or the lockfile says. With neither said, there is no recipe.
+- **Left out:** an attachment that is not text, which cannot be redacted, and the parent ticket's files. Both are flagged.
+- **Held-out names.** A pull request's address, `owner/name#7` or `#7`, and a later commit's sha (whole or from seven characters), named in the builder's files, are replaced by `[held out]`. An answer described in other words is not detected.
 - **Secrets** (keys, tokens, private keys, assigned passwords, email addresses and the project's leak patterns) are replaced in every file, then each file is scanned again with its white space collapsed. A match that is left refuses the whole case. This finds secrets by their shape only.
 - **The split** is a hash of the ticket key: about a third of the cases are `holdout`.
 

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import type { NamingCommit } from "../../plugins/contracts/code-host-rows-plumbing.types.ts";
 import type { OutcomeRecord } from "../../ticket-mode/outcomes/index.types.ts";
 import { appendOutcome, outcomesPath } from "../../ticket-mode/outcomes/outcome-record.ts";
 import { evalCommand } from "../command.ts";
@@ -77,37 +78,6 @@ const made: string[] = [];
 after(() => { for (const folder of made) rmSync(folder, { recursive: true, force: true }); });
 
 
-/** A state directory holding what a board saves of one ticket's run. With no `readAt`, it saved no brief, and with `isRun` false, no run record. */
-function world({ readAt, isRun = true }: WorldAsk = {}): World {
-  const state = mkdtempSync(join(tmpdir(), "eval-capture-"));
-  made.push(state);
-  const ticketDirectory = join(state, "tickets", KEY);
-  mkdirSync(ticketDirectory, { recursive: true });
-  writeFileSync(join(ticketDirectory, "attachment-1-plan.md"), "PLAN: guard it\n");
-  if (readAt !== undefined) writeFileSync(join(ticketDirectory, "brief.md"), brief(readAt));
-  if (isRun) appendOutcome(outcomesPath(state), RUN);
-  const calls: string[] = [];
-  const dependencies: CaptureDependencies = {
-    stateDir: state, leakPatterns: [{ name: "codeword", pattern: /open sesame/ }], now: () => Date.parse("2026-03-01T00:00:00Z"),
-    codeHost: fakeCodeHost(calls),
-    readTicket: async () => ({ key: KEY, title: "Empty list, as edited", description: `Fixed by ${PULL}.` }) as Awaited<ReturnType<CaptureDependencies["readTicket"]>>,
-  };
-  return { state, ticketDirectory, dependencies, calls };
-}
-
-/** A code host that answers for pull request 7, and records in `calls` what it was asked. */
-function fakeCodeHost(calls: string[]): PastCodeHost {
-  const manifest = { engines: { node: ">=24" }, packageManager: "pnpm@10", scripts: { test: "x", "check:changed": "y" } };
-  return {
-    pullOf: (repository, number) => {
-      calls.push(`pull ${repository}#${number}`);
-      return { createdAt: "2026-02-01T10:00:00Z", mergedAt: "2026-02-02T10:00:00Z", startSha: BASE, diff: DIFF, comments: [{ author: "reviewer", at: "2026-02-01T11:00:00Z", path: null, body: REVIEW }] };
-    },
-    commitsNaming: () => [{ sha: FIX, at: "2026-02-03T00:00:00Z", message: LATER }, { sha: BASE, at: "2026-01-01T00:00:00Z", message: "ABC-1 before the merge" }],
-    manifestAt: () => JSON.stringify(manifest),
-  };
-}
-
 const textUnder = (folder: string): string =>
   readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8")).join("\n");
 
@@ -157,7 +127,8 @@ test("a case with no saved start text is flagged, and takes nothing of today's b
 test("text saved after the pull request was opened is flagged, and its comments are left out", async () => {
   const { dependencies } = world({ readAt: "2026-02-01T10:30:00.000Z" });
   const { folder, record } = await captureCase(KEY, dependencies);
-  assert.deepEqual([record.ticketSource, record.incomplete], ["saved-later", ["ticket-saved-later"]]);
+  assert.deepEqual([record.ticketSource, record.incomplete], ["saved-later", ["ticket-saved-later", "attachments-left-out"]]);
+  assert.ok(!existsSync(join(folder, "builder", "files")));
   assert.doesNotMatch(readFileSync(join(folder, "builder", "ticket.md"), "utf8"), /COMMENT/);
 });
 
@@ -221,4 +192,106 @@ test("an email address, an assigned password and a private key are redacted, and
   const all = textUnder(folder);
   for (const hidden of ["someone@corp.io", "hunter2hunter2", "MIIabc"]) assert.ok(!all.includes(hidden), hidden);
   assert.deepEqual(record.incomplete, ["held-out-redacted"]);
+});
+
+/** What `dependencies` reads and writes with, some reads of its code host replaced by `reads`. */
+const withReads = (dependencies: CaptureDependencies, reads: Partial<PastCodeHost>): CaptureDependencies => ({ ...dependencies, codeHost: { ...dependencies.codeHost, ...reads } });
+
+test("a secret or address after a line break is redacted in the JSON files too, which stay JSON", async () => {
+  const { dependencies } = world({ readAt: "2026-02-01T09:00:00.000Z" });
+  const said = `by:\nsam@acme.org\nAKIA${"A".repeat(16)}`;
+  const pullOf: PastCodeHost["pullOf"] = (...asked) => ({ ...dependencies.codeHost.pullOf(...asked), comments: [{ author: "r", at: "t", path: null, body: said }] });
+  const { folder } = await captureCase(KEY, withReads(dependencies, { pullOf }));
+  const [comment] = JSON.parse(readFileSync(join(folder, "held-out", "review-comments.json"), "utf8"));
+  assert.equal(comment.body, "by:\n<redacted: email address>\n<redacted: aws-access-key>");
+});
+
+test("a review brief's quoted text is taken, as saved later", async () => {
+  const { ticketDirectory, dependencies } = world();
+  writeFileSync(join(ticketDirectory, "brief.md"), `# ${KEY}: Review round for Empty list\n\n## The ticket\n\nurl\n\nRead from the tracker at 2026-02-01T12:00:00.000Z; x.\n\n> Fix the list.\n>\n> ## Acceptance\n>\n> * it prints nothing\n\n## The pull requests\n\n- ${PULL}\n`);
+  const { folder, record } = await captureCase(KEY, dependencies);
+  assert.equal(record.ticketSource, "saved-later");
+  assert.equal(readFileSync(join(folder, "builder", "ticket.md"), "utf8"), "# ABC-1: Empty list\n\nFix the list.\n\n## Acceptance\n\n* it prints nothing\n");
+});
+
+/** The tracker's answer for a ticket that names its own answer. */
+const readTicket = async () => ({ title: "t", description: `Fixed in #7, ${REPO}#7 and ${FIX.slice(0, 8)}; not #70.` }) as Awaited<ReturnType<CaptureDependencies["readTicket"]>>;
+
+test("a pull request's number and a later commit's short sha are cleared from the builder's text", async () => {
+  const { dependencies } = world();
+  const { folder } = await captureCase(KEY, { ...dependencies, readTicket });
+  assert.match(readFileSync(join(folder, "builder", "ticket.md"), "utf8"), /Fixed in \[held out\], \[held out\] and \[held out\]; not #70\./);
+});
+
+/** A commit of the `day` of February that says `message`. */
+const at = (day: number, message: string) => ({ sha: String(day).repeat(40), at: `2026-02-0${day}T00:00:00Z`, message });
+
+test("a later fix names the exact key, is no merge, and was made after the last of the ticket's pull requests merged", async () => {
+  const { dependencies } = world({ readAt: "2026-02-01T09:00:00.000Z" });
+  const second = `https://github.com/${REPO}/pull/8`;
+  appendOutcome(outcomesPath(dependencies.stateDir), { ...RUN, prs: [PULL, second] });
+  const pullOf: PastCodeHost["pullOf"] = (repository, number) => ({ ...dependencies.codeHost.pullOf(repository, number), mergedAt: `2026-02-0${number - 5}T10:00:00Z` });
+  const fixesFound = [at(2, "ABC-1 step two"), at(4, "ABC-10 another"), at(5, "Merge the ABC-1 branch"), at(6, "fix: the list (abc-1)")];
+  const { folder } = await captureCase(KEY, withReads(dependencies, { pullOf, commitsNaming: () => fixesFound }));
+  const fixes = JSON.parse(readFileSync(join(folder, "held-out", "later-fixes.json"), "utf8"));
+  assert.deepEqual(fixes.map(({ message }: NamingCommit) => message), ["fix: the list (abc-1)"]);
+});
+
+/** The check recipe captured of a repository that holds these `files`. */
+async function checkWith(files: Readonly<Record<string, string>>): Promise<string | null> {
+  const { dependencies } = world({ readAt: "2026-02-01T09:00:00.000Z" });
+  const { folder } = await captureCase(KEY, withReads(dependencies, { fileAt: (_repository, path) => files[path] ?? null }));
+  return builderOf(folder).check?.command ?? null;
+}
+
+/** A state directory holding what a board saves of one ticket's run. With no `readAt`, it saved no brief, and with `isRun` false, no run record. */
+function world({ readAt, isRun = true }: WorldAsk = {}): World {
+  const state = mkdtempSync(join(tmpdir(), "eval-capture-"));
+  made.push(state);
+  const ticketDirectory = join(state, "tickets", KEY);
+  mkdirSync(ticketDirectory, { recursive: true });
+  writeFileSync(join(ticketDirectory, "attachment-1-plan.md"), "PLAN: guard it\n");
+  if (readAt !== undefined) writeFileSync(join(ticketDirectory, "brief.md"), brief(readAt));
+  if (isRun) appendOutcome(outcomesPath(state), RUN);
+  const calls: string[] = [];
+  const dependencies: CaptureDependencies = {
+    stateDir: state, leakPatterns: [{ name: "codeword", pattern: /open sesame/ }], now: () => Date.parse("2026-03-01T00:00:00Z"),
+    codeHost: fakeCodeHost(calls),
+    readTicket: async () => ({ key: KEY, title: "Empty list, as edited", description: `Fixed by ${PULL}.` }) as Awaited<ReturnType<CaptureDependencies["readTicket"]>>,
+  };
+  return { state, ticketDirectory, dependencies, calls };
+}
+
+/** A code host that answers for pull request 7, and records in `calls` what it was asked. */
+function fakeCodeHost(calls: string[]): PastCodeHost {
+  const manifest = { engines: { node: ">=24" }, packageManager: "pnpm@10", scripts: { test: "x", "check:changed": "y" } };
+  return {
+    pullOf: (repository, number) => {
+      calls.push(`pull ${repository}#${number}`);
+      return { createdAt: "2026-02-01T10:00:00Z", mergedAt: "2026-02-02T10:00:00Z", startSha: BASE, diff: DIFF, comments: [{ author: "reviewer", at: "2026-02-01T11:00:00Z", path: null, body: REVIEW }] };
+    },
+    commitsNaming: () => [{ sha: FIX, at: "2026-02-03T00:00:00Z", message: LATER }, { sha: BASE, at: "2026-01-01T00:00:00Z", message: "ABC-1 before the merge" }],
+    fileAt: () => JSON.stringify(manifest),
+  };
+}
+
+test("the check's package manager is the one stated or shown by a lockfile, and none is guessed", async () => {
+  const manifest = JSON.stringify({ scripts: { test: "x" } });
+  assert.equal(await checkWith({ "package.json": manifest, "package-lock.json": "{}" }), "npm ci && npm run test");
+  assert.equal(await checkWith({ "package.json": manifest, "yarn.lock": "" }), "yarn install --frozen-lockfile && yarn run test");
+  assert.equal(await checkWith({ "package.json": manifest }), null);
+});
+
+test("a file that is not text and the parent's files are left out and flagged", async () => {
+  const { ticketDirectory, dependencies } = world({ readAt: "2026-02-01T09:00:00.000Z" });
+  writeFileSync(join(ticketDirectory, "attachment-1-plan.md"), new Uint8Array([0x89, 0x50, 0, 0xff]));
+  const saved = join(ticketDirectory, "brief.md");
+  const parent = "## The parent ticket\n\nABC-0: Lists\n\n> all lists\n\n### Files from ABC-0\n\n- `/x/parent.md`\n\n## Steps already merged";
+  writeFileSync(saved, readFileSync(saved, "utf8").replace("## Steps already merged", () => parent));
+  const { folder, record } = await captureCase(KEY, dependencies);
+  assert.deepEqual(record.incomplete, ["attachments-left-out"]);
+  const ticket = readFileSync(join(folder, "builder", "ticket.md"), "utf8");
+  assert.match(ticket, /> all lists/);
+  assert.doesNotMatch(ticket, /parent\.md/);
+  assert.ok(!existsSync(join(folder, "builder", "files")));
 });

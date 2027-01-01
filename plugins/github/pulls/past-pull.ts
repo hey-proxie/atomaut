@@ -42,6 +42,6 @@ function commentsOf(read: PastPullArguments): PastComment[] {
  * @param read.run the runner the command goes through
  */
 export function commitsNamingOf({ repo, text, run }: NamingArguments): NamingCommit[] {
-  const found = JSON.parse(run(["api", "-X", "GET", "search/commits", "-f", `q=repo:${repo} ${text}`, "-f", "per_page=100"])) as SearchedCommits;
+  const found = JSON.parse(run(["api", "-X", "GET", "search/commits", "-f", `q=repo:${repo} "${text}"`, "-f", "per_page=100"])) as SearchedCommits;
   return found.items.map(({ sha, commit }) => ({ sha, at: commit.committer.date, message: commit.message }));
 }

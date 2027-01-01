@@ -10,8 +10,8 @@ import type { OutcomeRecord } from "../../ticket-mode/outcomes/index.types.ts";
 export type PastCodeHost = Readonly<{
   pullOf: (repository: string, number: number) => PastPull;
   commitsNaming: (repository: string, text: string) => readonly NamingCommit[];
-  /** The repository's `package.json` at a commit, or null when it has none there. */
-  manifestAt: (repository: string, sha: string) => string | null;
+  /** A file of the repository at a commit, or null when it has none there. */
+  fileAt: (repository: string, path: string, sha: string) => string | null;
 }>;
 
 /** One pull request of the ticket, as the code host has it. */
@@ -101,7 +101,7 @@ export type CaseFile = Readonly<{ path: string; text: string; count: number }>;
 export type Redacted = Readonly<{ text: string; count: number }>;
 
 /** The ticket as one saved brief holds it. */
-export type SavedTicket = Readonly<{ title: string; description: string; comments: string; parent: string; readAt: string | null; files: readonly string[] }>;
+export type SavedTicket = Readonly<{ title: string; description: string; comments: string; parent: string; readAt: string | null; files: readonly string[]; hasParentFiles: boolean }>;
 
 /** A line of `opened-pulls.jsonl`. */
 export type OpenedPullLine = Readonly<{ url: string }>;
@@ -119,3 +119,11 @@ export type RefusedRead = Readonly<{ stderr?: unknown }>;
 export type HeldOutName = Readonly<{ name: string; pattern: RegExp }>;
 
 export type Recipe = { environment: Environment; check: CheckRecipe | null };
+
+/** Where a work brief's ticket section starts, and where its files heading does. */
+export type TicketBounds = Readonly<{ start: number; files: number }>;
+
+export type TextChange = (text: string) => string;
+
+/** One file of the repository at the commit asked about, or null. */
+export type ReadFile = (path: string) => string | null;

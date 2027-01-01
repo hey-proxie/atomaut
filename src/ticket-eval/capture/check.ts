@@ -9,7 +9,7 @@ import { jsonOf } from "../fields.ts";
 import { BUILDER_DIR, CASE_FILE, HELD_OUT_DIR } from "./capture.ts";
 import type { CaseRecord, Flag, LaterFix, PullRecord } from "./case.types.ts";
 import { namingAny } from "./naming-any.ts";
-import { EMAIL_ADDRESS, leftoverNames } from "./redact.ts";
+import { EMAIL_ADDRESS, leftoverNames, mapStrings } from "./redact.ts";
 
 const MISSING: Readonly<Record<Flag, string>> = {
   "ticket-saved-later": "the ticket's text was saved after the work had begun",
@@ -66,9 +66,20 @@ function refuseBreaches(folder: string, builder: readonly string[], patterns: re
     laterFixes: readJson(folder, `${HELD_OUT_DIR}/later-fixes.json`) as LaterFix[],
   });
   const broken = builder.flatMap((path) => {
-    const text = readFileSync(join(folder, BUILDER_DIR, path), "utf8");
+    const text = wordsOf(folder, `${BUILDER_DIR}/${path}`);
     const named = answers.filter(({ pattern }) => new RegExp(pattern.source).test(text)).map(({ name }) => name);
     return [...leftoverNames(text, patterns).map((name) => `a ${name}`), ...named].map((what) => `${BUILDER_DIR}/${path} holds ${what}`);
   });
   if (broken.length > 0) throw new Error(broken.join("\n"));
+}
+
+/** The text the file `path` of the case in `folder` holds: for a JSON file its strings, as they read once parsed. */
+function wordsOf(folder: string, path: string): string {
+  if (!path.endsWith(".json")) return readFileSync(join(folder, path), "utf8");
+  const strings: string[] = [];
+  mapStrings(readJson(folder, path), (text) => {
+    strings.push(text);
+    return text;
+  });
+  return strings.join("\n");
 }

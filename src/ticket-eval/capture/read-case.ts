@@ -1,7 +1,7 @@
 /**
  * Reads one past ticket: what a builder may see of it, what is held out, and what is missing. Nothing is written here.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import type { Builder, BuilderAsk, CaptureDependencies, Flag, Found, HeldOut, Pull, RunFiles, SavedTicket, StartTicket, TicketAsk, Work } from "./case.types.ts";
@@ -39,11 +39,12 @@ async function startTicket(key: string, ask: TicketAsk): Promise<StartTicket> {
   return saved === null ? ticketAsNow(key, ask) : ticketAsSaved(saved, ask);
 }
 
-/** The `saved` ticket, as `ask` finds it. Comments read after the work began can name the pull request that answers the ticket, so a later text loses them. */
+/** The `saved` ticket, as `ask` finds it. What was read after the work began can hold its result, so a later text loses its comments and files. */
 function ticketAsSaved(saved: SavedTicket, ask: TicketAsk): StartTicket {
   const isLater = flagSavedTime(saved, ask);
   const text = [saved.description, isLater ? "" : saved.comments, saved.parent].filter(Boolean).join("\n\n");
-  return { source: isLater ? "saved-later" : "as-started", title: saved.title, text, readAt: saved.readAt, attachments: attachmentsOf(saved, ask) };
+  if (isLater || saved.hasParentFiles) ask.flags.push("attachments-left-out");
+  return { source: isLater ? "saved-later" : "as-started", title: saved.title, text, readAt: saved.readAt, attachments: isLater ? [] : attachmentsOf(saved, ask) };
 }
 
 /** Puts in `flags` that a text read at `readAt` was not, or cannot be told to have been, read before `firstPull` was opened, and answers whether it was read later. */
@@ -59,13 +60,16 @@ function flagSavedTime({ readAt }: SavedTicket, { firstPull, flags }: TicketAsk)
 
 /**
  * The files the brief `named` by full path, looked up by name in the ticket's folder of `files`, so nothing outside it is read and a moved state directory loses none.
- * One that is gone is put in `flags`.
+ * One that is gone, or is not text and so cannot be redacted, is left out and noted in `flags`.
  */
 function attachmentsOf({ files: named }: SavedTicket, { files, flags }: TicketAsk): string[] {
-  const found = named.map((path) => join(files.ticketDirectory, basename(path))).filter((path) => existsSync(path));
+  const found = named.map((path) => join(files.ticketDirectory, basename(path))).filter((path) => existsSync(path) && isText(path));
   if (found.length < named.length) flags.push("attachments-left-out");
   return found;
 }
+
+/** Whether the file at `path` reads as UTF-8 text. */
+const isText = (path: string): boolean => !/[\0\u{FFFD}]/u.test(readFileSync(path, "utf8"));
 
 /**
  * The ticket `key` names as the tracker of `dependencies` has it now, noted in `flags`. A file attached since the work began can be its result, so none of today's is taken.
@@ -102,7 +106,7 @@ function heldOutOf(key: string, pulls: readonly Pull[], { codeHost }: CaptureDep
     pulls: pulls.map(({ url, repository, number, createdAt, mergedAt }) => ({ url, repository, number, createdAt, mergedAt })),
     mergedDiff: merged.map(({ diff }) => diff).join(""),
     reviewComments: pulls.flatMap(({ url, comments }) => comments.map((comment) => ({ pull: url, ...comment }))),
-    laterFixes: merged.length === 0 ? [] : laterFixes(codeHost, merged[0], key),
+    laterFixes: merged.length === 0 ? [] : laterFixes(codeHost, merged, key),
   };
 }
 

@@ -9,7 +9,7 @@ import type { LeakPattern } from "../../lib/guards/generic-leak-patterns.types.t
 import type { Captured, CaptureDependencies, CaseFile, CaseRecord, Found, HeldOut, Writing } from "./case.types.ts";
 import { namingAny } from "./naming-any.ts";
 import { readCase, testsOf } from "./read-case.ts";
-import { EMAIL_ADDRESS, leftoverNames, redact } from "./redact.ts";
+import { EMAIL_ADDRESS, leftoverNames, mapStrings, redact } from "./redact.ts";
 import { runFiles } from "./run-files.ts";
 import { splitOf } from "./split.ts";
 
@@ -29,7 +29,7 @@ export async function captureCase(key: string, dependencies: CaptureDependencies
   const folder = newCaseFolder(key, dependencies.stateDir);
   const found = await readCase(key, runFiles(dependencies.stateDir, key), dependencies);
   const record: CaseRecord = {
-    version: 1, ticket: key, split: splitOf(key), capturedAt: new Date(dependencies.now()).toISOString(), ticketSource: found.ticket.source, incomplete: found.flags,
+    version: 1, ticket: key, split: splitOf(key), capturedAt: new Date(dependencies.now()).toISOString(), ticketSource: found.ticket.source, incomplete: [...new Set(found.flags)],
   };
   return writeCase({ folder, record, found }, [EMAIL_ADDRESS, ...dependencies.leakPatterns]);
 }
@@ -43,7 +43,7 @@ function newCaseFolder(key: string, stateDirectory: string): string {
 
 /** Redacts and scans every file of what was `found`, and `record` with it, against `patterns` before the first one is written, then puts the case in `folder` in one move. */
 function writeCase({ folder, record, found }: Writing, patterns: readonly LeakPattern[]): Captured {
-  const files = Object.entries(filesOf(found)).map(([path, text]) => cleaned(path, text, patterns));
+  const files = Object.entries(filesOf(found)).map(([path, content]) => cleaned(path, content, patterns));
   const kept = flaggingChangedTests(record, files);
   putInPlace(folder, [...files, { path: CASE_FILE, text: pretty(kept), count: 0 }]);
   return { folder, record: kept, redactions: files.reduce((total, { count }) => total + count, 0) };
@@ -55,35 +55,47 @@ function flaggingChangedTests(record: CaseRecord, files: readonly CaseFile[]): C
   return isChanged ? { ...record, incomplete: [...record.incomplete, "held-out-redacted"] } : record;
 }
 
-function cleaned(path: string, text: string, patterns: readonly LeakPattern[]): CaseFile {
-  const redacted = redact(text, patterns);
-  const left = leftoverNames(redacted.text, patterns);
+/**
+ * The file `path`, its `content` redacted of `patterns`. A JSON file is redacted string by string before it is written out: in the written text a line break is a backslash and an `n`, which hides what follows.
+ */
+function cleaned(path: string, content: unknown, patterns: readonly LeakPattern[]): CaseFile {
+  let count = 0;
+  const redacted = mapStrings(content, (text) => {
+    const result = redact(text, patterns);
+    refuseLeftover(path, result.text, patterns);
+    count += result.count;
+    return result.text;
+  });
+  return { path, count, text: typeof redacted === "string" ? redacted : pretty(redacted) };
+}
+
+function refuseLeftover(path: string, text: string, patterns: readonly LeakPattern[]): void {
+  const left = leftoverNames(text, patterns);
   if (left.length > 0) throw new Error(`no case is written: ${path} still holds a ${left.join(" and a ")} after redaction`);
-  return { path, ...redacted };
 }
 
 const pretty = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
 /** Every file of the case but `case.json`, out of what was `found`, by its path in it. */
-function filesOf(found: Found): Record<string, string> {
+function filesOf(found: Found): Record<string, unknown> {
   const { heldOut } = found;
   return {
     ...builderFiles(found),
     [`${HELD_OUT_DIR}/merged.diff`]: heldOut.mergedDiff,
     [`${HELD_OUT_DIR}/tests.diff`]: testsOf(heldOut.mergedDiff),
-    [`${HELD_OUT_DIR}/pulls.json`]: pretty(heldOut.pulls),
-    [`${HELD_OUT_DIR}/review-comments.json`]: pretty(heldOut.reviewComments),
-    [`${HELD_OUT_DIR}/later-fixes.json`]: pretty(heldOut.laterFixes),
+    [`${HELD_OUT_DIR}/pulls.json`]: heldOut.pulls,
+    [`${HELD_OUT_DIR}/review-comments.json`]: heldOut.reviewComments,
+    [`${HELD_OUT_DIR}/later-fixes.json`]: heldOut.laterFixes,
   };
 }
 
-function builderFiles({ ticket, builder, heldOut }: Found): Record<string, string> {
-  const files: Record<string, string> = {
-    "builder.json": pretty(builder),
+function builderFiles({ ticket, builder, heldOut }: Found): Record<string, unknown> {
+  const files: Record<string, unknown> = {
+    "builder.json": builder,
     "ticket.md": `# ${builder.ticket.key}: ${ticket.title}\n\n${ticket.text}\n`,
     ...Object.fromEntries(ticket.attachments.map((path) => [`files/${basename(path)}`, readFileSync(path, "utf8")])),
   };
-  return Object.fromEntries(Object.entries(files).map(([path, text]) => [`${BUILDER_DIR}/${path}`, withoutAnswers(text, heldOut)]));
+  return Object.fromEntries(Object.entries(files).map(([path, content]) => [`${BUILDER_DIR}/${path}`, mapStrings(content, (text) => withoutAnswers(text, heldOut))]));
 }
 
 /** A builder's `text` with every address and commit of `heldOut` that it names replaced. */

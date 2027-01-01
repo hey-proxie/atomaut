@@ -1,12 +1,14 @@
 /**
  * What `capture` makes of the code host's answers: the ticket's pull requests, its later fixes and the check recipe of the commit the work started from.
  */
-import type { CheckRecipe, Environment, LaterFix, Manifest, PastCodeHost, Pull, Recipe } from "./case.types.ts";
+import type { CheckRecipe, Environment, LaterFix, Manifest, PastCodeHost, Pull, ReadFile, Recipe } from "./case.types.ts";
 
 const PULL_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/;
-/** What atomaut's own check is, for a repository that has one (`AGENTS.md`). */
-const CHECK_CHANGED = "pnpm install --frozen-lockfile && pnpm run check:changed";
-const TEST = "pnpm install --frozen-lockfile && pnpm test";
+const MANAGERS = [
+  { name: "pnpm", lockfile: "pnpm-lock.yaml", install: "pnpm install --frozen-lockfile" },
+  { name: "npm", lockfile: "package-lock.json", install: "npm ci" },
+  { name: "yarn", lockfile: "yarn.lock", install: "yarn install --frozen-lockfile" },
+] as const;
 
 /**
  * The pull request an address names. THROWS on an address that names none, and on a code host that cannot answer.
@@ -21,13 +23,16 @@ export function readPull(codeHost: PastCodeHost, url: string): Pull {
 }
 
 /**
- * The commits made after the merge that name the ticket, as a later fix of it does.
+ * The commits made after the last of the ticket's pull requests merged whose message names the ticket, as a later fix of it does. The code host's search is looser than
+ * that, so each message is held to the exact key. A merge commit is no fix.
  * @param codeHost the code host's reads
- * @param merged the ticket's first merged pull request
+ * @param merged the ticket's merged pull requests, at least one
  * @param key the ticket's key
  */
-export function laterFixes(codeHost: PastCodeHost, merged: Pull, key: string): LaterFix[] {
-  return codeHost.commitsNaming(merged.repository, key).filter(({ at }) => Date.parse(at) > Date.parse(String(merged.mergedAt)));
+export function laterFixes(codeHost: PastCodeHost, merged: readonly Pull[], key: string): LaterFix[] {
+  const lastMerge = Math.max(...merged.map(({ mergedAt }) => Date.parse(String(mergedAt))));
+  const named = new RegExp(`(?<![A-Za-z0-9])${RegExp.escape(key)}(?![0-9])`, "i");
+  return codeHost.commitsNaming(merged[0].repository, key).filter(({ at, message }) => Date.parse(at) > lastMerge && named.test(message) && !message.startsWith("Merge "));
 }
 
 /** The environment of a repository that stated none. */
@@ -40,13 +45,18 @@ export const unstatedEnvironment = (): Environment => ({ platform: process.platf
  * @param sha the pre-work commit
  */
 export function recipeAt(codeHost: PastCodeHost, repository: string, sha: string): Recipe {
-  const text = codeHost.manifestAt(repository, sha);
-  const manifest = (text === null ? {} : JSON.parse(text)) as Manifest;
+  const fileAt: ReadFile = (path) => codeHost.fileAt(repository, path, sha);
+  const manifest = JSON.parse(fileAt("package.json") ?? "{}") as Manifest;
   const environment = { platform: process.platform, node: manifest.engines?.node ?? null, packageManager: manifest.packageManager ?? null };
-  return { environment, check: checkOf(manifest, sha) };
+  return { environment, check: checkOf(manifest, fileAt, sha) };
 }
 
-function checkOf({ scripts = {} }: Manifest, sha: string): CheckRecipe | null {
+/**
+ * The check of the commit `sha` whose manifest lists `scripts`, for a repository whose package manager is known: stated as `packageManager`, or shown by the lockfile `fileAt` finds. A command is never guessed.
+ */
+function checkOf({ scripts = {}, packageManager }: Manifest, fileAt: ReadFile, sha: string): CheckRecipe | null {
   const script = ["check:changed", "test"].find((name) => scripts[name] !== undefined);
-  return script === undefined ? null : { command: script === "test" ? TEST : CHECK_CHANGED, from: `package.json's "${script}" script at ${sha}` };
+  if (script === undefined) return null;
+  const manager = MANAGERS.find(({ name, lockfile }) => (packageManager === undefined ? fileAt(lockfile) !== null : packageManager.startsWith(`${name}@`)));
+  return manager === undefined ? null : { command: `${manager.install} && ${manager.name} run ${script}`, from: `package.json's "${script}" script at ${sha}` };
 }

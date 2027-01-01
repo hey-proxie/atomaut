@@ -47,5 +47,5 @@ test("the commits that name a ticket are searched with a GET", () => {
     return JSON.stringify({ items: [{ sha: "s", commit: { message: "ABC-1 fix", committer: { date: "d" } } }] });
   };
   assert.deepEqual(commitsNamingOf({ repo: "o/r", text: "ABC-1", run }), [{ sha: "s", at: "d", message: "ABC-1 fix" }]);
-  assert.deepEqual(seen, [["api", "-X", "GET", "search/commits", "-f", "q=repo:o/r ABC-1", "-f", "per_page=100"]]);
+  assert.deepEqual(seen, [["api", "-X", "GET", "search/commits", "-f", 'q=repo:o/r "ABC-1"', "-f", "per_page=100"]]);
 });

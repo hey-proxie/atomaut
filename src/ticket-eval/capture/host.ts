@@ -33,7 +33,7 @@ function codeHost(): PastCodeHost {
   return {
     pullOf: (repository, number) => rows().pastPullOf({ repo: repository, number, run }),
     commitsNaming: (repository, text) => rows().commitsNamingOf({ repo: repository, text, run }),
-    manifestAt: (repository, ref) => orNone(() => rows().rawFileTextOf({ repo: repository, path: "package.json", ref, run })),
+    fileAt: (repository, path, ref) => orNone(() => rows().rawFileTextOf({ repo: repository, path, ref, run })),
   };
 }
 
