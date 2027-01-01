@@ -19,8 +19,8 @@ const ticketsOf = (skipped: number) => REAL_HELD.map(({ title }, index) => ({ ke
 const isPnpm = (runKey: string | null): boolean => runKey !== null && PNPM_RUNS.has(runKey);
 const heldTitles = REAL_HELD.map(({ title }) => title);
 const TITLE = "fix(sweep): the page sweep skips the first element of every page";
-const keyOfFirst = (compared: Compared, open: readonly Pick<Ticket, "key" | "title">[]): string | null => alikeTickets(compared, open).at(0)?.key ?? null;
 const REWORDED = "The page sweep skips a page's first element on every run";
+const keyOfFirst = (compared: Compared, open: readonly Pick<Ticket, "key" | "title">[]): string | null => alikeTickets(compared, open).at(0)?.key ?? null;
 
 test("HEY-265: no real title covers another, but within the known group of the pnpm 12 findings, whether all are weighed or the two alone", () => {
   const wrong = REAL_HELD.flatMap(({ title, runKey }, index) => {
