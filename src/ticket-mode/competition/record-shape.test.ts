@@ -33,6 +33,7 @@ const WRONG: readonly (readonly [unknown, RegExp])[] = [
   [withProgram({}), /program 1: key/],
   [withProgram(null), /program 1 is not an object/],
   [withProgram({ ...build, key: "build-c" }), /program 1: key/],
+  [withProgram({ ...build, key: ["build-a"] }), /program 1: key/],
   [withProgram({ ...build, shareUsd: -1 }), /shareUsd/],
   [withProgram({ ...build, shareUsd: null }), /shareUsd/],
   [withProgram({ key: "build-a", shareUsd: 1 }), /end is not an object/],
@@ -41,6 +42,7 @@ const WRONG: readonly (readonly [unknown, RegExp])[] = [
   [withEnd({ ms: null }), /end: ms/],
   [withEnd({ answer: null }), /answer: kind/],
   [withAnswer({ kind: "toString" }), /answer: kind/],
+  [withAnswer({ kind: ["built"] }), /answer: kind/],
   [withAnswer({ isCheckPassed: "yes" }), /isCheckPassed/],
   [withAnswer({ changedLines: null }), /changedLines/],
   [withAnswer({ patch: "" }), /patch/],
@@ -82,7 +84,8 @@ test("HEY-641: a well formed record is read, with each kind of answer and result
 });
 
 test("HEY-641: a cost below 0 counts at the program's whole share", () => {
-  assert.equal(spentUsd({ version: 1, starts: 1, startedAt: 0, result: null, programs: [{ key: "build-a", shareUsd: 1.5, end: { answer: { kind: "lost" }, usd: -1, tokens: null, ms: 0 } }] }, "build"), 1.5);
+  const programs = [{ key: "build-a", shareUsd: 1.5, end: { answer: { kind: "lost" as const }, usd: -1, tokens: null, ms: 0 } }];
+  assert.equal(spentUsd({ version: 1, starts: 1, startedAt: 0, result: null, programs }, "build"), 1.5);
 });
 
 test("HEY-641: a removed ticket with a record that cannot be read ends as removed", async () => {

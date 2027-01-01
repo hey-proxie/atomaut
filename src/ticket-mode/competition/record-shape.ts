@@ -24,7 +24,7 @@ const RECORD: Readonly<Record<string, Field>> = {
   result: READ_NEXT,
 };
 const PROGRAM: Readonly<Record<string, Field>> = {
-  key: { isValid: (value) => PROGRAM_KEY.test(String(value)), wants: "a builder's or a reviewer's name" },
+  key: { isValid: (value) => typeof value === "string" && PROGRAM_KEY.test(value), wants: "a builder's or a reviewer's name" },
   shareUsd: AMOUNT,
   end: READ_NEXT,
 };
@@ -78,7 +78,7 @@ function checkEnding(value: unknown, key: string, place: string): void {
 
 /** THROWS unless `value`, named `place`, has the fields `shapes` gives for its kind. */
 function checkKind(value: unknown, shapes: Shapes, place: string): void {
-  const kind = String((value as Kinded | null)?.kind);
-  if (!Object.hasOwn(shapes, kind)) throw new Error(`${place}: kind must be one of ${Object.keys(shapes).join(", ")}`);
+  const kind = (value as Kinded | null)?.kind;
+  if (typeof kind !== "string" || !Object.hasOwn(shapes, kind)) throw new Error(`${place}: kind must be one of ${Object.keys(shapes).join(", ")}`);
   objectOf(value, shapes[kind], place);
 }
