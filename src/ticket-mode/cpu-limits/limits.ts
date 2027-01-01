@@ -35,24 +35,28 @@ const GROWING_SHARE = 0.8;
 export function cpuLimits({ leases, waiting, sample, now, runs = 0 }: LimitsLook): ScopeLimit[] {
   const loans = freeLoans(leases, sample, runCores(leases, sample, runs));
   const agents = agentScopes(sample.scopes);
-  const shared = sample.scopes.filter(({ scope }) => !agents.has(scope)).flatMap((scope) => sharedScope(leases, loans, scope)).map((each) => withAgentUse(each, agents));
+  const agentNames = new Set(agents.values().map(({ scope }) => scope));
+  const shared = sample.scopes.filter(({ scope }) => !agentNames.has(scope)).flatMap((scope) => sharedScope(leases, loans, scope)).map((each) => withAgentUse(each, agents));
   const free = waiting > 0 ? 0 : freeCores(leases, loans, { shared, cores: sample.cores });
   const growers = shared.filter(({ scope, share }) => (scope.cores ?? 0) >= GROWING_SHARE * share).length;
   const part = Math.floor(free / Math.max(1, growers));
   const starting = new Set(leases.filter((lease) => isWide(lease) && now - lease.at < WIDE_START_MS).map((lease) => lease.scope));
   const limits = shared.filter(({ scope }) => !starting.has(scope.scope)).map(({ scope, share, isTaken }) => limitOf(scope.scope, share + spareOf(scope.scope) + (isTaken === true ? 0 : part), sample.cores));
-  return [...limits, ...agents.keys().map((scope) => limitOf(scope, AGENT_CORES, sample.cores))];
+  return [...limits, ...agentNames.values().map((scope) => limitOf(scope, AGENT_CORES, sample.cores))];
 }
 
-/** The run's own scopes of `scopes` whose bare scope is among them, each by its name. PURE. */
+/** The run's own scopes of `scopes` whose bare scope is among them, each by the name of that bare scope. PURE. */
 function agentScopes(scopes: readonly ScopeSample[]): ReadonlyMap<string, ScopeSample> {
   const names = new Set(scopes.map(({ scope }) => scope));
-  return new Map(scopes.filter(({ scope }) => names.has(bareScopeName(scope) ?? "")).map((each) => [each.scope, each]));
+  return new Map(scopes.flatMap((own) => {
+    const bare = bareScopeName(own.scope);
+    return bare !== null && names.has(bare) ? [[bare, own] as const] : [];
+  }));
 }
 
 /** `shared`, with the agent's scope beside it when it is a bare scope that has one among `agents`: what both use is one run's. PURE. */
 function withAgentUse(shared: SharedScope, agents: ReadonlyMap<string, ScopeSample>): SharedScope {
-  const agent = agents.values().find(({ scope }) => bareScopeName(scope) === shared.scope.scope);
+  const agent = agents.get(shared.scope.scope);
   return agent === undefined ? shared : { ...shared, agent };
 }
 

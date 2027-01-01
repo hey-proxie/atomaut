@@ -2,7 +2,7 @@
 /**
  * Put the run in one of the pool's panes in its scope, and raise the other panes' OOM scores (HEY-141): herdr names each pane's shell, and `scope.ts` moves or raises it. This never throws: a run that cannot
  * be put in a scope runs, and the pool's log says so once (a reviewer's start says it for itself too), as it does of a run whose bare commands cannot be held to their limit. Only a review's scope has a memory cap
- * (HEY-610); no other has one (HEY-143), though its group for bare commands does (HEY-612), and the names that say "cap" are older.
+ * (HEY-610); no other has one (HEY-143), though where its bare commands are does (HEY-612, HEY-676), and the names that say "cap" are older.
  */
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * A run's pane is moved into a systemd scope of its own (HEY-141), so the board can count what the run takes and freeze it alone. ONLY A REVIEW'S SCOPE HAS A MEMORY CAP (HEY-610): its commands get no
- * scope of their own, so it starts capped and `review-cap/` keeps the cap. No other scope has one (HEY-143): the jobserver shares the host and the pressure guard freezes, and a scope an earlier release capped has its cap lifted.
+ * A run's pane is moved into a systemd scope of its own (HEY-141), so the board can count what the run takes and freeze it alone. OF THE SCOPES WITH AN AGENT, ONLY A REVIEW'S HAS A MEMORY CAP (HEY-610): its commands get no
+ * scope of their own, so it starts capped and `review-cap/` keeps the cap. No other has one (HEY-143): the jobserver shares the host and the pressure guard freezes, and a scope an earlier release capped has its cap lifted.
  * A run that is no review's gets a second scope beside its own for its bare commands, which has a low CPU weight and their memory limit, while its own scope has the highest weight (HEY-676, `bare-scope.ts`).
  * Its own scope also gets a group for bare commands with that limit (HEY-612, `commands-limit.ts`), which they fall back to when there is no bare scope.
  *
@@ -60,9 +60,9 @@ export async function scopeShell(seams: ScopeSeams, run: RunShell): Promise<stri
 async function finishScope(seams: ScopeSeams, cgroup: string, { shellPid, session }: RunShell): Promise<string | null> {
   const move = { seams, scope: unitNameOfCgroup(cgroup), isLeft: (at: string | null) => at?.endsWith(`/${HERDR_UNIT.systemd}`) === true };
   const stillCapped = isReviewScope(move.scope) ? null : await liftCaps(move);
-  const uncapped = await holdCommands(move, scopeCgroupOf(cgroup));
-  const stayed = await takeInto(uncapped === null ? intoAgentGroup(move) : move, shellPid);
   const own = scopeCgroupOf(cgroup);
+  const uncapped = await holdCommands(move, own);
+  const stayed = await takeInto(uncapped === null ? intoAgentGroup(move) : move, shellPid);
   const unbared = weighsAsAgent(seams, own) && !hasBareScope(seams, own) ? await holdBare(move, session) : null;
   return stillCapped ?? stayed ?? uncapped ?? unbared;
 }
