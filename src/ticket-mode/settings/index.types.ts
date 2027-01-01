@@ -12,9 +12,6 @@ import type { MonitoringSettings } from "./monitoring-settings.types.ts";
  */
 export type DenyRule = Readonly<{ pattern: string; reason: string; readsCalls?: true }>;
 
-/**
- * Machine facts only: no repository can know which repositories this machine has checked out, where worktrees go, how many workers it can carry or where the tracker's key lives. Nothing here is a fact about one repository: a worker reads its own `CLAUDE.md`, and chooses the repository only when none is planned or defaulted from its ticket's project.
- */
 /** What one competition between two builds of a ticket may use (HEY-641). `maxUsd` is null only while `enabled` is false. */
 export type CompetitiveSettings = Readonly<{
   enabled: boolean;
@@ -27,6 +24,9 @@ export type CompetitiveSettings = Readonly<{
   models: readonly [string, string] | null;
 }>;
 
+/**
+ * Machine facts only: no repository can know which repositories this machine has checked out, where worktrees go, how many workers it can carry or where the tracker's key lives. Nothing here is a fact about one repository: a worker reads its own `CLAUDE.md`, and chooses the repository only when none is planned or defaulted from its ticket's project.
+ */
 export type TicketSettings = Readonly<{
   /**
    * Repository name -> its local checkout, as many as the machine has. The one part of the settings that changes after they are read: the board adds a repository it cloned on demand (A11-355), and no other

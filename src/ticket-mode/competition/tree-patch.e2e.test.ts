@@ -7,6 +7,9 @@ import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { treePatch } from "../../ticket-eval/judge/tree-diff.ts";
 
+/** One byte in Latin-1, which is not UTF-8. */
+const E_ACUTE = "\u{E9}";
+
 const FILES = { ".gitattributes": "*.bat text eol=crlf\n", "run.bat": "echo one\r\necho two\r\n", "fx/node_modules/x/index.js": "kept\n" };
 
 test("HEY-641: a tracked dependency folder and a file with CRLF endings are no change of a builder's, and a change to the latter applies", () => {
@@ -27,8 +30,8 @@ test("HEY-641: a tracked dependency folder and a file with CRLF endings are no c
   fixtureGit(base, "apply", "--binary", join(root, "change.patch"));
   assert.equal(fixtureGit(base, "status", "--porcelain").trim(), "M run.bat");
   writeFileSync(join(built, "blob.bin"), new Uint8Array([0, 1, 255]));
-  writeFileSync(join(built, "latin.txt"), "caf\xE9\n", "latin1");
+  writeFileSync(join(built, "latin.txt"), `caf${E_ACUTE}\n`, "latin1");
   const binary = treePatch(base, built);
   assert.equal(binary.changedLines, 2, "a binary file counts one line, beside the one line of the other");
-  assert.ok(binary.patch.includes("+caf\xE9"), "a byte that is not UTF-8 is carried as it is");
+  assert.ok(binary.patch.includes(`+caf${E_ACUTE}`), "a byte that is not UTF-8 is carried as it is");
 });
