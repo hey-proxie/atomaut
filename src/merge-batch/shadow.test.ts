@@ -94,10 +94,15 @@ test("the replay puts arrivals in the order of their minutes, so a failed attemp
   assert.deepEqual(noInteraction.grouped, { landed: 2, returned: 1, runs: 3, runHours: 0.5, landedPerRunHour: 4, delay: { median: 10, p90: 10 } });
 });
 
+/**
+ * Four changes of one minute, of which #1 failed twice, much later. #2 and #4 each get a partner, so the queue is 1, 2, X, 3, 4, Y.
+ * The first group takes 7 runs to return X, and [1, 2, 3] lands at minute 80. [4, Y] takes 4 runs to return Y, #4 lands at 110,
+ * and the two recorded failures then take a run each.
+ */
+const SAME_MINUTE = [pull(1, 0, { removals: [removed(1005), removed(2005)], mergedAt: at(3000) }), pull(2, 0), pull(3, 0), pull(4, 0)];
+
 test("an interacting attempt follows its partner directly among changes of the same minute", () => {
-  const removals = [removed(1005), removed(2005)];
-  const sameMinute = [pull(1, 0, { removals, mergedAt: at(3000) }), pull(2, 0), pull(3, 0), pull(4, 0)];
-  const { interaction } = shadowed(sameMinute, new Map([1, 2, 3, 4].map((number) => [number, [`${number}.ts`]])));
+  const { interaction } = shadowed(SAME_MINUTE, new Map([1, 2, 3, 4].map((number) => [number, [`${number}.ts`]])));
   assert.deepEqual([interaction.grouped.runs, interaction.grouped.delay.p90], [13, 110]);
 });
 
