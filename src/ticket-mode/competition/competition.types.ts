@@ -85,7 +85,7 @@ export type Unread = Readonly<{ unread: string }>;
 export type Cost = Readonly<{ usd: number; tokens: number; ms: number }>;
 
 /** A value read from the record that says which kind it is. */
-export type Kinded = Readonly<{ kind?: unknown }> | null;
+export type Kinded = Readonly<{ kind?: unknown }>;
 
 /** The fields each kind of a value holds. */
 export type Shapes = Readonly<Record<string, Readonly<Record<string, Field>>>>;
