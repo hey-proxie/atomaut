@@ -5,9 +5,8 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { attempt } from "../../lib/attempt.ts";
+import { DAY_MS } from "../retro-figures/record.ts";
 import type { Attempt, Candidate, EndedLine, LedgerLine } from "./ledger.types.ts";
-
-const DAY_MS = 86_400_000;
 
 /** How long a problem waits after a live attempt that did not help. */
 export const WAIT_MS = 30 * DAY_MS;

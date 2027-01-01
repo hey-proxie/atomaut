@@ -1,12 +1,12 @@
 /** `atomaut improve` (HEY-642): `rank` the repeated problems, and `list` the attempts on record. Both only read. */
 import { parseArgs } from "node:util";
 
-import { DAYS_KEPT } from "../retro-figures/record.ts";
+import { DAY_MS, DAYS_KEPT } from "../retro-figures/record.ts";
 import { attemptsOf, readLedger } from "./ledger.ts";
 import { rankingOf } from "./rank.ts";
 import type { Board } from "./sources.types.ts";
 import { readRankInput } from "./sources.ts";
-import { listText, periodMs, rankText } from "./text.ts";
+import { listText, rankText } from "./text.ts";
 
 export const USAGE = `usage: atomaut improve rank [--days=<1 to ${DAYS_KEPT}, 28 when not given>]\n       atomaut improve list`;
 
@@ -28,6 +28,6 @@ function daysOf(argv: string[]): number {
 }
 
 async function rank(days: number, board: Board, now: number): Promise<string> {
-  const { input, notRead } = await readRankInput(board, now - periodMs(days), now);
+  const { input, notRead } = await readRankInput(board, now - days * DAY_MS, now);
   return rankText(rankingOf(input), attemptsOf(readLedger(board.stateDir)), notRead);
 }

@@ -3,7 +3,7 @@
  */
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { median } from "../../ticket-eval/statistics.ts";
-import { DAYS_KEPT } from "../retro-figures/record.ts";
+import { DAY_MS, DAYS_KEPT } from "../retro-figures/record.ts";
 import { LESSON_RUNS_MAX } from "../retro/lessons-store.ts";
 import { activeMs } from "../scorecard/human-time.ts";
 import type { TicketFacts } from "../scorecard/scorecard.types.ts";
@@ -13,7 +13,6 @@ import type { Deltas, Measure, NotRanked, Problem, RankedProblem, RankInput, Ran
 export const MIN_TICKETS = 3;
 
 const MINUTE_MS = 60_000;
-const DAY_MS = 86_400_000;
 
 /** The send-back reasons that name no cause, and what is said of each. */
 const NAMES_NO_CAUSE: Readonly<Record<string, string>> = { other: "the reviewer's reason names no cause", "no-reason": "the review gave no reason" };

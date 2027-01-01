@@ -4,8 +4,6 @@ import { waitsUntil } from "./ledger.ts";
 import type { Attempt } from "./ledger.types.ts";
 import type { Measure, RankedProblem, Ranking } from "./rank.types.ts";
 
-const DAY_MS = 86_400_000;
-
 const MEASURE_WORDS: Readonly<Record<Measure, string>> = {
   minutes: `Impact: the median human minutes of a ticket with the problem less the median without it, an estimate ${ESTIMATE}.`,
   rounds: "Impact: extra review rounds, the median of a ticket with the problem less the median without it. Human minutes are not known for every problem here, so none is ranked by them.",
@@ -65,5 +63,3 @@ function attemptLine({ id, at, fingerprint, mode, end }: Attempt): string {
 
 /** Every attempt on record, the newest last. */
 export const listText = (attempts: readonly Attempt[]): string => (attempts.length === 0 ? "No attempt on record." : attempts.map(attemptLine).join("\n"));
-
-export const periodMs = (days: number): number => days * DAY_MS;

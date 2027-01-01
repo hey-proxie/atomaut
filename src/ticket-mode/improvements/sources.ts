@@ -6,7 +6,7 @@ import { HOST_FILE_ENV, hostFilePath } from "../jobserver/ticket-state-directory
 import { latestOutcomes } from "../outcomes/outcome-record.ts";
 import type { PriceRow } from "../outcomes/index.types.ts";
 import { pricesNow } from "../outcomes/route.ts";
-import type { Sources } from "../retro-figures/figures.types.ts";
+import type { OwnSources, Window } from "../retro-figures/figures.types.ts";
 import { readOwnSources } from "../retro-figures/sources.ts";
 import { readLessons, reposWithLessons } from "../retro/lessons-store.ts";
 import { ticketsOf } from "../scorecard/tickets.ts";
@@ -52,7 +52,7 @@ function pricesOrNone(hostPath: string, notRead: string[]): readonly PriceRow[] 
 }
 
 /** The tickets with an event or a round in the window. */
-function activeTickets(own: Omit<Sources, "pulls" | "removals" | "pullsBeforeRead">, prices: readonly PriceRow[], { since, until }: Readonly<{ since: number; until: number }>) {
+function activeTickets(own: OwnSources, prices: readonly PriceRow[], { since, until }: Window) {
   const seen = [...(own.record?.events ?? []), ...latestOutcomes(own.outcomes ?? [])];
   const active = new Set(seen.filter(({ at }) => at >= since && at < until).map(({ ticket }) => ticket));
   const sources = { ...own, pulls: null, removals: [], pullsBeforeRead: false, queue: null, prices };
@@ -60,7 +60,7 @@ function activeTickets(own: Omit<Sources, "pulls" | "removals" | "pullsBeforeRea
 }
 
 /** The ticket of each pull request the outcome log or the record names. */
-function ticketsByPull({ outcomes, record }: Pick<Sources, "outcomes" | "record">): ReadonlyMap<string, string> {
+function ticketsByPull({ outcomes, record }: OwnSources): ReadonlyMap<string, string> {
   const ofRuns = (outcomes ?? []).flatMap(({ ticket, prs = [] }) => prs.map((url) => [url, ticket] as const));
   const ofEvents = (record?.events ?? []).flatMap(({ ticket, url }) => (url === undefined ? [] : [[url, ticket] as const]));
   return new Map([...ofEvents, ...ofRuns]);
