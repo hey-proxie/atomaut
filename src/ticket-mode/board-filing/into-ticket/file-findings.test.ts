@@ -202,3 +202,13 @@ testEach("HEY-674: a repeat that can no longer act on its first try's findings i
   assert.match(String(answer.error), said);
   assert.deepEqual(board.marks().merged, {});
 });
+
+test("HEY-674: a description of exactly the limit with its findings is filed, and one character more is refused", async () => {
+  const board = fourHeld();
+  const over = await board.file({ description: "x".repeat(49_900), findings: [board.ids[1]] });
+  const length = Number(/is (\d+) characters/.exec(String(over[1].error))?.[1]);
+  const fitting = 49_900 - (length - 50_000);
+  const [refused] = await board.file({ description: "x".repeat(fitting + 1), findings: [board.ids[1]] });
+  const [filed, answer] = await board.file({ description: "x".repeat(fitting), findings: [board.ids[1]] });
+  assert.deepEqual([refused, filed], [400, 200], String(answer.error));
+});
