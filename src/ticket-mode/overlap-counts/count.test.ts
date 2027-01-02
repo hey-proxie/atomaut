@@ -49,10 +49,11 @@ test("one turn reads a finished run's pull requests at most 6 times for each ent
   }
 });
 
-test("twice the queued runs do not read twice as much", () => {
+test("each further queued run adds less than one walk of the entries", () => {
   const once = pullReadsOfTurn(generatedQueue());
   const twice = pullReadsOfTurn(generatedQueue({ ...AGENTS_SHAPE, queued: 2 * AGENTS_SHAPE.queued }));
-  assert.ok(twice < 2 * once, `${twice} reads against ${once}`);
+  const added = (twice - once) / AGENTS_SHAPE.queued;
+  assert.ok(added < AGENTS_SHAPE.finished, `${added} reads for each further queued run`);
 });
 
 test("a second turn over the same queue searches nothing again", () => {
