@@ -21,9 +21,10 @@ function world() {
   const root = temporaryDirectory("review-discard-");
   const origin = join(root, "origin");
   const clone = join(root, "clone");
-  const push = (text: string) => {
+  const push = (text: string, added = "a.ts") => {
     writeFileSync(join(origin, "a.ts"), text);
-    fixtureGit(origin, "add", "--", "a.ts");
+    writeFileSync(join(origin, added), text);
+    fixtureGit(origin, "add", "--", "a.ts", added);
     fixtureGit(origin, "commit", "--quiet", "-m", "a");
     fixtureGit(origin, "update-ref", `refs/pull/${PR}/head`, "HEAD");
   };
@@ -63,6 +64,18 @@ test("HEY-706: a start on a tree nothing was changed in journals nothing", async
   push("second\n");
   await start();
   assert.deepEqual(journal, []);
+});
+
+test("HEY-706: a file left where the next head adds one does not fail the start", async () => {
+  const { push, start, tree } = world();
+  await start();
+  writeFileSync(join(tree, "notes.md"), "the reviewer's notes\n");
+  push("second\n", "notes.md");
+
+  const answer = await start();
+
+  assert.ok("head" in answer, JSON.stringify(answer));
+  assert.equal(readFileSync(join(tree, "notes.md"), "utf8"), "second\n");
 });
 
 test("HEY-706: a folder that is a clone is never thrown away from", async () => {

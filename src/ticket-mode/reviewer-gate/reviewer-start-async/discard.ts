@@ -43,8 +43,7 @@ export async function discardReviewerChanges({ path, head, git, journal, isLinke
   if (!await isLinkedTree(path)) return;
   const inTree: InTree = async (...arguments_) => git("git", ["-C", path, ...arguments_]);
   const left = await leftBy(inTree);
-  if (left === "") return;
-  journal(`discarding what was changed in the review tree ${path}:\n${cut(left)}`);
+  if (left !== "") journal(`discarding what was changed in the review tree ${path}:\n${cut(left)}`);
   await inTree("checkout", "--quiet", "--force", "--detach", head);
   await inTree("clean", "-fdq", ...keptBy("-e"));
 }
