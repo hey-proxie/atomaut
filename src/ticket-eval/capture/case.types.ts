@@ -58,7 +58,8 @@ export type Builder = Readonly<{
 /** What a case is short of, by name. A case is never filled in with a guess. */
 export type Flag =
   | "ticket-saved-later" | "ticket-as-now" | "ticket-time-unchecked" | "attachments-left-out" | "no-acceptance-criteria" | "no-run-record" | "no-pull-request"
-  | "no-merged-pull-request" | "no-pre-work-commit" | "other-repositories" | "no-check-recipe" | "no-hidden-tests" | "held-out-redacted";
+  | "no-merged-pull-request" | "no-pre-work-commit" | "other-repositories" | "no-check-recipe" | "no-hidden-tests" | "held-out-redacted"
+  | "merged-diff-redacted";
 
 export type Split = "development" | "holdout";
 
