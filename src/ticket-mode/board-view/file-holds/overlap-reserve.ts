@@ -7,6 +7,7 @@ import { claimOf } from "./overlap-hold/claims.ts";
 import { repositoryPath } from "./overlap-hold/counted-paths.ts";
 import { isSequenced } from "./overlap-hold/holding-runs.ts";
 import { doesPathsOverlap, sharedPaths } from "./overlap-hold/path-overlap.ts";
+import { rememberedBy } from "./overlap-hold/remembered.ts";
 import type { FileWait, Holding, Reservation, Reserving, Shared, SharedFileWait, WaitedFiles } from "./overlap-reserve.types.ts";
 
 /**
@@ -48,8 +49,8 @@ export function waitedFiles(entry: ViewEntry, entries: readonly ViewEntry[]): Wa
 function oldestHolding(entry: ViewEntry, entries: readonly ViewEntry[]): Holding | null {
   if (entry.phase !== "queued") return null;
   const mine = claimOf(entry);
-  const holding = entries.flatMap((other): Holding[] => {
-    if (!isReserving(other) || !isHoldingBackNewer(other, entry, entries)) return [];
+  const holding = reservingRunsOf(entries).flatMap((other): Holding[] => {
+    if (!isHoldingBackNewer(other, entry, entries)) return [];
     const shared = sharedBetween(mine, reservedClaim(other));
     return shared === null ? [] : [{ key: other.ticket.key, since: other.reservedSince, ...shared }];
   });
@@ -82,6 +83,9 @@ const isHoldingBackNewer = (reserving: Reserving, entry: ViewEntry, entries: rea
 
 /** Whether `run` is queued and holds a reservation. PURE. */
 const isReserving = (run: ViewEntry): run is Reserving => run.phase === "queued" && run.reservedSince !== undefined;
+
+/** The runs of `entries` that hold a reservation, in queue order, found once for each list. PURE. */
+const reservingRunsOf = rememberedBy((entries: readonly ViewEntry[]) => entries.filter(isReserving));
 
 /**
  * Whether `entry` is newer than `reserving`, which holds a reservation: `entry` has none and was queued later, or its own began later. Two reservations that began together, and two runs queued together, are told apart by their place in

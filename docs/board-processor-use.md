@@ -163,3 +163,26 @@ atomaut monitoring figures --query='topk(10, sum by (program) (increase(atomaut_
 atomaut monitoring figures --query='sum by (thread) (rate(atomaut_board_thread_cpu_seconds_total{host="agents"}[10m]))' --since=1h
 atomaut monitoring figures --query='rate(atomaut_board_cpu_seconds_total{host="agents"}[10m])' --since=1h
 ```
+
+## The search for runs that wait for the same files (HEY-716)
+
+On `agents` the board thread was held over 1 s 29 times in the hour to 00:33Z on 2 January 2027, and `ai-server` not once. The stacks named `pullsOf`, `overlap-hold.ts`, `holding-runs.ts` and `other-ticket-folder.ts`.
+
+**The cause** is queued runs × all entries × readers in one turn of the pass. The search walked every entry for each queued run, finished ones included, and each reader (the starts, the waits, the reservations, the records of each wait) searched again.
+
+**The mend** keeps each answer with the object it depends on (`board-view/file-holds/overlap-hold/remembered.ts`). The queue and its entries are never changed in place, so nothing is cleared: a claim is worked out once for each entry, the holders once for each list of entries, and a run's overlaps once for each list and run. The search walks the runs that hold, not every entry.
+
+**Counts** of one turn, by `scripts/overlap-counts/counts.ts`, on the generated board of `src/ticket-mode/overlap-counts/` (600 finished, 27 queued, 8 running), with free places. The times are of one run on a developer machine and are noisy; the counts are exact.
+
+| | Before | After |
+|---|---|---|
+| `pullsOf` | 289,604 | 3,283 |
+| Whether a run holds, worked out | 220,700 | 638 |
+| A run's claim as a holder, worked out | 6,930 | 41 |
+| `otherTicketFolder` | 3,048 | 69 |
+
+To read a host's own board, which writes nothing to it:
+
+```sh
+node scripts/overlap-counts/counts.ts --old <a checkout without the change> --new <a checkout with it>
+```

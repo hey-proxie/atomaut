@@ -10,8 +10,9 @@ import { blockingHits } from "./blocking-hits.ts";
 import type { Claim, HitQuery, HolderTest, MeetingQuery, OverlapHit, Overlapping,OverlapWait } from "./overlap-hold.types.ts";
 import { claimOf, holderClaimOf, isEmpty, isLive, reposOf } from "./overlap-hold/claims.ts";
 import { repositoryPath } from "./overlap-hold/counted-paths.ts";
-import { isCompeting, isHolding, isSequenced } from "./overlap-hold/holding-runs.ts";
+import { holdingRunsOf, isCompeting, isHolding, isSequenced } from "./overlap-hold/holding-runs.ts";
 import { doesPathsOverlap, overlapsBetween, sharedPaths } from "./overlap-hold/path-overlap.ts";
+import { rememberedBy } from "./overlap-hold/remembered.ts";
 import { isSmallReviewOverlap } from "./small-review-overlap.ts";
 
 /** The number of the first open pull request of `holder`, or null when it has none. PURE. */
@@ -21,10 +22,13 @@ const firstPullOf = (holder: ViewEntry): string | null => parsePull(openPulls(ho
  * Every run a queued run's claim overlaps (A11-374), in queue order, with how: a run that holds its footprint ({@link isHolding}) and shares a path or a repository-wide claim with it ({@link overlapWith}), and a finished run whose open pull request's
  * files are not read yet (`pullFiles` unset) and lies in a repository the claim names, since the files it may change are unknown, so they may share one (A11-125). A run is not one that the queued run's ticket is sequenced with
  * on purpose, or that waits on it through a declared wait ({@link waitsOnTicketOf}). None of them when all they share is one file of pull requests in review ({@link isSmallReviewOverlap}, HEY-297). PURE.
+ * Worked out once for each list and run, so the many readers of one pass ask it for the price of one.
  * @param entry the queued run
  * @param entries the queue
  */
-export const overlapHits = (entry: ViewEntry, entries: readonly ViewEntry[]): OverlapHit[] => hitsFor(entry, entries, waitsOnTicketOf(entry, entries));
+export const overlapHits = (entry: ViewEntry, entries: readonly ViewEntry[]): readonly OverlapHit[] => hitsByRun(entries)(entry);
+
+const hitsByRun = rememberedBy((entries: readonly ViewEntry[]) => rememberedBy((entry: ViewEntry): readonly OverlapHit[] => hitsFor(entry, entries, waitsOnTicketOf(entry, entries))));
 
 /**
  * The question whether a holder waits on a queued run's ticket through more than a blocker of its own: a ticket its idle worker declared a wait on, or one reached through the tickets those wait on ({@link waitersOn},
@@ -61,7 +65,7 @@ function hitsFor(entry: ViewEntry, entries: readonly ViewEntry[], isWaitingOnIt:
 
 function sharingHits(query: HitQuery): OverlapHit[] {
   const { entry, mine, entries, isWaitingOnIt } = query;
-  return entries.flatMap((other): OverlapHit[] => {
+  return holdingRunsOf(entries).flatMap((other): OverlapHit[] => {
     const found = isCompeting(entry, other) ? overlapWith(entry, mine, other) : null;
     return found === null || isWaitingOnIt(other) ? [] : [{ holder: other, ...found }];
   });
@@ -70,7 +74,7 @@ function sharingHits(query: HitQuery): OverlapHit[] {
 function unreadHits(query: HitQuery, sharing: readonly OverlapHit[]): OverlapHit[] {
   const { entry, mine, entries, isWaitingOnIt } = query;
   const repos = reposOf(mine);
-  return entries.flatMap((other): OverlapHit[] => {
+  return holdingRunsOf(entries).flatMap((other): OverlapHit[] => {
     const found = mine.repoWide === null && isCompeting(entry, other) && sharing.every(({ holder }) => holder !== other) ? unreadWith(other, repos) : null;
     return found === null || isWaitingOnIt(other) ? [] : [{ holder: other, ...found }];
   });

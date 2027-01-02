@@ -91,7 +91,7 @@ export function walkStarts(queue: Queue, reading: WalkReading): StartWalk {
 
 /** Offer the `free` slots to the runs of `ordered` in turn, from `queue` at `now`: those `ready` that take one or have one `kept` and `fits` the host, and the overlap stack of each that starts on one. */
 function offerSlots(ordered: readonly Entry[], { queue, now, kept, ready }: Offering, { free, fits }: WalkReading): Pick<StartWalk, "walked" | "stacks"> {
-  const offer: Offer = { queue, now, kept, ready, free, fits, runs: new Set<string>(), unfit: new Set<string>(), roomFor: new Set<string>(), walked: [], stacks: new Map<string, Entry["overlapStack"]>(), awaited: queue.entries.some((entry) => isAwaitingOnlyReads(entry, queue, now)) };
+  const offer: Offer = { queue, holderLists: [queue.entries], now, kept, ready, free, fits, runs: new Set<string>(), unfit: new Set<string>(), roomFor: new Set<string>(), walked: [], stacks: new Map<string, Entry["overlapStack"]>(), awaited: queue.entries.some((entry) => isAwaitingOnlyReads(entry, queue, now)) };
   for (const entry of ordered) {
     if (hasSlot(offer, entry) && isKeptOrCanStart(offer, entry)) takeSlot(offer, entry);
   }
@@ -109,18 +109,21 @@ function isKeptOrCanStart(offer: Offer, entry: Entry): boolean {
 function takeSlot(offer: Offer, entry: Entry): void {
   offer.walked.push(entry);
   offer.runs.add(runOf(entry));
+  if (!offer.kept.has(entry)) offer.holderLists.push([...holdersOf(offer), asStarting(entry)]);
 }
 
 function canStart(offer: Offer, entry: Entry): boolean {
   const waitsForPriority = offer.awaited && isSelfQueuedFinding(entry, offer.queue);
   if (waitsForPriority || !offer.ready.has(entry)) return false;
-  const holders = [...offer.queue.entries, ...offer.walked.filter((taken) => !offer.kept.has(taken)).map(asStarting)];
+  const holders = holdersOf(offer);
   if (overlapWait(entry, holders) !== null || reservedBy(entry, holders) !== null || isPassedOver(offer, entry)) return false;
   recordStackOf(offer, entry, holders);
   return true;
 }
 
-function recordStackOf(offer: Offer, entry: Entry, holders: Entry[]): void {
+const holdersOf = (offer: Offer): readonly Entry[] => offer.holderLists.at(-1) ?? offer.queue.entries;
+
+function recordStackOf(offer: Offer, entry: Entry, holders: readonly Entry[]): void {
   const stack = overlapStackOf(entry, holders);
   if (stack !== null) offer.stacks.set(entry.ticket.key, overlapRecordOf(stack));
 }
