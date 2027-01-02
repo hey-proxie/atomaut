@@ -181,7 +181,7 @@ function poolDependenciesOf({ publisher, reviewer, reviewerHeads, reviewerSeen }
 function hostSeams() {
   return {
     serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(),
-    privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable: isHostFileReadable, strayProcesses: liveProcessSeams(), competition: liveCompetitionSeams(),
+    privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable: isHostFileReadable, strayProcesses: liveProcessSeams(),
   };
 }
 
@@ -189,7 +189,7 @@ function hostSeams() {
 export function hostReadings({ jobserver, around, choicePath }: PoolInputs) {
   const hostView = (): HostView => jobserver.hostView();
   return {
-    hostView, budgetWaits: () => jobserver.waiting(), suiteSlotDirectory: slotDirectory(), boardLoad: () => around.load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(), ...doctorRowsSeam(process.env, defaultDoctor),
+    hostView, budgetWaits: () => jobserver.waiting(), suiteSlotDirectory: slotDirectory(), boardLoad: () => around.load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(), ...doctorRowsSeam(process.env, defaultDoctor), competition: liveCompetitionSeams(),
     load: () => heldLoadAfter({ load: loadavg()[0], cores: availableParallelism() }, hostView(), Date.now()),
     healthFigures: around.served.read, runChoice: (): RunChoice => savedChoice(choicePath),
   };

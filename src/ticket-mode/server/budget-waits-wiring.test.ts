@@ -27,3 +27,8 @@ test("HEY-653: the pool writes the rows of the doctor that `/api/doctor` shares"
   delete process.env.ATOMAUT_DOCTOR_ROWS;
   assert.equal(hostReadings(inputs).doctorRows, defaultDoctor);
 });
+
+test("HEY-641: the pool is given what starts a competition", () => {
+  const inputs = { jobserver: {}, around: { served: {}, load: {} }, choicePath: "" } as unknown as PoolInputs;
+  assert.equal(typeof hostReadings(inputs).competition?.setting, "function");
+});

@@ -31,4 +31,6 @@ test("HEY-641: a run that names two repositories, has an open pull request or bu
   assert.equal(ineligibility(entry({ paths: ["app:src/", "lib:src/"] }), []), "its plan does not name one repository");
   assert.equal(ineligibility(entry({ outcome: { kind: "ready-pr", prs: [{ url: "https://github.com/o/app/pull/1" }] } }), []), "it has an open pull request");
   for (const more of [{ stackBase: {} }, { overlapStack: {} }, { stepBase: {} }]) assert.equal(ineligibility(entry(more), []), "it builds on an unmerged branch", Object.keys(more).join(" "));
+  const blocked = entry({ blockers: [{ key: "NBF-9", state: "started", status: "In Progress", branch: "nbf-9", head: "abc123", pullRequests: [] }] });
+  assert.equal(ineligibility(blocked, [blocked]), "it builds on an unmerged branch", "a run that will start on its blocker's branch");
 });
