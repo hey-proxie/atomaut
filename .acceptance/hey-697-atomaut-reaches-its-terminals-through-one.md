@@ -8,6 +8,6 @@ The block passes when no existing test or test-support file is changed and the n
 Acceptance:
 
 ```bash
-! git diff --name-status origin/main...HEAD -- '*.test.ts' '*.test.support.ts' | grep -v '^A'
+git diff --exit-code --name-status --diff-filter=a origin/main...HEAD -- '*.test.ts' '*.test.support.ts'
 node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/terminals/*.test.ts
 ```
