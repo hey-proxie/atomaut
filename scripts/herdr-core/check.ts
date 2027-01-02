@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Bench, starts } from "./bench.ts";
 import { coreRestarted, events, holderGone } from "./core-cases.ts";
 import { clientGone, exits } from "./end-cases.ts";
-import type { Case, Outcome, ServerStatus, Verdict } from "./index.types.ts";
+import type { Case, Outcome, Program, ServerStatus, Verdict } from "./index.types.ts";
 import { keys, reading, typing } from "./input-cases.ts";
 import { hostState, isolation, strayFolders } from "./isolation.ts";
 import { HC_SHA256, HC_VERSION, hcTarget } from "./pin.ts";
@@ -45,12 +45,13 @@ async function main(): Promise<void> {
 
 /** Run every case on `core` until the time limit or a signal; the core and what ran in it are gone afterwards, however it went. */
 async function onCore(core: ScratchCore): Promise<Outcome> {
+  const programs: Program[] = [];
   const limit = new AbortController();
   try {
-    return await Promise.race([cases(core), tooLong(limit.signal), interrupted(limit.signal)]);
+    return await Promise.race([cases(core, programs), tooLong(limit.signal), interrupted(limit.signal)]);
   } finally {
     limit.abort();
-    await destroy(core);
+    await destroy(core, programs);
   }
 }
 
@@ -66,10 +67,10 @@ async function interrupted(signal: AbortSignal): Promise<never> {
   throw new Error("the check was interrupted");
 }
 
-/** Start `core` and ask every case of it. */
-async function cases(core: ScratchCore): Promise<Outcome> {
+/** Start `core` and ask every case of it; each fixture started is added to `programs`. */
+async function cases(core: ScratchCore, programs: Program[]): Promise<Outcome> {
   await core.start();
-  const bench = new Bench(core, await core.connect());
+  const bench = new Bench(core, await core.connect(), programs);
   const { pid } = await bench.connection.call<ServerStatus>("server.status");
   const stray = strayFolders(core, pid);
   const isStopped = await askedAll(bench);
@@ -105,9 +106,9 @@ function print(number: number, title: string, { verdict, seen }: Verdict): boole
   return verdict === "stops us";
 }
 
-/** End `core` and all it started; a pid that would not end stops us. */
-async function destroy(core: ScratchCore): Promise<void> {
-  const left = await core.destroy();
+/** End `core` and `programs`; a pid that would not end stops us. */
+async function destroy(core: ScratchCore, programs: Program[]): Promise<void> {
+  const left = await core.destroy(programs.map((program) => program.pid));
   if (left.length === 0) return;
   process.stdout.write(`stops us  clean-up: pids ${left.join(", ")} did not end\n`);
   process.exitCode = 1;

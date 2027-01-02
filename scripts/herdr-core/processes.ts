@@ -1,12 +1,15 @@
 /** What Linux's `/proc` says of a process, and ending one. */
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 
 import { until } from "./until.ts";
 
-/** The running processes whose environment names a path under `folder`: the proof that what runs in that folder started them. */
-export function processesUnder(folder: string): number[] {
-  const pids = readdirSync("/proc").map(Number).filter((pid) => Number.isSafeInteger(pid) && pid !== process.pid);
-  return pids.filter((pid) => processParts(pid, "environ").some((variable) => variable.includes(`${folder}/`)) && isAlive(pid));
+/**
+ * Those of `pids` that run with a path under `folder` in their environment: the proof that what runs in that folder started them, so
+ * a reused pid is never ended. The process asking is never among them.
+ */
+export function startedUnder(pids: readonly number[], folder: string): number[] {
+  const others = pids.filter((pid) => pid !== process.pid && isAlive(pid));
+  return others.filter((pid) => processParts(pid, "environ").some((variable) => variable.includes(`${folder}/`)));
 }
 
 /** SIGKILL `pid` and wait until it has ended. */

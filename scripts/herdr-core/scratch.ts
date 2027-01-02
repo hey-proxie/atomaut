@@ -12,10 +12,12 @@ import path from "node:path";
 
 import { fetchPinnedHc } from "./fetch.ts";
 import { HcConnection } from "./hc-connection.ts";
-import type { ServerStatus } from "./index.types.ts";
-import { end, processesUnder } from "./processes.ts";
+import type { Listing, ServerStatus } from "./index.types.ts";
+import { end, startedUnder } from "./processes.ts";
+import { until } from "./until.ts";
 
 const SESSION = "c";
+const STOP_LIMIT = 10_000;
 const LONGEST_SOCKET_SAFE_BASE = 45;
 const NOTHING_LISTENS = "http://127.0.0.1:9";
 
@@ -68,6 +70,8 @@ export class ScratchCore {
   readonly environment: Record<string, string>;
   private readonly binary: string;
   private isDestroyed = false;
+  /** Every pid \`server.status\` or a terminal record has named. */
+  private readonly named = new Set<number>();
 
   constructor(root: string, environment: Record<string, string>, binary: string) {
     this.root = root;
@@ -96,12 +100,16 @@ export class ScratchCore {
     await Promise.all(holders.map((holder) => end(holder.pid)));
   }
 
-  /** Stop the core, end every process still running from this folder, and remove it. Gives the pids that would not end. */
-  async destroy(): Promise<number[]> {
+  /**
+   * Stop the core, end what is left of the pids `server.status`, its terminal records and `programs` named, and remove the folder.
+   * Gives the pids that would not end.
+   */
+  async destroy(programs: readonly number[]): Promise<number[]> {
     this.isDestroyed = true;
     await this.stop();
-    await Promise.allSettled(processesUnder(this.root).map((pid) => end(pid)));
-    const left = processesUnder(this.root);
+    const ours = startedUnder([...this.named, ...programs], this.root);
+    await Promise.allSettled(ours.map((pid) => end(pid)));
+    const left = startedUnder(ours, this.root);
     rmSync(this.root, { recursive: true, force: true });
     return left;
   }
@@ -110,6 +118,7 @@ export class ScratchCore {
     const connection = await this.connect();
     const status = await connection.call<ServerStatus>("server.status");
     connection.close();
+    for (const pid of [status.pid, ...status.holders.map((holder) => holder.pid)]) this.named.add(pid);
     return status;
   }
 
@@ -125,9 +134,22 @@ export class ScratchCore {
     }
   }
 
+  /** Note who runs, then stop: a core in the middle of a restart is given a few seconds to answer. */
   private async askToStop(): Promise<void> {
+    await until("the core to answer", () => this.isAnswering(), STOP_LIMIT);
     const connection = await this.connect();
+    const { terminals } = await connection.call<Listing>("terminal.list", { all: true });
+    for (const { pid } of terminals) if (pid) this.named.add(pid);
     await connection.call("server.stop");
     connection.close();
+  }
+
+  private async isAnswering(): Promise<boolean> {
+    try {
+      await this.status();
+      return true;
+    } catch {
+      return false;
+    }
   }
 }

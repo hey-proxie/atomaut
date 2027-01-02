@@ -15,13 +15,14 @@ export function verdict(word: Verdict["verdict"], seen: string): Verdict {
 }
 
 export class Bench {
-  readonly programs: Program[] = [];
+  readonly programs: Program[];
   readonly core: ScratchCore;
   private current: HcConnection;
 
-  constructor(core: ScratchCore, connection: HcConnection) {
+  constructor(core: ScratchCore, connection: HcConnection, programs: Program[]) {
     this.core = core;
     this.current = connection;
+    this.programs = programs;
   }
 
   get connection(): HcConnection {
