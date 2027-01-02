@@ -14,7 +14,7 @@ import type { PreflightExec } from "../preflight.types.ts";
  */
 export type World = { codeHost: CodeHost; host: ReturnType<typeof createFakeCodeHost> };
 
-export type SetupGiven = { max?: number; keys?: string[]; tickets?: Record<string, unknown>; source?: TicketSource; parents?: Record<string, string>; planFirst?: string[]; batch?: boolean; pluginRecord?: string; gh?: World; codeHost?: ReturnType<typeof createFakeCodeHost>; reviewerPort?: ReviewerPort; preflight?: PreflightExec; now?: () => number; clones?: Record<string, string>; wait?: (ms: number) => Promise<void>; queueWritten?: PoolDependencies["queueWritten"]; trustDirs?: PoolDependencies["trustDirs"]; git?: PoolDependencies["git"] }
+export type SetupGiven = { max?: number; keys?: string[]; tickets?: Record<string, unknown>; source?: TicketSource; parents?: Record<string, string>; planFirst?: string[]; batch?: boolean; pluginRecord?: string; gh?: World; codeHost?: ReturnType<typeof createFakeCodeHost>; reviewerPort?: ReviewerPort; preflight?: PreflightExec; now?: () => number; clones?: Record<string, string>; wait?: (ms: number) => Promise<void>; queueWritten?: PoolDependencies["queueWritten"]; trustDirs?: PoolDependencies["trustDirs"]; git?: PoolDependencies["git"]; competition?: PoolDependencies["competition"] }
 
 /** The options a pool test queues its first runs with: each ticket's parent, the keys planned first, and whether they form one batch. */
 export type InitialQueueGiven = { parents: Record<string, string>; planFirst: string[]; batch: boolean };

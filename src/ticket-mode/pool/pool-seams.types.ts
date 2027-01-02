@@ -11,6 +11,7 @@ import type { AutoUpdateSeams } from "../auto-update-watch/reads.types.ts";
 import type { BoardLoadView } from "../board-load/board-load.types.ts";
 import type { DoctorRun } from "../board-routes/doctor-route.types.ts";
 import type { ClaudeLoginReads } from "../claude-account/claude-login.types.ts";
+import type { CompetitionSeams } from "../competition/board/board.types.ts";
 import type { Answerer } from "../decisions/auto-answer.types.ts";
 import type { FleetBoxReads } from "../fleet-boxes/sweep.types.ts";
 import type { FleetTrial } from "../fleet-trial-waits/index.types.ts";
@@ -119,6 +120,8 @@ export type PoolDependencies = Readonly<{
   answerer?: Answerer;
   /** Asks the model that judges a plan's narrowed lines (HEY-452, `narrowing-check.ts`): the `claude` command by default. A test injects one so no model is asked. */
   narrowingJudge?: HeadlessAsk;
+  /** What a competition of two builds is run with (HEY-641); the instance passes the machine's. Absent, as in every test that names none: no run competes. */
+  competition?: CompetitionSeams;
   /** Where a draining update's record is read and written (A11-169): the agent-org home's `update-drain.json` by default. */
   drain?: DrainStore;
   /** Starts the auto-update service now, once a drain's runs have been stopped (A11-169). */

@@ -685,6 +685,46 @@ A planner is shown what the finished tickets with the same parent left unfixed, 
 
 Claude Code retries a failed request itself, and then ends the turn with its own error. When the last thing in a running worker's transcript is a server error, an overload, a lost connection or a timeout, the board does not read the run as stopped. It waits and tells the worker to carry on: after 1, 5, 15 and 30 minutes, then hourly, seven times in a little under four hours. The run's card says it is waiting for the model provider. The model's next reply ends the wait. After the seventh time and one more hour, the run is judged as any stopped run is: one fresh agent, then Needs you. A refused request (a 4xx) and a spent allowance are not this: they are handled as before. There is nothing to configure.
 
+## A hard ticket built twice (HEY-641)
+
+Off unless the host file has `tickets.competitive` with `enabled: true` and a `maxUsd`. While it is off, the board starts no competition and every brief is as before.
+
+```json
+{ "tickets": { "competitive": { "enabled": true, "maxUsd": 10 } } }
+```
+
+**Which runs compete.** One whose plan says `**Strategy:** competitive -- <reason>`, which the planner's brief offers while the setting is on, or one whose last two runs ended `crashed` or `no-outcome`. Only the first round of a work run does, in one repository, with no open pull request and no unmerged branch under it. A run that does not qualify starts as usual, and the board's log says why. On a host where `bwrap` cannot make a sandbox the stage ends at once, and the ordinary run starts. A step of a plan competes at most once, so a Retry of it takes the ordinary path.
+
+**What happens.** The run stays queued, holds one slot and no files, and its card says `Two builds compete: building`, `checking` or `reviewing round 1 of 2`. Two builders work in sandboxes of their own, blind reviewers judge the candidates, and:
+
+- **A winner:** the ordinary worker starts, and its brief names the winner's patch and starting commit. It is the only run that opens a pull request.
+- **No winner** (neither build qualifies, or the reviewers stay split): the run waits for a person and names both patches. Retry starts an ordinary run, which uses a patch only if a Decision on the ticket names it.
+- **It could not run** (no builder could reach its provider, a limit was spent, the starting tree fails its own check): the ordinary run starts.
+
+Removing the ticket stops the competition, and so does closing it in the tracker, which the board asks about every 5 minutes. Turning the setting off stops it and starts the ordinary run. A restarted board finds a live competition again; a lost one is started once more, and lost twice the ordinary run starts. While the queue is paused or draining, or the Claude allowance or login holds the board, no lost one is started. A competition stopped by a signal from outside, as at a reboot, is not started again: the ordinary run starts.
+
+**Cost.** Up to `maxUsd` on top of what the ordinary run costs, and `maxMinutes` (120) before it starts. `builders` is 2, `reviewers` 2 (1 to 3), `maxReviewRounds` 2 (1 to 3), and `models` names two models if the builders are to differ. The run's line of the outcome log has a `competition` part: the result, dollars, tokens and time, the losing build included. A removed ticket writes no such line; its `record.json` has what was spent.
+
+**What is kept.** `record.json`, both patches and the reviewers' findings are in `competition/<step>/` of the ticket's folder under the state directory, and stay as long as that folder does.
+
+**Risks.** A live builder's program runs outside the sandbox with the account's credential; only its commands run inside. A change under review can try to sway a reviewer.
+
+**Rollback.** Set `enabled` to `false` or remove the key. No stored data needs migration.
+
+**Offline.** `node scripts/trials/competition.ts` runs the rules on made-up builders and reviewers. A sample of its output, every figure **simulated**:
+
+```text
+[simulated] - winner: one build passes the check and the other does not -> winner b (the only candidate that qualifies); programs started: 2, spent: $2.00
+[simulated] - both-failing: both builds fail the check -> person (no candidate qualifies (a: a.patch, b: b.patch)); programs started: 2, spent: $2.00
+[simulated] - even-split: the reviewers stay evenly split after the last round -> person (the reviewers are evenly split after the last round (a: a.patch, b: b.patch)); programs started: 6, spent: $2.40
+[simulated] - lost-twice: the stage is lost twice -> ordinary (the competition was lost twice); programs started: 5, spent: $2.57
+[simulated] - cancelled: the ticket is removed while it builds -> cancelled (the ticket was removed); programs started: 1, spent: $1.00
+[simulated] The ordinary strategy: 20 of 40 cases passed, $40.00 in all
+[simulated] The competitive strategy: 28 of 40 cases passed, $112.00 in all
+```
+
+The pass counts are the simulator's own assumptions. No comparison has been measured.
+
 ## Where the time went, and what keeps coming back (HEY-440)
 
 `atomaut retro`, and the MCP's `retro` tool, read a period (the last 7 days unless `--since` and `--until` say otherwise, at most 17 days back) and put each figure beside the period of the same length before it. It changes nothing and files nothing. It is not the daily lessons job that writes to `retro/`.

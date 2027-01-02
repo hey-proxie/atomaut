@@ -11,6 +11,7 @@ import { PLANNER_SCOPE_RULE } from "../brief-text/brief-scope.ts";
 import { findingsText, readLine, replanText } from "../brief-text/brief-ticket-text.ts";
 import { closedWorkText } from "../brief-text/closed-work-account.ts";
 import { PLANNER_EVIDENCE_BUDGET_RULE } from "../brief-text/worker-rules/evidence-budget.ts";
+import { STRATEGY_RULE } from "../competition/board/brief-text.ts";
 import { BLOCKED_BY_RULE } from "../plan-claims/plan-blockers.ts";
 import { MOVE_RULE } from "../pool-ticket-text/after-merge-move.ts";
 import { lessonsText } from "../retro/lessons-brief.ts";
@@ -55,6 +56,7 @@ export const PLANNING_DENY: readonly DenyRule[] = Object.freeze([
  * @param brief.replan the replan the board asked for, when it did
  * @param brief.lessons the lessons of the repository the ticket is planned for, read as the run starts while tickets.lessons is on; none otherwise
  * @param brief.guidance the project guidance of that repository, or empty
+ * @param brief.competitive whether the plan may ask for two builds
  * @param brief.replaced why the board replaced the planner with this fresh one, when it did
  */
 export function planBriefText(brief: PlanBriefInputs): string {
@@ -93,7 +95,7 @@ ${claimsSection(claims)}${guidance}${lessonsText(lessons, "planner")}
 `;
 }
 
-function planInstructionText({ ticket, run, planDir }: PlanBriefInputs): string {
+function planInstructionText({ ticket, run, planDir, competitive = false }: PlanBriefInputs): string {
   const instruction = plannerInstruction(run, [ticket.key], planDir);
   return `## What to do
 
@@ -101,7 +103,7 @@ ${instruction}
 
 ${PARENT_ONLY_PLAN}
 
-${PLANNER_DECISIONS}
+${competitive ? `${STRATEGY_RULE}\n\n` : ""}${PLANNER_DECISIONS}
 
 ${PLANNER_SCOPE_RULE}
 

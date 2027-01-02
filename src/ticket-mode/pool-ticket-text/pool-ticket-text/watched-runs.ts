@@ -25,12 +25,13 @@ export const hasBlockedPull = (context: PoolContext, entry: Entry): boolean =>
 
 /**
  * The runs whose descriptions are followed: queued work runs with a stamped plan, live runs whose text is known and whose agent is not planning (A11-167), finished runs that hold a blocked pull request, whose
- * Decisions the reviewer re-reads (A11-250), finished runs with a pull request open, whose Decisions start a round when they gain lines (A11-305), talk sessions and planner's rounds on one, whose new Decisions are held (HEY-348, HEY-380), and rounds queued to answer one, which take the next free slot when they do (HEY-135).
+ * Decisions the reviewer re-reads (A11-250), finished runs with a pull request open, whose Decisions start a round when they gain lines (A11-305), talk sessions and planner's rounds on one, whose new Decisions are held (HEY-348, HEY-380), and rounds queued to answer one, which take the next free slot when they do (HEY-135). A run that competes is not watched: it is planned again, if its text changed, when it starts after.
  * @param context the pool's context
  */
 export function watchedKeys(context: PoolContext): string[] {
   const { store } = context;
   const watched = store.get().entries.filter((entry) => {
+    if (entry.competing !== undefined) return false;
     if (isToldNoChange(entry)) return isWatchedUntold(entry);
     if (entry.review !== undefined && entry.phase === "queued") return doesFollowDecisions(entry) || isWaitingOnDecision(entry);
     if (hasBlockedPull(context, entry) || doesFollowDecisions(entry) || isWaitingOnDecision(entry)) return true;

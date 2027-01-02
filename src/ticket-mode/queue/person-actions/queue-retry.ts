@@ -57,8 +57,12 @@ function retriedEntry({ entry, round, now, why }: { entry: Entry; round: ReturnT
   const { ticket, repos, model, effort, plan, plannedWith, planned, movedFrom, steps, continues, stepBase, brokenBlockers, fallbacks, boardRecords } = entry;
   const review = isStoppedPlanner(entry) ? undefined : entry.review;
   return { ticket, repos, model, effort, ...(plan && { plan }), ...(plannedWith && { plannedWith }), ...(planned && { planned }), ...(movedFrom && { movedFrom }), ...(steps && { steps }), ...(continues && { continues }), ...(boardRecords && { boardRecords }), ...(stepBase && { stepBase: { ...stepBase, started: true } }),
-    ...(brokenBlockers && { brokenBlockers }), ...(review && { review, ...round }), ...(plan && keptPlanFields(entry)), ...boardsFallbacks(fallbacks, why), phase: "queued", queuedAt: now };
+    ...(brokenBlockers && { brokenBlockers }), ...(review && { review, ...round }), ...(plan && keptPlanFields(entry)), ...boardsFallbacks(fallbacks, why), ...keptCompetition(entry, review), phase: "queued", queuedAt: now };
 }
+
+/** The `competition` a retried run keeps, so that it still has the winner's patch and never competes again. A retry that starts a new run leaves its cost with the record of the one before (`outcomeRun`); a review round `resumed` keeps it in its own record. PURE. */
+const keptCompetition = ({ competition, outcomeRun }: Entry, resumed: Entry["review"]): Pick<Entry, "competition"> =>
+  (competition === undefined ? {} : { competition: { ...competition, ...(resumed === undefined && outcomeRun !== undefined && { isCounted: true }) } });
 
 /** Whether an entry with this `plan`, `asked` and `outcome` is a planning run that stopped without being asked for a review round. A planner opens no pull request, so one its record holds was found for its ticket (HEY-627), and its Retry plans. PURE. */
 const isStoppedPlanner = ({ plan, asked, outcome }: Entry): boolean => plan !== undefined && asked !== true && (outcome?.kind === "needs-human" || outcome?.kind === "no-outcome");

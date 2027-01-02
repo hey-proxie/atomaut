@@ -1,6 +1,7 @@
 // @ts-check
 
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { currentStepOf } from "../board-view/steps/plan-steps.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { OutcomeRound, OutcomeRun, OutcomeSubject, TranscriptRead } from "./index.types.ts";
@@ -79,7 +80,15 @@ function runOf({ member, round, index, count, batch, now }: RunOfInput): Outcome
  */
 export function outcomeSubjectOf(entry: Entry, pulls: readonly string[] = []): OutcomeSubject {
   const prs = [...new Set([...pullsOf(entry).map(({ url }) => url), ...pulls])];
-  return { ticket: entry.ticket.key, model: entry.model, effort: entry.effort, repos: reposOf(entry), labels: (entry.ticket.labels ?? []).map(({ name }) => name), prs };
+  return { ticket: entry.ticket.key, model: entry.model, effort: entry.effort, repos: reposOf(entry), labels: (entry.ticket.labels ?? []).map(({ name }) => name), prs, ...competitionOf(entry) };
+}
+
+/** What the competition of `entry` used, when it had one that no earlier run's record holds. PURE. */
+function competitionOf(entry: Entry): Pick<OutcomeSubject, "competition"> {
+  const { competition } = entry;
+  if (competition === undefined || competition.isCounted === true || competition.step !== (currentStepOf(entry) ?? 1)) return {};
+  const { result, usd, tokens, ms } = competition;
+  return { competition: { result, usd, tokens, ms } };
 }
 
 /**

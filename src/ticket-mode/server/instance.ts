@@ -16,6 +16,7 @@ import { defaultDoctor } from "../board-routes/doctor-route.ts";
 import { pressureRead } from "../board-routes/host-route.ts";
 import type { PressureReader } from "../board-routes/host-route.types.ts";
 import { liveClaudeLoginReads } from "../claude-account/claude-login.ts";
+import { liveCompetitionSeams } from "../competition/board/live-seams.ts";
 import { doctorRowsSeam } from "../doctor-rows/write.ts";
 import { fleetStatusVia } from "../fleet-boxes/read.ts";
 import { fleetTrialVia } from "../fleet-trial-waits/call.ts";
@@ -188,7 +189,7 @@ function hostSeams() {
 export function hostReadings({ jobserver, around, choicePath }: PoolInputs) {
   const hostView = (): HostView => jobserver.hostView();
   return {
-    hostView, budgetWaits: () => jobserver.waiting(), suiteSlotDirectory: slotDirectory(), boardLoad: () => around.load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(), ...doctorRowsSeam(process.env, defaultDoctor),
+    hostView, budgetWaits: () => jobserver.waiting(), suiteSlotDirectory: slotDirectory(), boardLoad: () => around.load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(), ...doctorRowsSeam(process.env, defaultDoctor), competition: liveCompetitionSeams(),
     load: () => heldLoadAfter({ load: loadavg()[0], cores: availableParallelism() }, hostView(), Date.now()),
     healthFigures: around.served.read, runChoice: (): RunChoice => savedChoice(choicePath),
   };

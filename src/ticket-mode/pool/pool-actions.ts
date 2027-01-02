@@ -6,6 +6,7 @@ import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { isBeingPublished } from "../board-view/pull-status-and-notes/publish-state.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/waits/crashed-blockers.ts";
+import { cancelCompetition } from "../competition/board/competing.ts";
 import { heldPlanOf, retryHeldPlan } from "../held-plans/held-plans.ts";
 import type { Retried } from "../held-plans/held-plans.types.ts";
 import { heldWorkIn } from "../plan-stops/held-work.ts";
@@ -261,16 +262,18 @@ const removeRefusal = (key: string, phase: Exclude<Entry["phase"], "queued">): s
  * @param key the ticket key of the run
  */
 export async function remove(context: PoolContext, key: string): Promise<void> {
-  const { removing, store } = context;
-  const entry = store.get().entries.find((item) => item.ticket.key === key);
+  const entry = context.store.get().entries.find((item) => item.ticket.key === key);
   if (entry !== undefined && entry.phase !== "queued") throw new Error(removeRefusal(key, entry.phase));
-  if (entry?.movedFrom !== undefined) {
-    removing.add(key);
-    try { await restoreWorkingState(context, key); }
-    finally { removing.delete(key); }
-  }
+  if (entry?.movedFrom !== undefined) await putBack(context, key);
+  if (entry?.competing !== undefined) await cancelCompetition(context, entry);
   update(context, (queue) => removeQueued(queue, key, context.now()));
   await listAgain(context, key);
+}
+
+/** Puts the ticket `key` of the pool `context` back to its working state, while no tick starts its run. */
+async function putBack(context: PoolContext, key: string): Promise<void> {
+  try { context.removing.add(key); await restoreWorkingState(context, key); }
+  finally { context.removing.delete(key); }
 }
 
 /** Write `context`'s board's repo-moves list again after `key` left the queue, so its item goes with it and not at the next sweep. A list that cannot be written is said and does not fail the Remove: the run is gone, and the next sweep writes it. */

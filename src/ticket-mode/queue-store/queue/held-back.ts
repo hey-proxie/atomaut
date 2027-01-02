@@ -53,7 +53,7 @@ const isHeldBack = (entry: Entry, queue: Queue, now?: number): boolean =>
  * @param now the pool's clock, when it gives one
  */
 const isHeldForItsOwnReasons = (entry: Entry, queue: Queue, now?: number): boolean =>
-  entry.pathsFailure !== undefined || (now !== undefined && startReadHold(entry, { now }) !== null) || isHeldByWhatIsKnown(entry, queue);
+  entry.competing !== undefined || entry.pathsFailure !== undefined || (now !== undefined && startReadHold(entry, { now }) !== null) || isHeldByWhatIsKnown(entry, queue);
 
 /** Whether something already known holds the queued `entry` of `queue`, whatever is still to be read: a session, its ticket's CI spend, a blocker that has not let go, or its held repository. PURE. */
 const isHeldByWhatIsKnown = (entry: Entry, queue: Queue): boolean =>
