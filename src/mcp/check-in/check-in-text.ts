@@ -20,6 +20,7 @@ import type { Part } from "./check-in-reads.types.ts";
 import type { CheckIn, RunningRow } from "./check-in-record.types.ts";
 import type { PressureWithState, Said } from "./check-in-text.types.ts";
 import { heldFindingsLine } from "./held-findings.ts";
+import { heldPart, longHeldPart } from "./held-pulls.ts";
 import { storeLines } from "./store-line.ts";
 
 /** The most bytes a list takes. The items that need a person have no such limit: they are given whole, to be acted on. */
@@ -38,7 +39,7 @@ const listed = (head: string, lines: readonly string[]): string[] => (lines.leng
 
 /** The whole concise answer, worded from what is `said`. PURE. */
 export function checkInText(said: Said): string {
-  return [lanesPart(said), autoAnswersPart(said.record), changesPart(said), sendBacksPart(said), retroPart(said), unqueuedPart(said), holdsPart(said), runningPart(said), slotIdlePart(said), waitingRoundsPart(said), queuedPart(said), hostPart(said), storeLines(said.record), errorsPart(said)].flat().join("\n");
+  return [longHeldPart(said.record.heldPulls), lanesPart(said), autoAnswersPart(said.record), changesPart(said), sendBacksPart(said), retroPart(said), unqueuedPart(said), holdsPart(said), runningPart(said), slotIdlePart(said), waitingRoundsPart(said), heldPart(said.record.heldPulls, said.reads.held), queuedPart(said), hostPart(said), storeLines(said.record), errorsPart(said)].flat().join("\n");
 }
 
 /** The lanes' counts, then each item that needs a person, whole: from the `record`, the `reads` that failed, and ages told at `now`. PURE. */
