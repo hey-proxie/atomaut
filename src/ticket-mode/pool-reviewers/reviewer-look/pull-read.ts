@@ -49,14 +49,20 @@ async function sayOfLook({ ctx: context, url, state }: ReviewedHead, unclaimed: 
  */
 async function pullReadOf(on: ReviewedHead, found: PullFound): Promise<PullRead> {
   const { ctx: context, url, state } = on;
-  const { head } = state, { reviewing, carried, started, unposted, tookOver, unclaimed, dialog } = found;
+  const { head } = state;
+  const { reviewing, carried, started, unposted, tookOver, unclaimed, dialog } = found;
   const word = reviewWordAt(state.reviews, head) ?? (carried ? "approved" : null);
   const refused = keepRefusalClock(on, { started, isReviewedOrReviewing: reviewing || word !== null });
-  const rereviewed = reviewing && context.reviewerRereviewed.has(`${url}@${head}`) && canBeAnswered(reviewVerdict(state.reviews, head));
   return {
     head, settled: state.settled, reviewing, verdict: word,
     ...whyUnreviewed(on, refused), unposted, ...(tookOver !== undefined && { tookOver }), ...(unclaimed !== undefined && { unclaimed }),
-    ...(dialog !== null && { dialog }), ...(rereviewed && { rereview: true }), ...(await decisionOwed(context, { url, state, reviewing })) };
+    ...(dialog !== null && { dialog }), ...(isBeingRereviewed(context, { url, state, reviewing }) && { rereview: true }), ...(await decisionOwed(context, { url, state, reviewing })) };
+}
+
+/** Whether the reviewer of the pool `context`, live or not as `at` says, is looking again at a review of the head of `at` that can be answered. */
+function isBeingRereviewed(context: PoolContext, at: ReviewingAt): boolean {
+  const { url, state, reviewing } = at;
+  return reviewing && context.reviewerRereviewed.has(`${url}@${state.head}`) && canBeAnswered(reviewVerdict(state.reviews, state.head));
 }
 
 /**

@@ -37,7 +37,6 @@ export function pullReviewsOf(context: PoolContext): Record<string, string> {
   }
 }
 
-
 /** What the pull request at `url` of the pool `context`, read as `read`, says: that its reviewer has long been refused (HEY-706), unless one is live or stopped on a dialog, else what its read says. Worked out as the board is served, so it is said on time. */
 function lineOf(context: PoolContext, url: string, read: PullRead): string {
   const refused = read.reviewing || read.dialog !== undefined ? null : standingRefusalOf(context, url);

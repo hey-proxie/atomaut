@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { mergeWaitLine } from "../board-view/pull-requests/pull-readiness.ts";
@@ -42,18 +43,13 @@ async function refusedRun({ words = REFUSED, seatless = false }: RefusedRunOptio
   reviewer.refuseWith(`no reviewer for ${url}: ${words}`);
   const board = { store: fixture.store, pool, settings: fixture.settings, update: () => null, now } as unknown as ViewBoard;
   const card = () => {
-    const sent = present(queueView(board).entries[0]);
+    const sent = present(queueView(board).entries[0], "the run's list entry");
     return mergeWaitLine({ ...sent, pullHeads: { [url]: { head: HEAD, review: null, red: [], pending: [] } } } as unknown as ViewEntry);
   };
   const view = () => fixture.entry("NBF-1") as unknown as ViewEntry;
   const sweepAt = async (minutes: number) => { clock.minutes = minutes; await pool.reviewNewHeads(); };
   const passAt = async (minutes: number) => { clock.minutes = minutes; await pool.startGreenReviewers(); };
   return { fixture, host, reviewer, pool, board, url, card, view, sweepAt, passAt, clock };
-}
-
-function present<T>(value: T | undefined): T {
-  assert.ok(value !== undefined);
-  return value;
 }
 
 test("HEY-706: at 9 minutes the card is as before, and from 10 it says since when and why, still awaiting review", async () => {

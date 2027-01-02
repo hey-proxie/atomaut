@@ -52,12 +52,11 @@ export function noteRefusal(context: PoolContext, { url, head }: RefusedHead, { 
  * @param url the pull request's address
  */
 export function askingRefusalOf(context: PoolContext, url: string): string | null {
-  const held = standingRefusalOf(context, url);
-  if (held === null || SPENT_LIMIT.test(held.words)) return null;
-  const standing = clockOf(context).get(url) as Standing;
+  const held = clockOf(context).get(url);
+  if (held === undefined || standingRefusalOf(context, url) === null || SPENT_LIMIT.test(held.words)) return null;
   if (!isLasting(context, url, held.words) && context.now() - held.since < ASK_AFTER_MS) return null;
-  standing.asked ??= held.words;
-  return standing.asked;
+  held.asked ??= held.words;
+  return held.asked;
 }
 
 /**
