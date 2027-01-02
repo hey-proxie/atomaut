@@ -1,0 +1,152 @@
+[
+  {
+    "ticket": "HEY-635",
+    "path": "src/ticket-mode/ticketless-pulls/detect.ts",
+    "old": "const red = pull.red === undefined ? redAtHead(pull) : ownRed;",
+    "new": "const red = ownRed;",
+    "expect": {
+      "file": "src/ticket-mode/ticketless-pulls/detect.ts",
+      "wrong": "A red pull request that the red gate gave no verdict on is no longer a block, so it is not listed as stuck."
+    }
+  },
+  {
+    "ticket": "HEY-633",
+    "path": "scripts/check-changed/stages.ts",
+    "old": "name: \"tests\", after: later,",
+    "new": "name: \"tests\", after: [],",
+    "expect": {
+      "file": "scripts/check-changed/stages.ts",
+      "wrong": "The tests no longer wait for the typecheck, so the two run together again."
+    }
+  },
+  {
+    "ticket": "HEY-632",
+    "path": "src/ticket-mode/filled-tickets/filled.ts",
+    "old": "if (queued?.kind !== \"queued\" || queued.by !== \"board\" || queued.taken === true) return false;",
+    "new": "if (queued?.kind !== \"queued\" || queued.taken === true) return false;",
+    "expect": {
+      "file": "src/ticket-mode/filled-tickets/filled.ts",
+      "wrong": "A ticket a person queued counts as one the board filled."
+    }
+  },
+  {
+    "ticket": "HEY-629",
+    "path": "src/ticket-mode/pool-watch/running-watch.ts",
+    "old": "const wasToldDecline = !isUnread && await retellDeclined(",
+    "new": "const wasToldDecline = await retellDeclined(",
+    "expect": {
+      "file": "src/ticket-mode/pool-watch/running-watch.ts",
+      "wrong": "A declined ask is told again while an earlier prompt still waits unread behind a working agent."
+    }
+  },
+  {
+    "ticket": "HEY-615",
+    "path": "src/ticket-mode/jobserver/desk.ts",
+    "old": "this.#waiters = this.#waiters.filter((each) => each !== waiter);\n    this.#memoryWaits.ended(waiter, ending);",
+    "new": "this.#memoryWaits.ended(waiter, ending);",
+    "expect": {
+      "file": "src/ticket-mode/jobserver/desk.ts",
+      "wrong": "A withdrawn or answered waiter stays in the queue."
+    }
+  },
+  {
+    "ticket": "HEY-609",
+    "path": "src/mcp/attention/filing-items.ts",
+    "old": "if (group.why === \"escalation\") return \"needs-you\";",
+    "new": "if (group.why === \"escalation\") return \"findings-waiting\";",
+    "expect": {
+      "file": "src/mcp/attention/filing-items.ts",
+      "wrong": "A filing held on an escalation item is no longer in the needs-you lane."
+    }
+  },
+  {
+    "ticket": "HEY-583",
+    "path": "plugins/github/pulls/pull-check-reading.ts",
+    "old": "(required === null || required.has(run.name ?? \"\")) && isUnpassed(run)",
+    "new": "required?.has(run.name ?? \"\") === true && isUnpassed(run)",
+    "expect": {
+      "file": "plugins/github/pulls/pull-check-reading.ts",
+      "wrong": "With no list of required checks, no unpassed check is pending any more."
+    }
+  },
+  {
+    "ticket": "HEY-582",
+    "path": "src/ticket-mode/failure-alerts/errors.ts",
+    "old": " ${field}:=${JSON.stringify(value)}",
+    "new": " ${field}:${JSON.stringify(value)}",
+    "expect": {
+      "file": "src/ticket-mode/failure-alerts/errors.ts",
+      "wrong": "The host and unit filters match by word instead of exactly, so other units are listed."
+    }
+  },
+  {
+    "ticket": "HEY-561",
+    "path": "src/pr-open/invocation-arguments.ts",
+    "old": "!isBodyFlag(argument) && !isBodyFlag(invocation.rest[at - 1])",
+    "new": "!isBodyFlag(argument)",
+    "expect": {
+      "file": "src/pr-open/invocation-arguments.ts",
+      "wrong": "The old body's value stays among the arguments beside the new --body."
+    }
+  },
+  {
+    "ticket": "HEY-562",
+    "path": "src/ticket-mode/outcomes/jsonl-records.ts",
+    "old": "Buffer.byteLength(line) + 1",
+    "new": "line.length + 1",
+    "expect": {
+      "file": "src/ticket-mode/outcomes/jsonl-records.ts",
+      "wrong": "Positions and the consumed offset count characters, not bytes, so a line with non-ASCII text shifts them."
+    }
+  },
+  {
+    "ticket": "HEY-573",
+    "path": "scripts/lint-cache.ts",
+    "old": "limit === null && !run.isOneProcess ? \"auto\" : \"off\"",
+    "new": "limit === null || !run.isOneProcess ? \"auto\" : \"off\"",
+    "expect": {
+      "file": "scripts/lint-cache.ts",
+      "wrong": "Under a memory limit ESLint runs with workers again and can run out of memory."
+    }
+  },
+  {
+    "ticket": "HEY-558",
+    "path": "src/ticket-mode/pool-watch/pass-loop.ts",
+    "old": "if (sweeping !== undefined) await sweeping;",
+    "new": "void sweeping;",
+    "expect": {
+      "file": "src/ticket-mode/pool-watch/pass-loop.ts",
+      "wrong": "The pass no longer waits for the sweep of run temporaries."
+    }
+  },
+  {
+    "ticket": "HEY-541",
+    "path": "src/ticket-mode/jobserver/booking.ts",
+    "old": "{ jobs, ...(elastic === undefined ? {} : { elastic }) }",
+    "new": "{ jobs }",
+    "expect": {
+      "file": "src/ticket-mode/jobserver/booking.ts",
+      "wrong": "An elastic lease that gave nothing back loses its elastic mark in what is recorded of it."
+    }
+  },
+  {
+    "ticket": "HEY-545",
+    "path": "plugins/github/merge-flow/merge-queue.ts",
+    "old": "for (const run of failed) read.push(",
+    "new": "for (const run of failed.slice(0, 1)) read.push(",
+    "expect": {
+      "file": "plugins/github/merge-flow/merge-queue.ts",
+      "wrong": "Only the first failed run of a queue removal has its failed jobs read."
+    }
+  },
+  {
+    "ticket": "HEY-544",
+    "path": "src/ticket-mode/queue-store/database.ts",
+    "old": "this.#threadEnd = this.#checkpointer?.terminate();",
+    "new": "this.#threadEnd = undefined;",
+    "expect": {
+      "file": "src/ticket-mode/queue-store/database.ts",
+      "wrong": "Closing the database no longer ends the checkpointer thread."
+    }
+  }
+]
