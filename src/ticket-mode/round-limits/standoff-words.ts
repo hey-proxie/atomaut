@@ -1,6 +1,7 @@
 // @ts-check
 import type { Verdict } from "../../review/review-verdict.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
+import { BOARD_HOLD_NOTICE } from "../pull-reading/board-notices.ts";
 import type { PlannerDecision, Standoff } from "../queue/review/queue-standoff.types.ts";
 
 /**
@@ -13,6 +14,12 @@ export const REREVIEW_OPENER = "rereview:";
  * @param text the reply's text
  */
 export const isRereviewComment = (text: string): boolean => text.trimStart().toLowerCase().startsWith(REREVIEW_OPENER);
+
+/**
+ * Whether a reply is one the board posted by itself, its record of a refused re-review or why it holds the pull request (HEY-679). Such a comment comes from the account whose replies count as the worker's, and answers nothing.
+ * @param text the reply's text
+ */
+export const isBoardsOwnComment = (text: string): boolean => isRereviewComment(text) || text.trimStart().startsWith(BOARD_HOLD_NOTICE);
 
 const quoted = (text: string): string => text.trim().split("\n").map((line) => `> ${line}`.trimEnd()).join("\n");
 

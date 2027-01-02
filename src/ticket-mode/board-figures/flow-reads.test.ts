@@ -16,6 +16,7 @@ import { keepAnswer } from "../retro-figures/kept-answers.ts";
 import { retroEventsPath } from "../retro-figures/record.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import type { OriginRun } from "../reviewer-port/reviewer-port.types.ts";
+import { transcriptOf, turn, writeAt } from "../skill-cost/weekly/week.test.support.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { answerOf, valuesOf } from "./flow-figures.test.support.ts";
 import { flowFigures } from "./flow-figures.ts";
@@ -44,6 +45,37 @@ test("the send takes what is kept, and the stage times are worked out again once
   clock.now += 1;
   await read(pool);
   assert.equal(pool.sent()[0], "app queued median = 600");
+});
+
+test("HEY-678: the skill cost is read off the board's thread, once an hour, from the sessions of the last 7 days", async () => {
+  const clock = { now: NOW };
+  const pool = board(clock);
+  const write = (input: number) => writeAt(transcriptOf(pool.context.transcripts, "T-1"), turn("m1", input, { skills: ["clean-code-review"] }), clock.now);
+  writeAt(transcriptOf(pool.context.transcripts, "T-2"), turn("m2", 7, { skills: ["clean-code-review"] }), NOW - 7 * 24 * HOUR - 1000);
+  const sent = () => valuesOf(flowFigures("h", flowReadsOf(pool.context)), "atomaut_skill_tokens_7d").filter((line) => line.includes(" carried "));
+  write(100);
+  assert.deepEqual(sent(), []);
+  await flowReadsSettled(pool.context);
+  assert.deepEqual(sent(), ["clean-code-review carried = 100"]);
+  write(2000);
+  clock.now += HOUR - 1;
+  await read(pool);
+  assert.deepEqual(sent(), ["clean-code-review carried = 100"]);
+  clock.now += 1;
+  await read(pool);
+  assert.deepEqual(sent(), ["clean-code-review carried = 2000"]);
+});
+
+test("HEY-678: a skill cost that cannot be read costs only itself, and is logged once while it keeps failing", async () => {
+  const clock = { now: NOW };
+  const pool = board(clock);
+  pool.queuedFor(5);
+  writeFileSync(pool.context.transcripts, "no folder");
+  const lines = await logged(async () => { await read(pool); clock.now += HOUR; await read(pool); });
+  assert.equal(lines.filter((line) => line.includes("monitoring:")).length, 1);
+  assert.match(lines.join("\n"), /monitoring: the skill cost could not be read/);
+  assert.equal(flowReadsOf(pool.context).skills, undefined);
+  assert.equal(pool.sent()[0], "app queued median = 300");
 });
 
 /** Run `act` with `CODEX_HOME` set to `home`. */

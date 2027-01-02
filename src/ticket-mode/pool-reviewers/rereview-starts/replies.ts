@@ -5,7 +5,7 @@ import type { ReviewerReply } from "../../../plugins/contracts/reviewer.types.ts
 import { log } from "../../pool/pool-state.ts";
 import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
 import { replyAuthorsOf } from "../../reviewer-port/reviewer-port.ts";
-import { isRereviewComment } from "../../round-limits/standoff-words.ts";
+import { isBoardsOwnComment } from "../../round-limits/standoff-words.ts";
 import type { ReviewedHead } from "../reviewer-start-attempts.types.ts";
 import type { RepliesAfterQuery, ReplyQuery } from "./replies.types.ts";
 
@@ -18,7 +18,7 @@ import type { RepliesAfterQuery, ReplyQuery } from "./replies.types.ts";
 export async function repliesToQuote(on: ReviewedHead, since: number): Promise<readonly ReviewerReply[] | null> {
   const { ctx: context, url, state } = on;
   const replies = await repliesAfter({ ctx: context, url, key: `${url}@${state.head}`, since });
-  return replies?.filter(({ text }) => !isRereviewComment(text)).map(({ author, url: where, text }) => ({ author, url: where, text })) ?? null;
+  return replies?.filter(({ text }) => !isBoardsOwnComment(text)).map(({ author, url: where, text }) => ({ author, url: where, text })) ?? null;
 }
 
 /**

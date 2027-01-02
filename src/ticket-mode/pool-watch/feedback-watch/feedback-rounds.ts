@@ -5,6 +5,7 @@ import { blocksToAnswer } from "../../board-view/pull-reviews/stale-block.ts";
 import type { StaleBlock } from "../../board-view/pull-reviews/stale-block.types.ts";
 import { doesMergeBase, isWatched } from "../../board-view/pull-status-and-notes/pull-watch.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
+import { sayQueued } from "../../held-pulls/review-look.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log, update } from "../../pool/pool-state.ts";
 import { standingFindings } from "../../pool/standoff/pool-feedback-round-end.ts";
@@ -25,7 +26,7 @@ import { afterConflictCleared, stackBaseIn } from "../../stacked-pulls/stack-reb
 import type { UrlRead } from "../index.types.ts";
 import { finishedNow } from "../run-state.ts";
 import { keepPassRecord, recordQueueAnswer, recordWithoutRound } from "./feedback-records.ts";
-import type { ConflictAwareInput, OnlyBlocksInput, ReadRunPass, ResumeAnswers, ResumeRound, RoundMark, RoundToQueue, StackConflictOptions } from "./feedback-rounds.types.ts";
+import type { AnsweredRound, ConflictAwareInput, OnlyBlocksInput, ReadRunPass, ResumeAnswers, ResumeRound, RoundMark, RoundToQueue, StackConflictOptions } from "./feedback-rounds.types.ts";
 
 
 /**
@@ -77,7 +78,7 @@ export async function didQueueFeedbackRound(context: PoolContext, entry: Entry, 
   recordAnswered(context, entry, { blocks, removals });
   const round = { key: entry.ticket.key, at: context.now() };
   update(context, (queue) => feedbackRound(queue, round.key, { feedback: lines.join("\n"), now: round.at, heads: checks.heads, options: { ...conflictAware(context, checksRoundOptions(checks, lines), { readable, lines }), findings, stateOnly: isNobodysWord(entry, { reviewer, blocks, readable }) } }));
-  markAnswered(context, round, { lines, blocks, requested, mends });
+  markAnswered(context, round, { entry, lines, blocks, requested, mends, readable });
   return true;
 }
 
@@ -87,10 +88,12 @@ function isStillWatched(context: PoolContext, entry: Entry): boolean {
   return current !== undefined && isWatched(current);
 }
 
-/** Marks what the round just queued asks, on the board `context`: the reviewer's asks (`requested` and `mends`) as asked, and the `round` as one an approval ends when its `lines` are only for those and the stale `blocks`. */
-function markAnswered(context: PoolContext, round: Readonly<RoundMark>, { lines, blocks, requested, mends }: Pick<RoundToQueue, "lines" | "blocks" | "requested" | "mends">): void {
+/** Marks what the round just queued asks, on the board `context`: the reviewer's asks (`requested` and `mends`) as asked, and the `round` as one an approval ends when its `lines` are only for those and the stale `blocks`. The log says the round is queued, by the run `entry` as it was and what the pass read (`readable`). */
+function markAnswered(context: PoolContext, round: Readonly<RoundMark>, { entry, lines, blocks, requested, mends, readable }: AnsweredRound): void {
   recordAsks(context, { requested, mends });
   markIfOnlyBlocks(context, round, { lines, answered: [...requested, ...blocks] });
+  const cause = conflictAware(context, {}, { readable, lines }).conflictOnly === undefined ? "feedback" : "conflict";
+  sayQueued(context, { entry, cause, lines, readable });
 }
 
 /** Keep on the board `context` what the round of `entry` answers: the merge queue's `removals`, and the stale `blocks` the board asked about. */
@@ -236,7 +239,14 @@ function isRoundNotQueued(context: PoolContext, entry: Entry, round: ResumeRound
   const { now } = context;
   recordQueueAnswer(context, entry, round.removals.heads);
   update(context, (queue) => checkRound(queue, entry.ticket.key, { feedback: round.feedback, now: now(), heads: round.checks.heads }));
+  sayResumed(context, entry, round);
   return false;
+}
+
+/** Say on the log the round queued on `context` for the run `entry` the board resumes: its `lines`, whether any is a `red` check, and `conflictOnly` when a conflict is all it answers. */
+function sayResumed(context: PoolContext, entry: Entry, { lines, red, conflictOnly }: ResumeRound): void {
+  const otherwise = red.length > 0 ? "checks" : "feedback";
+  sayQueued(context, { entry, cause: conflictOnly === undefined ? otherwise : "conflict", lines, readable: [] });
 }
 
 function wasRecordedWithoutRound(context: PoolContext, entry: Entry, round: ResumeRound): boolean {
@@ -265,6 +275,7 @@ function didQueueClosedRound(context: PoolContext, entry: Entry, round: ResumeRo
   const { now } = context;
   recordQueueAnswer(context, entry, round.removals.heads);
   update(context, (queue) => checkRound(queue, entry.ticket.key, { feedback: round.feedback, now: now(), heads: round.checks.heads, options: { ...checksRoundOptions(round.checks, round.lines), ...(round.conflictOnly !== undefined && { conflictOnly: round.conflictOnly }) } }));
+  sayResumed(context, entry, round);
   return true;
 }
 

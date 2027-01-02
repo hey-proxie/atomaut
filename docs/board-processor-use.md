@@ -163,3 +163,38 @@ atomaut monitoring figures --query='topk(10, sum by (program) (increase(atomaut_
 atomaut monitoring figures --query='sum by (thread) (rate(atomaut_board_thread_cpu_seconds_total{host="agents"}[10m]))' --since=1h
 atomaut monitoring figures --query='rate(atomaut_board_cpu_seconds_total{host="agents"}[10m])' --since=1h
 ```
+
+## The search for runs that wait for the same files (HEY-716)
+
+On `agents` the board thread was held over 1 s 29 times in the hour to 00:33Z on 2 January 2027, and `ai-server` not once. The stacks named `pullsOf`, `overlap-hold.ts`, `holding-runs.ts` and `other-ticket-folder.ts`.
+
+**The cause** is queued runs × all entries × readers in one turn of the pass. The search walked every entry for each queued run, finished ones included, and each reader (the starts, the waits, the reservations, the records of each wait) searched again.
+
+**The mend** keeps each answer with the object it depends on (`board-view/file-holds/overlap-hold/remembered.ts`). The queue and its entries are never changed in place, so nothing is cleared: a claim is worked out once for each entry, the holders once for each list of entries, and a run's overlaps once for each list and run. The search walks the runs that hold, not every entry.
+
+**Counts** of one turn, by `scripts/overlap-counts/counts.ts`, on the generated board of `src/ticket-mode/overlap-counts/` (600 finished, 27 queued, 8 running), with free places. The times are of one run on a developer machine and are noisy; the counts are exact.
+
+| | Before | After |
+|---|---|---|
+| `pullsOf` | 289,604 | 3,283 |
+| Whether a run holds, worked out | 220,700 | 638 |
+| A run's claim as a holder, worked out | 6,930 | 41 |
+| `otherTicketFolder` | 3,048 | 69 |
+
+**Counts on `agents`**, by the same tool on a copy of its board at 03:50Z on 2 January 2027 (998 entries: 968 finished, 23 queued, 7 running; 13,124 planned paths, 11,317 pull request files), `main` at 68043f9898 against the change, with the same answers from both. One turn, as the queue read / with free places / with every run reserving:
+
+| | Before | After |
+|---|---|---|
+| Time, ms | 988 / 1,050 / 1,058 | 96 / 75 / 89 |
+| `pullsOf` | 176,271 / 208,925 / 209,217 | 2,538 / 4,176 / 4,176 |
+| Whether a run holds, worked out | 143,568 / 169,548 / 169,548 | 998 / 1,003 / 1,003 |
+| A run's claim as a holder, worked out | 774 / 943 / 943 | 11 / 16 / 16 |
+| `otherTicketFolder` | 16,822 / 20,433 / 23,652 | 383 / 459 / 459 |
+
+The generated board has far fewer planned paths than `agents`, so it shows the shape of the work, not its time.
+
+To read a host's own board, which writes nothing to it:
+
+```sh
+node scripts/overlap-counts/counts.ts --old <a checkout without the change> --new <a checkout with it>
+```

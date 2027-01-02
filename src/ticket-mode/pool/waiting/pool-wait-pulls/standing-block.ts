@@ -12,6 +12,7 @@ import { end } from "../../../pool-settle/run-end.ts";
 import type { Entry } from "../../../queue/queue-entries-and-outcomes.ts";
 import { recordReviewWait } from "../../../queue/waits/queue-wait-pulls.ts";
 import { countWait, declaredWait, movesSpent, restartedCount } from "../../../review-waits/review-waits.ts";
+import { isBoardsOwnComment } from "../../../round-limits/standoff-words.ts";
 import type { FedTrouble } from "../../../wait-on/index.types.ts";
 import { isAskingForChanges,WAITED_BLOCK_MINUTES } from "../../../wait-on/wait-pulls.ts";
 import type { PullTrouble } from "../../../wait-on/wait-pulls.types.ts";
@@ -141,7 +142,7 @@ async function readReplyAnswer(context: PoolContext, url: string, since: number)
   context.codeHost.refreshPull?.(url);
   const replies = await context.codeHost.readReplies(url, { since, authors: await replyingAccounts(self) });
   if (replies === null) return "unknown";
-  return replies.length > 0 ? "replied" : "not-replied";
+  return replies.some(({ text }) => !isBoardsOwnComment(text)) ? "replied" : "not-replied";
 }
 
 /**

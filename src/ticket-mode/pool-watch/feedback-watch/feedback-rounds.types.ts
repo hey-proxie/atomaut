@@ -36,3 +36,6 @@ export type ConflictAwareInput = { readable: readonly UrlRead[]; lines: readonly
 
 /** The feedback and the conflict a stack conflict round starts with. */
 export type StackConflictOptions = { feedback: string; on: ConflictOn };
+
+/** What is marked once a feedback round is queued: the run as it was before it, and what of the pass the round answers. */
+export type AnsweredRound = Pick<RoundToQueue, "lines" | "blocks" | "requested" | "mends" | "readable"> & Readonly<{ entry: Entry }>;
