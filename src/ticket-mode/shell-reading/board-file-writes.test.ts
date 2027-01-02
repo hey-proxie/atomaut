@@ -203,6 +203,9 @@ testEach("HEY-564: a board file only in a script the command hands on is judged 
   "cat ready-run; echo x | xargs cp a",
 ]), ({ command }) => assert.equal(doesWrite(command), false));
 
+/** The smaller size the growth test judges. It is well past the 500 handed-on scripts the reader reads: there twice the runners cost about 2.3 times as much. Just past that cap they cost about 2.7 times, which CI measured as 3.8. */
+const MANY_RUNNERS = 1000;
+
 /** The less CPU of two judgements of a command with `times` runners before a board file. */
 function leastCpuMs(times: number): number {
   const command = `${"env -a eval ".repeat(times)}cp a b ready-run`;
@@ -210,8 +213,8 @@ function leastCpuMs(times: number): number {
 }
 
 test("HEY-564: twice the runners before a board file take about twice the time to judge, not four times or more", () => {
-  const [once, twice] = [leastCpuMs(600), leastCpuMs(1200)];
-  assert.ok(twice < once * 3.5, `${once} ms of CPU for 600 runners, ${twice} for 1200`);
+  const [once, twice] = [leastCpuMs(MANY_RUNNERS), leastCpuMs(2 * MANY_RUNNERS)];
+  assert.ok(twice < once * 3.5, `${once} ms of CPU for ${MANY_RUNNERS} runners, ${twice} for twice as many`);
 });
 
 const doesWriteOutcome = (command: string): boolean => canWriteBoardFile(command, { files: ["outcome.json"], sure: true, place: PLACE });

@@ -99,15 +99,15 @@ export function chooseFill(request: FillRequest): Ticket[] {
 }
 
 /**
- * The tickets, in order and up to the room, that overlap neither a run of the queue nor a ticket taken before them. PURE.
+ * The tickets, in order and up to the room, that overlap neither a run of the queue nor a ticket taken before them. Each ticket taken makes a new list of holders, since the overlap rule remembers its answers by the list. PURE.
  * @param request the ready tickets, the room, and what they would join
  */
 function takeDisjoint(request: FillRequest): Ticket[] {
-  const holders = [...holdersOf(request.queue)];
+  let holders = holdersOf(request.queue);
   const taken: Ticket[] = [];
   const takeOne = (ticket: Ticket): void => {
     taken.push(ticket);
-    holders.push({ ...candidateOf(ticket, request), phase: "starting" });
+    holders = [...holders, { ...candidateOf(ticket, request), phase: "starting" }];
   };
   for (const ticket of request.ready) {
     if (taken.length < request.room && overlapHits(candidateOf(ticket, request), holders).length === 0) takeOne(ticket);

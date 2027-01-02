@@ -65,3 +65,11 @@ test("A11-559: a ticket whose Region overlaps a run at work comes after one that
   const wideAndDocuments = [wide, regionOf("A11-4", "docs/x.md")];
   assert.deepEqual(keysIn(choose(wideAndDocuments, 1, busy)), ["A11-4"]);
 });
+
+test("HEY-716: after a ticket is taken, the next is still checked against the runs of the queue", () => {
+  const queued = enqueue(emptyQueue(5), [ready("A11-90")], { choice, now: 0 });
+  const recorded = recordPaths(resumeQueue(queued), new Map([["A11-90", ["agent-org:src/a.ts"]]]));
+  const busy = markRunning(markStarting(recorded, "A11-90", { now: 1 }), "A11-90", { workspace: "w", pane: "w:p" });
+  const tickets = [regionOf("A11-1", "src/b.ts"), regionOf("A11-2", "src/a.ts"), regionOf("A11-3", "src/c.ts")];
+  assert.deepEqual(keysIn(choose(tickets, 2, busy)), ["A11-1", "A11-3"]);
+});

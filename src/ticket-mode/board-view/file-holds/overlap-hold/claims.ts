@@ -9,6 +9,7 @@ import { repositoryOf } from "../../waits-on.ts";
 import { throughMoves } from "../moved-paths.ts";
 import type { Claim } from "../overlap-hold.types.ts";
 import { isCountingForOverlap, isNamingOnlyUncontested, isNamingWorkFile, isWrittenByWork, ownPlanPaths, repositoryPath } from "./counted-paths.ts";
+import { rememberedBy } from "./remembered.ts";
 
 /** Every file each open pull request of the run `entry` changes, each in the repository that pull request is in. PURE. */
 const pulledPaths = (entry: ViewEntry): string[] =>
@@ -51,8 +52,12 @@ export const isLive = (entry: ViewEntry): boolean => entry.phase === "starting" 
  */
 const isPathless = (entry: ViewEntry): boolean => entry.phase !== "queued" || entry.plan !== undefined || entry.review !== undefined;
 
-/** What `entry` holds against the runs queued behind it: the files of its reservation where it stands in for one (`reservedFiles`, HEY-319), else what its work holds ({@link workClaimOf}). PURE. */
-export const holderClaimOf = (entry: ViewEntry): Claim => (entry.reservedFiles === undefined ? afterRelease(entry, workClaimOf(entry)) : { paths: entry.reservedFiles, repoWide: null });
+/** What `entry` holds against the runs queued behind it: the files of its reservation where it stands in for one (`reservedFiles`, HEY-319), else what its work holds ({@link workClaimOf}). Worked out once for each entry. PURE. */
+export const holderClaimOf = rememberedBy(holderClaimWorkedOut);
+
+function holderClaimWorkedOut(entry: ViewEntry): Claim {
+  return entry.reservedFiles === undefined ? afterRelease(entry, workClaimOf(entry)) : { paths: entry.reservedFiles, repoWide: null };
+}
 
 /** `claim` as the run `entry` holds it after what it gave up (HEY-595): released, only its unmerged files; else without the paths others hold. PURE. */
 function afterRelease(entry: ViewEntry, claim: Claim): Claim {
@@ -130,9 +135,12 @@ function heldPlanPaths(entry: ViewEntry): readonly string[] {
  * What a queued run claims (A11-374), from the first source that names a file: the paths of its plan (for a queued step of a multi-step plan, its step's when the plan lists any for it, and not the whole plan's, A11-175), else the
  * files of its open pull requests, else the paths its ticket's Region names, else its whole repository. Of that source it claims the files that count ({@link isCountingForOverlap}), so one that names only files no run contests claims
  * nothing (HEY-297). Plan and Region paths a merged pull request moved are claimed by their new names, or not at all ({@link throughMoves}, HEY-444): the source is still chosen from the paths as written. A plan that names only another ticket's folder still names files: it claims nothing, and does not fall back to a wider source (HEY-319). Nothing for a run that holds no path (see {@link isPathless}), one started anyway past its overlap (`overlapOverride`), and one whose repository is not known. PURE.
+ * Worked out once for each entry.
  * @param entry the queued run
  */
-export function claimOf(entry: ViewEntry): Claim {
+export const claimOf = rememberedBy(claimWorkedOut);
+
+function claimWorkedOut(entry: ViewEntry): Claim {
   if (isPathless(entry) || entry.overlapOverride !== undefined) return NO_CLAIM;
   const planned = currentStepPaths(entry) ?? entry.paths ?? [];
   const pulled = pulledPaths(entry);

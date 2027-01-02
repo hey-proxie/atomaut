@@ -84,7 +84,7 @@ export type ViewBlocker = Readonly<{ key: string; state: string; status: string;
 export type ViewEdit = Readonly<{ title?: string; description?: string; why: string; base?: Readonly<{ title: string; description: string }> }>;
 
 /** The repositories a run is placed by, declared once, on the queue's own entry. */
-type PlacedRepositories = Pick<Entry, "plannedRepo" | "projectRepo">;
+type PlacedRepositories = Pick<Entry, "plannedRepo" | "projectRepo" | "competing">;
 
 /** The fields of a queue entry the board reads. */
 export type ViewEntry = PlacedRepositories & Readonly<{

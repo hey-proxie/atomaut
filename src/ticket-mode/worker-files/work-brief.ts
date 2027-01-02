@@ -95,6 +95,7 @@ const unpushableText = (clone: string, unpushable: Readonly<Record<string, strin
  * @param brief.localReviewCommand the command that runs the reviewer on the worker's local diff, when the machine has one
  * @param brief.lessons the lessons of the run's repositories, read as it starts while tickets.lessons is on; none otherwise
  * @param brief.guidance the project guidance of the run's repositories, or empty
+ * @param brief.competition the section on the competition the run had, or empty
  */
 export function briefText(brief: WorkBriefInputs): string {
   return `${workHeadText(brief)}${workTicketText(brief)}${workLandsText(brief)}${workStepsText(brief)}${workRulesText(brief)}${workOutcomeHeadText(brief)}${workOutcomeRulesText(brief)}`;
@@ -120,7 +121,7 @@ ${LIVE_CHECK_RULE}
 `;
 }
 
-function workTicketText({ ticket, read, comments, attachments, parent, blockers = [], findings = [], closed = [], stackedOn = [], overlapStack, steps = [], stepBase, continues, opened = [], worktreeCommand, keywords = DEFAULT_KEYWORDS }: WorkBriefInputs): string {
+function workTicketText({ ticket, read, comments, attachments, parent, blockers = [], findings = [], closed = [], stackedOn = [], overlapStack, steps = [], stepBase, continues, opened = [], worktreeCommand, keywords = DEFAULT_KEYWORDS, competition = "" }: WorkBriefInputs): string {
   const stacked = new Set(stackedOn.map(({ key }) => key));
   return `## The ticket
 
@@ -132,7 +133,7 @@ ${ticketCommentsText({ comments, ticket, audience: "pull request" })}
 
 ${filesText(attachments)}
 ${parentText(parent)}${blockersText(blockers.filter(({ key }) => !stacked.has(key)), findings)}${stackText({ bases: stackedOn, worktreeCommand, overlap: overlapStack })}${stepsText(steps, { base: stepBase, worktreeCommand })}${continuesText(continues, ticket.key, keywords.closing)}${openedText(opened)}${closedWorkText(closed, "pull request")}
-`;
+${competition}`;
 }
 
 function workLandsText({ ticket, folder, clones, repo: repository, worktreeCommand, lessons = [], guidance = "", unpushable = {} }: WorkBriefInputs): string {

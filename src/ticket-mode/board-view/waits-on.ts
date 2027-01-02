@@ -3,6 +3,7 @@
  * The edge rules here are the one set shared by the overlap hold and the queue's hold of a stopped run.
  * Like the rest of `board-view/`, this file is sent to the browser as one script with its relative imports dropped.
  */
+import { rememberedBy } from "./file-holds/overlap-hold/remembered.ts";
 import { isRoundOnOpenPull } from "./pull-reviews/round-pulls.ts";
 import { openPulls, pullsOf, type ViewBlocker, type ViewEntry } from "./view-types-and-filters.ts";
 import type { Board } from "./waits-on.types.ts";
@@ -90,8 +91,11 @@ function declaredIn(entry: ViewEntry, board: Board): string[] {
   });
 }
 
+/** Each open pull request of the run `entry` with the run's ticket, found once for each entry. */
+const ownedPullsOf = rememberedBy((entry: ViewEntry) => openPulls(entry).map(({ url }) => [url, entry.ticket.key] as const));
+
 function boardOf(entries: readonly ViewEntry[]): Board {
-  return { pullOwner: new Map(entries.flatMap((entry) => openPulls(entry).map(({ url }): [string, string] => [url, entry.ticket.key]))) };
+  return { pullOwner: new Map(entries.flatMap(ownedPullsOf)) };
 }
 
 /**
@@ -170,7 +174,10 @@ export function waitersOn(key: string, entries: readonly ViewEntry[]): ReadonlyS
   return found;
 }
 
-function waitedByOf(entries: readonly ViewEntry[]): Map<string, string[]> {
+/** The runs that wait directly on each ticket, built once for each list of runs. */
+const waitedByOf = rememberedBy(waitersByTicket);
+
+function waitersByTicket(entries: readonly ViewEntry[]): ReadonlyMap<string, readonly string[]> {
   const board = boardOf(entries);
   const waitedBy = new Map<string, string[]>();
   for (const entry of entries) for (const target of directWaits(entry, board)) addWaiter(waitedBy, target, entry.ticket.key);

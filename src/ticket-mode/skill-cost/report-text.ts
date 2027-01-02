@@ -22,7 +22,10 @@ export function reportText(report: Report): string {
 }
 
 const skillTable = (rows: readonly SkillRow[]): string => table(["skill", "model", "sessions", "calls", ...TOKEN_HEADS, ...PART_HEADS],
-  byUnits(rows).map((row) => [row.isNested ? `${row.name} (inside create-ticket)` : row.name, row.model, whole(row.sessions), whole(row.calls), ...figures(row)]));
+  byUnits(rows).map((row) => [rowName(row), row.model, whole(row.sessions), whole(row.calls), ...figures(row)]));
+
+/** A skill's row by its `name`: one that `isNested`, called inside `create-ticket`, says so, since its text is also in that row. */
+export const rowName = ({ name, isNested }: Pick<SkillRow, "name" | "isNested">): string => (isNested ? `${name} (inside create-ticket)` : name);
 
 const ticketTable = (rows: readonly Row[]): string => table(["ticket", "model", ...TOKEN_HEADS, ...PART_HEADS],
   byUnits(rows).map((row) => [row.name, row.model, ...figures(row)]));

@@ -345,6 +345,101 @@
         },
         "overrides": []
       }
+    },
+    {
+      "id": 8,
+      "type": "row",
+      "title": "What the skills cost",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Units a session by skill (over the last 7 days)",
+      "description": "Each point covers the ticket sessions of the last 7 days, read once an hour from the transcripts on the host. A unit is an input token; a cache write counts 1.25, a cache read 0.1, output 5.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "sum by (host, skill) (max by (host, skill, part) (atomaut_skill_tokens_7d{host=~\"$host\"})) / max by (host, skill) (atomaut_skill_sessions_7d{host=~\"$host\"})",
+          "legendFormat": "{{skill}} ({{host}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No data",
+          "unit": "short",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "type": "bargauge",
+      "title": "Parts of each skill (over the last 7 days)",
+      "description": "Each point covers the ticket sessions of the last 7 days, read once an hour from the transcripts on the host. A unit is an input token; a cache write counts 1.25, a cache read 0.1, output 5. Carried is the conversation the skill found, read again on each of its turns.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 26,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host, skill, part) (atomaut_skill_tokens_7d{host=~\"$host\"})",
+          "legendFormat": "{{skill}}: {{part}} ({{host}})",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No data",
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
     }
   ]
 }

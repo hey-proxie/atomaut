@@ -17,7 +17,7 @@ const GONE_ANSWERS = ["agent_not_found", "pane_not_found"];
  * stops on it must not do so in silence. The refusal is still thrown, for the caller that reads it.
  * @param context the pool whose herdr call is made
  */
-export const listingRun = (context: PoolContext) => async (arguments_: string[]): Promise<string> => {
+export const listingRun = (context: Pick<PoolContext, "herdrAsync">) => async (arguments_: string[]): Promise<string> => {
   try {
     return await context.herdrAsync(arguments_, HERDR_READ_MS);
   } catch (error: unknown) {

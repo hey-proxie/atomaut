@@ -234,6 +234,8 @@ The board also sends the line for GitHub's jobs (HEY-690), each with the labels 
 
 The dashboard **How work flows** shows how long each stage of a change takes, the pull requests, and the Claude and Codex allowance. It opens on the last 7 days, with a Host and a Repository picker, and one row for each repository. It links to the other two dashboards, and they link to it.
 
+Its last row, **What the skills cost**, shows what [`atomaut skill-cost`](skill-cost.md) measures, in the same unit: the units a session by skill, and the parts of each skill, over the ticket sessions of the last 7 days. The board reads the transcripts under `~/.claude/projects` on its host once an hour, on a thread of its own; `CLAUDE_CONFIG_DIR`, which the command follows, does not move it. A session is read again only when a file of it changed in size or time, or could not be read. No ticket key is sent. A panel says "No data" when no ticket session used a skill in those days. A reading that fails is logged once, and the last figures stop after 2 hours.
+
 Each host's board sends the figures once a minute, with those of "What holds us back". They are `retro`'s own, over the last 7 days, so each point covers a week and not a moment:
 
 | Figure | Labels besides `host` | Value |

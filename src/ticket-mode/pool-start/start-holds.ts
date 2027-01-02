@@ -99,6 +99,7 @@ function queuedWithFreeSlots(queue: Queue): Entry[] {
  * @param now the pool's clock, in ms
  */
 function heldNote(entry: Entry, queue: Queue, now: number): string {
+  if (entry.competing !== undefined) return `two builds compete: ${entry.competing.doing}`;
   return startReadHold(entry, { now, wording: SAID_ONCE }) ?? repositoryHoldReason(entry, queue) ?? waitNote(entry, queue.entries) ?? (entry.talk === true ? null : stepPausedLine(entry)) ?? (keptSlots(queue, now) > 0 ? "a slot is kept for an urgent run that was just planned" : "nothing holds it");
 }
 

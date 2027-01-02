@@ -1,4 +1,5 @@
 /** Part of a queue entry (`../queue-entry.types.ts`): what a run waits on behind other runs, its review rounds and what was published of it. Types only. */
+import type { Competed, Competing } from "../../../competition/board/board.types.ts";
 import type { ReviewWait } from "../../../review-waits/review-waits.types.ts";
 import type { FindingRounds } from "../../rounds/queue-finding-rounds.types.ts";
 import type { WorkingNote } from "../run-outcome.types.ts";
@@ -23,6 +24,10 @@ export type EntryWaits = Readonly<{
   waitedPaths?: readonly string[];
   /** Set beside `overlapSince` while a wait of the run names no file (a repository-wide claim, or a pull request whose files are unread): its reservation then covers its whole claim (HEY-297). */
   waitedUnnamed?: true;
+  /** Set on a queued run while two builds of it compete (HEY-641): it holds a slot and is not started. */
+  competing?: Competing;
+  /** What the run keeps of the competition it had (HEY-641). Carried by a retry. */
+  competition?: Competed;
   /** How many rounds the board has started on its own since a person last approved: at most {@link MAX_FEEDBACK_ROUNDS}. */
   rounds?: number;
   /** The rounds the board started on each blocking finding of its reviews since a person last approved or asked (HEY-83, `queue-finding-rounds.ts`). Carried through every round; a person's Approve and Respond to review drop it, as they do `rounds`. */
