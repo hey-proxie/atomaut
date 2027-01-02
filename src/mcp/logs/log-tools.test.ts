@@ -56,7 +56,7 @@ test("board_log reads the last hour of every kind when given no arguments, and r
   assert.deepEqual(calls, [{ method: "GET", path: `/api/board-log?since=${NOW - HOUR}` }]);
   assert.equal(text, "1 line since 2026-12-04T20:01Z (journalctl …), newest last:\n21:00Z [instance] github: sweep made 4 calls");
   const refused = await call({ kind: "warn" }, [200, {}]);
-  assert.deepEqual([refused.text, refused.isError, refused.calls], ["kind must be one of fill, watchdog, reviewer, start, error, operator", true, []]);
+  assert.deepEqual([refused.text, refused.isError, refused.calls], ["kind must be one of fill, watchdog, reviewer, start, error, operator, triage", true, []]);
 });
 
 test("the concise answer keeps within 2 KB by dropping the oldest lines, cuts each line to 600 characters, and says how many it dropped", async () => {

@@ -26,7 +26,7 @@ It needs Node 24 or newer; the [Install](docs/guide/install.md) page lists every
 | [Install](docs/guide/install.md) | the installer's prerequisites and what it changes, taking atomaut as a project's dependency, and what an install holds |
 | [Onboard](docs/guide/onboard.md) | `atomaut onboard`, profiles, the host file, which project the tool serves, and which GitHub account each role calls as |
 | [Services](docs/guide/services.md) | `start`, `stop`, `status` and `update`, auto-update, breaking releases, restarts that leave the workers alone, and the long-running processes a ticket owns (`atomaut process`) |
-| [Ticket mode](docs/guide/ticket-mode.md) | the local board: picking, planning, the runs, review rounds, publishing, stacking |
+| [Ticket mode](docs/guide/ticket-mode.md) | the local board: picking, planning, the runs, review rounds, publishing, stacking, and [triage](docs/guide/triage.md) of the findings workers wrote down |
 | [Elastic commands](docs/guide/elastic-commands.md) | a long command that takes more cores when the host turns calm, and gives them back: `budget run --elastic` and `budget share` |
 | [Configuration](docs/guide/configuration.md) | the host file's keys, and turning a setting on safely |
 | [Plugins](docs/guide/plugins.md) | the atomaut plugins behind each external concern, and `atomaut plugin` |

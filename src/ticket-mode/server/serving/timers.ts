@@ -14,6 +14,7 @@ import type { createBoard } from "../create-board.ts";
 import { REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps,TRACKER_MS } from "../feedback-sweeps.ts";
 import { idleFillOf } from "./idle-fill.ts";
 import { dependencyUpdatesOf, idleBlockersOf, retroOf, unroutedWaitsOf } from "./queue-sweeps.ts";
+import { triageOf } from "./triage.ts";
 
 const TICK_MS = 30_000;
 
@@ -43,6 +44,7 @@ function ticketSweeps(board: ReturnType<typeof createBoard>, dependencies: Board
   return {
     dependencyUpdates: dependencyUpdatesOf(board, dependencies, unroutedWaits), unroutedWaits: unroutedWaits.sweep, idleBlockers: idleBlockersOf(board, dependencies),
     idleFill: idleFillOf(board, dependencies), retro: retroOf(board, dependencies), operator: operatorOf(board.store.get, dependencies),
+    triage: triageOf(board, dependencies),
   };
 }
 

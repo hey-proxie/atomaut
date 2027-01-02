@@ -194,6 +194,8 @@ export type TicketSettings = Readonly<{
   evalLive?: boolean;
   /** `tickets.competitive` (HEY-641). Absent is off. */
   competitive?: CompetitiveSettings;
+  /** `tickets.triage` (HEY-675). Absent is off. */
+  triage?: TriageSettings;
   /** `tickets.improvements` (HEY-642). Absent is off. */
   improvements?: ImprovementSettings;
   /**
@@ -278,6 +280,12 @@ export type GatherRule = Readonly<{ name: string; repository: string; title?: st
 
 /** What `tickets.idleFill` names (A11-559): see {@link TicketSettings.idleFill}. */
 export type IdleFillSettings = Readonly<{ enabled: boolean; perDay: number }>;
+
+/** What `tickets.triage` names (HEY-675): `goal` is what the held findings are judged by, and the rest say when a run starts and what it may spend. */
+export type TriageSettings = Readonly<{ enabled: boolean; goal: string; afterHours: number; heldNotes: number; whenIdle: boolean; minHoursBetween: number; maxUsd: number }>;
+
+/** What a number of `tickets.triage` must be, and the words that refuse one that is not. */
+export type NumberRule = Readonly<{ holds: (value: number) => boolean; wants: string }>;
 
 /** What `tickets.operator` names (A11-555): see {@link TicketSettings.operator}. */
 export type OperatorSettings = Readonly<{ enabled: boolean; runsPerDay: number; actionsPerRun: number; model: string; maxBudgetUsd: number }>;

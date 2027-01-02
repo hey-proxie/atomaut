@@ -7,7 +7,7 @@ export type Sweeping<P> = { [K in keyof P]: K extends "watchFeedback" | "release
 export type FeedbackPool = Sweeping<Pick<ReturnType<typeof createPool>, "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "startGreenReviewers" | "recoverStalledReviewers" | "cloneMissing" | "keepRunsCapped">>>;
 
 /** The sweeps the board runs on the feedback cadence, each absent when its feature is off. */
-export type BoardSweeps = { dependencyUpdates?: () => void | Promise<void>; unroutedWaits?: () => void | Promise<void>; idleBlockers?: () => void | Promise<void>; idleFill?: () => void | Promise<void>; retro?: () => void | Promise<void>; operator?: () => void | Promise<void>; ciLedger?: () => void; history?: () => void; cloneInstall?: () => void | Promise<void> };
+export type BoardSweeps = { dependencyUpdates?: () => void | Promise<void>; unroutedWaits?: () => void | Promise<void>; idleBlockers?: () => void | Promise<void>; idleFill?: () => void | Promise<void>; retro?: () => void | Promise<void>; operator?: () => void | Promise<void>; triage?: () => void | Promise<void>; ciLedger?: () => void; history?: () => void; cloneInstall?: () => void | Promise<void> };
 
 /** A sweep that runs, the line its failure is said as, and the interval it runs on when it is not the feedback cadence. */
 export type FeedbackSweep = { sweep: SweepRun; failure: string; ms?: number };
