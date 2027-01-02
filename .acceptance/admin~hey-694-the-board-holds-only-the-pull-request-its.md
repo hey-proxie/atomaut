@@ -1,9 +1,9 @@
-# HEY-694, step 1 of 2: a round holds only the pull request it is for
+# HEY-694, step 2 of 2: a label beside `hold:board` says why
 
-A board round now records which of its run's open pull requests it spares, and the sweep does not hold those unless the round pushes to them. One the round is for, and not approved, is held once the round has lasted 3 minutes or as soon as it is approved.
+A pull request the board holds carries one more label that says why, changed when the reason changes and taken off with the hold. `hold:board` still does the holding.
 
 Acceptance:
 
 ```bash
-node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/merge-holds/round-replay.test.ts src/ticket-mode/merge-holds/round-reads.test.ts src/ticket-mode/merge-holds/sweep.test.ts src/ticket-mode/queue/rounds/round-scope.test.ts src/ticket-mode/queue/rounds/round-scope-sources.test.ts
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/merge-holds/reason.test.ts src/ticket-mode/merge-holds/reason-labels.test.ts plugins/github/merge-flow/merge-queue/reason-label.test.ts plugins/github/conformance.test.ts src/plugins/fakes/code-host.test.ts src/ticket-mode/merge-holds/person.test.ts src/ticket-mode/merge-holds/by-hand.test.ts src/ticket-mode/merge-holds/on-purpose.test.ts src/packaging/auto-arm/auto-arm-workflow-honours-hold.e2e.test.ts
 ```
