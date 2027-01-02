@@ -229,3 +229,15 @@ test("an escalation item's note is not closed, and a proof older than a week clo
   await late.sweep();
   assert.deepEqual(dismissals(late.board.marks()), []);
 });
+
+test("a verdict of exactly a week still closes, with its reason cut to what a dismissal takes", async () => {
+  let settings = { ...ACTING, act: false };
+  const path = `${"deep/".repeat(120)}retry.ts`;
+  const fixed = noted(1, "The retry loop never ends", { verdict: "fixed", proof: { repository: "acme/app", path, line: 1, text: "const retries = 3;" } });
+  const { sweep, clock, board } = acting({ notes: [fixed], changed: { settings: () => settings }, fakes: { fileAt: async () => "const retries = 3;\n" } });
+  await sweep();
+  settings = ACTING;
+  clock.now += 7 * 24 * HOUR;
+  await sweep();
+  assert.deepEqual(dismissals(board.marks()).map(([id, reason]) => [id, reason.length]), [[fixed.id, 500]]);
+});

@@ -56,6 +56,18 @@ test("a small note put in no group joins the group of a later run", async () => 
   assert.deepEqual([filed().length, board.listed()], [1, []]);
 });
 
+test("a run with no new note that may become a ticket asks no grouping session over the earlier ones", async () => {
+  const small = noted(1, "Word 1 is misspelt", { verdict: "small", importance: "low" });
+  const unsure = noted(2, "The count may be off", { verdict: "unsure" });
+  const judge = async () => ({ text: JSON.stringify([small, unsure].map(({ id, over }) => verdictOf(id, over))), usd: 1 });
+  const { sweep, clock, board, asked } = acting({ notes: [small], fakes: { judge } });
+  await sweep();
+  board.found(unsure.run, finding(unsure.title, { severity: "defect" }));
+  clock.now += HOUR;
+  await sweep();
+  assert.equal(asked.grouped.length, 1);
+});
+
 const ASK: EvidenceAsk = {
   repositories: [REPOSITORY], pullCommit: async () => "the commit",
   readPullMerge: async () => ({ state: "merged", mergedAt: "2027-01-01T10:00:00Z", mergeCommit: null, closedAt: null }),
