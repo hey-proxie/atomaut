@@ -37,9 +37,13 @@ test("HEY-505: an exit of 3 asks for the command to be corrected once, and still
 });
 
 test("HEY-575: a chosen set is complete, and the worker does not work round the limit", () => {
-  assert.deepEqual(unsaid("A run tries at most 60 faults", "`atomaut.breakCheckFaults`", "the set it chose is complete: do not run the rest of the change's faults, raise the limit or split the change to reach it", "a second file tries any you still need"), []);
+  assert.deepEqual(unsaid("A run tries at most 15 faults", "`atomaut.breakCheckFaults`", "the set it chose is complete: do not run the rest of the change's faults, raise the limit or split the change to reach it", "a second file tries any you still need"), []);
 });
 
 test("HEY-575: every form is started as background work, since a check that gives way outlasts a shell command", () => {
   assert.deepEqual(unsaid("Start every form as background work", "it can take 25 minutes, and with a command or `--faults` 40, and longer when it gives way to other runs and waits to go on", "a selector run keeps no journal, so stopping it loses what it tried"), []);
+});
+
+test("the whole check runs once for a pull request, and only what was not caught runs again", () => {
+  assert.deepEqual(unsaid("run only the faults that were not caught, from a `--faults` file", "Run the whole check once for a pull request, when the change is finished", "not again after a review round or a rebase, where only what that round changed is tried"), []);
 });

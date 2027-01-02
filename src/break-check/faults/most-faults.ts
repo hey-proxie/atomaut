@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import type { Manifest } from "./chosen-faults.types.ts";
 
-const DEFAULT_MOST = 60;
+const DEFAULT_MOST = 15;
 const BYTE_ORDER_MARK = "\u{FEFF}";
 const KEY = "`atomaut.breakCheckFaults` in the checkout's package.json";
 
@@ -15,7 +15,7 @@ export async function mostFaultsOf(root: string): Promise<number | string> {
   return mostFaultsIn(read.ok ? read.value : null);
 }
 
-/** The number the `package.json` text `manifest` sets, null for a checkout with none, or why what it sets cannot be used. It is 60 where nothing is set, a text that is not JSON included: a check that ran before goes on running. */
+/** The number the `package.json` text `manifest` sets, null for a checkout with none, or why what it sets cannot be used. It is 15 where nothing is set, a text that is not JSON included: a check that ran before goes on running. */
 export function mostFaultsIn(manifest: string | null): number | string {
   if (manifest === null) return DEFAULT_MOST;
   const parsed = attempt(() => JSON.parse(manifest.replace(BYTE_ORDER_MARK, "")) as Manifest | null);
