@@ -82,6 +82,11 @@ test("shared reasons are listed first, then the open ones", async () => {
   assert.deepEqual(names, ["shared a", "shared b", "shared c", "open one", "explained one"]);
 });
 
+test("HEY-720: a sibling that ended too long ago to raise a question is still shown to a planner", async () => {
+  const { brief } = await planned({ save: (state) => saveSibling(state, { ticket: "NBF-8", parent: "NBF-0", hasNoEnd: true, leftovers: [leftover("NBF-8", "an old place")] }) });
+  assert.match(brief, /^- open: an old place \(NBF-8\)/m);
+});
+
 test("with no parent, no finished sibling or no leftover the brief is what it was", async () => {
   const bare = await planned();
   const unrelated = await planned({ save: async (state) => {

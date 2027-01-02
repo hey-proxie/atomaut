@@ -1,8 +1,9 @@
 // @ts-check
 /**
  * Which held filings an action names (HEY-265). An action takes an id, or a prefix of one that names exactly one filing it can act on and is at least {@link PREFIX_CHARS} characters long: a held finding's id is `found:<run key>:` and 64 hex characters. A detector item's id ends in its
- * target, so a prefix that stops inside a number names none: `…/pull/5` is not `…/pull/50`.
+ * target, so a prefix that stops inside a number names none: `…/pull/5` is not `…/pull/50`. Nor does a shared reason's own id name a later round of it (HEY-720).
  */
+import { SAME_REASON_PREFIX } from "../../sibling-results/proposal.ts";
 import { groupHeld, groupOf } from "../held/held.ts";
 import type { HeldEntry, HeldGroup } from "../held/held.types.ts";
 import type { Body, NamedGroup, NamedGroups, Refusal, Resolved, ResolvedId, Unheld } from "../route.types.ts";
@@ -55,7 +56,7 @@ const isActionList = (ids: unknown): ids is readonly unknown[] => Array.isArray(
 export function resolve(filings: readonly HeldEntry[], named: unknown, unknown: Unheld["unknown"]): Resolved {
   if (typeof named !== "string" || named === "") return { refusal: refuse(400, "id must be a held filing's id, or a prefix of one of at least 12 characters") };
   if (filings.some(({ id }) => id === named)) return { id: named };
-  const matches = named.length < PREFIX_CHARS ? [] : filings.filter((entry) => entry.id.startsWith(named) && !doesStopInNumber(entry, named));
+  const matches = named.length < PREFIX_CHARS ? [] : filings.filter((entry) => entry.id.startsWith(named) && !doesStopInNumber(entry, named) && !isLaterRound(entry, named));
   if (matches.length === 1) return { id: matches[0].id };
   if (matches.length > 1) return { refusal: refuse(409, `${named} is the start of ${matches.length} ${matches.every(({ runKey }) => runKey !== null) ? "held filings" : "filings"}: name more of the id`) };
   return { refusal: refuse(404, unknown(named)) };
@@ -67,6 +68,13 @@ export function resolve(filings: readonly HeldEntry[], named: unknown, unknown: 
  * @param prefix what the caller named
  */
 const doesStopInNumber = (entry: HeldEntry, prefix: string): boolean => entry.runKey === null && /\d$/.test(prefix) && /^\d/.test(entry.id.slice(prefix.length));
+
+/**
+ * Whether `entry` is a later round of the shared reason `named`: an id a person saw and decided must not act on a question they have not seen. PURE.
+ * @param entry a filing whose id starts with `named`
+ * @param named what the caller named
+ */
+const isLaterRound = (entry: HeldEntry, named: string): boolean => named.startsWith(SAME_REASON_PREFIX) && /^:\d+$/.test(entry.id.slice(named.length));
 
 /**
  * The group of `id`: its own when it is not held, else its group among `held`.

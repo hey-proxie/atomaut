@@ -335,3 +335,25 @@ testEach("HEY-523: a finding seen once, not released, lifts no released one like
   saveUpkeep(board.stateDir, { countedAt: NOW, active: 239, limit: 250, archivedAt: null });
   assert.equal((board.call("POST", "/api/filings/release", { id: held[1].id })[1] as FilingActionView).sentence, sentence);
 });
+
+const sharedEntry = (id: string, places: readonly string[]): HeldEntry => ({ id, title: `places under ${id}`, runKey: null, why: "same-reason", escalation: null, since: NOW, places });
+
+test("HEY-720: a dismissal of shared reasons keeps the places of each id, and says when the reason is asked again", () => {
+  const entries = [sharedEntry("same-reason:P-1:timing", ["a", "b"]), sharedEntry("same-reason:P-2:timing", ["c"])];
+  const board = boardOf(entries);
+  const [status, answer] = board.call("POST", "/api/filings/dismiss", { ids: entries.map(({ id }) => id), reason: "no" });
+  assert.equal(status, 200);
+  assert.deepEqual(Object.values(board.marks().dismissed).map(({ places }) => places), [["a", "b"], ["c"]]);
+  assert.match((answer as FilingActionView).sentence, /: the same reason is asked again once 3 new open places give it, and is listed under dismissed/);
+});
+
+test("HEY-720: a shared reason's own id does not name a later round of it", () => {
+  const board = boardOf([sharedEntry("same-reason:P-1:timing:2", ["d"])]);
+  assert.equal(board.call("POST", "/api/filings/dismiss", { id: "same-reason:P-1:timing", reason: "no" })[0], 404);
+  assert.equal(board.call("POST", "/api/filings/dismiss", { id: "same-reason:P-1:tim", reason: "no" })[0], 200);
+});
+
+test("HEY-720: the start of any other filing's id still names it, whatever number follows", () => {
+  const board = boardOf([{ ...sharedEntry("stalled-pull:o/app:2", []), why: "cap" }]);
+  assert.equal(board.call("POST", "/api/filings/dismiss", { id: "stalled-pull:o/app", reason: "no" })[0], 200);
+});

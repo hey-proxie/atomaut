@@ -1,0 +1,209 @@
+{
+ "aiServer": {
+  "copiedAt": "2027-01-02T07:46Z",
+  "saved": 605,
+  "files": [
+   {
+    "ticket": "HEY-501",
+    "parent": null,
+    "at": 1798871241166,
+    "shared": [
+     {
+      "kind": "words-182c2d3d",
+      "places": [
+       {
+        "name": "src/break-check/scope-name.ts:13",
+        "tickets": [
+         "HEY-501"
+        ],
+        "open": false,
+        "reason": "drop \"\" from ?? | NOT CAUGHT | No difference: the missing value is refused the same way as the fallback."
+       },
+       {
+        "name": "src/break-check/in-copies.ts:127",
+        "tickets": [
+         "HEY-501"
+        ],
+        "open": false,
+        "reason": "drop \"\" from ?? | NOT CAUGHT | No difference: the missing value is refused the same way as the fallback."
+       },
+       {
+        "name": "src/ticket-mode/jobserver/yielding.ts:26",
+        "tickets": [
+         "HEY-501"
+        ],
+        "open": false,
+        "reason": "drop \"\" from ?? | NOT CAUGHT | No difference: the missing value is refused the same way as the fallback."
+       },
+       {
+        "name": "src/ticket-mode/jobserver/yielding.ts:34",
+        "tickets": [
+         "HEY-501"
+        ],
+        "open": false,
+        "reason": "drop \"\" from ?? | NOT CAUGHT | No difference: the missing value is refused the same way as the fallback."
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "ticket": "HEY-523",
+    "parent": null,
+    "at": 1798871713501,
+    "shared": [
+     {
+      "kind": "words-14f16d01",
+      "places": [
+       {
+        "name": "desk.ts:231 drop isFilled from small()'s call",
+        "tickets": [
+         "HEY-523"
+        ],
+        "open": false,
+        "reason": "a test was added; caught"
+       },
+       {
+        "name": "elastic.ts:50 drop isFilled from the small list's share",
+        "tickets": [
+         "HEY-523"
+        ],
+        "open": false,
+        "reason": "a test was added; caught"
+       },
+       {
+        "name": "elastic.ts:100 Math.min(0, …) to Math.min(1, …)",
+        "tickets": [
+         "HEY-523"
+        ],
+        "open": false,
+        "reason": "a test was added; caught"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "ticket": "HEY-656",
+    "parent": null,
+    "at": 1798874600397,
+    "shared": [
+     {
+      "kind": "timing",
+      "places": [
+       {
+        "name": "18627 links 51, 52",
+        "tickets": [
+         "HEY-656"
+        ],
+        "open": true,
+        "reason": "The header's links stand in one order at rest and in another, with a second copy of some, while scrolled. The measured o"
+       },
+       {
+        "name": "18174 links 47, 87, 88",
+        "tickets": [
+         "HEY-656"
+        ],
+        "open": true,
+        "reason": "Foresay lacks three links of a row a script adds late | The page's script adds the row later in the page's time than For"
+       },
+       {
+        "name": "18660 formFields 0, 6",
+        "tickets": [
+         "HEY-656"
+        ],
+        "open": true,
+        "reason": "A chat button's frame and the last button in the other order | Two scripts of the page race (A11-1200, ../a11-1200/cause"
+       },
+       {
+        "name": "18660 (E)",
+        "tickets": [
+         "HEY-656"
+        ],
+        "open": true,
+        "reason": "On the box the messaging frames come before the last button at the end of the buffer; in every tree Foresay read they co"
+       },
+       {
+        "name": "18686 field 0",
+        "tickets": [
+         "HEY-656"
+        ],
+        "open": true,
+        "reason": "Foresay adds off screen | Not the order of keys and focus moves: the field reads the same before and after. Lead: a tree"
+       },
+       {
+        "name": "18135 stops 134",
+        "tickets": [
+         "HEY-656"
+        ],
+        "open": true,
+        "reason": "NVDA says a set of 20, Foresay 10 | The set grows while the page is read, and NVDA was asked after it grew. Foresay puts"
+       },
+       {
+        "name": "18107 stops 28",
+        "tickets": [
+         "HEY-656"
+        ],
+        "open": true,
+        "reason": "A section's name that rotates with time and differs by build | The page's own time"
+       },
+       {
+        "name": "18109 stops 15, field 0",
+        "tickets": [
+         "HEY-656"
+        ],
+        "open": true,
+        "reason": "A field's text is a word being typed out | The page's own time"
+       },
+       {
+        "name": "18104 formFields 7",
+        "tickets": [
+         "HEY-656"
+        ],
+        "open": true,
+        "reason": "clickable is missing | Lead: the page adds its listener after the read, as 18538 does (A11-1190) | predictor/page_states"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "agents": {
+  "readAt": "2027-01-02T08:59Z",
+  "saved": 749,
+  "withEnd": 0,
+  "questions": {
+   "same-reason:A11-228:timing": [
+    "A11-836",
+    1798875428218,
+    11
+   ],
+   "same-reason:A11-1027:words-884218ff": [
+    "A11-1027",
+    1798878325372,
+    8
+   ],
+   "same-reason:A11-1027:words-a23d795c": [
+    "A11-1027",
+    1798878325372,
+    6
+   ],
+   "same-reason:A11-1027:words-01fee42e": [
+    "A11-1027",
+    1798878325372,
+    7
+   ],
+   "same-reason:A11-1027:words-0c42b282": [
+    "A11-1027",
+    1798878325372,
+    3
+   ],
+   "same-reason:A11-1030:words-c19a7308": [
+    "A11-1030",
+    1798878438020,
+    3
+   ]
+  }
+ }
+}

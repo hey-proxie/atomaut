@@ -3,7 +3,7 @@
  * when their places are equal but for case and punctuation. PURE.
  */
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { Entry, Grouping, Groups, Leftover, Named, Parts, Place, Unit } from "./sibling-results.types.ts";
+import type { Entry, Grouping, Groups, Leftover, NameCheck, Named, Parts, Place, Unit } from "./sibling-results.types.ts";
 
 /** A page number, or a word with the numbers that follow it, as `links 47, 87` or `graphics 10 to 13`. */
 const PART = /(?<![\w-])(\d{4,})(?![\w-])|([A-Za-z]+)\s+(\d{1,3}(?:(?:\s*,\s*|\s+and\s+|\s+to\s+)\d{1,3}(?![\w-]))*)(?![\w-])/g;
@@ -22,6 +22,17 @@ export function placesOf(leftovers: readonly Leftover[]): Place[] {
   for (const [index, entry] of entries.entries()) joinBare({ entries, groups }, index, entry);
   return groups.of(entries).map(placeOf);
 }
+
+/** How many different places `names` are. */
+export const distinctPlaces = (names: readonly string[]): number => names.filter((name, index) => !coveredBy(names.slice(0, index))(name)).length;
+
+/** Whether a place is one of those `names`: they share a page and unit, or their words are equal but for case and punctuation. */
+export function coveredBy(names: readonly string[]): NameCheck {
+  const covered = new Set(names.flatMap(nameKeys));
+  return (name) => nameKeys(name).some((key) => covered.has(key));
+}
+
+const nameKeys = (name: string): string[] => [...namedBy(name).units.map(unitId), `words ${plain(name)}`];
 
 /** What the words of a place, `label`, name. */
 export function namedBy(label: string): Named {

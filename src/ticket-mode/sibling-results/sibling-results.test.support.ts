@@ -1,6 +1,7 @@
 /** Finished siblings as the board saves them, for the tests of HEY-656. */
 import { saveLeftovers } from "./file.ts";
 import { placesOf } from "./places.ts";
+import { ASKS_SINCE } from "./proposal.ts";
 import { leftoversOf } from "./read.ts";
 import { marked, sharedReasons } from "./reasons.ts";
 import { foundBy, REPLAYED } from "./replay.fixtures.test.support.ts";
@@ -18,7 +19,7 @@ export async function saveReplayed(stateDirectory: string, parent: string): Prom
   }
 }
 
-/** Saves in `stateDirectory` what a finished sibling left: its `ticket`, `parent`, the time `at` and its `leftovers`, with the reasons these share among themselves. */
-export function saveSibling(stateDirectory: string, { ticket, parent, at = 1, leftovers }: SavedSibling): Promise<void> {
-  return saveLeftovers(stateDirectory, { v: 1, ticket, parent, at, pulls: [], leftovers, shared: sharedReasons(placesOf(leftovers)) });
+/** Saves in `stateDirectory` what a finished sibling left: its `ticket`, `parent`, the time `at` it was saved, when it `endedAt` (new enough to ask unless said, and left out with `hasNoEnd`) and its `leftovers`, with the reasons these share among themselves. */
+export function saveSibling(stateDirectory: string, { ticket, parent, at = 1, endedAt = ASKS_SINCE, hasNoEnd, leftovers }: SavedSibling): Promise<void> {
+  return saveLeftovers(stateDirectory, { v: 1, ticket, parent, at, ...(!hasNoEnd && { endedAt }), pulls: [], leftovers, shared: sharedReasons(placesOf(leftovers)) });
 }

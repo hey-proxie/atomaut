@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { NO_MARKS } from "../board-filing/held/marks.ts";
 import { placesOf } from "./places.ts";
-import { proposalsOf } from "./proposal.ts";
+import { ASKS_SINCE } from "./proposal.ts";
+import { questionsOf } from "./questions.ts";
 import { leftoversOf } from "./read.ts";
 import { marked, sharedReasons } from "./reasons.ts";
 import { foundBy, REPLAYED } from "./replay.fixtures.test.support.ts";
@@ -30,7 +32,7 @@ test("the real results come out as one proposal: 8 places, 13 units, 3 tickets, 
   assert.deepEqual(places.map(({ name, tickets }) => [name, tickets.join(" ")]).toSorted((a, b) => compareCodeUnits(a[0], b[0])), EXPECTED);
   assert.ok(places.every(({ open }) => open));
   assert.equal(placesOf(leftovers).filter(({ timing }) => timing).reduce((sum, { units }) => sum + units, 0), 13);
-  const [proposal] = proposalsOf([{ v: 1, ticket: "A11-1185", parent: "A11-1", at: 1, pulls: [], leftovers, shared }]);
+  const [proposal] = questionsOf([{ v: 1, ticket: "A11-1185", parent: "A11-1", at: 1, endedAt: ASKS_SINCE, pulls: [], leftovers, shared }], NO_MARKS);
   assert.deepEqual(proposal.tickets, ["A11-1185", "A11-1200", "A11-1224"]);
   assert.equal(proposal.title, "8 places give timing as the reason (A11-1185, A11-1200, A11-1224): is it one cause?");
 });

@@ -36,9 +36,12 @@ export const marksPath = (stateDirectory: string): string => join(stateDirectory
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const areAllValues = (value: unknown, isValid: ValueCheck): boolean => isPlainObject(value) && Object.values(value).every(isValid);
 
+const isDismissal = (value: unknown): boolean => isPlainObject(value) && typeof value.at === "number" && typeof value.reason === "string"
+  && (value.places === undefined || (Array.isArray(value.places) && value.places.every((place) => typeof place === "string")));
+
 /** Whether `value` is what {@link saveMarks} writes. */
 const isMarks = (value: unknown): value is FilingMarks => isPlainObject(value) && areAllValues(value.released, (at) => typeof at === "number")
-  && areAllValues(value.dismissed, (each) => isPlainObject(each) && typeof each.at === "number" && typeof each.reason === "string") && areAllValues(value.merged, (into) => typeof into === "string");
+  && areAllValues(value.dismissed, isDismissal) && areAllValues(value.merged, (into) => typeof into === "string");
 
 /**
  * The marks in `stateDirectory`, none for a missing file. A file that cannot be read THROWS: read as empty, it would file what a person dismissed.

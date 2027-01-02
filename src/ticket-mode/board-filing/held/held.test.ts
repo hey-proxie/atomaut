@@ -120,3 +120,11 @@ test("HEY-523: findings seen once group with their own kind alone", () => {
   const groups = groupHeld([entry("1", title, { why: "one-page" }), entry("2", title, { why: "one-page" }), entry("3", title, { why: "one-reading" }), entry("4", title)]);
   assert.deepEqual(groups.map(({ members }) => members.length), [2, 1, 1]);
 });
+
+test("HEY-720: a held filing's places are a list of texts, or it is not read as held", () => {
+  const directory = temporaryDirectory("held-places-");
+  saveHeld(directory, [entry("1", "a reason", { places: ["a"] })]);
+  assert.deepEqual(loadHeld(directory)[0].places, ["a"]);
+  saveHeld(directory, [entry("1", "a reason", { places: [5] as never })]);
+  assert.throws(() => loadHeld(directory), /is not a list of the board's held filings/);
+});

@@ -42,11 +42,15 @@ Not ranked:
 
 When a ticket's pull requests have merged, the board saves what they left unfixed in `leftovers.json` in that ticket's folder, at most 5 tickets a refresh, and saves it again when the ticket merges another pull request. A read that fails is said in the board's log and tried again.
 
+- **Test data gives no leftovers:** a file a pull request adds under a folder named `fixture`, `fixtures`, `__fixtures__`, `replay`, `replays`, `testdata`, `test-data`, `test_data` or `evals`, in any case, is not read.
 - **A leftover** is a table row, when a column after the first is headed with a word such as cause, reason, why, seen, lead or ruled out; or, under a heading such as "Left" or "Open", a list item with a bold label or a `###` section. Nothing under a heading that starts with "Fixed" or "Moved" is one, nor a row that says there is nothing to fix.
 - **The same place is one leftover:** the same page number with an overlapping unit, or, without a number, the same words.
 - **Open** is a reason that says it is not known, or that gives only timing with no measured time. The rest is explained.
 - **The planner** of a ticket with the same parent is shown them, at most 3,000 characters with all of them in `siblings/leftovers.md`, and its plan answers under `## What the siblings left`.
-- **Three places or more with one reason** (timing, or the same words) are held as one filing that asks whether it is one cause. It is a person's: `filing_release` files one ticket and queues nothing, `filing_dismiss` drops it, and neither lets a later sibling bring it back. A ticket with no parent is compared only with itself.
+- **Three places or more with one reason** (timing, or the same words) are held as one filing that asks whether it is one cause. It is a person's: `filing_release` files one ticket and queues nothing, and no later sibling brings it back. A ticket with no parent is compared only with itself.
+- **Only new work asks.** A ticket raises a question only when its last pull request merged at or after 2027-01-02 03:41 UTC (the run's finish where the log holds no merge). Older ones are still read for the planner.
+- **Explained places do not count.** A question is asked once three open places give the reason, and counts and quotes those alone. Explained ones are still saved and shown to the planner.
+- **A dismissal covers the places it was shown** (`filing_dismiss`). The same parent and kind is asked again once three open places that no dismissal covers give the reason, and the question lists those alone. One made before the board kept the places covers those saved by then.
 
 `propose` takes no `cause:` problem: a fault in a product is not mended by a line in the worker's brief.
 

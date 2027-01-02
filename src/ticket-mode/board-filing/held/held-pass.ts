@@ -42,8 +42,18 @@ export function writeHeld(stateDirectory: string, marked: Marked, held: Held): v
   const last = held.before.filter(({ kind }) => kind === "filing-held");
   if (JSON.stringify(last) !== JSON.stringify(held.signals)) setSignals(stateDirectory, "board-filing", held.signals);
   const current = new Set(held.entries.map(({ id }) => id));
-  const entries = [...held.entries, ...marked.lastHeld.filter(({ id }) => !current.has(id) && isMarked(marked.marks, id))];
+  const entries = [...held.entries.map((entry) => keepingPlaces(entry, marked.lastHeld)), ...marked.lastHeld.filter(({ id }) => !current.has(id) && isMarked(marked.marks, id))];
   if (JSON.stringify(marked.lastHeld) !== JSON.stringify(entries)) saveHeld(stateDirectory, entries);
+}
+
+/**
+ * `entry` with the places it was held with in `last`, when this pass holds it without any: a shared reason that waits for another try keeps what a person was shown (HEY-720). PURE.
+ * @param entry a filing this pass holds
+ * @param last the last pass's held filings
+ */
+function keepingPlaces(entry: HeldEntry, last: readonly HeldEntry[]): HeldEntry {
+  const places = entry.places ?? last.find(({ id }) => id === entry.id)?.places;
+  return places === undefined ? entry : { ...entry, places };
 }
 
 /**
