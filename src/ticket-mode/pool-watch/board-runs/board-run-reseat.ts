@@ -14,7 +14,6 @@ import { readSafetyPrompt } from "../../pane-screen/safety-prompt.ts";
 import { isBoardStopping } from "../../pool/board-stop.ts";
 import { closeWorkspaceLater } from "../../pool/pool-close.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
-import { HERDR_CALL_MS } from "../../pool/pool-herdr.ts";
 import type { RunPlace } from "../../pool/pool-paths.types.ts";
 import { log, messageOf } from "../../pool/pool-state.ts";
 import { findFolderSession } from "../../pool/pool-transcripts.ts";
@@ -27,6 +26,7 @@ import { settleStart } from "../../pool-start/start-dialogs.ts";
 import type { BoardRunLaunch } from "../../pool-start/writer-and-publish-starts.types.ts";
 import { refuseUnreadableHostFile } from "../../run-environment/host-file-check.ts";
 import { RUN_UNIT_ENV } from "../../run-scope/scope.ts";
+import { terminalsOf } from "../../terminals/terminals-of.ts";
 import { OUTCOME_FILE } from "../../worker-files/worker-files.ts";
 import { isStoppedWorking } from "../run-state.ts";
 import { wasWaitingBeforeRestart, watchNewPane } from "./board-run-menu.ts";
@@ -172,7 +172,7 @@ function keep(name: string, why: string): false {
 
 async function closeAndStart(context: PoolContext, run: BareRun, checked: NewStart): Promise<boolean> {
   const takeBack = run.beforeClose();
-  const closed = await attemptAsync(() => context.herdrCall(["--session", context.session.session, "workspace", "close", checked.workspace], HERDR_CALL_MS));
+  const closed = await attemptAsync(() => terminalsOf(context).close(checked.workspace));
   if (!closed.ok) {
     takeBack();
     return keep(run.place.name, `herdr would not close its workspace ${checked.workspace} (${firstLine(closed.error)})`);

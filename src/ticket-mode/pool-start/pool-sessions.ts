@@ -3,12 +3,13 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
+import { herdrRefusal } from "../pool/pool-herdr.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { sessionToResume, talkSession } from "../pool-prepare/pool-prepare/session-resume.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { holdForSession, runOf } from "../queue/queue-transitions.ts";
-import type { LeftoverClosing, ListedSeatAgent, ListedWorkspace, Occupant, Refusal, SessionHold, SessionHolding, SessionRun } from "./pool-sessions.types.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
+import type { LeftoverClosing, Occupant, Refusal, SessionHold, SessionHolding, SessionRun } from "./pool-sessions.types.ts";
 
 /** An agent's statuses that mean it is not doing anything: its workspace is a leftover, and is closed. Any other status (working, blocked on a person) holds the start back. */
 const LEFTOVER: ReadonlySet<string> = new Set(["idle", "done", "unknown"]);
@@ -52,7 +53,7 @@ export function settleSessions(context: PoolContext): Promise<void> | null {
  * @param waiting the queued review rounds and talk sessions
  */
 async function settleWaiting(context: PoolContext, waiting: readonly Entry[]): Promise<void> {
-  const occupants = await readOccupants(context);
+  const occupants = await terminalsOf(context).occupants();
   if (occupants === null) return;
   for (const members of byRun(waiting)) {
     const settled = await attemptAsync(() => settleSession(context, { members, holders: holdersOf(context, members[0], occupants), parked: parkedWorkspaces(context) }));
@@ -166,8 +167,7 @@ async function closeLeftover(context: PoolContext, entry: Entry, occupant: Occup
  * @param occupant the workspace and agent to close
  */
 async function closeWorkspace(context: PoolContext, entry: Entry, occupant: Occupant): Promise<null> {
-  const { herdrCall, settings } = context;
-  await herdrCall(["--session", settings.herdrSession, "workspace", "close", occupant.workspace], HERDR_CALL_MS);
+  await terminalsOf(context).close(occupant.workspace);
   forgetRun(context, runPlace(context, entry).name);
   return null;
 }
@@ -185,49 +185,3 @@ function holdersOf(context: PoolContext, entry: Entry, occupants: readonly Occup
   return occupants.filter((o) => o.label === name || o.name === name || (session !== undefined && o.session === session));
 }
 
-/**
- * Every workspace herdr lists with its agent, or null when herdr could not be asked. An agent with no workspace id is not listed: it cannot be closed.
- *
- * @param context the board's state and clock
- */
-async function readOccupants(context: PoolContext): Promise<Occupant[] | null> {
-  try {
-    return await listOccupants(context);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The workspaces and agents herdr lists, or null when herdr's answer is not a list of each.
- * @param context the board's state and clock
- */
-async function listOccupants(context: PoolContext): Promise<Occupant[] | null> {
-  const { herdrCall, settings } = context;
-  const workspaces = JSON.parse(await herdrCall(["--session", settings.herdrSession, "workspace", "list"], HERDR_CALL_MS))?.result?.workspaces;
-  const agents = JSON.parse(await herdrCall(["--session", settings.herdrSession, "agent", "list"], HERDR_CALL_MS))?.result?.agents;
-  if (!Array.isArray(workspaces) || !Array.isArray(agents)) return null;
-  const known = new Map<string, Occupant>(workspaces.filter((w) => typeof w?.workspace_id === "string").map((w) => [String(w.workspace_id), occupantOfWorkspace(w)]));
-  const named = agents.filter((a) => typeof a?.workspace_id === "string");
-  for (const agent of named) mergeAgent(known, agent);
-  return known.values().toArray();
-}
-
-/**
- * The workspace herdr lists as an occupant: its id, its label and its agent's status; no agent name or session, as the workspace's own list carries none.
- * @param w the workspace herdr listed, already known to name its id
- */
-function occupantOfWorkspace(w: ListedWorkspace): Occupant {
-  return { workspace: String(w.workspace_id), label: String(w.label ?? ""), name: null, session: null, status: String(w.agent_status ?? "unknown") };
-}
-
-/**
- * An agent herdr lists, merged into the occupants it names: its name and session over the workspace's, the workspace's label and status when the agent names none.
- * @param known the occupants read so far, by workspace id, updated in place
- * @param agent the agent herdr listed, already known to name its workspace
- */
-function mergeAgent(known: Map<string, Occupant>, agent: ListedSeatAgent): void {
-  const before = known.get(String(agent.workspace_id));
-  known.set(String(agent.workspace_id), { workspace: String(agent.workspace_id), label: before?.label ?? "", name: typeof agent.name === "string" ? agent.name : null,
-    session: typeof agent.agent_session?.value === "string" ? agent.agent_session.value : null, status: String(agent.agent_status ?? before?.status ?? "unknown") });
-}

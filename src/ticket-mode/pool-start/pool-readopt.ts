@@ -80,7 +80,7 @@ function reconcileLiveRun(context: PoolContext, entry: Entry, { name, listed, wi
  */
 function adoptRun(context: PoolContext, members: readonly Entry[], agent: ListedAgent): void {
   const { now, store } = context;
-  const seat = seatOrLog(agent, `the run of ${members.map(({ ticket }) => ticket.key).join(", ")}`);
+  const seat = seatOrLog(context, agent, `the run of ${members.map(({ ticket }) => ticket.key).join(", ")}`);
   if (seat === null) return;
   updateEach(context, members, (queue, key) => adoptStarting(queue, key, { workspace: seat.workspace, pane: seat.pane, now: now() }));
   for (const { ticket } of members) {
@@ -91,11 +91,12 @@ function adoptRun(context: PoolContext, members: readonly Entry[], agent: Listed
 
 /**
  * {@link seatOf}, saying in the log what was not adopted when herdr lists the run with no workspace id.
+ * @param context the pool whose terminals name the pane
  * @param agent the agent herdr lists
  * @param what the run, as the log names it
  */
-function seatOrLog(agent: ListedAgent, what: string): PaneSeat | null {
-  const seat = seatOf(agent);
+function seatOrLog(context: PoolContext, agent: ListedAgent, what: string): PaneSeat | null {
+  const seat = seatOf(context, agent);
   if (seat === null) log(`herdr lists ${agent.label} with no workspace id, so ${what} caught starting by the restart was not adopted`);
   return seat;
 }
@@ -139,7 +140,7 @@ function reconcilePublish(context: PoolContext, withPane: AgentLookup, listed: R
 }
 
 function seatStartingPublish(context: PoolContext, agent: ListedAgent): void {
-  const seat = seatOrLog(agent, "the publish run");
+  const seat = seatOrLog(context, agent, "the publish run");
   if (seat !== null) update(context, (queue) => markPublishRunning(queue, seat.workspace, seat.pane));
 }
 
@@ -172,7 +173,7 @@ function reconcileWriter(context: PoolContext, run: WriterRun, { withPane, liste
 }
 
 function seatStartingWriter(context: PoolContext, runId: string, agent: ListedAgent): void {
-  const seat = seatOrLog(agent, "the new-ticket run");
+  const seat = seatOrLog(context, agent, "the new-ticket run");
   if (seat !== null) update(context, (queue) => markWriterRunning(queue, runId, { workspace: seat.workspace, pane: seat.pane }));
 }
 

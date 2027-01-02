@@ -1,15 +1,12 @@
 // @ts-check
+import { terminalsOf } from "../terminals/terminals-of.ts";
 import type { CloseRefused } from "./pool-close.types.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 
-/** How long a close may take, in ms: the cut the synchronous call has always had. The wait holds no loop. */
-const CLOSE_MS = 30_000;
-
-
 /**
- * Ask herdr to close `workspace` and go on. Never throws and never rejects: a close herdr refuses is the same loss it was when its note was dropped (a caller that says it gives `refused`), and the tick's own listing still shows the workspace
+ * Ask for a close of `workspace` and go on. Never throws and never rejects: a close herdr refuses is the same loss it was when its note was dropped (a caller that says it gives `refused`), and the tick's own listing still shows the workspace
  * (`readoptCrashed`, `closeLeftover`) for whatever needs it gone.
- * @param context the pool context whose herdr call and close set are used
+ * @param context the pool context whose terminals and close set are used
  * @param workspace the name of the workspace to close
  * @param refused called with the error when herdr refuses the close
  */
@@ -20,14 +17,14 @@ export function closeWorkspaceLater(context: PoolContext, workspace: string, ref
 }
 
 /**
- * Asks herdr for the close, and says a refusal to the caller. Resolves once herdr has answered, and never rejects.
- * @param context the pool context whose herdr call makes the close
+ * Asks for the close, and says a refusal to the caller. Resolves once it is answered, and never rejects.
+ * @param context the pool context whose terminals make the close
  * @param workspace the name of the workspace to close
  * @param refused called with the error when herdr refuses the close
  */
 async function requestClose(context: PoolContext, workspace: string, refused: CloseRefused | undefined): Promise<void> {
   try {
-    await context.herdrCall(["--session", context.session.session, "workspace", "close", workspace], CLOSE_MS);
+    await terminalsOf(context).close(workspace);
   } catch (error) {
     sayRefusal(refused, error);
   }

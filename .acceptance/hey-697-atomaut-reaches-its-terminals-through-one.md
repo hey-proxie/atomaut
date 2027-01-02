@@ -1,9 +1,9 @@
-# HEY-697 step 1 of 3: one interface over a run's terminal
+# HEY-697 step 2 of 3: the callers that list, start and close ask the terminals interface
 
-Adds `src/ticket-mode/terminals/`: the interface, herdr's implementation of it, an in-memory double, one list of contract cases run over both, the exact command
-lines of each operation, and a record of what today's callers send to herdr. No caller is moved and nothing calls the interface yet.
+Every caller that lists the runs' terminals, starts or closes one, or works out a pane id from a workspace id, asks `src/ticket-mode/terminals/`. herdr receives the same command lines as before
+(`terminals/callers-today.test.ts`, merged in step 1 and not edited). `terminals/callers-terminals.test.ts` drives the moved callers with the double and fails on the base.
 
-The block passes when no existing test or test-support file is changed and the new tests pass. The whole suite is CI's `suite` job.
+The block passes when no existing test or test-support file outside `terminals/` is changed, `callers-today.test.ts` is unchanged and the tests pass. The whole suite is CI's `suite` job.
 
 Acceptance:
 

@@ -8,7 +8,7 @@ import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import { lostLine } from "../outside-calls/outage-lines.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
+import { herdrRefusal } from "../pool/pool-herdr.ts";
 import { forgetRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
 import { underWay } from "../pool/work-under-way.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
@@ -18,6 +18,7 @@ import { reroute } from "../queue/queue-reroute.ts";
 import { finish, park, recordPullFiles, unpark } from "../queue/queue-transitions.ts";
 import { recordOutcomeBlocks, recordOutcomeHeads } from "../queue/review/queue-pull-heads.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
 import { MERGED_SIG } from "../wait-on/merged-pull.ts";
 import { sendBackBeforeParking } from "./pool-outcome-send-back.ts";
 import type { RefusedOutcome } from "./pool-outcome-send-back.types.ts";
@@ -259,10 +260,10 @@ async function restoredNote(restore: RestoreWorking, key: string, movedFrom: Sta
  * @param key the ticket's key
  */
 export async function close(context: PoolContext, key: string): Promise<void> {
-  const { herdrCall, settings, store } = context;
+  const { store } = context;
   const entry = store.get().entries.find((each) => each.ticket.key === key && isParked(each));
   if (entry?.workspace === undefined) return;
-  const closed = herdrCall(["--session", settings.herdrSession, "workspace", "close", entry.workspace], HERDR_CALL_MS);
+  const closed = terminalsOf(context).close(entry.workspace);
   const result = await attemptAsync(() => closed);
   if (result.ok) unparkClosed(context, key);
   else refuseStillParked(context, key, result.error);
