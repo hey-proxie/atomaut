@@ -6,6 +6,7 @@ import { toolRepositoryIn } from "../../../project/project-config.ts";
 import type { ProjectDeclaration } from "../../../project/project-config.types.ts";
 import { rowTracker } from "../../../row-file/row-tracker.ts";
 import { declaredRegionFiles } from "../../../specs/region-paths.ts";
+import { productRegionsOf, rowKind } from "../../../work-gate/causes/rows-offer.ts";
 import type { Move, TrackerClass } from "../../aggregate/index.types.ts";
 import { MOVES } from "../../aggregate/moves.ts";
 import { isSpent } from "../github-budget.ts";
@@ -30,7 +31,7 @@ export function readMoves({ rowRepo, code, gh }: MovesInput): Move[] {
 }
 
 /**
- * Each merged row's tracker by its Region, as `row-file` files a row (`rowTracker`): one counted read of each row's body, until the budget is spent. A row the budget cut
+ * Each merged row's class by its Region. Where the tool has a tracker of its own, it is the tracker `row-file` files the row in (`rowTracker`); else the Region itself says (`rowKind`). One counted read of each row's body, until the budget is spent. A row the budget cut
  * is not in the map, and its week is PARTIAL. A Region that is missing or unreadable is `unclassified`, never read as org by default.
  * @param asked the rows to classify and what reads them
  * @param asked.rows the merged rows
@@ -57,7 +58,23 @@ function fillTrackers(trackerOf: Map<number, TrackerClass>, { rows, rowRepo, dec
 
 function trackerClassOf(body: string | null, declaration: ProjectDeclaration): TrackerClass {
   if (typeof body !== "string") return "unclassified";
-  const { tracker, unreadable } = rowTracker(declaredRegionFiles(body), declaration, declaration.tracker);
+  const entries = declaredRegionFiles(body);
+  const toolRepository = toolRepositoryIn(declaration.tracker);
+  if (toolRepository === null) return classByRegion(entries, declaration);
+  const { tracker, unreadable } = rowTracker(entries, declaration, declaration.tracker);
   if (unreadable) return "unclassified";
-  return tracker.repo === toolRepositoryIn(declaration.tracker) ? "org" : "product";
+  return tracker.repo === toolRepository ? "org" : "product";
+}
+
+/**
+ * The class of a row where the tool has no tracker of its own: every row is filed in the home tracker then, so only the Region tells the two classes apart.
+ * A declaration with no releasable path says nothing about which rows are org, and no row is read as org by default.
+ * @param entries the row's Region entries
+ * @param declaration the project's declaration
+ */
+function classByRegion(entries: string[] | null, declaration: ProjectDeclaration): TrackerClass {
+  const regions = productRegionsOf(declaration);
+  const { kind, unreadable } = rowKind(entries, regions);
+  if (unreadable) return "unclassified";
+  return regions.length === 0 ? "product" : kind;
 }

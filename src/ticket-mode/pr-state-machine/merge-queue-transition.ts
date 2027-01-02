@@ -4,10 +4,10 @@
  */
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
+import { heldNote } from "../queue-mends/held-removals.ts";
 import { removalAtHead } from "./merge-queue-removals.ts";
 import { answer, hasStartedRound, sayingFirst } from "./merge-queue-removals/head-records.ts";
 import { afterHold, holdStep } from "./merge-queue-removals/hold.ts";
-import { removedNote } from "./merge-queue-removals/removal-reading.ts";
 import { onFailure, onRerunJobs, onRuns } from "./merge-queue-reruns.ts";
 import type { LaterEvent } from "./merge-queue-transition.types.ts";
 import { MAX_REARMS } from "./merge-queue-types.ts";
@@ -72,7 +72,7 @@ function onQueueWatch(pull: QueuePull, known: QueueHead | undefined): QueueStep 
  */
 function onReleased(pull: QueuePull, { record, why }: On<"released">): QueueStep {
   if (why === null) return sayingFirst([`${pull.url} has a new head, so the hold from the merge queue is lifted`], removalAtHead(pull, undefined));
-  const stuck: QueueHead = { ...record, note: removedNote(record.removals, record.jobs ?? [], `the hold could not be lifted after the push (${why})`) };
+  const stuck: QueueHead = { ...record, note: heldNote(record.removals, record, `the hold could not be lifted after the push (${why})`) };
   return answer(stuck, [`${pull.url} has a new head, but the hold from the merge queue could not be lifted (${why}); the next watch asks again`]);
 }
 
@@ -89,7 +89,7 @@ function onHeld(pull: QueuePull, { record, count, followUp, why }: On<"held">): 
   const removed = `${pull.url} was removed from the merge queue ${count} times with no push between`;
   const said = why === null ? (record.held === true ? [] : [levelLine(`${removed}: held from the arm bot until its head changes`, "error")])
     : [levelLine(`${removed}, and could not be held from the arm bot (${why}); the next watch asks again`, "error")];
-  const held: QueueHead = { ...record, step: "held", removals: count, held: why === null, note: removedNote(count, record.jobs ?? [], why === null ? undefined : `could not be held from the queue (${why})`) };
+  const held: QueueHead = { ...record, step: "held", removals: count, held: why === null, note: heldNote(count, record, why === null ? undefined : `could not be held from the queue (${why})`) };
   return sayingFirst(said, afterHold(pull, held, followUp));
 }
 

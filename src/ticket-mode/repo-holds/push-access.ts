@@ -15,6 +15,7 @@ import { log, update } from "../pool/pool-state.ts";
 import type { StartReadsState } from "../pool-start/pool-start-reads.types.ts";
 import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
+import { archivedOf, readArchiveOf } from "./archive-state.ts";
 import { holdRepository, holdWords, isExemptFromHolds, releaseRepository, reposOfEntry, transferHold } from "./holds.ts";
 import { clonesInForce, isCloneGone } from "./live-clones.ts";
 import type { Heard, NameReading, Reading } from "./push-access.types.ts";
@@ -163,6 +164,7 @@ function releaseForgotten(context: PoolContext, repository: string): void {
 
 /**
  * Ask about one repository and record the answer. The answer for a clone whose line left the host file while the question was out is dropped (HEY-705).
+ * A refusal whose archive read got no answer counts as not answered: it is asked again soon and moves no ticket, since an archived repository's tickets are not moved.
  *
  * @param context the pool
  * @param repository a clone key or an `owner/name`
@@ -171,7 +173,7 @@ function releaseForgotten(context: PoolContext, repository: string): void {
 async function checkRepository(context: PoolContext, repository: string, remote: OriginReader): Promise<void> {
   const heard = await askOrNull(context, repository, remote);
   if (isCloneGone(context, repository)) return;
-  heardBy(context).set(repository, { at: context.now(), answer: heard?.can ?? null });
+  heardBy(context).set(repository, { at: context.now(), answer: heard === null || heard.archive === "unanswered" ? null : heard.can });
   if (heard?.can === false) hold(context, repository, heard);
   if (heard?.can === true) release(context, repository, heard);
 }
@@ -209,7 +211,7 @@ async function ask(context: PoolContext, repository: string, remote: OriginReade
   const current = await currentNameOf(context, configured);
   if (current === null) return null;
   const can = (await context.codeHost.canPushTo?.(current, { checkout, origin })) ?? null;
-  return can === null ? null : { configured, current, can };
+  return can === null ? null : { configured, current, can, archive: can ? undefined : await readArchiveOf(context, current) };
 }
 
 /**
@@ -220,7 +222,7 @@ async function ask(context: PoolContext, repository: string, remote: OriginReade
 const movedOf = (heard: Heard): string | undefined => (heard.current.toLowerCase() === heard.configured.toLowerCase() ? undefined : heard.current);
 
 /**
- * Hold `repo`, and say so in the log when that is new.
+ * Hold `repo`, and say so in the log when the hold is new, or the repository moved, or it became archived or stopped being so.
  *
  * @param context the pool
  * @param repository the key to hold
@@ -228,10 +230,12 @@ const movedOf = (heard: Heard): string | undefined => (heard.current.toLowerCase
  */
 function hold(context: PoolContext, repository: string, heard: Heard): void {
   const movedTo = movedOf(heard);
-  const next: RepositoryHold = { kind: "access", reason: `no push access to ${heard.current}`, since: context.now(), configured: heard.configured, ...(movedTo !== undefined && { movedTo }) };
   const standing = context.store.get().repoHolds?.[repository];
+  const archived = archivedOf(heard.archive, standing);
+  const next: RepositoryHold = { kind: "access", reason: `no push access to ${heard.current}`, since: context.now(), configured: heard.configured, ...(movedTo !== undefined && { movedTo }), ...(archived !== undefined && { archived }) };
   update(context, (queue) => holdRepository(queue, repository, next));
-  if (standing?.kind !== "access" || standing.movedTo !== movedTo) log(holdWords(repository, next));
+  const isNews = standing?.kind !== "access" || standing.movedTo !== movedTo || (standing.archived === undefined) !== (archived === undefined);
+  if (isNews) log(holdWords(repository, next));
 }
 
 /**

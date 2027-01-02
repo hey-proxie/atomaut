@@ -1,6 +1,6 @@
 /** The items for the open pull requests of finished runs: in conflict, red, or approved and not merging. */
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
-import { mergeNote, notMergingLine } from "../../ticket-mode/board-view/pull-requests/not-merging.ts";
+import { heldRemovals, mergeNote, notMergingLine } from "../../ticket-mode/board-view/pull-requests/not-merging.ts";
 import { outOfQueuePulls, outOfQueueWords } from "../../ticket-mode/board-view/pull-requests/out-of-queue.ts";
 import type { OutOfQueuePull } from "../../ticket-mode/board-view/pull-requests/out-of-queue.types.ts";
 import { conflictingPulls, conflictNote } from "../../ticket-mode/board-view/pull-requests/pull-conflict.ts";
@@ -8,7 +8,9 @@ import { cancelledStopNote } from "../../ticket-mode/board-view/run-reason.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { openPulls } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { respondRefusalFor } from "../../ticket-mode/plan-stops/start-calls.ts";
+import { heldNote, WAYS_OUT } from "../../ticket-mode/queue-mends/held-removals.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
+import type { FoundPulls, PullAddress } from "./finished-pull-items.types.ts";
 import { MINUTE_MS, STUCK_MINUTES } from "./stuck-limit.ts";
 
 /** The call that starts a round on `entry`'s pull requests, followed by `purpose`, or, when the board would refuse it, why. PURE. */
@@ -51,11 +53,27 @@ export function notMergingItems(entries: readonly ViewEntry[], now: number): Att
     const stuck = openPulls(entry).filter(({ url }) => isStuckPull(entry, url, now));
     const outOfQueue = outOfQueuePulls(entry, now, STUCK_MINUTES).filter(({ url }) => stuck.every((pull) => pull.url !== url));
     if (stuck.length === 0 && outOfQueue.length === 0) return [];
-    const key = entry.ticket.key;
-    const note = entry.mergeNote ?? mergeNote(entry, now);
-    const since = Math.min(...stuck.map(({ url }) => entry.pullHeads?.[url]?.unmergedSince ?? entry.finishedAt ?? now), ...outOfQueue.map((pull) => pull.since));
-    return { kind: "not-merging", key, reason: notMergingWords(entry, stuck, outOfQueue), since, act: note === null ? respondAct(entry, " to start a round on it") : `no board action: ${note}` };
+    return notMergingItem(entry, { stuck, outOfQueue }, now);
   });
+}
+
+/** The item for `entry` with its pull requests not merging at `now`, those `stuck` and those only `outOfQueue`: one held after its removals is named by its hold, which no person is asked to act on. PURE. */
+function notMergingItem(entry: ViewEntry, { stuck, outOfQueue }: FoundPulls, now: number): AttentionItem {
+  const since = Math.min(...stuck.map(({ url }) => entry.pullHeads?.[url]?.unmergedSince ?? entry.finishedAt ?? now), ...outOfQueue.map((pull) => pull.since));
+  const held = [...stuck, ...outOfQueue].flatMap(({ url }) => heldWords(entry, url));
+  const isUnheld = ({ url }: PullAddress): boolean => heldRemovals(entry, url) === undefined;
+  const others = { stuck: stuck.filter(isUnheld), outOfQueue: outOfQueue.filter(isUnheld) };
+  const item = { kind: "not-merging", key: entry.ticket.key, since } as const;
+  if (others.stuck.length + others.outOfQueue.length === 0) return { ...item, reason: held.join("; "), act: `no board action is needed: ${WAYS_OUT}` };
+  const note = entry.mergeNote ?? mergeNote(entry, now);
+  const reason = [notMergingWords(entry, others.stuck, others.outOfQueue), ...held].join("; ");
+  return { ...item, reason, act: note === null ? respondAct(entry, " to start a round on it") : `no board action: ${note}` };
+}
+
+/** The words of the hold after removals on the pull request at `url` of the run `entry`, if it has one. PURE. */
+function heldWords(entry: ViewEntry, url: string): string[] {
+  const record = heldRemovals(entry, url);
+  return record === undefined ? [] : [`${pullLabel(url)}: ${heldNote(record.removals, record)}`];
 }
 
 /**

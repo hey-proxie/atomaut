@@ -6,6 +6,7 @@ What each version of a contract in `src/plugins/contracts/` added or changed, ne
 
 `src/plugins/contracts/code-host.ts`
 
+- **5.23** (HEY-705): `readArchiveState`, OPTIONAL: whether a repository is archived and how many pull requests are open in it, or null for "could not ask". A host of 5.22 is not asked, and the board then says an archived repository has no push access.
 - **5.22** (HEY-694): `labelHoldReason`, OPTIONAL: takes one label off a pull request and puts another on, making it in the repository first, which the board uses to say beside `hold:board` why it holds the pull request. A plugin of 5.21 has none, and `hold:board` then stands alone.
 - **5.21** (HEY-679): `setPullNotice`, OPTIONAL: writes the account's one notice on a pull request, editing its own comment that opens with a marker, or posting it. The board says on a pull request why it holds it. A host of 5.20 has none, and gets one comment when a hold starts and one when it ends, through `commentOnPull`.
 - **5.20** (HEY-692): `readAllowances`, OPTIONAL: what is left of each hourly allowance (`graphql`, `rest`) of each account handed in, each read off a real call, from which the board sends figures and `check_in` says when one is low; `left: null` is an allowance that could not be read. `refreshPull` takes `options.fromEvent`, which says an event named the pull request, and drops what is held of that pull request alone, no longer of its repository. A host of 5.19 has no `readAllowances`, and the board sends and says nothing.

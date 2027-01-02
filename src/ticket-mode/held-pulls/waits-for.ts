@@ -7,6 +7,7 @@ import type { Hold } from "../merge-holds/decide.types.ts";
 import { wordsOf } from "../merge-holds/person.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RoundCause } from "../queue/run-log.types.ts";
+import { byFailed, WAYS_OUT } from "../queue-mends/held-removals.ts";
 import type { WaitFacts, Waits } from "./index.types.ts";
 
 const NOTHING_TO_DO = "The board lifts the hold itself: nothing to do here.";
@@ -56,9 +57,11 @@ function personWait(hold: Hold | undefined): Waits | null {
   return line === null ? null : { line, action };
 }
 
-/** The wait for a push after the merge queue removed the pull request three times at `queueHead`. PURE. */
-function queueRemovalWait({ queueHead }: WaitFacts): Waits | null {
-  return queueHead === undefined ? null : { line: `waits for a push: the merge queue removed it three times at ${queueHead.slice(0, 7)}`, action: "Push a fix: the board takes the label off then." };
+/** The wait for a push or a release after the merge queue removed the pull request again and again at the head of `removed`. PURE. */
+function queueRemovalWait({ removed }: WaitFacts): Waits | null {
+  if (removed === undefined) return null;
+  const line = `waits for a push or \`release_pr\`: the merge queue removed it ${removed.removals} times at ${removed.head.slice(0, 7)}${byFailed(removed)}`;
+  return { line, action: `To go on, ${WAYS_OUT}: the board takes the label off then.` };
 }
 
 /** The wait on the run `entry` at work or queued: its worker on `cause`, the host's room, or a `place` in line, unless the queue `isPaused` or something is still `unread`. PURE. */

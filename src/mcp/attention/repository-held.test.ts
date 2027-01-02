@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { testEach } from "../../lib/test-each.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { A11_231, healthOf, NOW, queueOf } from "../board/board-cases.test.support.ts";
 import { attentionItems } from "../needs-attention.ts";
@@ -36,6 +37,43 @@ test("no holds, no items; attentionItems lists the item among the rest", () => {
   assert.deepEqual(repositoryHeldItems(queueOf([])), []);
   const listed = attentionItems({ asks: [], queue: queueOf([queued("HEY-186", "atomaut")], { repoHolds: PUSH_HOLD }), health: healthOf({}) }, NOW);
   assert.deepEqual(listed.filter((item) => item.kind === "repo-held").map((item) => [item.key, item.lane]), [[null, "needs-you"]]);
+});
+
+const ARCHIVED = (openPulls: number, key = "atomaut") => ({ [key]: { kind: "access" as const, reason: "no access", since: SINCE, configured: "hey-proxie/atomaut", archived: { openPulls } } });
+/** The items for `entries` over an archived repository with no open pull request. */
+const quietItems = (entries: ViewEntry[]) => {
+  const repositoryHolds = ARCHIVED(0);
+  return repositoryHeldItems(queueOf(entries, { repoHolds: repositoryHolds }));
+};
+const ran = (trackerState: string, fields: Partial<ViewEntry> = {}): ViewEntry => ({ ...A11_231, phase: "finished", trackerState, plannedRepo: "atomaut", repoHold: undefined, ...fields });
+
+test("HEY-705: an archived repository nothing waits on puts no item up, a run whose ticket has ended included", () => {
+  assert.deepEqual(quietItems([]), []);
+  const ended = [ran("completed"), ran("canceled"), ran("duplicate")];
+  const elsewhere = ran("started", { plannedRepo: "other" });
+  const entries = [...ended, elsewhere];
+  assert.deepEqual(quietItems(entries), []);
+});
+
+const QUEUED: ViewEntry = { ...queued("HEY-186", "atomaut"), plannedRepo: "atomaut" };
+const STARTED = ran("started");
+const WAITING = [
+  { name: "a queued ticket", entries: [QUEUED], openPulls: 0, waits: /it holds 1 queued run: HEY-186$/ },
+  { name: "a run", entries: [STARTED], openPulls: 0, waits: /it holds no queued run yet$/ },
+  { name: "an open pull request alone", entries: [], openPulls: 1, waits: /it holds no queued run yet; 1 pull request is open in it$/ },
+  { name: "two open pull requests", entries: [], openPulls: 2, waits: /; 2 pull requests are open in it$/ },
+];
+
+testEach("HEY-705: the item says the repository is archived and what to do, with", WAITING, ({ entries, openPulls, waits }) => {
+  const [item] = repositoryHeldItems(queueOf(entries, { repoHolds: ARCHIVED(openPulls) }));
+  assert.match(item.reason, /^atomaut is held: hey-proxie\/atomaut is archived, so nothing can be pushed to it; /);
+  assert.match(item.reason, waits);
+  assert.equal(item.act, "unarchive hey-proxie/atomaut, or cancel its tickets or plan them again without it, or take atomaut out of clones in the host file");
+});
+
+test("HEY-705: an archived repository with no clone here is not told to take one out of clones", () => {
+  const [item] = repositoryHeldItems(queueOf([], { repoHolds: ARCHIVED(1, "hey-proxie/atomaut") }));
+  assert.equal(item.act, "unarchive hey-proxie/atomaut, or cancel its tickets or plan them again without it");
 });
 
 test("HEY-392: a repository the board cannot push to is told how to hand its tickets on, and offers no release", () => {

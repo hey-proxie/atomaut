@@ -5,6 +5,7 @@
 
 import type { CodeHost } from "../../contracts/code-host.types.ts";
 import type { MergeFlow } from "../../contracts/code-host/merge-queue.types.ts";
+import type { ArchiveState } from "../../contracts/code-host/repository-access.types.ts";
 
 /**
  * The read of whether a repository has a merge flow (contract 1.25) over what a test seeded: null for a repository it was never given, as a host answers one it cannot read.
@@ -16,6 +17,21 @@ export function mergeFlowsOf(flows: Map<string, MergeFlow>, calls: string[]): Re
     async readMergeFlow(repository) {
       calls.push(`readMergeFlow ${repository}`);
       return flows.get(repository) ?? null;
+    },
+  };
+}
+
+/**
+ * Whether the fake says a repository is archived (contract 5.23): what a test seeded, and null, "could not ask", for a repository it was told nothing of.
+ *
+ * @param states the state of each repository a test seeded
+ * @param calls the calls the fake records
+ */
+export function archiveStatesOf(states: ReadonlyMap<string, ArchiveState | null>, calls: string[]): Required<Pick<CodeHost, "readArchiveState">> {
+  return {
+    async readArchiveState(repository) {
+      calls.push(`readArchiveState ${repository}`);
+      return states.get(repository) ?? null;
     },
   };
 }

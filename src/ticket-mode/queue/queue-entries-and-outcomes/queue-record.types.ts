@@ -77,6 +77,6 @@ export type Queue = Readonly<{ entries: readonly Entry[]; max: number; paused: b
 
 /**
  * Why the board holds a repository (HEY-109): `push`, a run's push was refused for the access reason; `transfer`, the clone's origin names a repository GitHub has moved. `by` is the ticket whose push check set a `push` hold. A `transfer` hold
- * names the origin as configured and the `owner/name` it moved to. `access` (HEY-392): the code host says this board cannot push there; `configured` is the name asked about, and `movedTo` is set only when the host answered with another, and `under` is the `push` hold it replaced, which a yes does not clear.
+ * names the origin as configured and the `owner/name` it moved to. `access` (HEY-392): the code host says this board cannot push there; `configured` is the name asked about, and `movedTo` is set only when the host answered with another, and `under` is the `push` hold it replaced, which a yes does not clear. `archived` (HEY-705) is set on an `access` hold whose repository the code host says is archived, with the pull requests open in it.
  */
-export type RepositoryHold = Readonly<{ kind: "push" | "transfer" | "access"; reason: string; since: number; by?: string; configured?: string; movedTo?: string; under?: RepositoryHold }>;
+export type RepositoryHold = Readonly<{ kind: "push" | "transfer" | "access"; reason: string; since: number; by?: string; configured?: string; movedTo?: string; under?: RepositoryHold; archived?: Readonly<{ openPulls: number }> }>;

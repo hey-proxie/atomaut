@@ -42,6 +42,12 @@ test("A11-279: a project host file that names no exposure takes the instance's h
   assert.deepEqual(await portsOf(env, home), { ui: 9443, terminal: 9444 });
 });
 
+test("HEY-672: a project host file with old `gh` keys and no exposure block still takes the instance's tailscale", async () => {
+  const { env, home } = machine({}, TAILSCALE);
+  writeFileSync(env.ATOMAUT_HOST, JSON.stringify({ clones: { a: "/src/a" }, tickets: {}, gh: { workers: "/gh/workers", leads: "/gh/leads" } }));
+  assert.deepEqual(await portsOf(env, home), { ui: 9443, terminal: 9444 });
+});
+
 test("A11-279: a project host file that names an exposure keeps it, whatever the instance's says", async () => {
   const { env, home } = machine(LOCAL, TAILSCALE);
   assert.equal(await portsOf(env, home), null, "the project's own `local` is its choice");

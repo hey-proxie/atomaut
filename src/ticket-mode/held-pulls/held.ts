@@ -4,6 +4,7 @@
  */
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { Holds } from "../merge-holds/decide.types.ts";
 import { recordedHolds } from "../merge-holds/store.ts";
@@ -13,6 +14,8 @@ import { joinRunning } from "../pool-settle/pool-reads.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { queuedRoundCause } from "../queue/rounds/queue-round-pulls.ts";
 import { SAID_ONCE, startReadHold } from "../queue/waits/start-reads.ts";
+import { removalHold } from "../queue-mends/held-removals.ts";
+import { isReleased } from "../queue-mends/releases.ts";
 import { startPlaces } from "../start-order/start-place.ts";
 import type { Held, HeldOnBoard, HeldPull, HeldRecord, OwedOf, WaitFacts } from "./index.types.ts";
 import { endedNoticeOf, noticeOf, postNotices } from "./notice.ts";
@@ -90,7 +93,7 @@ export function heldAfter(before: HeldRecord, held: readonly Held[], now: number
 function heldNow(context: PoolContext, holds: Holds): Held[] {
   const queue = context.store.get();
   const places = startPlaces(queue, context.now());
-  const urls = new Map([...removedThrice(queue), ...Object.entries(holds).map(([url, { key }]) => [url, key] as const)]);
+  const urls = new Map([...removedThrice(context.settings.stateDir, queue), ...Object.entries(holds).map(([url, { key }]) => [url, key] as const)]);
   return urls.entries().flatMap(([url, key]) => {
     const entry = queue.entries.find((each) => each.ticket.key === key);
     if (GONE.has(entry?.pullStates?.[url] ?? "")) return [];
@@ -99,24 +102,24 @@ function heldNow(context: PoolContext, holds: Holds): Held[] {
   }).toArray();
 }
 
-/** The open pull requests of `queue` the merge queue removed three times, which the board holds until a push, each with its ticket's key. PURE. */
-function removedThrice(queue: Queue): (readonly [string, string])[] {
-  return queue.entries.flatMap((entry) => openPulls(entry).filter(({ url }) => removedHead(entry, url) !== undefined).map(({ url }) => [url, entry.ticket.key] as const));
+/** The open pull requests of `queue` held after the merge queue's removals, by the record in `stateDirectory`, each with its ticket's key. */
+function removedThrice(stateDirectory: string, queue: Queue): (readonly [string, string])[] {
+  return queue.entries.flatMap((entry) => openPulls(entry).filter(({ url }) => standingHold(stateDirectory, entry, url) !== undefined).map(({ url }) => [url, entry.ticket.key] as const));
 }
 
-function removedHead(entry: Entry, url: string): string | undefined {
-  const card = entry.queueHeads?.[url];
-  const record = card?.holding?.before ?? card;
-  return record?.step === "held" ? record.head : undefined;
+/** The record of the hold after removals on `url` of the run `entry` that the owner has not released, by the record in `stateDirectory`, or undefined. */
+function standingHold(stateDirectory: string, entry: Entry, url: string): QueueHead | undefined {
+  const record = removalHold(entry.queueHeads?.[url]);
+  return record === undefined || isReleased(stateDirectory, url, record) ? undefined : record;
 }
 
 function factsOf(context: PoolContext, { queue, entry, url, hold, place }: HeldOnBoard): WaitFacts {
   const head = entry?.pullHeads?.[url];
   const cause = entry === undefined || entry.review === undefined ? "its ticket" : causeWords(queuedRoundCause(queue, entry.ticket.key).cause, head);
   const unread = entry === undefined ? null : startReadHold(entry, { now: context.now(), wording: SAID_ONCE });
-  const queueHead = entry === undefined ? undefined : removedHead(entry, url);
+  const removed = entry === undefined ? undefined : standingHold(context.settings.stateDir, entry, url);
   const owed = owedOf(context, { entry, url, hold, head: hold?.review?.head ?? head?.head });
-  return { hold, entry, head, cause, place, isPaused: queue.paused, unread, queueHead, owed };
+  return { hold, entry, head, cause, place, isPaused: queue.paused, unread, removed, owed };
 }
 
 /** The round the pull request of `pull` is owed on `context`, when changes are requested on it. A hold of a review no run answers says so. */

@@ -18,7 +18,7 @@ export const FRESH_FETCH_TIMEOUT_MS = 9500;
  * How long each of a host's addresses but the last has to accept the connection before the next is tried (A11-345). Node's own is 250 ms, which failed about 1 call in 40 to Linear from the board's host with
  * `ETIMEDOUT` at 500 ms (two IPv4 addresses): a lost SYN is sent again only after 1 s, so no connection that lost one could ever be made.
  */
-const CONNECT_ATTEMPT_MS = 2500;
+export const CONNECT_ATTEMPT_MS = 2500;
 /** {@link CONNECT_ATTEMPT_MS} as a request's options. Spread into them: Node hands it to the socket, and its types do not name it on a request. */
 const CONNECT_OPTIONS = { autoSelectFamilyAttemptTimeout: CONNECT_ATTEMPT_MS };
 /** The redirects a call follows before it is refused, as `fetch` does at 20: a download is redirected once. */

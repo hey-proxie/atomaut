@@ -5,6 +5,7 @@ import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log, messageOf } from "../../pool/pool-state.ts";
 import type { QueueEvent } from "../../pr-state-machine/merge-queue-types.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { withFailedTests } from "../../queue-mends/read-tests.ts";
 import { armBotRefusal, readRemovalFailure } from "../../queue-returns/asks.ts";
 import type { QueueStepInput } from "../pool-merge-queue.types.ts";
 import { holdRefusal, releaseUnlessHeld } from "./hold-label.ts";
@@ -15,11 +16,12 @@ import type { FlakesInput, ReadJobsStep, WithRunRead } from "./queue-effects.typ
  * Make what a step names, and return what the code host answered, as the machine's next event. A first removal for a failed job is rerun before a worker is asked, since a single failing test can be a flake.
  * @param context the pool's context, with its code host and clock
  * @param entry the finished run the pull request is in
- * @param request the address of the pull request, and the step the machine names, which is not an answer
+ * @param request the address of the pull request, its removals and the step the machine names, which is not an answer
  * @param request.url the address of the pull request
+ * @param request.removals the removals the machine counts, which a hold names the failed tests of
  * @param request.step the step the machine names, which is not an answer
  */
-export async function performQueueStep(context: PoolContext, entry: Entry, { url, step }: QueueStepInput): Promise<QueueEvent> {
+export async function performQueueStep(context: PoolContext, entry: Entry, { url, removals, step }: QueueStepInput): Promise<QueueEvent> {
   switch (step.do) {
     case "release": { return { on: "released", record: step.record, why: await releaseUnlessHeld(context, url) }; }
     case "read-runs": { return { on: "runs", known: step.known, runs: await readRuns(context, url, step.known.retry.runs), now: context.now() }; }
@@ -28,7 +30,7 @@ export async function performQueueStep(context: PoolContext, entry: Entry, { url
     case "rerun-jobs": { return { on: "rerun-jobs", seen: step.seen, runs: step.runs, refused: await context.codeHost.rerunFailedChecks(step.addresses), now: context.now() }; }
     case "record-flakes": { return flakesWritten(context, entry, { url, step }); }
     case "ask-arm-bot": { return { on: "armed", record: step.record, because: step.because, refused: await armBotRefusal(context, url), now: context.now() }; }
-    case "hold": { return { on: "held", record: step.record, count: step.count, followUp: step.followUp, why: await holdRefusal(context, url) }; }
+    case "hold": { return { on: "held", record: await withFailedTests(context, { url, removals, record: step.record }), count: step.count, followUp: step.followUp, why: await holdRefusal(context, url) }; }
   }
 }
 

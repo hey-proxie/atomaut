@@ -21,6 +21,7 @@ import { readPullMerge } from "../pulls/pull-merge.ts";
 import { readPullRecord } from "../pulls/pull-record.ts";
 import { pullsNamingAsync } from "../pulls/ticket-pulls.ts";
 import { readApprovedUnqueued } from "../pulls/unqueued/unqueued.ts";
+import { readArchiveState } from "../repository/archive-state.ts";
 import { pushAccessOf } from "../repository/push-access.ts";
 import { readRepositoryPathAsync } from "../repository/repository-file.ts";
 import { currentRepositoryName, readRepositoryName } from "../repository/repository-name.ts";
@@ -115,7 +116,7 @@ export function repositoryReadsOf({ deps, ghAsync, restAsync }: HostSeams) {
 }
 
 /**
- * The reads of a repository's current name: the board's, and the doctor's.
+ * The reads of a repository's current name, the board's and the doctor's, and of whether it is archived.
  * @param seams what the operations are made over
  * @param seams.deps the plugin's dependencies, counting their calls
  * @param seams.ghAsync the runner that does not hold the process still
@@ -125,6 +126,7 @@ export function nameReadsOf({ deps, ghAsync }: HostSeams, listingDirectory: stri
   return {
     currentRepositoryName: (repository) => currentRepositoryName(repository, ghAsync),
     readRepositoryName: (repository) => readRepositoryName(repository, nameGh(deps, listingDirectory)),
+    readArchiveState: (repository) => readArchiveState(repository, ghAsync),
   } satisfies Partial<CodeHost>;
 }
 
