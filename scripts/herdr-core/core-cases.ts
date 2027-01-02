@@ -1,7 +1,7 @@
 /** Cases 9 to 11: what happens to terminals when the core or their holder goes. */
 import { type Bench, goesOn, starts, verdict } from "./bench.ts";
 import type { HcConnection } from "./hc-connection.ts";
-import type { Adoption, Heard, Holding, Labelled, Program, Restarts, ServerStatus, Subscribed, Terminal, Verdict } from "./index.types.ts";
+import type { Adoption, Heard, Holding, Labelled, Listing, Program, Restarts, ServerStatus, Subscribed, Terminal, Verdict } from "./index.types.ts";
 import { processParts } from "./processes.ts";
 import { until } from "./until.ts";
 
@@ -12,7 +12,7 @@ const SURVIVOR = { name: "survivor", labels: { check: "restart" } };
 export async function coreRestarted(bench: Bench): Promise<Verdict> {
   const { away, planned, back, crashed } = await restartedTwice(bench);
   const seen =
-    `server.restart: socket back in ${away}, ${same(planned)} pid, address, name and labels; ` +
+    `server.restart: socket back in ${away}, ${same(planned)} pid, address, name and labels, alone in terminal.list by its label; ` +
     `SIGKILL of the core then hc server start: back in ${back}, ${same(crashed)}, screen ${crashed.record.screen}`;
   return verdict(planned.isKept && crashed.isKept ? "ok" : "stops us", seen);
 }
@@ -69,8 +69,14 @@ async function adopted(bench: Bench, program: Program): Promise<Adoption> {
   await goesOn(program);
   const record = await bench.get(program.address);
   const isNamed = record.name === SURVIVOR.name && record.labels.check === SURVIVOR.labels.check;
-  const isKept = isNamed && record.pid === program.pid && record.state === "live" && starts(program) === 1;
-  return { isKept, record };
+  const isSame = isNamed && record.pid === program.pid && record.state === "live" && starts(program) === 1;
+  return { isKept: isSame && (await isListedAlone(bench, program)), record };
+}
+
+/** Whether `terminal.list` on `bench`, asked for the survivor's label, gives `program`'s terminal and no other. */
+async function isListedAlone(bench: Bench, program: Program): Promise<boolean> {
+  const { terminals } = await bench.connection.call<Listing>("terminal.list", { labels: SURVIVOR.labels });
+  return terminals.length === 1 && terminals[0]?.address === program.address;
 }
 
 export async function holderGone(bench: Bench): Promise<Verdict> {

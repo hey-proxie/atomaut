@@ -69,6 +69,8 @@ export type Judged = { isExact: boolean; seen: string };
 
 export type Subscribed = { seq: number };
 
+export type Listing = { terminals: Terminal[] };
+
 export type HcErrorOptions = ErrorOptions & { kind: string };
 
 export type Outcome = { stray: string[]; isStopped: boolean };
