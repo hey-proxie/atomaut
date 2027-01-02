@@ -5,8 +5,10 @@ import { approvedAt, CONTROL, EMULATOR, entryIn, finishedRun, holdingBoard, KEY,
 import { amendHolds } from "../merge-holds/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
+import { checkRound } from "../queue/queue-transitions/feedback-rounds.ts";
 import { sayingOnStderr } from "../server/board-fixture.ts";
 import { tellHeld } from "./held.ts";
+import { lookForReviews } from "./review-look.ts";
 import { readHeld } from "./store.ts";
 
 /** Lets the comments the board does not wait for be written. */
@@ -71,6 +73,7 @@ test("HEY-679: a hold nothing explains is logged as an error once", async () => 
   await sayingOnStderr(said, async () => {
     await held.tell();
     await held.tell();
+    await held.tell();
   });
   assert.equal(said.filter((line) => line.includes(`error: control#300: ${CONTROL} is held, and the board cannot say what this waits for`)).length, 1);
   assert.ok(entryIn(held.queue()));
@@ -121,4 +124,46 @@ test("HEY-679: a hold that ends while its comment is being written still has its
   await held.tell();
   assert.match(held.comments()[0], /The board's hold ended at /);
   assert.deepEqual(held.record(), {});
+});
+
+test("HEY-679: a host that edits notices and posts no other comment still has its notice written", async () => {
+  const held = board();
+  Object.assign(held.host, { commentOnPull: undefined });
+  held.hold();
+  await held.tell();
+  assert.equal(held.comments().length, 1);
+});
+
+test("HEY-679: a hold that ends while a change of its comment is being written still has its end said", async () => {
+  const held = board();
+  held.hold();
+  await held.tell();
+  const write = held.host.setPullNotice.bind(held.host);
+  held.host.setPullNotice = async (url, notice) => {
+    await write(url, notice);
+    amendHolds(held.context.settings.stateDir, () => ({}));
+    held.host.setPullNotice = write;
+    tellHeld(held.context);
+  };
+  held.change((queue) => replace(queue, KEY, (entry) => ({ ...entry, phase: "running" })));
+  await held.tell();
+  await held.tell();
+  assert.match(held.comments()[0], /The board's hold ended at /);
+});
+
+test("HEY-679: a review newer than the run's end, seen by the look, is not taken as answered", async () => {
+  const held = board({ finishedAt: 1000, pullHeads: { [EMULATOR]: { ...approvedAt("564cac6abc"), approved: false, review: "changes-requested" } } });
+  held.host.readReviewState = async () => ({ head: "564cac6abc", reviews: [{ author: "r", state: "CHANGES_REQUESTED", commit: "564cac6abc", at: 2000 }] }) as never;
+  await lookForReviews(held.context, async () => {});
+  held.hold();
+  await held.tell();
+  assert.equal(held.record()[EMULATOR].waits, "waits for a round that is not queued: the board has not read the review yet");
+});
+
+test("HEY-679: a queued round is named by what queued it", async () => {
+  const held = board();
+  held.change((queue) => ({ ...checkRound(queue, KEY, { feedback: "red", now: 400_000, heads: {} }), paused: false }));
+  held.hold();
+  await held.tell();
+  assert.match(held.record()[EMULATOR].waits, /\(red checks\)/);
 });

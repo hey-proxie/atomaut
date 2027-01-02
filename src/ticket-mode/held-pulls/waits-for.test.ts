@@ -15,7 +15,9 @@ const hold = (over: Partial<Hold>): Hold => ({ key: "A-1", since: AT, ...over })
 test("HEY-679: a person's hold and a hold on purpose are said in their own words, whatever else the run does", () => {
   const running = entry({ phase: "running" });
   assert.match(waits({ entry: running, hold: hold({ byHand: { who: "sam", at: "2027-01-01T10:00:00Z" } }) }).line, /^held by sam \(taken out of the merge queue with disarm/);
-  assert.match(waits({ entry: running, hold: hold({ onPurpose: { reason: "the release", who: null, at: "x" } }) }).line, /waiting for the release/);
+  const onPurpose = waits({ entry: running, hold: hold({ onPurpose: { reason: "the release", who: null, at: "x" } }) });
+  assert.match(onPurpose.line, /waiting for the release/);
+  assert.equal(onPurpose.action, "`release_pr` ends it.");
   assert.match(waits({ entry: running, hold: hold({ person: { by: "sam", draft: true } as unknown as Hold["person"] }) }).action, /Lift your hold/);
   assert.match(waits({ entry: running, hold: hold({ ask: { text: "which one?", at: AT } }) }).action, /Answer the run's ask/);
 });
