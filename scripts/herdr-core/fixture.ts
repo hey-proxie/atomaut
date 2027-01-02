@@ -9,7 +9,7 @@ import path from "node:path";
 
 import type { Setup } from "./index.types.ts";
 
-const [folder = "", mode = "", ...rest] = process.argv.slice(2);
+const [folder = "", mode = "", ...programArguments] = process.argv.slice(2);
 const LINES = 200;
 const TICK = 100;
 const EXIT_AFTER = 500;
@@ -42,7 +42,7 @@ function main(): void {
 function report(): void {
   appendFileSync(at("starts"), `${process.pid}\n`);
   const { columns, rows } = process.stdout;
-  const started = { argv: rest, cwd: process.cwd(), marker: process.env.HC_CHECK_MARKER, columns, rows };
+  const started = { argv: programArguments, cwd: process.cwd(), marker: process.env.HC_CHECK_MARKER, columns, rows };
   writeFileSync(at("report.json"), JSON.stringify(started));
 }
 
@@ -60,7 +60,7 @@ function count(): NodeJS.Timeout {
 
 /** End with the code the check asked for, once nothing of `counting` or the keyboard holds the program. */
 function exit(counting: NodeJS.Timeout): void {
-  process.exitCode = Number(rest[0]);
+  process.exitCode = Number(programArguments[0]);
   clearInterval(counting);
   process.stdin.destroy();
 }

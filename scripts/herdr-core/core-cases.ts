@@ -7,6 +7,7 @@ import { until } from "./until.ts";
 
 const SHELL_LIMIT = 30_000;
 const WATCHED = { check: "watched" };
+const SURVIVOR = { name: "survivor", labels: { check: "restart" } };
 
 export async function coreRestarted(bench: Bench): Promise<Verdict> {
   const { away, planned, back, crashed } = await restartedTwice(bench);
@@ -21,7 +22,7 @@ function same({ isKept }: Adoption): string {
 }
 
 async function restartedTwice(bench: Bench): Promise<Restarts> {
-  const program = await bench.run({ parameters: { name: "survivor", labels: { check: "restart" } } });
+  const program = await bench.run({ parameters: SURVIVOR });
   const restarting = Date.now();
   await plannedRestart(bench);
   const away = secondsSince(restarting);
@@ -67,7 +68,7 @@ async function crashRestart(bench: Bench): Promise<void> {
 async function adopted(bench: Bench, program: Program): Promise<Adoption> {
   await goesOn(program);
   const record = await bench.get(program.address);
-  const isNamed = record.name === "survivor" && record.labels.check === "restart";
+  const isNamed = record.name === SURVIVOR.name && record.labels.check === SURVIVOR.labels.check;
   const isKept = isNamed && record.pid === program.pid && record.state === "live" && starts(program) === 1;
   return { isKept, record };
 }

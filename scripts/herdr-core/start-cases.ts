@@ -13,7 +13,7 @@ export async function start(bench: Bench): Promise<Verdict> {
   const marker = `marker-${process.pid}-${Date.now()}`;
   const program = await bench.run({ programArguments: ARGUMENTS, parameters: { env: { HC_CHECK_MARKER: marker }, size: SIZE } });
   const wrong = notAsAsked(program, { argv: ARGUMENTS, cwd: program.folder, marker, columns: SIZE.cols, rows: SIZE.rows });
-  const kept = writtenTo(bench.core.root, marker);
+  const kept = filesHolding(bench.core.root, marker);
   const value = kept.length === 0 ? "the env value is in no file or log of the core's folders" : `the env value is written in ${kept.join(", ")}`;
   if (wrong.length > 0) return verdict("stops us", `not as asked: ${wrong.join(", ")}; ${value}`);
   return verdict(kept.length === 0 ? "ok" : "differs", `argv, cwd, env, cols and rows arrived as asked; ${value}`);
@@ -27,7 +27,7 @@ function notAsAsked(program: Program, asked: Record<string, unknown>): string[] 
 }
 
 /** The files of the core's state, runtime, config and home folders in `root` that hold `text`, each with its mode. */
-function writtenTo(root: string, text: string): string[] {
+function filesHolding(root: string, text: string): string[] {
   const holding = ["s", "r", "f", "h"].flatMap((folder) => filesIn(path.join(root, folder))).filter((file) => readFileSync(file).includes(text));
   return holding.map((file) => `${path.relative(root, file)} (mode ${(statSync(file).mode & 0o777).toString(8)})`);
 }
