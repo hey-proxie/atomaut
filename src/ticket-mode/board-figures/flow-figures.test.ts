@@ -68,6 +68,19 @@ test("no ticket key, title or pull request number is sent", () => {
   assert.doesNotMatch(written, /T-1|#\d|pull\//);
 });
 
+test("HEY-678: each skill's sessions and the units of each part are sent whole, with no ticket key, until the read is over 2 hours old", () => {
+  const parts = { instructions: 10.4, carried: 200.6, code: 30, output: 5, helpers: 0 };
+  const skills = { until: PERIOD.until, rows: [{ skill: "clean-code-review", sessions: 3, parts }] };
+  const sent = figures({ skills, now: PERIOD.until + 2 * HOUR });
+  assert.deepEqual(valuesOf(sent, "atomaut_skill_sessions_7d"), ["clean-code-review = 3"]);
+  assert.deepEqual(valuesOf(sent, "atomaut_skill_tokens_7d"),
+    ["clean-code-review carried = 201", "clean-code-review code = 30", "clean-code-review helpers = 0", "clean-code-review instructions = 10", "clean-code-review output = 5"]);
+  const written = sent.filter(({ labels }) => String(labels.__name__).startsWith("atomaut_skill_"));
+  assert.deepEqual([...new Set(written.flatMap(({ labels }) => Object.keys(labels)))].toSorted((one, two) => one.localeCompare(two)), ["__name__", "host", "part", "skill"]);
+  const old = figures({ skills, now: PERIOD.until + 2 * HOUR + 1 });
+  assert.deepEqual([...valuesOf(old, "atomaut_skill_sessions_7d"), ...valuesOf(old, "atomaut_skill_tokens_7d")], []);
+});
+
 test("each window that counts is sent with its labels, its use as check_in rounds it and its reset in seconds", () => {
   const reading = { at: PERIOD.until, fiveHour: { usedPercent: 33.6, resetsAt: PERIOD.until + HOUR }, week: { usedPercent: 61, resetsAt: PERIOD.until + 2 * HOUR } };
   const sent = figures({ limits: { limits: { kind: "read", ...reading }, fallback: false, pace: { fiveHour: "lasts", week: "lasts" } } });

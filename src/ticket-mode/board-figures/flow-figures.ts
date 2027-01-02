@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The board's figures for "How work flows" (HEY-497): the retro's stage times and pull requests of the last 7 days, the Claude and Codex allowance used and the release's deploy. PURE. Every figure of work is taken from a
+ * The board's figures for "How work flows" (HEY-497): the retro's stage times and pull requests of the last 7 days, the Claude and Codex allowance used, the release's deploy and what each skill cost (HEY-678). PURE. Every figure of work is taken from a
  * `RetroAnswer`, and every limit from a reading that counts by `check_in`'s own rule. No ticket key, title or pull request number is sent.
  */
 import type { ReadWindows } from "../claude-limits/reading.types.ts";
@@ -10,7 +10,7 @@ import { UNKNOWN_REPOSITORY } from "../retro-figures/samples.ts";
 import { isCurrentWindow, WINDOW_KEYS } from "../review-limits/limit-rules.ts";
 import type { WindowKey } from "../review-limits/limit-rules.types.ts";
 import type { MakeSample } from "./figures.types.ts";
-import type { Counted, FlowReads, WindowsAt } from "./flow-figures.types.ts";
+import type { Counted, Dated, FlowReads, SkillsRead, WindowsAt } from "./flow-figures.types.ts";
 
 /** A retro answer older than this is not sent: it is worked out at most hourly, so one missed hour is allowed. */
 const ANSWER_OLD_AFTER_MS = 2 * 60 * 60_000;
@@ -29,7 +29,9 @@ export function flowFigures(host: string, reads: FlowReads): Sample[] {
   const sample: MakeSample = (name, value, labels = {}) => ({ labels: { __name__: name, host, ...labels }, value });
   const own = currentAnswer(reads.own, reads.now);
   const github = currentAnswer(reads.github, reads.now);
+  const skills = currentAnswer(reads.skills ?? null, reads.now);
   return [
+    ...(skills === null ? [] : skillSamples(sample, skills)),
     ...(own === null ? [] : ownSamples(sample, own, reads.repositories)),
     ...(github === null ? [] : githubSamples(sample, github, reads.repositories)),
     ...allowanceSamples(sample, reads), ...deploySamples(sample, reads),
@@ -37,7 +39,15 @@ export function flowFigures(host: string, reads: FlowReads): Sample[] {
 }
 
 /** `answer` when it is not too old at `now` to be sent as if it were new. PURE. */
-const currentAnswer = (answer: RetroAnswer | null, now: number): RetroAnswer | null => (answer === null || now - answer.until > ANSWER_OLD_AFTER_MS ? null : answer);
+const currentAnswer = <T extends Dated>(answer: T | null, now: number): T | null => (answer === null || now - answer.until > ANSWER_OLD_AFTER_MS ? null : answer);
+
+/** The sessions that used each skill of `rows`, and the units of each of its parts, made with `sample`. PURE. */
+function skillSamples(sample: MakeSample, { rows }: SkillsRead): Sample[] {
+  return rows.flatMap(({ skill, sessions, parts }) => [
+    sample("atomaut_skill_sessions_7d", sessions, { skill }),
+    ...Object.entries(parts).map(([part, units]) => sample("atomaut_skill_tokens_7d", Math.round(units), { skill, part })),
+  ]);
+}
 
 function ownSamples(sample: MakeSample, answer: RetroAnswer, repositories: readonly string[]): Sample[] {
   const sentBack = answer.tallies.filter(({ section }) => section === "sent-back");
