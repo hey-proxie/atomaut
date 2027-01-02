@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { doesSendComparedContent } from "./review-record.ts";
+import { doesSendComparedContent, unreviewed } from "./review-record.ts";
 import type { Content } from "./review-record.types.ts";
 
 const CHECKOUT = "/trees/HEY-1/web";
@@ -21,4 +21,9 @@ test("HEY-678: a push of another branch, from elsewhere, or after a command that
   for (const command of ["git push origin other", "git push --all", "git push origin other:work", ...elsewhere, ...moved]) {
     assert.equal(doesSendComparedContent(command, CHECKOUT, NOW), false, command);
   }
+});
+
+test("HEY-678: every changed file of a checkout new since the review is unreviewed", () => {
+  const added: Content = { [CHECKOUT]: { branch: "work", commit: "c", tree: "t", head: { "app.ts": "100644 a b p" }, working: {} } };
+  assert.deepEqual(unreviewed({}, added), [{ folder: CHECKOUT, files: ["app.ts"] }]);
 });
