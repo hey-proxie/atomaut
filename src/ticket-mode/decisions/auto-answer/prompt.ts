@@ -43,6 +43,11 @@ export function answerPrompt(question: string, sources: readonly Source[]): stri
  * @param sources the sources the model is given
  */
 export function promptOf(rules: readonly string[], question: string, sources: readonly Source[]): string {
-  const inTags = sources.map(({ label, text }) => `<source label="${label}">\n${text}\n</source>`).join("\n\n");
-  return [...rules, "", `<question>\n${question.trim()}\n</question>`, "", inTags].join("\n");
+  const inTags = sources.map(({ label, text }) => `<source label="${label}">\n${inert(text)}\n</source>`).join("\n\n");
+  return [...rules, "", `<question>\n${inert(question.trim())}\n</question>`, "", inTags].join("\n");
+}
+
+/** `text` with the `<` of every tag the prompt is laid out in made `&lt;`, so that it can neither close its block nor open another. PURE. */
+function inert(text: string): string {
+  return text.replaceAll(/<(?=[\s/]*(?:source|question)(?![\w-]))/gi, "&lt;");
 }
