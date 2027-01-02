@@ -123,7 +123,7 @@ async function isLabelChangeConfirmedAsync(url: string, { change, asked, gh }: A
  * The repository (`owner/name`) and number of the pull request at `url`. THROWS for an address that is no pull request.
  * @param url the address of the pull request
  */
-function changeOf(url: string): ChangeAddress {
+export function changeOf(url: string): ChangeAddress {
   const pull = pullOf(url);
   if (pull === null) throw new Error(`${url} is not a GitHub pull request address`);
   return { repository: `${pull.owner}/${pull.repo}`, number: pull.number };
@@ -133,7 +133,7 @@ function changeOf(url: string): ChangeAddress {
  * The first line `gh` printed that says something, with the command `execFileSync`-style messages begin with left out.
  * @param error the error a `gh` call threw
  */
-function firstLine(error: unknown): string {
+export function firstLine(error: unknown): string {
   const { stderr } = error as FailedCall;
   const text = typeof stderr === "string" && stderr.trim() !== "" ? stderr : String((error as Error)?.message ?? error);
   return text.split("\n").map((line) => line.trim()).find((line) => line !== "" && !line.startsWith("Command failed:")) ?? "GitHub refused the request";

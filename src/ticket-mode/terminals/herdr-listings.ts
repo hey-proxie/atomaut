@@ -7,7 +7,7 @@ import type { HerdrHost } from "./herdr-terminals.types.ts";
 import type { ListedAgent, ListOptions, Occupant, Terminals } from "./index.types.ts";
 
 /** How long a pass waits for one of herdr's listings, in ms: the cut a synchronous `herdr` call has always had. The wait holds no loop (A11-282). */
-export const HERDR_READ_MS = 30_000;
+const HERDR_READ_MS = 30_000;
 
 /** What herdr answers for a seat or pane that has ended, which every caller reads as gone and which the journal does not need on every pass. */
 const GONE_ANSWERS = ["agent_not_found", "pane_not_found"];

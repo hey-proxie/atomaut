@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { deployOf } from "../ticket-mode/board-figures/deploy-time.ts";
+import { triageFigures } from "../ticket-mode/board-figures/figures.ts";
 import { answerOf, APP, at, PERIOD } from "../ticket-mode/board-figures/flow-figures.test.support.ts";
 import { flowFigures } from "../ticket-mode/board-figures/flow-figures.ts";
 import { dashboardFile, dashboardNames, queriedBy } from "./dashboard-queries.test.support.ts";
@@ -16,12 +17,17 @@ import { marksFor } from "./project-dashboards/annotations.ts";
 const flows = dashboardFile("how-work-flows.json");
 const HOSTS = '{host=~"$host"}';
 const reading = { at: PERIOD.until, fiveHour: { usedPercent: 20, resetsAt: at(28) }, week: { usedPercent: 40, resetsAt: at(30) } };
-const SENT = flowFigures("h", {
+const TRIAGE = triageFigures("h", {
+  held: { findings: 2, serious: 1, seriousSince: at(20) },
+  seen: { state: "on", last: { at: at(27), state: "done", hasCounts: true, isActed: true, filed: 1, closed: 1, tickets: [], failures: [] }, good: null, forOwner: [], closed: [], wouldClose: [] },
+});
+const FLOWS = flowFigures("h", {
   own: answerOf(), github: answerOf(), repositories: [APP], now: PERIOD.until, deploy: { version: "v1.2.3", at: at(26) },
   limits: { limits: { kind: "read", ...reading }, fallback: false, pace: { fiveHour: "lasts", week: "lasts" } },
   claude: { fiveHour: { usedPercent: 20, resetsAt: at(28), at: PERIOD.until } },
   skills: { until: PERIOD.until, rows: [{ skill: "grilling", sessions: 1, parts: { instructions: 1, carried: 1, code: 1, output: 1, helpers: 1 } }] },
-}).map(({ labels }) => labels.__name__);
+});
+const SENT = [...new Set([...FLOWS, ...TRIAGE].map(({ labels }) => labels.__name__))];
 
 test("every metric its panels and annotations ask for is one that the board or Vector sends", () => {
   const sent = new Set([...SENT, "host_boot_time", "host_load1"]);
@@ -56,6 +62,15 @@ test("it opens on the last 7 days, with a row for each repository, and links to 
   assert.equal((flows.panels.find(({ type }) => type === "row") as RowPanel | undefined)?.repeat, "repository");
   assert.deepEqual(present(flows.links, "the links of the how-work-flows dashboard").map(({ url }) => url), ["/d/what-holds-us-back", "/d/hosts-and-failures"]);
   for (const name of ["what-holds-us-back.json", "hosts-and-failures.json"]) assert.ok(present(dashboardFile(name).links, "the links of the dashboard file being checked").some(({ url }) => url === "/d/how-work-flows"), name);
+});
+
+test("HEY-675: the Triage row stands before the skills' one and asks for the last run, its notes, what is held and the oldest serious one", () => {
+  const titles = ["Triage", "Triage: last run and oldest serious finding", "Notes of the last triage run", "Findings held"];
+  assert.deepEqual(flows.panels.slice(-7, -3).map(({ title }) => title), titles);
+  assert.deepEqual(titles.slice(1).flatMap((title) => panelOf(title).targets?.map(({ expr }) => expr) ?? []), [
+    'time() - max by (host) (atomaut_triage_last_run_at_seconds{host=~"$host"})', 'time() - min by (host) (atomaut_triage_oldest_serious_at_seconds{host=~"$host"})',
+    'max by (host, result) (atomaut_triage_notes{host=~"$host"})', 'max by (host) (atomaut_triage_held_findings{host=~"$host"})',
+  ]);
 });
 
 const panelOf = (title: string) => present(flows.panels.find((panel) => panel.title === title), "the flows panel with the given title");

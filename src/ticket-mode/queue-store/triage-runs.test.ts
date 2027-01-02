@@ -34,13 +34,20 @@ function bare() {
 
 test("the last run and every verdict are read back, a run or verdict of the same key replacing its record", () => {
   const at = place();
-  assert.deepEqual(triageRecord(at), { lastRun: null, verdicts: [], filings: [] });
+  assert.deepEqual(triageRecord(at), { lastRun: null, lastDone: null, verdicts: [], filings: [] });
   recordTriage(at, run(NOW - DAY));
   recordTriage(at, run(NOW, "running"), [verdict("a", NOW - DAY), verdict("b")]);
   recordTriage(at, run(NOW), [verdict("a")]);
-  assert.deepEqual(triageRecord(at), { lastRun: run(NOW), verdicts: [verdict("a"), verdict("b")], filings: [] });
+  assert.deepEqual(triageRecord(at), { lastRun: run(NOW), lastDone: run(NOW), verdicts: [verdict("a"), verdict("b")], filings: [] });
   dropVerdicts(at, ["a"]);
   assert.deepEqual(triageRecord(at)?.verdicts, [verdict("b")]);
+});
+
+test("HEY-675: the last run that ended done is read beside a later one that did not", () => {
+  const at = place();
+  recordTriage(at, run(NOW - DAY));
+  recordTriage(at, run(NOW, "failed"));
+  assert.deepEqual([triageRecord(at)?.lastRun, triageRecord(at)?.lastDone], [run(NOW, "failed"), run(NOW - DAY)]);
 });
 
 test("a run is kept for 35 days, and a verdict for as long as it is not dropped", () => {

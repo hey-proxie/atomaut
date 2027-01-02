@@ -56,5 +56,5 @@ export type FoundTicket = Readonly<{ key: string; title: string; status: string;
 /** The options of the board's search: whether completed, canceled and duplicate tickets are searched too. */
 export type SearchOptions = Readonly<{ closed?: boolean }>;
 
-/** Which filings `readFilings` reads: of a state, only the groups that hold one of `ids`, and with `text` each member's whole text (HEY-674). */
-export type FilingsAsk = Readonly<{ state?: FilingState; ids?: readonly string[]; text?: boolean }>;
+/** Which filings `readFilings` reads: of a state, only the groups that hold one of `ids`, with `text` each member's whole text (HEY-674), and with `triage` what triage did beside them (HEY-675). */
+export type FilingsAsk = Readonly<{ state?: FilingState; ids?: readonly string[]; text?: boolean; triage?: boolean }>;

@@ -142,7 +142,7 @@ test("A11-264: the hold makes the label first, puts it on the pull request, and 
   ]);
   assert.ok(calls[2].includes("n=18") && calls[2].some((argument) => argument.includes("autoMergeRequest")), "the arm state is read before and after");
   assert.equal(calls[0][5], HOLD_DESCRIPTION);
-  assert.match(calls[0][5], /a round is due, a person holds it, or the queue removed it 3 times/);
+  assert.match(calls[0][5], /The label beside it says why/);
   assert.deepEqual(labels, ["hold:board"]);
 });
 

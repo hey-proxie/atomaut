@@ -3,10 +3,10 @@
 import { LIMIT_UNREADABLE_HOLD_MS, spentOnPane } from "../../../accounts/account-limit-message.ts";
 import type { SpentAllowance } from "../../../accounts/account-limit-message.types.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
-import { HERDR_CALL_MS } from "../../pool/pool-herdr.ts";
 import type { RunPlace } from "../../pool/pool-paths.types.ts";
 import { agentTargetAsync, readScreen } from "../../pool-resume/agent-pane.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { terminalsOf } from "../../terminals/terminals-of.ts";
 import type { AllowanceHold, AllowanceRead } from "../allowance.types.ts";
 import { CLEAR, spentRead, UNKNOWN } from "./read-results.ts";
 
@@ -43,7 +43,7 @@ function readOfSpent(spent: SpentAllowance | null): AllowanceRead {
 }
 
 async function visiblePane(context: PoolContext, place: RunPlace): Promise<string> {
-  return context.herdrCall(["--session", context.settings.herdrSession, "agent", "read", await agentTargetAsync(context, place), "--source", "visible"], HERDR_CALL_MS);
+  return terminalsOf(context).read(await agentTargetAsync(context, place), { part: "screen" });
 }
 
 /**
@@ -80,7 +80,7 @@ export async function cancelLimitMenu(context: PoolContext, place: RunPlace): Pr
 
 async function escapeLimitMenu(context: PoolContext, place: RunPlace): Promise<boolean> {
   try {
-    await context.herdrCall(["--session", context.settings.herdrSession, "agent", "send-keys", await agentTargetAsync(context, place), "esc"], HERDR_CALL_MS);
+    await terminalsOf(context).press(await agentTargetAsync(context, place), ["esc"]);
     return true;
   } catch {
     return false;

@@ -6,7 +6,7 @@ import type { ListedAgent, Occupant } from "./index.types.ts";
 import type { TerminalsFixture } from "./terminals-fixture.types.ts";
 
 /** What the recording terminals answer, and the dependencies the context is built with. */
-export type RigOptions = Readonly<{ deps?: Partial<PoolDependencies>; listed?: readonly ListedAgent[]; occupants?: readonly Occupant[]; sessions?: ReadonlyMap<string, string> }>;
+export type RigOptions = Readonly<{ deps?: Partial<PoolDependencies>; listed?: readonly ListedAgent[]; occupants?: readonly Occupant[]; sessions?: ReadonlyMap<string, string>; screen?: string }>;
 
 export type Rig = {
   made: ReturnType<typeof poolFixture>;

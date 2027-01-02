@@ -35,6 +35,9 @@ export type StackSettle = Readonly<{ number: number; url: string; how: "queued" 
 /** The pull request to hand to the arm bot (contract 1.16): its repository, `owner/name`, and its number. */
 export type StackMergeRequest = Readonly<{ repo: string; number: number }>;
 
+/** The labels {@link CodeHostMergeQueue.labelHoldReason} takes off and puts on (contract 5.22). */
+export type HoldReasonChange = Readonly<{ put?: string; takeOff?: readonly string[] }>;
+
 /** How pull requests get merged: a repository's merge flow, stacks and the arm bot, and the merge queue. */
 export interface CodeHostMergeQueue {
   /**
@@ -67,6 +70,11 @@ export interface CodeHostMergeQueue {
    * from the arm bot, and the board then names the removals alone.
    */
   holdFromQueue?(url: string, isOn: boolean): Promise<boolean>;
+  /**
+   * Contract 5.22 (HEY-694): takes the labels `change.takeOff` off the pull request at `url`, then puts `change.put` on it, making that label in its repository first, and answers whether the labels are now so. Each part of `change` may be absent. It says why the board holds the pull request
+   * and holds nothing itself. REJECTS as {@link holdFromQueue} does, and taking off a label that is not there is done. A host without it leaves the hold with no reason said.
+   */
+  labelHoldReason?(url: string, change: HoldReasonChange): Promise<boolean>;
   /**
    * Contract 5.6 (HEY-396): the head of the pull request at `url` that the merge group at `groupCommit` was built from, which may be older than its head now. Null for "could not ask", and for a group commit that does not say
    * (a squashed or rebased group has one parent).
