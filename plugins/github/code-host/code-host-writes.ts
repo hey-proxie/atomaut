@@ -4,6 +4,7 @@ import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts
 import { rerunFailedChecksAsync, runsOf } from "../checks/check-runs.ts";
 import { asyncGhRunner } from "../gh.ts";
 import { isPullRequestHeldAsync, isPullRequestReleasedAsync } from "../merge-flow/merge-queue.ts";
+import { isReasonLabelledAsync } from "../merge-flow/merge-queue/reason-label.ts";
 import { updateBranchAsync } from "../merge-flow/update-branch.ts";
 import { closePullAsync, commentOnPullAsync } from "../pulls/close-pull.ts";
 import { pullOf as pullAt } from "../pulls/pull-feedback/pull-address.ts";
@@ -37,7 +38,7 @@ export function pullWritesOf({ ghAsync, writingAsync, snapshots }: HostSeams) {
 }
 
 /**
- * The board's one notice on a pull request, edited in place.
+ * What the board says on a pull request: its one notice, edited in place, and the label that says why it holds it.
  * @param seams what the operations are made over
  * @param seams.ghAsync the runner that does not hold the process still
  * @param seams.writingAsync the same, for a write that answers a promise
@@ -45,6 +46,7 @@ export function pullWritesOf({ ghAsync, writingAsync, snapshots }: HostSeams) {
 export function noticeWritesOf({ ghAsync, writingAsync }: HostSeams) {
   return {
     setPullNotice: (url, notice) => writingAsync(repositoriesOf(url), () => setPullNoticeAsync(url, notice, ghAsync)),
+    labelHoldReason: (url, change) => writingAsync(repositoriesOf(url), () => isReasonLabelledAsync(url, change, ghAsync)),
   } satisfies Partial<CodeHost>;
 }
 

@@ -35,6 +35,12 @@ esac
 printf '%s\n' "$*" >> "$GH_RECORD"
 `;
 
+function assertHeldBesideTheHoldAlone(label: string): void {
+  const held = runArmStep(["hold:board", label]);
+  assert.deepEqual([held.writes, held.stdout.includes("held by hold:board")], [[], true], label);
+  assert.equal(runArmStep([label]).writes.length, 1, `${label} alone is armed`);
+}
+
 /**
  * Run `arm-approved`'s arming step for an approved PR carrying `labels`, with the stub for `gh`.
  * The `${{ }}` expressions in its env belong to the runner, so they are left out and supplied here; the minted token only has to exist, since the stub never checks it.
@@ -101,3 +107,9 @@ test("a label name is data, never shell: a hostile hold: label neither runs nor 
   assert.deepEqual(out.writes, []);
   assert.ok(!/^INJECTED/m.test(out.stdout), `a label reached the shell:\n${out.stdout}`);
 });
+
+test("HEY-694: beside hold:board no reason label changes the answer, and a reason label alone holds nothing", { skip: NEEDS_JQ }, () => {
+  for (const label of REASON_LABELS) assertHeldBesideTheHoldAlone(label);
+});
+
+const REASON_LABELS = ["held by a person", "waits for an answer", "worker is fixing", "review asked for changes", "waits for review", "kept failing in the queue", "worker stopped"];

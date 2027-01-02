@@ -9,7 +9,7 @@
   },
   "agentOrg": {
     "concern": "codeHost",
-    "contract": "5.21",
+    "contract": "5.22",
     "description": "GitHub: pull requests, reviews and checks.",
     "setUp": "GitHub connected as the code host",
     "entry": "index.ts",

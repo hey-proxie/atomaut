@@ -11,3 +11,9 @@ export type AsyncHoldChange = { change: (repository: string, number: number) => 
 
 /** What a test's stub `gh` starts from and how GitHub answers the hold: the refusal, the starting state and whether a change leaves it where it was. */
 export type HoldStubOptions = { refuse?: (arguments_: string[]) => string | null; armed?: boolean; queued?: boolean; stays?: boolean };
+
+/** A change to the reason label of one pull request: the pull request, and the labels to take off and the one to put on. */
+export type ReasonChange = Readonly<{ repository: string; number: number; put?: string; takeOff: readonly string[] }>;
+
+/** A reason label to put on one pull request. */
+export type ReasonPut = Readonly<{ repository: string; number: number; label: string }>;
