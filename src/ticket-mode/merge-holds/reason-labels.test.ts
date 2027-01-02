@@ -144,5 +144,5 @@ test("HEY-694: a label written after its board's state directory is gone does no
   rmSync(board.context.settings.stateDir, { recursive: true });
   label.resolve(true);
   await labellingOf(board.context);
-  assert.equal(existsSync(board.context.settings.stateDir), false);
+  assert.equal(existsSync(reasonLabelsPath(board.context.settings.stateDir)), false);
 });

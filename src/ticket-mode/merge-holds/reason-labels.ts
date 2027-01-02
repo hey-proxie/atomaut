@@ -18,7 +18,7 @@ import { reasonsOf } from "./reason.ts";
 import type { LabelDue, LabelledBoard, LabellingContext, MergeReads, PutLabel, PutLabels } from "./reason-labels.types.ts";
 import { recordedHolds } from "./store.ts";
 
-/** The record of each board, once read: its one writer is {@link labelReasons}, so what is held here is what is on disk. */
+/** The record of each board, once read: its one writer is {@link labelReasons}, so it is not read again. */
 const PUT = new WeakMap<PoolContext, PutLabels>();
 
 /** Where the record is, in the board's state at `stateDirectory`. */
