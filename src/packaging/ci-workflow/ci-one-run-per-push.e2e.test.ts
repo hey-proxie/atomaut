@@ -10,7 +10,7 @@ import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import { BODY_CHECKS, bodyEdit, job } from "./ci-one-run-per-push.test.support.ts";
-import type { FakeGhOptions, RunState, World } from "./ci-one-run-per-push.types.ts";
+import type { FakeGhOptions, JobState, RunState, StepState, World } from "./ci-one-run-per-push.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the step's --jq filters with it");
 
@@ -72,7 +72,7 @@ case "$*" in
   "api repos/${REPOSITORY}/git/ref/heads/"*) jq -r "$filter" "$(nth heads)" ;;
   "api repos/${REPOSITORY}/actions/workflows/ci.yml/runs?head_sha="*) jq -r "$filter" "$(nth lists)" ;;
   "api repos/${REPOSITORY}/actions/runs/${RUN_ID}/jobs"*) cat "${directory}/jobs" ;;
-  "run rerun ${RUN_ID} --repo ${REPOSITORY} --failed") echo "rerun requested" ;;
+  "run rerun ${RUN_ID} --repo ${REPOSITORY} --failed"|"run rerun ${RUN_ID} --repo ${REPOSITORY}") echo "rerun requested" ;;
   *) echo "unexpected gh call: $*" >&2; exit 99 ;;
 esac
 `);
@@ -143,8 +143,37 @@ test("a ci run that failed only in lint is not rerun", { skip: NEEDS_JQ }, () =>
   assert.equal(result.reran, false);
 });
 
-test("a ci run that succeeded, was cancelled or was skipped is not rerun: a cancelled run is the board's", { skip: NEEDS_JQ }, () => {
-  for (const conclusion of ["success", "cancelled", "skipped"]) assertNotRerun(conclusion);
+test("a ci run that succeeded or was skipped is not rerun", { skip: NEEDS_JQ }, () => {
+  for (const conclusion of ["success", "skipped"]) assertNotRerun(conclusion);
+});
+
+const cut = (name: string, steps: StepState[] = []) => job(name, "cancelled", steps);
+
+test("HEY-680: a run the changeset check ended is rerun whole, so the jobs the end cut short run again", { skip: NEEDS_JQ }, () => {
+  const jobs = [cut("suite (2)"), cut("lint"), job("changeset / changeset-required", "failure"), job("end-changeset", "failure"), job("gate", "failure")];
+  const result = runRepair({ lists: [[completed("cancelled")]], jobs });
+  assert.equal(result.status, 0, result.out);
+  assert.equal(result.calls.at(-1), `run rerun ${RUN_ID} --repo ${REPOSITORY}`);
+  assert.match(result.out, /ended by body checks alone/);
+});
+
+test("HEY-680: a run ended by another job is not rerun, with its failure read as a failure or as a failed step of a cancelled job", { skip: NEEDS_JQ }, () => {
+  for (const lint of [job("lint", "failure"), cut("lint", [{ name: "npm run lint", conclusion: "failure" }])]) assertEndedByLintNotRerun(lint);
+});
+
+/** That a run `lint` ended, with the changeset check red beside it, is not rerun. */
+function assertEndedByLintNotRerun(lint: JobState): void {
+  const jobs = [lint, job("changeset / changeset-required", "failure"), job("end-lint", "failure"), job("gate", "failure")];
+  const result = runRepair({ lists: [[completed("cancelled")]], jobs });
+  assert.equal(result.reran, false, lint.conclusion);
+  assert.match(result.out, /1 other job\(s\)/);
+}
+
+test("HEY-680: a cancelled run with no failed body check is left to the board", { skip: NEEDS_JQ }, () => {
+  const result = runRepair({ lists: [[completed("cancelled")]], jobs: [cut("changeset / changeset-required"), cut("lint"), job("end-lint", "failure")] });
+  assert.equal(result.status, 0, result.out);
+  assert.equal(result.reran, false);
+  assert.match(result.out, /in no body check/);
 });
 
 test("the newest ci run of the head decides, not an older cancelled one", { skip: NEEDS_JQ }, () => {

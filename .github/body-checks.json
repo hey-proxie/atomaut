@@ -4,5 +4,5 @@
     { "job": "test-titles", "add": "a `Tests-removed: <how many> -- <why>` line" },
     { "job": "suite (1)", "step": "The declared Closes", "add": "a `Closes` line that matches what GitHub will close" }
   ],
-  "follows": ["gate"]
+  "follows": ["gate", "end-suite", "end-typecheck", "end-lint", "end-lint-types", "end-ui", "end-changeset", "end-release-dry-run", "end-release-age", "end-test-titles", "end-slow-core", "end-host-tests"]
 }

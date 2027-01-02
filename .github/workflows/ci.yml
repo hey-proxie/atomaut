@@ -208,6 +208,10 @@ jobs:
   typecheck:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # The workflow check's warning about a job that became slower reads the job times.
+      actions: read
     steps:
       - uses: actions/checkout@v7
         id: checkout
@@ -232,6 +236,12 @@ jobs:
       # (`npx --package @hey-proxie/toolchain layout-check`) can run it; this step still calls it by path, which needs no `npx` resolution and fires the same file's main guard.
       - name: The layout check -- a single-package repository has its package at the root, with no workspace that lists packages
         run: node src/project/layout-check.ts
+      # THE WORKFLOW CHECK (HEY-680), published in `@hey-proxie/toolchain` beside the layout check: a time limit on every job, called workflows included, a newer push that ends the older run,
+      # early ending set up right, and no `actions: write` beside a job that runs code. `GH_TOKEN` is for its warning about a job that became slower, which fails nothing.
+      - name: The workflow check -- every job has a time limit, and a pull request's run ends at its first failure
+        run: node node_modules/@hey-proxie/toolchain/dist/workflow-check.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
       # THE PROGRAM MUST NOT SHRINK QUIETLY: a typecheck that passes because `exclude` grew, or `include` stopped matching, is a check that checks nothing. 429 files were in the
       # program when this job was added (201 of the 227 `*.test.ts`, 195 of the 219 `@ts-check` `.mjs`) and 473 once the burn-down of a11ign/a11ign#3571 left four files in `exclude`; the
       # floor is below that so a deletion does not trip it, and an `exclude` that swallows a hundred files does. Raise it as the list shrinks.
@@ -725,6 +735,131 @@ jobs:
           GROUP: ${{ matrix.group }}
           FILES: ${{ steps.chosen.outputs.files }}
         run: systemd-run --user --scope --quiet -- node scripts/host-tests/host-tests.ts --group "$GROUP" --files "$FILES"
+  # A PULL REQUEST'S RUN ENDS AT ITS FIRST FAILURE (HEY-680): each job has an `end-<job>` beside it, which GitHub skips while that job is well. It holds `actions: write` to cancel the run, so it
+  # does nothing else: no checkout, no install, no code of this repository (the ticket's Decision of 2027-01-01). A job cut at its time limit reads `cancelled`, where `failure()` is false, hence the
+  # `needs` results. Only a pull request's run is ended: a merge-queue or push run goes to the end. A matrix job is ended once all its legs are over. A new job gets its `end-` job too, in `gate`'s `needs`
+  # and in `.github/body-checks.json`'s `follows`.
+  end-suite:
+    needs: suite
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.suite.result == 'failure' || needs.suite.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@77da77932b971a5565ca8f0c081e854e6647a20d # v0.23.1
+        with: { failed-job: suite }
+
+  end-typecheck:
+    needs: typecheck
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.typecheck.result == 'failure' || needs.typecheck.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@77da77932b971a5565ca8f0c081e854e6647a20d # v0.23.1
+        with: { failed-job: typecheck }
+
+  end-lint:
+    needs: lint
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.lint.result == 'failure' || needs.lint.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@77da77932b971a5565ca8f0c081e854e6647a20d # v0.23.1
+        with: { failed-job: lint }
+
+  end-lint-types:
+    needs: lint-types
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.lint-types.result == 'failure' || needs.lint-types.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@77da77932b971a5565ca8f0c081e854e6647a20d # v0.23.1
+        with: { failed-job: lint-types }
+
+  end-ui:
+    needs: ui
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.ui.result == 'failure' || needs.ui.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@77da77932b971a5565ca8f0c081e854e6647a20d # v0.23.1
+        with: { failed-job: ui }
+
+  end-changeset:
+    needs: changeset
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.changeset.result == 'failure' || needs.changeset.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@77da77932b971a5565ca8f0c081e854e6647a20d # v0.23.1
+        with: { failed-job: changeset }
+
+  end-release-dry-run:
+    needs: release-dry-run
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.release-dry-run.result == 'failure' || needs.release-dry-run.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@77da77932b971a5565ca8f0c081e854e6647a20d # v0.23.1
+        with: { failed-job: release-dry-run }
+
+  end-release-age:
+    needs: release-age
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.release-age.result == 'failure' || needs.release-age.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@77da77932b971a5565ca8f0c081e854e6647a20d # v0.23.1
+        with: { failed-job: release-age }
+
+  end-test-titles:
+    needs: test-titles
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.test-titles.result == 'failure' || needs.test-titles.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@77da77932b971a5565ca8f0c081e854e6647a20d # v0.23.1
+        with: { failed-job: test-titles }
+
+  end-slow-core:
+    needs: slow-core
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.slow-core.result == 'failure' || needs.slow-core.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@77da77932b971a5565ca8f0c081e854e6647a20d # v0.23.1
+        with: { failed-job: slow-core }
+
+  end-host-tests:
+    needs: host-tests
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.host-tests.result == 'failure' || needs.host-tests.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@77da77932b971a5565ca8f0c081e854e6647a20d # v0.23.1
+        with: { failed-job: host-tests }
+
 
   # THE ONE CONTEXT `main` REQUIRES (a11ign/a11ign#3986), and the only way `typecheck` is required without an admin's act. `typecheck` is a job of its own so a type error does not wait
   # for the suite, but a job nobody requires is advisory: `rules/branches/main` listed `gate` alone and whether classic protection listed `typecheck` is admin-only to read, so the
@@ -736,11 +871,15 @@ jobs:
   # false by design (a push has no pull request; a11ign/a11ign#4139), and `ui` on a draft pull request, which waits for `ready_for_review` (A11-363 review). Everywhere else a skip means a job that did not run for a reason nobody wrote, so on `pull_request` and
   # `merge_group` the only green is `success` from all eleven, and `suite`, `typecheck`, `lint`, `lint-types` and `ui` must be `success` on a push too.
   gate:
-    needs: [suite, typecheck, lint, lint-types, ui, changeset, release-dry-run, release-age, test-titles, slow-core, host-tests]
-    if: always() && !cancelled()
+    needs: [suite, typecheck, lint, lint-types, ui, changeset, release-dry-run, release-age, test-titles, slow-core, host-tests, end-suite, end-typecheck, end-lint, end-lint-types, end-ui, end-changeset, end-release-dry-run, end-release-age, end-test-titles, end-slow-core, end-host-tests]
+    if: ${{ always() && (!cancelled() || (github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # To force-cancel a run that a newer one replaced. This job runs no code of this repository.
+    permissions:
+      actions: write
     steps:
+      - uses: hey-proxie/toolchain/actions/run-verdict@77da77932b971a5565ca8f0c081e854e6647a20d # v0.23.1
       - name: The suite, the typecheck, the two lints, the UI, the changeset check, the release dry run, the release-age hold, the test-titles check, the slow-core check and the host tests all succeeded
         env:
           EVENT: ${{ github.event_name }}

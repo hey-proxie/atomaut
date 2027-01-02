@@ -11,7 +11,7 @@ import { delimiter, dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 import { attemptAsync } from "../../lib/attempt.ts";
-import { REVIEWER_MODEL } from "../../review/review-eval/reviewer.ts";
+import { REVIEWER_MODEL } from "../../review/review-eval/reviewer-model.ts";
 import { codexTokensOf } from "../../run-eval/codex-reviewer.ts";
 import type { CodexRead, FolderWork } from "./second-reader.types.ts";
 import type { ReaderReply, Seams } from "./triage.types.ts";

@@ -14,6 +14,7 @@ import { MONITORING_ROWS } from "../config-schema-monitoring.ts";
 import { OPERATOR_ROWS } from "../config-schema-operator.ts";
 import { OVERLAP_ROWS } from "../config-schema-overlap.ts";
 import { TRACKER_ROWS } from "../config-schema-tracker.ts";
+import { TRIAGE_ROWS } from "../config-schema-triage.ts";
 
 const HOST = "host.json" as const;
 
@@ -82,7 +83,7 @@ export const TICKET_RUN_ROWS: readonly SchemaEntry[] = [
     explanation: "Matched without regard to case against the finding's description; a match of it or of title gathers the finding.", breaks: "A pattern that does not compile is refused by key. A description that cites the matched words as evidence is gathered too.", edit: { editable: false, why: "an object is changed as a whole: edit tickets.filing" } },
   { key: "tickets.filing.staleDays", file: HOST, group: "Workers", type: "number of days above 0", absent: "default", default: "2",
     explanation: "The age in days past which the ticket a worker's finding becomes opens by saying how long ago it was found, so it is checked first that it still happens (HEY-609).", breaks: "Not a number above 0 is refused by name.", edit: { editable: false, why: "an object is changed as a whole: edit tickets.filing" } },
-  ...FLEET_COMMAND_ROWS, ...IDLE_FILL_ROWS, ...OPERATOR_ROWS, ...MESSAGING_ROWS, ...MONITORING_ROWS, ...EVENT_SOURCES_ROWS,
+  ...FLEET_COMMAND_ROWS, ...IDLE_FILL_ROWS, ...OPERATOR_ROWS, ...TRIAGE_ROWS, ...MESSAGING_ROWS, ...MONITORING_ROWS, ...EVENT_SOURCES_ROWS,
   { key: "tickets.suggestMinSample", file: HOST, group: "Workers", type: "whole number of runs, 1 or more", absent: "default", default: "20",
     explanation: "How many past runs of one model and effort, on tickets with the same label in the same repository, the queue footer needs before it suggests that model and effort for the selected tickets. The suggestion says its first-pass rate and its sample size, and only advises: the run starts on the model and effort the person queues. A run is read from the outcome log, and counts once the reviewer has reviewed it: it passed first time when each of its pull requests was approved at its first review, as the Outcomes view counts it.", breaks: "Not a whole number of 1 or more refuses the board's start, naming the setting. Too low suggests from a handful of runs.", edit: { editable: true, input: "number", applies: "board" } },
   { key: "tickets.evalTokenCap", file: HOST, group: "Workers", type: "whole number of tokens, 1 or more", absent: "default", default: "300000000",

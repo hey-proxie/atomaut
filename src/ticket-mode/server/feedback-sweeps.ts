@@ -39,6 +39,7 @@ export const STALL_LOOK_MS = 15_000;
  * @param board.idleFill fills the idle slots from the ready backlog
  * @param board.retro writes the daily lessons
  * @param board.operator runs the operator's sweep
+ * @param board.triage judges the held findings, and records what it would do
  * @param board.ciLedger writes the CI ledger
  * @param board.history cuts the history the ledger has not counted
  * @param board.cloneInstall refreshes the clones' installs
@@ -84,6 +85,7 @@ function featureSweeps(board: BoardSweeps): FeedbackSweep[] {
     ...(board.idleFill === undefined ? [] : [{ sweep: board.idleFill, failure: "the idle slots could not be filled from the ready backlog" }]),
     ...(board.retro === undefined ? [] : [{ sweep: board.retro, failure: "the daily retro could not write the lessons" }]),
     ...(board.operator === undefined ? [] : [{ sweep: board.operator, failure: "the operator run could not read the board or its ledger" }]),
+    ...(board.triage === undefined ? [] : [{ sweep: board.triage, failure: "the triage run could not read the board or record itself" }]),
   ];
 }
 

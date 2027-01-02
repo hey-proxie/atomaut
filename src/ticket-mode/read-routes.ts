@@ -172,12 +172,14 @@ function suggestionRead(board: Pick<ReadBoard, "settings" | "known">, query: URL
 
 /** The new-ticket requests, each with its status, as the page shows them, read from `queue`. */
 export function writersViewOf(queue: Queue) {
-  return { runs: (queue.writers ?? []).filter(isTicketWriter).map(writerViewOf) };
+  const runs = (queue.writers ?? []).filter(isTicketWriter);
+  return { runs: runs.map((run) => writerViewOf(run, runs)) };
 }
 
-/** A new-ticket request as the page shows it: its status, and the tickets it filed, each with its key and address (A11-135). `run` is the request. */
-function writerViewOf(run: TicketWriterRun) {
-  return { ...shownWriter(run), status: writerStatus(run) };
+/** A new-ticket request as the page shows it: its status, and the tickets it filed, each with its key and address (A11-135). `run` is the request, one of `runs`. One a retry mended shows as done with the retry's result, and names the retry as `mendedBy` (HEY-691). */
+function writerViewOf(run: TicketWriterRun, runs: readonly TicketWriterRun[]) {
+  const shown = shownWriter(run, runs);
+  return { ...shown, status: shown.mendedBy === undefined ? writerStatus(run) : "done" as const };
 }
 
 /**

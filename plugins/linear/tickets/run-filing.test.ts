@@ -2,32 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
+import { testEach } from "../../../src/lib/test-each.ts";
 import { fileRunTickets } from "../../../src/ticket-mode/run-filing/file.ts";
 import { writtenTicketsOf } from "../../../src/ticket-mode/run-filing/tickets.ts";
 import { LINEAR_API, linearSource } from "../linear.ts";
 import { label, labelsAsked } from "./fake-labels.test.support.ts";
 import type { FoundLabel } from "./team-label.types.ts";
 import type { QueryBody } from "./tracker-writes.types.ts";
-
-/** A Linear that answers each GraphQL request with the next of `pages`, recording each request's query and variables. */
-function linear(pages: unknown[]) {
-  const { fetch, sent } = recorded(pages);
-  return { sent, filer: linearSource({ key: "k", fetch, ticketLabel: "Ticket mode" }).runFiling };
-}
-
-/**
- * A fetch that answers each GraphQL request with the next of `pages`, and the requests it was sent.
- * @param pages the answers, in order
- */
-function recorded(pages: unknown[]) {
-  const sent: QueryBody[] = [];
-  const fetch = (async (url: string, init: RequestInit = {}) => {
-    assert.equal(url, LINEAR_API);
-    sent.push(JSON.parse(String(init.body)));
-    return Response.json(pages.shift() ?? { errors: [{ message: "no page left" }] }, { status: 200 });
-  }) as typeof globalThis.fetch;
-  return { fetch, sent };
-}
 
 const TEAM = { id: "team-a11", key: "A11" };
 const ONE_TEAM = { data: { teams: { nodes: [TEAM] } } };
@@ -127,6 +108,43 @@ test("HEY-579: a ticket label set with its group still refuses a writer's ticket
   const { source } = workspace(HELD, "Goal › Ticket mode");
   await assert.rejects(source.runFiling.resolve({ ...WRITTEN, labels: ["Ticket mode"] }), /has no label named Goal › Ticket mode \(tickets/);
 });
+
+/** Linear's answer to the label look-up with the one label `node` spells, in the shape its GraphQL query asks for: `id name isGroup team { id } parent { name }`. */
+const LABEL_ANSWER = (node: string) => JSON.parse(`{"data":{"issueLabels":{"nodes":[${node}]}}}`) as unknown;
+
+testEach("HEY-691: the board's label is found however its group is written", [
+  { name: "a workspace label in the group Goal", node: '{"id":"mode","name":"Ticket mode","isGroup":false,"team":null,"parent":{"name":"Goal"}}' },
+  { name: "a team label in no group, as team HEY holds it", node: '{"id":"mode","name":"Ticket mode","isGroup":false,"team":{"id":"team-a11"},"parent":null}' },
+], async ({ node }) => {
+  for (const name of ["Ticket mode", "Goal › Ticket mode", "Goal/Ticket mode"]) await assertFound(node, name);
+});
+
+/** Asserts that a ticket labelled `name` is filed with the label when Linear answers `node`. */
+async function assertFound(node: string, name: string) {
+  const { filer } = linear([ONE_TEAM, LABEL_ANSWER(node)]);
+  const { input } = await filer.resolve({ ...WRITTEN, labels: [name] });
+  assert.deepEqual(input.labelIds, ["mode"], name);
+}
+
+/** A Linear that answers each GraphQL request with the next of `pages`, recording each request's query and variables. */
+function linear(pages: unknown[]) {
+  const { fetch, sent } = recorded(pages);
+  return { sent, filer: linearSource({ key: "k", fetch, ticketLabel: "Ticket mode" }).runFiling };
+}
+
+/**
+ * A fetch that answers each GraphQL request with the next of `pages`, and the requests it was sent.
+ * @param pages the answers, in order
+ */
+function recorded(pages: unknown[]) {
+  const sent: QueryBody[] = [];
+  const fetch = (async (url: string, init: RequestInit = {}) => {
+    assert.equal(url, LINEAR_API);
+    sent.push(JSON.parse(String(init.body)));
+    return Response.json(pages.shift() ?? { errors: [{ message: "no page left" }] }, { status: 200 });
+  }) as typeof globalThis.fetch;
+  return { fetch, sent };
+}
 
 test("HEY-579: a writer's ticket with no team and no parent is filed in the team tickets.pick names", async () => {
   const { fetch, sent } = recorded([{ data: { teams: { nodes: [{ id: "team-ops", key: "OPS" }] } } }]);

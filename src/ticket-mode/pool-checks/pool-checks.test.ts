@@ -116,6 +116,14 @@ test("A11-179: a check red on another run's pull request in the same repository 
   assert.deepEqual([...names], [], "a run's own pull request is not another's");
 });
 
+test("HEY-680: the job that ended the run for a check held as red on main is not answered as the run's own, and takes that check's ticket", async () => {
+  const { ctx: context, host } = world({ [job(1)]: REFUSAL, [job(2)]: TEST_FAILED });
+  const answer = await answerChecks(context, own(), { open: [{ url: OWN_URL, read: feedback(["refusalOwners", "end-refusalOwners", "gate"]) }], foreign: onMain() });
+  assert.equal(answer.feedback, null);
+  assert.deepEqual(answer.heads[OWN_URL]?.notOurs, { refusalOwners: "A11-127", "end-refusalOwners": "A11-127", gate: "A11-127" });
+  assert.deepEqual(host.checksAndClaims.reruns, []);
+});
+
 test("A11-429: a check main reports passing is the run's own even when other runs' pull requests fail it too, so a batch that failed one check together does not hold itself for ever", async () => {
   const { ctx: context, host } = world({ [job(1)]: TEST_FAILED });
   const mine = own();

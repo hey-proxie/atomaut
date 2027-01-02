@@ -1,5 +1,8 @@
 // @ts-check
-import { type Queue, replace } from "../queue-entries-and-outcomes.ts";
+import { changeApartFromRecords } from "../../decisions/board-records.ts";
+import { isAskingForWork } from "../../decisions/decisions-change.ts";
+import { type Entry, type Queue, replace } from "../queue-entries-and-outcomes.ts";
+import { scopeWithDecisions } from "../rounds/round-scope.ts";
 import type { TicketTextRead } from "./queue-held-text.types.ts";
 
 /**
@@ -14,8 +17,15 @@ export function ticketTextRead(queue: Queue, key: string, read: TicketTextRead):
   const { description, updatedAt } = read;
   return replace(queue, key, (entry) => {
     if (entry.ticket.description === description || isOlder(updatedAt, entry.ticket.updatedAt)) return entry;
-    return { ...entry, ticket: { ...entry.ticket, description, ...(updatedAt && { updatedAt }) } };
+    return widenedByRead({ ...entry, ticket: { ...entry.ticket, description, ...(updatedAt && { updatedAt }) } }, entry.ticket.description);
   });
+}
+
+/** The run `entry`, whose ticket has just been read anew over the text `before`: a round that is queued or running also holds the pull requests the Decisions added since name, or all of them when they name none (HEY-694). PURE. */
+function widenedByRead(entry: Entry, before: string | undefined): Entry {
+  if (entry.phase === "finished" || entry.roundScope === undefined) return entry;
+  const change = changeApartFromRecords(before, entry.ticket.description, entry.boardRecords);
+  return isAskingForWork(change) ? scopeWithDecisions(entry, change.added.join("\n")) : entry;
 }
 
 /** Whether the time `read` is before the time `held`, both ISO; false when either is missing. PURE. */

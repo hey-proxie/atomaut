@@ -5,6 +5,7 @@
  * `other` is every red the board handles as it always has, a fact it could not read included: it never says "nothing to do" on a guess. `unedited` is red on the description alone, with the check failed since the last edit;
  * `waiting` is edited since, with the rerun still to come; `not-rerun` is edited since, with no rerun started {@link BODY_RERUN_START_MS} after it could have.
  */
+import { isEndJobName } from "../../ci/newest-check-run.ts";
 import type { CiJob, FailingCheck } from "../../plugins/contracts/code-host.ts";
 import { runIdOf } from "../pr-state-machine/merge-queue-reruns.ts";
 import type { BodyFacts, BodyJob, BodyRed, EndedCheck } from "./body-rerun.types.ts";
@@ -75,12 +76,14 @@ const isCheckOf = ({ job, step }: BodyCheck, failed: CiJob): boolean =>
 /**
  * Whether only a follower of `list` is red in `feedback`, the description was edited, and the `run` has not completed with a rerun of listed jobs alone: its red is the earlier attempt's, and the rerun of the body checks is under way. The jobs of
  * the rerun are those still to run and those that ended after that red; the ones an attempt carries over keep their earlier end.
+ * A run that was ended at its first failure (HEY-680), which an `end-` job among the followers says, is rerun whole, so any job may be one of its rerun.
  */
 function isRerunUnderWay({ list, feedback, run }: BodyFacts): boolean {
   const isFollowerAlone = feedback.failures.length > 0 && feedback.failures.every(({ name }) => list.follows.includes(name));
   const { failedAt, bodyEditedAt } = feedback;
   const isUntold = typeof bodyEditedAt !== "number" || failedAt === null;
   if (isUntold || !isFollowerAlone || run.status === "completed") return false;
+  if (feedback.failures.some(({ name }) => isEndJobName(name))) return true;
   const reran = (run.jobList ?? []).filter((job) => job.status !== "completed" || (timeOf(job.completedAt) ?? 0) > failedAt);
   return reran.every(({ name }) => list.follows.includes(name) || list.checks.some(({ job }) => job === name));
 }

@@ -5,7 +5,7 @@ import type { KindRule, LogUnit } from "./board-log-kinds.types.ts";
  */
 
 /** The kinds `board_log` filters by. */
-export const LOG_KINDS = ["fill", "watchdog", "reviewer", "start", "error", "operator"] as const;
+export const LOG_KINDS = ["fill", "watchdog", "reviewer", "start", "error", "operator", "triage"] as const;
 export type LogKind = (typeof LOG_KINDS)[number];
 
 /** Whether `word` is one of {@link LOG_KINDS}. PURE. */
@@ -20,14 +20,16 @@ const RULES: Readonly<Record<LogKind, KindRule>> = {
   reviewer: (_unit, text) => /\b(?:reviewer|re-review|review|verdict)\b/i.test(text),
   start: (_unit, text) => text.startsWith("start: ") || text.includes("was started again in"),
   operator: (_unit, text) => text.startsWith("operator: "),
+  triage: (_unit, text) => text.startsWith("triage: "),
   error: (_unit, text) => /^ERROR\b/.test(text) || /\b(?:failed|could not)\b/i.test(text) || /Main process exited, code=/.test(text),
 };
 
 /**
- * Every kind `text`, a line of `unit`'s log, is, in {@link LOG_KINDS}'s order; none when no rule names it. A line of the operator run is that kind alone: its words are a model's and a tool's, not the board's own reviewer or error state. PURE.
+ * Every kind `text`, a line of `unit`'s log, is, in {@link LOG_KINDS}'s order; none when no rule names it. A line of the operator run or of triage is that kind alone: its words are a model's and a tool's, not the board's own reviewer or error state. PURE.
  * The board's log calls carry no kind, so a kind is read from the fixed prefixes and, for the reviewer and error lines, from their words.
  */
 export function kindsOf(unit: LogUnit, text: string): LogKind[] {
-  if (RULES.operator(unit, text)) return ["operator"];
+  const own = (["operator", "triage"] as const).find((kind) => RULES[kind](unit, text));
+  if (own !== undefined) return [own];
   return LOG_KINDS.filter((kind) => RULES[kind](unit, text));
 }
