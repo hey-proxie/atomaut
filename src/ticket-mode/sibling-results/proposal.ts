@@ -1,6 +1,6 @@
 /** A shared reason as the one question put to the owner (HEY-656): one filing for each parent and kind, which a later sibling updates. PURE. */
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { LeftoversFile, Proposal, SharedFound as Found, SharedPlace } from "./sibling-results.types.ts";
+import type { LeftoversFile, Proposal, SharedFound, SharedPlace } from "./sibling-results.types.ts";
 
 /** What the id of a shared reason's filing starts with. */
 export const SAME_REASON_PREFIX = "same-reason:";
@@ -14,15 +14,15 @@ const REASON_SHOWN = 300;
  * The proposals of `files`, one for each id. When several siblings' files hold one, the newest counts. A parent's own shared reason has the id of its children's, and the two are put together so that neither hides the other.
  */
 export function proposalsOf(files: readonly LeftoversFile[]): Proposal[] {
-  const newest = new Map<string, Found>();
+  const newest = new Map<string, SharedFound>();
   const oldestFirst = files.toSorted((a, b) => a.at - b.at).flatMap(foundIn);
   for (const found of oldestFirst) newest.set(`${found.id} ${found.isOwn}`, found);
   return Map.groupBy(newest.values(), ({ id }) => id).entries().map(([id, each]) => proposalOf(id, each)).toArray();
 }
 
-const foundIn = ({ ticket, parent, at, shared }: LeftoversFile): Found[] => shared.map(({ kind, places }) => ({ id: `${SAME_REASON_PREFIX}${parent ?? ticket}:${kind}`, isOwn: parent === null, kind, places, at }));
+const foundIn = ({ ticket, parent, at, shared }: LeftoversFile): SharedFound[] => shared.map(({ kind, places }) => ({ id: `${SAME_REASON_PREFIX}${parent ?? ticket}:${kind}`, isOwn: parent === null, kind, places, at }));
 
-function proposalOf(id: string, found: readonly Found[]): Proposal {
+function proposalOf(id: string, found: readonly SharedFound[]): Proposal {
   const [{ kind }] = found;
   const places = found.flatMap((each) => each.places);
   const tickets = new Set(places.flatMap((place) => place.tickets)).values().toArray().toSorted(compareCodeUnits);

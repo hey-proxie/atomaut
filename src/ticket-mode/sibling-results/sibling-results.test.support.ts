@@ -4,7 +4,8 @@ import { placesOf } from "./places.ts";
 import { leftoversOf } from "./read.ts";
 import { marked, sharedReasons } from "./reasons.ts";
 import { foundBy, REPLAYED } from "./replay.fixtures.test.support.ts";
-import type { Leftover, SavedSibling } from "./sibling-results.types.ts";
+import type { SavedSibling } from "./sibling-results.test.types.ts";
+import type { Leftover } from "./sibling-results.types.ts";
 
 /** A leftover of `ticket` at `place` for `reason`. */
 export const leftover = (ticket: string, place: string, reason = "The page's own time"): Leftover => marked({ place, reason }, ticket);

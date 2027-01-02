@@ -40,7 +40,7 @@ Not ranked:
 
 ## What finished tickets left
 
-When a ticket's pull requests have merged, the board saves what they left unfixed in `leftovers.json` in that ticket's folder, at most 5 tickets a refresh. A read that fails is said in the board's log and tried again.
+When a ticket's pull requests have merged, the board saves what they left unfixed in `leftovers.json` in that ticket's folder, at most 5 tickets a refresh, and saves it again when the ticket merges another pull request. A read that fails is said in the board's log and tried again.
 
 - **A leftover** is a table row, when a column after the first is headed with a word such as cause, reason, why, seen, lead or ruled out; or, under a heading such as "Left" or "Open", a list item with a bold label or a `###` section. Nothing under a heading that starts with "Fixed" or "Moved" is one, nor a row that says there is nothing to fix.
 - **The same place is one leftover:** the same page number with an overlapping unit, or, without a number, the same words.

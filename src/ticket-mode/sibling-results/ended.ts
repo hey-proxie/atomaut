@@ -1,5 +1,5 @@
 /**
- * When a ticket ends (HEY-656): the first refresh that sees a finished ticket's pull requests merged saves its leftovers, its parent and the reasons it shares with its siblings. A read that fails writes nothing and is tried again.
+ * When a ticket ends (HEY-656): the first refresh that sees a finished ticket's pull requests merged saves its leftovers, its parent and the reasons it shares with its siblings, and saves them again when the ticket has merged another. A read that fails writes nothing and is tried again.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
 import { recordedPullState, settledByPulls } from "../board-view/pull-requests/pull-settled.ts";
@@ -23,7 +23,7 @@ const failed = new WeakMap<PoolContext, Set<string>>();
 const covered = new WeakMap<PoolContext, Set<string>>();
 
 /**
- * Save the leftovers of each finished ticket that has none saved, at most {@link READ_PER_PASS} a refresh. A code host that reads no merged pull request gives none.
+ * Save the leftovers of each finished ticket that has a merged pull request they were not read from, at most {@link READ_PER_PASS} a refresh. A code host that reads no merged pull request gives none.
  * @param context the pool's context
  */
 export async function syncSiblingResults(context: PoolContext): Promise<void> {

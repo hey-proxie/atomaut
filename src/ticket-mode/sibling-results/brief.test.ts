@@ -13,7 +13,7 @@ import { batchDirectory, ticketDirectory } from "../pool/pool.ts";
 import { FINDINGS_GIVEN_FILE } from "../worker-files/worker-files.ts";
 import { SECTION_CHARS } from "./brief.ts";
 import { leftover, saveReplayed, saveSibling } from "./sibling-results.test.support.ts";
-import type { PlannedGiven, SaveLeft, ShownRow } from "./sibling-results.types.ts";
+import type { PlannedGiven, SaveLeft, ShownRow } from "./sibling-results.test.types.ts";
 
 const manySiblings = async (stateDirectory: string): Promise<void> => {
   for (let ticket = 0; ticket < 10; ticket += 1) {

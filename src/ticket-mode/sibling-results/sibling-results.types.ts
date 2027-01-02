@@ -58,15 +58,6 @@ export type Open = { place: string; lines: string[]; level: number | null };
 /** The ticket a brief's section is for, the path of the file with every leftover, and the section's heading. */
 export type Asked = Readonly<{ key: string; parent: string; full: string; title: string }>;
 
-/** A finished sibling's leftovers, as the tests save them. */
-export type SavedSibling = Readonly<{ ticket: string; parent: string | null; at?: number; leftovers: readonly Leftover[] }>;
-
-/** What a test sets up before a planning run: what the siblings left in the state directory, and each ticket's parent. */
-export type PlannedGiven = { save?: SaveLeft; parents?: Record<string, string> };
-
-/** What a test reads of a row of the findings given. */
-export type ShownRow = { key: string; siblings?: string[] };
-
 /** What a refresh reads merged pull requests with, and the tickets whose last read failed. */
 export type Reading = Readonly<{ read: FindingsRead; behind: Set<string> }>;
 
@@ -90,9 +81,6 @@ export type Grouping = Readonly<{ entries: readonly Entry[]; groups: Groups }>;
 
 /** Which entries are one place. */
 export type Groups = { join(one: number, two: number): void; rootOf(index: number): number };
-
-/** Writes in a state directory what the siblings left. */
-export type SaveLeft = (stateDirectory: string) => Promise<void> | void;
 
 /** One file's shared reason, under the id it is held as; `isOwn` for a ticket with no parent. */
 export type SharedFound = Readonly<{ id: string; isOwn: boolean; kind: string; places: readonly SharedPlace[]; at: number }>;
