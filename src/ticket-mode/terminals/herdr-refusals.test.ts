@@ -58,6 +58,6 @@ test("HEY-697: a start whose shell could not be scoped says so under the run's n
   const opened = { pane: "w1:p1", workspace: "w1" };
   Object.assign(context, { herdrCall: noShell, terminals: { start: async (order: StartOrder) => { await order.beforeAgent(opened.pane); return opened; } } });
   const written = stderrOf(running);
-  await startAgent(context, { name: "t-nbf-1", dir: "/work/x", folder: "/work/x", repos: [] }, { env: {}, tail: [], what: "NBF-1" });
+  await startAgent(context, { name: "t-nbf-1", dir: "/work/x", folder: "/work/x" }, { env: {}, tail: [], what: "NBF-1" });
   assert.match(written.join(""), /^ticket:serve: NBF-1: run scope not made/m);
 });
