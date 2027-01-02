@@ -11,6 +11,7 @@ import { isAccessRefusal } from "../pool-settle/pool-push-check.ts";
 import type { PushCheck } from "../pool-settle/pool-push-check.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { holdRepository, holdWords, releaseRepository, releaseSettledPushHolds, settledBy, transferHold } from "./holds.ts";
+import { isCloneGone } from "./live-clones.ts";
 import type { FailedCheck } from "./push-hold.types.ts";
 
 /**
@@ -61,13 +62,14 @@ function releaseForPush(queue: Queue, repository: string, now: number): Queue {
 }
 
 /**
- * Hold the repository a push was refused in, and say so in the log when the hold is new.
+ * Hold the repository a push was refused in, and say so in the log when the hold is new. A run still working in a clone whose line left the host file holds nothing (HEY-705).
  *
  * @param context the pool
  * @param key the ticket whose check set it
  * @param failed the check that failed, with the checkout it failed in
  */
 function holdAfterRefusal(context: PoolContext, key: string, failed: FailedCheck): void {
+  if (isCloneGone(context, failed.repo)) return;
   const hold = { kind: "push" as const, reason: withoutRepositoryPrefix(failed), since: context.now(), by: key };
   const standing = context.store.get().repoHolds?.[failed.repo];
   update(context, (queue) => holdRepository(queue, failed.repo, hold));

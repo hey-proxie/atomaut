@@ -16,6 +16,7 @@ import type { StartReadsState } from "../pool-start/pool-start-reads.types.ts";
 import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import { holdRepository, holdWords, isExemptFromHolds, releaseRepository, reposOfEntry, transferHold } from "./holds.ts";
+import { clonesInForce, isCloneGone } from "./live-clones.ts";
 import type { Heard, NameReading, Reading } from "./push-access.types.ts";
 
 /** How long a yes or a no is kept before the code host is asked again. */
@@ -52,7 +53,7 @@ function watched(context: PoolContext): readonly string[] {
   const { entries, repoHolds: repositoryHolds = {} } = context.store.get();
   const queued = entries.filter((entry) => entry.phase === "queued" && !isExemptFromHolds(entry)).flatMap(reposOfEntry);
   const held = Object.entries(repositoryHolds).filter(([, hold]) => hold.kind === "access").map(([repository]) => repository);
-  return [...new Set([...Object.keys(context.settings.clones), ...queued, ...held])];
+  return [...new Set([...Object.keys(clonesInForce(context)), ...queued, ...held])];
 }
 
 /**
@@ -62,8 +63,9 @@ function watched(context: PoolContext): readonly string[] {
  * @param repository a clone key or an `owner/name`
  */
 function isAskable(context: PoolContext, repository: string): boolean {
-  const { codeHost, settings: { clones } } = context;
+  const { codeHost } = context;
   if (codeHost.canPushTo === undefined || codeHost.currentRepositoryName === undefined) return false;
+  const clones = clonesInForce(context);
   return Object.hasOwn(clones, repository) || (SLUG.test(repository) && Object.keys(clones).length > 0);
 }
 
@@ -117,6 +119,16 @@ export function isRefusalFresh(context: PoolContext, repository: string): boolea
 }
 
 /**
+ * Forget when `repository` was asked about and what was heard, so a line put back in the host file is asked about at once.
+ *
+ * @param context the pool
+ * @param repository the clone key that left the host file
+ */
+export function forgetPushAnswer(context: PoolContext, repository: string): void {
+  heardBy(context).delete(repository);
+}
+
+/**
  * Ask the code host about every repository that is due, and hold or release each by its answer.
  *
  * @param context the pool
@@ -150,7 +162,7 @@ function releaseForgotten(context: PoolContext, repository: string): void {
 }
 
 /**
- * Ask about one repository and record the answer.
+ * Ask about one repository and record the answer. The answer for a clone whose line left the host file while the question was out is dropped (HEY-705).
  *
  * @param context the pool
  * @param repository a clone key or an `owner/name`
@@ -158,6 +170,7 @@ function releaseForgotten(context: PoolContext, repository: string): void {
  */
 async function checkRepository(context: PoolContext, repository: string, remote: OriginReader): Promise<void> {
   const heard = await askOrNull(context, repository, remote);
+  if (isCloneGone(context, repository)) return;
   heardBy(context).set(repository, { at: context.now(), answer: heard?.can ?? null });
   if (heard?.can === false) hold(context, repository, heard);
   if (heard?.can === true) release(context, repository, heard);
@@ -187,7 +200,7 @@ async function askOrNull(context: PoolContext, repository: string, remote: Origi
  * @param remote the reader of the clones' origins
  */
 async function ask(context: PoolContext, repository: string, remote: OriginReader): Promise<Heard | null> {
-  const { codeHost, settings: { clones } } = context;
+  const clones = clonesInForce(context);
   const isCloned = Object.hasOwn(clones, repository);
   const checkout = isCloned ? clones[repository] : Object.values(clones)[0];
   const origin = remote(checkout) ?? "";
@@ -195,7 +208,7 @@ async function ask(context: PoolContext, repository: string, remote: OriginReade
   if (configured === undefined) return null;
   const current = await currentNameOf(context, configured);
   if (current === null) return null;
-  const can = (await codeHost.canPushTo?.(current, { checkout, origin })) ?? null;
+  const can = (await context.codeHost.canPushTo?.(current, { checkout, origin })) ?? null;
   return can === null ? null : { configured, current, can };
 }
 
@@ -249,7 +262,7 @@ function release(context: PoolContext, repository: string, heard: Heard): void {
  */
 function redirectHold(context: PoolContext, repository: string, heard: Heard): RepositoryHold | undefined {
   const movedTo = movedOf(heard);
-  if (movedTo === undefined || !Object.hasOwn(context.settings.clones, repository)) return undefined;
+  if (movedTo === undefined || !Object.hasOwn(clonesInForce(context), repository)) return undefined;
   return transferHold(heard.configured, movedTo, context.now());
 }
 
