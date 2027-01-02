@@ -174,3 +174,8 @@ test("HEY-666: a loop that leaves the board is one no wait cycle pass sees, and 
   const found = walk([parkedOn({ kind: "ticket", key: "B-1", until: "merged" }), runOf("B-1", "queued", { waitingOnTicket: undefined, blockers: [blocker("B-2")] })], { "B-2": facts({ ticket: ticketOf("B-2"), blockers: [blocker("A-1")] }) });
   assert.deepEqual(summary(found), [["A-1", ["A-1", "B-1"]]]);
 });
+
+test("HEY-666: a finished run that keeps its terminal but asks nothing is still under way while its pull request is open", () => {
+  const reviewed = finishedAs("B-1", { kind: "ready-pr", prs: [{ repo: "o/r", url: PULL }] }, { workspace: "w1", pullStates: { [PULL]: "open" }, opened: [{ repo: "o/r", url: PULL }] });
+  assert.deepEqual(walk([waiting("A-2", "B-1"), reviewed]).roots, []);
+});

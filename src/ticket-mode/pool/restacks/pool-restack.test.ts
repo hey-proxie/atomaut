@@ -74,12 +74,16 @@ test("HEY-666: a pull request that lacks the merge, or of which that cannot be t
     "the host names no merge commit": mergedWorld("holds", { mergeCommit: null }),
     "the repository has no clone here": mergedWorld("holds", { clones: {} as never }),
     "the host cannot read the merge": mergedWorld("holds", { codeHost: withoutMergeRead }),
+    "the host cannot read the pull request's files": mergedWorld("holds", { codeHost: withoutFileRead }),
   };
   for (const [name, made] of Object.entries(cases)) await assertRestacked(name, made);
 });
 
 /** The code host `host` with no way to read how a pull request ended. */
 const withoutMergeRead: NonNullable<WorldOver["codeHost"]> = (host) => ({ ...host, updateBranch: host.updateBranch, readPullMerge: undefined });
+
+/** The code host `host` that answers nothing of a pull request's files. */
+const withoutFileRead: NonNullable<WorldOver["codeHost"]> = (host) => ({ ...host, updateBranch: host.updateBranch, readPullFeedback: async () => null });
 
 /** One sweep of the world `made`, the case `name`, restacks the next member and says so. */
 async function assertRestacked(name: string, made: ReturnType<typeof mergedWorld>): Promise<void> {
