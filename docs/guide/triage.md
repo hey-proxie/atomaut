@@ -57,12 +57,12 @@ It needs `claude` and `codex` on the board's `PATH`. The second reader's tokens 
 
 Only with `act` on, and never while starts are held back. The board does it itself, in code, in this order, reading the held list again before each step:
 
-1. **Closes** each `fixed` and `out-of-date` note whose proof it checked and the second reader agreed with. It is the dismissal `filing_dismiss` writes, with the reason `triage <time of the run>: <verdict>, <proof>`.
+1. **Closes** each `fixed` and `out-of-date` note whose proof it checked and the second reader agreed with, unless it is in an escalation item's area or the verdict is more than 7 days old (that one is judged again first). It is the dismissal `filing_dismiss` writes, with the reason `triage <time of the run>: <verdict>, <proof>`.
 2. **Adds duplicates** of an open ticket to it as a decision, as `add_decision` with `findings` does, while that ticket has no run on the board.
 3. **Files** the groups, the most important first, as `file_ticket` with `findings` does. A ticket names each note and the ticket it came from. A group of more than 50 findings or 50,000 characters becomes several tickets, `(1 of 2)` and so on. No tracker priority is set.
 4. **Queues** the tickets that serve the goal, planned first, behind the work already waiting: they give way to a person's tickets and start after every waiting ticket that has a priority. Small notes are filed three or more together and never queued.
 
-**Limits.** At most `filePerDay` tickets are filed and `queuePerDay` queued in one UTC day, and none is filed when the tracker is at its issue limit. `tickets.filing.dailyCap` is not spent. A note in an escalation item's area is still a person's. What a ceiling holds stays held with its verdict, and a later run files it without judging it again. A filing that fails leaves its notes held and is tried again the same way. A ticket that was filed but whose findings could not be marked is marked later, never filed twice.
+**Limits.** At most `filePerDay` tickets are filed and `queuePerDay` queued in one UTC day, and none is filed when the tracker is at its issue limit. `tickets.filing.dailyCap` is not spent. A note in an escalation item's area is still a person's. What a ceiling holds stays held with its verdict, and a later run files it without judging it again. A filing that fails leaves its notes held and is tried again the same way; one the tracker may have taken is looked for before it is filed again, and counts toward that day. A ticket that was filed but whose findings could not be marked is marked later, never filed twice.
 
 **Unsure notes** get one more look: the judge says which pull request, ticket or file would settle it, the board fetches that from its own repositories and tracker, and the next run judges the note with it. Still unsure, it stays held for the owner.
 

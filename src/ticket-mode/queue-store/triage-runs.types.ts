@@ -22,6 +22,8 @@ export type TriageActed = Readonly<{ filed: readonly string[]; queued: readonly 
  * queued, until `queuedAt` or `isQueueDropped` says there is no more to do.
  */
 export type TriageFiling = Readonly<{
+  /** When it was first asked for, kept while a try may have reached the tracker. */
+  since?: number;
   id: string; at: number; ids: readonly string[]; importance: Importance; serves: boolean; key?: string; unmarked?: readonly string[]; queuedAt?: number; isQueueDropped?: boolean;
 }>;
 

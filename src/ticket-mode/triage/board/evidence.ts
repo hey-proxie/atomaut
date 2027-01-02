@@ -23,8 +23,8 @@ export async function evidenceFor(ask: EvidenceAsk, settledBy: string): Promise<
   const repository = ask.repositories.find(({ slug }) => slug.toLowerCase() === pull?.[1]?.toLowerCase());
   if (repository !== undefined) return pullEvidence(ask, repository, Number(pull?.[2]));
   const key = TICKET.exec(settledBy)?.[0];
-  if (key !== undefined && isTicketKey(key)) return ticketEvidence(ask, key);
-  return fileEvidence(ask, settledBy);
+  const ticket = key !== undefined && isTicketKey(key) ? await ticketEvidence(ask, key) : null;
+  return ticket ?? fileEvidence(ask, settledBy);
 }
 
 const cut = (text: string): string => text.slice(0, EVIDENCE_CHARS);

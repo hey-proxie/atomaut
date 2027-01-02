@@ -67,7 +67,7 @@ test("a tracker that refuses leaves the note held and unmarked, and one filing f
   const create = board.tracker.createTicket;
   board.tracker.createTicket = async () => { throw new Error("the issue limit is reached"); };
   await sweep();
-  assert.deepEqual([filed(), board.listed(), record().filings], [[], [PANEL.id], []]);
+  assert.deepEqual([filed(), board.listed(), record().filings.map(({ key }) => key)], [[], [PANEL.id], [undefined]]);
   assert.match(record().lastRun?.found?.failures.join("\n") ?? "", /was not filed: .*the issue limit is reached/);
   assert.match(lines.join("\n"), /triage: failed: .*the issue limit is reached/);
   board.tracker.createTicket = create;
@@ -179,4 +179,53 @@ test("a ticket a person took off the queue, or a queue that refuses, is not queu
   isRefused = false;
   await sweep();
   assert.deepEqual([queued.length, record().filings[0].queuedAt], [1, NOW]);
+});
+
+test("a ticket the tracker took and answered with an error is found on the next try, not filed twice", async () => {
+  const { sweep, board, filed, record } = acting({ notes: [PANEL], groups: [GROUP] });
+  const create = board.tracker.createTicket;
+  const search = board.tracker.search;
+  board.tracker.search = async (text, options) => {
+    const found = await search(text, options);
+    return found.map((ticket) => ({ ...ticket, createdAt: new Date(NOW).toISOString() }));
+  };
+  board.tracker.createTicket = async (input) => {
+    await create(input);
+    throw new Error("timed out");
+  };
+  await sweep();
+  assert.deepEqual([filed().length, board.listed()], [1, [PANEL.id]]);
+  board.tracker.createTicket = create;
+  await sweep();
+  assert.deepEqual([filed().length, board.listed(), record().filings.map(({ key }) => key)], [1, [], [filed()[0].key]]);
+});
+
+test("a note that gained a finding while the board was closing another is not closed with it", async () => {
+  const other = noted(2, "Sorting of the export forgets a column", { verdict: "fixed", proof: { pull: MERGED_PULL } });
+  const over = acting({ notes: [FIXED, other] });
+  const { post } = over.dependencies;
+  let isAdded = false;
+  Object.assign(over.dependencies, { post: async (path: string, body: Readonly<Record<string, unknown>>) => {
+    const answer = await post(path, body);
+    const closedFirst = (body.id as string | undefined) === FIXED.id ? other : FIXED;
+    if (!isAdded) over.board.found("A11-7", finding(closedFirst.title, { severity: "defect" }));
+    isAdded = true;
+    return answer;
+  } });
+  await over.sweep();
+  assert.deepEqual([dismissals(over.board.marks()).length, over.board.listed().length], [1, 2]);
+});
+
+test("an escalation item's note is not closed, and a proof older than a week closes nothing", async () => {
+  const persons = noted(1, "Tokens are logged", { verdict: "fixed", proof: { pull: MERGED_PULL }, escalation: "access" });
+  const guarded = acting({ notes: [persons] });
+  await guarded.sweep();
+  assert.deepEqual(dismissals(guarded.board.marks()), []);
+  let settings = { ...ACTING, act: false };
+  const late = acting({ notes: [FIXED], changed: { settings: () => settings } });
+  await late.sweep();
+  settings = ACTING;
+  late.clock.now += 8 * 24 * HOUR;
+  await late.sweep();
+  assert.deepEqual(dismissals(late.board.marks()), []);
 });

@@ -26,18 +26,18 @@ const judgedAs = (id: string, over: Judgement = {}): TriageVerdict => {
 test("a person's, another board's, a gathered, a retried and the board's own items are not judged", () => {
   const groups = [groupOf("cap"), groupOf("full", { why: "tracker-full" }), groupOf("writer", { why: "writer" }), groupOf("page", { why: "one-page" }),
     groupOf("person", { why: "escalation" }), groupOf("moved", { why: "moved" }), groupOf("gathered", { why: "gathered" }), groupOf("retry", { why: "retry" }), groupOf("detector", {}, null)];
-  assert.deepEqual(waitingIn(groups, []).fresh.map(({ id }) => id), ["cap", "full", "writer", "page"]);
+  assert.deepEqual(waitingIn(groups, [], NOW).fresh.map(({ id }) => id), ["cap", "full", "writer", "page"]);
 });
 
 test("a judged note waits again once it gained a finding, and a verdict whose note left the list is stale", () => {
   const grown = groupOf("grown", { members: [{ id: "grown", runKey: "A11-1", title: "a" }, { id: "new", runKey: "A11-2", title: "a" }] });
-  const { fresh, unsettled, stale } = waitingIn([groupOf("same"), grown], [judgedAs("same"), judgedAs("grown"), judgedAs("gone")]);
+  const { fresh, unsettled, stale } = waitingIn([groupOf("same"), grown], [judgedAs("same"), judgedAs("grown"), judgedAs("gone")], NOW);
   assert.deepEqual([fresh.map(({ id }) => id), unsettled, stale], [["grown"], [], ["grown", "gone"]]);
 });
 
 test("only a closing verdict with no second look waits for one", () => {
   const verdicts = [judgedAs("closing", { verdict: "fixed", secondLook: "not-run" }), judgedAs("seen", { verdict: "fixed", secondLook: "agrees" }), judgedAs("filing", { secondLook: "not-run" })];
-  const { fresh, unsettled } = waitingIn([groupOf("closing"), groupOf("seen"), groupOf("filing")], verdicts);
+  const { fresh, unsettled } = waitingIn([groupOf("closing"), groupOf("seen"), groupOf("filing")], verdicts, NOW);
   assert.deepEqual([fresh, unsettled.map(({ id }) => id)], [[], ["closing"]]);
 });
 

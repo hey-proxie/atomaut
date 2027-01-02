@@ -45,7 +45,7 @@ export function triageRecord(place: TriagePlace): TriageRecord | null {
 export function recordTriage(place: TriagePlace, run: TriageRun, verdicts: readonly TriageVerdict[] = []): void {
   written(place, (database) => {
     put(database, run);
-    for (const verdict of verdicts) keepVerdict(database, { ...verdict, ...reopenedOf(database, verdict.id) });
+    for (const verdict of verdicts) keepVerdict(database, { ...verdict, ...settledOnce(database, verdict.id) });
     database.prepare("DELETE FROM triage_runs WHERE at <= ?").run(run.at - KEEP_MS);
     database.prepare("DELETE FROM triage_verdicts WHERE json_extract(value, '$.closed.at') <= ?").run(run.at - KEEP_MS);
     database.prepare("DELETE FROM triage_filings WHERE json_extract(value, '$.at') <= ?").run(run.at - KEEP_MS);
@@ -87,11 +87,11 @@ function keepVerdict(database: DatabaseSync, verdict: TriageVerdict): void {
   database.prepare("INSERT INTO triage_verdicts (id, value) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET value = excluded.value").run(verdict.id, JSON.stringify(verdict));
 }
 
-/** That a person opened the note `id` again, as `database` has it, which a new verdict on it keeps. */
-function reopenedOf(database: DatabaseSync, id: string): Pick<TriageVerdict, "reopened"> {
+/** What happens once to a note, as `database` has it of the note `id`, which a new verdict on it keeps: a person opening it again, and its second try. */
+function settledOnce(database: DatabaseSync, id: string): Pick<TriageVerdict, "reopened" | "isRetried"> {
   const row = database.prepare("SELECT value FROM triage_verdicts WHERE id = ?").get(id) as StoredValueRow | undefined;
-  const reopened = row === undefined ? undefined : (JSON.parse(row.value) as TriageVerdict).reopened;
-  return reopened === undefined ? {} : { reopened };
+  const { reopened, isRetried } = row === undefined ? {} as Partial<TriageVerdict> : JSON.parse(row.value) as TriageVerdict;
+  return { ...(reopened !== undefined && { reopened }), ...(isRetried === true && { isRetried }) };
 }
 
 const parsed = <Value>(rows: readonly StoredValueRow[]): Value[] => rows.map(({ value }) => JSON.parse(value) as Value);

@@ -6,6 +6,7 @@ import { find } from "../../../queue/queue-entries-and-outcomes.ts";
 import type { Acting, Step } from "../act.types.ts";
 import { toAdd } from "../pending.ts";
 import type { Standing } from "../standing.types.ts";
+import { isStillWhole } from "../still-whole.ts";
 import { cut, withNotes } from "../ticket-text.ts";
 import { errorOf, leaveToOwner } from "./answer.ts";
 import type { Addition } from "./duplicates.types.ts";
@@ -35,7 +36,7 @@ async function addOrLeave(acting: Acting, { key, members, isOpen }: Addition): P
 async function addTo(acting: Acting, key: string, members: readonly Standing[]): Promise<void> {
   const { runs, tooLong } = cut(members, (run) => withNotes(TEXT, run.map(({ note }) => note)));
   await leaveToOwner(acting.dependencies.stateDir, tooLong, `it is too long to add to ${key}`);
-  for (const run of runs) await addRun(acting, key, run.map(({ kept }) => kept.id));
+  for (const run of runs) if (isStillWhole(acting.dependencies.stateDir, run)) await addRun(acting, key, run.map(({ kept }) => kept.id));
 }
 
 async function addRun({ dependencies: { post }, acted, failures }: Acting, key: string, ids: readonly string[]): Promise<void> {

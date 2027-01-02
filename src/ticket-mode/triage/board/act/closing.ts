@@ -8,6 +8,7 @@ import type { Proof } from "../../triage.types.ts";
 import type { Acting, Step } from "../act.types.ts";
 import { toClose } from "../pending.ts";
 import type { Standing } from "../standing.types.ts";
+import { isStillWhole } from "../still-whole.ts";
 import { errorOf } from "./answer.ts";
 
 const proofWords = (proof: Proof | undefined): string => {
@@ -20,7 +21,7 @@ const reasonOf = ({ kept: { at, verdict } }: Standing): string =>
   `triage ${new Date(at).toISOString()}: ${verdict.verdict}, ${proofWords(verdict.proof)}`.replaceAll(/\s+/g, " ").slice(0, REASON_CHARS);
 
 export const actOnClosing: Step = async (acting, { standing }) => {
-  for (const member of toClose(standing)) {
+  for (const member of toClose(standing, acting.dependencies.now())) {
     if (acting.hold.ask()) return;
     await closeOne(acting, member);
   }
@@ -29,6 +30,7 @@ export const actOnClosing: Step = async (acting, { standing }) => {
 async function closeOne({ dependencies, acted, failures }: Acting, member: Standing): Promise<void> {
   const { stateDir, now, post } = dependencies;
   const { kept } = member;
+  if (!isStillWhole(stateDir, [member])) return;
   const closed = { at: now(), reason: reasonOf(member) };
   await record.saveVerdicts({ stateDir }, [{ ...kept, closed }]);
   const [status, answer] = await post("/api/filings/dismiss", { id: kept.id, reason: closed.reason });

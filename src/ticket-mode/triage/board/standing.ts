@@ -24,9 +24,11 @@ export const isCovering = (verdict: Pick<TriageVerdict, "members">, { members }:
  */
 export function standingOf(verdicts: readonly TriageVerdict[], groups: readonly HeldGroup[]): Standing[] {
   const held = new Map(groups.filter(isJudged).map((group) => [group.id, group]));
+  const reopened = new Set(verdicts.flatMap((each) => (each.reopened === undefined ? [] : each.members)));
   return verdicts.flatMap((kept) => {
     const group = held.get(kept.id);
-    return group === undefined || !isCovering(kept, group) ? [] : { kept, group, note: noteOfKept(kept, group) };
+    if (group === undefined || !isCovering(kept, group)) return [];
+    return { kept, group, note: noteOfKept(kept, group), isReopened: group.members.some(({ id }) => reopened.has(id)) };
   });
 }
 

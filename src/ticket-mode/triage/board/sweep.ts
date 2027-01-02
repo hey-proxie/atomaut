@@ -12,11 +12,10 @@ import { readAll } from "../../board-filing/route/held-read.ts";
 import { idleSlots } from "../../idle-fill/detect.ts";
 import { SweepGate } from "../../operator/sweep-gate.ts";
 import { record } from "../../queue-store/triage-record.ts";
-import type { TriageVerdict } from "../../queue-store/triage-runs.types.ts";
 import type { TriageSettings } from "../../settings/index.types.ts";
 import type { Now } from "./act.types.ts";
 import { dueReason, isRested, waitingIn } from "./due.ts";
-import type { Waiting } from "./due.types.ts";
+import type { Waiting, WaitingAsk } from "./due.types.ts";
 import { isNothingStarted } from "./hold.ts";
 import { leftUndone } from "./pending.ts";
 import { recordedRun } from "./recorded-run.ts";
@@ -62,16 +61,16 @@ async function runWhenDue(dependencies: TriageSweepDependencies, settings: Triag
   if (kept === null) return;
   const { entries, held } = readAll(stateDir);
   const groups = groupHeld(held);
-  const waiting = await waitingNow(stateDir, groups, kept.verdicts);
+  const waiting = await waitingNow(stateDir, groups, { verdicts: kept.verdicts, at: now() });
   const at = now();
   const due = dueReason({ waiting: [...waiting.fresh, ...waiting.retrying], entries, settings, now: at, lastRun: kept.lastRun, idle: idleNow(dependencies, at) });
   if (due !== null) await recordedRun(dependencies, startedOver(waiting, { settings, at, due }));
   else if (settings.act && isRested(kept.lastRun, at, settings.minHoursBetween)) await actAlone(dependencies, settings, { standing: standingOf(kept.verdicts, groups), filings: kept.filings });
 }
 
-/** What waits of the held `groups`, with those of `verdicts` that no longer stand dropped from the record in `stateDirectory`. */
-async function waitingNow(stateDirectory: string, groups: readonly HeldGroup[], verdicts: readonly TriageVerdict[]): Promise<Waiting> {
-  const waiting = waitingIn(groups, verdicts);
+/** What waits of the held `groups` at `at`, with those of `verdicts` that no longer stand dropped from the record in `stateDirectory`. */
+async function waitingNow(stateDirectory: string, groups: readonly HeldGroup[], { verdicts, at }: WaitingAsk): Promise<Waiting> {
+  const waiting = waitingIn(groups, verdicts, at);
   await record.dropVerdicts({ stateDir: stateDirectory }, waiting.stale);
   return waiting;
 }
