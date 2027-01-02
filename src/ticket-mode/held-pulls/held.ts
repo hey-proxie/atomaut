@@ -31,11 +31,11 @@ const GONE = new Set(["merged", "closed"]);
  * @param context the board's pool context
  */
 export function tellHeld(context: PoolContext): void {
-  if (isAnythingRecorded(context)) void say(context);
+  if (didRecordHeld(context)) void say(context);
 }
 
 /** Write the record of `context`, and answer whether it holds anything: not when it cannot be written, which is said. */
-function isAnythingRecorded(context: PoolContext): boolean {
+function didRecordHeld(context: PoolContext): boolean {
   const recorded = attempt(() => recordHeld(context));
   if (recorded.ok) return recorded.value;
   log(`the record of what held pull requests wait for could not be written: ${messageOf(recorded.error)}`);
@@ -111,10 +111,10 @@ function removedHead(entry: Entry, url: string): string | undefined {
 function factsOf(context: PoolContext, { queue, entry, url, hold, place }: HeldOnBoard): WaitFacts {
   const head = entry?.pullHeads?.[url];
   const cause = entry === undefined || entry.review === undefined ? "its ticket" : causeWords(queuedRoundCause(queue, entry.ticket.key).cause, head);
-  return {
-    hold, entry, head, cause, place, isPaused: queue.paused, unread: entry === undefined ? null : startReadHold(entry, { now: context.now(), wording: SAID_ONCE }), queueHead: entry === undefined ? undefined : removedHead(entry, url),
-    owed: owedOf(context, { entry, url, hold, head: hold?.review?.head ?? head?.head }),
-  };
+  const unread = entry === undefined ? null : startReadHold(entry, { now: context.now(), wording: SAID_ONCE });
+  const queueHead = entry === undefined ? undefined : removedHead(entry, url);
+  const owed = owedOf(context, { entry, url, hold, head: hold?.review?.head ?? head?.head });
+  return { hold, entry, head, cause, place, isPaused: queue.paused, unread, queueHead, owed };
 }
 
 /** The round the pull request of `pull` is owed on `context`, when changes are requested on it. A hold of a review no run answers says so. */

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { block } from "../pool/standoff/pool-feedback-round-fixture.ts";
 import { clock, settled, standoffRun } from "../pool/standoff/pool-standoff-fixture.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { sayingOnStderr } from "../server/board-fixture.ts";
-import { requestedAt } from "./review-look.ts";
+import { lookForReviews, MAX_REFRESHES, requestedAt } from "./review-look.ts";
 
 const APPROVED = { state: "APPROVED", body: "Fine." };
 
@@ -83,6 +84,19 @@ test("HEY-679: a review the feedback watch queues no round for has its repositor
   }
   assert.equal(counts[2], counts[4], `read at looks: ${counts.join(",")}`);
   assert.ok(counts[0] > 0, "the first look reads it");
+});
+
+test("HEY-679: a look has the pull requests not read as changes requested read anew, at most so many, those waiting longest first", async () => {
+  const prs = Array.from({ length: MAX_REFRESHES + 3 }, (_, index) => ({ repo: "lab", url: `https://github.com/a11ign/lab/pull/${100 + index}` }));
+  const entry = { ticket: { key: "NBF-1" }, phase: "finished", outcome: { kind: "ready-pr", prs }, pullHeads: { [prs[0].url]: { review: "changes-requested" } } };
+  const asked: string[] = [];
+  const codeHost = { refreshPull: (url: string) => { asked.push(url); }, readReviewState: async () => null };
+  const context = { store: { get: () => ({ entries: [entry] }) }, codeHost, now: () => 1 } as unknown as PoolContext;
+  await lookForReviews(context, async () => {});
+  const first = asked.length;
+  await lookForReviews(context, async () => {});
+  assert.equal(first, MAX_REFRESHES);
+  assert.equal(new Set(asked).size, prs.length - 1, "the two left out are read at the next look, and the requested one never");
 });
 
 const review = (state: string, at: number, { author = REVIEWER_LOGIN, commit = "h" } = {}) => ({ author, state, commit, at });

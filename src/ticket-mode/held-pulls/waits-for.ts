@@ -50,8 +50,9 @@ function personWait(hold: Hold | undefined): Waits | null {
     || (person !== undefined && "Lift your hold (take the label off, or mark it ready) to release it.")
     || (onPurpose !== undefined && "`release_pr` ends it.")
     || (ask !== undefined && "Answer the run's ask to release it.");
-  const line = action === false ? null : wordsOf({ ...hold, review: undefined });
-  return line === null || action === false ? null : { line, action };
+  if (action === false) return null;
+  const line = wordsOf({ ...hold, review: undefined });
+  return line === null ? null : { line, action };
 }
 
 /** The wait for a push after the merge queue removed the pull request three times at `queueHead`. PURE. */

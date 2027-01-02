@@ -17,6 +17,11 @@ import { causeWords } from "./waits-for.ts";
 /** How often the look is made. */
 export const REVIEW_LOOK_MS = 30_000;
 
+/**
+ * How many pull requests one look has read anew. A code host may answer from a list read minutes ago, so a review with no event is seen only by asking for its pull request. GitHub takes 1 point for each, so a look spends at most 1,200 points an hour; past this many open pull requests they take turns.
+ */
+export const MAX_REFRESHES = 10;
+
 /** How many looks have the feedback watch read for one review. */
 const MAX_WATCHES = 3;
 
@@ -24,6 +29,9 @@ const MAX_WATCHES = 3;
 export const ROUND_OWED_MS = 60_000;
 
 const SEEN = new WeakMap<object, Map<string, SeenReview>>();
+
+/** When each pull request was last read anew, by the board's context. */
+const REFRESHED = new WeakMap<object, Map<string, number>>();
 
 /** The review asking for changes on `url` at `head` that a look of `context` saw, if one did. */
 export function reviewSeen(context: object, url: string, head: string | undefined): SeenReview | undefined {
@@ -38,13 +46,30 @@ export function reviewSeen(context: object, url: string, head: string | undefine
  */
 export async function lookForReviews(context: PoolContext, watch: RepositoryWatch): Promise<void> {
   const owing: PullOfRun[] = [];
-  for (const pull of awaited(context.store.get().entries)) {
+  const pulls = awaited(context.store.get().entries);
+  refreshStalest(context, pulls);
+  for (const pull of pulls) {
     if (await isAsking(context, pull.url) && owed(context, pull) !== null) owing.push(pull);
   }
   const repositories = new Set(owing.filter((pull) => isWorthWatching(context, pull)).map(({ url }) => repositoryOf(url)));
   for (const repository of repositories) await watch(repository);
   for (const pull of owing) sayWhy(context, pull);
 }
+
+/** Have the code host of `context` read anew the {@link MAX_REFRESHES} of `pulls` read longest ago, leaving out those already read as changes requested. */
+function refreshStalest(context: PoolContext, pulls: readonly PullOfRun[]): void {
+  const at = REFRESHED.get(context) ?? new Map<string, number>();
+  REFRESHED.set(context, at);
+  const unasked = pulls.filter((pull) => !isRecordedAsRequested(context, pull));
+  const stalest = unasked.toSorted((first, second) => (at.get(first.url) ?? 0) - (at.get(second.url) ?? 0)).slice(0, MAX_REFRESHES);
+  for (const { url } of stalest) {
+    context.codeHost.refreshPull?.(url);
+    at.set(url, context.now());
+  }
+}
+
+/** Whether the queue of `context` has the pull request at `url` read as changes requested. */
+const isRecordedAsRequested = (context: PoolContext, { url }: PullOfRun): boolean => context.store.get().entries.some((entry) => entry.pullHeads?.[url]?.review === "changes-requested");
 
 /** Whether the feedback watch is to read the repository of `pull` now for its review: one the board has not read, and not after {@link MAX_WATCHES} looks, past which the watch's own sweeps are left to it. Counts the look on `context`. */
 function isWorthWatching(context: PoolContext, pull: PullOfRun): boolean {
