@@ -13,7 +13,7 @@ import { isSameList } from "../queue/waits/queue-overlap-stack.ts";
 import { dueBlockerKeys, duePaths, recordLinksWritten } from "../queue/waits/queue-start-reads.ts";
 import type { LinkWrite } from "../queue/waits/queue-start-reads.types.ts";
 import { READ_RETRY_MS } from "../queue/waits/start-reads.ts";
-import { clonesInForce, refreshLiveClones } from "../repo-holds/live-clones.ts";
+import { refreshLiveClones } from "../repo-holds/live-clones.ts";
 import { forgetPushAnswer, isAnyRunAwaitingPushAnswer, repositoriesDueForPushCheck } from "../repo-holds/push-access.ts";
 import { checkTransfers, clonesDueForTransferCheck, forgetTransferAnswer } from "../repo-holds/transfer-check.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port/clone-repositories.ts";
@@ -137,7 +137,7 @@ function readTransfersBeside(context: PoolContext, wake: AwaitedWork): void {
   const before = JSON.stringify(context.store.get().repoHolds ?? {});
   const isUnchanged = (): boolean => !wasAwaited && !isAnyRunAwaitingPushAnswer(context) && JSON.stringify(context.store.get().repoHolds ?? {}) === before;
   const wakeIfChanged = (): Promise<void> => (isUnchanged() ? Promise.resolve() : wake());
-  readBeside(context, { held: [TRANSFERS_READING], read: async () => checkTransfers(context, await warmOrigins(clonesInForce(context), context.deps.originRun, context.now)), wake: wakeIfChanged });
+  readBeside(context, { held: [TRANSFERS_READING], read: async () => checkTransfers(context, await warmOrigins(context.settings.clones, context.deps.originRun, context.now)), wake: wakeIfChanged });
 }
 
 /**

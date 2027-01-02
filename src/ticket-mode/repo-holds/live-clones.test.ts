@@ -19,6 +19,7 @@ import { refreshStartReads, startReadsSettled } from "../pool-start/pool-start-r
 import type { RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { clonesInForce } from "./live-clones.ts";
 import type { Happened, HeldCase } from "./live-clones.types.ts";
+import { recordPushCheck } from "./push-hold.ts";
 import { repositoryHoldRoute } from "./release-route.ts";
 
 const CLONE = "agent-org";
@@ -150,6 +151,16 @@ testEach("HEY-705: an answer under way when the line went records no hold:", [
   answer.resolve(undefined);
   await startReadsSettled(run.context);
   assert.deepEqual(Object.keys(run.holds() ?? {}), []);
+});
+
+test("HEY-705: a push refused for a run still working in a removed clone holds nothing", async () => {
+  const run = board();
+  run.list(KEPT);
+  await run.pass();
+  recordPushCheck(run.context, "NBF-1", { ok: false, repo: CLONE, error: "remote: Permission denied: The requested URL returned error: 403" });
+  assert.deepEqual(Object.keys(run.holds() ?? {}), []);
+  recordPushCheck(run.context, "NBF-1", { ok: false, repo: KEPT, error: "remote: Permission denied: The requested URL returned error: 403" });
+  assert.deepEqual(Object.keys(run.holds() ?? {}), [KEPT], "a listed clone is held as before");
 });
 
 testEach("HEY-705: release_repo clears, for a clone the host file no longer lists,", HOLDS, async ({ hold }) => {
