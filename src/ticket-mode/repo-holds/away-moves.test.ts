@@ -42,7 +42,7 @@ async function boardOf(options: BoardOptions = {}) {
   const host = createFakeCodeHost();
   host.seedRepositoryName("a11ign/agent-org", NAME);
   host.seedPushAccess(NAME, false);
-  if (options.archived === true) host.seedArchiveState(NAME, { archived: true, openPulls: 0 });
+  host.seedArchiveState(NAME, { archived: options.archived === true, openPulls: 0 });
   const pulls = options.pulls ?? [];
   Object.assign(host, { pullsNaming: async () => (options.unlisted === true ? null : pulls) });
   const made = poolFixture({ keys: ["X-1"], clones: { [CLONE]: `/nowhere/${CLONE}` } });

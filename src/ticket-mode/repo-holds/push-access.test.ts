@@ -226,6 +226,7 @@ function context(can: boolean | null, current: string = OLD) {
   const host = createFakeCodeHost();
   host.seedRepositoryName(OLD, current);
   host.seedPushAccess(current, can);
+  host.seedArchiveState(current, { archived: false, openPulls: 0 });
   const at = { now: 1000 };
   const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: `/repos/${CLONE}` }, now: () => at.now });
   const poolContext: PoolContext = newPoolContext(made.store, { settings: made.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => at.now, codeHost: host } as unknown as PoolDependencies);
@@ -289,6 +290,26 @@ test("HEY-705: an archive read that fails still holds the repository, and the ho
   run.at.now += PUSH_CHECK_EVERY_MS;
   const said = await heldLines(run);
   assert.equal(said.length, 1);
+});
+
+test("HEY-705: a refusal whose archive read got no answer is held, is not fresh enough to move a ticket, and is asked again after ten minutes", async () => {
+  const run = context(false);
+  run.host.seedArchiveState(OLD, null);
+  await run.check();
+  assert.equal(present(run.holds(), "the holds")[CLONE].kind, "access");
+  assert.equal(isRefusalFresh(run.ctx, CLONE), false);
+  run.host.seedArchiveState(OLD, { archived: false, openPulls: 0 });
+  run.at.now += PUSH_CHECK_RETRY_MS;
+  await run.check();
+  assert.equal(run.asked().length, 2);
+  assert.equal(isRefusalFresh(run.ctx, CLONE), true);
+});
+
+test("HEY-705: a host with no archive read answers a refusal as it did, fresh enough to move a ticket", async () => {
+  const run = context(false);
+  Object.assign(run.host, { readArchiveState: undefined });
+  await run.check();
+  assert.equal(isRefusalFresh(run.ctx, CLONE), true);
 });
 
 const NO_REFUSAL = [{ name: "can push there", can: true }, { name: "cannot ask", can: null }];

@@ -164,6 +164,7 @@ function releaseForgotten(context: PoolContext, repository: string): void {
 
 /**
  * Ask about one repository and record the answer. The answer for a clone whose line left the host file while the question was out is dropped (HEY-705).
+ * A refusal whose archive read got no answer counts as not answered: it is asked again soon and moves no ticket, since an archived repository's tickets are not moved.
  *
  * @param context the pool
  * @param repository a clone key or an `owner/name`
@@ -172,7 +173,7 @@ function releaseForgotten(context: PoolContext, repository: string): void {
 async function checkRepository(context: PoolContext, repository: string, remote: OriginReader): Promise<void> {
   const heard = await askOrNull(context, repository, remote);
   if (isCloneGone(context, repository)) return;
-  heardBy(context).set(repository, { at: context.now(), answer: heard?.can ?? null });
+  heardBy(context).set(repository, { at: context.now(), answer: heard === null || heard.archive === "unanswered" ? null : heard.can });
   if (heard?.can === false) hold(context, repository, heard);
   if (heard?.can === true) release(context, repository, heard);
 }
