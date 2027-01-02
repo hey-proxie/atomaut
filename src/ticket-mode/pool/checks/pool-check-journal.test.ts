@@ -211,3 +211,61 @@ async function capture(said: string[], work: Work): Promise<void> {
     process.stderr.write = real;
   }
 }
+
+const FIGURES_LINE = "ticket:serve: scope figures: host release=v0.534.0 runs=8 cpu_some_us=5 cpu_some_avg300=1.00 level=info";
+
+test("HEY-717: a check parked on agents-cgroup-files, as HEY-676#1 is, goes to a verifier run when the store holds a recent figures line, and no ticket is filed", async () => {
+  const made = await standInStore([{ at: NOW - 47 * HOUR, host: "agents", unit: "atomaut-instance.service", text: FIGURES_LINE }]);
+  stores.push(made);
+  const board = await swept(made.url, "agents-cgroup-files");
+  assert.deepEqual(modes(board.writers()), ["verify"]);
+  assert.equal(board.check().needs?.routedTo, "this host's verifier run");
+  await board.sweep();
+  assert.deepEqual(modes(board.writers()), ["verify"]);
+});
+
+test("HEY-717: a host with no figures line in 48 hours stays without its cgroup files, and one ticket is filed", async () => {
+  const made = await standInStore([
+    { at: NOW - 48 * HOUR - 1, host: "chairman-mac", unit: "atomaut-instance.service", text: FIGURES_LINE },
+    { at: NOW - HOUR, host: "chairman-mac", unit: "u.service", text: FIGURES_LINE },
+    { at: NOW - HOUR, host: "chairman-mac", unit: "atomaut-instance.service", text: "ticket:serve: HEY-1: the run said scope figures: host " },
+  ]);
+  stores.push(made);
+  const board = await swept(made.url, "chairman-mac-cgroup-files");
+  await board.sweep();
+  assert.deepEqual(modes(board.writers()), ["quick"]);
+  assert.match(board.writers()[0].request, /^Runner needed: chairman-mac-cgroup-files\./);
+});
+
+test("HEY-717: a store that has never been read files no ticket for cgroup files", async () => {
+  const gone = await standInStore();
+  gone.close();
+  const board = await swept(gone.url, "agents-cgroup-files");
+  assert.deepEqual(modes(board.writers()), []);
+});
+
+/** A store that lists its hosts, `agents` alone, and answers a search for a board's line with a 500 when it holds `broken`, else with no host. */
+async function storeWithout(broken: string): Promise<string> {
+  const server = createServer((request, response) => void answerBut(broken, request, response));
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  stores.push({ close: () => server.close() });
+  const address = server.address();
+  assert.ok(address !== null && typeof address === "object");
+  return `http://127.0.0.1:${address.port}`;
+}
+
+async function answerBut(broken: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
+  let body = "";
+  for await (const chunk of request) body += chunk;
+  const query = new URLSearchParams(body).get("query") ?? "";
+  if (query.includes(broken)) response.writeHead(500).end("too slow");
+  else response.writeHead(200).end(query.startsWith("unit:=") ? "" : `${JSON.stringify({ host: "agents" })}\n`);
+}
+
+test("HEY-717: a figures list that cannot be read files no ticket for cgroup files, and stops no doctor or journal", async () => {
+  const logs = await storeWithout("figures");
+  const figures = await swept(logs, "agents-cgroup-files");
+  const doctor = await swept(logs, "agents-doctor");
+  const journal = await swept(logs);
+  assert.deepEqual([modes(figures.writers()), modes(doctor.writers()), modes(journal.writers())], [[], ["quick"], ["verify"]]);
+});

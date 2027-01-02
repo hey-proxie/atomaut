@@ -17,3 +17,6 @@ export type Bucket = Readonly<{ first: number; last: number }>;
 
 /** A window in ms, with the buckets that hold the host's lines in it, oldest first. */
 export type Coverage = Readonly<{ sinceMs: number; untilMs: number; buckets: readonly Bucket[] }>;
+
+/** The hosts asked of the store at `logs` at `now`, within `readMs`. */
+export type BoardLineAsk = Readonly<{ logs: string; now: number; readMs: number }>;

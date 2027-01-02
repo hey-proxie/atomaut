@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { runningToolVersion } from "../../install/tool-copy/tool-versions.ts";
 import { slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import { ask } from "../board-figures/budget-figures.test.support.ts";
 import { defaultDoctor } from "../board-routes/doctor-route.ts";
@@ -31,4 +32,12 @@ test("HEY-653: the pool writes the rows of the doctor that `/api/doctor` shares"
 test("HEY-641: the pool is given what starts a competition", () => {
   const inputs = { jobserver: {}, around: { served: {}, load: {} }, choicePath: "" } as unknown as PoolInputs;
   assert.equal(typeof hostReadings(inputs).competition?.setting, "function");
+});
+
+test("HEY-717: the pool is given this machine's reads for the scope figures, and this release", () => {
+  const inputs = { jobserver: {}, around: { served: {}, load: {} }, choicePath: "" } as unknown as PoolInputs;
+  delete process.env.ATOMAUT_DOCTOR_ROWS;
+  const { scopeFigures } = hostReadings(inputs);
+  assert.equal(scopeFigures?.release, runningToolVersion() ?? "checkout");
+  assert.equal(typeof scopeFigures?.sliceDir, "function");
 });
