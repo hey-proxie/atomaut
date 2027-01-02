@@ -19,4 +19,8 @@ export type SaveLeft = (stateDirectory: string) => Promise<void> | void;
 export type PlanDirectoryRow = { planDir: string };
 
 /** What `fixtures/saved-boards.json` holds of a board's saved files. */
-export type SavedBoards = Readonly<{ aiServer: Readonly<{ files: readonly Pick<LeftoversFile, "ticket" | "parent" | "at" | "shared">[] }> }>;
+export type SavedBoards = Readonly<{
+  aiServer: Readonly<{ files: readonly Pick<LeftoversFile, "ticket" | "parent" | "at" | "shared">[] }>;
+  /** The agents board's files cannot be copied: for each question its newest file's ticket, that file's time and its number of places, and how many files say when their ticket ended. */
+  agents: Readonly<{ withEnd: number; questions: Readonly<Record<string, readonly [string, number, number]>> }>;
+}>;
