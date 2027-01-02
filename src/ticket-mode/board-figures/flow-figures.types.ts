@@ -26,7 +26,7 @@ export type FlowPart = "the stage times" | "Codex's limits" | "Claude's limits" 
 /** What is kept of the background reads of one board, and when each was last begun. `deploy` is null until the deploy time was read, and then holds what was found. */
 export type FlowKept = {
   own: RetroAnswer | null; repositories: readonly string[]; limits: ReviewLimits | null; claude: ReadWindows | null; deploy: Readonly<{ found: Deploy | null }> | null;
-  skills?: SkillsRead; sessions: KeptSessions;
+  skills?: SkillsRead; measuredSessions: KeptSessions;
   readonly begun: Map<FlowPart, number>; readonly failing: Set<FlowPart>; readonly underWay: Set<Promise<void>>;
 };
 

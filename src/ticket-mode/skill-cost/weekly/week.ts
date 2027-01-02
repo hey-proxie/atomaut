@@ -1,8 +1,9 @@
 /**
- * What each skill cost the ticket sessions changed since a time, for the board's figures. A session whose files have the size and time they had at the last read is not read again.
+ * What each skill cost the ticket sessions changed since a time, for the board's figures. A session that was read whole, and whose files have the size and time they had then, is not read again.
  */
 import { existsSync, statSync } from "node:fs";
 
+import { messageOf } from "../../pool/pool-state.ts";
 import { reportOf } from "../report.ts";
 import { rowName } from "../report-text.ts";
 import { helperFiles, readSession, ticketSessions } from "../session-files.ts";
@@ -14,20 +15,29 @@ import type { KeptSession, KeptSessions, ReadSession, SkillWeek, Week, WeekAsk }
 export function skillWeekOf({ root, since, kept }: WeekAsk): Week {
   const read = sessionsSince(root, since).map((session) => measuredOf(session, kept));
   const sessions = read.map(({ measured }) => measured);
-  const unread = read.flatMap(({ measured, isNew }) => (isNew ? measured.unread : []));
+  const unread = read.flatMap(({ newlyUnread }) => newlyUnread);
   return { skills: addedUp(sessions), kept: new Map(read.map(({ file, measured }) => [file, measured])), unread };
 }
 
 /** The ticket sessions under `root` changed since `since`. A host where no session has run yet has no folder: that is no session, not a failed read. */
 const sessionsSince = (root: string, since: number): SessionFile[] => (existsSync(root) ? ticketSessions(root, { sessions: Infinity, tickets: [], since }) : []);
 
-/** The figures of `session`: those `kept` holds when its files are as they were, and otherwise read now. */
+/** The figures of `session`: those `kept` holds when its files are as they were and were all read, and otherwise read now. Only a reason `kept` does not hold is new. */
 function measuredOf(session: SessionFile, kept: KeptSessions): ReadSession {
   const { file } = session;
-  const signature = signatureOf(file);
   const known = kept.get(file);
-  if (known?.signature === signature) return { file, measured: known, isNew: false };
-  return { file, measured: measure(session, signature), isNew: true };
+  const measured = figuresOf(session, known);
+  return { file, measured, newlyUnread: measured.unread.filter((why) => known?.unread.includes(why) !== true) };
+}
+
+/** What `known` holds of `session` when it still stands, and otherwise its figures read now; a session whose files cannot even be looked at costs only itself. */
+function figuresOf(session: SessionFile, known: KeptSession | undefined): KeptSession {
+  try {
+    const signature = signatureOf(session.file);
+    return known?.signature === signature && known.unread.length === 0 ? known : measure(session, signature);
+  } catch (error) {
+    return { signature: "", skills: new Map(), unread: [`${session.ticket} ${session.session}: ${messageOf(error)}`] };
+  }
 }
 
 /** The size and time of the transcript `file` and of each of its helpers'. */

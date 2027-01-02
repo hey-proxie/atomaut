@@ -1,6 +1,6 @@
 /** HEY-678: what each skill cost the ticket sessions of a week, each finished file read once */
 import assert from "node:assert/strict";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -67,7 +67,7 @@ test("a host with no transcripts folder has no skill, and a folder that cannot b
   assert.throws(() => week(join(home, "file")), /ENOTDIR/);
 });
 
-test("a transcript that cannot be read is not counted as 0, and is named only by the read that measured it", { skip: process.getuid?.() === 0 }, () => {
+test("a transcript that cannot be read is not counted as 0, is named once, and is counted once it can be read", { skip: process.getuid?.() === 0 }, () => {
   const root = temporaryDirectory("skill-week-");
   writeAt(transcriptOf(root, "T-1"), review("m1", 100), NOW);
   writeAt(transcriptOf(root, "T-2"), review("m2", 100), NOW);
@@ -76,5 +76,21 @@ test("a transcript that cannot be read is not counted as 0, and is named only by
   assert.deepEqual(figures(first), [["clean-code-review", 1, 100]]);
   assert.equal(first.unread.length, 1);
   assert.match(first.unread[0] ?? "", /^T-2 s1: /);
-  assert.deepEqual(week(root, first.kept).unread, []);
+  const second = week(root, first.kept);
+  assert.deepEqual(second.unread, []);
+  chmodSync(transcriptOf(root, "T-2"), 0o600);
+  assert.deepEqual(figures(week(root, second.kept)), [["clean-code-review", 2, 200]]);
+});
+
+test("a session whose helpers cannot be listed is left out and named, and the others are counted", { skip: process.getuid?.() === 0 }, () => {
+  const root = temporaryDirectory("skill-week-");
+  writeAt(transcriptOf(root, "T-1"), review("m1", 100), NOW);
+  writeAt(transcriptOf(root, "T-2"), review("m2", 100), NOW);
+  const helpers = join(transcriptOf(root, "T-2").slice(0, -".jsonl".length), "subagents");
+  mkdirSync(helpers, { recursive: true });
+  chmodSync(helpers, 0);
+  const first = week(root);
+  chmodSync(helpers, 0o700);
+  assert.deepEqual(figures(first), [["clean-code-review", 1, 100]]);
+  assert.match(first.unread.join("\n"), /^T-2 s1: EACCES/);
 });

@@ -46,7 +46,7 @@ export async function allFlowReadsSettled(): Promise<void> {
 }
 
 function keptFor(context: PoolContext): FlowKept {
-  const kept = KEPT.get(context) ?? { own: null, repositories: [], limits: null, claude: null, deploy: null, sessions: new Map(), begun: new Map(), failing: new Set(), underWay: new Set() };
+  const kept = KEPT.get(context) ?? { own: null, repositories: [], limits: null, claude: null, deploy: null, measuredSessions: new Map(), begun: new Map(), failing: new Set(), underWay: new Set() };
   KEPT.set(context, kept);
   return kept;
 }
@@ -95,11 +95,11 @@ async function readStages(context: PoolContext, kept: FlowKept): Promise<void> {
   Object.assign(kept, { repositories, own });
 }
 
-/** Puts into `kept` what each skill cost the ticket sessions of the last {@link DEFAULT_DAYS} days, on the clock `now`, whose transcripts are under `transcripts`; a file that could not be read is said when it is first measured. */
+/** Puts into `kept` what each skill cost the ticket sessions of the last {@link DEFAULT_DAYS} days, on the clock `now`, whose transcripts are under `transcripts`; a file that could not be read is said once. */
 async function readSkills({ now, transcripts }: PoolContext, kept: FlowKept): Promise<void> {
   const until = now();
-  const week = await skillWeekOffThread({ root: transcripts, since: until - DEFAULT_DAYS * DAY_MS, kept: kept.sessions });
-  Object.assign(kept, { skills: { until, rows: week.skills }, sessions: week.kept });
+  const week = await skillWeekOffThread({ root: transcripts, since: until - DEFAULT_DAYS * DAY_MS, kept: kept.measuredSessions });
+  Object.assign(kept, { skills: { until, rows: week.skills }, measuredSessions: week.kept });
   if (week.unread.length > 0) log(`monitoring: ${week.unread.length} ticket transcripts could not be read for the skill cost; the first: ${week.unread[0]}`);
 }
 
