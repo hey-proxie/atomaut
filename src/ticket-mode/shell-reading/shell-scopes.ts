@@ -19,12 +19,31 @@ export function scopesOf(script: ShellScript): Scopes {
   const openers = new Map([...groups].map(([first, last]) => [last, first]));
   const functions = script.flatMap((_, at) => definitionAt(script, at, groups));
   const spans = [...functions, ...script.flatMap((step, at) => apartAt({ step, next: script[at + 1], at }, { groups, openers }))];
-  return { opening: placed(spans, "first"), closing: placed(spans, "last"), uncertain: uncertainEndsOf(script, groups) };
+  return { opening: placed(spans, "first"), closing: placed(spans, "last"), uncertain: uncertainEndsOf(script, groups), patternEnds: patternEndsOf(script, groups) };
 }
 
 /** The `spans` under the place of their `end`. */
 function placed(spans: readonly Span[], end: "first" | "last"): ReadonlyMap<number, readonly Span[]> {
   return Map.groupBy(spans, (span) => span[end]);
+}
+
+/** The places of each `)` in `script` that ends a pattern of a `case` among its `groups`: one no `(` inside that compound command opened, so it closes no shell. */
+function patternEndsOf(script: ShellScript, groups: Groups): ReadonlySet<number> {
+  const cases = [...groups].filter(([first]) => (script[first] as ShellCommand).words.includes("case"));
+  return new Set(cases.flatMap(([first, last]) => unopenedIn(script, first, last)));
+}
+
+/** The places from `first` to `last` of `script` of each `)` no `(` between them opened. */
+function unopenedIn(script: ShellScript, first: number, last: number): number[] {
+  const unopened: number[] = [];
+  let depth = 0;
+  for (let at = first; at <= last; at += 1) {
+    if (script[at] === "(") depth += 1;
+    else if (script[at] !== ")") continue;
+    else if (depth > 0) depth -= 1;
+    else unopened.push(at);
+  }
+  return unopened;
 }
 
 /** The words of a compound command whose body may not run. */

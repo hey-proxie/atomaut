@@ -211,3 +211,11 @@ testEach("HEY-707: a ) a nested script did not open closes nothing, inside brack
   { name: "the directory the script moved to", command: "(cd /a; bash -c 'cd /b); git push'); git push", expected: [{ directory: "/b", afterCommit: false }, ONE_PUSH] },
   { name: "a function and a pipe after the )", command: "&&!(f()&&`||)|!", expected: [] },
 ], ({ command, expected }) => assert.deepEqual(pushesOf(command, "/x"), expected));
+
+testEach("HEY-707: a case pattern's ) closes no bracket around the case, so a cd inside the bracket stays in it", [
+  { name: "one pattern", command: "(case x in x) cd /b;; esac); git push" },
+  { name: "a later pattern", command: "(case x in y) :;; x) cd /b;; esac); git push" },
+  { name: "a case inside a case", command: "(case x in x) case y in y) cd /b;; esac;; esac); git push" },
+  { name: "a case inside braces inside brackets", command: "({ case x in x) cd /b;; esac; }); git push" },
+  { name: "a pattern in its own brackets", command: "(case x in (x) cd /b;; esac); git push" },
+], ({ command }) => assert.deepEqual(pushesOf(command, "/x"), [ONE_PUSH]));

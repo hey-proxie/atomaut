@@ -117,7 +117,7 @@ function callsOfScript(script: ShellScript, scopes: Scope[]): Call[] {
   const reader = script[readerAt] as ShellCommand | undefined;
   return script.flatMap((step, at) => {
     enterSpans(scopes, spans, at);
-    const found = callsOfStep(step, { scopes, reader: at < readerAt ? reader : undefined, upstream: () => upstreamOf(script, at) });
+    const found = spans.patternEnds.has(at) ? [] : callsOfStep(step, { scopes, reader: at < readerAt ? reader : undefined, upstream: () => upstreamOf(script, at) });
     leaveSpans(scopes, spans, at);
     return found;
   });
