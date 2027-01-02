@@ -34,7 +34,7 @@ export function tellHeld(context: PoolContext): void {
   if (didRecordHeld(context)) void say(context);
 }
 
-/** Write the record of `context`, and answer whether it holds anything: not when it cannot be written, which is said. */
+/** Write the record of `context`, mark whether it now tells what is held, and answer whether it holds anything: not when it cannot be worked out or written, which is said. */
 function didRecordHeld(context: PoolContext): boolean {
   const recorded = attempt(() => recordHeld(context));
   const isCurrent = recorded.ok && recorded.value !== null;
