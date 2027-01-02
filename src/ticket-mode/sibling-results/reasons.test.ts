@@ -76,6 +76,15 @@ test("a leftover is a row of a table with a cause column, and under what is left
   assert.deepEqual(read(`\`\`\`\n${table("Cause")}\n\`\`\``), []);
 });
 
+testEach("the faults a break check put in on purpose are no leftovers", [
+  { name: "a table under its heading", body: `## Break check\n\n${table("Why it cannot matter")}` },
+  { name: "a table under its heading with a hyphen", body: `### Break-check\n\n${table("Why")}` },
+  { name: "a table with a column of faults", body: "| Where | Fault | Why it cannot matter |\n|---|---|---|\n| a.ts:1 | drop x | no difference |" },
+  { name: "a table of those not caught", body: "| Not caught | Why, or what holds it now |\n|---|---|\n| a.ts:1 drop x | a test was added; caught |" },
+], ({ body }) => {
+  assert.deepEqual(read(body), []);
+});
+
 test("a pull request's text is kept as one line of data, without control characters", () => {
   const row = `| [one](https://x) | ${ESCAPE}[31ma\\|b ${OVERRIDE}\`code\` |`;
   const [found] = read(`| Place | Cause |\n|---|---|\n${row}`);
