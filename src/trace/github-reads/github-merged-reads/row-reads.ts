@@ -31,7 +31,7 @@ export function readMoves({ rowRepo, code, gh }: MovesInput): Move[] {
 }
 
 /**
- * Each merged row's class by its Region: as `row-file` files a row (`rowTracker`) where the tool has a tracker of its own, else by the Region itself (`rowKind`): one counted read of each row's body, until the budget is spent. A row the budget cut
+ * Each merged row's class by its Region. Where the tool has a tracker of its own, it is the tracker `row-file` files the row in (`rowTracker`); else the Region itself says (`rowKind`). One counted read of each row's body, until the budget is spent. A row the budget cut
  * is not in the map, and its week is PARTIAL. A Region that is missing or unreadable is `unclassified`, never read as org by default.
  * @param asked the rows to classify and what reads them
  * @param asked.rows the merged rows

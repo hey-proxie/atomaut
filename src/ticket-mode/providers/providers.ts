@@ -93,7 +93,7 @@ export function resolveProviders(host: unknown, catalog: Catalog = defaultCatalo
 }
 
 /**
- * The reports of the five blocks, each read in turn: the old keys are read in the order the blocks are listed here.
+ * The reports of the five blocks, each read in turn: the aliases are listed in the order the blocks are listed here.
  * @param options the inputs of the five reads
  * @param options.root the host file's root
  * @param options.tickets the host file's tickets
