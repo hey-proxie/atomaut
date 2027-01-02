@@ -67,7 +67,7 @@ export const crashedWait = (key: string): string => `Waits on ${key}, which cras
 const joined = (keys: readonly string[]): string => (keys.length < 2 ? keys.join("") : `${keys.slice(0, -1).join(", ")} and ${keys.at(-1)}`);
 
 /**
- * The line on a crashed run's own card when tickets wait on it (`waiting`, their keys, which the caller reads with `waitingOnCrashed`), such as `A11-232 waits on A11-231, which crashed; the board starts it again once its network calls
+ * The line on a crashed run's own card when tickets wait on it (`waiting`, their keys, which the caller reads), such as `A11-232 waits on A11-231, which crashed; the board starts it again once its network calls
  * succeed, not before 12:30Z`, or null when none does: a crashed run nothing waits on has no line. `now` is the viewer's clock, which tells whether the day's bound is used. PURE.
  * @param entry the crashed run
  * @param waiting the keys of the tickets that wait on it
