@@ -1,5 +1,6 @@
 // @ts-check
 /** This file reads no file: texts in, texts out. */
+import { SIBLINGS_HEADING } from "../sibling-results/plan-answer.ts";
 import type { FindingsGiven, FindingsMiss, GivenRowCandidate, MissedTicket, RetriedFile } from "./blocker-findings-check.types.ts";
 import { FINDINGS_HEADING, findingsSection, unnamedIn } from "./plan-stamp.ts";
 
@@ -43,10 +44,20 @@ const bullet = (url: string): string => `- ${url}: <how this pull request's find
  * @param outcome the path of the outcome file the planner writes again
  */
 export function retryAsk(misses: readonly MissedTicket[], outcome: string): string {
+  const blockers = misses.filter(({ missing }) => missing.length > 0);
+  const asks = [...(blockers.length === 0 ? [] : [blockersAsk(blockers)]), ...misses.flatMap(siblingsAsk)];
+  return `${asks.join("\n\n")}\n\nThen write ${outcome} again as the last thing you do. This is the one automatic retry: a plan that still misses one goes to a person.`;
+}
+
+/** What to add, in the plan of ticket `key` in `planDir`, for the sibling leftovers it did not answer, as `siblings` says. PURE. */
+const siblingsAsk = ({ key, planDir, siblings }: MissedTicket): string[] =>
+  (siblings === undefined ? [] : [`${key} (plan in ${planDir}): ${siblings}. Add the section \`${SIBLINGS_HEADING}\` before \`## Paths\`, naming which listed leftovers could have this ticket's cause and whether one cause explains more than the ticket asks for, or a line \`None is related: <reason>\`.`]);
+
+function blockersAsk(misses: readonly MissedTicket[]): string {
   const where = misses.map(({ key, planDir, missing }) => `${key} (plan in ${planDir}) misses ${missing.join(", ")}`).join("; ");
   const forms = misses.map(({ key, missing }) => `${misses.length === 1 ? "" : `For ${key}:\n`}${lineForm(missing)}`).join("\n\n");
   return `the plan's "${FINDINGS_HEADING}" section is missing a blocker pull request: ${where}. Add one line for each, written exactly as shown (the address as given, then how its findings apply to the ticket or why they do not), under a `
-    + `${FINDINGS_HEADING} section before \`## Paths\`, in the plan file in its folder:\n\n${forms}\n\nThen write ${outcome} again as the last thing you do. This is the one automatic retry: a plan that still misses one goes to a person.`;
+    + `${FINDINGS_HEADING} section before \`## Paths\`, in the plan file in its folder:\n\n${forms}`;
 }
 
 /** The exact form the check accepts, as a fenced block holding one bullet for each of `urls`: the section, its heading, and a line for each pull request. PURE. */
@@ -59,7 +70,7 @@ const isStrings = (value: unknown): value is string[] => Array.isArray(value) &&
 const givenRowsOf = (parsed: unknown): FindingsGiven | null => {
   if (!Array.isArray(parsed)) return null;
   const rows = parsed.map((row: GivenRowCandidate | null) => (typeof row?.key === "string" && typeof row.planDir === "string" && isStrings(row.urls)
-    ? { key: row.key, planDir: row.planDir, urls: row.urls } : null));
+    ? { key: row.key, planDir: row.planDir, urls: row.urls, ...(isStrings(row.siblings) && { siblings: row.siblings }) } : null));
   return rows.every((row) => row !== null) ? rows : null;
 };
 

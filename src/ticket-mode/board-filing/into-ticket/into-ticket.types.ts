@@ -18,7 +18,7 @@ export type WholeText = Readonly<{ text: string | null; textMissing?: string; se
 export type AskedText = Pick<HeldEntry, "id" | "runKey" | "severity">;
 
 /** What the runs and the board's signals hold, as read once for the filings asked for. */
-export type Sources = Readonly<{ runs: ReadonlyMap<string, RunFiles>; detected: ReadonlyMap<string, Candidate> }>;
+export type Sources = Readonly<{ runs: ReadonlyMap<string, RunFiles>; detected: ReadonlyMap<string, Candidate>; shared: ReadonlyMap<string, string> }>;
 
 /** What one run's files are asked: the filing, the run's files and the repositories of its queue entry. */
 export type RunAsk = Readonly<{ id: string; runKey: string; file: RunFiles; severity: Severity | null; queued: string | null }>;

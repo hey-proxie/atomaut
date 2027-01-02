@@ -8,7 +8,7 @@ import { byText } from "../../lib/text/by-text.ts";
 import { afterMergeChecksRefusal } from "../after-merge/plan-section.ts";
 import { accountRefusal } from "../brief-text/closed-work-account.ts";
 import { plannedNarrowings } from "../narrowed-lines/narrowed-lines.ts";
-import { findingsMiss, findingsRefusal, retriedUrls } from "../plan-claims/blocker-findings-check.ts";
+import { findingsMiss, findingsRefusal, parseFindingsGiven, retriedUrls } from "../plan-claims/blocker-findings-check.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, parseClaimsGiven, planClaimPaths } from "../plan-claims/path-claims.ts";
 import { isConflictDefect, ticketDecisionsDefect } from "../plan-claims/plan-ticket-decisions.ts";
 import { messageOf } from "../pool/pool-state.ts";
@@ -16,8 +16,9 @@ import { plannedMoves } from "../pool-ticket-text/after-merge-move.ts";
 import { formatRefusalOf } from "../pool-ticket-text/pool-plan-send-back.ts";
 import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { siblingsMiss } from "../sibling-results/plan-answer.ts";
 import { missingBehaviour } from "../ticket-source/open-decisions.ts";
-import { FINDINGS_RETRIED_FILE } from "../worker-files/worker-files.ts";
+import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE } from "../worker-files/worker-files.ts";
 import type { ChecksOptions, ClaimsRungChecks, MovesRungChecks, PlanChecks, PlannedFiles, PlanRungs, Refused, TextRungChecks } from "./plan-file-checks.types.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 
@@ -53,7 +54,7 @@ export const sentBackRefusal = (entry: Entry, { refusal, planner }: Refused): Fo
  */
 export const checksFor = (runDirectory: string, key: string, options: ChecksOptions): PlanChecks => {
   const { given, read, ticket, closed } = options;
-  return ({ key, closed, ...(given !== undefined && { given }), retried: retriedFor(runDirectory, key), ...claimsFor(runDirectory), claimsRetried: existsSync(join(runDirectory, CLAIMS_RETRIED_FILE)), ...(read !== undefined && { description: read.description }),
+  return ({ key, closed, ...(given !== undefined && { given }), retried: retriedFor(runDirectory, key), siblings: siblingsShownTo(runDirectory, key), ...claimsFor(runDirectory), claimsRetried: existsSync(join(runDirectory, CLAIMS_RETRIED_FILE)), ...(read !== undefined && { description: read.description }),
     screen: { description: read?.description ?? ticket.description, labels: ticket.labels } });
 };
 
@@ -76,13 +77,28 @@ function claimsReadAt(path: string): Pick<PlanChecks, "claims" | "claimsProblem"
 }
 
 /**
+ * The sibling leftovers the brief of the run in `runDirectory` listed for the ticket `key` (HEY-656), from the list beside its outcome file. None when it listed none, or the file cannot be read: the brief's own list is
+ * then unknown, and the plan is not held to it.
+ */
+function siblingsShownTo(runDirectory: string, key: string): readonly string[] {
+  const path = join(runDirectory, FINDINGS_GIVEN_FILE);
+  try {
+    return parseFindingsGiven(textIfThere(path) ?? "[]")?.find((row) => row.key === key)?.siblings ?? [];
+  } catch {
+    return [];
+  }
+}
+
+const textIfThere = (path: string): string | null => (existsSync(path) ? readFileSync(path, "utf8") : null);
+
+/**
  * The addresses the stop hook's one automatic retry named for the ticket `key` (A11-207), from the mark it left beside the run's outcome file in `runDirectory`. None when it made no retry, or the mark cannot be read:
  * the refusal is then the plain one.
  */
 function retriedFor(runDirectory: string, key: string): readonly string[] {
   const path = join(runDirectory, FINDINGS_RETRIED_FILE);
   try {
-    return existsSync(path) ? retriedUrls(readFileSync(path, "utf8"))[key] ?? [] : [];
+    return retriedUrls(textIfThere(path) ?? "{}")[key] ?? [];
   } catch {
     return [];
   }
@@ -99,6 +115,7 @@ function retriedFor(runDirectory: string, key: string): readonly string[] {
  * @param checks.key the ticket's key
  * @param checks.given the pull requests its brief listed
  * @param checks.retried the addresses the stop hook's retry named for it
+ * @param checks.siblings the sibling leftovers its brief listed
  * @param checks.claims the paths other tickets held when the brief was written
  * @param checks.claimsProblem why that list cannot be read, when it cannot
  * @param checks.claimsRetried whether the retry for a folder claim was made
@@ -124,8 +141,8 @@ function oddPlanFileIn(planDirectory: string, names: readonly string[]): string 
   });
 }
 
-function planRungsOf(texts: readonly string[], { key, given = [], retried = [], claims = [], claimsProblem, claimsRetried = false, description, screen, closed = [], allowsStatedConflict = false }: PlanChecks): PlanRungs {
-  const textRung = planTextRungs(texts, { screen, given, retried, closed });
+function planRungsOf(texts: readonly string[], { key, given = [], retried = [], siblings = [], claims = [], claimsProblem, claimsRetried = false, description, screen, closed = [], allowsStatedConflict = false }: PlanChecks): PlanRungs {
+  const textRung = planTextRungs(texts, { screen, given, retried, siblings, closed });
   if (textRung !== null) return textRung;
   const movesRung = planMovesRungs(texts, { description, screen, allowsStatedConflict });
   if ("refusal" in movesRung) return movesRung;
@@ -133,7 +150,7 @@ function planRungsOf(texts: readonly string[], { key, given = [], retried = [], 
 }
 
 /**
- * Refuses a plan the planner can fix: one that does not settle a screen's behaviour, misses a finding its brief named, or does not account for a closed pull request's work.
+ * Refuses a plan the planner can fix: one that does not settle a screen's behaviour, misses a finding its brief named, does not answer the sibling leftovers, or does not account for a closed pull request's work.
  * A screen's behaviour is settled by the planner, in the plan, when the ticket's own Grill did not: a plan that does not say so is not attached.
  * The work a closed pull request of this ticket held is carried over or dropped, item by item, in the plan.
  * @param texts the texts of the plan's files
@@ -141,13 +158,16 @@ function planRungsOf(texts: readonly string[], { key, given = [], retried = [], 
  * @param checks.screen the ticket's description and labels, when the board holds them
  * @param checks.given the pull requests its brief listed
  * @param checks.retried the addresses the stop hook's retry named
+ * @param checks.siblings the sibling leftovers its brief listed
  * @param checks.closed the work its closed pull requests held
  */
-function planTextRungs(texts: readonly string[], { screen, given, retried, closed }: TextRungChecks): Refused | null {
+function planTextRungs(texts: readonly string[], { screen, given, retried, siblings, closed }: TextRungChecks): Refused | null {
   const behaviour = screen === undefined ? null : missingBehaviour(texts, screen);
   if (behaviour !== null) return fixableByPlanner(behaviour);
   const miss = findingsMiss(texts, given);
   if (miss !== null) return fixableByPlanner(findingsRefusal(miss, given, retried));
+  const unanswered = siblingsMiss(texts, siblings);
+  if (unanswered !== null) return fixableByPlanner(unanswered);
   const account = accountRefusal(texts, closed);
   if (account !== null) return fixableByPlanner(account);
   return null;

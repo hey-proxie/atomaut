@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { saveHeld } from "../board-filing/held/held.ts";
 import { appendSendBack } from "../paperwork/send-backs.ts";
 import { lessonsPath, writeLessons } from "../retro/lessons-store.ts";
 import { improveAnswer, proposalOf, USAGE } from "./command.ts";
@@ -52,6 +53,15 @@ test("rank reads send-backs, the outcome log, lessons and the ledger of the stat
   assert.match(ranked, /human minutes unknown, review rounds unknown, cost unknown/);
   assert.match(ranked, /not again before 2027-01-27/);
   assert.match(await improveAnswer(["list"], () => filled, { now: NOW }), /a {2}2026-12-28 {2}send-back:acceptance {2}live {2}interrupted/);
+});
+
+test("HEY-656: rank lists a held shared reason, and propose refuses it before writing or asking anything", async () => {
+  const filled = board();
+  saveHeld(filled.stateDir, [{ id: "same-reason:P-1:timing", title: "3 places give timing as the reason", runKey: null, why: "same-reason", escalation: null, since: AT, tickets: ["T-1", "T-2", "T-3"] }]);
+  assert.match(await improveAnswer(["rank"], () => filled, { now: NOW }), /cause:P-1:timing: 3 places give timing as the reason\n.*3 tickets: T-1, T-2, T-3/);
+  const proposing = (): never => assert.fail("nothing is proposed, so no model is asked");
+  await assert.rejects(improveAnswer(["propose", "--problem=cause:P-1:timing"], () => assert.fail("no board is read"), { now: NOW, proposing }), /propose takes no cause: problem/);
+  assert.deepEqual(readdirSync(filled.stateDir), ["held-filings.json"]);
 });
 
 test("the board is that of the run's host file, else of the host's own, and names the file its prices are read from", () => {
