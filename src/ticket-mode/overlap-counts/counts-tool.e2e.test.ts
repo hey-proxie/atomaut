@@ -6,7 +6,6 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import type { CanaryShell } from "../../lib/stand-ins/canary-run-fixture.ts";
 import { runNode } from "../../lib/stand-ins/canary-run-fixture.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -46,7 +45,7 @@ function writeReaderOf(checkout: string, module: string): void {
   writeFileSync(path, `export * from ${JSON.stringify(real)};\n${changed}`);
 }
 
-const countsRun = (arguments_: string[], environment: NodeJS.ProcessEnv = process.env) => runNode({ env: environment } as CanaryShell, ROOT, [TOOL, ...arguments_]);
+const countsRun = (arguments_: string[], environment: NodeJS.ProcessEnv = process.env) => runNode({ env: environment } as Parameters<typeof runNode>[0], ROOT, [TOOL, ...arguments_]);
 
 const hashOf = (answers: Record<string, string>): string => createHash("sha256").update(JSON.stringify(answers)).digest("hex").slice(0, 16);
 
