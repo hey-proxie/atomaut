@@ -159,3 +159,10 @@ test("HEY-694: the record keeps the label of every held pull request", async () 
   await board.calls();
   assert.deepEqual(board.put(), { [CONTROL]: "worker is fixing", [EMULATOR]: "held by a person" });
 });
+
+test("HEY-694: the fake code host keeps a pull request's other labels through a change", async () => {
+  const board = labelled();
+  await board.host.labelHoldReason?.(CONTROL, { put: "waits for review" });
+  await board.host.labelHoldReason?.(CONTROL, { put: "worker stopped" });
+  assert.deepEqual(board.host.queues.reasons.get(CONTROL), ["waits for review", "worker stopped"]);
+});
