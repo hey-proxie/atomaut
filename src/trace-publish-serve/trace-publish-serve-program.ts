@@ -8,10 +8,11 @@ import { pipeline } from "node:stream";
 
 import { defaultOut } from "../trace/publish-program/arguments.ts";
 import type { TracePagesHandler, TracePagesOptions } from "../trace-publish-serve.types.ts";
+import { TRACE_PAGES_PORT } from "./trace-pages-port.ts";
+
+export { TRACE_PAGES_PORT } from "./trace-pages-port.ts";
 
 export const LOOPBACK = "127.0.0.1";
-/** The port the tailnet mount proxies to. Not 8787 (the event receiver) nor 4318 (the OTel receiver). */
-export const TRACE_PAGES_PORT = 8788;
 const CONTENT_TYPES: Readonly<Record<string, string>> = { ".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8" };
 const OCTET_STREAM = "application/octet-stream";
 

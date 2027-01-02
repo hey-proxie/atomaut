@@ -87,27 +87,27 @@ export function resolveKnownProviders(host: unknown, catalog: Catalog = defaultC
 export function resolveProviders(host: unknown, catalog: Catalog = defaultCatalog()): Providers {
   const root = isObject(host) ? host : {};
   const tickets = isObject(root.tickets) ? root.tickets : {};
-  const read: AliasRead[] = [];
-  const reports = reportsOf({ root, tickets, blocks: blocksOf(tickets), read, catalog });
-  return Object.freeze({ blocks: Object.freeze(reports), aliases: Object.freeze(read) });
+  const reads: Record<ProviderBlock, AliasRead[]> = { tracker: [], codeHost: [], publish: [], reviewer: [], exposure: [] };
+  const reports = reportsOf({ root, tickets, blocks: blocksOf(tickets), reads, catalog });
+  return Object.freeze({ blocks: Object.freeze(reports), aliases: Object.freeze(Object.values(reads).flat()) });
 }
 
 /**
- * The reports of the five blocks, each read in turn: the old keys are read in the order the blocks are listed here.
+ * The reports of the five blocks, each read in turn: the aliases are listed in the order the blocks are listed here.
  * @param options the inputs of the five reads
  * @param options.root the host file's root
  * @param options.tickets the host file's tickets
  * @param options.blocks the blocks under `tickets.providers`, by name
- * @param options.read the old keys read so far, which the reads add to
+ * @param options.reads each block's own list of the old keys it reads, which its read adds to, so that one block's old key never reads as another's (`sourceOf`)
  * @param options.catalog the registry the plugins are named in
  */
-function reportsOf({ root, tickets, blocks, read, catalog }: ReportsInputs): Record<ProviderBlock, BlockReport> {
+function reportsOf({ root, tickets, blocks, reads, catalog }: ReportsInputs): Record<ProviderBlock, BlockReport> {
   return {
-    tracker: trackerOf({ block: blocks.tracker, tickets, read, catalog }),
-    codeHost: codeHostOf({ block: blocks.codeHost, root, read, catalog }),
-    publish: publishOf({ block: blocks.publish, tickets, read, catalog }),
-    reviewer: reviewerOf({ block: blocks.reviewer, tickets, read, catalog }),
-    exposure: exposureOf({ block: blocks.exposure, tickets, read, catalog }),
+    tracker: trackerOf({ block: blocks.tracker, tickets, read: reads.tracker, catalog }),
+    codeHost: codeHostOf({ block: blocks.codeHost, root, read: reads.codeHost, catalog }),
+    publish: publishOf({ block: blocks.publish, tickets, read: reads.publish, catalog }),
+    reviewer: reviewerOf({ block: blocks.reviewer, tickets, read: reads.reviewer, catalog }),
+    exposure: exposureOf({ block: blocks.exposure, tickets, read: reads.exposure, catalog }),
   };
 }
 

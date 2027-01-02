@@ -6,8 +6,8 @@ import type { AliasRead, BlockReport, Found, Setting } from "./setting-reads.typ
 /** Every block, and every old key the file still reads. */
 export type Providers = Readonly<{ blocks: Readonly<Record<ProviderBlock, BlockReport>>; aliases: readonly AliasRead[] }>;
 
-/** The inputs of the five blocks' reads: the host file's root and tickets, its blocks, the old keys read so far, and the registry. */
-export type ReportsInputs = Readonly<{ root: Record<string, unknown>; tickets: Record<string, unknown>; blocks: Record<string, unknown>; read: AliasRead[]; catalog: Catalog }>;
+/** The inputs of the five blocks' reads: the host file's root and tickets, its blocks, each block's list of old keys, and the registry. */
+export type ReportsInputs = Readonly<{ root: Record<string, unknown>; tickets: Record<string, unknown>; blocks: Record<string, unknown>; reads: Record<ProviderBlock, AliasRead[]>; catalog: Catalog }>;
 
 /** The inputs of a block's read: the block's value, the host file's tickets, the old keys read so far, and the registry. */
 export type ReadInputs = Readonly<{ block: unknown; tickets: Record<string, unknown>; read: AliasRead[]; catalog: Catalog }>;

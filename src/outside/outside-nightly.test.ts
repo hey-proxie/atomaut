@@ -177,10 +177,10 @@ test("6. every selected job runs even when an earlier one failed, the first non-
   const ran: string[] = [];
   const environments: Record<string, string>[] = [];
   const dependencies: Dependencies = { run: (argv, environment) => { ran.push(argv.join(" ")); environments.push(environment); return { code: argv[0] === "trunk-sweep" ? 2 : 0, output: "" }; }, gh: noGh, now: () => 0, print: () => {} };
-  assert.equal(runJobs(["ready-audit", "gateSweep", "closeRowsSweep"], AS_WATCH, dependencies), 2);
-  assert.deepEqual(ran, ["ready:audit", "trunk-sweep", "close-rows-sweep --window=120"]);
+  assert.equal(runJobs(["gateSweep", "closeRowsSweep"], AS_WATCH, dependencies), 2);
+  assert.deepEqual(ran, ["trunk-sweep", "close-rows-sweep --window=120"]);
   assert.ok(environments.every((environment) => environment.GITHUB_REPOSITORY === "o/r"), "the tool serves the project's repository, not the workflow's own");
-  assert.deepEqual(Object.keys(JOBS), ["ready-audit", "gateSweep", "closeRowsSweep", "watch"], "the four jobs of the project's nightly.yml, by its names");
+  assert.deepEqual(Object.keys(JOBS), ["gateSweep", "closeRowsSweep", "watch"], "the hourly jobs of the project's nightly.yml, by its names");
 });
 
 /**
@@ -251,7 +251,7 @@ test("9. the workflow: read-only by default, the id-token only on the one job, t
   const text = readFileSync(join(SRC, "..", ".github", "workflows", "outside-nightly.yml"), "utf8");
   const workflow = parseYaml(text) as NightlyWorkflow;
   assert.deepEqual(workflow.permissions, { contents: "read" });
-  assert.deepEqual(workflow.on.schedule.map((entry) => entry.cron), ["47 6 * * *", "52 * * * *"], "after the project's 06:17 and :37, off the hour");
+  assert.deepEqual(workflow.on.schedule.map((entry) => entry.cron), ["52 * * * *"], "after the project's :37, off the hour");
   const jobs = Object.values(workflow.jobs);
   assert.equal(jobs.length, 1);
   assert.deepEqual(jobs[0].permissions, { contents: "read", "id-token": "write" });
@@ -263,9 +263,10 @@ test("9. the workflow: read-only by default, the id-token only on the one job, t
   assert.equal(octo?.with?.scope, "${{ env.PROJECT_REPOSITORY }}");
   assert.equal(octo?.with?.identity, "outside-nightly");
   const runs = steps.filter((step) => /outside-nightly --repo=/.test(step.run ?? ""));
-  assert.equal(runs.length, 2, "the nightly job and the hourly jobs");
+  assert.equal(runs.length, 1, "the hourly jobs alone");
+  assert.doesNotMatch(JSON.stringify(steps), /ready-audit|ready:audit/, "no step runs the retired audit");
   for (const step of runs) {
-    assert.match(step.if ?? "", /^steps\.flag\.outputs\.on == 'true' && /, "a run is gated on the flag");
+    assert.equal(step.if, "steps.flag.outputs.on == 'true'", "a run is gated on the flag");
     assert.equal(step.env?.GH_TOKEN, "${{ steps.octo.outputs.token }}", "acts with the exchanged token");
   }
   assert.equal(workflow.env.PROJECT_REPOSITORY, "a11ign/a11ign");
