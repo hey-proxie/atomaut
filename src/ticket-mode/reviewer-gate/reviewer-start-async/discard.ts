@@ -56,7 +56,7 @@ async function leftBy(inTree: InTree): Promise<string> {
   return [untracked.trim() === "" ? "" : `untracked:\n${untracked.trim()}`, changed.trim()].filter((part) => part !== "").join("\n");
 }
 
-/** The diff of the tracked files, or that it could not be read: a diff too large to hold must not keep the tree from being reset. */
+/** The diff of the tracked files in the tree `inTree` runs git in, or that it could not be read: a diff too large to hold must not keep the tree from being reset. */
 async function diffOf(inTree: InTree): Promise<string> {
   try {
     return await inTree("diff", "HEAD");
