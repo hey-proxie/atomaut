@@ -37,7 +37,7 @@ test("HEY-679: a queued round waits for a place, whose number only the detail gi
 });
 
 test("HEY-679: then a round that is not queued, a removal, the checks, the review, and else that the board cannot say", () => {
-  const finished = entry({ phase: "finished" });
+  const finished = entry({ phase: "finished", outcome: { kind: "reviewed" } as Entry["outcome"] });
   const owed = { state: "none", why: "the round cap is spent" } as const;
   assert.equal(waits({ entry: finished, owed, head: { head: "564cac6abcdef", pending: ["x"] } }).line, "waits for a round that is not queued: the round cap is spent");
   assert.equal(waits({ entry: finished, owed: { state: "answered" } }).line, "waits for a review of 564cac6");
@@ -54,4 +54,22 @@ test("HEY-679: a round answers what queued it, and review feedback is told apart
   assert.equal(causeWords("feedback", { review: "changes-requested" }), "changes requested");
   assert.equal(causeWords("feedback", { red: ["lint"] }), "red checks");
   assert.equal(causeWords(null, undefined), "feedback on the pull request");
+});
+
+test("HEY-679: a run that ended without answering its round says how it ended, and an answered or reviewed one does not", () => {
+  const over = (kind: string) => entry({ phase: "finished", outcome: { kind } as Entry["outcome"] });
+  assert.equal(waits({ entry: over("crashed") }).line, "waits for a round to answer it: the run ended crashed and answered nothing");
+  assert.equal(waits({ entry: entry({ phase: "finished" }) }).line, "waits for a round to answer it: the run ended without an outcome and answered nothing");
+  assert.equal(waits({ entry: over("reviewed") }).line, "waits for a review of 564cac6");
+  assert.equal(waits({ entry: over("crashed"), hold: hold({ review: { head: "1234567890", by: "sam" } }) }).line, "waits for a review of 1234567");
+});
+
+test("HEY-679: a label the code host refused to change is named with what it said, when nothing else explains the hold", () => {
+  assert.equal(waits({ head: undefined, hold: hold({ refused: true, why: "HTTP 403" }) }).line, "waits for the code host to take the change of its label: HTTP 403");
+  assert.equal(waits({ head: undefined, hold: hold({ refused: true }) }).line, "waits for the code host to take the change of its label: it refused");
+});
+
+test("HEY-679: a hold left on a run that answered its round waits for the board to take the label off", () => {
+  const answered = entry({ phase: "finished", outcome: { kind: "reviewed" } as Entry["outcome"] });
+  assert.equal(waits({ entry: answered, head: undefined }).line, "waits for the board to take its label off: the run answered its round");
 });

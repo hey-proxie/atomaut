@@ -2,6 +2,7 @@
 /**
  * module: what each held pull request waits for, in the words the label's comment, the board's record and `check_in` share (HEY-679) -- PURE
  */
+import { LIFTING_OUTCOMES } from "../merge-holds/ask.ts";
 import type { Hold } from "../merge-holds/decide.types.ts";
 import { wordsOf } from "../merge-holds/person.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -38,7 +39,7 @@ const ordinal = (place: number): string => `${place}${(place % 100 >= 11 && plac
  * @param facts what the board knows of the pull request, its hold and its run
  */
 export function waitsFor(facts: WaitFacts): Waits {
-  return personWait(facts.hold) ?? queueRemovalWait(facts) ?? runWait(facts) ?? owedWait(facts) ?? headWait(facts)
+  return personWait(facts.hold) ?? queueRemovalWait(facts) ?? runWait(facts) ?? owedWait(facts) ?? unansweredWait(facts) ?? headWait(facts) ?? refusedWait(facts.hold) ?? liftWait(facts)
     ?? { line: "the board cannot say what this waits for", action: "Read the run's card on the board.", unknown: true };
 }
 
@@ -78,6 +79,26 @@ function owedWait({ owed }: WaitFacts): Waits | null {
   if (owed?.state !== "none") return null;
   const line = `waits for a round that is not queued: ${owed.why}`;
   return owed.unread === true ? { line, action: NOTHING_TO_DO, unsettled: true } : { line, action: "Read the run's card on the board." };
+}
+
+/** The wait on the run `entry`, which ended without answering its round: the board keeps the pull request held (`hold`) until a round does. PURE. */
+function unansweredWait({ entry, hold }: WaitFacts): Waits | null {
+  if (hold === undefined || hold.review !== undefined || entry?.phase !== "finished") return null;
+  const kind = entry.outcome?.kind;
+  if (LIFTING_OUTCOMES.has(kind ?? "")) return null;
+  return { line: `waits for a round to answer it: the run ended ${kind ?? "without an outcome"} and answered nothing`, action: "Read the run's card on the board." };
+}
+
+/** The wait on a label the code host refused to change, by what it said of the `hold`. PURE. */
+function refusedWait(hold: Hold | undefined): Waits | null {
+  if (hold?.refused !== true) return null;
+  return { line: `waits for the code host to take the change of its label: ${hold.why ?? "it refused"}`, action: "The board tries again by itself." };
+}
+
+/** The wait on the next pass to take the label off: the run `entry` answered its round, and nothing else holds the pull request (`hold`). PURE. */
+function liftWait({ entry, hold }: WaitFacts): Waits | null {
+  if (hold === undefined || entry?.phase !== "finished" || !LIFTING_OUTCOMES.has(entry.outcome?.kind ?? "")) return null;
+  return { line: "waits for the board to take its label off: the run answered its round", action: NOTHING_TO_DO };
 }
 
 /** The wait on the checks or the review of the head that a review's `hold` or the last read (`head`) names, else null. PURE. */
