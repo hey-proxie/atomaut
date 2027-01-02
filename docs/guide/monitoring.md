@@ -234,6 +234,8 @@ The board also sends the line for GitHub's jobs (HEY-690), each with the labels 
 
 The dashboard **How work flows** shows how long each stage of a change takes, the pull requests, and the Claude and Codex allowance. It opens on the last 7 days, with a Host and a Repository picker, and one row for each repository. It links to the other two dashboards, and they link to it.
 
+Its **Triage** row shows what [triage of held findings](triage.md) did: how long ago it last ran and how long the oldest silent failure or defect has waited, the notes of the last run, and the findings held. A board with triage off sends only what is held, and the other panels read "No data".
+
 Its last row, **What the skills cost**, shows what [`atomaut skill-cost`](skill-cost.md) measures, in the same unit: the units a session by skill, and the parts of each skill, over the ticket sessions of the last 7 days. The board reads the transcripts under `~/.claude/projects` on its host once an hour, on a thread of its own; `CLAUDE_CONFIG_DIR`, which the command follows, does not move it. A session is read again only when a file of it changed in size or time, or could not be read. No ticket key is sent. A panel says "No data" when no ticket session used a skill in those days. A reading that fails is logged once, and the last figures stop after 2 hours.
 
 Each host's board sends the figures once a minute, with those of "What holds us back". They are `retro`'s own, over the last 7 days, so each point covers a week and not a moment:
@@ -246,6 +248,10 @@ Each host's board sends the figures once a minute, with those of "What holds us 
 | `atomaut_allowance_used_percent` | `provider` (`codex`, `claude`), `window` (`five_hour`, `week`) | how much of the limit is used. Codex's is sent by a board whose reviewer is the atomic one |
 | `atomaut_allowance_resets_at_seconds` | `provider`, `window` | when it resets, epoch seconds |
 | `atomaut_deployed_at_seconds` | `version` | when the release the board runs was deployed: the time of the tool's `current` link. A board run from a checkout sends none |
+| `atomaut_triage_held_findings` | | the workers' findings and writer requests that are held |
+| `atomaut_triage_oldest_serious_at_seconds` | | since when the oldest held silent failure or defect has waited, epoch seconds; none when there is none |
+| `atomaut_triage_last_run_at_seconds` | | when the last triage run ended, or started while it runs, epoch seconds |
+| `atomaut_triage_notes` | `result` (`filed`, `closed`, `would_file`, `would_close`, `left_for_owner`) | notes of the last triage run that had a result, and those left for the owner now. With `act` off it is `would_file` and `would_close` |
 
 - **The board's own stages and `sent_back`** are worked out from its own files once an hour.
 - **GitHub's stages, `merged` and `failed_checks`** are taken from what was last worked out for `check_in`'s news. The board asks GitHub nothing for Grafana, so they stop 2 hours after the last check-in, and a restarted board has none until the next one.

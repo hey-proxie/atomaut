@@ -115,6 +115,12 @@ test("HEY-497: one send holds the figures of the slots and of how work flows", a
   assert.ok(stand.bodies[0].includes("opened_to_first_review"));
 });
 
+test("HEY-675: one send holds the figures of triage", async () => {
+  const { url, bodies } = await store();
+  await board(url).keepRunsCapped();
+  assert.ok(bodies[0].includes("atomaut_triage_held_findings"));
+});
+
 test("HEY-677: the service's processor seconds go with the board's other figures", async () => {
   const { url, bodies } = await store();
   const pool = board(url, { boardLoad: () => ({ minutes: [], share: null, ownStalls: [], serviceCpuUsec: 1_000_000 }) });

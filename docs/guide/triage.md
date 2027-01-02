@@ -72,6 +72,21 @@ Only with `act` on, and never while starts are held back. The board does it itse
 
 ## Reading the result
 
+`check_in` has one line, right under `Held findings`:
+
+| Line | Means |
+| --- | --- |
+| `Triage: off` | `tickets.triage.enabled` is not `true` |
+| `Triage: on, but no goal is stated (tickets.triage.goal)` | no run starts until one is |
+| `Triage: on, not run yet` | no run is recorded |
+| `Triage: last ran 3 h 0 min ago: filed 4, closed 9, left 6 for you` | the counts are of notes: those in the tickets the last run filed, those it closed, and those that wait for you now |
+| `Triage: last ran 3 h 0 min ago: would file 4, would close 9, left 6 for you` | `act` is off, so nothing was changed |
+| `Triage: the last run failed 2 h 0 min ago: <reason>; the last good run ...` | a run that failed or was interrupted is said before the last good one |
+
+A run that only did what an earlier one left, such as queueing, is not told as the last run. A stopped run that had a result is told with its own counts. A run that ended with failed steps says how many and the first. A note is **left for you** when it is still unsure after its second try or nothing would settle it, the second reader disagrees that it can be closed, it is in an escalation item's area, or acting on it cannot succeed. `check_in(detail: true)` lists these with what would settle each, and the closed notes that can still be opened again with their proof (with `act` off, the notes the last run would close). The board reads the triage record for `GET /api/filings` only when asked with `triage=1`, as `check_in` asks.
+
+Grafana's **How work flows** has a Triage row with the same figures: see [monitoring](monitoring.md#how-work-flows).
+
 `board_log(kind: "triage")` has one line when a run starts and one when it ends, with what it filed, queued and closed (or, with `act` off, would file and close) and what it cost.
 
 The whole record is in `board.db`: the table `triage_runs` (35 days) has each run, its groups and its failures, and `triage_verdicts` has each note's verdict, proof, second look and text while the note is held, and 35 days for a closed one; `triage_filings` (35 days) has each ticket triage set out to file. To print the runs:
