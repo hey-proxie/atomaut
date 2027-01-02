@@ -1,12 +1,12 @@
 /**
  * The start dialogs Claude Code raises on a new run's folder, which the pool answers as they appear after a start (`settleStart`, `didAnswerStartDialog`).
  */
-import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { agentTargetAsync } from "../pool-resume/agent-pane.ts";
-import { readRunner, START_READ_MS } from "./agent-pane-start.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
+import { START_READ_MS } from "./agent-pane-start.ts";
 import type { AnswerSend, DialogAnswer, ShownScreen, StartDialog } from "./start-dialogs.types.ts";
 
 /**
@@ -41,9 +41,9 @@ export async function settleStart(context: PoolContext, started: RunPlace): Prom
 }
 
 async function didSettleAttempt(context: PoolContext, place: RunPlace): Promise<boolean> {
-  const { session, startedHere, wait } = context;
+  const { startedHere, wait } = context;
   await wait(1500);
-  const agents = await readAgentsAsync({ run: readRunner(context), ...session });
+  const agents = await terminalsOf(context).list();
   const status = agents?.find((agent) => agent.label === place.name)?.status;
   if (status !== undefined && ["working", "idle", "done"].includes(status)) {
     startedHere.delete(place.name);

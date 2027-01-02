@@ -1,9 +1,7 @@
 // @ts-check
-import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { crashed, log, messageOf, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { talkSession } from "../pool-prepare/pool-prepare/session-resume.ts";
@@ -11,6 +9,7 @@ import { end } from "../pool-settle/run-end.ts";
 import { settleStart, start } from "../pool-start/pool-start.ts";
 import type { Entry, Queue, ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
 import { retryClosedRun } from "./pool-crash-retry.ts";
 import type { FinishRestartGiven, KeepMissingGiven, RestartRun } from "./pool-reseat.types.ts";
 import { resumeRun } from "./pool-resume/send-resume.ts";
@@ -83,7 +82,7 @@ function keepMissing(context: PoolContext, entry: Entry, { who, place, note, why
 }
 
 async function closeAndStart(context: PoolContext, entry: Entry, run: RestartRun): Promise<void> {
-  const isClosed = await attemptAsync(() => context.herdrCall(["--session", context.settings.herdrSession, "workspace", "close", run.workspace], HERDR_CALL_MS));
+  const isClosed = await attemptAsync(() => terminalsOf(context).close(run.workspace));
   if (!isClosed.ok) return keepMissing(context, entry, { who: run.who, place: run.place, note: run.note, why: `herdr would not close its workspace ${run.workspace} (${messageOf(isClosed.error).split("\n", 1)[0]})` });
   const first = resumePrompt(entry, run.note);
   const started = await attemptAsync(() => start(context, entry, { folder: run.place.folder, dir: run.place.dir, resume: run.session, first }));
@@ -162,6 +161,6 @@ function sessionOf(context: PoolContext, entry: Entry): string | undefined {
  */
 async function workspaceOf(context: PoolContext, entry: Entry, place: RunPlace): Promise<string | undefined> {
   if (entry.workspace !== undefined) return entry.workspace;
-  const agents = await readAgentsAsync({ run: (arguments_) => context.herdrCall(arguments_, HERDR_CALL_MS), ...context.session });
+  const agents = await terminalsOf(context).list();
   return agents?.find((agent) => agent.label === place.name)?.workspace;
 }

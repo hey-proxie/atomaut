@@ -2,7 +2,6 @@
  * A run parked on a wait is told what paperwork holds back its pull request (HEY-415): the board starts no reviewer for such a head, and the feedback watch, which gives the round that says so, reads finished runs only.
  * Each set of gaps is told once for each head, in the worker's terminal, while its session is idle. Its wait stands.
  */
-import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { levelLine, oneLine } from "../../lib/text/level-line.ts";
@@ -15,13 +14,11 @@ import { offerToAgentAsync } from "../pool-resume/agent-pane.ts";
 import { paperworkHoldOf } from "../pool-reviewers/reviewer-start-attempts/head-holds.ts";
 import { rememberReviewers } from "../pool-reviewers/reviewer-start-attempts/memory-file.ts";
 import { acceptanceRoundLine } from "../review-blocks/block.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
 import { isHeld } from "./holds.ts";
 import { readTold, recordTold, setDigest, takeBackTold, wasToldSet } from "./told.ts";
 import type { Told, ToldSet } from "./told.types.ts";
 import type { Due, PullHeadQuery, RecordWrite, TellOutcome, UntoldHoldQuery, WaitingRead } from "./waiting-note.types.ts";
-
-/** How long the board waits for herdr's listing of the agents, in ms. */
-const HERDR_LIST_MS = 30_000;
 
 /**
  * Tells the worker, with one prompt, of every gap set on the run's own open pull requests that it was not yet told, when its session is still idle.
@@ -118,7 +115,7 @@ function untold({ context, told, url, head }: UntoldHoldQuery): Due[] {
  * @param read.entry the run
  */
 async function isIdle({ context, entry }: WaitingRead): Promise<boolean> {
-  const agents = await readAgentsAsync({ run: (commandArguments) => context.herdrCall(commandArguments, HERDR_LIST_MS), ...context.session });
+  const agents = await terminalsOf(context).list();
   const { name } = runPlace(context, entry);
   const status = agents?.find((agent) => agent.label === name)?.status;
   return status === "idle" || status === "done";

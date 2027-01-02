@@ -4,8 +4,7 @@ import { agentStartArguments } from "../../herdr-agents/agent-start.ts";
 import { closedNoteAsync } from "../../herdr-agents/close-workspace.ts";
 import { openPaneAsync } from "../../herdr-agents/open-pane.ts";
 import { defaultWait, herdrRefusal } from "../pool/pool-herdr.ts";
-import { isPaneShellNotReady } from "../pool-start/agent-pane-start.ts";
-import type { HerdrLaunch } from "./herdr-start.types.ts";
+import type { HerdrFailure, HerdrLaunch } from "./herdr-start.types.ts";
 import type { HerdrHost } from "./herdr-terminals.types.ts";
 import type { OpenedPane, StartOrder } from "./index.types.ts";
 
@@ -76,4 +75,13 @@ async function startOnceShellReady(host: HerdrHost, arguments_: string[]): Promi
 async function waitForShell(host: HerdrHost, error: unknown, attempt: number): Promise<void> {
   if (!isPaneShellNotReady(error) || attempt >= SHELL_TRIES) throw error;
   await (host.wait ?? defaultWait)(SHELL_TRY_MS);
+}
+
+/**
+ * Did herdr refuse because the pane's shell is not ready yet? PURE.
+ * @param error the error herdr's call threw
+ */
+export function isPaneShellNotReady(error: unknown): boolean {
+  const stderr = (error as HerdrFailure | null)?.stderr;
+  return (typeof stderr === "string" || Buffer.isBuffer(stderr)) && String(stderr).includes('"agent_pane_busy"');
 }

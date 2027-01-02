@@ -8,11 +8,11 @@
  */
 import { readFile, stat } from "node:fs/promises";
 
-import { rootPaneOf } from "../../agents/herdr-agents.ts";
 import { remember } from "../claude-account/allowance/remember.ts";
 import { transcriptOf } from "../claude-account/allowance/transcript.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
 import { liveBackgroundWork, liveCount } from "./background-work.ts";
 import type { ProcessStart, Read, ShownText, TranscriptBackground } from "./transcript-background.types.ts";
 
@@ -76,7 +76,7 @@ function backgroundIn(transcript: string, startedAt?: number): TranscriptBackgro
  * @param entry the run
  */
 async function processStart(context: PoolContext, entry: Entry): Promise<number | null> {
-  const pane = entry.pane ?? (entry.workspace === undefined ? undefined : rootPaneOf(entry.workspace));
+  const pane = entry.pane ?? (entry.workspace === undefined ? undefined : terminalsOf(context).paneOf(entry.workspace));
   return pane === undefined ? null : (await context.paneClaudeStart?.(pane)) ?? null;
 }
 

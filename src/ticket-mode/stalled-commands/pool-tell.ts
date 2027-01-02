@@ -5,7 +5,6 @@
  */
 import { readFile } from "node:fs/promises";
 
-import { rootPaneOf } from "../../agents/herdr-agents.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { liveBackgroundWork } from "../background-work/background-work.ts";
 import { transcriptOf } from "../claude-account/allowance/transcript.ts";
@@ -15,6 +14,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { hasLogEvent } from "../queue/run-log.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
 import { taskMarker } from "./commands.ts";
 import type { StalledNotice, Told } from "./watch.types.ts";
 
@@ -48,7 +48,7 @@ async function liveShells(context: PoolContext, entry: Entry): Promise<readonly 
   const read = await attemptAsync(async () => {
     const path = transcriptOf(context, entry);
     if (path === null || entry.workspace === undefined) return null;
-    const pane = entry.pane ?? rootPaneOf(entry.workspace);
+    const pane = entry.pane ?? terminalsOf(context).paneOf(entry.workspace);
     const startedAt = (await context.paneClaudeStart?.(pane)) ?? undefined;
     return liveBackgroundWork(await readFile(path, "utf8"), startedAt).shells;
   });

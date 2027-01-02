@@ -1,10 +1,11 @@
 /**
  * The re-seat of a run whose herdr workspace came back under another id: the run takes the one workspace listed under its label.
  */
-import { type ListedAgent, rootPaneOf } from "../../agents/herdr-agents.ts";
+import type { ListedAgent } from "../../agents/herdr-agents.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
 import type { ReseatMovedPr } from "./moved-workspaces.types.ts";
 
 /**
@@ -33,7 +34,7 @@ function reseatMovedRun(pr: ReseatMovedPr): void {
   const under = agents.flatMap(({ label, workspace, paneless }) => (label === name && workspace !== undefined && paneless !== true ? [workspace] : []));
   if (under.length !== 1) return;
   const [workspace] = under;
-  const pane = rootPaneOf(workspace);
+  const pane = terminalsOf(context).paneOf(workspace);
   updateEach(context, runMembers(context, entry), (queue, key) => replace(queue, key, (held) => ({ ...held, workspace, pane })));
   log(`${entry.batch ?? entry.ticket.key}: its herdr workspace ${entry.workspace} is gone and ${name} is listed in ${workspace}, so the run now reaches its agent at ${pane}`);
 }
