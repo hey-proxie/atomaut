@@ -41,6 +41,7 @@ import { isHostFileReadable } from "../run-environment/host-file-check.ts";
 import { LEGACY_TMP_ROOT } from "../run-environment/legacy-temporary.ts";
 import { paneScoper } from "../run-scope/cap-pane.ts";
 import { liveProcessSeams, liveScopeSeams } from "../run-scope/live.ts";
+import { liveScopeFiguresReads, scopeFiguresSeam } from "../scope-figures/write.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import { claimantOf } from "../settings/instance-identity.ts";
 import { liveUnitsDownSeams } from "../units-down/live.ts";
@@ -189,7 +190,7 @@ function hostSeams() {
 export function hostReadings({ jobserver, around, choicePath }: PoolInputs) {
   const hostView = (): HostView => jobserver.hostView();
   return {
-    hostView, budgetWaits: () => jobserver.waiting(), suiteSlotDirectory: slotDirectory(), boardLoad: () => around.load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(), ...doctorRowsSeam(process.env, defaultDoctor), competition: liveCompetitionSeams(),
+    hostView, budgetWaits: () => jobserver.waiting(), suiteSlotDirectory: slotDirectory(), boardLoad: () => around.load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(), ...doctorRowsSeam(process.env, defaultDoctor), ...scopeFiguresSeam(process.env, liveScopeFiguresReads()), competition: liveCompetitionSeams(),
     load: () => heldLoadAfter({ load: loadavg()[0], cores: availableParallelism() }, hostView(), Date.now()),
     healthFigures: around.served.read, runChoice: (): RunChoice => savedChoice(choicePath),
   };

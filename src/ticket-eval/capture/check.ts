@@ -25,6 +25,7 @@ const MISSING: Readonly<Record<Flag, string>> = {
   "no-check-recipe": "the repository states no check",
   "no-hidden-tests": "the merged work changed no test",
   "held-out-redacted": "redaction changed the hidden tests, which may no longer run as written",
+  "merged-diff-redacted": "redaction changed a line the merged diff needs, so it does not apply to the pre-work commit and the case cannot be scored",
 };
 
 /**

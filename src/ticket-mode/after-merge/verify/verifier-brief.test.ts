@@ -89,3 +89,10 @@ test("HEY-653: the brief says how to read another host's doctor rows, when a day
   for (const words of ["`atomaut ticket:journal --host=<name> --match=\"doctor row: <the row's name>\" --since=<time>`", "counts only when logged after that day ended",
     "A row you did not find is `cannot-run-here` (`needs: \"<host>-doctor\"`", "or `read-again`, never `passed`"]) assert.ok(brief.includes(words), words);
 });
+
+test("HEY-717: the brief says how to read another host's run scope figures, how two lines give a span, and that a missing one never passes", () => {
+  const brief = verifierBriefSections(check("HEY-676#1", { runner: "agent", line: "Measured on agents." }), "/d");
+  for (const words of ["`atomaut ticket:journal --host=<name> --match=\"scope figures: host \" --since=<time>`", "`--match=\"scope figures: run \"`",
+    "two lines of one scope (one `since=`), 5 minutes apart, give the figures for that span",
+    "A line you did not find is `cannot-run-here` (`needs: \"<host>-cgroup-files\"`", "or `read-again`, never `passed`"]) assert.ok(brief.includes(words), words);
+});

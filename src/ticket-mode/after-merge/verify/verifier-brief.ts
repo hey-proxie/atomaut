@@ -4,6 +4,7 @@
  */
 import { ROW_PREFIX } from "../../doctor-rows/row-line.ts";
 import { GONE_LOGS_MAX, RUN_LOG_MAX } from "../../queue/run-log.ts";
+import { FIGURES_PREFIX, HOST_PREFIX } from "../../scope-figures/lines.ts";
 import { oneLine } from "../../wait-on/wait-types.ts";
 import type { CheckRecord } from "../checks.ts";
 import { MAX_READS_AGAIN } from "../due/read-again.ts";
@@ -72,13 +73,20 @@ To see what a page left open on the board showed through an update, run \`atomau
 function journalSection(): string {
   return `
 To search another host's journal, run \`atomaut ticket:journal --host=<name> --match=<text> --since=<time>\` (\`--until=<time>\`, \`--unit=<name>\` and \`--json\` are optional). It searches the lines of every level that the host ships to the monitoring store, at most 30 days back, for the literal text, and prints the count, the newest matching lines and the host's first and last line in the window. It is read-only and needs no board key. Exit 0: it was read and the window is covered, so 0 matching lines means the store holds no such line. The store never gets a line that holds a secret or one logged after the collector stopped at a shutdown, and the newest minutes may not have arrived yet. Exit 1: an argument it does not take. Exit 3: it could not answer, or the window has a gap of more than 10 minutes. A matching line it printed still counts, but nothing found with exit 3 is cannot-run-here (\`needs: "<host>-journal"\`, the host's name in lower case with each run of other characters written as one hyphen, cut to 32 characters), never \`passed\`.
-${otherDoctorWords()}`;
+${otherDoctorWords()}${otherScopeWords()}`;
 }
 
 /** How another host's `atomaut doctor` is read (HEY-653): from the rows its board writes to its journal. */
 function otherDoctorWords(): string {
   return `
 To read another host's \`atomaut doctor\`, search its journal for its rows: \`atomaut ticket:journal --host=<name> --match="${ROW_PREFIX}<the row's name>" --since=<time>\`. Each board writes every row once a UTC day, as \`${ROW_PREFIX}<name>: <ok|WARN|FAIL>: <detail>\`. A row about a day, such as \`file waits <date>\`, counts only when logged after that day ended: give that midnight as \`--since\`. A row you did not find is \`cannot-run-here\` (\`needs: "<host>-doctor"\`, the host's name written as for its journal, cut to 33 characters) or \`read-again\`, never \`passed\`.
+`;
+}
+
+/** How another host's run scopes are read (HEY-717): from the figures its board writes to its journal. */
+function otherScopeWords(): string {
+  return `
+To read another host's run scopes' CPU figures, search its journal for the lines its board writes every 5 minutes: \`atomaut ticket:journal --host=<name> --match="${HOST_PREFIX}" --since=<time>\` gives the host lines (\`release=\`, \`runs=\`, how many run lines follow, and the host's CPU pressure), which also say when that many runs ran. Then \`--match="${FIGURES_PREFIX}run "\` with \`--since\` and \`--until\` gives the runs' lines (only the newest 20 are shown, so keep the window narrow, or name one run's unit after \`run \`). \`since=\` names the scope, \`run_\` is the run's own scope and \`bare_\` the scope of its bare commands, \`wait_us\` is the time it waited for a processor and \`throttled_us\` the time it was throttled. The counters only grow: two lines of one scope (one \`since=\`), 5 minutes apart, give the figures for that span as their difference. A figure a line does not hold was not read, and is not 0. A line you did not find is \`cannot-run-here\` (\`needs: "<host>-cgroup-files"\`, the host's name written as for its journal, cut to 27 characters) or \`read-again\`, never \`passed\`.
 `;
 }
 

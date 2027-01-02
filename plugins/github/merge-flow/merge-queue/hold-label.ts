@@ -7,7 +7,7 @@ export const HOLD_LABEL = "hold:board";
 /** GitHub refuses a label description over this many characters (HTTP 422), so the hold label could not be made while the text was longer. */
 export const LABEL_DESCRIPTION_MAX = 100;
 
-export const HOLD_DESCRIPTION = "Held by the board: a round is due, a person holds it, or the queue removed it 3 times.";
+export const HOLD_DESCRIPTION = "Held by the board from the merge queue. The label beside it says why.";
 
 const HOLD_COLOR = "d93f0b";
 
@@ -22,11 +22,12 @@ const NOT_THERE = /HTTP 404|Not Found|does not exist/i;
 export const labelsArguments = (repository: string, number: number): string[] => ["api", `repos/${repository}/issues/${number}/labels?per_page=${PER_PAGE}`];
 
 /**
- * The `gh` arguments that take the hold label off pull request `number` of `repository`.
+ * The `gh` arguments that take the label `label` off pull request `number` of `repository`.
  * @param repository the repository, as owner/name
  * @param number the number of the pull request
+ * @param label the label's name
  */
-const liftArguments = (repository: string, number: number): string[] => ["api", "-X", "DELETE", `repos/${repository}/issues/${number}/labels/${encodeURIComponent(HOLD_LABEL)}`];
+export const takeOffArguments = (repository: string, number: number, label: string): string[] => ["api", "-X", "DELETE", `repos/${repository}/issues/${number}/labels/${encodeURIComponent(label)}`];
 
 /**
  * The `gh` arguments that make the hold label, which `--force` leaves as it is but for its description.
@@ -35,11 +36,12 @@ const liftArguments = (repository: string, number: number): string[] => ["api", 
 const makeLabelArguments = (repository: string): string[] => ["label", "create", HOLD_LABEL, "--force", "--description", HOLD_DESCRIPTION, "--color", HOLD_COLOR, "-R", repository];
 
 /**
- * The `gh` arguments that put the hold label on pull request `number` of `repository`.
+ * The `gh` arguments that put the label `label` on pull request `number` of `repository`.
  * @param repository the repository, as owner/name
  * @param number the number of the pull request
+ * @param label the label's name
  */
-const putLabelArguments = (repository: string, number: number): string[] => ["api", "-X", "POST", `repos/${repository}/issues/${number}/labels`, "-f", `labels[]=${HOLD_LABEL}`];
+export const putOnArguments = (repository: string, number: number, label: string): string[] => ["api", "-X", "POST", `repos/${repository}/issues/${number}/labels`, "-f", `labels[]=${label}`];
 
 export const isHeld = (labels: readonly string[]): boolean => labels.includes(HOLD_LABEL);
 
@@ -79,7 +81,7 @@ export const labelsOfAsync = async (repository: string, number: number, gh: Asyn
  */
 export function placeHold(repository: string, number: number, gh: Gh): void {
   gh(makeLabelArguments(repository));
-  gh(putLabelArguments(repository, number));
+  gh(putOnArguments(repository, number, HOLD_LABEL));
 }
 
 /**
@@ -90,7 +92,7 @@ export function placeHold(repository: string, number: number, gh: Gh): void {
  */
 export async function placeHoldAsync(repository: string, number: number, gh: AsyncGh): Promise<void> {
   await gh(makeLabelArguments(repository));
-  await gh(putLabelArguments(repository, number));
+  await gh(putOnArguments(repository, number, HOLD_LABEL));
 }
 
 /**
@@ -101,7 +103,7 @@ export async function placeHoldAsync(repository: string, number: number, gh: Asy
  */
 export function liftHold(repository: string, number: number, gh: Gh): void {
   try {
-    gh(liftArguments(repository, number));
+    gh(takeOffArguments(repository, number, HOLD_LABEL));
   } catch (error) {
     if (!isNotThere(error)) throw error;
   }
@@ -113,9 +115,16 @@ export function liftHold(repository: string, number: number, gh: Gh): void {
  * @param number the number of the pull request
  * @param gh runs a `gh` call and resolves to its text
  */
-export async function liftHoldAsync(repository: string, number: number, gh: AsyncGh): Promise<void> {
+export const liftHoldAsync = (repository: string, number: number, gh: AsyncGh): Promise<void> => takeOffAsync(gh, takeOffArguments(repository, number, HOLD_LABEL));
+
+/**
+ * Runs the `gh` call that takes a label off (`arguments_`), or finds it already gone.
+ * @param gh runs a `gh` call and resolves to its text
+ * @param arguments_ the arguments of the call
+ */
+export async function takeOffAsync(gh: AsyncGh, arguments_: string[]): Promise<void> {
   try {
-    await gh(liftArguments(repository, number));
+    await gh(arguments_);
   } catch (error) {
     if (!isNotThere(error)) throw error;
   }

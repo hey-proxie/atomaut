@@ -3,7 +3,8 @@
  */
 import { PluginCommandRefusalError } from "../../plugins/management/manage/refusal.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";
-import { filingsRoute } from "../board-filing/route.ts";
+import { filingsRoute, filingsWithTriageRoute } from "../board-filing/route.ts";
+import type { Answer, FilingsBoard } from "../board-filing/route.types.ts";
 import { reopenRoute } from "../board-filing/route/reopen.ts";
 import { budgetRoute } from "../board-routes/budget-route.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
@@ -92,7 +93,17 @@ function storeRoute(board: Board, request: RequestParts): [number, unknown] | Pr
     ?? sessionAsksRoute(asks, { method, path, query })
     ?? sessionAnswerRoute(asks, { method, path, body })
     ?? boardSignalsRoute({ stateDir, now }, method, path)
-    ?? filingsRoute({ stateDir, now, onBoard: () => keysOnBoard(store.get()) }, { method, path, body, query }) ?? reopenRoute({ stateDir, now }, { method, path, body });
+    ?? filingRoutes({ stateDir, now, onBoard: () => keysOnBoard(store.get()), triage: settings.triage }, { method, path, body, query });
+}
+
+/**
+ * The routes over the held filings, and the opening again of a note triage closed (HEY-675).
+ *
+ * @param board the board's state, clock, tickets and triage settings
+ * @param request the request's method, path, body and query
+ */
+function filingRoutes(board: FilingsBoard, request: RequestParts): Answer | Promise<Answer> | undefined {
+  return filingsWithTriageRoute(board, request) ?? filingsRoute(board, request) ?? reopenRoute(board, request);
 }
 
 /**

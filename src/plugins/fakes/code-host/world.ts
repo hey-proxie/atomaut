@@ -74,7 +74,7 @@ function ciWorldOf() {
   const workflowStandings: FakeWorkflowStandings = { standings: new Map() };
   const stackSettles: FakeStackSettles = { settles: new Map(), asked: [], refusal: null };
   const releases: FakeReleases = { releases: new Map() };
-  const queues: FakeQueues = { failures: new Map(), holdRefusal: null, held: new Set(), holds: [] };
+  const queues: FakeQueues = { failures: new Map(), holdRefusal: null, held: new Set(), holds: [], reasons: new Map() };
   const repositoryPaths: FakeRepositoryPaths = { answers: new Map(), asked: [] };
   const jobLines = new Map<string, JobLine | null>();
   return { jobLines, ciRuns, branchCi, workflowRuns, workflowStandings, stackSettles, releases, queues, repoPaths: repositoryPaths, rowsWorld: emptyRowsWorld() };

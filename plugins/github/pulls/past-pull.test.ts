@@ -19,10 +19,15 @@ function answering(answers: Readonly<Record<string, string>>) {
   return { seen, run };
 }
 
-test("a past pull request is read with GETs: when, the parent of its oldest commit, its diff and every comment that says something", () => {
+/** The read that finds the commit the pull request's diff stands on, for the base and head that `refs` names. The stubbed commit listing's parent is another commit: that of a branch that merged main. */
+const COMPARE = "repos/o/r/compare/recorded...tip?per_page=1";
+const refs = { base: { sha: "recorded" }, head: { sha: "tip" } };
+
+test("a past pull request is read with GETs: when, the merge base of its base and head, its diff and every comment that says something", () => {
   const { seen, run } = answering({
-    [PULL]: JSON.stringify({ created_at: "2026-02-01T10:00:00Z", merged_at: null }),
-    [`${PULL}/commits`]: JSON.stringify([[{ parents: [{ sha: "start" }] }], [{ parents: [{ sha: "later" }] }]]),
+    [PULL]: JSON.stringify({ created_at: "2026-02-01T10:00:00Z", merged_at: null, ...refs }),
+    [`${PULL}/commits`]: JSON.stringify([[{ parents: [{ sha: "before-the-merge-of-main" }] }]]),
+    [COMPARE]: JSON.stringify({ merge_base_commit: { sha: "start" } }),
     [`${PULL}/reviews`]: JSON.stringify([[{ body: "fix it", user: { login: "rev" }, submitted_at: "t1" }, { body: "" }, { body: null }]]),
     [`${PULL}/comments`]: JSON.stringify([[{ body: "here", path: "a.ts", created_at: "t2" }, { body: "undated" }]]),
     diff: "diff --git a/a b/a",
@@ -34,8 +39,8 @@ test("a past pull request is read with GETs: when, the parent of its oldest comm
   assert.ok(seen.every((arguments_) => arguments_[0] === "api" && !arguments_.includes("-X")));
 });
 
-test("a pull request with no commit listed has no start, and a merged one says when", () => {
-  const { run } = answering({ [PULL]: JSON.stringify({ created_at: "c", merged_at: "m" }) });
+test("a comparison that names no merge base has no start, and a merged pull request says when", () => {
+  const { run } = answering({ [PULL]: JSON.stringify({ created_at: "c", merged_at: "m", ...refs }), [COMPARE]: "{}" });
   const { startSha, mergedAt, comments } = pastPullOf({ repo: "o/r", number: 7, run });
   assert.deepEqual([startSha, mergedAt, comments], [null, "m", []]);
 });

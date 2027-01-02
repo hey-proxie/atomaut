@@ -94,7 +94,7 @@ function* runnerScripts(words: readonly string[]): Generator<Given, void, undefi
   const wrappers = wrappersBefore(words);
   const split = environmentSplit(words, runPositions(words.map(asOption)), (at) => baseName(words[wrappers[at]] ?? ""));
   for (const at of runPositions(words)) if (at < split.at) yield* givenBy(scriptAt(at));
-  yield* givenBy(split.given);
+  for (const given of split.given) yield* givenBy(given);
 }
 
 /** Reads the script the program at a place of `words` is handed, with no text when it is handed none. */

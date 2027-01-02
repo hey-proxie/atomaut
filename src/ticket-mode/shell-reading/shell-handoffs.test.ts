@@ -108,14 +108,40 @@ testEach("HEY-663: a value is handed on as shell text that means what env makes 
   { name: "the line breaks between words", value: "a\nb\vc\fd\re", text: "a b c d e" },
   { name: "a comment to the end of its line, which GNU's env would drop the rest after, and the lines after it, which uutils' env runs", value: "a #x; y\nb", text: "a b" },
   { name: String.raw`nothing from \c on`, value: String.raw`a\c b`, text: "a" },
-  { name: "escapes, but no line break or operator, beside a substitution", value: "$(a\nb;c)\\_d", text: "$(a\nb;c) d" },
 ], ({ value, text }) => assert.deepEqual([...handedScripts(["env", "-S", value])].map((given) => given.text), [text]));
+
+testEach("HEY-714: a value that may hold a substitution is handed on as the outer shell's to fill in, then as env's literal text", [
+  { name: "escapes, but no line break or operator, beside a substitution", value: "$(a\nb;c)\\_d", texts: ["$(a\nb;c) d", "'$('a b';'c')' d"] },
+  { name: "a double-quoted stretch with an escaped and a bare backtick and `$(`", value: "\"\\`a`\\$(b$(c\"", texts: ["\"\\`a`\\$(b$(c\"", "\"\\`a\\`\\$(b\\$(c\""] },
+  { name: "a quote with no partner", value: "a`'", texts: ["a`'","a'`'''\\'''"] },
+], ({ value, texts }) => assert.deepEqual([...handedScripts(["env", "-S", value])].map((given) => given.text), texts));
+
+testEach("HEY-714: a literal backtick or `$(` in env -S's value hides no push", [
+  "env -S 'git -c a=`;b push'",
+  "env -S 'git -c a=`b push'",
+  `env -S 'git -c "a=\`;b" push'`,
+  "env -S 'git -c a=`' push",
+  `env -S "git -c a=\\\`;b push"`,
+  `env -S 'git -c "a=$(;b" push'`,
+].map((command) => ({ name: command, command })), ({ command }) => assert.deepEqual(pushesOf(command, "/x"), [{ directory: "/x", afterCommit: false }]));
+
+testEach("HEY-714: a quote with no partner beside a literal backtick stops no reading", [
+  `env -S "'(<\`)"; git push`,
+  `env -S '"(<\`)'; git push`,
+].map((command) => ({ name: command, command })), ({ command }) => assert.deepEqual(pushesOf(command, "/x"), [{ directory: "/x", afterCommit: false }]));
 
 test("HEY-663: a long value of escapes is read at once", () => {
   const value = String.raw`a\_\t"\_"'\'';`.repeat(20_000);
   let scripts = 0;
   assert.ok(threadCpuMs(() => { scripts = [...handedScripts(["env", "-S", value])].length; }) < 1000);
   assert.equal(scripts, 1);
+});
+
+test("HEY-714: a long value of backticks is read at once", () => {
+  const value = "a`;".repeat(40_000);
+  let scripts = 0;
+  assert.ok(threadCpuMs(() => { scripts = [...handedScripts(["env", "-S", value])].length; }) < 1000);
+  assert.equal(scripts, 2);
 });
 
 test("HEY-645: a value's comment is cut from its # on, and the words after it are kept", () => {

@@ -28,4 +28,11 @@ export const QUEUE_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
     expect(await host.holdFromQueue(probe.pull, false) === true, "taking off a hold that is not there must be done, not a refusal");
     expect(await rejects(() => host.holdFromQueue(probe.missing, true)), "holdFromQueue must reject for a pull request it cannot read, never answer as if the hold were on");
   }),
+  "labelHoldReason puts a label on a pull request and takes it off, and throws for one it cannot read": withFeature("labelHoldReason", "the code host has no labelHoldReason, which is optional (contract 5.22)", async ({ host, probe }) => {
+    const label = "waits for review";
+    expect(await host.labelHoldReason(probe.pull, { put: label }) === true, "labelHoldReason must answer true once the label is on");
+    expect(await host.labelHoldReason(probe.pull, { takeOff: [label] }) === true, "labelHoldReason must answer true once the label is off");
+    expect(await host.labelHoldReason(probe.pull, { takeOff: [label] }) === true, "taking off a label that is not there must be done, not a refusal");
+    expect(await rejects(() => host.labelHoldReason(probe.missing, { put: label })), "labelHoldReason must reject for a pull request it cannot read");
+  }),
 };

@@ -199,6 +199,49 @@ test("an email address, an assigned password and a private key are redacted, and
   assert.deepEqual(record.incomplete, ["held-out-redacted"]);
 });
 
+/** What capture says is missing from a case whose merged pull request has `diff`. */
+async function missingFor(diff: string): Promise<readonly string[]> {
+  const { dependencies } = world({ readAt: "2026-02-01T09:00:00.000Z" });
+  const pullOf: PastCodeHost["pullOf"] = (...asked) => ({ ...dependencies.codeHost.pullOf(...asked), diff });
+  const { record } = await captureCase(KEY, withReads(dependencies, { pullOf }));
+  return record.incomplete;
+}
+
+/** A diff of `path` whose one hunk holds `lines`, each with its mark. */
+const hunkOf = (path: string, ...lines: string[]): string => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1,2 +1,2 @@\n${lines.join("\n")}\n`;
+
+/** A test beside the change, so a diff of one of these cases is not also flagged as changing no test. */
+const A_TEST = diffOf("src/list.test.ts", "HIDDEN-TEST");
+
+test("a redaction in a context line or a removed line flags the merged diff as one that does not apply", async () => {
+  for (const mark of [" ", "-"]) assert.deepEqual(await missingFor(hunkOf("src/list.ts", `${mark}open sesame`, "+done") + A_TEST), ["merged-diff-redacted"], mark);
+});
+
+test("a redaction that loses a line flags the merged diff, though every line of it was added", async () => {
+  const key = ["+-----BEGIN RSA PRIVATE KEY-----", "+MIIabc", "+-----END RSA PRIVATE KEY-----"];
+  assert.deepEqual(await missingFor(hunkOf("src/list.ts", ...key) + A_TEST), ["merged-diff-redacted"]);
+});
+
+test("a redaction of a file's header flags the merged diff", async () => {
+  assert.deepEqual(await missingFor(hunkOf("src/open sesame.ts", "+done") + A_TEST), ["merged-diff-redacted"]);
+});
+
+test("a redaction only in an added line, or only in an acceptance file, leaves the merged diff unflagged", async () => {
+  assert.deepEqual(await missingFor(hunkOf("src/list.ts", " kept", "+open sesame") + A_TEST), []);
+  assert.deepEqual(await missingFor(hunkOf(".acceptance/list.md", " open sesame", "+done") + A_TEST), []);
+});
+
+test("capture and capture --check say in words that the merged diff does not apply", async () => {
+  const { dependencies } = world({ readAt: "2026-02-01T09:00:00.000Z" });
+  const pullOf: PastCodeHost["pullOf"] = (...asked) => ({ ...dependencies.codeHost.pullOf(...asked), diff: hunkOf("src/list.ts", " open sesame", "+done") + A_TEST });
+  const printed: string[] = [];
+  const run = (...argv: string[]) => evalCommand(["capture", ...argv], (text) => { printed.push(text); }, { host: () => withReads(dependencies, { pullOf }) });
+  await run(KEY);
+  await run("--check", KEY);
+  const words = /- merged-diff-redacted: redaction changed a line the merged diff needs, so it does not apply to the pre-work commit and the case cannot be scored/;
+  for (const said of printed) assert.match(said, words);
+});
+
 /** What `dependencies` reads and writes with, some reads of its code host replaced by `reads`. */
 const withReads = (dependencies: CaptureDependencies, reads: Partial<PastCodeHost>): CaptureDependencies => ({ ...dependencies, codeHost: { ...dependencies.codeHost, ...reads } });
 
