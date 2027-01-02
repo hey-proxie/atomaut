@@ -218,4 +218,7 @@ testEach("HEY-707: a case pattern's ) closes no bracket around the case, so a cd
   { name: "a case inside a case", command: "(case x in x) case y in y) cd /b;; esac;; esac); git push" },
   { name: "a case inside braces inside brackets", command: "({ case x in x) cd /b;; esac; }); git push" },
   { name: "a pattern in its own brackets", command: "(case x in (x) cd /b;; esac); git push" },
+  { name: "a case in a bracket inside a case", command: "case a in a) (cd /b; case b in b) :;; esac); git push;; esac" },
+  { name: "a case in a bracket inside braces that open with a case", command: "{ case x in y) :;; esac; (cd /b; case b in b) :;; esac); git push; }" },
+  { name: "a case in a bracket inside braces that only name one", command: "{ echo case; (cd /b; case b in b) :;; esac); git push; }" },
 ], ({ command }) => assert.deepEqual(pushesOf(command, "/x"), [ONE_PUSH]));

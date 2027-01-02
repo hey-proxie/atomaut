@@ -30,20 +30,21 @@ function placed(spans: readonly Span[], end: "first" | "last"): ReadonlyMap<numb
 /** The places of each `)` in `script` that ends a pattern of a `case` among its `groups`: one no `(` inside that compound command opened, so it closes no shell. */
 function patternEndsOf(script: ShellScript, groups: Groups): ReadonlySet<number> {
   const cases = [...groups].filter(([first]) => (script[first] as ShellCommand).words.includes("case"));
-  return new Set(cases.flatMap(([first, last]) => unopenedIn(script, first, last)));
+  const ends = new Set<number>();
+  // Smallest first: a group around a `case` must not count one of its pattern's `)` as closing a `(` of its own.
+  for (const group of cases.toSorted(([first, last], [other, end]) => last - first - (end - other))) addUnopened(script, group, ends);
+  return ends;
 }
 
-/** The places from `first` to `last` of `script` of each `)` no `(` between them opened. */
-function unopenedIn(script: ShellScript, first: number, last: number): number[] {
-  const unopened: number[] = [];
+/** Add to `ends` the place of each `)` from `first` to `last` of `script` that no `(` between them opened, passing over those already there. */
+function addUnopened(script: ShellScript, [first, last]: readonly [number, number], ends: Set<number>): void {
   let depth = 0;
   for (let at = first; at <= last; at += 1) {
     if (script[at] === "(") depth += 1;
-    else if (script[at] !== ")") continue;
-    else if (depth > 0) depth -= 1;
-    else unopened.push(at);
+    if (script[at] !== ")" || ends.has(at)) continue;
+    if (depth > 0) depth -= 1;
+    else ends.add(at);
   }
-  return unopened;
 }
 
 /** The words of a compound command whose body may not run. */
