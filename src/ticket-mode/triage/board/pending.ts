@@ -79,17 +79,19 @@ function takenGroups(members: readonly Standing[], filed: ReadonlySet<string>): 
 
 /** Each group of `members` with exactly those of them in it. */
 function leftOf(members: readonly Standing[]): Group[] {
-  return Map.groupBy(members, ({ kept }) => JSON.stringify(kept.group)).values().map((each) => ({ ...(each[0]?.kept.group as Group), ids: each.map(({ kept }) => kept.id) })).toArray();
+  return byGroup(members).map(({ group, each }) => ({ ...group, ids: each.map(({ kept }) => kept.id) }));
 }
 
 /** The groups the runs put notes in, each with those of `members` still in it; a duplicate is joined again by the rules. */
 function proposedOf(members: readonly Standing[]): Group[] {
   const grouped = members.filter(({ kept }) => kept.group !== undefined);
-  return Map.groupBy(grouped, ({ kept }) => JSON.stringify(kept.group)).values().map((each) => {
-    const ids = each.filter(({ kept }) => kept.verdict.verdict !== "duplicate").map(({ kept }) => kept.id);
-    return { ...(each[0]?.kept.group as Group), ids };
-  }).filter(({ ids }) => ids.length > 0).toArray();
+  const proposed = byGroup(grouped).map(({ group, each }) => ({ ...group, ids: each.filter(({ kept }) => kept.verdict.verdict !== "duplicate").map(({ kept }) => kept.id) }));
+  return proposed.filter(({ ids }) => ids.length > 0);
 }
+
+/** Those of `members`, each in a group, by the group a run put them in. */
+const byGroup = (members: readonly Standing[]) =>
+  Map.groupBy(members, ({ kept }) => JSON.stringify(kept.group)).values().map((each) => ({ group: each[0]?.kept.group as Group, each })).toArray();
 
 const rankedParts = (group: Group, members: readonly Standing[]) => ({ rank: rankOf(importanceOf(members)), ...partsOf({ group, members, runAt: members[0]?.kept.at ?? 0 }) });
 

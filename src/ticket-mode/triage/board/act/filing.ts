@@ -28,23 +28,23 @@ export const actOnFiling: Step = async (acting, { standing, filings }) => {
 
 /** File the parts of `turn` one after another while the day takes more, for the run `acting` is. */
 async function fileInTurn(acting: Acting, turn: Turn): Promise<void> {
-  let room = turn.left;
+  let allowance = turn.left;
   for (const [at, part] of turn.parts.entries()) {
     if (acting.hold.ask()) return;
-    room -= await takenBy(acting, turn, { part, room, at });
+    allowance -= await takenBy(acting, turn, { part, allowance, at });
   }
 }
 
 /**
- * File one part of `turn` when it may be: how much of the day's `room` it took. A try of today that may have reached the tracker is counted already, so its repeat takes none, and so does a part refused before the tracker
- * was asked. `acting` is the run, `next` the part, its place and the room left, and the `standing` notes and `filings` of the turn say which it is.
+ * File one part of `turn` when it may be: how much of the day's allowance it took. A try of today that may have reached the tracker is counted already, so its repeat takes none, and so does a part refused before the tracker
+ * was asked. `acting` is the run, `next` the part, its place and the allowance left, and the `standing` notes and `filings` of the turn say which it is.
  */
 async function takenBy(acting: Acting, { standing, filings }: Turn, next: Next): Promise<number> {
-  const { part, room, at } = next;
+  const { part, allowance, at } = next;
   const { stateDir, now } = acting.dependencies;
   const earlier = filings.find(({ key, ids }) => key === undefined && ids.some((id) => part.ids.includes(id)));
   const isCounted = earlier !== undefined && earlier.at >= dayStart(now());
-  const isAllowed = isCounted || room > 0;
+  const isAllowed = isCounted || allowance > 0;
   const members = standing.filter(({ kept }) => part.ids.includes(kept.id));
   if (!isAllowed || !isStillWhole(stateDir, members)) return 0;
   const isSent = await isTaken(acting, part, earlier ?? newFiling(part, `${now()}-${at}`));

@@ -1,7 +1,7 @@
 /**
  * The board starts a triage run by itself (HEY-675). It records what the run found, and acts on it only when `tickets.triage.act` is on.
  *
- * EVERY SWEEP TURN it starts a run when ALL hold: `tickets.triage.enabled` is true, a goal is stated, the queue is not paused, starts are not held back, and held notes nobody has judged are due (`due.ts`). At most one at a time. A run still
+ * EVERY SWEEP TURN it starts a run when ALL hold: `tickets.triage.enabled` is true, a goal is stated, the queue is not paused, starts are not held back, and held notes nobody has judged, or unsure ones with a second try to come, are due (`due.ts`). With none due and `act` on, a run that judges nothing does what an earlier one left undone. At most one at a time. A run still
  * recorded as under way at the first turn is one the board ended under, and is recorded as interrupted.
  *
  * NEVER WHILE STARTS ARE HELD BACK: the hold is read again before every session and second read (`hold.ts`). Once it holds, none starts, the run is recorded as stopped, and the verdicts already checked are kept.

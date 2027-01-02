@@ -84,14 +84,17 @@ async function resultOf(dependencies: TriageSweepDependencies, asked: ResultAsk)
   const { settings, notes, groups, retrying, hold } = asked;
   const { repositories, merged, failures } = await dependencies.code();
   if (repositories.length === 0) throw new Error(`no clone of the board could be read: ${failures.join("; ") || "it names none"}`);
-  const seams = heldBack(dependencies.seams(), hold);
-  const { verdicts, standing } = await keptIn(dependencies.stateDir);
+  const [seams, { verdicts, standing }] = [heldBack(dependencies.seams(), hold), await keptIn(dependencies.stateDir)];
   const second = await secondTry({ notes, verdicts, retrying, evidence: evidenceBy(dependencies, repositories, seams) });
   const earlier = ungrouped(standing, groups);
-  const ask = { notes: second.notes, goal: settings.goal, repositories, merged, openTickets: await dependencies.openTickets(), maxUsd: settings.maxUsd, earlier: earlier.map(({ note, kept: { verdict } }) => ({ note, verdict })) };
+  const openTickets = await dependencies.openTickets();
+  const ask = { notes: second.notes, goal: settings.goal, repositories, merged, openTickets, maxUsd: settings.maxUsd, earlier: earlier.map(asEarlier) };
   const found = second.notes.length === 0 ? NOTHING : await runTriage(ask, seams);
   return { result: { ...found, failures: [...failures, ...found.failures] }, asked: second.notes, retried: second.retried, unfetchable: second.unfetchable, earlier: earlier.map((each) => each.kept) };
 }
+
+/** A standing note's `note` and `verdict`, as the grouping of a later run is offered them. */
+const asEarlier = ({ note, kept: { verdict } }: Standing) => ({ note, verdict });
 
 /** The verdicts the record of the board of `stateDirectory` keeps, and those of them that stand. */
 async function keptIn(stateDirectory: string) {

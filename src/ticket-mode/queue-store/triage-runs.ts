@@ -45,7 +45,7 @@ export function triageRecord(place: TriagePlace): TriageRecord | null {
 export function recordTriage(place: TriagePlace, run: TriageRun, verdicts: readonly TriageVerdict[] = []): void {
   written(place, (database) => {
     put(database, run);
-    for (const verdict of verdicts) keepVerdict(database, { ...verdict, ...settledOnce(database, verdict.id) });
+    for (const verdict of verdicts) keepVerdict(database, verdict);
     database.prepare("DELETE FROM triage_runs WHERE at <= ?").run(run.at - KEEP_MS);
     database.prepare("DELETE FROM triage_verdicts WHERE json_extract(value, '$.closed.at') <= ?").run(run.at - KEEP_MS);
     database.prepare("DELETE FROM triage_filings WHERE json_extract(value, '$.at') <= ?").run(run.at - KEEP_MS);
@@ -83,8 +83,10 @@ export function dropFiling(place: TriagePlace, id: string): void {
   written(place, (database) => { database.prepare("DELETE FROM triage_filings WHERE id = ?").run(id); });
 }
 
+/** Write `verdict` to `database`, keeping what happens once to its note, so that no write of an older reading takes it back. */
 function keepVerdict(database: DatabaseSync, verdict: TriageVerdict): void {
-  database.prepare("INSERT INTO triage_verdicts (id, value) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET value = excluded.value").run(verdict.id, JSON.stringify(verdict));
+  const value = JSON.stringify({ ...verdict, ...settledOnce(database, verdict.id) });
+  database.prepare("INSERT INTO triage_verdicts (id, value) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET value = excluded.value").run(verdict.id, value);
 }
 
 /** What happens once to a note, as `database` has it of the note `id`, which a new verdict on it keeps: a person opening it again, and its second try. */

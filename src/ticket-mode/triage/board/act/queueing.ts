@@ -22,11 +22,11 @@ export const actOnQueueing: Step = async (acting, { filings }) => {
 
 /** Queue those of `waiting` that are still triage's, by the `open` keys, as many as `left` allows of the day, for the run `acting` is. */
 async function queueInTurn(acting: Acting, waiting: readonly TriageFiling[], { open, left }: Queueing): Promise<void> {
-  let room = left;
+  let allowance = left;
   for (const filing of waiting) {
-    if (room <= 0 || acting.hold.ask()) return;
+    if (allowance <= 0 || acting.hold.ask()) return;
     if (isSomeoneElses(acting, filing, open)) await record.saveFiling({ stateDir: acting.dependencies.stateDir }, { ...filing, isQueueDropped: true });
-    else if (await isQueued(acting, filing)) room -= 1;
+    else if (await isQueued(acting, filing)) allowance -= 1;
   }
 }
 
