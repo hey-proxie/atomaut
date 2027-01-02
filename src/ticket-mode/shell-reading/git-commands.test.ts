@@ -223,6 +223,8 @@ testEach("HEY-707: a case pattern's ) closes no bracket around the case, so a cd
   { name: "a loop over a word spelled case", command: "{ (for case in 1; do cd /b; done); git push; }" },
   { name: "an empty case on one command", command: "if true; then (case x in esac; cd /b); git push; fi" },
   { name: "a pattern spelled done", command: "(case x in x) :;; done) :;; esac; cd /b); git push" },
+  { name: "a case in braces in a substitution", command: "(echo $({ case x in z) :;; esac; }); cd /b); git push" },
+  { name: "a case after if in a substitution", command: "(echo $(if case x in z) :;; esac; then :; fi); cd /b); git push" },
   { name: "a case in a bracket inside a case", command: "case a in a) (cd /b; case b in b) :;; esac); git push;; esac" },
   { name: "a case in a bracket inside braces that open with a case", command: "{ case x in y) :;; esac; (cd /b; case b in b) :;; esac); git push; }" },
   { name: "a case in a bracket inside braces that only name one", command: "{ echo case; (cd /b; case b in b) :;; esac); git push; }" },

@@ -45,7 +45,7 @@ function patternEndsOf(script: ShellScript): ReadonlySet<number> {
 }
 
 /** Whether the command of `words` opens a `case` that a later command ends: `case WORD in`, after nothing but words that open a command. */
-function isCaseHead({ words }: ShellCommand): boolean {
+export function isCaseHead({ words }: ShellCommand): boolean {
   const at = words.indexOf("case");
   return at !== -1 && words[at + 2] === "in" && words[at + 3] !== "esac" && words.slice(0, at).every(isLeading);
 }
