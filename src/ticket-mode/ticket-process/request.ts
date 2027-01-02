@@ -14,8 +14,14 @@ const DEFAULT_LOG_LINES = 100;
 /** The variables a ticket process is never given: with the first it could act as its run, and the second names a folder that goes with the run. */
 const REFUSED_ENV: readonly string[] = ["ATOMAUT_TICKET", TMPDIR_ENV];
 
+/**
+ * What the host's `gh` wrapper reads to choose the account, the App and the `decided-by` line of a call (HEY-711). They go together: `GH_CONFIG_DIR` without `HERDR_WORKSPACE_ID` reads as the scheduler, whose App and allowance are the
+ * board's, and without the socket herdr asks its default session for the workspace's label.
+ */
+const GH_ROUTING_ENV: readonly string[] = ["GH_CONFIG_DIR", "ATOMAUT_GH_ROLE", "HERDR_WORKSPACE_ID", "HERDR_SOCKET_PATH"];
+
 /** The variables of the caller's shell every ticket process is given, besides the ones it names. */
-export const PASSED_ENV: readonly string[] = ["PATH", "HOME", "LANG", "XDG_RUNTIME_DIR"];
+export const PASSED_ENV: readonly string[] = ["PATH", "HOME", "LANG", "XDG_RUNTIME_DIR", ...GH_ROUTING_ENV];
 
 /** The arguments before a `--`, which are the command's own, of `argv`. */
 export const ownArguments = (argv: readonly string[]): readonly string[] => (argv.includes("--") ? argv.slice(0, argv.indexOf("--")) : argv);

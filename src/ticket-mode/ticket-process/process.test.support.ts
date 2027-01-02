@@ -10,6 +10,9 @@ export const HOUR = 60 * MINUTE;
 /** The time the fakes begin at. */
 export const START = 1_797_900_000_000;
 
+/** A caller's values of what the `gh` wrapper routes by (HEY-711), each one text that appears nowhere else. */
+export const GH_ROUTING = { GH_CONFIG_DIR: "/home/me/workers/gh", ATOMAUT_GH_ROLE: "a-role-of-its-own", HERDR_WORKSPACE_ID: "w-of-its-own", HERDR_SOCKET_PATH: "/run/herdr/own.sock" };
+
 /** A spec of the process `web`, with what a test changes in `over`. */
 export const specWith = (over: Partial<ProcessSpec> = {}): ProcessSpec =>
   ({ name: "web", command: ["node", "server.mjs"], dir: "/w", ports: [8080], health: null, env: [], limit: "6h", startedAt: START, deadline: START + 6 * HOUR, ...over });
