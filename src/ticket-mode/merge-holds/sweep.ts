@@ -23,6 +23,8 @@ import { recordPurposeEnded, takeInHeldPulls } from "./on-purpose.ts";
 import type { Watched } from "./person.types.ts";
 import { readPersonHold } from "./person-read.ts";
 import type { PersonHoldRead } from "./person-read.types.ts";
+import { hasLabelsDue, labelReasons } from "./reason-labels.ts";
+import type { MergeReads } from "./reason-labels.types.ts";
 import { didTellIfMergedSentBack } from "./review-told.ts";
 import { amendHolds, recordedHolds, without } from "./store.ts";
 import type { Ask, AskRead, HoldingContext } from "./sweep.types.ts";
@@ -34,6 +36,9 @@ const RELEASE: Ask = { on: false, what: "released" };
 const NOBODY = JSON.stringify(null);
 
 const SWEEPING = new WeakMap<object, Promise<void>>();
+
+/** The passes of reason labels under way (HEY-694), apart from {@link SWEEPING}: no hold waits for a label. */
+const LABELLING = new WeakMap<object, Promise<void>>();
 
 /** The pull requests the code host has said are merged, by pool context, for the life of the process: a merge is not undone. */
 const MERGED = new WeakMap<object, Set<string>>();
@@ -54,7 +59,7 @@ export async function sweepAfterRunning(context: PoolContext): Promise<void> {
   await sweepMergeHolds(context);
 }
 
-/** Place and lift what the queue of `context` and its people ask, or null when there is nothing to do, so a quiet pass takes no turn of the event loop. */
+/** Place and lift what the queue of `context` and its people ask, then label why each one is held, or null when there is nothing to do, so a quiet pass takes no turn of the event loop. */
 export function sweepMergeHolds(context: PoolContext): Promise<void> | null {
   if (!canHold(context)) return null;
   takeInHeldPulls(context);
@@ -63,10 +68,25 @@ export function sweepMergeHolds(context: PoolContext): Promise<void> | null {
   if (held === null || answers === null) return null;
   const changes = dueChanges(context, held, answers);
   const count = changes.place.length + changes.lift.length + changes.forget.length + changes.claim.length + changes.asks.length;
-  if (count > 0) return joinRunning(SWEEPING, context, () => applyThenTell(context, changes, answers));
+  if (count > 0) return labelAfter(context, joinRunning(SWEEPING, context, () => applyThenTell(context, changes, answers)));
   tellHeld(context);
-  return null;
+  return hasLabelsDue(context, held, mergeReadsOf(context)) ? labelOnce(context) : null;
 }
+
+/** {@link labelOnce} of `context` after the holds of this pass (`applied`) are placed and lifted. */
+async function labelAfter(context: PoolContext, applied: Promise<void>): Promise<void> {
+  await applied;
+  await labelOnce(context);
+}
+
+/** {@link labelReasons} of `context`, or the pass of them already under way. */
+const labelOnce = (context: PoolContext): Promise<void> => joinRunning(LABELLING, context, () => labelReasons(context, mergeReadsOf(context)));
+
+/** What `context` knows and can read of merged pull requests. */
+const mergeReadsOf = (context: PoolContext): MergeReads => ({
+  isKnownMerged: (url) => MERGED.get(context)?.has(url) === true || context.store.get().entries.some((entry) => entry.pullStates?.[url] === "merged"),
+  hasMerged: (url) => hasMerged(context, url),
+});
 
 /** {@link applyLogged} of the `changes` worked out from `answers` on `context`, then the record and the comments of what is held, which the pass does not wait for (HEY-679). */
 async function applyThenTell(context: HoldingContext, changes: HoldChanges, answers: AnswersFile): Promise<void> {

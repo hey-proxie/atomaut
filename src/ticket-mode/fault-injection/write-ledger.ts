@@ -116,6 +116,7 @@ function pullPurposes({ keyOf, stateOf }: PullAnswers): Purposes {
     closePull: (_answer, [url]) => onPull(url, "close"),
     commentOnPull: (_answer, [url, body]) => onPull(url, `comment "${String(body)}"`),
     holdFromQueue: (_answer, [url, isOn]) => onPull(url, isOn === true ? "hold from the merge queue" : "release to the merge queue"),
+    labelHoldReason: (_answer, [url, change]) => onPull(url, `label the reason of its hold ${JSON.stringify(change)}`),
     requestStackMerge: (_answer, [request]) => onPull(addressOf(request as StackRequest), "ask to merge"),
   };
 }

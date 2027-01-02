@@ -3,6 +3,7 @@
  */
 import type { ChangeRef } from "../../contracts/code-host.ts";
 import type { CodeHost } from "../../contracts/code-host.types.ts";
+import type { HoldReasonChange } from "../../contracts/code-host/merge-queue.types.ts";
 import type { FakeBranchUpdates, FakeCloses, FakePull, FakeQueues, FakeStackMerges, Pulls, Subscriber } from "../repository/code-host-fake-state.types.ts";
 import type { ActionRecord, CloseRecord, CommentsScope } from "./code-host-fake-pull-actions.types.ts";
 
@@ -187,8 +188,8 @@ function stackRequestOf(state: FakeStackMerges, calls: string[]): Required<Pick<
  * @param pulls every pull request the fake holds, by address
  * @param calls where each read is recorded
  */
-export function queuesOf(state: FakeQueues, pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "readQueueFailure" | "holdFromQueue" | "setDraft">> {
-  return { ...queueFailureOf(state, pulls, calls), ...holdOf(state, pulls, calls), ...draftOf(pulls, calls) };
+export function queuesOf(state: FakeQueues, pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "readQueueFailure" | "holdFromQueue" | "labelHoldReason" | "setDraft">> {
+  return { ...queueFailureOf(state, pulls, calls), ...holdOf(state, pulls, calls), ...reasonLabelOf(state, pulls, calls), ...draftOf(pulls, calls) };
 }
 
 /** `setDraft` over `pulls`, noted in `calls`. A pull request whose full record the fake cannot read keeps no draft state. */
@@ -224,6 +225,24 @@ function holdOf(state: FakeQueues, pulls: Pulls, calls: string[]): Required<Pick
       return state.held.has(url) === on;
     },
   };
+}
+
+/** `labelHoldReason` over the labels `state` keeps of `pulls`, noted in `calls`: a refused hold (`holdRefusal`) refuses the label too. */
+function reasonLabelOf(state: FakeQueues, pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "labelHoldReason">> {
+  return {
+    async labelHoldReason(url, { put, takeOff }) {
+      calls.push(`labelHoldReason ${url} +${put ?? ""} -${takeOff ?? ""}`);
+      checkHoldAllowed(state, pulls, url);
+      state.reasons.set(url, changedLabels(state.reasons.get(url) ?? [], { put, takeOff }));
+      return true;
+    },
+  };
+}
+
+/** `labels` with the one to `takeOff` taken off and the one to `put` on. */
+function changedLabels(labels: readonly string[], { put, takeOff }: HoldReasonChange): string[] {
+  const next = new Set(labels.filter((label) => label !== takeOff));
+  return [...(put === undefined ? next : next.add(put))];
 }
 
 function checkHoldAllowed(state: FakeQueues, pulls: Pulls, url: string): void {

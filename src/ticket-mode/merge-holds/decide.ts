@@ -44,7 +44,7 @@ function heldForRound(entry: Entry, held: Holds): string[] {
   return urls.filter((url) => !isSpared(entry, url) && entry.roundScope?.unapproved[url] !== undefined && isOwedHold(held[url]));
 }
 
-const isSpared = (entry: Entry, url: string): boolean => entry.roundScope?.spares[url] !== undefined;
+export const isSpared = (entry: Entry, url: string): boolean => entry.roundScope?.spares[url] !== undefined;
 
 const isOwedHold = (hold: Hold | undefined): boolean => hold === undefined || (hold.refused === true && hold.forPerson !== true);
 
@@ -81,7 +81,7 @@ export function reviewHoldLine({ head, by }: ReviewHold): string {
 }
 
 /** Whether a round of the run `entry` is due or under way: a talk session is a person's, not a round. */
-function hasRound(entry: Entry): boolean {
+export function hasRound(entry: Entry): boolean {
   return entry.phase !== "finished" && entry.review !== undefined && entry.talk !== true && !parksClearOfMerge(entry);
 }
 
@@ -100,7 +100,7 @@ function unwanted(queue: Queue, url: string, { key, forPerson }: Hold): "lift" |
 }
 
 /** Whether a round of the run `entry` has not answered. A hold already placed waits on it even on a pull request the round spares: an earlier round that did not answer may have left it. */
-function isWaitedOn(entry: Entry): boolean {
+export function isWaitedOn(entry: Entry): boolean {
   if (parksClearOfMerge(entry)) return false;
   return entry.phase !== "finished" || !LIFTING_OUTCOMES.has(entry.outcome?.kind ?? "");
 }
