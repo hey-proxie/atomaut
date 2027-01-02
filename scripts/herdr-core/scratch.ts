@@ -40,7 +40,7 @@ async function preparedIn(root: string, steps: FetchSteps): Promise<ScratchCore>
 }
 
 /** The temporary folder, unless a socket under it would pass the system's 107 bytes (the holders' sockets add about 50). */
-function socketSafeBase(): string {
+export function socketSafeBase(): string {
   return tmpdir().length > LONGEST_SOCKET_SAFE_BASE ? "/tmp" : tmpdir();
 }
 

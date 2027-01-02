@@ -2,17 +2,17 @@
 import { once } from "node:events";
 import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
+import { socketSafeBase } from "../../../../../scripts/herdr-core/scratch.ts";
 import type { Message, Proxy, Relayed, Through } from "./real-core.test.support.types.ts";
 
 const REFUSED = -32_000;
 
 /** Listen in a folder only the user writes to, and pass every line on to and from `target`. */
 export async function proxyOf(target: string): Promise<Proxy> {
-  const folder = mkdtempSync(path.join(tmpdir(), "hc-px-"));
+  const folder = mkdtempSync(path.join(socketSafeBase(), "hc-px-"));
   chmodSync(folder, 0o700);
   const socket = path.join(folder, "s");
   const relayed: Relayed = { run: null, open: new Set() };

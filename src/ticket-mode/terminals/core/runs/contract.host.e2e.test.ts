@@ -152,9 +152,9 @@ onRealHc("HEY-698: hc: a board hears and closes only its own terminals", async (
   assert.equal(still?.length, 1);
 });
 
-/** Register the test `title`, which asks `holds`, only where the host tests are switched on. */
+/** Register the test `title`, which asks `holds`, and skip it where the host tests are switched off. */
 function onRealHc(title: string, holds: Holds): void {
-  if (isOn) test(title, holds);
+  void test(title, { skip: !isOn }, holds);
 }
 
 /** The files of the core's state, runtime, config and home folders in `root` that hold `text`. */

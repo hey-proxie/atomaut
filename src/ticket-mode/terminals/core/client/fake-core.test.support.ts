@@ -2,10 +2,10 @@
 import { once } from "node:events";
 import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
+import { socketSafeBase } from "../../../../../scripts/herdr-core/scratch.ts";
 import type { Answering, FakeAnswer, FakeCore, Served } from "./fake-core.test.support.types.ts";
 import { HC_GENERATION, HC_METHODS, HC_VERSION } from "./protocol.ts";
 
@@ -16,7 +16,7 @@ const REFUSED = -32_000;
 
 /** Listen in a new folder of the test's own: `answer` says what each call gets, and `greeting` what `hello` does. */
 export async function fakeCore(answer: Answering, greeting: FakeAnswer = GREETED): Promise<FakeCore> {
-  const folder = mkdtempSync(path.join(tmpdir(), "fc-"));
+  const folder = mkdtempSync(path.join(socketSafeBase(), "fc-"));
   chmodSync(folder, 0o700);
   const socket = path.join(folder, "s");
   const served: Served = { answer, greeting, calls: [] };
