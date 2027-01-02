@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { fakeSeams } from "../triage.test.support.ts";
 import { heldBack, holdOf } from "./hold.ts";
-import { fakeSeams } from "./triage.test.support.ts";
 
 test("a session asked with no hold gets the dollars it was handed, and one asked under a hold is not asked", async () => {
   const handed: number[] = [];

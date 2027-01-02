@@ -4,9 +4,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { attempt } from "../../lib/attempt.ts";
-import { parseTicketSettings } from "./settings-parse.ts";
-import { TicketSettingsRefusalError } from "./settings-refusal.ts";
+import { attempt } from "../../../lib/attempt.ts";
+import { parseTicketSettings } from "../../settings/settings-parse.ts";
+import { TicketSettingsRefusalError } from "../../settings/settings-refusal.ts";
 
 const clones = { app: "/work/app" };
 const triage = (tickets: Record<string, unknown>) => parseTicketSettings({ clones, tickets }, { home: "/home/me" }).triage;

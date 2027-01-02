@@ -2,8 +2,8 @@
 /**
  * The open tickets a run of the board is shown (HEY-675), for duplicates and so that no group is filed for work a ticket already covers.
  */
-import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
-import type { OpenTicket } from "./triage.types.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import type { OpenTicket } from "../triage.types.ts";
 
 /**
  * Those the Pick view lists, and those not started that carry the instance's `label`, each once. THROWS when the tracker cannot be asked.

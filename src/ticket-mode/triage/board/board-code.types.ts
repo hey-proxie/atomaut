@@ -1,7 +1,7 @@
 /**
  * Types of `board-code.ts`.
  */
-import type { MergedPull, Repository } from "./triage.types.ts";
+import type { MergedPull, Repository } from "../triage.types.ts";
 
 /** Runs git in `clone`, and answers what it printed. */
 export type Git = (clone: string, commandArguments: readonly string[]) => Promise<string>;

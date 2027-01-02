@@ -2,12 +2,12 @@
 /**
  * Held groups as the notes a run judges (HEY-675): each finding's whole text read from its run's files. A group with a text that cannot be read is not judged, since `file_ticket` would refuse it too.
  */
-import { isSeenOnce } from "../board-filing/held/held.ts";
-import type { HeldEntry, HeldGroup } from "../board-filing/held/held.types.ts";
-import type { FindingsBoard, WholeText } from "../board-filing/into-ticket/into-ticket.types.ts";
-import { wholeTexts } from "../board-filing/into-ticket/whole-text.ts";
+import { isSeenOnce } from "../../board-filing/held/held.ts";
+import type { HeldEntry, HeldGroup } from "../../board-filing/held/held.types.ts";
+import type { FindingsBoard, WholeText } from "../../board-filing/into-ticket/into-ticket.types.ts";
+import { wholeTexts } from "../../board-filing/into-ticket/whole-text.ts";
+import type { NoteMember } from "../triage.types.ts";
 import type { HeldNotes, ReadNote } from "./held-notes.types.ts";
-import type { NoteMember } from "./triage.types.ts";
 
 /**
  * The notes of `groups`, and for each group with no whole text, why.

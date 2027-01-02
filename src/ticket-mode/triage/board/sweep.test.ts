@@ -6,17 +6,17 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { present } from "../../lib/present.ts";
-import { finding, findingsBoard, idOf, NOW } from "../board-filing/into-ticket/findings-board.test.support.ts";
-import { QueueDatabase } from "../queue-store/database.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
-import { recordTriage, triageRecord } from "../queue-store/triage-runs.ts";
-import { TRIAGE_DEFAULTS } from "../settings/triage-settings.ts";
+import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
+import { present } from "../../../lib/present.ts";
+import { finding, findingsBoard, idOf, NOW } from "../../board-filing/into-ticket/findings-board.test.support.ts";
+import { QueueDatabase } from "../../queue-store/database.ts";
+import { emptyQueue } from "../../queue-store/queue.ts";
+import { recordTriage, triageRecord } from "../../queue-store/triage-runs.ts";
+import { fakeSeams, MERGED_PULL, REPOSITORY, verdictOf } from "../triage.test.support.ts";
+import { TRIAGE_DEFAULTS } from "./setting.ts";
 import type { Swept, SweptOver } from "./sweep.test.types.ts";
 import { triageSweep } from "./sweep.ts";
 import type { TriageSweepDependencies } from "./sweep.types.ts";
-import { fakeSeams, MERGED_PULL, REPOSITORY, verdictOf } from "./triage.test.support.ts";
 
 const HOUR = 60 * 60 * 1000;
 const SETTINGS = { ...TRIAGE_DEFAULTS, enabled: true, goal: "Be right." };

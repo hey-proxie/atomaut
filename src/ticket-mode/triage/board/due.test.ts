@@ -4,13 +4,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { HeldEntry, HeldGroup } from "../board-filing/held/held.types.ts";
-import type { TriageVerdict } from "../queue-store/triage-runs.types.ts";
-import { TRIAGE_DEFAULTS } from "../settings/triage-settings.ts";
+import type { HeldEntry, HeldGroup } from "../../board-filing/held/held.types.ts";
+import type { TriageVerdict } from "../../queue-store/triage-runs.types.ts";
+import { verdictOf } from "../triage.test.support.ts";
 import type { Judgement } from "./due.test.types.ts";
 import { dueReason, waitingIn } from "./due.ts";
 import type { DueAsk } from "./due.types.ts";
-import { verdictOf } from "./triage.test.support.ts";
+import { TRIAGE_DEFAULTS } from "./setting.ts";
 
 const NOW = Date.UTC(2027, 0, 1);
 const HOUR = 60 * 60 * 1000;

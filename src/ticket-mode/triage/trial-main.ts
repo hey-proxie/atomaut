@@ -10,8 +10,8 @@ import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
+import { hostSeams } from "./board/host-seams.ts";
 import { comparison } from "./comparison.ts";
-import { hostSeams } from "./host-seams.ts";
 import { runTriage } from "./run.ts";
 import type { Seams, TriageAsk, TriageResult } from "./triage.types.ts";
 import { handSortingIn, mergedIn, notesIn, repositoriesIn } from "./trial-inputs.ts";

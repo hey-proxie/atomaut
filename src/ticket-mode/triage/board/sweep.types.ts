@@ -1,14 +1,14 @@
 /**
  * Types of `sweep.ts`.
  */
-import type { HeldGroup } from "../board-filing/held/held.types.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { TriageFound, TriageVerdict } from "../queue-store/triage-runs.types.ts";
-import type { HostLoad } from "../server/serving/idle-fill.types.ts";
-import type { TriageSettings } from "../settings/index.types.ts";
+import type { HeldGroup } from "../../board-filing/held/held.types.ts";
+import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import type { TriageFound, TriageVerdict } from "../../queue-store/triage-runs.types.ts";
+import type { HostLoad } from "../../server/serving/idle-fill.types.ts";
+import type { TriageSettings } from "../../settings/index.types.ts";
+import type { Note, OpenTicket, Seams } from "../triage.types.ts";
 import type { BoardCode } from "./board-code.types.ts";
 import type { Hold } from "./hold.types.ts";
-import type { Note, OpenTicket, Seams } from "./triage.types.ts";
 
 /** What the sweep needs of the board. */
 export type TriageSweepDependencies = Readonly<{

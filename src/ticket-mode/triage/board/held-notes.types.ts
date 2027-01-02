@@ -1,7 +1,7 @@
 /**
  * Types of `held-notes.ts`.
  */
-import type { Note } from "./triage.types.ts";
+import type { Note } from "../triage.types.ts";
 
 /** A group whose text cannot be read, and why. */
 export type Unreadable = Readonly<{ id: string; why: string }>;

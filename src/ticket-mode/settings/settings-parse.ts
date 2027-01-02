@@ -13,6 +13,7 @@ import { isActive, PROVIDER_BLOCKS, resolveProviders } from "../providers/provid
 import type { Providers } from "../providers/providers.types.ts";
 import type { BlockReport } from "../providers/setting-reads.types.ts";
 import { defaultTakenStates } from "../ticket-picking/pick-taken.ts";
+import { triageOf } from "../triage/board/setting.ts";
 import { defaultBinDirectory } from "../worker-files/worker-files.ts";
 import { competitiveOf } from "./competitive-settings.ts";
 import { autoAnswerOf, hasDesignTools, improvementsOf, isCaptureOn, isDraftsOn, isEvalLiveOn, isFixRedMainOn, isLessonsOn, isLocalReviewOn, isReadinessOn, pickOf, prReviewOf } from "./feature-readers.ts";
@@ -27,7 +28,6 @@ import type { Head, ParseGiven, Parts } from "./settings-parse.types.ts";
 import { TicketSettingsRefusalError } from "./settings-refusal.ts";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
 import { connectorPatterns, repositoryNameOf, takenStatesOf, ticketKeyOf } from "./tracker-readers.ts";
-import { triageOf } from "./triage-settings.ts";
 import { absolutePath, isObject, positiveInteger, settingOf, stateName } from "./value-readers.ts";
 
 /**

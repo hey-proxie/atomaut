@@ -2,11 +2,11 @@
 /**
  * Which held notes wait for a verdict, and whether a run is due over them (HEY-675). PURE.
  */
-import type { HeldGroup, HeldWhy } from "../board-filing/held/held.types.ts";
-import { heldCounts } from "../board-filing/into-ticket/counts.ts";
-import type { TriageRun, TriageVerdict } from "../queue-store/triage-runs.types.ts";
+import type { HeldGroup, HeldWhy } from "../../board-filing/held/held.types.ts";
+import { heldCounts } from "../../board-filing/into-ticket/counts.ts";
+import type { TriageRun, TriageVerdict } from "../../queue-store/triage-runs.types.ts";
+import { isClosingVerdict, UNASKED, UNCHECKED } from "../proof.ts";
 import type { DueAsk, Waiting } from "./due.types.ts";
-import { isClosingVerdict, UNASKED, UNCHECKED } from "./proof.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 

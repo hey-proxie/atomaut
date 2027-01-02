@@ -6,12 +6,12 @@
  *
  * NEVER WHILE STARTS ARE HELD BACK: the hold is read again before every session and second read (`hold.ts`). Once it holds, none starts, the run is recorded as stopped, and the verdicts already checked are kept.
  */
-import { groupHeld } from "../board-filing/held/held.ts";
-import { readAll } from "../board-filing/route/held-read.ts";
-import { idleSlots } from "../idle-fill/detect.ts";
-import { SweepGate } from "../operator/sweep-gate.ts";
-import { record } from "../queue-store/triage-record.ts";
-import type { TriageSettings } from "../settings/index.types.ts";
+import { groupHeld } from "../../board-filing/held/held.ts";
+import { readAll } from "../../board-filing/route/held-read.ts";
+import { idleSlots } from "../../idle-fill/detect.ts";
+import { SweepGate } from "../../operator/sweep-gate.ts";
+import { record } from "../../queue-store/triage-record.ts";
+import type { TriageSettings } from "../../settings/index.types.ts";
 import { dueReason, waitingIn } from "./due.ts";
 import { isNothingStarted } from "./hold.ts";
 import { recordedRun } from "./recorded-run.ts";

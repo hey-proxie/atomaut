@@ -1,9 +1,9 @@
 /**
  * No session and no second read of a run is asked once the board holds its starts back (HEY-675): the hold is read again before each.
  */
+import type { Seams } from "../triage.types.ts";
 import type { Hold, IsHeld } from "./hold.types.ts";
 import type { TriageSweepDependencies } from "./sweep.types.ts";
-import type { Seams } from "./triage.types.ts";
 
 /** What a session or a second read asked while starts are held back answers, without being asked. */
 const HELD = "starts are held back, so it was not asked";

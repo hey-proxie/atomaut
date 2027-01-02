@@ -1,9 +1,9 @@
 /**
  * `tickets.triage` (HEY-675): whether the board judges its held findings by itself, against what goal, when it starts and what a run may spend. Absent is off, and so is every run with no goal.
  */
-import type { NumberRule, TriageSettings } from "./index.types.ts";
-import { TicketSettingsRefusalError } from "./settings-refusal.ts";
-import { isObject } from "./value-readers.ts";
+import type { NumberRule, TriageSettings } from "../../settings/index.types.ts";
+import { TicketSettingsRefusalError } from "../../settings/settings-refusal.ts";
+import { isObject } from "../../settings/value-readers.ts";
 
 const FIELD = "tickets.triage";
 const KEYS: readonly string[] = ["enabled", "act", "goal", "afterHours", "heldNotes", "whenIdle", "minHoursBetween", "maxUsd"];

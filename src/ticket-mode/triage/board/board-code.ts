@@ -3,10 +3,10 @@
  * The code a run of the board reads (HEY-675): each clone at its remote's default branch, fetched first, and the pull requests that branch merged in the last 30 days, read from its own history. The git calls never
  * hold the board's thread. A clone that gives neither a remote nor a default branch is left out, and said.
  */
-import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { DEFAULT_BRANCH_REFS } from "../generated-files/read.ts";
+import { attemptAsync, messageOf } from "../../../lib/attempt.ts";
+import { DEFAULT_BRANCH_REFS } from "../../generated-files/read.ts";
+import type { MergedPull, Repository } from "../triage.types.ts";
 import type { BoardCode, CloneAsk, CloneRead, Git } from "./board-code.types.ts";
-import type { MergedPull, Repository } from "./triage.types.ts";
 
 /** How far back the merged pull requests are listed. */
 export const MERGED_DAYS = 30;

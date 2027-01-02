@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { openTicketsOf } from "./open-tickets.ts";
 
 const source = {

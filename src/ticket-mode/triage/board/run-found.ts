@@ -1,11 +1,11 @@
 /**
  * What the record keeps of a run's result (HEY-675): its counts, and a verdict for each note it judged or could not read. PURE.
  */
-import type { HeldGroup } from "../board-filing/held/held.types.ts";
-import type { TriageFound, TriageVerdict } from "../queue-store/triage-runs.types.ts";
+import type { HeldGroup } from "../../board-filing/held/held.types.ts";
+import type { TriageFound, TriageVerdict } from "../../queue-store/triage-runs.types.ts";
+import type { Checked, TriageResult } from "../triage.types.ts";
 import type { Unreadable } from "./held-notes.types.ts";
 import type { Kept } from "./run-found.types.ts";
-import type { Checked, TriageResult } from "./triage.types.ts";
 
 const membersOf = (groups: readonly HeldGroup[], id: string): string[] => groups.find((group) => group.id === id)?.members.map((member) => member.id) ?? [];
 
