@@ -13,7 +13,7 @@ export const FAKE_PIDS = { shell: 101, claude: 102 } as const;
 export function terminalsFixture(now: Clock = () => 0): TerminalsFixture {
   const state: FakeState = { terminals: new Map(), asked: [], lost: new Map(), refusal: null, isUnreachable: false, opened: 0, now };
   return {
-    terminals: { ...listingsOver(state), ...panesOver(state), ready: async () => ask(state, "ready"), start: (order) => start(state, order) },
+    terminals: { ...listingsOver(state), ...panesOver(state), ready: async () => ask(state, "server"), start: (order) => start(state, order) },
     asked: state.asked,
     at: (pane) => terminalIn(state, pane),
     refuseStart: (reason) => { state.refusal = reason; },
@@ -62,6 +62,11 @@ function canAsk(state: FakeState, operation: string): boolean {
 /** Do the `work` of `operation`, unless its answer was lost before it in `state`; reject afterwards when it was lost after. */
 function answered<Result>(state: FakeState, operation: LosableOperation, work: Work<Result>): Result {
   ask(state, operation);
+  return lossy(state, operation, work);
+}
+
+/** {@link answered} for an `operation` already noted in `state`: its `work`, with the answer lost as the test asked. */
+function lossy<Result>(state: FakeState, operation: LosableOperation, work: Work<Result>): Result {
   const lost = state.lost.get(operation);
   state.lost.delete(operation);
   const result = lost === "before" ? undefined : work();
@@ -115,7 +120,7 @@ function openTerminal(state: FakeState, { name, folder, env, agentArguments }: S
 /** As herdr's: a start of the run called `what` whose answer was lost counts when the agent of `terminal` is up, and otherwise `state` closes what was opened. */
 function launch(state: FakeState, terminal: FakeTerminal, what: string): void {
   try {
-    answered(state, "start", () => startAgent(state, terminal));
+    lossy(state, "start", () => startAgent(state, terminal));
   } catch (error) {
     refuseUnlessUp({ state, terminal, what }, error);
   }

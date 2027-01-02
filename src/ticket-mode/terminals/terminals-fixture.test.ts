@@ -15,7 +15,7 @@ test("HEY-697: the double stamps what is asked of it with the test's clock", asy
   await double.terminals.ready();
   time = 9;
   await double.terminals.list();
-  assert.deepEqual(double.asked, [{ operation: "ready", at: 5 }, { operation: "list", at: 9 }]);
+  assert.deepEqual(double.asked, [{ operation: "server", at: 5 }, { operation: "list", at: 9 }]);
 });
 
 test("HEY-697: an answer lost after the work leaves it done, and one lost before does not", async () => {
@@ -31,6 +31,12 @@ test("HEY-697: an answer lost after the work leaves it done, and one lost before
   double.loseAnswer("close", "after");
   await assert.rejects(double.terminals.close(workspace), TerminalUnansweredError);
   assert.deepEqual(await double.terminals.list(), []);
+});
+
+test("HEY-697: the double notes a start once", async () => {
+  const double = terminalsFixture();
+  await double.terminals.start(ORDER);
+  assert.deepEqual(double.asked, [{ operation: "start", at: 0 }]);
 });
 
 test("HEY-697: a refusal is not unanswered", () => {
