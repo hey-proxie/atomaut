@@ -49,7 +49,7 @@ test("HEY-694: a take-off alone makes no label, and one that is not there is don
 
 test("HEY-694: a refusal throws in GitHub's first line, and labels that read back otherwise are false", async () => {
   const refused = labelling([], (arguments_) => (arguments_.includes("POST") ? "gh: Resource not accessible (HTTP 403)\nsecond line" : null));
-  await assert.rejects(isReasonLabelledAsync(URL, { put: "waits for review" }, refused.gh), { message: "gh: Resource not accessible (HTTP 403)" });
+  await assert.rejects(isReasonLabelledAsync(URL, { put: "waits for review" }, refused.gh), { message: "gh: Resource not accessible (HTTP 403)", cause: new Error("gh: Resource not accessible (HTTP 403)\nsecond line") });
   await assert.rejects(isReasonLabelledAsync("https://github.com/a11ign/control", { put: "waits for review" }, refused.gh), /control/);
   assert.equal(await isReasonLabelledAsync(URL, { put: "waits for review" }, deaf), false, "the new one is not on");
   assert.equal(await isReasonLabelledAsync(URL, { takeOff: ["worker stopped"] }, deaf), false, "the old one is still on");

@@ -29,3 +29,12 @@ test("a write on the code host names its action, its address and the state it an
   host.holdFromQueue(URL, false);
   assert.deepEqual(writes, [`rerun runs ${URL} at head a`, `hold from the merge queue ${URL} at head a`, `release to the merge queue ${URL} at head a`].map((purpose) => ({ key: "FIX-1", purpose })));
 });
+
+test("HEY-694: the reason label of a hold is one write for each change, so two labels differ", () => {
+  const host = { labelHoldReason: (..._call: [url: string, change: object]) => {} };
+  const writes: ExternalWrite[] = [];
+  recordWrites(host, codeHostPurposes({ keyOf: () => "FIX-1", stateOf: () => "head a" }), writes);
+  host.labelHoldReason(URL, { put: "waits for review" });
+  host.labelHoldReason(URL, { put: "worker stopped" });
+  assert.deepEqual(writes.map(({ purpose }) => purpose), ["waits for review", "worker stopped"].map((put) => `label the reason of its hold {"put":"${put}"} ${URL} at head a`));
+});

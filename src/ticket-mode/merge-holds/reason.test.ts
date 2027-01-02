@@ -30,6 +30,7 @@ const REMOVED = { head: "c1", step: "held", removals: 3, held: true } as const;
 const reasonFor = (queue: Queue, held: Holds): ReasonLabel | undefined => reasonsOf(queue, held).get(URL);
 const reasonOnRecord = (queue: Queue, over: Partial<Hold> = {}) => reasonFor(queue, record(over));
 const answerlessRound = queueOf(round({ review: undefined }));
+const roundSparingIt = queueOf(round({ roundScope: { spares: { [URL]: "c1" }, unapproved: {} } }));
 const spareAll = { spares: { [URL]: "c1" }, unapproved: {} };
 const otherPull = [{ repo: "announcement-emulator", url: OTHER }];
 const removedQueue = (card: object = REMOVED): Queue => queueOf(finished("ready-pr", { queueHeads: { [URL]: card as typeof REMOVED } }));
@@ -104,6 +105,7 @@ function assertReasonOfRound(over: Partial<Entry>, label: ReasonLabel): void {
 function assertClosedAsk(over: Partial<Hold>): void {
   const crashed = queueOf(finished("crashed"));
   assert.equal(reasonOnRecord(answerlessRound, over), "worker is fixing");
+  assert.equal(reasonOnRecord(roundSparingIt, over), "worker is fixing", "a round that is not for it, with the answer to hand");
   assert.equal(reasonOnRecord(crashed, over), "worker stopped");
 }
 

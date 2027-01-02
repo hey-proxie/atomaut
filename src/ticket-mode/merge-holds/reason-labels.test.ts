@@ -2,7 +2,7 @@
  * HEY-694: the reason label follows the reason, on a board and a fake code host: a steady board makes no call, a lift takes it off, a refusal leaves the hold and is asked again, and a restart keeps what was put.
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
@@ -10,7 +10,7 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { feedbackRound } from "../queue/queue-transitions.ts";
 import { reasonLabelsPath } from "./reason-labels.ts";
-import { approvedAt, CONTROL, finishedRun, holdingBoard, inPhase, KEY, roundEnded } from "./round-scope-fixture.ts";
+import { approvedAt, CONTROL, EMULATOR, finishedRun, holdingBoard, inPhase, KEY, roundEnded } from "./round-scope-fixture.ts";
 import { amendHolds, readHolds } from "./store.ts";
 import { labellingOf, sweepMergeHolds } from "./sweep.ts";
 
@@ -80,7 +80,7 @@ test("HEY-694: a pull request that merged is dropped from the record with no lab
   const unheard = labelled();
   await unheard.calls();
   unheard.change((queue) => roundEnded(queue, [CONTROL], 30));
-  unheard.host.readPullState = async () => "MERGED";
+  unheard.host.readPullState = async (url) => (url === CONTROL ? "MERGED" : "OPEN");
   assert.deepEqual([await unheard.calls(), unheard.put()], [[], {}]);
 });
 
@@ -103,7 +103,7 @@ test("HEY-694: a record of labels that cannot be read changes no label and no ho
   assert.equal(readHolds(unreadable.context.settings.stateDir)[CONTROL]?.key, KEY, "the hold is placed again");
   const older = labelled();
   Object.assign(older.host, { labelHoldReason: undefined });
-  assert.deepEqual([await older.calls(), older.host.queues.held.has(CONTROL), sweepMergeHolds(older.context)], [[], true, null]);
+  assert.deepEqual([await older.calls(), older.host.queues.held.has(CONTROL), sweepMergeHolds(older.context), labellingOf(older.context)], [[], true, null, undefined]);
 });
 
 test("HEY-694: no hold and no caller waits for a label: a sweep answers while the label call is still under way", async () => {
@@ -145,4 +145,17 @@ test("HEY-694: a label written after its board's state directory is gone does no
   label.resolve(true);
   await labellingOf(board.context);
   assert.equal(existsSync(reasonLabelsPath(board.context.settings.stateDir)), false);
+});
+
+test("HEY-694: nothing is asked of the code host while what may be put cannot be recorded first", async () => {
+  const board = labelled();
+  mkdirSync(`${reasonLabelsPath(board.context.settings.stateDir)}.tmp`, { recursive: true });
+  assert.deepEqual(await board.calls(), []);
+});
+
+test("HEY-694: the record keeps the label of every held pull request", async () => {
+  const board = labelled();
+  amendHolds(board.context.settings.stateDir, (holds) => ({ ...holds, [EMULATOR]: { key: KEY, since: 1, byHand: { who: null, at: "t" } } }));
+  await board.calls();
+  assert.deepEqual(board.put(), { [CONTROL]: "worker is fixing", [EMULATOR]: "held by a person" });
 });
