@@ -16,7 +16,7 @@ export class PaneReadFailureError extends Error {
 /**
  * The last `lines` lines of the terminal of `key`'s run, or null when the board has no run of `key`. A run with no workspace (queued, or ended and closed) answers `text: null` with why, and asks herdr nothing.
  * THROWS {@link PaneReadFailureError} when herdr cannot read it, with herdr's reason redacted.
- * It only reads: what a person types goes through `pool-pane-input.ts`. It is the one read of a run's history, and it holds no loop: the board's goes on while herdr answers.
+ * It only reads: what a person types goes through `pool-pane-input.ts`. It is the one read of a run's history, and the board's loop goes on while herdr answers.
  * @param context the pool's context
  * @param key the ticket key of the run
  * @param lines how many lines from the end to read
