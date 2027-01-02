@@ -238,7 +238,7 @@ test("HEY-641: a run removed while its stage is being started leaves no stage ru
 
 test("HEY-641: a later step of a plan competes in its own folder, is asked for that step only, and its worker is given that winner", async () => {
   const made = await board();
-  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, steps: [{ step: 1 }] as unknown as Entry["steps"] })) });
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, steps: [{ step: 1, prs: [], mergedAt: 1 }] as unknown as Entry["steps"] })) });
   await made.pool.tick();
   const folder = folderOf(made);
   assert.match(folder, /competition\/2$/);
