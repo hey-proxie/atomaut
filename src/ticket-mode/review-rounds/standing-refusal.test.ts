@@ -146,6 +146,15 @@ test("HEY-706: a new head starts the clock again", async () => {
   assert.match(run.pool.pullReviews()[run.url], /^no reviewer since 22:14Z/);
 });
 
+test("HEY-706: a new head with no start tried yet drops the old head's refusal from the card", async () => {
+  const run = await refusedRun();
+  await run.sweepAt(0);
+  run.host.seedPull(REPO, 557, { head: "6".repeat(40), body: "Closes NBF-1\n", settled: false, trust: "inside" });
+  await run.sweepAt(5);
+  run.clock.minutes = 15;
+  assert.doesNotMatch(run.pool.pullReviews()[run.url], /no reviewer since/);
+});
+
 test("HEY-706: a pull request no longer listed takes its refusal with it", async () => {
   const run = await refusedRun();
   await run.sweepAt(0);
