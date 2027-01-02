@@ -36,7 +36,7 @@ export type StackSettle = Readonly<{ number: number; url: string; how: "queued" 
 export type StackMergeRequest = Readonly<{ repo: string; number: number }>;
 
 /** The labels {@link CodeHostMergeQueue.labelHoldReason} takes off and puts on (contract 5.22). */
-export type HoldReasonChange = Readonly<{ put?: string; takeOff?: string }>;
+export type HoldReasonChange = Readonly<{ put?: string; takeOff?: readonly string[] }>;
 
 /** How pull requests get merged: a repository's merge flow, stacks and the arm bot, and the merge queue. */
 export interface CodeHostMergeQueue {
@@ -71,7 +71,7 @@ export interface CodeHostMergeQueue {
    */
   holdFromQueue?(url: string, isOn: boolean): Promise<boolean>;
   /**
-   * Contract 5.22 (HEY-694): takes the label `change.takeOff` off the pull request at `url`, then puts `change.put` on it, making that label in its repository first, and answers whether the labels are now so. Each part of `change` is a label name or absent. It says why the board holds the pull request
+   * Contract 5.22 (HEY-694): takes the labels `change.takeOff` off the pull request at `url`, then puts `change.put` on it, making that label in its repository first, and answers whether the labels are now so. Each part of `change` may be absent. It says why the board holds the pull request
    * and holds nothing itself. REJECTS as {@link holdFromQueue} does, and taking off a label that is not there is done. A host without it leaves the hold with no reason said.
    */
   labelHoldReason?(url: string, change: HoldReasonChange): Promise<boolean>;

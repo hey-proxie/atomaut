@@ -48,11 +48,14 @@ function recordedReason(queue: Queue, url: string, record: Hold | undefined): Re
 /** Whether the record holds for an `ask` that is still open: one answered, or let go unanswered, waits for no answer. */
 const isAsking = ({ ask }: Hold): boolean => ask !== undefined && ask.answered !== true && ask.dropped !== true;
 
-/** Whether a worker is at the pull request at `url`: a round of `queue` that is not spared it, or the run of `record` with an ask it has had its answer to. */
+/** Whether a worker is at the pull request at `url`: a round of `queue` that is not spared it, or the run of `record` ({@link isAtWork}). */
 function isBeingMended(queue: Queue, url: string, record: Hold): boolean {
   if (queue.entries.some((entry) => hasRound(entry) && !isSpared(entry, url) && isOpenOf(entry, url))) return true;
-  return record.ask !== undefined && queue.entries.some((entry) => entry.ticket.key === record.key && entry.phase !== "finished");
+  return queue.entries.some((entry) => entry.ticket.key === record.key && isAtWork(entry, record));
 }
+
+/** Whether the run `entry`, no round for the pull request its record holds, is at work on it: a first run or a retry, or one that has had the answer to its `ask`. A talk session is a person's. */
+const isAtWork = (entry: Entry, { ask }: Hold): boolean => entry.phase !== "finished" && entry.talk !== true && (ask !== undefined || entry.review === undefined);
 
 const isOpenOf = (entry: Entry, url: string): boolean => openPulls(entry).some((pull) => pull.url === url);
 

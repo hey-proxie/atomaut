@@ -46,6 +46,11 @@ test("HEY-694: each reason has its label", () => {
   for (const kind of ["crashed", "stopped", "needs-human"]) assertReasonOfRound(finished(kind), "worker stopped");
 });
 
+test("HEY-694: a first run or a retry still at work on a held pull request is fixing it, and a talk session is not", () => {
+  assertReasonOfRound({ review: undefined }, "worker is fixing");
+  assertReasonOfRound({ review: undefined, talk: true }, "worker stopped");
+});
+
 test("HEY-694: where two reasons apply, the first in the order is said", () => {
   const fixing = queueOf(round({ queueHeads: { [URL]: REMOVED } }));
   const crashed = queueOf(finished("crashed", { queueHeads: { [URL]: REMOVED } }));

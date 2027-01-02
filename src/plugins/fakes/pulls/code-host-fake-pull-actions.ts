@@ -231,7 +231,7 @@ function holdOf(state: FakeQueues, pulls: Pulls, calls: string[]): Required<Pick
 function reasonLabelOf(state: FakeQueues, pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "labelHoldReason">> {
   return {
     async labelHoldReason(url, { put, takeOff }) {
-      calls.push(`labelHoldReason ${url} +${put ?? ""} -${takeOff ?? ""}`);
+      calls.push(`labelHoldReason ${url} +${put ?? ""} -${takeOff?.join(",") ?? ""}`);
       checkHoldAllowed(state, pulls, url);
       state.reasons.set(url, changedLabels(state.reasons.get(url) ?? [], { put, takeOff }));
       return true;
@@ -239,9 +239,9 @@ function reasonLabelOf(state: FakeQueues, pulls: Pulls, calls: string[]): Requir
   };
 }
 
-/** `labels` with the one to `takeOff` taken off and the one to `put` on. */
-function changedLabels(labels: readonly string[], { put, takeOff }: HoldReasonChange): string[] {
-  const next = new Set(labels.filter((label) => label !== takeOff));
+/** `labels` with those to `takeOff` taken off and the one to `put` on. */
+function changedLabels(labels: readonly string[], { put, takeOff = [] }: HoldReasonChange): string[] {
+  const next = new Set(labels.filter((label) => !takeOff.includes(label)));
   return [...(put === undefined ? next : next.add(put))];
 }
 

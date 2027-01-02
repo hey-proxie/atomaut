@@ -9,12 +9,13 @@ import { dirname, join } from "node:path";
 
 import { attemptAsync } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { HoldReasonChange } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Holds } from "./decide.types.ts";
 import { reasonsOf } from "./reason.ts";
-import type { LabelDue, LabelledBoard, LabellingContext, MergeReads, PutLabels } from "./reason-labels.types.ts";
+import type { LabelDue, LabelledBoard, LabellingContext, MergeReads, PutLabel, PutLabels } from "./reason-labels.types.ts";
 import { recordedHolds } from "./store.ts";
 
 /** The record of each board, once read: its one writer is {@link labelReasons}, so what is held here is what is on disk. */
@@ -49,18 +50,31 @@ function labelsDue({ context, put, held, merges }: LabelledBoard): LabelDue[] {
   const urls = new Set([...Object.keys(put), ...wanted.keys()]);
   return [...urls].flatMap((url): LabelDue[] => {
     if (merges.isKnownMerged(url)) return put[url] === undefined ? [] : [{ url, change: null }];
-    return put[url] === wanted.get(url) ? [] : [{ url, change: { put: wanted.get(url), takeOff: put[url] } }];
+    return put[url] === wanted.get(url) ? [] : [{ url, change: changeFrom(put[url], wanted.get(url)) }];
   });
 }
 
-/** Make the change of `due` on the code host of `context`, and record it once the host has. A take-off alone is not asked for a pull request `merges` reads as merged. */
-async function applyDue(context: LabellingContext, due: LabelDue, merges: MergeReads): Promise<void> {
-  const { url, change } = due;
-  const isDropped = change === null || (change.put === undefined && await merges.hasMerged(url));
-  if (isDropped) return recordPut(context, url, undefined);
+/** The change to the `wanted` label from what is `known` of a pull request: every other label that may be on comes off. */
+function changeFrom(known: PutLabel | undefined, wanted: string | undefined): HoldReasonChange {
+  return { put: wanted, takeOff: mayBeOn(known).filter((label) => label !== wanted) };
+}
+
+const mayBeOn = (known: PutLabel | undefined): readonly string[] => [known ?? []].flat();
+
+/** Make the `change` to the pull request at `url` on the code host of `context`. One that takes a label off is not asked for a pull request `merges` reads as merged. */
+async function applyDue(context: LabellingContext, { url, change }: LabelDue, merges: MergeReads): Promise<void> {
+  const isDropped = change === null || (mayBeOn(change.takeOff).length > 0 && await merges.hasMerged(url));
+  if (isDropped) await recordPut(context, url, undefined);
+  else await changeLabel(context, url, change);
+}
+
+/** Make `change` to the pull request at `url` on `context`. Every label that may be on once it is asked is recorded first, so one half made is still taken off later; without that record nothing is asked. */
+async function changeLabel(context: LabellingContext, url: string, change: HoldReasonChange): Promise<void> {
+  const { put, takeOff = [] } = change;
+  if (!await recordPut(context, url, put === undefined ? takeOff : [...takeOff, put])) return;
   const asked = await attemptAsync(() => context.codeHost.labelHoldReason(url, change));
-  if (asked.ok && asked.value) return recordPut(context, url, change.put);
-  log(`${url}: the label that says why it is held could not be changed, so the next pass asks again: ${asked.ok ? "it is not so on the read back" : messageOf(asked.error)}`);
+  if (asked.ok && asked.value) await recordPut(context, url, put);
+  else log(`${url}: the label that says why it is held could not be changed, so the next pass asks again: ${asked.ok ? "it is not so on the read back" : messageOf(asked.error)}`);
 }
 
 /** The record in `stateDirectory`: empty when there is none yet, or null, said on the log, when it cannot be read. */
@@ -72,13 +86,14 @@ async function readPut(stateDirectory: string): Promise<PutLabels | null> {
   return null;
 }
 
-/** Record on `context` that the pull request at `url` now has the reason label `label`, or none. A write that fails is said on the log: the board still knows what it put until it restarts. */
-async function recordPut(context: PoolContext, url: string, label: string | undefined): Promise<void> {
+/** Record on `context` what is now known of the reason label of the pull request at `url` (`known`, or none), and answer whether it is on disk. A write that fails is said on the log. */
+async function recordPut(context: PoolContext, url: string, known: PutLabel | undefined): Promise<boolean> {
   const put = PUT.get(context) ?? {};
-  const next = label === undefined ? withoutKeys(put, url) : { ...put, [url]: label };
+  const next = known === undefined ? withoutKeys(put, url) : { ...put, [url]: known };
   PUT.set(context, next);
   const written = await attemptAsync(() => writeWhole(reasonLabelsPath(context.settings.stateDir), next));
   if (!written.ok) log(`the record of reason labels could not be written: ${messageOf(written.error)}`);
+  return written.ok;
 }
 
 /** Write `put` to `path` whole, through a temporary file renamed over the last one. */

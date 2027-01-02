@@ -30,7 +30,7 @@ function labelling(labels: readonly string[] = ["hold:board"], refuse: Refusal =
 
 test("HEY-694: takes the old reason off, makes the new label in the repository, puts it on and reads back, leaving hold:board alone", async () => {
   const { gh, calls, on } = labelling(["hold:board", "worker is fixing"]);
-  assert.equal(await isReasonLabelledAsync(URL, { put: "waits for review", takeOff: "worker is fixing" }, gh), true);
+  assert.equal(await isReasonLabelledAsync(URL, { put: "waits for review", takeOff: ["worker is fixing"] }, gh), true);
   assert.deepEqual(calls, [
     ["api", "-X", "DELETE", `${LABELS}/worker%20is%20fixing`],
     ["label", "create", "waits for review", "--force", "--description", REASON_DESCRIPTION, "--color", "fbca04", "-R", REPO],
@@ -43,7 +43,7 @@ test("HEY-694: takes the old reason off, makes the new label in the repository, 
 
 test("HEY-694: a take-off alone makes no label, and one that is not there is done", async () => {
   const { gh, calls } = labelling(["hold:board"], (arguments_) => (arguments_.includes("DELETE") ? "gh: Label does not exist (HTTP 404)" : null));
-  assert.equal(await isReasonLabelledAsync(URL, { takeOff: "worker stopped" }, gh), true);
+  assert.equal(await isReasonLabelledAsync(URL, { takeOff: ["worker stopped"] }, gh), true);
   assert.deepEqual(calls.map((arguments_) => arguments_[1]), ["-X", `${LABELS}?per_page=100`]);
 });
 
@@ -52,5 +52,5 @@ test("HEY-694: a refusal throws in GitHub's first line, and labels that read bac
   await assert.rejects(isReasonLabelledAsync(URL, { put: "waits for review" }, refused.gh), { message: "gh: Resource not accessible (HTTP 403)" });
   await assert.rejects(isReasonLabelledAsync("https://github.com/a11ign/control", { put: "waits for review" }, refused.gh), /control/);
   assert.equal(await isReasonLabelledAsync(URL, { put: "waits for review" }, deaf), false, "the new one is not on");
-  assert.equal(await isReasonLabelledAsync(URL, { takeOff: "worker stopped" }, deaf), false, "the old one is still on");
+  assert.equal(await isReasonLabelledAsync(URL, { takeOff: ["worker stopped"] }, deaf), false, "the old one is still on");
 });

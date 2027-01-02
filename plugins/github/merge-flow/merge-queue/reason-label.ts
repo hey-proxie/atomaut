@@ -10,15 +10,15 @@ export const REASON_DESCRIPTION = "Why the board holds this pull request. hold:b
 const REASON_COLOR = "fbca04";
 
 /**
- * Takes the label `change.takeOff` off the pull request at `url`, then puts `change.put` on it, making the label first, and reads the labels back: true when both are as asked. It takes off first, so a call that fails halfway leaves no second reason on.
+ * Takes the labels `change.takeOff` off the pull request at `url`, then puts `change.put` on it, making the label first, and reads the labels back: true when all are as asked. It takes off first, so a call that fails halfway leaves no second reason on.
  * THROWS with the host's own first line, as for the hold.
  * @param url the address of the pull request
- * @param change the label to take off and the one to put on
+ * @param change the labels to take off and the one to put on
  * @param change.put the label to put on, if any
- * @param change.takeOff the label to take off, if any
+ * @param change.takeOff the labels to take off, if any
  * @param gh runs a `gh` call and resolves to its text
  */
-export async function isReasonLabelledAsync(url: string, { put, takeOff }: HoldReasonChange, gh: AsyncGh): Promise<boolean> {
+export async function isReasonLabelledAsync(url: string, { put, takeOff = [] }: HoldReasonChange, gh: AsyncGh): Promise<boolean> {
   const { repository, number } = changeOf(url);
   try {
     return await isChangedAsync(gh, { repository, number, put, takeOff });
@@ -34,10 +34,10 @@ export async function isReasonLabelledAsync(url: string, { put, takeOff }: HoldR
  */
 async function isChangedAsync(gh: AsyncGh, change: ReasonChange): Promise<boolean> {
   const { repository, number, put, takeOff } = change;
-  if (takeOff !== undefined) await takeOffAsync(gh, takeOffArguments(repository, number, takeOff));
+  for (const label of takeOff) await takeOffAsync(gh, takeOffArguments(repository, number, label));
   if (put !== undefined) await putOnAsync(gh, { repository, number, label: put });
   const labels = await labelsOfAsync(repository, number, gh);
-  return (put === undefined || labels.includes(put)) && (takeOff === undefined || !labels.includes(takeOff));
+  return (put === undefined || labels.includes(put)) && takeOff.every((label) => !labels.includes(label));
 }
 
 /**

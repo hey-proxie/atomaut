@@ -4,7 +4,6 @@
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { setTimeout } from "node:timers/promises";
 
 import { present } from "../../lib/present.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
@@ -13,12 +12,15 @@ import { feedbackRound } from "../queue/queue-transitions.ts";
 import { reasonLabelsPath } from "./reason-labels.ts";
 import { approvedAt, CONTROL, finishedRun, holdingBoard, inPhase, KEY, roundEnded } from "./round-scope-fixture.ts";
 import { amendHolds, readHolds } from "./store.ts";
-import { sweepMergeHolds } from "./sweep.ts";
+import { labellingOf, sweepMergeHolds } from "./sweep.ts";
 
 const ROUND = `reviewer requested changes on ${CONTROL} at c1: fix what its review found, then push.`;
 
-/** Lets the passes under way go on as far as they can. */
-const turns = () => setTimeout(20);
+/** One pass of the holds of `context`, and the labels it starts. */
+async function swept(context: Parameters<typeof sweepMergeHolds>[0]): Promise<void> {
+  await sweepMergeHolds(context);
+  await labellingOf(context);
+}
 
 /** A board whose run has a round for the approved #300, and the label calls each pass made. */
 function labelled() {
@@ -26,6 +28,7 @@ function labelled() {
   board.change((queue) => inPhase(feedbackRound(queue, KEY, { feedback: ROUND, now: 10, heads: undefined }), "running"));
   const calls = async () => {
     await board.pass(20);
+    await labellingOf(board.context);
     return board.host.calls.splice(0).filter((call) => call.startsWith("labelHoldReason"));
   };
   const put = () => JSON.parse(readFileSync(reasonLabelsPath(board.context.settings.stateDir), "utf8")) as Record<string, string>;
@@ -62,10 +65,10 @@ test("HEY-694: what was put is kept on disk, so after a restart the same reason 
   const board = labelled();
   await board.calls();
   const restarted = { ...board.context };
-  await sweepMergeHolds(restarted);
+  await swept(restarted);
   assert.deepEqual(board.host.calls.filter((each) => each.startsWith("labelHoldReason")), []);
   board.change((queue) => roundEnded(queue, [CONTROL], 30));
-  await sweepMergeHolds(restarted);
+  await swept(restarted);
   assert.equal(board.host.calls.includes(call("", "worker is fixing")), true);
 });
 
@@ -83,10 +86,10 @@ test("HEY-694: a pull request that merged is dropped from the record with no lab
 
 test("HEY-694: a hold already there at the upgrade is labelled on the first pass", async () => {
   const board = labelled();
-  await board.pass(20);
+  await board.calls();
   rmSync(reasonLabelsPath(board.context.settings.stateDir));
   board.host.calls.length = 0;
-  await sweepMergeHolds({ ...board.context });
+  await swept({ ...board.context });
   assert.deepEqual(board.host.calls.filter((each) => each.startsWith("labelHoldReason")), [call("worker is fixing", "")]);
 });
 
@@ -95,7 +98,7 @@ test("HEY-694: a record of labels that cannot be read changes no label and no ho
   await unreadable.calls();
   writeFileSync(reasonLabelsPath(unreadable.context.settings.stateDir), "not json");
   amendHolds(unreadable.context.settings.stateDir, (holds) => withoutKeys(holds, CONTROL));
-  await sweepMergeHolds({ ...unreadable.context });
+  await swept({ ...unreadable.context });
   assert.deepEqual(unreadable.host.calls.filter((each) => each.startsWith("labelHoldReason")), []);
   assert.equal(readHolds(unreadable.context.settings.stateDir)[CONTROL]?.key, KEY, "the hold is placed again");
   const older = labelled();
@@ -103,16 +106,32 @@ test("HEY-694: a record of labels that cannot be read changes no label and no ho
   assert.deepEqual([await older.calls(), older.host.queues.held.has(CONTROL), sweepMergeHolds(older.context)], [[], true, null]);
 });
 
-test("HEY-694: no hold waits for a label: one due while a label call is under way is placed at once", async () => {
+test("HEY-694: no hold and no caller waits for a label: a sweep answers while the label call is still under way", async () => {
   const board = labelled();
   const label = Promise.withResolvers<boolean>();
   board.host.labelHoldReason = () => label.promise;
-  const first = sweepMergeHolds(board.context);
-  await turns();
+  await sweepMergeHolds(board.context);
+  assert.deepEqual(board.host.queues.holds.map(({ on }) => on), [true]);
+  assert.notEqual(labellingOf(board.context), undefined, "the label is still being put");
   amendHolds(board.context.settings.stateDir, (holds) => ({ ...holds, [CONTROL]: { ...present(holds[CONTROL], "the hold"), refused: true } }));
-  const second = sweepMergeHolds(board.context);
-  await turns();
+  await sweepMergeHolds(board.context);
   assert.deepEqual(board.host.queues.holds.map(({ on }) => on), [true, true]);
   label.resolve(true);
-  await Promise.all([first, second]);
+  await labellingOf(board.context);
+});
+
+test("HEY-694: a change the code host may have half made is taken off when the reason changes again or the hold lifts", async () => {
+  const board = labelled();
+  await board.calls();
+  const ask = present(board.host.labelHoldReason, "the fake's operation");
+  board.host.labelHoldReason = async (url, change) => {
+    await ask(url, change);
+    throw new Error("the read back failed");
+  };
+  board.change((queue) => replace(queue, KEY, (entry) => ({ ...entry, phase: "finished", outcome: { kind: "crashed", reason: "r" } })));
+  await board.calls();
+  board.host.labelHoldReason = ask;
+  board.change((queue) => roundEnded(queue, [CONTROL], 30));
+  assert.deepEqual(await board.calls(), [call("", "worker is fixing,worker stopped")]);
+  assert.deepEqual([board.host.queues.reasons.get(CONTROL), board.put()], [[], {}]);
 });

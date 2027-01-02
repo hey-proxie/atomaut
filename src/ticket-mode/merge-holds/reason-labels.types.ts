@@ -4,8 +4,11 @@ import type { Offering } from "../../plugins/has-features.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Holds } from "./decide.types.ts";
 
-/** The label the board last put on each pull request, by its address. */
-export type PutLabels = Readonly<Record<string, string>>;
+/** What the board knows of one pull request's reason label: the one it put, or, after a change the code host did not confirm, every one that may be on. */
+export type PutLabel = string | readonly string[];
+
+/** {@link PutLabel} of each pull request that may carry a reason label, by its address. */
+export type PutLabels = Readonly<Record<string, PutLabel>>;
 
 /** What is to be done for one pull request: the `change` to its labels, or, with none, only to drop it from the record. */
 export type LabelDue = Readonly<{ url: string; change: HoldReasonChange | null }>;
