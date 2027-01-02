@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { HerdrAsync } from "../pool/pool-herdr.types.ts";
 import type { Recording, Sent } from "./herdr-command-lines.types.ts";
 import { herdrTerminals } from "./herdr-terminals.ts";
@@ -57,6 +58,31 @@ test("HEY-697: a listing goes over herdrCall, the watch's listing and the sessio
     call("workspace list"),
     call("agent list"),
   ]);
+});
+
+test("HEY-697: a listing hands the line about a pane that is gone to the caller's say", async () => {
+  const said: string[] = [];
+  const workspaces = [{ label: "t-nbf-1", agent_status: "unknown", workspace_id: "w1" }];
+  const { terminals } = recording({ answers: (verb) => {
+    if (verb === "pane read") throw Object.assign(new Error("herdr exited 1"), { stderr: "pane_not_found" });
+    return JSON.stringify({ result: { workspaces } });
+  } });
+  await terminals.list({ say: (line) => { said.push(line); } });
+  assert.equal(said.length, 1);
+  assert.match(said[0], /t-nbf-1/);
+});
+
+test("HEY-697: an agent with no session id is not in the sessions, and a workspace with no status is unknown", async () => {
+  const result = { workspaces: [{ label: "t-nbf-1", workspace_id: "w1" }], agents: [{ workspace_id: "w2" }] };
+  const { terminals } = recording({ answers: () => JSON.stringify({ result }) });
+  assert.deepEqual([...(await terminals.sessions())], []);
+  const [first] = present(await terminals.occupants(), "the occupants");
+  assert.equal(first.status, "unknown");
+});
+
+test("HEY-697: occupants are null when herdr's agents are no list", async () => {
+  const { terminals } = recording({ answers: () => JSON.stringify({ result: { workspaces: [] } }) });
+  assert.equal(await terminals.occupants(), null);
 });
 
 test("HEY-697: ready asks over herdrProbe, starts the server when it does not answer, and asks again", async () => {

@@ -39,6 +39,13 @@ test("HEY-697: the double notes a start once", async () => {
   assert.deepEqual(double.asked, [{ operation: "start", at: 0 }]);
 });
 
+test("HEY-697: the double refuses one start only", async () => {
+  const double = terminalsFixture();
+  double.refuseStart("invalid_agent_name");
+  await assert.rejects(double.terminals.start(ORDER), /invalid_agent_name/);
+  await double.terminals.start(ORDER);
+});
+
 test("HEY-697: a refusal is not unanswered", () => {
   const refusal = Object.assign(new Error("agent_blocked"), { stderr: "agent_blocked" });
   assert.equal(isUnanswered(refusal), false);
