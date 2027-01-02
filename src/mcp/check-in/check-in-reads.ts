@@ -3,6 +3,7 @@
 import { namingUnreadable, withoutNulls } from "../../lib/received.ts";
 import type { BudgetView } from "../../ticket-mode/board-routes/budget-route.types.ts";
 import type { RunChangesRead } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
+import type { HeldPullsRead } from "../../ticket-mode/pull-routes/held-route.types.ts";
 import type { UnqueuedRead } from "../../ticket-mode/pull-routes/unqueued-route.types.ts";
 import type { NewsRead } from "../../ticket-mode/retro-figures/news.types.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
@@ -19,6 +20,8 @@ const part = <T>(read: Promise<T>): Promise<Part<T>> => settled(within(read, PAR
 
 const readUnqueued = async (board: BoardClient): Promise<UnqueuedRead> => (await board.read("/api/pulls/unqueued")) as UnqueuedRead;
 
+const readHeldPulls = async (board: BoardClient): Promise<HeldPullsRead> => (await board.read("/api/pulls/held")) as HeldPullsRead;
+
 const readBudget = async (board: BoardClient): Promise<BudgetView> => (await board.read("/api/budget")) as BudgetView;
 
 const readRetroNews = async (board: BoardClient): Promise<NewsRead> => (await board.read("/api/retro/news")) as NewsRead;
@@ -32,11 +35,11 @@ const readChecksHere = async (board: BoardClient): Promise<ChecksHereRead> => (a
  */
 export async function readCheckIn(board: BoardClient, window: CheckInWindow): Promise<CheckInReads> {
   const { since } = window;
-  const [queue, asks, health, signals, filings, host, changes, errors, budget, unqueued, retro, checksHere] = await Promise.all([
+  const [queue, asks, health, signals, filings, host, changes, errors, budget, unqueued, retro, checksHere, held] = await Promise.all([
     part(readQueue(board)), part(readAsks(board)), part(readHealth(board)), part(readBoardSignals(board)),
-    part(readFilings(board)), part(readHost(board)), part(readChanges(board, window)), part(askErrors(board, { sinceMs: since })), part(readBudget(board)), part(readUnqueued(board)), part(readRetroNews(board)), part(readChecksHere(board)),
+    part(readFilings(board)), part(readHost(board)), part(readChanges(board, window)), part(askErrors(board, { sinceMs: since })), part(readBudget(board)), part(readUnqueued(board)), part(readRetroNews(board)), part(readChecksHere(board)), part(readHeldPulls(board)),
   ]);
-  return { queue, asks, health, signals, filings, host, changes, errors, budget, unqueued, retro, checksHere };
+  return { queue, asks, health, signals, filings, host, changes, errors, budget, unqueued, retro, checksHere, held };
 }
 
 /** The changes of `board` since `since`, in ms; `isAsked` tells the board the caller chose it, so automatic answers already listed since then are listed again. */
