@@ -1,4 +1,4 @@
-/** The checks of reading a path of a repository (contract 4.5): missing, a file and a directory. */
+/** The checks of reading a repository: its archive state (contract 5.23), and a path of it (contract 4.5): missing, a file and a directory. */
 
 import type { RepositoryPathEntry } from "../../../contracts/code-host-repository-path.types.ts";
 import type { Subject } from "../../rows-support.types.ts";
@@ -11,6 +11,9 @@ import { withFeature } from "../probe-guards.ts";
 const MISSING_PATH = "no-such-path-a11-505/none.md";
 
 export const REPOSITORY_PATH_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
+  "readArchiveState answers null for a repository it cannot read, never 'not archived'": withFeature("readArchiveState", "the code host has no readArchiveState, which is optional (contract 5.23)", async ({ host, probe }) => {
+    expect((await host.readArchiveState(`${probe.repository}-a11-no-such`)) === null, "readArchiveState must answer null for a repository it cannot read");
+  }),
   "readRepoPath answers missing for a path the host has none of, a file's text, and a directory's entries": withFeature("readRepoPath", "the code host has no readRepoPath, which is optional (contract 4.5)", async ({ host, probe }) => {
     await expectRepositoryMissing(host, probe.repository);
     if (probe.repoFile !== undefined) await expectRepositoryFile(host, probe.repoFile);

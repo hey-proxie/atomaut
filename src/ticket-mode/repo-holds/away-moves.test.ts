@@ -42,6 +42,7 @@ async function boardOf(options: BoardOptions = {}) {
   const host = createFakeCodeHost();
   host.seedRepositoryName("a11ign/agent-org", NAME);
   host.seedPushAccess(NAME, false);
+  host.seedArchiveState(NAME, { archived: options.archived === true, openPulls: 0 });
   const pulls = options.pulls ?? [];
   Object.assign(host, { pullsNaming: async () => (options.unlisted === true ? null : pulls) });
   const made = poolFixture({ keys: ["X-1"], clones: { [CLONE]: `/nowhere/${CLONE}` } });
@@ -165,4 +166,13 @@ testEach("HEY-392: an owning board's error answer is sent again only when it say
   await board.sweep();
   assert.equal(board.sent.length, sends);
   assert.deepEqual([...unconfirmedMoves(board.stateDir)], noted);
+});
+
+test("HEY-705: a ticket of an archived repository is not moved to the board that owns it, and is told what to do here", async () => {
+  const board = await boardOf({ archived: true });
+  await board.sweep();
+  assert.deepEqual(board.sent, []);
+  assert.equal(board.entries().length, 1);
+  assert.equal(board.items()[0].act, `not moved: no board can push to ${NAME}, which is archived: unarchive it, or cancel X-1 or plan it again without it, or take ${CLONE} out of clones in the host file`);
+  assert.match(board.items()[0].reason, /is archived/);
 });

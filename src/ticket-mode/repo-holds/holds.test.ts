@@ -114,6 +114,11 @@ test("HEY-188: releaseSettledPushHolds keeps a hold whose ticket is open with an
   assert.deepEqual(Object.keys(releaseSettledPushHolds(doneTransfer).repoHolds ?? {}).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["b", "c", "d"], "only the hold NBF-1 set is released; a transfer hold is never");
 });
 
+test("HEY-705: an archived repository's hold says so, and where its origin redirects", () => {
+  const hold: RepositoryHold = { kind: "access", reason: "no access", since: 1, configured: "a/old", movedTo: "b/new", archived: { openPulls: 0 } };
+  assert.equal(holdWords("web", hold), "web is held: b/new is archived, so nothing can be pushed to it (its origin a/old now redirects there)");
+});
+
 test("HEY-211: heldRepositoryOf holds a work run of a held repository, and not a planning run of it", () => {
   const work = { ...queueOf(["NBF-1"]).entries[0], projectRepo: "b" } as Entry;
   assert.deepEqual(heldRepositoryOf(work, { repoHolds: { b: TRANSFER } }), { repo: "b", hold: TRANSFER });

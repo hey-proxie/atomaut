@@ -6,6 +6,7 @@
 import type { CodeHostEvent } from "../../contracts/code-host.ts";
 import type { DefaultBranchRed } from "../../contracts/code-host/ci.types.ts";
 import type { MergeFlow } from "../../contracts/code-host/merge-queue.types.ts";
+import type { ArchiveState } from "../../contracts/code-host/repository-access.types.ts";
 import type { HostRepository, RepositoryOwner } from "../../contracts/code-host/repository-picking.types.ts";
 import { HOST } from "../repository/code-host-fake-state.ts";
 import type { FakePull, Subscriber } from "../repository/code-host-fake-state.types.ts";
@@ -65,6 +66,15 @@ function repositorySeedOf(world: FakeWorld) {
     },
     seedRepositoryName(repository: string, current: string | null) {
       world.names.set(repository, current);
+    },
+    ...archiveSeedOf(world),
+  };
+}
+
+function archiveSeedOf(world: FakeWorld) {
+  return {
+    seedArchiveState(repository: string, state: ArchiveState | null) {
+      world.archives.set(repository, state);
     },
   };
 }
