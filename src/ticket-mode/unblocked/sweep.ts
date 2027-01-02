@@ -10,7 +10,7 @@
  * A finding the filing pass parked (HEY-324) is neither queued nor listed here: its chain's line lists it.
  * The tracker is asked at most every five minutes (`labelled`, one paged read, then `blockers`, one batch read), and at once when a pull request merged since. The idle fill's daily cap and idle-slot rule do not apply: the ticket waited on its blockers only.
  *
- * The pass also lists the blockers of queued tickets that nobody is working on (`dead-blockers/sweep.ts`, HEY-263), under the same source. The two halves fail apart: the one that fails keeps its last list.
+ * The pass also lists the blockers of waiting tickets that nobody is working on (`dead-blockers/sweep.ts`, HEY-263), under the same source. The two halves fail apart: the one that fails keeps its last list.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";

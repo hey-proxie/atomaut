@@ -131,3 +131,51 @@ for (const [name, { run, start }] of Object.entries(STARTS)) {
     assert.match(walk([waiting("A-1", "B-1"), run]).roots[0]?.act ?? "no root", start);
   });
 }
+
+/** A running run of A-1 whose idle worker declared a wait on `waits`. */
+const parkedOn = (...waits: Record<string, unknown>[]): Entry => runOf("A-1", "running", { working: { reason: "w", at: T0, waiting: true, waits } } as unknown as Partial<Entry>);
+
+const asking = finishedAs("B-1", { kind: "needs-human", reason: "r" }, { workspace: "w1", pullStates: { [PULL]: "open" }, opened: [{ repo: "o/r", url: PULL }] });
+
+/** A running run on the declared `wait` is held by the parked run of B-1, which the root names with the call that answers it. */
+function assertHeldByAsking(wait: Record<string, unknown>): void {
+  const found = walk([parkedOn(wait), asking]);
+  assert.deepEqual(summary(found), [["B-1", ["A-1"]]]);
+  assert.match(found.roots[0].reason, /^A-1 waits on B-1, which nobody is working on: its run finished as needs-human/);
+  assert.match(found.roots[0].act, /^answer its run /);
+  assert.doesNotMatch(found.roots[0].act, /unlink/, "a declared wait is no relation to remove");
+}
+
+test("HEY-666: a running run that waits on a blocker parked on a person is held by it, its open pull request or not", () => {
+  for (const wait of [{ kind: "pullRequest", url: PULL, until: "merged" }, { kind: "ticket", key: "B-1", until: "merged" }]) assertHeldByAsking(wait);
+  const queued = walk([waiting("A-2", "B-1"), asking]);
+  assert.deepEqual(summary(queued), [["B-1", ["A-2"]]], "a queued run is held the same way");
+});
+
+test("HEY-666: a running run with no wait on another ticket holds nothing up", () => {
+  const ownPull = parkedOn({ kind: "pullRequest", url: PULL, until: "merged" });
+  const opened = [{ repo: "o/r", url: PULL }];
+  assert.deepEqual(walk([{ ...ownPull, opened } as Entry]).roots, [], "a wait on its own pull request is no loop");
+  assert.deepEqual(walk([runOf("A-1", "running"), asking]).roots, []);
+  assert.deepEqual(walk([finishedAs("A-1", { kind: "needs-human", reason: "r" }, { workspace: "w1" })]).roots, []);
+});
+
+test("HEY-666: a parked run whose question its pull request already answered is not dead", () => {
+  const answered = { ...asking, pullHeads: { [PULL]: { head: "h", approved: true, review: "approved", red: [], pending: [] } }, outcomeHeads: { [PULL]: "g" } } as unknown as Entry;
+  assert.deepEqual(walk([waiting("A-2", "B-1"), answered]).roots, []);
+});
+
+test("HEY-666: a loop through a running run's declared wait is the wait cycle pass's, and no dead blocker", () => {
+  const other = runOf("B-1", "running", { working: { reason: "w", at: T0, waiting: true, waits: [{ kind: "ticket", key: "A-1", until: "merged" }] } } as unknown as Partial<Entry>);
+  assert.deepEqual(walk([parkedOn({ kind: "ticket", key: "B-1", until: "merged" }), other]).roots, []);
+});
+
+test("HEY-666: a loop that leaves the board is one no wait cycle pass sees, and is a root", () => {
+  const found = walk([parkedOn({ kind: "ticket", key: "B-1", until: "merged" }), runOf("B-1", "queued", { waitingOnTicket: undefined, blockers: [blocker("B-2")] })], { "B-2": facts({ ticket: ticketOf("B-2"), blockers: [blocker("A-1")] }) });
+  assert.deepEqual(summary(found), [["A-1", ["A-1", "B-1"]]]);
+});
+
+test("HEY-666: a finished run that keeps its terminal but asks nothing is still under way while its pull request is open", () => {
+  const reviewed = finishedAs("B-1", { kind: "ready-pr", prs: [{ repo: "o/r", url: PULL }] }, { workspace: "w1", pullStates: { [PULL]: "open" }, opened: [{ repo: "o/r", url: PULL }] });
+  assert.deepEqual(walk([waiting("A-2", "B-1"), reviewed]).roots, []);
+});

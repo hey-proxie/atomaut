@@ -1,21 +1,35 @@
 // @ts-check
 /** The roots of the graph: the dead tickets and the loops that hold queued tickets. */
-import type { Graph, Held, Root, Stuck } from "../detect.types.ts";
+import type { Graph, Held, Root, Stuck, Whereabouts } from "../detect.types.ts";
 import { addUnseen, byKey, nextOf } from "./graph-steps.ts";
 import { rootOf } from "./root-words.ts";
 
 /**
- * The roots of `graph` that hold at least one of the `queued` tickets, by key.
+ * The roots of `graph` that hold at least one of the `waiters`, by key, less the loops that are wait cycles ({@link isWaitCycle}).
  * @param graph the tickets reached
- * @param queued the queued tickets' keys, in order
+ * @param waiters the waiting tickets' keys, in order
+ * @param where which tickets are on the board, and which of those run with a declared wait
  */
-export function rootsOf(graph: Graph, queued: readonly string[]): Root[] {
-  const reached = new Map(queued.map((key) => [key, reachedFrom(graph, key)]));
-  const roots = stuckIn(graph).map((stuck) => {
-    const held = queued.flatMap((key) => heldThrough(stuck, key, reached.get(key) ?? new Map()));
+export function rootsOf(graph: Graph, waiters: readonly string[], where: Whereabouts): Root[] {
+  const reached = new Map(waiters.map((key) => [key, reachedFrom(graph, key)]));
+  const roots = stuckIn(graph).filter((stuck) => !isWaitCycle(stuck, where)).map((stuck) => {
+    const held = waiters.flatMap((key) => heldThrough(stuck, key, reached.get(key) ?? new Map()));
     return { ...rootOf(graph, stuck, held), held };
   });
   return roots.filter(({ held }) => held.length > 0).toSorted((a, b) => byKey(a.key, b.key));
+}
+
+/**
+ * Whether `stuck` is a loop the board's own pass for wait cycles ends (`wait-cycles.ts`): one through a run whose worker declared a wait, every ticket of it on the board, which is all that pass looks at.
+ * @param stuck a dead ticket or a loop
+ * @param stuck.death why a dead ticket is dead; a loop has none
+ * @param stuck.members the tickets of it
+ * @param where which tickets are on the board, and which of those run with a declared wait
+ * @param where.atWork the tickets whose running worker declared a wait
+ * @param where.offBoard the tickets reached that have no run
+ */
+function isWaitCycle({ death, members }: Stuck, { atWork, offBoard }: Whereabouts): boolean {
+  return death === undefined && members.some((key) => atWork.has(key)) && members.every((key) => !offBoard.has(key));
 }
 
 /**
@@ -62,9 +76,9 @@ function deadTickets(graph: Graph): Stuck[] {
 }
 
 /**
- * The queued ticket `key` as `stuck` holds it, or nothing when it does not.
+ * The waiting ticket `key` as `stuck` holds it, or nothing when it does not.
  * @param stuck a dead ticket or a loop
- * @param key the queued ticket
+ * @param key the waiting ticket
  * @param first what it reaches, with the first ticket on the way
  */
 function heldThrough(stuck: Stuck, key: string, first: ReadonlyMap<string, string>): Held[] {

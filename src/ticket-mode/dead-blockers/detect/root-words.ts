@@ -14,7 +14,7 @@ const joined = (names: readonly string[]): string => (names.length < 2 ? names.j
  * The root of `stuck`, with why it holds `held` and the call that ends it.
  * @param graph the tickets reached
  * @param stuck a dead ticket or a loop
- * @param held the queued tickets it holds
+ * @param held the waiting tickets it holds
  */
 export function rootOf(graph: Graph, stuck: Stuck, held: readonly Held[]): Omit<Root, "held"> {
   const [key] = stuck.members;

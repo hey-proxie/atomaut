@@ -28,6 +28,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { herdrRefusal } from "../pool/pool-herdr.ts";
 import { log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { promptUnlessAsked } from "../pool-resume/agent-pane.ts";
+import { isResultWritten } from "../pool-settle/pool-outcome.ts";
 import { noteRegion } from "../pool-start/pool-overlap.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isOlder, ticketTextRead } from "../queue/ticket-reads/queue-held-text.ts";
@@ -182,11 +183,11 @@ function markStale(context: PoolContext, entry: Entry, read: TicketRead): void {
 const isAtWork = (entry: Entry): boolean => entry.phase === "running" && entry.waiting !== true;
 
 /**
- * Whether a live run is told now: its worker is at work, and a change is not already on its way to it.
+ * Whether a live run is told now: its worker is at work and has not written its result, and a change is not already on its way to it.
  * @param context the pool's context
  * @param entry the run
  */
-const isToldNow = (context: PoolContext, entry: Entry): boolean => isAtWork(entry) && !context.telling.has(entry.ticket.key);
+const isToldNow = (context: PoolContext, entry: Entry): boolean => isAtWork(entry) && !context.telling.has(entry.ticket.key) && !isResultWritten(runPlace(context, entry).dir);
 
 /**
  * Send a change in a live run's ticket to its worker (A11-167): the new text and the lines that differ are written to a file beside its brief, and the agent is prompted through herdr to read it. The change is
@@ -205,11 +206,13 @@ async function tellLiveRun(context: PoolContext, entry: Entry, read: TicketRead)
   telling.delete(entry.ticket.key);
 }
 
+/** Prompt the live run `entry` on `context` with what `read` changed of the text `before`, and record it. A result written while the prompt was going was written without the change, which is then not counted as given (HEY-666). */
 async function promptChange({ context, entry, before, read }: PromptChange): Promise<void> {
   const place = runPlace(context, entry);
   const path = join(place.dir, `ticket-changed-${(entry.ticketChanges?.length ?? 0) + 1}.md`);
   writeFileSync(path, changeFile(before, read, recordsNow(context, entry)));
   await promptUnlessAsked(context, place, { text: changeMessage(path), resent: true });
+  if (isResultWritten(place.dir)) return;
   update(context, (queue) => recordTicketChange(queue, entry.ticket.key, { change: changeOf(context, before.description, read.description), read }));
 }
 
