@@ -76,6 +76,7 @@ function planWaits(entry: ViewEntry): string[] {
   const unread = blockersFailureNote(entry);
   if (unread !== null) plan.push(`Waits: ${unread}`);
   plan.push(...startWaits(entry));
+  if (entry.competing !== undefined) plan.push(`Two builds compete: ${entry.competing.doing}`);
   if (entry.repoHold !== undefined) plan.push(entry.repoHold.reason);
   if (entry.ciHold !== undefined && entry.ciHold.released !== true) plan.push(entry.ciHold.reason);
   return plan;

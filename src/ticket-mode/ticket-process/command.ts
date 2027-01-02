@@ -5,6 +5,8 @@
  *
  * IT TALKS TO SYSTEMD AND TO FILES, NOT TO THE BOARD, so it works while the board restarts.
  */
+import { existsSync, statSync } from "node:fs";
+
 import { attemptAsync } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { ticketStateDirectoryOf } from "../jobserver/ticket-state-directory.ts";
@@ -74,9 +76,14 @@ async function start({ deps, argv, owned }: Call): Promise<number> {
   const request = startRequestOf(argv);
   if (typeof request === "string") throw new RefusalError(`${request}\n${USAGE}`, USAGE_EXIT);
   const spec = specOf(request, deps);
-  const startable = { dir: processDirectory(owned.ticketDir, spec.name), spec };
+  const startable = { dir: processDirectory(owned.ticketDir, spec.name), spec, refuseFolder: () => refuseNoFolder(spec.dir) };
   await withTicketLock(deps, owned, () => startNew(deps, owned, startable));
   return untilReady(deps, owned.key, startable);
+}
+
+/** THROWS {@link RefusalError} when `path`, which the caller named, is not a folder. The board's own starts name their ticket's folder. */
+function refuseNoFolder(path: string): void {
+  if (!existsSync(path) || !statSync(path).isDirectory()) throw new RefusalError(`${path} is not a folder`);
 }
 
 /** `process list`, over `deps`: the processes of the ticket `owned`, live and ended, as lines, or as JSON when `argv` asks. */

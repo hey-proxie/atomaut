@@ -5,7 +5,9 @@
 
 import { DEFAULT_KEYWORDS } from "../../../plugins/contracts/tracker-records.ts";
 import { stackedOn } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import { currentStepOf } from "../../board-view/steps/plan-steps.ts";
 import { repositoryOf } from "../../board-view/waits-on.ts";
+import { competitionText } from "../../competition/board/brief-text.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { openedPullsOf } from "../../pull-reading/opened-pulls.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
@@ -34,7 +36,7 @@ export async function workerBrief(context: PoolContext, entry: Entry, run: Gathe
     stackedOn: stackedOn(entry, snapshot.entries), ...(entry.overlapStack !== undefined && { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues !== undefined && { continues: entry.continues }), ...(entry.stepBase !== undefined && { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repositoryOf(entry) ?? undefined, unpushable: unpushableClones(snapshot),
     notes, connectors, planned: entry.planned === true, drafts: settings.drafts, designTools: settings.designTools, capture: settings.capture, prReview: settings.prReview ?? undefined, keywords: source.keywords ?? DEFAULT_KEYWORDS,
     read, ...(await lateReadsOf(context, entry, ticket.key)), findings, closed: isClosed, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, lost: lostBeforeThisStart(entry), replaced, ...localReviewCommand,
-    lessons: lessonsFor(context, lessonRepos), guidance: await briefGuidance(context, lessonRepos, [ticket]) });
+    competition: await competitionText(entry.competition, currentStepOf(entry) ?? 1), lessons: lessonsFor(context, lessonRepos), guidance: await briefGuidance(context, lessonRepos, [ticket]) });
 }
 
 /**

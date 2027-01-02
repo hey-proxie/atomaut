@@ -21,7 +21,7 @@ const TICKET = { key: "NBF-1", title: "A list", description: "", url: "https://l
 
 /** As much of the pool as a review brief and a batch brief read, its one clone `app` at `clone`, with no run holding any pull request. */
 const poolContext = (clone: string): PoolContext =>
-  ({ settings: { clones: { app: clone }, stateDir: temporaryDirectory("guidance-state-"), lessons: false, connectors: [], plan: null, brief: null }, now: () => 0, store: { get: () => ({ entries: [] }), set: () => {} } }) as unknown as PoolContext;
+  ({ settings: { clones: { app: clone }, stateDir: temporaryDirectory("guidance-state-"), lessons: false, connectors: [], plan: null, brief: null }, now: () => 0, store: { get: () => ({ entries: [] }), set: () => {} }, deps: {} }) as unknown as PoolContext;
 
 const PLANNER = { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
 

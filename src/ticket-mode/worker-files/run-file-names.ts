@@ -24,6 +24,8 @@ export const STOP_COUNT_FILE = "stop-refusals";
  * same list as the brief, and the stop hook checks the plan against it before the planner ends. No worker may write it.
  */
 export const FINDINGS_GIVEN_FILE = "findings-given.json";
+/** In a finished ticket's folder: what it left unfixed and the reasons it shares with its siblings (HEY-656), the board's alone to write (`sibling-results/file.ts`). */
+export const LEFTOVERS_FILE = "leftovers.json";
 /**
  * Beside a planning run's outcome file: written by the stop hook when it asked the planner, once, to add the lines its plan missed (A11-207). Its presence ends the retry, and the settle step reads it to
  * say on the card that the retry was made. The board removes it when it prepares a run. No worker may write it.

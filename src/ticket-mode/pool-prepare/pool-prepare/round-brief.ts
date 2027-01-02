@@ -11,6 +11,7 @@ import { writeDecisionsMark } from "../../pool-ticket-text/pool-decisions-change
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { isCapPlanner } from "../../queue/rounds/queue-cap.ts";
 import { recordFindingsGiven } from "../../queue/ticket-reads/queue-ticket-text.ts";
+import { siblingSection } from "../../sibling-results/brief.ts";
 import { BRIEF_FILE, REVIEW_FILE } from "../../worker-files/worker-files.ts";
 import { emptyPlanDirectory, writeCapPlanBrief, writeCycleBrief, writeStandoffPlanBrief } from "../planner-round-briefs.ts";
 import type { GatheredRun, PlannerRoundGiven } from "../pool-prepare.types.ts";
@@ -69,10 +70,12 @@ async function plannerRound({ context, entry, run, planner }: PlannerRoundGiven)
   const { ticket, dir: directory, findings } = run;
   const planDirectory = emptyPlanDirectory(directory);
   const claims = heldClaims(context.store.get().entries, [entry]);
-  writeFileSync(join(directory, BRIEF_FILE), await plannerBrief(context, entry, { run, planner, planDir: planDirectory, claims }));
+  const siblings = await siblingSection(context.settings.stateDir, ticket, { directory });
+  const brief = await plannerBrief(context, entry, { run, planner, planDir: planDirectory, claims });
+  writeFileSync(join(directory, BRIEF_FILE), `${brief}${siblings?.text ?? ""}`);
   writeClaimsGiven(directory, claims);
   const urls = findings.map(({ url }) => url);
-  writeFindingsGiven(directory, [{ key: ticket.key, planDir: planDirectory, urls }]);
+  writeFindingsGiven(directory, [{ key: ticket.key, planDir: planDirectory, urls, ...(siblings !== null && { siblings: siblings.shown }) }]);
   update(context, (queue) => recordFindingsGiven(queue, ticket.key, urls));
 }
 

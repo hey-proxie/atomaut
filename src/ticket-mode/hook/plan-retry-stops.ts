@@ -12,6 +12,7 @@ import type { FindingsGiven } from "../plan-claims/blocker-findings-check.types.
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, claimsRetryAsk, folderClaimMisses, otherTicketFolders, parseClaimsGiven, planClaimPaths, siblingClaims } from "../plan-claims/path-claims.ts";
 import type { ClaimsMiss, HeldClaim } from "../plan-claims/path-claims.types.ts";
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
+import { siblingsMiss } from "../sibling-results/plan-answer.ts";
 import { checkOutcome } from "../ticket-source/outcome.ts";
 import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, ORDER_FILE, OUTCOME_FILE, QUESTION_FILE, STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import type { PlanClaim, PlanMiss, PlanRef, RetryCall, RetryPaths } from "./plan-retry-stops.types.ts";
@@ -65,10 +66,13 @@ function planFindingsCheck(call: RetryCall): HookResult | null {
 }
 
 function findingsMisses(rows: FindingsGiven, io: StopIo): PlanMiss[] {
-  return rows.flatMap(({ key, planDir: planDirectory, urls }) => {
-    const names = urls.length === 0 || io.exists(join(planDirectory, QUESTION_FILE)) ? [] : io.planNames(planDirectory);
-    const miss = names.length === 0 ? null : findingsMiss(names.map((name) => io.read(join(planDirectory, name))), urls);
-    return miss === null ? [] : { key, planDir: planDirectory, missing: miss.missing };
+  return rows.flatMap(({ key, planDir: planDirectory, urls, siblings = [] }) => {
+    const isAsked = !io.exists(join(planDirectory, QUESTION_FILE)) && urls.length + siblings.length > 0;
+    const texts = isAsked ? io.planNames(planDirectory).map((name) => io.read(join(planDirectory, name))) : [];
+    if (texts.length === 0) return [];
+    const missing = findingsMiss(texts, urls)?.missing ?? [];
+    const unanswered = siblingsMiss(texts, siblings);
+    return unanswered === null && missing.length === 0 ? [] : { key, planDir: planDirectory, missing, ...(unanswered !== null && { siblings: unanswered }) };
   });
 }
 

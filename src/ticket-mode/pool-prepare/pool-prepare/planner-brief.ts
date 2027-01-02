@@ -4,6 +4,7 @@
  */
 
 import { repositoryOf } from "../../board-view/waits-on.ts";
+import { isStrategyOffered } from "../../competition/board/brief-text.ts";
 import { boardRecordsOf, withoutBoardRecords } from "../../decisions/board-records.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
@@ -33,7 +34,7 @@ export async function plannerBrief(context: PoolContext, entry: Entry, { run, pl
   const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange && { change: withoutRecordsIn(entry.ticketChange, boardRecordsOf(context.store.get(), ticket.key)) }), ...(entry.planRefused !== undefined && { refused: entry.planRefused }), ...(entry.planHeld && { held: entry.planHeld }), ...(entry.movedFor !== undefined && { moved: entry.movedFor }), findings: findings.length > 0 };
   const lessonRepos = [repositoryOf(entry)];
   return planBriefText({ ticket, ticketDir: directory, planDir, attachments, parent: parent ?? undefined, clones: context.settings.clones, uncloned: await unclonedNames(context), run: planner.run,
-    notes, connectors, read, comments: await readTicketComments(context.source, ticket.key), blockers: entry.blockers, findings, closed: isClosed, claims, ...(replan && { replan }), replaced, lessons: lessonsFor(context, lessonRepos), guidance: await briefGuidance(context, lessonRepos, [ticket]) });
+    notes, connectors, read, competitive: await isStrategyOffered(context), comments: await readTicketComments(context.source, ticket.key), blockers: entry.blockers, findings, closed: isClosed, claims, ...(replan && { replan }), replaced, lessons: lessonsFor(context, lessonRepos), guidance: await briefGuidance(context, lessonRepos, [ticket]) });
 }
 
 /**
@@ -52,6 +53,6 @@ export async function plannerBrief(context: PoolContext, entry: Entry, { run, pl
 export async function batchBrief(context: PoolContext, { members, tickets, planner, dir: directory, planDir, claims, uncloned, notes }: BatchBriefTextGiven): Promise<string> {
   const { settings } = context;
   return batchPlanBriefText({ tickets, runDir: directory, planDir, clones: settings.clones, uncloned, run: planner.run,
-    notes, connectors: settings.connectors, claims, lessons: lessonsFor(context, members.map(repositoryOf)),
+    notes, connectors: settings.connectors, competitive: await isStrategyOffered(context), claims, lessons: lessonsFor(context, members.map(repositoryOf)),
     guidance: await briefGuidance(context, members.map(repositoryOf), tickets.map(({ ticket }) => ticket)) });
 }

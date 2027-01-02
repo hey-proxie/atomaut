@@ -1,6 +1,5 @@
 // @ts-check
 /** Starting a process: what is recorded of it, what refuses it, and the transient unit it runs in. */
-import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -33,7 +32,7 @@ const SUPERVISOR = fileURLToPath(new URL("../supervise-main.ts", import.meta.url
  */
 export async function startNew(dependencies: ProcessDependencies, owned: Owned, startable: Startable): Promise<void> {
   const { dir: directory, spec } = startable;
-  await refuseUnstartable(dependencies, owned, spec);
+  await refuseUnstartable(dependencies, owned, startable);
   moveLogAside(directory);
   writeSpec(directory, spec);
   await launch(dependencies, owned.key, { dir: directory, spec });
@@ -46,14 +45,14 @@ export function specOf({ limitMs, dir, ...asked }: StartRequest, { cwd, machine 
 }
 
 /**
- * THROWS {@link RefusalError} when `spec` may not be started over `deps` for the ticket `key` now.
+ * THROWS {@link RefusalError} when `spec` may not be started over `deps` for the ticket `key` now. `refuseFolder` refuses a folder the caller named: a start of the board's own names none.
  * @param dependencies the machine and the streams the command uses
  */
-async function refuseUnstartable(dependencies: ProcessDependencies, { key }: Owned, spec: ProcessSpec): Promise<void> {
+async function refuseUnstartable(dependencies: ProcessDependencies, { key }: Owned, { spec, refuseFolder }: Startable): Promise<void> {
   const live = await liveUnits(dependencies);
   if (live.includes(processUnit(key, spec.name))) throw new RefusalError(`${key} already has a live process ${spec.name}: use \`atomaut process restart ${spec.name}\`, or stop it first`);
   refuseTooMany(live, key);
-  if (!isFolder(spec.dir)) throw new RefusalError(`${spec.dir} is not a folder`);
+  refuseFolder?.();
   refuseMissingEnvironment(dependencies, spec);
   for (const port of spec.ports) await refuseTakenPort(dependencies, port, live);
 }
@@ -63,8 +62,6 @@ export function refuseTooMany(live: readonly string[], key: string): void {
   const count = live.filter((unit) => unit.startsWith(processUnit(key, "").replace(/\.service$/, ""))).length;
   if (count >= MAX_LIVE) throw new RefusalError(`${key} already has ${count} live processes, the most a ticket may have: stop one first`);
 }
-
-const isFolder = (path: string): boolean => existsSync(path) && statSync(path).isDirectory();
 
 /** THROWS {@link RefusalError} when a variable `spec` names is not set in `env`, the caller's shell. */
 export function refuseMissingEnvironment({ env }: ProcessDependencies, spec: ProcessSpec): void {

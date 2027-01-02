@@ -30,13 +30,25 @@ Not ranked:
 
 ## What is ranked
 
-- **A problem** is a reviewer's send-back reason or a daily lesson. Its fingerprint is `send-back:<reason>` or `lesson:<repository>:<id>`.
+- **A problem** is a reviewer's send-back reason, a daily lesson, or a reason several places share ([below](#what-finished-tickets-left)). Its fingerprint is `send-back:<reason>`, `lesson:<repository>:<id>` or `cause:<parent or ticket>:<kind>`.
 - **Tickets** is the number of different tickets with it in the period. Under 3, it is shown and not ranked. So are `other` and a send-back with no reason, which name no cause.
 - A lesson keeps only its 10 newest runs, so one that cites 10 reads `at least`, and its other tickets are counted as without it.
 - **Cost** compares what could be priced, and reads `priced spend only` when some spend could not be read or priced. A source that was not read is named above the list.
 - **Impact** is the median of a ticket with the problem less the median of a ticket without it, in human minutes. If minutes are unknown for any ranked problem, the whole list uses extra review rounds and says so. A ticket's minutes are known only when it started after the board began to keep what a person did, and within the 35 days the record keeps.
 - **Score** is tickets times impact. An impact of 0 or less scores 0. A figure that cannot be known reads `unknown`.
 - Two problems that share tickets are both listed: a shared ticket does not prove a shared cause.
+
+## What finished tickets left
+
+When a ticket's pull requests have merged, the board saves what they left unfixed in `leftovers.json` in that ticket's folder, at most 5 tickets a refresh, and saves it again when the ticket merges another pull request. A read that fails is said in the board's log and tried again.
+
+- **A leftover** is a table row, when a column after the first is headed with a word such as cause, reason, why, seen, lead or ruled out; or, under a heading such as "Left" or "Open", a list item with a bold label or a `###` section. Nothing under a heading that starts with "Fixed" or "Moved" is one, nor a row that says there is nothing to fix.
+- **The same place is one leftover:** the same page number with an overlapping unit, or, without a number, the same words.
+- **Open** is a reason that says it is not known, or that gives only timing with no measured time. The rest is explained.
+- **The planner** of a ticket with the same parent is shown them, at most 3,000 characters with all of them in `siblings/leftovers.md`, and its plan answers under `## What the siblings left`.
+- **Three places or more with one reason** (timing, or the same words) are held as one filing that asks whether it is one cause. It is a person's: `filing_release` files one ticket and queues nothing, `filing_dismiss` drops it, and neither lets a later sibling bring it back. A ticket with no parent is compared only with itself.
+
+`propose` takes no `cause:` problem: a fault in a product is not mended by a line in the worker's brief.
 
 ## The ledger
 
