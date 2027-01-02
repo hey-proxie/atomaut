@@ -47,7 +47,7 @@ export function partsOf(tokens: Tokens, span: SpanState): Parts {
 /** A turn's `tokens` when it is a helper's: its units are one part. */
 export const helperParts = (tokens: Tokens): Parts => ({ ...NO_PARTS, helpers: unitsOf(tokens) });
 
-const addParts = (a: Parts, b: Parts): Parts => ({
+export const addParts = (a: Parts, b: Parts): Parts => ({
   instructions: a.instructions + b.instructions, carried: a.carried + b.carried, code: a.code + b.code, output: a.output + b.output, helpers: a.helpers + b.helpers,
 });
 

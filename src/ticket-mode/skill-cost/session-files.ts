@@ -34,14 +34,14 @@ function sessionsIn(folder: string, ticket: string | undefined): SessionFile[] {
   });
 }
 
-/** One `found` session's cost; its helpers' transcripts are under a folder of the same name. */
+/** One `found` session's cost, its helpers' included. */
 export function readSession(found: SessionFile): SessionRead {
   const { ticket, session, file } = found;
   const text = textOf(file);
   if ("unreadable" in text) return { ticket, session, unreadable: text.unreadable };
   const read = eventsOf(text.text, file);
   if ("unreadable" in read) return { ticket, session, unreadable: read.unreadable };
-  const helpers = readHelpers(join(file.slice(0, -TRANSCRIPT.length), "subagents"));
+  const helpers = readHelpers(helperFiles(file));
   return sessionCost({ ticket, session, ...read, ...helpers });
 }
 
@@ -53,9 +53,14 @@ function textOf(file: string): FileText {
   }
 }
 
-function readHelpers(folder: string): Helpers {
-  const names = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(TRANSCRIPT)) : [];
-  const reads = names.map((name) => readTurns(join(folder, name)));
+/** The transcripts of the helpers of the session whose transcript is `file`: they are under a folder of its name. */
+export function helperFiles(file: string): string[] {
+  const folder = join(file.slice(0, -TRANSCRIPT.length), "subagents");
+  return existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(TRANSCRIPT)).map((name) => join(folder, name)) : [];
+}
+
+function readHelpers(files: readonly string[]): Helpers {
+  const reads = files.map((file) => readTurns(file));
   return {
     helpers: reads.flatMap((read) => ("turns" in read ? [[...read.turns]] : [])),
     unread: reads.flatMap((read) => ("unreadable" in read ? [read.unreadable] : [])),

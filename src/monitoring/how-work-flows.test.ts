@@ -20,6 +20,7 @@ const SENT = flowFigures("h", {
   own: answerOf(), github: answerOf(), repositories: [APP], now: PERIOD.until, deploy: { version: "v1.2.3", at: at(26) },
   limits: { limits: { kind: "read", ...reading }, fallback: false, pace: { fiveHour: "lasts", week: "lasts" } },
   claude: { fiveHour: { usedPercent: 20, resetsAt: at(28), at: PERIOD.until } },
+  skills: { until: PERIOD.until, rows: [{ skill: "grilling", sessions: 1, parts: { instructions: 1, carried: 1, code: 1, output: 1, helpers: 1 } }] },
 }).map(({ labels }) => labels.__name__);
 
 test("every metric its panels and annotations ask for is one that the board or Vector sends", () => {
@@ -57,7 +58,19 @@ test("it opens on the last 7 days, with a row for each repository, and links to 
   for (const name of ["what-holds-us-back.json", "hosts-and-failures.json"]) assert.ok(present(dashboardFile(name).links, "the links of the dashboard file being checked").some(({ url }) => url === "/d/how-work-flows"), name);
 });
 
-const noValue = (title: string) => present(present(flows.panels.find((panel) => panel.title === title), "the flows panel with the given title").fieldConfig, "the field config of the flows panel with the given title").defaults.noValue;
+const panelOf = (title: string) => present(flows.panels.find((panel) => panel.title === title), "the flows panel with the given title");
+
+const noValue = (title: string) => present(panelOf(title).fieldConfig, "the field config of the flows panel with the given title").defaults.noValue;
+
+test("HEY-678: the last row says what the skills cost: units a session by skill, and the parts of each skill, for the picked hosts", () => {
+  const titles = ["Units a session by skill (over the last 7 days)", "Parts of each skill (over the last 7 days)"];
+  assert.deepEqual(flows.panels.slice(-3).map(({ title }) => title), ["What the skills cost", ...titles]);
+  assert.equal((panelOf("What the skills cost") as RowPanel).repeat, undefined);
+  const tokens = 'max by (host, skill, part) (atomaut_skill_tokens_7d{host=~"$host"})';
+  assert.deepEqual(titles.map((title) => panelOf(title).targets?.map(({ expr }) => expr)),
+    [[`sum by (host, skill) (${tokens}) / max by (host, skill) (atomaut_skill_sessions_7d{host=~"$host"})`], [tokens]]);
+  assert.deepEqual(titles.map(noValue), ["No data", "No data"]);
+});
 
 test("each empty panel says why in words", () => {
   for (const title of ["Median time in each stage (over the last 7 days)", "9 in 10 take at most (over the last 7 days)", "Runs behind each figure (over the last 7 days)"]) assert.equal(noValue(title), "This host's board sends no figures");

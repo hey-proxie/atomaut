@@ -11,12 +11,14 @@ import { DEFAULT_DAYS } from "../retro-figures/reach.ts";
 import { DAY_MS } from "../retro-figures/record.ts";
 import { reviewLimitsReaderOf } from "../review-limits/board-reader.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port/clone-repositories.ts";
+import { skillWeekOffThread } from "../skill-cost/weekly/week-off-thread.ts";
 import { deployOf } from "./deploy-time.ts";
 import type { Due, FlowKept, FlowPart, FlowReads, PartRead } from "./flow-figures.types.ts";
 import { ownAnswerOffThread } from "./stages-off-thread.ts";
 
-/** How often the stage times are worked out, and Codex's limits read. */
+/** How often the stage times and the skill cost are worked out, and Codex's limits read. */
 const STAGES_EVERY_MS = 60 * 60_000;
+const SKILLS_EVERY_MS = 60 * 60_000;
 const LIMITS_EVERY_MS = 5 * 60_000;
 
 const KEPT = new WeakMap<PoolContext, FlowKept>();
@@ -27,8 +29,8 @@ const everyUnderWay = new Set<Promise<void>>();
 /** What is kept for the board of `context` now; each part that is due is then read again, which this does not wait for. The deploy is that of the code at `toolRoot`, the running code's when none is given. */
 export function flowReadsOf(context: PoolContext, toolRoot?: string): FlowReads {
   const kept = keptFor(context);
-  const { own, repositories, limits, claude, deploy } = kept;
-  const reads = { own, repositories, limits, claude, deploy: deploy?.found ?? null, github: keptAnswer(context.settings.stateDir), now: context.now() };
+  const { own, repositories, limits, claude, deploy, skills } = kept;
+  const reads = { own, repositories, limits, claude, skills, deploy: deploy?.found ?? null, github: keptAnswer(context.settings.stateDir), now: context.now() };
   refreshDue(context, kept, toolRoot);
   return reads;
 }
@@ -44,7 +46,7 @@ export async function allFlowReadsSettled(): Promise<void> {
 }
 
 function keptFor(context: PoolContext): FlowKept {
-  const kept = KEPT.get(context) ?? { own: null, repositories: [], limits: null, claude: null, deploy: null, begun: new Map(), failing: new Set(), underWay: new Set() };
+  const kept = KEPT.get(context) ?? { own: null, repositories: [], limits: null, claude: null, deploy: null, sessions: new Map(), begun: new Map(), failing: new Set(), underWay: new Set() };
   KEPT.set(context, kept);
   return kept;
 }
@@ -52,6 +54,7 @@ function keptFor(context: PoolContext): FlowKept {
 function refreshDue(context: PoolContext, kept: FlowKept, toolRoot: string | undefined): void {
   if (isDue(context, kept, { part: "the stage times", every: STAGES_EVERY_MS })) inBackground(kept, "the stage times", () => readStages(context, kept));
   if (isDue(context, kept, { part: "Codex's limits", every: LIMITS_EVERY_MS })) inBackground(kept, "Codex's limits", () => readLimits(context, kept));
+  if (isDue(context, kept, { part: "the skill cost", every: SKILLS_EVERY_MS })) inBackground(kept, "the skill cost", () => readSkills(context, kept));
   inBackground(kept, "Claude's limits", () => readClaude(context, kept));
   if (kept.deploy === null) inBackground(kept, "the deploy time", () => readDeploy(kept, toolRoot));
 }
@@ -90,6 +93,14 @@ async function readStages(context: PoolContext, kept: FlowKept): Promise<void> {
   const until = context.now();
   const own = await ownAnswerOffThread({ stateDir: context.settings.stateDir, repositories, period: { since: until - DEFAULT_DAYS * DAY_MS, until } });
   Object.assign(kept, { repositories, own });
+}
+
+/** Puts into `kept` what each skill cost the ticket sessions of the last {@link DEFAULT_DAYS} days, on the clock `now`, whose transcripts are under `transcripts`; a file that could not be read is said when it is first measured. */
+async function readSkills({ now, transcripts }: PoolContext, kept: FlowKept): Promise<void> {
+  const until = now();
+  const week = await skillWeekOffThread({ root: transcripts, since: until - DEFAULT_DAYS * DAY_MS, kept: kept.sessions });
+  Object.assign(kept, { skills: { until, rows: week.skills }, sessions: week.kept });
+  if (week.unread.length > 0) log(`monitoring: ${week.unread.length} ticket transcripts could not be read for the skill cost; the first: ${week.unread[0]}`);
 }
 
 /** The repositories the reviewers' passes read of the clones of `settings`, their origins read by `deps`, or none when the reviewer gate does not load: work then keeps the names the board's records give it. */
