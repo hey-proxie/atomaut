@@ -4,16 +4,15 @@ import { renameSync } from "node:fs";
 import { lstat, readdir, unlink, utimes } from "node:fs/promises";
 import { join } from "node:path";
 
-import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { present } from "../../lib/present.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { requirePrivate } from "../../test-host/private-temporary.ts";
 import { makeMemoryFolder, makeRunTemporary, RUN_TMP_PREFIX, runTemporaryName } from "../../test-host/session-temporary.ts";
 import { MEMORY_FOLDER_ENV, NODE_OPTIONS_ENV, SESSION_TMPDIR_ENV } from "../memory-folder/environment.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { log } from "../pool/pool-state.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
 import { Budget, isRemovedWithin } from "./bounded-removal.ts";
 import { sweepLegacyTemporary } from "./legacy-temporary.ts";
 import type { DirectorySweep, Fate, HeldDirectory, RunDirectoryOptions, RunEndedOptions, UnownedRunsOptions } from "./run-isolation.types.ts";
@@ -170,7 +169,7 @@ function heldNames(context: PoolContext): Set<string> {
  * @param context the pool's context, which asks herdr
  */
 async function liveSessionNames(context: PoolContext): Promise<Set<string> | null> {
-  const agents = await readAgentsAsync({ run: (commandArguments) => context.herdrCall(commandArguments, HERDR_CALL_MS), session: context.settings.herdrSession, say: () => {} });
+  const agents = await terminalsOf(context).list({ say: () => {} });
   return agents === null ? null : new Set(agents.map((agent) => runTemporaryName(agent.label)));
 }
 

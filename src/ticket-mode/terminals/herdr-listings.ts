@@ -1,11 +1,39 @@
 /** herdr's listings of the board's session, and the pane ids it names (HEY-697). */
 import { readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
-import type { ListedSeatAgent, ListedWorkspace } from "../pool-start/pool-sessions.types.ts";
-import { listingRun } from "../pool-watch/herdr-listing.ts";
 import { paneIdsOf } from "../run-scope/herdr-answers.ts";
+import type { ListedSeatAgent, ListedWorkspace } from "./herdr-listings.types.ts";
 import type { HerdrHost } from "./herdr-terminals.types.ts";
 import type { ListedAgent, ListOptions, Occupant, Terminals } from "./index.types.ts";
+
+/** How long a pass waits for one of herdr's listings, in ms: the cut a synchronous `herdr` call has always had. The wait holds no loop (A11-282). */
+export const HERDR_READ_MS = 30_000;
+
+/** What herdr answers for a seat or pane that has ended, which every caller reads as gone and which the journal does not need on every pass. */
+const GONE_ANSWERS = ["agent_not_found", "pane_not_found"];
+
+/**
+ * A call to herdr that holds no loop (A11-282), saying herdr's own refusal on stderr when it fails, as the synchronous `herdrRun` did: a herdr that is down left its error in the journal on every pass, and the watch that
+ * stops on it must not do so in silence. The refusal is still thrown, for the caller that reads it.
+ * @param context whose herdr call is made
+ */
+const listingRun = (context: Pick<HerdrHost, "herdrAsync" | "herdrCall">) => async (arguments_: string[]): Promise<string> => {
+  try {
+    return await (context.herdrAsync ?? context.herdrCall)(arguments_, HERDR_READ_MS);
+  } catch (error: unknown) {
+    reportRefusal(error);
+    throw error;
+  }
+};
+
+/**
+ * Writes herdr's refusal to stderr, unless it says that the agent or pane is gone, which the watch says itself.
+ * @param error the refusal herdr gave, as thrown
+ */
+function reportRefusal(error: unknown): void {
+  const said = String((error as Error)?.message ?? error).split("\n").slice(1).join(" ").trim() || String((error as Error)?.message ?? error).split("\n", 1)[0];
+  if (GONE_ANSWERS.every((answer) => !said.includes(answer))) process.stderr.write(`${said}\n`);
+}
 
 /**
  * The listing operations of herdr's implementation.
@@ -23,18 +51,15 @@ export function herdrListings(host: HerdrHost): Pick<Terminals, "list" | "sessio
 
 const call = (host: HerdrHost, ...verb: string[]): Promise<string> => host.herdrCall(["--session", host.settings.herdrSession, ...verb], HERDR_CALL_MS);
 
-/** The listing of the watch runs over the seam of `host` that `agent start` takes. */
-const watchRun = (host: HerdrHost) => listingRun({ herdrAsync: host.herdrAsync ?? host.herdrCall });
-
 function listAgents(host: HerdrHost, { watch = false, say }: ListOptions = {}): Promise<ListedAgent[] | null> {
-  const run = watch ? watchRun(host) : (arguments_: string[]) => host.herdrCall(arguments_, HERDR_CALL_MS);
+  const run = watch ? listingRun(host) : (arguments_: string[]) => host.herdrCall(arguments_, HERDR_CALL_MS);
   return readAgentsAsync({ run, session: host.settings.herdrSession, ...(say !== undefined && { say }) });
 }
 
 /** The session ids `host` lists, keyed by workspace, not by agent name: herdr names an agent only when its `agent start` completes, and one a dialog held up past its wait never does. */
 async function sessionIds(host: HerdrHost): Promise<ReadonlyMap<string, string>> {
   try {
-    return sessionIdsOf(await watchRun(host)(["--session", host.settings.herdrSession, "agent", "list"]));
+    return sessionIdsOf(await listingRun(host)(["--session", host.settings.herdrSession, "agent", "list"]));
   } catch {
     return new Map();
   }

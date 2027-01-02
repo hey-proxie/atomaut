@@ -18,8 +18,3 @@ export type SessionHolding = Readonly<{ working: Occupant | undefined; waitingFo
 /** The wait and note a session hold records for the members of a run. */
 export type SessionHold = Readonly<{ members: readonly Entry[]; wait: string | undefined; note: string | undefined }>;
 
-/** A workspace as `herdr workspace list` gives it. */
-export type ListedWorkspace = { workspace_id?: unknown; label?: unknown; agent_status?: unknown };
-
-/** An agent as `herdr agent list` gives it, with the workspace it is in. */
-export type ListedSeatAgent = { workspace_id?: unknown; name?: unknown; agent_status?: unknown; agent_session?: { value?: unknown } };

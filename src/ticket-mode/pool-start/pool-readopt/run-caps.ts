@@ -3,7 +3,6 @@
  * The minute's upkeep of the runs' panes while the instance runs: scopes, OOM scores and left processes (HEY-141), and beside them the board's figures.
  */
 
-import { rootPaneOf } from "../../../agents/herdr-agents.ts";
 import { attemptAsync } from "../../../lib/attempt.ts";
 import { publishBoardFigures } from "../../board-figures/publish.ts";
 import { isParked } from "../../board-view/waits/crashed-blockers.ts";
@@ -18,6 +17,7 @@ import { endLeftProcesses } from "../../run-scope/end-left-processes.ts";
 import { endLeftScopes } from "../../run-scope/end-left-scopes.ts";
 import { runUnitName } from "../../run-scope/scope.ts";
 import { publishSuiteSlotFigures } from "../../suite-slot-figures/publish.ts";
+import { terminalsOf } from "../../terminals/terminals-of.ts";
 import { keepTicketProcesses } from "../../ticket-process/pass.ts";
 import type { AgentLookup } from "../pool-readopt.types.ts";
 import { listedByName, panesIn } from "./herdr-seats.ts";
@@ -72,7 +72,7 @@ export async function capListed(context: PoolContext, withPane: AgentLookup): Pr
   const runs = new Map(seatedRuns(context).map((run) => [run.name, run]));
   for (const { name, runId, label } of runs.values()) {
     const workspace = withPane(name)?.workspace;
-    if (workspace !== undefined) await capPane(context, { label, unit: runUnitName(runId), pane: rootPaneOf(workspace) });
+    if (workspace !== undefined) await capPane(context, { label, unit: runUnitName(runId), pane: terminalsOf(context).paneOf(workspace) });
   }
 }
 
