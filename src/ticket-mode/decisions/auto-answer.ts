@@ -84,7 +84,16 @@ export function sourcesFor({ entry, parent, ticketDir, folder, others }: SourceR
 }
 
 function sourceFilesIn(directory: string, owner: string): Source[] {
-  return markdownIn(directory).filter((path) => basename(path) !== "brief.md").map((path) => ({ label: `${owner}'s file ${basename(path)}`, text: textOf(path) }));
+  return markdownIn(directory).filter((path) => basename(path) !== "brief.md").map((path) => ({ label: `${owner}'s file ${labelSafe(basename(path))}`, text: textOf(path) }));
+}
+
+/**
+ * `name`, a file's, which the prompt writes into its block's opening tag as it is. Throws {@link UnreadableSourceError} when it could end the label or open a block, so a run cannot name a file into another source.
+ * @param name the file's name
+ */
+function labelSafe(name: string): string {
+  if (/["<>]/.test(name)) throw new UnreadableSourceError(`${name} has a name that could open a block of the prompt`);
+  return name;
 }
 
 /**
