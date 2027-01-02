@@ -55,6 +55,12 @@ test("rank reads send-backs, the outcome log, lessons and the ledger of the stat
   assert.match(await improveAnswer(["list"], () => filled, { now: NOW }), /a {2}2026-12-28 {2}send-back:acceptance {2}live {2}interrupted/);
 });
 
+test("HEY-656: rank says when the held shared reasons cannot be read", async () => {
+  const filled = board();
+  writeFileSync(join(filled.stateDir, "held-filings.json"), "not json");
+  assert.match(await improveAnswer(["rank"], () => filled, { now: NOW }), /shared reasons: not read/);
+});
+
 test("HEY-656: rank lists a held shared reason, and propose refuses it before writing or asking anything", async () => {
   const filled = board();
   saveHeld(filled.stateDir, [{ id: "same-reason:P-1:timing", title: "3 places give timing as the reason", runKey: null, why: "same-reason", escalation: null, since: AT, tickets: ["T-1", "T-2", "T-3"] }]);

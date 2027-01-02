@@ -9,11 +9,14 @@ import { stopVerdict } from "../hook.ts";
 import { followed, PLAN_BODY, PLAN_NAME } from "../pool/fixtures/plan-and-ci-fixture/followed-tracker.test.support.ts";
 import { settled, setup } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { BATCH, BATCH_PLANNER, PLANNER } from "../pool/fixtures/run-setup-fixture/planner-settings.test.support.ts";
-import { batchDirectory, ticketDirectory } from "../pool/pool.ts";
+import { endWith } from "../pool/fixtures/tracker-and-writer-fixture.test.support.ts";
+import { sentBackWords } from "../pool/fixtures/tracker-and-writer-fixture/planning-run.test.support.ts";
+import { batchDirectory, herdrName, ticketDirectory } from "../pool/pool.ts";
+import { pauseQueue } from "../queue/queue-transitions.ts";
 import { FINDINGS_GIVEN_FILE } from "../worker-files/worker-files.ts";
-import { SECTION_CHARS } from "./brief.ts";
+import { SECTION_CHARS,sectionOf } from "./brief.ts";
 import { leftover, saveReplayed, saveSibling } from "./sibling-results.test.support.ts";
-import type { PlannedGiven, SaveLeft, ShownRow } from "./sibling-results.test.types.ts";
+import type { PlanDirectoryRow, PlannedGiven, SaveLeft, ShownRow } from "./sibling-results.test.types.ts";
 
 const manySiblings = async (stateDirectory: string): Promise<void> => {
   for (let ticket = 0; ticket < 10; ticket += 1) {
@@ -128,6 +131,24 @@ test("a batch's brief has a section for each ticket that has siblings, and its p
   const given = JSON.parse(readFileSync(join(directory, FINDINGS_GIVEN_FILE), "utf8")) as ShownRow[];
   const listed = given.map(({ key, siblings }) => [key, siblings !== undefined]);
   assert.deepEqual(listed, [["NBF-1", true], ["NBF-2", false]]);
+  const [first] = JSON.parse(readFileSync(join(directory, FINDINGS_GIVEN_FILE), "utf8")) as PlanDirectoryRow[];
+  assert.equal(first.planDir, join(directory, "plan", "NBF-1"));
   const ownFolder = ticketDirectory(made.settings, "NBF-1");
   assert.ok(existsSync(join(ownFolder, "siblings", "leftovers.md")));
+});
+
+test("the settle step sends a plan that does not answer the siblings back to its planner", async () => {
+  const { made, directory } = await planned({ save: (state) => saveReplayed(state, "NBF-0") });
+  made.store.set(pauseQueue(made.store.get()));
+  writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
+  await endWith(made, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
+  await settled();
+  assert.match(sentBackWords(directory), /has no "## What the siblings left" section/);
+});
+
+test("the section names three files it could not read and counts the rest", () => {
+  const unread = ["a", "b", "c", "d"].map((path) => ({ path, why: "bad", text: null }));
+  const asked = { key: "NBF-1", parent: "NBF-0", full: "/full", title: "## What the siblings left" };
+  assert.match(sectionOf({ files: [], unread: unread.slice(0, 3) }, asked)?.text ?? "", /is missing here: a, b, c\.\n/);
+  assert.match(sectionOf({ files: [], unread }, asked)?.text ?? "", /is missing here: a, b, c and 1 more\./);
 });

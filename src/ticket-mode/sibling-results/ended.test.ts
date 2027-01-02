@@ -1,13 +1,15 @@
 /** When a ticket ends: its leftovers, its parent and the reasons it shares are saved once, and a read that fails is tried again. */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { settled, setup } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { READ_PER_PASS, syncSiblingResults } from "./ended.ts";
-import { leftoversPath } from "./file.ts";
+import { leftoversPath, readAllLeftovers } from "./file.ts";
 import { proposalsOf } from "./proposal.ts";
 import type { LeftoversFile } from "./sibling-results.types.ts";
 
@@ -30,7 +32,7 @@ function boardOf(entries: readonly Entry[], bodies: Record<string, string>) {
   let now = 1;
   const context = { codeHost, store: { get: () => ({ entries }) }, settings: { stateDir: stateDirectory }, now: () => now++ } as unknown as PoolContext;
   return {
-    asked, context, sync: () => syncSiblingResults(context),
+    asked, context, stateDir: stateDirectory, sync: () => syncSiblingResults(context),
     saved: (key: string): LeftoversFile | null => (existsSync(leftoversPath(stateDirectory, key)) ? JSON.parse(readFileSync(leftoversPath(stateDirectory, key), "utf8")) as LeftoversFile : null),
   };
 }
@@ -111,4 +113,23 @@ test("a parent's own shared reason and its children's are one proposal that hide
   const [proposal, ...others] = proposalsOf([board.saved("P-1") as LeftoversFile, board.saved("T-2") as LeftoversFile]);
   assert.deepEqual(others, []);
   assert.match(proposal.title, /^6 places /);
+});
+
+test("the board's refresh saves what a finished ticket left", async () => {
+  const host = createFakeCodeHost();
+  host.seedPull("o/app", 1, { state: "merged", findings: { title: "t", number: 1, body: table("one"), sections: [] } });
+  const made = setup({ max: 1, keys: ["NBF-1"], gh: { run: () => "", calls: [], codeHost: host, host } });
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "o/app", url: pullOf("T-1") }] }, pullStates: { [pullOf("T-1")]: "merged" } }) as Entry) });
+  await made.pool.refreshTracker();
+  await settled();
+  assert.ok(existsSync(leftoversPath(made.settings.stateDir, "NBF-1")));
+});
+
+test("a file whose shared reasons are not as the board writes them is named as unread", async () => {
+  const board = boardOf([finished("T-1")], { "T-1": table("a", "b", "c") });
+  await board.sync();
+  const path = leftoversPath(board.stateDir, "T-1");
+  writeFileSync(path, readFileSync(path, "utf8").replace('"kind": "timing"', '"kind": 5'));
+  const { files, unread } = await readAllLeftovers(board.stateDir);
+  assert.deepEqual([files.length, unread.map(({ why }) => why)], [0, ["it is not a leftovers file"]]);
 });

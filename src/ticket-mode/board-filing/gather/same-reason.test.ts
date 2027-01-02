@@ -2,7 +2,7 @@
  * HEY-656: a shared reason is held for the owner, is never filed by a pass with room under the cap, is filed once and unqueued when released, and stays dismissed
  */
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
@@ -11,7 +11,7 @@ import { loadSignals } from "../../board-signals/store.ts";
 import type { PoolContext } from "../../pool/pool-context.ts";
 import { leftoversPath } from "../../sibling-results/file.ts";
 import { leftover, saveSibling } from "../../sibling-results/sibling-results.test.support.ts";
-import { loadHeld } from "../held/held.ts";
+import { heldPath, loadHeld } from "../held/held.ts";
 import { loadMarks, saveMarks, withDismissed, withReleased } from "../held/marks.ts";
 import { wholeTexts } from "../into-ticket/whole-text.ts";
 import { syncBoardFiling } from "../sweep.ts";
@@ -92,4 +92,27 @@ test("HEY-656: the owner can read which places it is about before deciding", asy
   await board.pass();
   const texts = await wholeTexts({ stateDir: board.stateDir, now: () => NOW }, loadHeld(board.stateDir));
   assert.match(texts.get(ID)?.text ?? "", /- a \(X-1\), open: `The page's own time`/);
+});
+
+test("HEY-656: a later sibling updates the held filing and keeps when it was first held", async () => {
+  const board = await boardOf();
+  await board.pass();
+  await board.sibling("X-2", 9, ["d", "e", "f"]);
+  await board.pass();
+  assert.deepEqual(board.held().map(({ tickets, since }) => [tickets, since]), [[["X-2"], 5]]);
+});
+
+test("HEY-656: a long reason is cut in what the owner reads", async () => {
+  const board = await boardOf();
+  await saveSibling(board.stateDir, { ticket: "X-1", parent: "X-9", at: 6, leftovers: ["a", "b", "c"].map((place) => leftover("X-1", place, `a race ${"x".repeat(1000)}`)) });
+  await board.pass();
+  const texts = await wholeTexts({ stateDir: board.stateDir, now: () => NOW }, loadHeld(board.stateDir));
+  assert.ok((texts.get(ID)?.text ?? "").split("\n").every((line) => line.length < 400));
+});
+
+test("HEY-656: held filings whose tickets are not a list of keys are not read as held", async () => {
+  const board = await boardOf();
+  await board.pass();
+  writeFileSync(heldPath(board.stateDir), readFileSync(heldPath(board.stateDir), "utf8").replace(/"tickets": ?\[[^\]]*\]/, '"tickets": 5'));
+  assert.throws(() => loadHeld(board.stateDir));
 });

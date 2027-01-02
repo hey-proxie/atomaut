@@ -11,3 +11,6 @@ export type ShownRow = { key: string; siblings?: string[] };
 
 /** Writes in a state directory what the siblings left. */
 export type SaveLeft = (stateDirectory: string) => Promise<void> | void;
+
+/** What a test reads of where a row of the findings given has its plan. */
+export type PlanDirectoryRow = { planDir: string };
