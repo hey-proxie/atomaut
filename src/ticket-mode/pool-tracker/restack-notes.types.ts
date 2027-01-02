@@ -32,3 +32,6 @@ export type BelowOfInput = { key: string; candidates: readonly string[]; done: R
 
 /** One stack member to restack, with the facts read of the stack. */
 export type RestackMemberInput = { member: StackMember; facts: Map<string, StackMergeFacts | null> };
+
+/** A member about to be restacked: its pull request, the merged one below it and the head it was read at. */
+export type HeldMergeInput = Readonly<{ url: string; below: string; head: string }>;

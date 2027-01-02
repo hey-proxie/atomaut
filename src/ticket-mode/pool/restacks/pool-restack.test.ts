@@ -47,6 +47,69 @@ const stackedRun = (run: StackedRunGiven): Entry => {
 /** The run of the bottom member, whose pull request merged. */
 const bottomRun = (): Entry => ({ ticket: { key: "A11-1" }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: BOTTOM }] }, pullStates: { [BOTTOM]: "merged" } }) as unknown as Entry;
 
+const MERGE_COMMIT = "9".repeat(40);
+
+/** What the clone of the repository answers of the merge below: the head holds it, it does not, or git lacks a commit. */
+const HOLDS: Readonly<Record<string, string | null>> = { holds: null, lacks: "exit status 1", unknown: "fatal: Not a valid commit name" };
+
+test("HEY-666: a pull request whose head holds the merge of the member below is not restacked, on this sweep or the next", async () => {
+  const { sweep, run, updates, asked } = mergedWorld("holds");
+  await sweep();
+  await sweep();
+  assert.deepEqual(updates(), []);
+  assert.equal(run().retargets, undefined, "and gets no note");
+  assert.deepEqual(asked, [`/clones/agent-org merge-base --is-ancestor ${MERGE_COMMIT} ${NEXT_HEAD}`], "asked once");
+});
+
+test("HEY-666: a pull request that holds the merge and nothing of its own is restacked, so that it is later closed", async () => {
+  const made = mergedWorld("holds");
+  present(made.host.pullAt(NEXT), "the pull request of the next stack member").files = [".changeset/next.md"];
+  await assertRestacked("no file of its own", made);
+});
+
+test("HEY-666: a pull request that lacks the merge, or of which that cannot be told, is restacked", async () => {
+  const cases = {
+    "its head lacks the merge": mergedWorld("lacks"),
+    "git lacks a commit": mergedWorld("unknown"),
+    "the host names no merge commit": mergedWorld("holds", { mergeCommit: null }),
+    "the repository has no clone here": mergedWorld("holds", { clones: {} as never }),
+    "the host cannot read the merge": mergedWorld("holds", { codeHost: withoutMergeRead }),
+  };
+  for (const [name, made] of Object.entries(cases)) await assertRestacked(name, made);
+});
+
+/** The code host `host` with no way to read how a pull request ended. */
+const withoutMergeRead: NonNullable<WorldOver["codeHost"]> = (host) => ({ ...host, updateBranch: host.updateBranch, readPullMerge: undefined });
+
+/** One sweep of the world `made`, the case `name`, restacks the next member and says so. */
+async function assertRestacked(name: string, made: ReturnType<typeof mergedWorld>): Promise<void> {
+  await made.sweep();
+  assert.deepEqual(made.updates(), [`${NEXT} ${NEXT_HEAD}`], name);
+  assert.deepEqual(made.run().retargets, { [NEXT]: "#2 restacked on main after #1 merged" }, name);
+}
+
+/**
+ * A stack whose bottom member the code host says merged as `mergeCommit`, over a clone that answers `ancestry` to whether the next member's head holds it.
+ * @param ancestry the case of {@link HOLDS}
+ * @param over what the test sets over that
+ * @param over.mergeCommit the commit the host names, or null for none
+ * @param over.codeHost the code host the sweep uses, built from the fake one
+ * @param over.clones the repositories the machine clones, by name
+ */
+function mergedWorld(ancestry: keyof typeof HOLDS, { mergeCommit = MERGE_COMMIT as string | null, codeHost = undefined as WorldOver["codeHost"], clones = { "agent-org": "/clones/agent-org" } } = {}) {
+  const made = world({ codeHost });
+  present(made.host.pullAt(BOTTOM), "the merged pull request").ended = { mergeCommit: mergeCommit ?? undefined };
+  const asked: string[] = [];
+  Object.assign(made.ctx.settings, { clones });
+  Object.assign(made.ctx, { git: async (cwd: string, arguments_: string[]) => {
+    asked.push(`${cwd} ${arguments_.join(" ")}`);
+    const refusal = HOLDS[ancestry];
+    if (refusal !== null) throw new Error(refusal);
+    return "";
+  } });
+  return { ...made, asked };
+}
+
 /**
  * The code host answers that each pull request conflicts with its base.
  * @param host the fake code host to answer on

@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { waitsOn } from "../pull-status-and-notes/status-and-holds.ts";
 import { waitNote } from "../pull-status-and-notes/waits-text.ts";
+import { waitingOnCrashed } from "../run-view/card-note.ts";
 import type { ViewEntry } from "../view-types-and-filters.ts";
 import { crashedHoldsNote, crashedRunOf, isCrashedBlocker } from "./crashed-blockers.ts";
 
@@ -77,4 +78,11 @@ test("past the day's bound the crashed run's card says how many restarts there w
 
 test("a crashed run nothing waits on has no line", () => {
   assert.equal(crashedHoldsNote(crashed(), [], AT), null);
+});
+
+test("HEY-666: the crashed run's card also names a running ticket whose worker declared a wait on it", () => {
+  const running = { ticket: { key: "A11-240" }, phase: "running", working: { reason: "w", at: AT, waiting: true, waits: [{ kind: "ticket", key: "A11-231", until: "merged" }] } } as unknown as ViewEntry;
+  const woken = { ticket: { key: "A11-241" }, phase: "running", working: { reason: "w", at: AT, waits: [{ kind: "ticket", key: "A11-231", until: "merged" }] } } as unknown as ViewEntry;
+  assert.deepEqual(waitingOnCrashed("A11-231", [crashed(), behind(), running, woken]), ["A11-232", "A11-240"]);
+  assert.deepEqual(waitingOnCrashed("A11-231", [{ ticket: { key: "A11-231" }, phase: "running" } as unknown as ViewEntry, running]), [], "a ticket that did not crash holds nobody on a crash");
 });

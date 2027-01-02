@@ -12,6 +12,7 @@ import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool-herdr.ts";
 import { batchDirectory } from "../pool/pool-paths.ts";
+import { markOutcomeStale } from "../pool-settle/pool-outcome.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
@@ -323,6 +324,42 @@ async function assertNotToldWhile(made: Made, retries: "attachRetries" | "writeR
   const { kind } = await tellDecision(context, KEY);
   assert.equal(kind, "not-told");
 }
+
+/** Write the outcome a worker ends its run with into `made`'s run folder. */
+function writeResult(made: Pick<Made, "fixture">): void {
+  writeFileSync(join(ticketDirectory(made.fixture.settings, KEY), "outcome.json"), JSON.stringify({ kind: "ready-pr", prs: [{ repo: "r", url: "https://github.com/x/r/pull/1" }] }));
+}
+
+test("HEY-666: a run that has written its final result is typed nothing, and its given text stays", async () => {
+  const made = await workingRun();
+  writeResult(made);
+  made.owe();
+  assert.deepEqual(await made.pool.tellDecision(KEY), { kind: "not-told", why: "its run has written its result, which the board is still recording" });
+  assert.equal(made.lines().length, 0);
+  assert.equal(made.entry().briefedAgainst?.description, BEFORE);
+});
+
+test("HEY-666: a result written while the line is being sent leaves the given text as it was", async () => {
+  const made = await workingRun();
+  const pool = made.fixture.restart({ herdr: (arguments_: string[]) => {
+    if (arguments_.includes("prompt")) writeResult(made);
+    return made.fixture.herdr.run(arguments_);
+  } });
+  made.owe();
+  assert.deepEqual(await pool.tellDecision(KEY), { kind: "told" });
+  assert.equal(made.lines().length, 1);
+  assert.equal(made.entry().briefedAgainst?.description, BEFORE);
+  assert.equal(made.entry().ticketChanges, undefined);
+});
+
+test("HEY-666: a run sent back for another result is told, whatever its old outcome says", async () => {
+  const made = await workingRun();
+  writeResult(made);
+  markOutcomeStale(ticketDirectory(made.fixture.settings, KEY), Date.now() + 60_000);
+  made.owe();
+  assert.deepEqual(await made.pool.tellDecision(KEY), { kind: "told" });
+  assertToldOnce(made);
+});
 
 /** The files a telling wrote into `made`'s run folder. */
 function addedFiles(made: Made): string[] {

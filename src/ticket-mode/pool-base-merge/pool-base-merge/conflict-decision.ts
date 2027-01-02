@@ -102,7 +102,7 @@ function listingPlace(context: PoolContext, url: string, base: string | null): L
  * @param context.settings the pool's settings, which name the clones and the primary's owner
  * @param url the pull request's address
  */
-function cloneOfPull({ settings }: PoolContext, url: string): string | undefined {
+export function cloneOfPull({ settings }: PoolContext, url: string): string | undefined {
   const repository = repositorySlugOf(url);
   return repository === null ? undefined : cloneOfRepository(settings.clones, repository, { code: [], owner: repository.split("/", 1)[0], remote: keptOriginOf })?.path;
 }

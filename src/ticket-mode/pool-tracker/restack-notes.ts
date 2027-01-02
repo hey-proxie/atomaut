@@ -1,6 +1,8 @@
 /** The restack and the follow of a finished run's stack: the member below that merged is found, its open member is brought up to date, and what each pull request needs said (A11-248, HEY-89). */
+import { attemptAsync } from "../../lib/attempt.ts";
 import { doesMergeBase, doesResumeOnConflict } from "../board-view/pull-status-and-notes/pull-watch.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { cloneOfPull } from "../pool-base-merge/pool-base-merge/conflict-decision.ts";
 import { followBelow, isFollowNote } from "../pool-base-merge/pool-follow-below.ts";
 import type { FollowSweep } from "../pool-base-merge/pool-follow-below.types.ts";
 import { applyRestackOutcome, settleWithoutRestack } from "../pool-base-merge/pool-restack-close.ts";
@@ -11,9 +13,9 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { isConflictRoundLeft } from "../queue/rounds/queue-conflict-rounds.ts";
 import type { ConflictAt, ConflictOn } from "../queue/rounds/queue-conflict-rounds.types.ts";
 import { isMergeable } from "../stacked-pulls/stack-rebase.ts";
-import { isEmptyMemberNote, isRestackedNote, isRestackNote, restackedAfter, restackStep } from "../stacked-pulls/stack-restack.ts";
+import { hasOwnFile, isEmptyMemberNote, isRestackedNote, isRestackNote, restackedAfter, restackStep } from "../stacked-pulls/stack-restack.ts";
 import type { ConflictRound, RestackBelow } from "../stacked-pulls/stack-restack.types.ts";
-import type { BelowOfInput, MergedNote, MutableSweep, NoteTest, OpenedMember, RestackEachInput, RestackMemberInput, RestackSweep, SweepFollowsInput, SweepRestacksInput } from "./restack-notes.types.ts";
+import type { BelowOfInput, HeldMergeInput, MergedNote, MutableSweep, NoteTest, OpenedMember, RestackEachInput, RestackMemberInput, RestackSweep, SweepFollowsInput, SweepRestacksInput } from "./restack-notes.types.ts";
 import { factsOf } from "./stack-merge-notes.ts";
 
 
@@ -109,7 +111,7 @@ function canRestack(context: PoolContext): boolean {
 }
 
 /**
- * One open member of a stack: merge the default branch into it when the member below has merged and it has not been done, and say what happened. The base this conflict would be against is the default branch as it is once the member below has merged: the same merged pull request again is the same base (A11-374). Null: nothing is decided for it, so its note stands.
+ * One open member of a stack: merge the default branch into it when the member below has merged, it has not been done and the member does not hold that merge already, and say what happened. The base this conflict would be against is the default branch as it is once the member below has merged: the same merged pull request again is the same base (A11-374). Null: nothing is decided for it, so its note stands.
  * @param context the pool's context
  * @param entry the run's entry
  * @param where the member and the sweep's merge-facts read
@@ -120,10 +122,61 @@ async function restackMember(context: PoolContext, entry: Entry, { member, facts
   const open = await openedMember(context, entry, { member, facts });
   if (open === null) return null;
   const { url, key, previous, done, below, read } = open;
-  const at: ConflictAt = { base: `merged ${below.url}` };
   const step = restackStep({ facts: read, below, done, previousNote: previous });
   if (!step.restack) return settleWithoutRestack(context, entry, { url, below, done, read, previousNote: previous, note: step.note, mayWrite: () => isWritableNow(context, key) });
+  return await settleHeldMerge(context, { url, below: below.url, head: read.head }) ?? askRestack(context, entry, open);
+}
+
+/**
+ * What the sweep decides for a member that already holds the merge of the member below: nothing is pushed and nothing is said, and the member is remembered, so it is not asked again. Null when it does not hold it, and for a member
+ * with no file of its own: that one is restacked as any other, since the note the restack writes is what has it read again and closed.
+ * @param context the pool's context
+ * @param member the open member, the member below it and its head
+ */
+async function settleHeldMerge(context: PoolContext, member: HeldMergeInput): Promise<MemberRestack | null> {
+  if (!(await doesHoldMerge(context, member)) || !(await hasOwnChanges(context, member.url))) return null;
+  context.restacked.set(member.url, { merged: member.below });
+  return { note: null, moved: false, feedback: null };
+}
+
+/** Whether the pull request at `url`, read on `context`, lists a file of its own, which settles that it is not empty. The read is for its files, which no account's words change, so it names no account as the board's own. */
+async function hasOwnChanges(context: PoolContext, url: string): Promise<boolean> {
+  const read = await context.codeHost.readPullFeedback(url, "");
+  return read !== null && hasOwnFile(read.files);
+}
+
+/**
+ * Whether the pull request at `url` already holds the merge of the member below it, as one opened after that merge does (HEY-666): the commit the code host says the member below merged as is an ancestor of its head, asked in the
+ * clone of its repository. False also when that cannot be told: a code host with no `readPullMerge` or that names no commit, no clone here, or a git that lacks either commit. The restack is then asked of the code host.
+ * @param context the pool's context
+ * @param member the open member, the member below it and its head
+ * @param member.url the open member's pull request
+ * @param member.below the merged pull request below it
+ * @param member.head the head the open member was read at
+ */
+async function doesHoldMerge(context: PoolContext, { url, below, head }: HeldMergeInput): Promise<boolean> {
+  const merge = await context.codeHost.readPullMerge?.(below);
+  const commit = merge?.mergeCommit ?? null;
+  if (commit === null) return false;
+  const clone = cloneOfPull(context, url);
+  if (clone === undefined) return false;
+  const asked = await attemptAsync(() => context.git(clone, ["merge-base", "--is-ancestor", commit, head]));
+  return asked.ok;
+}
+
+/**
+ * Ask the code host to merge the default branch into the member `open` of the stack of the run `entry`, where the run may still be written to, and say what came of it. Null where it may not.
+ * @param context the pool's context
+ * @param entry the run's entry
+ * @param open the member's restack reading
+ * @param open.url the member's pull request
+ * @param open.key the run's key
+ * @param open.below the member below it, merged
+ * @param open.read the member's merge facts
+ */
+async function askRestack(context: PoolContext, entry: Entry, { url, key, below, read }: OpenedMember): Promise<MemberRestack | null> {
   if (!isWritableNow(context, key)) return null;
+  const at: ConflictAt = { base: `merged ${below.url}` };
   const result = await askUpdate(context, url, read.head);
   return applyRestackOutcome(context, { key, url, read, below, round: conflictRoundOf(entry, { [url]: at }), at, result });
 }

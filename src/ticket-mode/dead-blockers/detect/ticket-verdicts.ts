@@ -1,6 +1,7 @@
 // @ts-check
 /** Where a ticket stands: alive, unknown, followed on through its waits, or dead for a reason. */
 import type { Blocker, Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
+import { pullAnswer } from "../../board-view/pull-requests/pull-answer.ts";
 import { waitsOn } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { isAwaitingNextPass } from "../../board-view/steps/plan-steps/after-merge.ts";
 import { CONCLUDED, openPulls, pullsOf,RESULT_KINDS } from "../../board-view/view-types-and-filters.ts";
@@ -14,7 +15,7 @@ import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { leftToAPersonBy } from "../../queue/run-log.ts";
 import { queueToContinue } from "../../queue/steps/queue-next-step.ts";
 import { isFollowed } from "../../unblocked/detect.ts";
-import type { Board, Edge, Verdict } from "../detect.types.ts";
+import type { Board, Edge, Reached, Verdict } from "../detect.types.ts";
 
 /** The most of an outcome's reason a signal repeats. */
 const REASON_LIMIT = 160;
@@ -30,32 +31,38 @@ const UNKNOWN: Verdict = { kind: "unknown" };
 const blockerEdges = (entry: Entry, entries: readonly Entry[]): Edge[] => waitsOn(entry, entries).map(({ key, state, status }) => ({ key, state, status, blocks: true }));
 
 /**
- * Where the run `entry` leaves its ticket. A queued one waits on its blockers or is due to start, one starting or running is at work, and a finished one is judged by what it ended in.
+ * Where the run `entry` leaves its ticket. A queued one waits on its blockers or is due to start, one starting or running is at work unless its worker declared a wait on other tickets, and a finished one is judged by what it ended in.
  * @param board what the walk reads
  * @param entry the ticket's run
- * @param edge the wait that reached it
+ * @param reached how the walk came to it
+ * @param reached.edge the wait that reached it
+ * @param reached.declared the other tickets its worker declared a wait on, if any
  */
-export function onBoardVerdict(board: Board, entry: Entry, edge: Edge): Verdict {
-  if (entry.phase === "queued") {
-    const next = blockerEdges(entry, board.queue.entries);
-    return next.length === 0 ? ALIVE : { kind: "follow", next };
-  }
-  return entry.phase === "finished" ? finishedVerdict(board, entry, edge) : ALIVE;
+export function onBoardVerdict(board: Board, entry: Entry, { edge, declared = [] }: Reached): Verdict {
+  if (entry.phase === "finished") return finishedVerdict(board, entry, edge);
+  const next = entry.phase === "queued" ? blockerEdges(entry, board.queue.entries) : declared.map((key) => ({ key, blocks: false }));
+  return next.length === 0 ? ALIVE : { kind: "follow", next };
 }
 
 /**
- * Where the finished run `entry` leaves its ticket: alive when the tracker has settled it, it is in review, the board is reading what its merged pull requests declared, or it starts its next pass itself; followed when it waits on a ticket; a crash is the `crashed` item's; else dead.
+ * Where the finished run `entry` leaves its ticket: alive when the tracker has settled it, it is in review and not parked on a person, the board is reading what its merged pull requests declared, or it starts its next pass itself; followed when it waits on a ticket; a crash is the `crashed` item's; else dead.
  * @param board what the walk reads
  * @param entry the finished run
  * @param edge the wait that reached it
  */
 function finishedVerdict(board: Board, entry: Entry, edge: Edge): Verdict {
   const { key } = entry.ticket;
-  if (doesWaitEndIn(entry.trackerState ?? "") || isStillUnderWay(entry)) return ALIVE;
+  if (doesWaitEndIn(entry.trackerState ?? "") || isMovingByItself(entry)) return ALIVE;
   if (entry.waitingOnTicket !== undefined) return { kind: "follow", next: [{ key: entry.waitingOnTicket.key, blocks: false }] };
   if (crashedRunOf(key, board.queue.entries) !== null) return ALIVE;
   return { kind: "dead", why: `${endOf(entry)}, and the tracker says ${edge.status || entry.ticket.status}`, start: startOfFinished(entry) };
 }
+
+/** Whether more of the finished run `entry` comes with nobody asked for anything first. PURE. */
+const isMovingByItself = (entry: Entry): boolean => !isParkedOnAPerson(entry) && isStillUnderWay(entry);
+
+/** Whether the finished run `entry` asks a person, who has not answered on its pull request ({@link pullAnswer}), and keeps its terminal for the answer: nothing moves it, an open pull request included, until they give it (HEY-666). PURE. */
+const isParkedOnAPerson = (entry: Entry): boolean => isParked(entry) && entry.outcome?.kind === "needs-human" && pullAnswer(entry) === null;
 
 /** Whether the finished run `entry` is not over: a pull request is open, the board is reading what its merged ones declared, or its next pass is due. PURE. */
 const isStillUnderWay = (entry: Entry): boolean => openPulls(entry).length > 0 || isAwaitingNextPass(entry) || isAwaitingDeclaration(entry);

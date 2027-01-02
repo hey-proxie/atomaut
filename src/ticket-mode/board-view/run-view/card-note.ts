@@ -21,6 +21,7 @@ import type { ViewEntry } from "../view-types-and-filters.ts";
 import { crashedHoldsNote, crashedRunOf, isCrashedBlocker, isParked } from "../waits/crashed-blockers.ts";
 import { criticalPathNote } from "../waits/critical-path.ts";
 import { cycleNote } from "../waits/wait-cycles.ts";
+import { declaredWaits } from "../waits-on.ts";
 import type { CardNoteContext } from "./card-note.types.ts";
 import { publishingOffLine } from "./publishing-off.ts";
 import { readoptNote } from "./readopt-note.ts";
@@ -61,11 +62,16 @@ function stackedLine(entry: QueueListEntry, entries: readonly ViewEntry[]): stri
   return stacked.length > 0 ? stackNote(stacked, entry.overlapStack) : null;
 }
 
-/** The keys of the queued tickets of `entries` that wait on a crashed run of ticket `key`, or none when the run is not a crashed one (A11-399). A ticket whose blocker `key` will never finish (canceled, a duplicate: it holds nothing, A11-497) or that its worker stopped for does not wait on the crash. PURE. */
+/**
+ * The keys of the tickets of `entries` that wait on a crashed run of ticket `key`, or none when the run is not a crashed one (A11-399): the queued ones it holds back, and the starting or running ones whose worker declared a wait
+ * on it (HEY-666). A blocker that will never finish (canceled, a duplicate) holds no queued ticket (A11-497). The card's line and the `crashed` item both read it. PURE.
+ */
 export function waitingOnCrashed(key: string, entries: readonly ViewEntry[]): string[] {
   if (crashedRunOf(key, entries) === null) return [];
-  const doesWait = (other: ViewEntry): boolean => waitsOn(other, entries).some((blocker) => blocker.key === key && isCrashedBlocker(other, blocker, entries));
-  return entries.filter((other) => other.phase === "queued" && doesWait(other)).map((other) => other.ticket.key);
+  const declared = declaredWaits(entries);
+  const doesWait = (other: ViewEntry): boolean =>
+    other.phase === "queued" ? waitsOn(other, entries).some((blocker) => blocker.key === key) : (declared.get(other.ticket.key) ?? []).includes(key);
+  return [...new Set(entries.filter(doesWait).map((other) => other.ticket.key))];
 }
 
 /** What the board did with the run `entry` and why it stands where it does, as `context` has the board. PURE. */

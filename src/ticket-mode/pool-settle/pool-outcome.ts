@@ -52,15 +52,26 @@ export function markOutcomeStale(directory: string, since: number): void {
 }
 
 /**
+ * Whether the worker has written how its run ended: an outcome that is not stale and is no `working` one, which only says the run waits. Such a run takes no more words, although no pass may have settled it yet. A file that is
+ * not a valid outcome counts, until the board sends the run back.
+ * @param directory the run's folder
+ */
+export function isResultWritten(directory: string): boolean {
+  return isOutcomeWritten(directory) && parseOutcome(textIfThere(join(directory, OUTCOME_FILE)) ?? "").kind !== "working";
+}
+
+/**
  * Whether the worker wrote the outcome file beside `directory` since its run was marked stale. A file the run parked on is no outcome for the board either, so a
  * worker that ends with none ends the run with none, as the stop hook judges it (A11-152).
  */
 export function isOutcomeWritten(directory: string): boolean {
   const path = join(directory, OUTCOME_FILE);
   if (!existsSync(path)) return false;
-  const mark = join(directory, STALE_OUTCOME_FILE);
-  return !isStale(statSync(path).mtimeMs, existsSync(mark) ? readFileSync(mark, "utf8") : undefined);
+  return !isStale(statSync(path).mtimeMs, textIfThere(join(directory, STALE_OUTCOME_FILE)));
 }
+
+/** The text of the file at `path`, or undefined when there is none. */
+const textIfThere = (path: string): string | undefined => (existsSync(path) ? readFileSync(path, "utf8") : undefined);
 
 /**
  * The outcome a worker's file holds, read as the board reads it. A talk session's stop only says it waits for the person in its terminal, so its escalation is not read from the card.

@@ -258,6 +258,55 @@ test("a planning run is not prompted when its ticket changes: its plan is stampe
   assert.equal(made.entry("NBF-1").ticketChanges, undefined);
 });
 
+test("HEY-666: a description change is neither sent to a worker that has written its result, nor counted as given when the result comes while it is sent", async () => {
+  for (const writtenAt of ["before", "during"] as const) await assertNotGiven(writtenAt);
+});
+
+/** A worker whose result is written `writtenAt` the sending of its ticket's change: it is sent one line at most, and the change is not recorded as given. */
+async function assertNotGiven(writtenAt: "before" | "during"): Promise<void> {
+  const world = followed(["NBF-1"]);
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: world.tracker });
+  await made.pool.tick();
+  const outcome = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
+  const write = (): void => writeFileSync(outcome, JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
+  const prompts = () => made.fakeHerdr.calls.filter((commandArguments) => commandArguments.includes("prompt"));
+  made.fakeHerdr.calls.length = 0;
+  if (writtenAt === "before") write();
+  else made.fakeHerdr.calls.push = (...calls) => {
+    if (calls.some((commandArguments) => commandArguments.includes("prompt"))) write();
+    return Array.prototype.push.apply(made.fakeHerdr.calls, calls);
+  };
+  world.edit("NBF-1", FIT_AND_REPLAY);
+  await made.pool.refreshTracker();
+  assert.equal(prompts().length, writtenAt === "before" ? 0 : 1, writtenAt);
+  assert.equal(made.entry("NBF-1").ticketChanges, undefined, writtenAt);
+  assert.equal(made.entry("NBF-1").briefedAgainst?.description, FIT, writtenAt);
+}
+
+test("HEY-666: a Decision added after the planner wrote its result is not typed to it, and its plan is left stale", async () => {
+  const world = followed(["NBF-1"]);
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"] });
+  await made.pool.tick();
+  made.status.set(herdrName("NBF-1"), "working");
+  await made.pool.tick();
+  made.store.set(pauseQueue(made.store.get()));
+  const directory = ticketDirectory(made.settings, "NBF-1");
+  writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
+  made.fakeHerdr.calls.length = 0;
+  world.edit("NBF-1", `${FIT}\n\n## Decisions (the chairman, 2026-10-24)\n\n* **Decision:** No new capture.\n`);
+  await made.pool.refreshTracker();
+  await made.pool.tick();
+  await settled();
+  assert.equal(made.fakeHerdr.calls.some((commandArguments) => commandArguments.includes("prompt")), false);
+  made.status.set(herdrName("NBF-1"), "idle");
+  await made.pool.tick();
+  await settled();
+  await made.pool.refreshTracker();
+  assert.equal(made.entry("NBF-1").plannedAgainst?.hash, descriptionHash(FIT));
+  assert.equal(reasonOf(made.entry("NBF-1")).line, "ticket changed since plan, re-planning first");
+});
+
 test("a blocker's merged findings appear in the dependent's planning brief, and its queued run says what it learns from", async () => {
   const { world, gh } = blockedByMerged(["NBF-1"]);
   const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
