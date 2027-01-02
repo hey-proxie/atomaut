@@ -129,6 +129,11 @@ test("HEY-675: a stopped run that closed notes is told with its own counts, the 
   assert.deepEqual(told, { line: "Triage: the last run was stopped 3 h 0 min ago, as starts were held back: filed 0, closed 1, left 0 for you", notes: [["filed", 0], ["closed", 1], ["left_for_owner", 0]] });
 });
 
+test("HEY-675: with no run left that judged, a run that only did what was left is still told as a run", async () => {
+  const { line } = await toldOf([recorded(NOW, { notes: 0 })]);
+  assert.equal(line, "Triage: last ran 3 h 0 min ago: filed 0, closed 0, left 0 for you");
+});
+
 testEach("HEY-675: a board where triage is not running says which way", [
   { name: "no block", settings: undefined, said: "Triage: off" },
   { name: "not enabled", settings: { ...ACTING, enabled: false }, said: "Triage: off" },

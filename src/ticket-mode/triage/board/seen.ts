@@ -61,7 +61,7 @@ export async function triageSeen(ask: SeenAsk): Promise<TriageSeen> {
  */
 function seenOf(kept: TriageRecord, groups: readonly HeldGroup[], at: SeenAt): TriageSeen {
   const { lastDone, verdicts } = kept;
-  const lastRun = kept.lastRun !== null && isIdle(kept.lastRun) ? lastDone : kept.lastRun;
+  const lastRun = kept.lastRun !== null && isIdle(kept.lastRun) ? lastDone ?? kept.lastRun : kept.lastRun;
   const last = lastRun === null ? null : runSeen(lastRun, kept);
   const good = lastDone === null ? null : runSeen(lastDone, kept);
   return {
