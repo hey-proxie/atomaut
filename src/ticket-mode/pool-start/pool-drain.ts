@@ -10,7 +10,7 @@ import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { clockOf } from "../board-view/run-view/update-banner.ts";
 import type { UpdateNote } from "../board-view/run-view/update-banner.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
+import { herdrRefusal } from "../pool/pool-herdr.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { endPublish, endWriter, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
@@ -18,6 +18,7 @@ import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcome
 import { isLive, isWriterLive, LIVE } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { writerFailed } from "../queue-store/queue.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
 import type { DrainStore } from "./pool-drain.types.ts";
 
 export const defaultDrainStore = (): DrainStore => {
@@ -157,14 +158,14 @@ async function didStopEntry(context: PoolContext, entry: Entry, target: string):
 /**
  * Close a run's workspace, to stop it `forWhat` (the log's words: "for the update"). True when it is closed or already gone; false, said in the log, when herdr refuses for another reason: the agent may still be
  * running, so the run is not queued again beside it, and the next tick tries again. It is asked without holding the loop (A11-282): a close takes 250 ms to 1 s, and the board thread answers every write meanwhile.
- * @param context the pool's context, whose herdr call closes the workspace
+ * @param context the pool's context, whose terminals close the workspace
  * @param entry the run whose workspace is closed
  * @param forWhat what the close is for, in the log's words
  */
 export async function isClosedOrGone(context: PoolContext, entry: Entry, forWhat: string): Promise<boolean> {
   const { workspace } = entry;
   if (workspace === undefined) return true;
-  const closed = await attemptAsync(() => context.herdrCall(["--session", context.session.session, "workspace", "close", workspace], HERDR_CALL_MS));
+  const closed = await attemptAsync(() => terminalsOf(context).close(workspace));
   if (closed.ok) return true;
   return wasGoneWhenRefused(entry, forWhat, closed.error);
 }

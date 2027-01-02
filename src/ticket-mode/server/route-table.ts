@@ -4,6 +4,7 @@
 import { PluginCommandRefusalError } from "../../plugins/management/manage/refusal.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";
 import { filingsRoute } from "../board-filing/route.ts";
+import { reopenRoute } from "../board-filing/route/reopen.ts";
 import { budgetRoute } from "../board-routes/budget-route.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
@@ -81,7 +82,7 @@ export async function routeApi(request: BoardRequest): Promise<[number, unknown]
  * @param board what holds the settings, the queue and the clock
  * @param request the request's method, path, body and query
  */
-function storeRoute(board: Board, request: RequestParts): [number, unknown] | undefined {
+function storeRoute(board: Board, request: RequestParts): [number, unknown] | Promise<[number, unknown]> | undefined {
   const { settings, store, now } = board;
   const { method, path, body, query } = request;
   const { stateDir } = settings;
@@ -91,7 +92,7 @@ function storeRoute(board: Board, request: RequestParts): [number, unknown] | un
     ?? sessionAsksRoute(asks, { method, path, query })
     ?? sessionAnswerRoute(asks, { method, path, body })
     ?? boardSignalsRoute({ stateDir, now }, method, path)
-    ?? filingsRoute({ stateDir, now, onBoard: () => keysOnBoard(store.get()) }, { method, path, body, query });
+    ?? filingsRoute({ stateDir, now, onBoard: () => keysOnBoard(store.get()) }, { method, path, body, query }) ?? reopenRoute({ stateDir, now }, { method, path, body });
 }
 
 /**

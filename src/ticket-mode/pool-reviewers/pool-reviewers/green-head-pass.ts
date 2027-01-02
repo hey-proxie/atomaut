@@ -1,6 +1,7 @@
 // @ts-check
 /** The early pass: a head whose checks just went green gets its first reviewer within minutes. */
 import { isSamePull as samePull, repositorySlugOf } from "../../board-view/pull-url.ts";
+import { refreshHostClones } from "../../host-clones/host-clones.ts";
 import { endReviewHolds, reconcileHolds, retryReviewHolds } from "../../merge-holds/review.ts";
 import { goingOnWhileClaimsWait } from "../../outside-calls/claim-retry.ts";
 import { isBoardStopping, untilStop } from "../../pool/board-stop.ts";
@@ -8,6 +9,7 @@ import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port/clone-repositories.ts";
 import { isGreenHeadDue } from "../green-head-due.ts";
 import { leaveIfTaken } from "../rereview-starts/look-guard.ts";
+import { showStandingRefusals } from "../reviewer-look/refusal-card.ts";
 import { adoptRememberedReviewers } from "../reviewer-start-attempts/memory-file.ts";
 import type { UrlsTake } from "./green-head-pass.types.ts";
 import { reviewPull } from "./pull-look.ts";
@@ -20,10 +22,12 @@ import { reviewPull } from "./pull-look.ts";
  * @param context the pool
  */
 export async function startGreenReviewers(context: PoolContext): Promise<void> {
+  await refreshHostClones(context);
   const { reviewer } = context;
   if (reviewer === undefined) return endReviewHolds(context);
   adoptRememberedReviewers(context);
   await goingOnWhileClaimsWait(context, (take) => reviewGreenRepositories(context, take));
+  showStandingRefusals(context);
   if (!isBoardStopping()) await retryReviewHolds(context);
 }
 

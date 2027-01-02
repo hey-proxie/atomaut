@@ -2,9 +2,10 @@
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { afterMergeQueueView, afterMergeTicketView } from "../after-merge/route.ts";
 import { ENDED_TICKETS } from "../board-view/file-holds/overlap-hold/holding-runs.ts";
+import { isNoReviewerLine } from "../board-view/pull-reviews/pull-review-state.ts";
 import { rereviewedBlocks } from "../board-view/pull-reviews/rereviewing.ts";
 import type { CiView } from "../board-view/run-view/ci-note.types.ts";
-import type { StartPlace } from "../board-view/view-types-and-filters.ts";
+import { openPulls, type StartPlace } from "../board-view/view-types-and-filters.ts";
 import { doesWaitEndIn } from "../board-view/waits-on.ts";
 import { ciViewOf } from "../ci-spend/view.ts";
 import { idleFillQueueView } from "../idle-fill/figures.ts";
@@ -17,7 +18,7 @@ import { isTicketWriter } from "../queue/writer-modes.ts";
 import { repositoryHoldOf } from "../repo-holds/holds.ts";
 import { shortRunTurns } from "../short-run-turn/turn.ts";
 import { startPlaces } from "../start-order/start-place.ts";
-import type { ListTicket, QueueEntryView, RepositoryHoldField, RereviewingField, StartPlaceField, ViewBoard } from "./queue-view.types.ts";
+import type { ListTicket, NoReviewerField, QueueEntryView, RepositoryHoldField, RereviewingField, StartPlaceField, ViewBoard } from "./queue-view.types.ts";
 
 /**
  * The fields of a run the list pages read. It is the fields of `ViewEntry` (`board-view/view-types-and-filters.ts`), which every function the pages run on a run is typed by, and `tokens`, which a row draws. The UI's types
@@ -43,6 +44,8 @@ export type QueueListEntry = Readonly<Omit<Pick<Entry, (typeof LIST_FIELDS)[numb
   repoHold?: Readonly<{ repo: string; reason: string }>;
   /** Set on a run with a pull request the reviewer is looking at again (HEY-277, HEY-325): see `ViewEntry.rereviewing`. */
   rereviewing?: readonly string[];
+  /** Set on a run with a pull request whose reviewer has long been refused (HEY-706): see `ViewEntry.noReviewer`. */
+  noReviewer?: Readonly<Record<string, string>>;
   /** Set on a queued run that can start or keeps its planner's slot (HEY-276): see `ViewEntry.startPlace`. */
   startPlace?: StartPlace;
 }>;
@@ -92,7 +95,7 @@ export function queueView(board: ViewBoard) {
   const now = (board.now ?? Date.now)();
   const places = startPlaces(stored, now);
   const shortRuns = shortRunTurns(stored, now);
-  const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repositoryHoldField(entry, stored), ...rereviewingField(entry, pulls), ...startPlaceField(places.get(entry.ticket.key)) }));
+  const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repositoryHoldField(entry, stored), ...rereviewingField(entry, pulls), ...noReviewerField(entry, pulls), ...startPlaceField(places.get(entry.ticket.key)) }));
   return { ...queue, entries, shortRuns, live: liveRunsOf(board.store.get()), publishWhen: board.settings.publishWhen, openedPullLog: openedPullLog(stored.runLog), writers: (queue.writers ?? []).filter(isTicketWriter).map((run, _, runs) => shownWriter(run, runs)), held: board.pool.held?.() ?? null, pulls, claimWarning: board.pool.claimWarning?.() ?? null, hostAlerts: board.pool.hostAlerts?.() ?? [], update: board.update(),
     ...afterMergeQueueView(board.settings.stateDir, (board.now ?? Date.now)()), ...idleFillQueueView(board.settings, (board.now ?? Date.now)()) };
 }
@@ -117,6 +120,12 @@ function repositoryHoldField(entry: Entry, queue: Queue): RepositoryHoldField {
 function rereviewingField(entry: Entry, pulls: Readonly<Record<string, string>>): RereviewingField {
   const rereviewing = rereviewedBlocks(entry, pulls);
   return rereviewing.length === 0 ? {} : { rereviewing };
+}
+
+/** The lines, of all the lines `pulls`, of the open pull requests of `entry` whose reviewer has long been refused, as the run is sent them (HEY-706): `{ noReviewer }`, or nothing. PURE. */
+function noReviewerField(entry: Entry, pulls: Readonly<Record<string, string>>): NoReviewerField {
+  const refused = openPulls(entry).flatMap(({ url }): [string, string][] => (isNoReviewerLine(pulls[url]) ? [[url, pulls[url]]] : []));
+  return refused.length === 0 ? {} : { noReviewer: Object.fromEntries(refused) };
 }
 
 /**
@@ -195,7 +204,7 @@ export function queueEntryView(board: ViewBoard, key: string): QueueEntryView | 
   const entry = queue.entries.find((candidate) => candidate.ticket.key === key);
   if (entry === undefined) return null;
   const ci = ciOf(board, queue, entry);
-  return { entry: { ...shownEntry(entry), ...(ci !== undefined && { ci }), ...rereviewingField(entry, board.pool.pullReviews?.() ?? {}) }, runLog: queue.runLog?.[key] ?? [], ...afterMergeTicketView(board.settings.stateDir, key) };
+  return { entry: { ...shownEntry(entry), ...(ci !== undefined && { ci }), ...rereviewingField(entry, board.pool.pullReviews?.() ?? {}), ...noReviewerField(entry, board.pool.pullReviews?.() ?? {}) }, runLog: queue.runLog?.[key] ?? [], ...afterMergeTicketView(board.settings.stateDir, key) };
 }
 
 /**

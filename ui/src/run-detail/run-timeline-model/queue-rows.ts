@@ -20,7 +20,7 @@ const PUSH_CHECK_WORDS: Readonly<Record<PushCheckStep, string>> = {
 const PUSH_CHECK_TONES: Readonly<Record<PushCheckStep, "green" | "red" | "amber">> = { passed: "green", failed: "red", "pull-queued": "amber", "pull-merged": "amber" };
 
 /** Why the board queued a run, by the reason of its event; a reason this page does not know says only that the board did. */
-const BOARD_QUEUED_WORDS: Readonly<Record<string, string>> = { "idle-fill": "Queued by the board to fill an idle slot", unblocked: "Queued by the board: its blockers are done", operator: "Queued by the operator run" };
+const BOARD_QUEUED_WORDS: Readonly<Record<string, string>> = { "idle-fill": "Queued by the board to fill an idle slot", unblocked: "Queued by the board: its blockers are done", operator: "Queued by the operator run", triage: "Queued by the board: triage filed it" };
 
 /** The words of a run the board queued for `reason`. PURE. */
 const boardQueuedWords = (reason = ""): string => BOARD_QUEUED_WORDS[reason] ?? "Queued by the board";

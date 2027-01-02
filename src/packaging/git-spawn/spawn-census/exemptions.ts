@@ -79,6 +79,8 @@ export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
     "`git` is passed to an injected `git`; the scrubbed default is `defaultGitAsync` in `reviewer-gate/reviewer-start-async/real-programs.ts`, which takes off every `GIT_*` as `sandboxGitEnvironment()` does; the file imports no node:child_process, so nothing here can spawn",
   "src/ticket-mode/reviewer-gate/reviewer-start-async/diff.ts":
     "`git` is passed to an injected `git`; the scrubbed default is `defaultGitAsync` in `reviewer-gate/reviewer-start-async/real-programs.ts`, which takes off every `GIT_*` as `sandboxGitEnvironment()` does; the file imports no node:child_process, so nothing here can spawn",
+  "src/ticket-mode/reviewer-gate/reviewer-start-async/discard.ts":
+    "`git` is passed to an injected `git`; the scrubbed default is `defaultGitAsync` in `reviewer-gate/reviewer-start-async/real-programs.ts`, which takes off every `GIT_*` as `sandboxGitEnvironment()` does; the file imports no node:child_process, so nothing here can spawn",
   "src/ticket-mode/reviewer-gate/reviewer-start-async/removal.ts":
     "`git` is passed to an injected `git`; the scrubbed default is `defaultGitAsync` in `reviewer-gate/reviewer-start-async/real-programs.ts`, which takes off every `GIT_*` as `sandboxGitEnvironment()` does; the file imports no node:child_process, so nothing here can spawn",
 };

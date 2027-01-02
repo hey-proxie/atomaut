@@ -43,7 +43,7 @@ function readoptCrashedRun(context: PoolContext, entry: Entry, { working, taken 
   const { now, store } = context;
   const { name } = runPlace(context, entry);
   const agent = working.get(name);
-  const seat = agent === undefined ? null : seatOf(agent);
+  const seat = agent === undefined ? null : seatOf(context, agent);
   if (seat === null || taken.has(name)) return;
   taken.add(name);
   const members = store.get().entries.filter((each) => isCrashedWithoutPane(each) && runPlace(context, each).name === name);

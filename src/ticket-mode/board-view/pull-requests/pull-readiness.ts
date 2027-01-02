@@ -37,7 +37,7 @@ function clausesOf(entry: ViewEntry, url: string): string[] {
   const notOurs = notOursOf(entry, url, head);
   const named = (name: string): string => (notOurs.includes(name) ? `${name} (${NOT_THIS_RUNS})` : name);
   return [
-    ...(head.review === "approved" ? [] : [entry.rereviewing?.includes(url) === true ? `the reviewer is looking again at ${at}` : reviewClause(head, at)]),
+    ...(head.review === "approved" ? [] : [entry.rereviewing?.includes(url) === true ? `the reviewer is looking again at ${at}` : withNoReviewer(reviewClause(head, at), entry.noReviewer?.[url])]),
     ...(head.red.length === 0 ? [] : [`checks red: ${head.red.map(named).join(", ")}`]),
     ...(head.pending.length === 0 ? [] : [`checks not passed: ${head.pending.join(", ")}`]),
   ];
@@ -58,6 +58,9 @@ function reviewClause(head: PullHead, at: string): string {
   if (head.review === "changes-requested") return `changes requested at ${at}`;
   return head.commentReview === undefined ? `review: none yet at ${at}` : `review comment by ${head.commentReview.author} at ${at}, awaiting approval`;
 }
+
+/** `clause` with why no reviewer has started (`refused`), when the board has said it (HEY-706). No "; " is left in it: that separates the card's clauses. PURE. */
+const withNoReviewer = (clause: string, refused: string | undefined): string => (refused === undefined ? clause : `${clause}, ${refused.replaceAll("; ", ", ")}`);
 
 /**
  * Whether every open pull request of the run is ready to merge ({@link isPullReadyToMerge}). A run with no open pull request has none to wait for. PURE.

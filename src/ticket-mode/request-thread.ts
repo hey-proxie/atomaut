@@ -15,6 +15,7 @@ import type { TicketSource } from "../plugins/contracts/tracker.types.ts";
 import { gateHelpers } from "../plugins/handed-to-plugins/reviewing-gate.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { sendJson } from "./board-routes/local-http.ts";
+import { keepHostClonesRead } from "./host-clones/host-clones.ts";
 import { startRequestHealth } from "./instance-health/health-route.ts";
 import { createLoopRecorder, loopMinutesPath, timedAs } from "./instance-health/loop-minutes.ts";
 import type { LoopRecorder } from "./instance-health/loop-minutes.types.ts";
@@ -73,8 +74,9 @@ function isExecutableFile(file: string): boolean {
  * @param options.every the interval that drives the minutes of the loop's record
  * @param options.plugins what answers the Plugins section; the plugins' own checks, which run programs, when absent
  * @param options.tracker what the tracker's reads ask; the enabled tracker plugin's source, which asks its service, when absent
+ * @param options.rereadEvery the interval that reads the host file's clones again; a minute's timer when absent
  */
-export async function serveRequests(data: RequestThreadData, port: BoardPort, { every, plugins = checkedPlugins(data), tracker }: ServeSeams = {}): Promise<Server> {
+export async function serveRequests(data: RequestThreadData, port: BoardPort, { every, plugins = checkedPlugins(data), tracker, rereadEvery }: ServeSeams = {}): Promise<Server> {
   let latest = { snapshot: data.snapshot, receivedAt: Date.now() };
   const recorder = loopRecorderOf(data, () => latest);
   const health = startRequestHealth({ latest: () => latest, watchdog: cachedWatchdogView(watchdogPath(data.settings.stateDir)), every, onWindow: (reading) => void recorder.minute(reading) });
@@ -82,6 +84,7 @@ export async function serveRequests(data: RequestThreadData, port: BoardPort, { 
   const routes = routesOf({ board, plugins, port }, ({ queueParts, ...snapshot }) => { latest = { snapshot: { ...snapshot, queue: queueAfter(latest.snapshot.queue, { queue: snapshot.queue, queueParts }) }, receivedAt: Date.now() }; });
   const server = serverOf(data, routes, recorder);
   listenAndAnnounce({ server, boardPort: port, portNumber: data.settings.port, listening: health.listening });
+  server.on("close", keepHostClonesRead({ hostFile: data.paths.hostPath, settings: data.settings }, rereadEvery));
   return server;
 }
 

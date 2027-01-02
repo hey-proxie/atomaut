@@ -11,3 +11,6 @@ export type ReviewingAt = Readonly<{ url: string; state: ReviewState; reviewing:
 
 /** The decision a head is owed, when there is one. */
 export type DecisionPart = Pick<PullRead, "decision" | "late" | "question">;
+
+/** What a look tells the refusal clock: the start it made, and whether the head has its verdict or a live reviewer. */
+export type ClockLook = Readonly<{ started: StartAnswer | null; isReviewedOrReviewing: boolean }>;

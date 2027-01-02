@@ -12,7 +12,7 @@ import { groupingPrompt } from "./prompts.ts";
 import { checkDuplicates, isClosingVerdict } from "./proof.ts";
 import type { Grouped, RunContext } from "./run.types.ts";
 import { lookedAgain } from "./second-look.ts";
-import type { Checked, LaidOut, Note, Seams, TriageAsk, TriageResult } from "./triage.types.ts";
+import type { Checked, Group, Grouping, LaidOut, Note, Seams, TriageAsk, TriageResult } from "./triage.types.ts";
 
 /**
  * Run triage over the notes of `ask`. REFUSES, before any session, a run with no stated goal, and one whose judging session would not be kept inside its folder.
@@ -45,7 +45,12 @@ async function triageIn(context: RunContext): Promise<TriageResult> {
   const verdicts = checkDuplicates(second.verdicts, new Set(closing), new Set(ask.openTickets.map(({ key }) => key)));
   const { proposed, failures } = await grouped(context, verdicts);
   const unjudged = judged.flatMap((each) => each.unjudged);
-  return { ...acceptedGroups(proposed, ask.notes, verdicts), verdicts, closing, unjudged, failures: [...judged.flatMap((each) => each.failures), ...failures], usd: budget.spent(), readerTokens: second.tokens };
+  return { ...groupedWith(ask, proposed, verdicts), verdicts, closing, unjudged, failures: [...judged.flatMap((each) => each.failures), ...failures], usd: budget.spent(), readerTokens: second.tokens };
+}
+
+/** What the board takes of the `proposed` groups over the `notes` of the run and those judged `earlier`, by this run's `verdicts` and theirs. */
+function groupedWith({ notes, earlier = [] }: TriageAsk, proposed: readonly Group[], verdicts: readonly Checked[]): Grouping {
+  return acceptedGroups(proposed, [...notes, ...earlier.map(({ note }) => note)], [...verdicts, ...earlier.map(({ verdict }) => verdict)]);
 }
 
 /** REFUSES a run whose judging session in the `folder` of the run is not kept inside it, as `seams` probes it, out of the `budget`. */
@@ -62,11 +67,15 @@ async function refuseUnconfined({ seams, folder, budget }: RunContext): Promise<
 /** The ids the board would close: of `verdicts`, each proven closing one that the second reader agreed with. */
 const closingOf = (verdicts: readonly Checked[]): string[] => verdicts.filter((each) => isClosingVerdict(each) && each.secondLook?.answer === "agrees").map(({ id }) => id);
 
-/** The groups the grouping session proposes for those of `verdicts` that may become tickets, asked through `seams` with what `budget` has left of the run `ask`; no session when there is none. */
+/**
+ * The groups the grouping session proposes for those of `verdicts`, and of the notes judged `earlier`, that may become tickets, asked through `seams` with what `budget` has left of the run `ask`; no session when this run
+ * judged none that may, since the earlier ones alone were offered already.
+ */
 async function grouped({ ask, seams, budget }: RunContext, verdicts: readonly Checked[]): Promise<Grouped> {
   const notes = new Map(ask.notes.map((note) => [note.id, note]));
-  const judged = verdicts.map((verdict) => ({ note: notes.get(verdict.id) as Note, verdict })).filter(({ note, verdict }) => isGroupable(note, verdict));
-  if (judged.length === 0) return { proposed: [], failures: [] };
+  const fresh = verdicts.map((verdict) => ({ note: notes.get(verdict.id) as Note, verdict })).filter(({ note, verdict }) => isGroupable(note, verdict));
+  if (fresh.length === 0) return { proposed: [], failures: [] };
+  const judged = [...fresh, ...(ask.earlier ?? [])];
   const prompt = groupingPrompt({ goal: ask.goal, notes: judged, openTickets: ask.openTickets });
   const reply = await budget.spend((maxUsd) => seams.group(prompt, maxUsd));
   const proposed = groupsIn(reply.text);

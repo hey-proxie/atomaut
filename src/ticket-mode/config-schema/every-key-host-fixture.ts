@@ -69,7 +69,7 @@ export const EVERY_KEY_HOST = {
     evalTokenCap: 300_000_000,
     evalLive: false,
     improvements: { enabled: true, draftPulls: true, perWeek: 1, maxUsd: 10 },
-    triage: { enabled: true, act: false, goal: "Wrong results first.", afterHours: 12, heldNotes: 20, whenIdle: true, minHoursBetween: 4, maxUsd: 12 },
+    triage: { enabled: true, act: false, goal: "Wrong results first.", afterHours: 12, heldNotes: 20, whenIdle: true, minHoursBetween: 4, maxUsd: 12, filePerDay: 12, queuePerDay: 8 },
     competitive: { enabled: true, builders: 2, reviewers: 2, maxReviewRounds: 2, maxUsd: 10, maxMinutes: 120, models: ["opus", "sonnet"] },
     updateMaxDeferHours: 2,
     githubLineMinutes: 15,

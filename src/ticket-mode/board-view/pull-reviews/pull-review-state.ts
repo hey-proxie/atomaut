@@ -39,6 +39,19 @@ export const PUBLISHING_OFF_LINE = "publishing off";
  */
 export const shortHead = (head: string): string => head.slice(0, 8);
 
+/** How the line of a pull request whose reviewer has long been refused starts (HEY-706). */
+const NO_REVIEWER_PREFIX = "no reviewer since ";
+
+/**
+ * The line a pull request reads as once its reviewer's start has long been refused: since when, and the refusal's words.
+ * @param since when the start was first refused, in epoch ms
+ * @param words the refusal's words
+ */
+export const noReviewerLine = (since: number, words: string): string => `${NO_REVIEWER_PREFIX}${new Date(since).toISOString().slice(11, 16)}Z: ${words}`;
+
+/** Whether `line`, a pull request's review line, says its reviewer has long been refused. PURE. */
+export const isNoReviewerLine = (line: string | undefined): boolean => line?.startsWith(NO_REVIEWER_PREFIX) === true;
+
 /**
  * The line a pull request's review state reads as. `null` read is a pull request whose state could not be read. In order: a reviewer stopped on a dialog it cannot answer says so, ahead of every state it is also in; a re-review a reply asked for is
  * `re-review asked by reply` at the head, until it posts or ends; a reviewer live for the head is `reviewing`, and says the claim it took over, if it took one, or that it runs without a claim;

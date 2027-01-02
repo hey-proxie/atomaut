@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { resolveProviders } from "./providers/providers.ts";
-import { reviewerToStart, reviewOnDemand } from "./review-command.ts";
+import { activateForReview, reviewerToStart, reviewOnDemand } from "./review-command.ts";
 import type { PortOptions } from "./review-command.types.ts";
 import type { ReviewerPort, ReviewState } from "./reviewer-port/reviewer-port.ts";
+import { noReviewerMemory } from "./reviewer-port/reviewer-port.ts";
+import { keptOriginOf } from "./reviewer-port/reviewer-port/clone-repositories.ts";
+import { parseTicketSettings } from "./settings/settings-parse.ts";
 
 const URL = "https://github.com/a11ign/control/pull/119";
 const HEAD = "3aeaba9bd".padEnd(40, "0");
@@ -163,4 +167,13 @@ test("A11-175: ticket:review starts a reviewer past a red unrequired check: the 
   assert.equal(answer.code, 0, answer.out);
   assert.match(answer.out, /started reviewer-control-119 for .*pull\/119 at 3aeaba9b/);
   assert.deepEqual(calls, [`live ${URL}@${HEAD}`, `start ${URL}@${HEAD}`]);
+});
+
+test("HEY-706: ticket:review reads each clone's origin before the reviewer is activated, since it keeps none of its own", async () => {
+  const clone = temporaryDirectory("review-origin-");
+  const settings = parseTicketSettings({ clones: { "announcement-emulator": clone }, stateDir: temporaryDirectory("review-state-"), tickets: {} });
+  const seen: (string | undefined)[] = [];
+  const activate = (async () => { seen.push(keptOriginOf(clone)); return { codeHost: () => null }; }) as never;
+  await activateForReview(settings, noReviewerMemory(), { activate, originRun: async () => ({ status: 0, stdout: "https://github.com/a11ign/foresay.git\n" }) });
+  assert.deepEqual(seen, ["https://github.com/a11ign/foresay.git"]);
 });

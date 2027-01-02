@@ -103,7 +103,8 @@ function githubOf(hidden: Set<string>) {
  * @param what what was expected, when the loop runs out of turns
  */
 async function until(isDone: UntilCondition, what: string): Promise<void> {
-  for (let turns = 0; turns < 1000 && !isDone(); turns += 1) await turn();
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline && !isDone()) await turn();
   assert.ok(isDone(), what);
 }
 

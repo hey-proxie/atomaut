@@ -170,8 +170,8 @@ test("HEY-561: hold_pr and release_pr are offered, need confirm, and are this se
 
 test("A11-555: rerun_checks and ask_rebase are offered, are listed, and, generic names, are refused to a run only under atomaut", () => {
   const names = boardTools(fakeBoard({})).map(({ name }) => name);
-  assert.deepEqual(names.slice(-7, -5), ["rerun_checks", "ask_rebase"]);
-  assert.deepEqual(MCP_TOOL_NAMES.slice(-7, -5), ["rerun_checks", "ask_rebase"]);
+  assert.deepEqual(names.slice(-8, -6), ["rerun_checks", "ask_rebase"]);
+  assert.deepEqual(MCP_TOOL_NAMES.slice(-8, -6), ["rerun_checks", "ask_rebase"]);
   assert.ok(!OWN_TOOL_NAMES.includes("rerun_checks" as never) && !OWN_TOOL_NAMES.includes("ask_rebase" as never));
 });
 
@@ -185,16 +185,16 @@ test("HEY-143: budget is offered before the pane tools, is listed, and, a generi
 test("HEY-109: release_repo is offered, is listed, needs confirm, and, a name no other server is likely to use, is refused to a run under any server name", () => {
   const tools = boardTools(fakeBoard({}));
   const release = tools.find(({ name }) => name === "release_repo");
-  assert.equal(tools.at(-5), release);
-  assert.equal(MCP_TOOL_NAMES.at(-5), "release_repo");
+  assert.equal(tools.at(-6), release);
+  assert.equal(MCP_TOOL_NAMES.at(-6), "release_repo");
   assert.ok(OWN_TOOL_NAMES.includes("release_repo"));
   assert.ok((release?.inputSchema as InputSchemaRequired).required.includes("confirm"));
 });
 
-test("HEY-160: the four held-filing tools are offered last, are listed, and all but the generic `filings` are refused to a run under any server name", () => {
-  const names = ["filings", "filing_release", "filing_dismiss", "filing_merge"] as const;
-  assert.deepEqual(boardTools(fakeBoard({})).slice(-4).map(({ name }) => name), names);
-  assert.deepEqual(MCP_TOOL_NAMES.slice(-4), names);
+test("HEY-160: the five held-filing tools are offered last, are listed, and all but the generic `filings` are refused to a run under any server name", () => {
+  const names = ["filings", "filing_release", "filing_dismiss", "filing_merge", "filing_reopen"] as const;
+  assert.deepEqual(boardTools(fakeBoard({})).slice(-5).map(({ name }) => name), names);
+  assert.deepEqual(MCP_TOOL_NAMES.slice(-5), names);
   for (const name of names.slice(1)) assert.ok(OWN_TOOL_NAMES.includes(name), name);
   assert.ok(!OWN_TOOL_NAMES.includes("filings"), "filings is a generic name, refused under atomaut only");
 });

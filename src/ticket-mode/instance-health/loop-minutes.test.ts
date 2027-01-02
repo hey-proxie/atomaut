@@ -8,6 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { loopRows } from "../../install/doctor/doctor-loop.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { RereadClones } from "../host-clones/host-clones.types.ts";
 import { outsideClient } from "../outside-calls/outside-client.ts";
 import { serveRequests } from "../request-thread.ts";
 import type { BoardPort } from "../request-thread.types.ts";
@@ -295,3 +296,21 @@ function standInBoard(): StandInBoard {
   };
   return { port, listening };
 }
+
+test("HEY-706: the request thread, which holds its own settings, reads the host file's clones again while it runs", async () => {
+  const port = await freePort();
+  const data = requestData(port, {});
+  const hostPath = join(temporaryDirectory("request-clones-"), "host.json");
+  writeFileSync(hostPath, JSON.stringify({ clones: { foresay: "/repos/announcement-emulator" } }));
+  const board = standInBoard();
+  const rereads: RereadClones[] = [];
+  let isStopped = false;
+  const stopped = () => { isStopped = true; };
+  const server = await serveRequests({ ...data, paths: { ...data.paths, hostPath } }, board.port, { every: () => noop, plugins: QUIET_PLUGINS, tracker: QUIET_TRACKER, rereadEvery: (run) => { rereads.push(run); return stopped; } });
+  await board.listening;
+  await rereads[0]();
+  assert.deepEqual(data.settings.clones, { foresay: "/repos/announcement-emulator" });
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+  assert.equal(isStopped, true, "the timer ends with the server");
+});

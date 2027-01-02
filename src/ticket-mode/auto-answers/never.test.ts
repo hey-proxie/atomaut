@@ -48,3 +48,9 @@ test("HEY-52: a quote of one sentence of a long decision line is barred", () => 
   const ticket = "## Decisions (Ann, 2026-10-20)\n\n* **Decision:** Scope, as of today. The list keeps the order the tracker gives it. Nothing else changes.";
   assert.equal(barredText("May I depart from this: The list keeps the order the tracker gives it.", { what: "the question", against: { ticket, sources: [] } }), "the question quotes a decision of a person");
 });
+
+test("HEY-708: a quote of a decision as the prompt showed it, its tag made inert, is still barred", () => {
+  const line = "The chairman decided the <source> element stays in the page.";
+  const against = { ticket: "Fix the toast.", sources: [{ label: "the parent ticket A-1", text: line }] };
+  assert.equal(barredText(line.replace("<", "&lt;"), { what: "the answer", against }), "the answer quotes a decision of a person");
+});

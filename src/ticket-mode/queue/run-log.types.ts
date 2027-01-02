@@ -37,9 +37,9 @@ export type AnsweredBy = "respond" | "approve" | "talk" | "answer" | "terminal" 
 export type TrackerWriteStep = "retrying" | "refused" | "gave-up";
 
 /**
- * Who queued a run when it was not a person: the board, to fill an idle slot from the ready backlog (`idle-fill`, A11-559), because the last ticket that blocked it was done (`unblocked`, HEY-171), or through the operator run (`operator`, HEY-324). A `queued` event written before this has neither field, and reads as a person's queue.
+ * Who queued a run when it was not a person: the board, to fill an idle slot from the ready backlog (`idle-fill`, A11-559), because the last ticket that blocked it was done (`unblocked`, HEY-171), through the operator run (`operator`, HEY-324), or as a ticket triage filed (`triage`, HEY-675). A `queued` event written before this has neither field, and reads as a person's queue.
  */
-export type QueuedOrigin = Readonly<{ by: "board"; reason: "idle-fill" | "unblocked" | "operator" }>;
+export type QueuedOrigin = Readonly<{ by: "board"; reason: "idle-fill" | "unblocked" | "operator" | "triage" }>;
 
 /**
  * The board sent a waiting worker the prompt for its wait (HEY-43). `why` is {@link Woke}'s own word. `wait` names what the run declared, each item as `<kind> <id>` (`fleetJob fj-1`, `ciRun owner/repo#9`), joined by `; `, or

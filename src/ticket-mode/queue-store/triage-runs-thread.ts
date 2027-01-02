@@ -4,10 +4,10 @@
 import { parentPort, workerData } from "node:worker_threads";
 
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { dropVerdicts, interruptRuns, recordTriage, triageRecord } from "./triage-runs.ts";
+import { dropFiling, dropVerdicts, interruptRuns, recordTriage, saveFiling, saveVerdicts, triageRecord } from "./triage-runs.ts";
 import type { AnyCall, RecordCall, RecordReply } from "./triage-runs.types.ts";
 
-const CALLS = { triageRecord, recordTriage, dropVerdicts, interruptRuns };
+const CALLS = { triageRecord, recordTriage, dropVerdicts, interruptRuns, saveVerdicts, saveFiling, dropFiling };
 
 const { name, given } = workerData as RecordCall;
 const done = attempt(() => (CALLS[name] as AnyCall)(...given));

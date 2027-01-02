@@ -1,6 +1,7 @@
 /**
  * Which reviewer seat a pull request has, and the repository, clone key, environment and checkout root that seat's reviewer is run with.
  */
+import type { CloneReads } from "../../../src/plugins/manifest/reviewer.types.ts";
 import { listedOf } from "./herdr-reads.ts";
 import { boardOf, gateOf } from "./port-context.ts";
 import type { Context, Seat } from "./port-context.types.ts";
@@ -15,9 +16,9 @@ export function seatOf(context: Context, url: string): Seat | PortRefusal {
   if (pull === null) return { refusal: `no reviewer for ${url}: it is not a pull request url` };
   const key = repositoryKeyOf(context, pull.repository);
   const { attribution } = boardOf(context);
-  if (key !== null) return { label: attribution.reviewerSeat({ repoKey: key, number: pull.number }), number: pull.number, key, pullRepository: pull.repository };
-  const { config, identity } = gateOf(context);
-  const cloned = clonedSeatOf(pull.repository, { owner: identity.REPO.split("/", 1)[0], clones: boardOf(context).clones, codes: config.homeProjectDeclaration().code, keys: cloneKeysOf(context) });
+  if (key !== null) return { label: attribution.reviewerSeat({ repoKey: key, number: pull.number }), number: pull.number, key, pullRepository: pull.repository, ...(key !== "" && strayCloneOf(context, key, pull.repository)) };
+  const { clones, cloneOf, originOf } = boardOf(context);
+  const cloned = clonedSeatOf(pull.repository, { ...readsOf(context), clones, keys: cloneKeysOf(context), cloneOf, originOf });
   if (cloned === null) return { refusal: `no reviewer for ${url}: ${pull.repository} is not a repository the project declares (\`code\` in .agent-org/project.json) and the host does not clone it (\`clones\` in host.json)` };
   if ("refusal" in cloned) return { refusal: `no reviewer for ${url}: ${cloned.refusal}` };
   return { label: attribution.reviewerSeat({ repoKey: cloned.key, number: pull.number }), number: pull.number, key: cloned.key, pullRepository: pull.repository, repository: pull.repository, clone: cloned.clone };
@@ -30,18 +31,39 @@ export function pullOf(url: string): PullAddress | null {
 }
 
 /**
- * The seat key and checkout of a repository the host clones and the project does not declare (PURE). Its key is `keys`' for its clone's name (`cloneKeys`: made from the name, so a dotted name such as
- * `a11ign.github.io` has one, and distinct from every other clone's and every declared key); its owner must be `owner`, the primary's, since `clones` carries names only. Null for a repository that is
- * none of these. A clone named as a declared key is that declared repository's checkout (`clones` is by key), not a clone of a repository of that name, so it is refused. `repository` is the pull request's
- * repository, and `codes` the repositories the project declares (`code`).
+ * The seat key and checkout of a repository the host clones and the project does not declare (PURE, but for what `cloneOf` and `originOf` read). The clone is found by its `origin`, whatever key lists it (HEY-706); one with no readable origin
+ * is the checkout of the repository its key names under `owner`. The seat's key is `keys`' for the clone's key (`cloneKeys`: distinct from every other clone's and every declared key), so a rename changes no running reviewer's label.
+ * Null for a repository no clone in `clones` is. A clone with no readable origin that is listed under a declared key is that declared repository's checkout, not one of a repository of that name, so it is refused. `repository` is the pull request's
+ * repository, and `code` the repositories the project declares.
  */
-export function clonedSeatOf(repository: string, { owner, clones, codes, keys }: ClonedSeatOptions): ClonedSeat | PortRefusal | null {
+export function clonedSeatOf(repository: string, { owner, clones, code, keys, cloneOf, originOf }: ClonedSeatOptions): ClonedSeat | PortRefusal | null {
+  const found = cloneOf(repository, { code, owner });
+  const foundKey = found === undefined ? undefined : keys.get(found.key);
+  if (found !== undefined && foundKey !== undefined) return { key: foundKey, clone: found.path };
   const [repositoryOwner, name] = repository.split("/", 2);
-  const key = keys.get(name);
-  if (repositoryOwner !== owner || key === undefined || !Object.hasOwn(clones, name)) return null;
-  const clash = codes.find((code) => code.key === name);
-  if (clash !== undefined) return { refusal: `the project declares \`${name}\` as the key of ${clash.repo}, so the host's clone \`${name}\` is that repository's checkout and not ${repository}'s` };
-  return { key, clone: clones[name] };
+  const clash = code.find((declared) => declared.key === name);
+  const isUnreadClone = Object.hasOwn(clones, name) && originOf(clones[name]) === undefined;
+  if (clash === undefined || repositoryOwner !== owner || !isUnreadClone) return null;
+  return { refusal: `the project declares \`${name}\` as the key of ${clash.repo}, so the host's clone \`${name}\` is that repository's checkout and not ${repository}'s` };
+}
+
+/**
+ * The clone of a DECLARED repository that the gate's own lookup (its declared key, then its name) would miss, found by its origin (HEY-706): a renamed repository keeps its local key. Nothing when the two agree.
+ * @param context the port's
+ * @param key the declared key
+ * @param repository the pull request's `owner/name`
+ */
+function strayCloneOf(context: Context, key: string, repository: string): Partial<Pick<Seat, "repository" | "clone">> {
+  const { clones, cloneOf } = boardOf(context);
+  const found = cloneOf(repository, readsOf(context));
+  if (found === undefined || found.path === (clones[key] ?? clones[repository.split("/", 2)[1]])) return {};
+  return { repository, clone: found.path };
+}
+
+/** What a clone's repository is found with: the declared repositories, and the primary's owner. `context` is the port's. */
+function readsOf(context: Context): CloneReads {
+  const { config, identity } = gateOf(context);
+  return { code: config.homeProjectDeclaration().code, owner: identity.REPO.split("/", 1)[0] };
 }
 
 /** The key of a repository the project declares: `""` for the primary's, `null` for one it does not declare. `context` is the port's, and `repository` the `owner/name` to key. */
@@ -65,14 +87,16 @@ export async function listedPullUrls(context: Context): Promise<string[]> {
   });
 }
 
-/** The repository a key names: the reverse of {@link repositoryKeyOf} and {@link clonedSeatOf}, and `null` for a key neither the project declares nor the host clones. The clone's name is the repository's real name. `context` is the port's, and `key` the reviewer key. */
+/** The repository a key names: the reverse of {@link repositoryKeyOf} and {@link clonedSeatOf}, and `null` for a key neither the project declares nor the host clones. A clone's repository is its origin's (HEY-706). `context` is the port's, and `key` the reviewer key. */
 function repositoryOfKey(context: Context, key: string): string | null {
   const { config, identity } = gateOf(context);
   if (key === "") return identity.REPO;
   const declared = config.homeProjectDeclaration().code.find((code) => code.key === key)?.repo;
   if (declared !== undefined) return declared;
   const cloned = [...cloneKeysOf(context)].find(([, cloneKey]) => cloneKey === key)?.[0];
-  return cloned === undefined ? null : `${identity.REPO.split("/", 1)[0]}/${cloned}`;
+  if (cloned === undefined) return null;
+  const reads = readsOf(context);
+  return boardOf(context).repositoryOf(cloned, reads) ?? `${reads.owner}/${cloned}`;
 }
 
 /**

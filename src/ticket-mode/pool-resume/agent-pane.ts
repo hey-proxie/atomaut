@@ -1,11 +1,13 @@
 /**
  * The run's agent reached by its pane: the herdr target it is asked at, a read of its screen, and the prompt the board sends it.
  */
-import { herdrReason, type ListedAgent, readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
+import { herdrReason, type ListedAgent } from "../../agents/herdr-agents.ts";
 import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
 import { readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
+import type { Terminals } from "../terminals/index.types.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
 import type { Prompting, Sender } from "./agent-pane.types.ts";
 
 /**
@@ -71,17 +73,20 @@ export async function promptUnlessAsked(context: PoolContext, place: Pick<RunPla
  */
 export async function agentTargetAsync(context: PoolContext, place: Pick<RunPlace, "name" | "pane">): Promise<string> {
   if (place.pane !== undefined) return place.pane;
-  return rootPaneOfListed(await readAgentsAsync({ run: (arguments_) => context.herdrCall(arguments_, PROMPT_MS), ...context.session }), place.name);
+  const terminals = terminalsOf(context);
+  return rootPaneOfListed(await terminals.list(), place.name, terminals.paneOf);
 }
 
 /**
  * The root pane of the workspace herdr lists under `name`, or the refusal that says herdr lists none (a listing that failed lists none). PURE.
  * @param agents The pass's listing of the agents.
+ * @param name The run's label.
+ * @param paneOf Names the pane of a workspace.
  */
-function rootPaneOfListed(agents: readonly ListedAgent[] | null, name: string): string {
+function rootPaneOfListed(agents: readonly ListedAgent[] | null, name: string, paneOf: Terminals["paneOf"]): string {
   const workspace = agents?.find((agent) => agent.label === name)?.workspace;
   if (workspace === undefined) throw new Error(`herdr lists no workspace for ${name}, so its agent has no pane to reach`);
-  return rootPaneOf(workspace);
+  return paneOf(workspace);
 }
 
 /**

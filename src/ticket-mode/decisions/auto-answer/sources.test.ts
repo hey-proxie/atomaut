@@ -14,6 +14,16 @@ import { run, ticket } from "./answer-fixture.ts";
  */
 const readsFrom = (ticketDirectory: string, folder: string) => () => sourcesFor({ entry: run({ repos: ["agent-org"] }), parent: null, ticketDir: ticketDirectory, folder, others: [] });
 
+/**
+ * A ticket folder holding one file called `name` cannot be read as sources, and the error names the file.
+ * @param name the file's name
+ */
+function assertNameParks(name: string): void {
+  const directory = temporaryDirectory("auto-answer-name-");
+  writeFileSync(join(directory, name), "yes");
+  assert.throws(readsFrom(directory, join(directory, "none")), (error: unknown) => error instanceof UnreadableSourceError && error.message.includes(`${name} has a name`), name);
+}
+
 test("A11-438: the sources are the ticket, its parent, both tickets' files, the run's repositories' docs and the other tickets' Decisions, in that order, empty ones left out", () => {
   const directory = temporaryDirectory("auto-answer-");
   const ticketDirectory = join(directory, "ticket");
@@ -49,6 +59,10 @@ test("A11-438: a source that is there and cannot be read throws, naming it, rath
   mkdirSync(join(directory, "folder", "agent-org", "AGENTS.md"), { recursive: true });
   assert.throws(readsFrom(join(directory, "none"), join(directory, "folder")), (error: unknown) => error instanceof UnreadableSourceError && error.message.includes("AGENTS.md could not be read"), "a repository doc");
   assert.deepEqual(readsFrom(join(directory, "none"), join(directory, "none"))().map(({ label }) => label), ["the ticket A11-2"], "nothing there, nothing read, nothing thrown");
+});
+
+test("HEY-708: a file whose name could open or close a block of the prompt parks the question, and is not left out", () => {
+  for (const name of ['a"b.md', "a<b.md", "a>b.md"]) assertNameParks(name);
 });
 
 test("HEY-52: the ticket's and the parent's own automatic answers are no source", () => {

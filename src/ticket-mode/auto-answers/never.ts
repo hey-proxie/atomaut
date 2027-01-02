@@ -46,7 +46,12 @@ export function barredQuestion(asked: Question): string | null {
 export function barredText(text: string, { what, against }: Barring): string | null {
   const group = WORD_GROUPS.find(([, words]) => words.test(text));
   if (group !== undefined) return `${what} is about ${group[0]}, which a person answers`;
-  return quotedLine(text, personsDecisions(against)) === null ? null : `${what} quotes a decision of a person`;
+  return quotedLine(asWritten(text), personsDecisions(against).map(asWritten)) === null ? null : `${what} quotes a decision of a person`;
+}
+
+/** `text` with each `&lt;` read as `<`: the prompt shows the model its own tags that way, so a quote of such a line has it. PURE. */
+function asWritten(text: string): string {
+  return text.replaceAll("&lt;", "<");
 }
 
 /**
