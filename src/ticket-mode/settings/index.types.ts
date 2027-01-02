@@ -281,8 +281,11 @@ export type GatherRule = Readonly<{ name: string; repository: string; title?: st
 /** What `tickets.idleFill` names (A11-559): see {@link TicketSettings.idleFill}. */
 export type IdleFillSettings = Readonly<{ enabled: boolean; perDay: number }>;
 
-/** What `tickets.triage` names (HEY-675): `goal` is what the held findings are judged by, and the rest say when a run starts and what it may spend. */
-export type TriageSettings = Readonly<{ enabled: boolean; goal: string; afterHours: number; heldNotes: number; whenIdle: boolean; minHoursBetween: number; maxUsd: number }>;
+/** What `tickets.triage` names (HEY-675): `goal` is what the held findings are judged by, and the rest say when a run starts, what it may spend and what the board may do with it a day. */
+export type TriageSettings = Readonly<{ enabled: boolean; act: boolean; goal: string; afterHours: number; heldNotes: number; whenIdle: boolean; minHoursBetween: number; maxUsd: number; filePerDay: number; queuePerDay: number }>;
+
+/** The keys of `tickets.triage` that hold a number. */
+export type NumberKey = "afterHours" | "heldNotes" | "minHoursBetween" | "maxUsd" | "filePerDay" | "queuePerDay";
 
 /** What a number of `tickets.triage` must be, and the words that refuse one that is not. */
 export type NumberRule = Readonly<{ holds: (value: number) => boolean; wants: string }>;

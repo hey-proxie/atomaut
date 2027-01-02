@@ -95,8 +95,8 @@ export const BOARD_REPO_FILE_ROUTE_REFUSAL: Refusal = { pattern: calledRoute("re
  * The held filings' routes (HEY-160), called at an address as above: a release files a finding past the daily cap and a dismissal drops one, so they are the person's, and a run reads the findings it wrote from its own folder. A repository's
  * own `api/filings.ts` and a commit message that names a path are let through.
  */
-export const BOARD_FILINGS_ROUTE_REFUSAL: Refusal = { pattern: calledRoute(String.raw`filings(?:\/(?:release|dismiss|merge))?`),
-  why: "the board's held filings routes are the person's: a run never lists, releases, dismisses or merges them, and the board files its findings for it" };
+export const BOARD_FILINGS_ROUTE_REFUSAL: Refusal = { pattern: calledRoute(String.raw`filings(?:\/(?:release|dismiss|merge|reopen))?`),
+  why: "the board's held filings routes are the person's: a run never lists, releases, dismisses, merges or reopens them, and the board files its findings for it" };
 
 /** The tools that open a file by its path, and the input that names it: a run may not open the board's key with any of them. */
 export const KEY_READERS: Readonly<Record<string, string>> = { Read: "file_path", Grep: "path", Write: "file_path", Edit: "file_path", MultiEdit: "file_path", NotebookEdit: "notebook_path" };

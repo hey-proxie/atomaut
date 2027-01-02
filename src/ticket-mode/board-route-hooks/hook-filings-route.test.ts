@@ -13,6 +13,7 @@ testEach("a run may not call a held filings route from Bash", [
   { name: "a release", command: "curl -s -X POST http://127.0.0.1:4747/api/filings/release -d '{\"id\":\"found:HEY-1:aa\"}'" },
   { name: "a dismissal at a port in a variable", command: "curl -s -X POST \"http://127.0.0.1:${PORT}/api/filings/dismiss\" -d '{}'" },
   { name: "a merge at the line's end", command: "curl -s -X POST http://localhost:4747/api/filings/merge" },
+  { name: "a reopening", command: "curl -s -X POST http://localhost:4747/api/filings/reopen -d '{}'" },
 ], ({ command }) => {
   const verdict = toolVerdict("Bash", { command });
   assert.equal(verdict.code, 2, command);
@@ -39,7 +40,7 @@ testEach("a repository's own api/filings file, and a command that only names the
 
 test("HEY-160: a run may not call filing_release, filing_dismiss or filing_merge, under the atomaut server or under another server's name, nor filings under the atomaut server", () => {
   for (const tool of ["filings", "filing_release", "filing_dismiss", "filing_merge"]) assert.equal(toolVerdict(`mcp__atomaut__${tool}`, {}, { connectors: [/^mcp__.*/] }).code, 2, tool);
-  for (const tool of ["filing_release", "filing_dismiss", "filing_merge"]) assert.equal(toolVerdict(`mcp__board__${tool}`, {}, { connectors: [/^mcp__.*/] }).code, 2, tool);
+  for (const tool of ["filing_release", "filing_dismiss", "filing_merge", "filing_reopen"]) assert.equal(toolVerdict(`mcp__board__${tool}`, {}, { connectors: [/^mcp__.*/] }).code, 2, tool);
 });
 
 test("HEY-160: filings is a generic name, so another server's tool of that name is let through, as another server's close is", () => {

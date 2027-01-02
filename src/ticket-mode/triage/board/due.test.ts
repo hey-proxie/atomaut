@@ -45,7 +45,7 @@ const entry = (id: string, hoursAgo: number, severity?: HeldEntry["severity"]): 
   ({ id, title: id, runKey: "A11-1", why: "cap", escalation: null, since: NOW - hoursAgo * HOUR, ...(severity && { severity }) });
 
 const due = (over: Partial<DueAsk> = {}) =>
-  dueReason({ fresh: [groupOf("a")], entries: [entry("a", 1)], settings: { ...TRIAGE_DEFAULTS, heldNotes: 3 }, now: NOW, lastRun: null, idle: 0, ...over });
+  dueReason({ waiting: [groupOf("a")], entries: [entry("a", 1)], settings: { ...TRIAGE_DEFAULTS, heldNotes: 3 }, now: NOW, lastRun: null, idle: 0, ...over });
 
 test("each start condition alone makes a run due, and none of them without an unjudged note", () => {
   assert.equal(due(), null);
@@ -54,10 +54,10 @@ test("each start condition alone makes a run due, and none of them without an un
   assert.equal(due({ entries: [entry("a", 12, "defect")] }), null, "not over 12 hours");
   assert.equal(due({ entries: [entry("a", 13, "follow-up")] }), null);
   assert.equal(due({ entries: [entry("a", 1), entry("judged", 13, "defect")] }), null, "a judged note's age counts for nothing");
-  assert.equal(due({ fresh: ["a", "b", "c"].map((id) => groupOf(id)) }), "3 notes are unjudged");
+  assert.equal(due({ waiting: ["a", "b", "c"].map((id) => groupOf(id)) }), "3 notes are unjudged");
   assert.equal(due({ idle: 2 }), "2 places are idle and 1 notes are unjudged");
   assert.equal(due({ idle: 2, settings: { ...TRIAGE_DEFAULTS, whenIdle: false } }), null);
-  assert.equal(due({ idle: 2, fresh: [] }), null);
+  assert.equal(due({ idle: 2, waiting: [] }), null);
 });
 
 const ranAt = (at: number): DueAsk["lastRun"] => ({ at, state: "done", due: "idle", notes: 1 });

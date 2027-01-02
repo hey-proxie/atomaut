@@ -8,7 +8,14 @@ import type { Severity } from "../board-filing/drain-order.types.ts";
 export type NoteMember = Readonly<{ title: string; description: string; from: string | null; repository: string | null }>;
 
 /** One held group, the unit triage judges: its findings, its severity when one is marked, the escalation item it names, and whether it names no rule and was seen once. */
-export type Note = Readonly<{ id: string; severity?: Severity; escalation?: string; isSeenOnce?: boolean; members: readonly NoteMember[] }>;
+export type Note = Readonly<{
+  id: string; severity?: Severity; escalation?: string; isSeenOnce?: boolean; members: readonly NoteMember[];
+  /** What the judge said would settle the note, fetched by the board for its second try. It is data, as the note is. */
+  evidence?: string;
+}>;
+
+/** A note an earlier run judged and put in no group, which this run's grouping may still take. */
+export type Earlier = Readonly<{ note: Note; verdict: Checked }>;
 
 /** What a note can be judged. */
 export type VerdictKind = "fixed" | "duplicate" | "out-of-date" | "file" | "small" | "unsure";
@@ -77,6 +84,7 @@ export type LaidOut = Readonly<{ folder: string; remove: () => Promise<void> }>;
 /** What a run is asked. `mergedBefore` is the time the code was read at, when that is not now: a later merge is no proof. */
 export type TriageAsk = Readonly<{
   notes: readonly Note[]; goal: string; repositories: readonly Repository[]; merged: readonly MergedPull[]; openTickets: readonly OpenTicket[]; maxUsd: number; mergedBefore?: string;
+  earlier?: readonly Earlier[];
 }>;
 
 /** One ticket the run would file. */

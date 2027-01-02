@@ -2,9 +2,9 @@
 
 [Back to the README](../../README.md). Part of [ticket mode](ticket-mode.md).
 
-Workers write down what they find outside their ticket. The board files a few of these a day and holds the rest. A triage run judges what is held against the goal the project states, and records what it would file and close.
+Workers write down what they find outside their ticket. The board files a few of these a day and holds the rest. A triage run judges what is held against the goal the project states. With `tickets.triage.act` on, the board then closes what has proof, files the rest grouped by cause, and queues what serves the goal.
 
-**A run changes nothing.** It files, closes and queues no ticket, and every note stays held. `tickets.triage.act` can only be `false`: acting is not built yet.
+**Off until chosen.** `enabled` starts runs. The separate `act` lets the board act on them: with it `false`, a run is recorded and changes nothing. Turn `act` on only after reading what a run says it would close. Verdicts recorded while it was off are acted on once it is on.
 
 ## Words
 
@@ -25,12 +25,14 @@ It is off until you add the block to the host file and state a goal. With no goa
 | --- | --- | --- |
 | `tickets.triage.enabled` | `false` | lets the board start runs |
 | `tickets.triage.goal` | none | what the project is for, in order of importance, at most 2,000 characters. A run judges by this text and nothing else |
-| `tickets.triage.act` | `false` | only `false` is taken |
+| `tickets.triage.act` | `false` | lets the board act on what a run found |
 | `tickets.triage.afterHours` | `12` | a run is due when a finding marked silent failure or defect has waited longer |
 | `tickets.triage.heldNotes` | `20` | a run is due when this many notes are unjudged |
 | `tickets.triage.whenIdle` | `true` | a run is also due when the board has free places, nothing can start and any note is unjudged |
 | `tickets.triage.minHoursBetween` | `4` | the least time between the starts of two runs, and at least 24 after a run that judged nothing |
 | `tickets.triage.maxUsd` | `12` | the most the Claude sessions of one run spend |
+| `tickets.triage.filePerDay` | `12` | the most tickets triage files in one UTC day |
+| `tickets.triage.queuePerDay` | `8` | the most of them it queues in one UTC day |
 
 The board reads the host file's settings when it starts.
 
@@ -40,7 +42,7 @@ The board looks every few minutes. A run starts when a note is unjudged and one 
 
 Notes held for the escalation list, for another board, by a `tickets.filing.gather` rule or for the board's own next try are not judged, and neither are the board's own detector items.
 
-A judged note is not judged again unless it gains a finding. A note the run would close, but whose second reader could not run, or one whose proof could not be checked, is judged again by the next run that has something new.
+A judged note is not judged again unless it gains a finding, or it was unsure (below). A note the run would close, but whose second reader could not run, or one whose proof could not be checked, is judged again by the next run that has something new.
 
 ## What a run does
 
@@ -51,11 +53,28 @@ A judged note is not judged again unless it gains a finding. A note the run woul
 
 It needs `claude` and `codex` on the board's `PATH`. The second reader's tokens are recorded beside the dollars and are not in `maxUsd`.
 
+## What the board does with the answer
+
+Only with `act` on, and never while starts are held back. The board does it itself, in code, in this order, reading the held list again before each step:
+
+1. **Closes** each `fixed` and `out-of-date` note whose proof it checked and the second reader agreed with. It is the dismissal `filing_dismiss` writes, with the reason `triage <time of the run>: <verdict>, <proof>`.
+2. **Adds duplicates** of an open ticket to it as a decision, as `add_decision` with `findings` does, while that ticket has no run on the board.
+3. **Files** the groups, the most important first, as `file_ticket` with `findings` does. A ticket names each note and the ticket it came from. A group of more than 50 findings or 50,000 characters becomes several tickets, `(1 of 2)` and so on. No tracker priority is set.
+4. **Queues** the tickets that serve the goal, planned first, behind the work already waiting: they give way to a person's tickets and start after every waiting ticket that has a priority. Small notes are filed three or more together and never queued.
+
+**Limits.** At most `filePerDay` tickets are filed and `queuePerDay` queued in one UTC day, and none is filed when the tracker is at its issue limit. `tickets.filing.dailyCap` is not spent. A note in an escalation item's area is still a person's. What a ceiling holds stays held with its verdict, and a later run files it without judging it again. A filing that fails leaves its notes held and is tried again the same way. A ticket that was filed but whose findings could not be marked is marked later, never filed twice.
+
+**Unsure notes** get one more look: the judge says which pull request, ticket or file would settle it, the board fetches that from its own repositories and tracker, and the next run judges the note with it. Still unsure, it stays held for the owner.
+
+## Opening a closed note again
+
+`filing_reopen(id: "…", confirm: true)` opens a note triage closed in the last 30 days. It is held again, and triage does not close it a second time. A person's own dismissal is refused. When the run's files are gone, the answer gives the note's stored text to file with `file_ticket`.
+
 ## Reading the result
 
-`board_log(kind: "triage")` has one line when a run starts and one when it ends, with what it would file and close, what it left held and what it cost.
+`board_log(kind: "triage")` has one line when a run starts and one when it ends, with what it filed, queued and closed (or, with `act` off, would file and close) and what it cost.
 
-The whole record is in `board.db`: the table `triage_runs` (35 days) has each run, its groups and its failures, and `triage_verdicts` has each note's verdict, proof, second look and text while the note is held. To print the runs:
+The whole record is in `board.db`: the table `triage_runs` (35 days) has each run, its groups and its failures, and `triage_verdicts` has each note's verdict, proof, second look and text while the note is held, and 35 days for a closed one; `triage_filings` (35 days) has each ticket triage set out to file. To print the runs:
 
 ```bash
 node -e 'const{DatabaseSync}=require("node:sqlite");for(const{value}of new DatabaseSync(process.argv[1],{readOnly:true}).prepare("SELECT value FROM triage_runs ORDER BY at").all())console.log(value)' <stateDir>/tickets/board.db

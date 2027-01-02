@@ -1,5 +1,5 @@
 /**
- * HEY-160: filings lists held filings, and filing_release, filing_dismiss and filing_merge act on them through the board's routes
+ * HEY-160: filings lists held filings, and filing_release, filing_dismiss and filing_merge act on them through the board's routes; filing_reopen opens a note triage closed (HEY-675)
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -27,12 +27,12 @@ async function call(name: string, commandArguments: Record<string, unknown>, rou
   return { tool, ...(await tool.call(commandArguments)), calls: board.calls };
 }
 
-test("HEY-160: the four tools are offered in the order the names list them, the first read only and the others changing the board without destroying work", () => {
+test("HEY-160: the five tools are offered in the order the names list them, the first read only and the others changing the board without destroying work", () => {
   const tools = filingTools({ board: fakeBoard({}) });
-  assert.deepEqual(tools.map(({ name }) => name), ["filings", "filing_release", "filing_dismiss", "filing_merge"]);
-  assert.deepEqual(tools.map(({ annotations }) => annotations?.readOnlyHint), [true, false, false, false]);
-  assert.deepEqual(tools.slice(1).map(({ annotations }) => annotations?.destructiveHint), [false, false, false]);
-  assert.deepEqual(tools.map(({ inputSchema }) => (inputSchema as SchemaWithRequired).required ?? []), [[], ["confirm"], ["reason", "confirm"], ["ids", "into"]]);
+  assert.deepEqual(tools.map(({ name }) => name), ["filings", "filing_release", "filing_dismiss", "filing_merge", "filing_reopen"]);
+  assert.deepEqual(tools.map(({ annotations }) => annotations?.readOnlyHint), [true, false, false, false, false]);
+  assert.deepEqual(tools.slice(1).map(({ annotations }) => annotations?.destructiveHint), [false, false, false, false]);
+  assert.deepEqual(tools.map(({ inputSchema }) => (inputSchema as SchemaWithRequired).required ?? []), [[], ["confirm"], ["reason", "confirm"], ["ids", "into"], ["id", "confirm"]]);
 });
 
 test("HEY-160: filings lists each held group with its id, why, title, who found it and the runs of the others like it", async () => {
@@ -202,4 +202,11 @@ test("HEY-674: a detail answer over its size names the ids of the groups left ou
   assert.deepEqual([...answer.groups.map(({ id }) => id), ...left], groups.map(({ id }) => id));
   assert.match(answer.omitted.groups.get, /filings with detail: true and ids/);
   assert.ok(answer.groups.every((listed) => (listed as unknown as ListedView["groups"][number]).members[0].text?.length === 19_000), "no text is cut");
+});
+
+test("HEY-675: filing_reopen asks the board to open the note, and only with confirm", async () => {
+  const done = await call("filing_reopen", { id: ID, confirm: true }, { "POST /api/filings/reopen": { sentence: "it is open again" } });
+  assert.deepEqual([done.text, done.calls.map(({ path }) => path)], ["it is open again", ["/api/filings/reopen"]]);
+  const refused = await call("filing_reopen", { id: ID });
+  assert.deepEqual([refused.isError, refused.calls], [true, []]);
 });
