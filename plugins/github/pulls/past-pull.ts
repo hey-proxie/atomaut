@@ -2,7 +2,7 @@
  * The two reads of the ticket eval's capture: a past pull request, and the commits that name its ticket. Every call is a GET.
  */
 import type { NamingCommit, PastComment, PastPull } from "../../../src/plugins/contracts/code-host-rows-plumbing.types.ts";
-import type { NamingArguments, PastPullArguments, PastRecord, SearchedCommits } from "./past-pull.types.ts";
+import type { NamingArguments, PastComparison, PastPullArguments, PastPullRecord, PastRecord, SearchedCommits } from "./past-pull.types.ts";
 
 const DIFF_TYPE = "Accept: application/vnd.github.v3.diff";
 
@@ -15,11 +15,12 @@ const everyPage = ({ run }: PastPullArguments, path: string): PastRecord[] => (J
  */
 export function pastPullOf(read: PastPullArguments): PastPull {
   const path = `repos/${read.repo}/pulls/${read.number}`;
-  const pull = JSON.parse(read.run(["api", path])) as PastRecord;
+  const pull = JSON.parse(read.run(["api", path])) as PastPullRecord;
+  const compared = JSON.parse(read.run(["api", `repos/${read.repo}/compare/${pull.base.sha}...${pull.head.sha}?per_page=1`])) as PastComparison;
   return {
     createdAt: String(pull.created_at),
     mergedAt: pull.merged_at ?? null,
-    startSha: everyPage(read, `${path}/commits`)[0]?.parents?.[0]?.sha ?? null,
+    startSha: compared.merge_base_commit?.sha ?? null,
     diff: read.run(["api", "-H", DIFF_TYPE, path]),
     comments: commentsOf(read),
   };

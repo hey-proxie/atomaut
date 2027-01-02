@@ -31,7 +31,9 @@ A scorable case passes on its targets (tests that fail on the untouched base and
 
 ## The cases that are not scorable
 
-- HEY-653: the merged diff does not apply to the pre-work commit.
+These cases were captured when the pre-work commit was the parent of the pull request's oldest commit. Capture now takes the merge base of its base commit and its head (HEY-712). The table is not measured again.
+
+- HEY-653: the merged diff does not apply to the pre-work commit. Redaction rewrote one of its context lines, which capture now flags as `merged-diff-redacted`.
 - HEY-572: the merged diff imports a function that the branch got from a merge of main, and that the pre-work commit does not have. Its ticket's own tests pass on the host at the merge commit.
 - HEY-634 and HEY-584: a test of the ticket itself was skipped in the sandbox, so nothing there says whether an answer to it is right.
 - HEY-596: a test of the ticket itself failed on the merged solution in the sandbox.

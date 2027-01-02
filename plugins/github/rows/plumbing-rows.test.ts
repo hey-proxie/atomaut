@@ -143,7 +143,7 @@ test("the capture's two reads name the repository they were asked of", () => {
   const seen: string[][] = [];
   const own = (arguments_: string[]): string => {
     seen.push([...arguments_]);
-    return arguments_.includes("search/commits") ? JSON.stringify({ items: [] }) : (arguments_.includes("--paginate") ? "[[]]" : "{}");
+    return arguments_.includes("search/commits") ? JSON.stringify({ items: [] }) : (arguments_.includes("--paginate") ? "[[]]" : JSON.stringify({ base: { sha: "b" }, head: { sha: "h" } }));
   };
   const rows = plumbingRowsOf({ own, queue: () => "" }, NO_HELPERS);
   rows.pastPullOf({ repo: "o/r", number: 7 });
