@@ -29,5 +29,5 @@ export type Recorded = Readonly<{ heading: string }> | Readonly<{ notRecorded: s
 /** What a hold answers. */
 export type HeldOnPurpose = Readonly<{ url: string; key: string; reason: string; replaced: boolean; why: Recorded }>;
 
-/** What a release answers: where its decision stands, what goes on holding the pull request (null when nothing does), and what became of the comment, the ask of the arm bot and the review. */
-export type Released = Readonly<{ url: string; key: string; heading: string; stillHeld: string | null; comment: string; arm: string; review: string }>;
+/** What a release answers: where its decision stands, which holds it ended (`ended`), what goes on holding the pull request (null when nothing does) and what ends that (`until`), and what became of the comment, the ask of the arm bot and the review. */
+export type Released = Readonly<{ url: string; key: string; heading: string; ended: readonly string[]; stillHeld: string | null; until?: string; comment: string; arm: string; review: string }>;

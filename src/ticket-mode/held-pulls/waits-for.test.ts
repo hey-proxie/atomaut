@@ -7,7 +7,7 @@ import type { WaitFacts } from "./index.types.ts";
 import { causeWords, waitsFor } from "./waits-for.ts";
 
 const AT = Date.parse("2027-01-01T14:03:00Z");
-const FACTS: WaitFacts = { hold: { key: "A-1", since: AT }, entry: undefined, head: { head: "564cac6abcdef" }, queueHead: undefined, cause: "red checks", place: undefined, isPaused: false, unread: null, owed: undefined };
+const FACTS: WaitFacts = { hold: { key: "A-1", since: AT }, entry: undefined, head: { head: "564cac6abcdef" }, removed: undefined, cause: "red checks", place: undefined, isPaused: false, unread: null, owed: undefined };
 const waits = (over: Partial<WaitFacts>) => waitsFor({ ...FACTS, ...over });
 const entry = (over: Partial<Entry>): Entry => ({ ticket: { key: "A-1" }, phase: "queued", queuedAt: AT, ...over }) as unknown as Entry;
 const hold = (over: Partial<Hold>): Hold => ({ key: "A-1", since: AT, ...over });
@@ -43,7 +43,11 @@ test("HEY-679: then a round that is not queued, a removal, the checks, the revie
   const owed = { state: "none", why: "the round cap is spent" } as const;
   assert.equal(waits({ entry: finished, owed, head: { head: "564cac6abcdef", pending: ["x"] } }).line, "waits for a round that is not queued: the round cap is spent");
   assert.equal(waits({ entry: finished, owed: { state: "answered" } }).line, "waits for a review of 564cac6");
-  assert.equal(waits({ queueHead: "abcdef0123", head: { head: "564cac6abcdef", pending: ["x"] } }).line, "waits for a push: the merge queue removed it three times at abcdef0");
+  const removed = { head: "abcdef0123", step: "held" as const, removals: 3, jobs: ["runtime-browser (4)"], tests: ["test_shuts_itself", "test_timer"].map((name) => ({ job: "runtime-browser (4)", name: `${name} (test_a.Open.${name})` })) };
+  assert.deepEqual(waits({ removed, head: { head: "564cac6abcdef", pending: ["x"] } }), {
+    line: "waits for a push or `release_pr`: the merge queue removed it 3 times at abcdef0, by test_shuts_itself, test_timer (runtime-browser (4))",
+    action: "To go on, push to it, or end the hold with `release_pr` and a reason: the board takes the label off then.",
+  });
   for (const head of [{ head: "564cac6abcdef", pending: ["gate"] }, { head: "564cac6abcdef", red: ["lint"] }]) assert.equal(waits({ entry: finished, head }).line, "waits for its checks at 564cac6");
   assert.equal(waits({ head: undefined, hold: hold({ review: { head: "1234567890", by: null } }) }).line, "waits for a review of 1234567");
   assert.deepEqual(waits({ head: { head: "h", review: "approved" } }), { line: "the board cannot say what this waits for", action: "Read the run's card on the board.", unknown: true });

@@ -81,12 +81,13 @@ test("A11-264: a repeat without a new push does not re-arm", async () => {
   const third = await answerQueue(context, entryWith(answered), [{ url: URL, read }]);
   assert.deepEqual([third.feedback, third.conflict], [null, null], "no second round for a head the board answered");
   assert.deepEqual(host.queues.holds, [{ url: URL, on: true }], "the pull request is held from the arm bot");
-  assert.deepEqual(third.heads[URL], { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], held: true, note: "removed from the merge queue 3 times: middleware", roundStarted: true, roundEnded: true });
+  assert.deepEqual(third.heads[URL], { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], tests: [{ job: "middleware" }], testsTo: removal(2).at, removedAt: removal(2).at, held: true, note: "Held: removed from the merge queue 3 times, by middleware. To go on, push to it, or end the hold with `release_pr` and a reason.", roundStarted: true, roundEnded: true });
   assert.deepEqual(host.stackMerges.requests, [], "a pull request held from the arm bot is not given to it");
   assert.deepEqual(third.withoutRound, third.heads);
-  assert.deepEqual(asked(host, "readQueueFailure"), [`readQueueFailure ${URL} ${GROUPS[2]}`], "the jobs are those of the newest removal's run");
+  const runsRead = [GROUPS[2], ...GROUPS].map((group) => `readQueueFailure ${URL} ${group}`);
+  assert.deepEqual(asked(host, "readQueueFailure"), runsRead, "the jobs are those of the newest removal's run, and then each counted removal is read for its tests");
   const again = await answerQueue(context, entryWith(third.heads), [{ url: URL, read }]);
-  assert.deepEqual([again.heads, host.queues.holds.length, asked(host, "readQueueFailure").length], [third.heads, 1, 1], "the next watch asks nothing more and holds nothing twice");
+  assert.deepEqual([again.heads, host.queues.holds.length, asked(host, "readQueueFailure").length], [third.heads, 1, runsRead.length], "the next watch asks nothing more and holds nothing twice");
   assert.equal(HOLD_AFTER, 3, "more than twice is the third");
 });
 
@@ -104,7 +105,7 @@ test("A11-264: a third removal found at the first look starts the round and hold
   const answer = await answerQueue(context, entryWith(), [{ url: URL, read: removedRead(removal(0), removal(1), removal(2)) }]);
   assert.match(answer.feedback ?? "", /^middleware failed at step /m, "the newest removal's run is the round's");
   assert.deepEqual(host.queues.holds, [{ url: URL, on: true }]);
-  assert.deepEqual(answer.heads[URL], { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], held: true, note: "removed from the merge queue 3 times: middleware", roundStarted: true });
+  assert.deepEqual(answer.heads[URL], { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], tests: [{ job: "middleware" }], testsTo: removal(2).at, removedAt: removal(2).at, held: true, note: "Held: removed from the merge queue 3 times, by middleware. To go on, push to it, or end the hold with `release_pr` and a reason.", roundStarted: true });
   assert.deepEqual(answer.withoutRound, {}, "the round is not recorded as answered until it is queued");
 });
 
@@ -114,12 +115,12 @@ test("A11-264: a hold the code host refuses is said on the card and asked for ag
   const answered: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "round", removals: 1, jobs: ["middleware"] } };
   const read = removedRead(removal(0), removal(1), removal(2));
   const refused = await answerQueue(context, entryWith(answered), [{ url: URL, read }]);
-  assert.deepEqual(refused.heads[URL], { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], held: false, roundStarted: true, roundEnded: true,
-    note: "removed from the merge queue 3 times: middleware, and could not be held from the queue (Resource not accessible by integration (HTTP 403))" });
+  assert.deepEqual(refused.heads[URL], { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], tests: [{ job: "middleware" }], testsTo: removal(2).at, removedAt: removal(2).at, held: false, roundStarted: true, roundEnded: true,
+    note: "removed from the merge queue 3 times, by middleware, and could not be held from the queue (Resource not accessible by integration (HTTP 403))" });
   assert.deepEqual(host.stackMerges.requests, [], "a pull request that is to be held is not given to the arm bot while the label is off");
   host.queues.holdRefusal = null;
   const retried = await answerQueue(context, entryWith(refused.heads), [{ url: URL, read }]);
-  assert.deepEqual([retried.heads[URL]?.held, retried.heads[URL]?.note, host.queues.holds], [true, "removed from the merge queue 3 times: middleware", [{ url: URL, on: true }]]);
+  assert.deepEqual([retried.heads[URL]?.held, retried.heads[URL]?.note, host.queues.holds], [true, "Held: removed from the merge queue 3 times, by middleware. To go on, push to it, or end the hold with `release_pr` and a reason.", [{ url: URL, on: true }]]);
   const plain = { ...host, holdFromQueue: undefined } as unknown as PoolContext["codeHost"];
   const plainAnswer = await answerQueue({ codeHost: plain, now: () => 0, settings: { stateDir: temporaryDirectory("merge-queue-") } } as unknown as PoolContext, entryWith(answered), [{ url: URL, read }]);
   assert.match(plainAnswer.heads[URL]?.note ?? "", /could not be held from the queue \(the code host cannot hold a pull request\)/, "a code host that cannot hold says so");
@@ -127,7 +128,7 @@ test("A11-264: a hold the code host refuses is said on the card and asked for ag
 
 test("A11-264: the hold lifts when the head changes", async () => {
   const { ctx: context, host } = world();
-  const held: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], held: true, note: "removed from the merge queue 3 times: middleware" } };
+  const held: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], held: true, note: "Held: removed from the merge queue 3 times, by middleware. To go on, push to it, or end the hold with `release_pr` and a reason." } };
   host.queues.held.add(URL);
   const same = await answerQueue(context, entryWith(held), [{ url: URL, read: removedRead(removal(0), removal(1), removal(2)) }]);
   assert.deepEqual([same.heads, host.queues.holds], [held, []], "the same head keeps the hold, and asks nothing");
@@ -139,10 +140,10 @@ test("A11-264: the hold lifts when the head changes", async () => {
 
 test("A11-264: a hold that cannot be lifted keeps the record, says so on the card, and is asked for again on the next watch", async () => {
   const { ctx: context, host } = world();
-  const held: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], held: true, note: "removed from the merge queue 3 times: middleware" } };
+  const held: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], held: true, note: "Held: removed from the merge queue 3 times, by middleware. To go on, push to it, or end the hold with `release_pr` and a reason." } };
   host.queues.holdRefusal = "Resource not accessible by integration (HTTP 403)";
   const stuck = await answerQueue(context, entryWith(held), [{ url: URL, read: feedback(removedFrom(), { head: PUSHED }) }]);
-  assert.deepEqual(stuck.heads[URL], { ...held[URL], note: "removed from the merge queue 3 times: middleware, and the hold could not be lifted after the push (Resource not accessible by integration (HTTP 403))" });
+  assert.deepEqual(stuck.heads[URL], { ...held[URL], note: "removed from the merge queue 3 times, by middleware, and the hold could not be lifted after the push (Resource not accessible by integration (HTTP 403))" });
   host.queues.holdRefusal = null;
   const lifted = await answerQueue(context, entryWith(stuck.heads), [{ url: URL, read: feedback(removedFrom(), { head: PUSHED }) }]);
   assert.deepEqual([lifted.heads, host.queues.holds], [{}, [{ url: URL, on: false }]]);
