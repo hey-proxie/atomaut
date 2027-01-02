@@ -17,6 +17,7 @@ import { tellFromBoardAsSent } from "../pane-screen/pool-pane-input.ts";
 import { PaneInputRefusalError } from "../pane-screen/pool-pane-input/refusal.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isSameRun, log, messageOf, runMembers, runPlace, update } from "../pool/pool-state.ts";
+import { isResultWritten } from "../pool-settle/pool-outcome.ts";
 import { holdSessionDecisionsOf } from "../pool-ticket-text/pool-decisions-change.ts";
 import { changeFile } from "../pool-ticket-text/pool-ticket-change-text.ts";
 import { isPromptBehindWorking } from "../pool-watch/run-stops/working-screens.ts";
@@ -95,7 +96,7 @@ function unreachedRun(context: PoolContext, entry: Entry): DecisionSession | nul
   const { name } = runPlace(context, entry);
   if (entry.phase === "starting" || context.startedHere.has(name)) return notTold("its run is starting, and is told once it can take words unless its brief already holds the Decision");
   if (entry.waiting === true || isPromptBehindWorking(context, name)) return notTold("its pane shows a prompt, and the board tries again");
-  if (context.attachRetries.has(name) || context.writeRetries.has(name)) return notTold("its run has written its result, which the board is still recording");
+  if (context.attachRetries.has(name) || context.writeRetries.has(name) || isResultWritten(runPlace(context, entry).dir)) return notTold("its run has written its result, which the board is still recording");
   return null;
 }
 
@@ -117,7 +118,7 @@ async function tellGivenRun(context: PoolContext, run: GivenRun): Promise<Decisi
 
 /**
  * Hold the Decision for a merge (HEY-348), type the line, and move the text the agent was given on as the line is sent, so a board stopped during the wait that follows does not type it again. A run that ended during
- * that wait has the move withdrawn.
+ * that wait has the move withdrawn. A run whose result was written before the line went keeps its old text, so that result is still read as written without the Decision (HEY-666).
  * @param context the pool
  * @param run the run, and the text its agent was last given
  * @param read the ticket's text the agent is told of
@@ -126,7 +127,7 @@ async function typeAndRecord(context: PoolContext, run: GivenRun, read: TicketRe
   const { entry } = run;
   const { key } = entry.ticket;
   holdSessionDecisionsOf(context, entry, read);
-  const onSent = (): void => { if (isSameRun(context, entry)) update(context, (queue) => givenText(queue, { ...run, read })); };
+  const onSent = (): void => { if (isSameRun(context, entry) && !isResultWritten(runPlace(context, entry).dir)) update(context, (queue) => givenText(queue, { ...run, read })); };
   const typed = await attemptAsync(() => typeLine(context, run, { read, onSent }));
   if (!typed.ok) return refusedTelling(context, key, messageOf(typed.error));
   saidRefusals.get(context)?.delete(key);
