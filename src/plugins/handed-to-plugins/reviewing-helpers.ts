@@ -10,11 +10,13 @@ import { firstLine, herdrRunAsync, readAgents, readAgentsAsync } from "../../age
 import { herdrAgentName } from "../../herdr-agents/agent-start.ts";
 import { cloneKeys } from "../../herdr-agents/derived-name.ts";
 import { ORG_SESSION } from "../../herdr-agents/org-session.ts";
+import { cloneOfRepository, repositoryOfClone } from "../../project/declared-clone.ts";
 import { reviewerInstance } from "../../review/review-attribution/reviewer-instance.ts";
 import { reviewerSeat } from "../../review/review-attribution/seat-names.ts";
 import { headMatches, reviewVerdict } from "../../review/review-verdict.ts";
 import { readDialogLines } from "../../sessions/pane-dialog-read.ts";
 import { isReviewerAuthor } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
+import { keptOriginOf } from "../../ticket-mode/reviewer-port/reviewer-port/clone-repositories.ts";
 import { claimHead, othersSeenIn, releasedDescriptionOf, REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import type { Active } from "../active.types.ts";
 import type { ReviewerBoard, ReviewerHelpers } from "../manifest/reviewer.types.ts";
@@ -51,12 +53,27 @@ const HERDR_HELPERS: ReviewerBoard["herdr"] = {
 function boardOf(collaborators: BoardCollaborators, seen: Map<string, number>): ReviewerBoard {
   return {
     ...collaborators,
+    ...cloneReadsOf(collaborators),
     runAsync: collaborators.runAsync ?? ((commandArguments) => herdrRunAsync(commandArguments)),
     seen,
     attribution: { reviewerInstance, reviewerSeat, cloneKeys },
     herdr: HERDR_HELPERS,
     claims: { REVIEW_LEASE_MS, claimHead, othersSeenIn, releasedDescriptionOf },
     verdict: { headMatches, reviewVerdict, isReviewerAuthor },
+  };
+}
+
+/**
+ * What a reviewer finds a clone by (HEY-706): its `origin`, from the answers the board's sweeps keep unless a collaborator names another reader. The clones are read when asked, so a change of them is seen.
+ * @param collaborators What the board names of itself.
+ * @param collaborators.clones the host's clones
+ * @param collaborators.originOf the reader of a clone's origin
+ */
+function cloneReadsOf({ clones, originOf = keptOriginOf }: BoardCollaborators): Pick<ReviewerBoard, "originOf" | "cloneOf" | "repositoryOf"> {
+  return {
+    originOf,
+    cloneOf: (repository, reads) => cloneOfRepository(clones, repository, { ...reads, remote: originOf }),
+    repositoryOf: (key, { code }) => repositoryOfClone(key, clones[key], { code, remote: originOf }),
   };
 }
 

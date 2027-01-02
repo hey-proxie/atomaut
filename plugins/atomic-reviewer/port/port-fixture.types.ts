@@ -2,7 +2,7 @@ import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
 import type { Seams } from "./port-context.types.ts";
 
 /** What a test names of the board and the port's seams, as `atomicReviewerPort` took them before the plugin: `heads`, `clones` and `instance` are the board's. */
-export type PortOptions = Seams & Readonly<{ session: string; run: (arguments_: string[]) => string; codeHost: CodeHost; heads?: Map<string, string>; clones?: Record<string, string>; instance: string }>;
+export type PortOptions = Seams & Readonly<{ session: string; run: (arguments_: string[]) => string; codeHost: CodeHost; heads?: Map<string, string>; clones?: Record<string, string>; instance: string; originOf?: (path: string) => string | undefined }>;
 
 /** A commit status as GitHub keeps it on a head: its id, its context, when it was written, and its description. */
 export type Status = { id: number; context: string; created_at: string; description: string };

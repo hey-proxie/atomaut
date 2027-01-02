@@ -31,6 +31,9 @@ export type RepositoryHoldField = { repoHold?: { repo: string; reason: string } 
 /** The keys of the other runs a queued run is being re-reviewed with, when it is. */
 export type RereviewingField = { rereviewing?: readonly string[] };
 
+/** The lines of the pull requests of a run whose reviewer has long been refused, by address, when it has any. */
+export type NoReviewerField = { noReviewer?: Readonly<Record<string, string>> };
+
 /** The start place a queued run has, when it has one. */
 export type StartPlaceField = { startPlace?: StartPlace };
 

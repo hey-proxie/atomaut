@@ -2,8 +2,8 @@
 /**
  * HEY-705: the host file's `clones` as they are now, so that a repository taken out of them stops being held without a restart.
  *
- * THE BOARD READS `clones` ONCE, WHEN IT STARTS, and `settings.clones` only ever gains a key after that (`pool-prepare/pool-org-repos.ts`). A held practice repository whose line was taken out kept its card in Needs you, and no person could clear it.
- * The file is read again beside every pass. ONLY THE HOLD CHECKS LEARN THAT A CLONE IS GONE: `settings.clones` is not changed, because live runs, overlap reads and worktrees use it. A hold keyed `owner/name` never was a clone and is left alone.
+ * Before HEY-706 the board read `clones` once, when it started. A held practice repository whose line was taken out kept its card in Needs you, and no person could clear it.
+ * The file is read again beside every pass. The hold checks keep their own record of what is gone and release what those keys hold; `settings.clones` itself is brought up to date by `host-clones.ts` (HEY-706). A hold keyed `owner/name` never was a clone and is left alone.
  * A DOUBTFUL READ CHANGES NOTHING: a file that is missing, is not JSON or has no `clones` object leaves the last good answer and every hold in place. An empty `clones` object is a real answer.
  */
 import { readFile } from "node:fs/promises";

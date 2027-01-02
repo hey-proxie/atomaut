@@ -1,6 +1,11 @@
 import type { Reviewer } from "../plugins/contracts/reviewer.types.ts";
 import type { Look } from "./reviewer-port/reviewer-memory-file.types.ts";
 import type { ReviewerPort, ReviewState } from "./reviewer-port/reviewer-port.ts";
+import type { OriginRun } from "./reviewer-port/reviewer-port.types.ts";
+import type { ActivationSeams } from "./server/instance.types.ts";
+
+/** What `ticket:review` is activated through: a board's seams, and how a clone is asked for its origin. */
+export type ReviewActivationSeams = ActivationSeams & Readonly<{ originRun?: OriginRun }>;
 
 /** The arguments of `ticket:review`: the pull request's address, and the head to review when one is given. */
 export type ReviewCommandArguments = { url: string; head: string | undefined };

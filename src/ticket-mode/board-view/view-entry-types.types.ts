@@ -116,6 +116,8 @@ export type ViewEntry = PlacedRepositories & Readonly<{
   repoHold?: Readonly<{ repo: string; reason: string }>;
   /** Set on a finished run, one that stopped on a reviewer's block (HEY-277) or one awaiting review (HEY-325), while the reviewer looks at a pull request again: those pull requests. The board sends it with the run; it is not kept on the run. The run reads Awaiting review. */
   rereviewing?: readonly string[];
+  /** Set on a finished run with a pull request whose reviewer's start has been refused for 10 minutes (HEY-706): that pull request's line, by its address. The board sends it with the run; it is not kept on the run. */
+  noReviewer?: Readonly<Record<string, string>>;
   /** Its place in the start order (HEY-276), on a queued run that can start or keeps its planner's slot. The server works it out as it serves the queue (`start-order/start-place.ts`) and never stores it. */
   startPlace?: StartPlace;
   /** The version of atomaut the run was started on, and, when a breaking update stopped it and queued it again, when and for which release (A11-169). */

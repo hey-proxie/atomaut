@@ -109,7 +109,7 @@ test("HEY-487: the board's reviewing helpers are given what the board remembers 
 
 const ACTIVATIONS: readonly (readonly [string, Activation])[] = [
   ["the board's", (settings, seams) => activeWithReviewing(settings, { heads: new Map(), seen: new Map() }, seams)],
-  ["ticket:review's", (settings, seams) => activateForReview(settings, { heads: new Map(), seen: new Map() } as never, seams)],
+  ["ticket:review's", (settings, seams) => activateForReview(settings, { heads: new Map(), seen: new Map() } as never, { ...seams, originRun: async () => ({ status: 1, stdout: "" }) })],
 ];
 
 for (const [name, activation] of ACTIVATIONS) {
