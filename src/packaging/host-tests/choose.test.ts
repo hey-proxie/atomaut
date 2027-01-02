@@ -40,6 +40,6 @@ test("a change to the docs alone selects none", () => {
 test("a file CI cannot run is named, with why, only when a change reaches it", () => {
   const hostOnly = { "src/monitoring/tunnel.host.test.ts": "the runner has no sshd" };
   const reachedBy = (changed: string): string[] => hostOnlyReached({ changed: [changed], sources, importers }, hostOnly);
-  assert.deepEqual(reachedBy("src/monitoring/tunnel.ts"), ["src/monitoring/tunnel.host.test.ts: not run in CI, the runner has no sshd"]);
+  assert.deepEqual(reachedBy("src/monitoring/tunnel.ts"), ["src/monitoring/tunnel.host.test.ts: no host group runs it, the runner has no sshd"]);
   assert.deepEqual(reachedBy("docs/guide/development.md"), []);
 });

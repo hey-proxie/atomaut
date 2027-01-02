@@ -8,7 +8,7 @@ import type { FetchSteps } from "./index.types.ts";
 import { HC_SHA256, hcArchiveUrl, hcTarget } from "./pin.ts";
 
 const DOWNLOAD_LIMIT = 60_000;
-const OWN_STEPS: FetchSteps = { download, unpack };
+export const OWN_STEPS: FetchSteps = { download, unpack };
 
 /** The path of the pinned binary, now in `folder`; `steps` are how it is downloaded and unpacked. */
 export async function fetchPinnedHc(folder: string, steps: FetchSteps = OWN_STEPS): Promise<string> {
@@ -32,7 +32,7 @@ function unpack(archive: string, folder: string): void {
   execFileSync("tar", ["-xzf", archive, "-C", folder]);
 }
 
-function assertPinned(bytes: Uint8Array, target: string): void {
+export function assertPinned(bytes: Uint8Array, target: string): void {
   const sum = createHash("sha256").update(bytes).digest("hex");
   if (sum !== HC_SHA256[target]) throw new Error(`hc's sha256 is ${sum}, not the pinned ${HC_SHA256[target]}: nothing was unpacked`);
 }

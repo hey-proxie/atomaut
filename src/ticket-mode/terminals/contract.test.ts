@@ -25,7 +25,8 @@ function herdrSubject(): Subject {
     showDialog: (pane) => { world.dialogs.add(pane); },
     typed: (pane) => ({ prompts: world.prompts.get(pane) ?? [], keys: world.keys.get(pane) ?? [] }),
     read: (path) => statOf(Number(path.replaceAll(/\D/g, ""))),
-    pids: FAKE_PIDS,
+    pidsOf: () => FAKE_PIDS,
+    keepsHistory: true,
   };
 }
 
@@ -114,6 +115,7 @@ function doubleSubject(): Subject {
     showDialog: (pane) => { double.at(pane).isAsking = true; },
     typed: (pane) => { const { prompts, keys } = double.at(pane); return { prompts, keys }; },
     read: () => "",
-    pids: FAKE_PIDS,
+    pidsOf: () => FAKE_PIDS,
+    keepsHistory: true,
   };
 }

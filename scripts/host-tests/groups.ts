@@ -1,5 +1,15 @@
 /** The host test files (HEY-474), each in one group of the matrix of `ci.yml` and `host-tests.yml`. `src/packaging/host-tests/groups.test.ts` holds that every one is here. */
+import { globSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import type { GroupName } from "./groups.types.ts";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
+/** The tests on the real hc (HEY-698), taken by pattern so that a new one needs no line here: their own workflow runs them, with the pinned archive. */
+const ON_REAL_HC: Readonly<Record<string, string>> = Object.fromEntries(
+  globSync("src/ticket-mode/terminals/core/**/*.host.e2e.test.ts", { cwd: ROOT }).map((file) => [file, "it needs the pinned hc, and herdr-core.yml runs it"]),
+);
 
 export const GROUPS: Record<GroupName, readonly string[]> = {
   services: [
@@ -31,6 +41,7 @@ export const GROUPS: Record<GroupName, readonly string[]> = {
 
 /** Files CI cannot run, for a reason of the runner and not of the code: each is printed when a change reaches it. */
 export const HOST_ONLY: Readonly<Record<string, string>> = {
+  ...ON_REAL_HC,
   "src/ticket-mode/cpu-limits/limits.host.e2e.test.ts": "it needs at least 8 CPUs, to set 16 busy processes against 3 booked cores, and a GitHub runner has 4",
   "src/ticket-mode/jobserver/booking/learnt-cores.host.e2e.test.ts": "it needs at least 8 CPUs, to leave a busy command cores to grow into beside another lease, and a GitHub runner has 4",
   "src/ticket-mode/jobserver/resizing/loans.host.e2e.test.ts": "it needs at least 8 CPUs, to leave a second ask cores beside an idle lease, and a GitHub runner has 4",

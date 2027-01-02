@@ -1,10 +1,12 @@
+import { HC_VERSION } from "../../src/ticket-mode/terminals/core/client/protocol.ts";
+
 /**
  * The one Herdr Core (`hc`) atomaut's trials run: its version, the sha256 of each Linux archive and where they are.
  *
  * The sums are written here, never read from the release's manifest at run time: a manifest that changed its mind would then check
  * nothing. `install.sh` and `hc update` are never run.
  */
-export const HC_VERSION = "0.1.23";
+export { HC_VERSION } from "../../src/ticket-mode/terminals/core/client/protocol.ts";
 
 /** The archive's sha256 by target, as the release's manifest gave them on 1 January 2027. */
 export const HC_SHA256: Readonly<Record<string, string>> = {

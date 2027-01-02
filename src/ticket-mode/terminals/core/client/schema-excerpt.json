@@ -1,0 +1,192 @@
+{
+  "source": "https://raw.githubusercontent.com/herdrdev/herdr-core/v0.1.23/schema/released.openrpc.json",
+  "sha256": "bdcb6e496e43c7bd0be8d481b9b4cb6dfc0ffaf5e76b9a7ccdfd521cc56f4bc8",
+  "methods": {
+    "hello": {
+      "params": [
+        "calls_you",
+        "core",
+        "features",
+        "framed",
+        "generation"
+      ],
+      "result": "HelloResult"
+    },
+    "terminal.run": {
+      "params": [
+        "argv",
+        "caller",
+        "cwd",
+        "die_with_parent",
+        "display",
+        "env",
+        "keep",
+        "labels",
+        "line",
+        "name",
+        "no_notify",
+        "no_parent",
+        "on",
+        "outlive_parent",
+        "parent",
+        "rm",
+        "size",
+        "timeout",
+        "wait"
+      ],
+      "result": "RunResult"
+    },
+    "terminal.list": {
+      "params": [
+        "all",
+        "labels"
+      ],
+      "result": "ListResult"
+    },
+    "terminal.get": {
+      "params": [
+        "caller",
+        "terminal"
+      ],
+      "result": "Terminal"
+    },
+    "terminal.read": {
+      "params": [
+        "caller",
+        "lines",
+        "terminal"
+      ],
+      "result": "ReadResult"
+    },
+    "terminal.send": {
+      "params": [
+        "caller",
+        "force",
+        "if",
+        "terminal",
+        "text",
+        "timeout",
+        "wait"
+      ],
+      "result": "SendResult"
+    },
+    "terminal.keys": {
+      "params": [
+        "caller",
+        "keys",
+        "terminal"
+      ],
+      "result": "KeysResult"
+    },
+    "terminal.kill": {
+      "params": [
+        "caller",
+        "terminal"
+      ],
+      "result": "Terminal"
+    },
+    "terminal.rm": {
+      "params": [
+        "caller",
+        "terminal"
+      ],
+      "result": "RemoveResult"
+    }
+  },
+  "results": {
+    "HelloResult": [
+      "core",
+      "features",
+      "framed",
+      "generation",
+      "keeps_running_after_logout",
+      "login_session",
+      "logout_linger_user",
+      "methods",
+      "version"
+    ],
+    "Terminal": [
+      "address",
+      "argv",
+      "cols",
+      "created_ms",
+      "cwd",
+      "die_with_parent",
+      "exit_code",
+      "finished_ms",
+      "first_message",
+      "foreground",
+      "identity",
+      "keep",
+      "labels",
+      "name",
+      "notify",
+      "parent",
+      "paste_gap_ms",
+      "pid",
+      "reason",
+      "records",
+      "reported",
+      "rm",
+      "rows",
+      "screen",
+      "signal",
+      "state",
+      "status",
+      "status_ms",
+      "stop",
+      "submit",
+      "template",
+      "title",
+      "turn"
+    ],
+    "RunResult": [
+      "address",
+      "argv",
+      "cols",
+      "created_ms",
+      "cwd",
+      "die_with_parent",
+      "exit_code",
+      "finished_ms",
+      "first_message",
+      "foreground",
+      "identity",
+      "keep",
+      "labels",
+      "name",
+      "notify",
+      "output",
+      "parent",
+      "paste_gap_ms",
+      "pid",
+      "reason",
+      "records",
+      "reported",
+      "rm",
+      "rows",
+      "screen",
+      "signal",
+      "state",
+      "status",
+      "status_ms",
+      "stop",
+      "submit",
+      "template",
+      "title",
+      "turn",
+      "wait"
+    ],
+    "ListResult": [
+      "hidden_finished",
+      "machines",
+      "terminals"
+    ],
+    "ReadResult": [
+      "complete",
+      "how",
+      "text",
+      "why"
+    ]
+  }
+}

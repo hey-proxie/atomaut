@@ -141,6 +141,7 @@ const nonVocabulary = (file: string, literals: string[], reason: string): Declar
  * `pr-hold-state.ts` spells its own `blocked`, since it must not import `worker-state/`, which reads the file system.
  */
 const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
+  ...nonVocabulary("ticket-mode/terminals/core/runs/refusals.ts", ['"blocked"'], "the kind of Herdr Core's refusal to type over a dialog (HEY-698), not a board label"),
   ...nonVocabulary("ticket-mode/worker-files/brief-fixture.ts", ['"started"'], "a tracker state's type in the briefs' tests, not a label"),
   ...nonVocabulary("engineer-route/engineer-route-fixture.ts", ['"ready"'], "the rows the engineer-route tests feed the reader, moved out of a test file"),
   ...nonVocabulary("packaging/board-snapshot/board-snapshot-fixture.ts", ['"ready"'], "the rows the board-snapshot tests feed the reader, moved out of a test file"),
