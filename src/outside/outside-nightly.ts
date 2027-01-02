@@ -18,11 +18,10 @@ export const RECENT_MINUTES = 50;
 
 /**
  * The jobs, named as the project's workflow names them so the canary's comparison reads one name on both sides.
- * Beside the project's own job the pair is idempotent, because the second actor finds the work done: `trunk-sweep` acts only on a tip with zero check runs, `close-rows-sweep` only on open rows, and `ready:audit` writes nothing.
+ * Beside the project's own job the pair is idempotent, because the second actor finds the work done: `trunk-sweep` acts only on a tip with zero check runs, and `close-rows-sweep` only on open rows.
  * The workflow's clock runs after the project's, so the project's job is the first actor, and the `close-rows-sweep` window of 120 is sized to survive a temporary loss of the trigger.
  */
 export const JOBS: Readonly<Record<string, Job>> = Object.freeze({
-  "ready-audit": { argv: ["ready:audit"], report: false },
   gateSweep: { argv: ["trunk-sweep"], report: false },
   closeRowsSweep: { argv: ["close-rows-sweep", "--window=120"], report: false },
   watch: { argv: ["org-watch"], report: true },
@@ -86,7 +85,7 @@ function requestFromArguments(argv: readonly string[]): JobRequest | null {
 }
 
 /**
- * Runs the named jobs in order. Every selected job runs even when an earlier one failed, because the four ask different questions.
+ * Runs the named jobs in order. Every selected job runs even when an earlier one failed, because each asks a different question.
  * Each job is run with `GITHUB_REPOSITORY` set to `repo`, since the tool reads the repository it serves from there.
  * @param names the names of the jobs to run, in order
  * @param target the repository the jobs act on and the issue a report goes to

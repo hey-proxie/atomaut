@@ -28,6 +28,7 @@ import { recordStore } from "./reboot-record.ts";
 import type { RebootRecord } from "./reboot-record.types.ts";
 import { rebootAndReport } from "./reboot-report.ts";
 import { stillOlderFinding } from "./still-older-finding.ts";
+import { tracePagesAddress } from "./trace-pages-address.ts";
 export { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, hangConfigFindings as hangConfigFindings, realHostReads } from "../host/hang-settings.ts";
 export type { Finding, HostReads } from "../host/hang-settings.types.ts";
 export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits } from "../install/update/reboot-drain.ts";
@@ -205,11 +206,9 @@ function postToRow(row: number, body: string) {
   rows().commentOnCheckoutRowByInput({ number: row, body, cwd: HOME_CHECKOUT, timeoutMs: 60_000 });
 }
 
-/** The trace pages as the exposure serves them: the first web address it publishes, fetched. */
+/** The trace pages as the exposure serves them: the address that leads to them, fetched. */
 async function realTracePages(): Promise<string> {
-  const exposure = await hostExposure();
-  const [host] = exposure.served();
-  if (host === undefined) throw new Error("the exposure publishes no web address");
+  const host = tracePagesAddress(await hostExposure());
   const response = await fetch(`https://${host}/`, { signal: AbortSignal.timeout(15_000) });
   const text = await response.text();
   return `https://${host}/ answered ${response.status}, ${text.length} characters`;

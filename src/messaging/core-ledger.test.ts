@@ -70,6 +70,15 @@ describe("every attempt is one ledger line (done-when 4)", () => {
     assert.match(described, /fetch failed <- Error: GET \/bot<redacted>\/getUpdates/, "the chain survives, only the secret goes");
   });
 
+  test("describeError names the codes of an `AggregateError` with an empty message, and no token", () => {
+    const token = `555555555:${"Z".repeat(35)}`;
+    const addresses = [Object.assign(new Error(`GET /bot${token}/getUpdates`), { code: "ETIMEDOUT" }), Object.assign(new Error("b"), { code: "ENETUNREACH" })];
+    const described = describeError(new TypeError("fetch failed", { cause: Object.assign(new AggregateError(addresses, ""), { code: "ETIMEDOUT" }) }));
+    assert.equal(described, "TypeError: fetch failed <- AggregateError:  [ETIMEDOUT, ENETUNREACH]");
+    assert.equal(describeError(Object.assign(new Error("reset"), { code: "ECONNRESET" })), "Error: reset [ECONNRESET]");
+    assert.equal(describeError(new DOMException("stopped", "AbortError")), "AbortError: stopped", "a code that is a number says nothing the name does not");
+  });
+
   test("the ledger redacts at its own boundary, so a caller that forgot is still covered", () => {
     const ledger = createLedger({ path: join(scratch, "boundary.jsonl"), now: () => START });
     const line = ledger.append({ key: "k", status: "failed", error: `Bearer ${"a".repeat(30)}` });

@@ -43,6 +43,16 @@ const LONG_RUN = /\b[A-Za-z0-9_-]{32,}\b/g;
 const isPresent = (value: unknown): boolean => value !== null && value !== undefined;
 
 /**
+ * The `code` of an error, and of each error an `AggregateError` holds: Node raises one with an empty message when every address of a host failed, so the codes are all it says.
+ * @param error the error whose codes are read
+ */
+function codesOf(error: Error): string {
+  const held = error instanceof AggregateError ? [error, ...error.errors] : [error];
+  const codes = new Set(held.flatMap((each: { code?: unknown } | null | undefined) => (typeof each?.code === "string" ? [each.code] : [])));
+  return codes.size === 0 ? "" : ` [${[...codes].join(", ")}]`;
+}
+
+/**
  * An error as one redacted line, its `cause` chain included: `fetch` failures keep the URL (and so the token) in the cause.
  * @param error the error to describe
  */
@@ -50,7 +60,7 @@ export function describeError(error: unknown): string {
   const parts = [];
   let current = error;
   for (let depth = 0; depth < CAUSE_DEPTH && isPresent(current); depth += 1) {
-    parts.push(Error.isError(current) ? `${current.name}: ${current.message}` : String(current));
+    parts.push(Error.isError(current) ? `${current.name}: ${current.message}${codesOf(current)}` : String(current));
     current = Error.isError(current) ? current.cause : undefined;
   }
   return redact(parts.join(" <- "));

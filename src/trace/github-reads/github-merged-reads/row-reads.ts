@@ -6,6 +6,7 @@ import { toolRepositoryIn } from "../../../project/project-config.ts";
 import type { ProjectDeclaration } from "../../../project/project-config.types.ts";
 import { rowTracker } from "../../../row-file/row-tracker.ts";
 import { declaredRegionFiles } from "../../../specs/region-paths.ts";
+import { productRegionsOf, rowKind } from "../../../work-gate/causes/rows-offer.ts";
 import type { Move, TrackerClass } from "../../aggregate/index.types.ts";
 import { MOVES } from "../../aggregate/moves.ts";
 import { isSpent } from "../github-budget.ts";
@@ -30,7 +31,7 @@ export function readMoves({ rowRepo, code, gh }: MovesInput): Move[] {
 }
 
 /**
- * Each merged row's tracker by its Region, as `row-file` files a row (`rowTracker`): one counted read of each row's body, until the budget is spent. A row the budget cut
+ * Each merged row's class by its Region: as `row-file` files a row (`rowTracker`) where the tool has a tracker of its own, else by the Region itself (`rowKind`): one counted read of each row's body, until the budget is spent. A row the budget cut
  * is not in the map, and its week is PARTIAL. A Region that is missing or unreadable is `unclassified`, never read as org by default.
  * @param asked the rows to classify and what reads them
  * @param asked.rows the merged rows
@@ -57,7 +58,14 @@ function fillTrackers(trackerOf: Map<number, TrackerClass>, { rows, rowRepo, dec
 
 function trackerClassOf(body: string | null, declaration: ProjectDeclaration): TrackerClass {
   if (typeof body !== "string") return "unclassified";
-  const { tracker, unreadable } = rowTracker(declaredRegionFiles(body), declaration, declaration.tracker);
+  const entries = declaredRegionFiles(body);
+  const toolRepository = toolRepositoryIn(declaration.tracker);
+  // With no tracker of the tool's own, every row is filed in the home tracker, so only the Region tells the two classes apart.
+  if (toolRepository === null) {
+    const { kind, unreadable } = rowKind(entries, productRegionsOf(declaration));
+    return unreadable ? "unclassified" : kind;
+  }
+  const { tracker, unreadable } = rowTracker(entries, declaration, declaration.tracker);
   if (unreadable) return "unclassified";
-  return tracker.repo === toolRepositoryIn(declaration.tracker) ? "org" : "product";
+  return tracker.repo === toolRepository ? "org" : "product";
 }
