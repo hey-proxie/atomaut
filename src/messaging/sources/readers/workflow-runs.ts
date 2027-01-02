@@ -10,7 +10,7 @@ const TRUNK_RUNS_WINDOW = 20;
 const CI_RUNS_WINDOW = 20;
 
 /**
- * Recent completed runs of every workflow, each with its annotations, for the `Resource not accessible` check. Only a FAILED run is asked for its
+ * Recent completed runs of every workflow, each with its annotations, for the `Resource not accessible` check. Only a FAILED or a CANCELLED run is asked for its
  * annotations, and a completed run's never change, so they are kept by run id and read once. A failed run whose annotations could not be read this
  * time THROWS rather than reading as "no annotation": a run unread is not a run clear, and a clear would send "cleared" for a thing nobody checked.
  * @param options the GitHub reads, the repository and the state directory

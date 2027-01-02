@@ -72,6 +72,13 @@ test("HEY-369: a rerun under way with the old `gate` still red is waiting, and a
   assert.equal(stateOf({ names: ["gate"], jobs: [GATE] }), "other", "the run has completed");
 });
 
+test("HEY-680: a run that was ended is rerun whole, so a job the list does not name running again is still waiting", () => {
+  const ended = { names: ["end-test-titles", "gate"], jobs: [job("suite (2)", null), job("test-titles", null)], status: "in_progress" as const };
+  assert.equal(stateOf(ended), "waiting");
+  assert.equal(stateOf({ ...ended, editedAt: "never" }), "other");
+  assert.equal(stateOf({ ...ended, jobs: [GATE], status: "completed" }), "other");
+});
+
 test("HEY-369: a rerun of a job the list does not name is another red, however long ago the description was edited", () => {
   const carried = passed("lint", "20:36:00");
   const rerunning = (suite: CiJob) => stateOf({ names: ["gate"], jobs: [carried, suite, job("gate", null)], status: "in_progress" });

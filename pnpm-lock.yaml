@@ -12,8 +12,8 @@ importers:
         specifier: 1.9.0
         version: 1.9.0
       '@hey-proxie/toolchain':
-        specifier: ^0.21.1
-        version: 0.21.1(@rstest/core@0.12.6)(typescript@6.0.3)
+        specifier: ^0.23.1
+        version: 0.23.1(@rstest/core@0.12.6)(typescript@6.0.3)
       playwright-core:
         specifier: 1.66.1
         version: 1.66.1
@@ -349,8 +349,8 @@ packages:
       typescript-eslint:
         optional: true
 
-  '@hey-proxie/toolchain@0.21.1':
-    resolution: {integrity: sha512-DyPnH6EO15rxEfcfSqleqNf6FuEv0GmQ8weNuGZACpKhRliUEHBIwLVKn0p6tPB3nFYRaahOxyxjFEJP8QC2Ag==}
+  '@hey-proxie/toolchain@0.23.1':
+    resolution: {integrity: sha512-kDNVRZRMyYlIo40oooGWWxbVNIHrCJf/4BQ3xzMO1wXtpwh236BdXFgiB8kNljRKdBlgiKpf3jqcb0SIp6wCsw==}
     engines: {node: '>=22.15.0'}
     hasBin: true
     peerDependencies:
@@ -1948,9 +1948,10 @@ snapshots:
       - supports-color
       - typescript
 
-  '@hey-proxie/toolchain@0.21.1(@rstest/core@0.12.6)(typescript@6.0.3)':
+  '@hey-proxie/toolchain@0.23.1(@rstest/core@0.12.6)(typescript@6.0.3)':
     dependencies:
       '@rstest/core': 0.12.6
+      yaml: 2.9.1
     optionalDependencies:
       typescript: 6.0.3
 
