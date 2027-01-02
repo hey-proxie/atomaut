@@ -65,14 +65,14 @@ test("HEY-679: changes requested with no round say why, and so does a review no 
 });
 
 test("HEY-679: a hold nothing explains is logged as an error once", async () => {
-  const held = board({ pullHeads: { [EMULATOR]: { ...approvedAt("564cac6abc"), review: "approved" } } });
-  held.hold();
+  const held = board();
+  amendHolds(held.context.settings.stateDir, () => ({ [CONTROL]: { key: "control#300", since: 1 } }));
   const said: string[] = [];
   await sayingOnStderr(said, async () => {
     await held.tell();
     await held.tell();
   });
-  assert.equal(said.filter((line) => line.includes(`error: ${KEY}: ${EMULATOR} is held, and the board cannot say what this waits for`)).length, 1);
+  assert.equal(said.filter((line) => line.includes(`error: control#300: ${CONTROL} is held, and the board cannot say what this waits for`)).length, 1);
   assert.ok(entryIn(held.queue()));
 });
 
