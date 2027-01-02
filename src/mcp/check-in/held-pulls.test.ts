@@ -4,8 +4,8 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { writeHeld } from "../../ticket-mode/held-pulls/store.ts";
-import type { HeldPullsRead } from "../../ticket-mode/pull-routes/held-route.types.ts";
 import { heldRoute } from "../../ticket-mode/pull-routes/held-route.ts";
+import type { HeldPullsRead } from "../../ticket-mode/pull-routes/held-route.types.ts";
 import { heldPart, heldPullsOf, longHeldPart } from "./held-pulls.ts";
 
 const MINUTE = 60_000;
