@@ -70,8 +70,8 @@ test("HEY-675: only GET /api/filings asked with triage is answered with it, in t
   assert.deepEqual([asked("GET", "/api/board-signals", "triage=1"), asked("POST", "/api/filings", "triage=1"), asked("GET", "/api/filings", "state=held")], [undefined, undefined, undefined]);
   const [, view] = await asked("GET", "/api/filings", "state=dismissed&triage=1") as [number, FilingsView];
   assert.deepEqual([view.state, view.triage], ["dismissed", { state: "off" }]);
-  const [status] = await asked("GET", "/api/filings", "state=bogus&triage=1") as [number, unknown];
-  assert.equal(status, 400);
+  const [status, body] = await asked("GET", "/api/filings", "state=bogus&triage=1") as [number, object];
+  assert.deepEqual([status, "triage" in body], [400, false]);
 });
 
 test("HEY-160: another route, and a method that is not the route's, are not these routes' to answer", () => {
