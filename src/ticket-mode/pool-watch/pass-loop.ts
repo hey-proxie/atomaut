@@ -25,6 +25,7 @@ import { recordReservations } from "../queue/waits/queue-reserve.ts";
 import { noteRetro } from "../retro-figures/record.ts";
 import { refreshHostAlerts } from "../run-environment/host-alerts.ts";
 import { sweepRunTemporary } from "../run-environment/run-isolation.ts";
+import { writeScopeFigures } from "../scope-figures/write.ts";
 import { noteSpans } from "../span-record/note.ts";
 import { noteWaitDay } from "../wait-days/file.ts";
 import { watch } from "./running-watch.ts";
@@ -93,6 +94,7 @@ function startBesides(context: PoolContext): void {
   refreshClaudeLogin(context);
   keepLiaisonSeat(context);
   writeDoctorRows(context);
+  writeScopeFigures(context);
   dropExpiredProposals(context);
 }
 

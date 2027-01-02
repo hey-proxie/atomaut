@@ -2,8 +2,8 @@
 /** module: what is sent to a pane: a line of text, some keys, or one choice of the dialog its screen shows */
 import { herdrRefusal } from "../../../agents/herdr-agents.ts";
 import { readDialogLines } from "../../../sessions/pane-dialog-read.ts";
-import { HERDR_CALL_MS } from "../../pool/pool-herdr.ts";
 import { readScreen, sendToAgentAsync } from "../../pool-resume/agent-pane.ts";
+import { terminalsOf } from "../../terminals/terminals-of.ts";
 import type { PaneKey } from "../pane-input-limits.ts";
 import type { PaneInput, Picked, Target } from "../pool-pane-input.types.ts";
 import { readSafetyPrompt } from "../safety-prompt.ts";
@@ -75,7 +75,7 @@ async function screenBefore(target: Target, undone: string): Promise<string> {
 async function sendKeys(target: Target, keys: readonly PaneKey[]): Promise<void> {
   const { ctx, key, pane, clean } = target;
   try {
-    await ctx.herdrCall(["--session", ctx.settings.herdrSession, "agent", "send-keys", pane, ...keys], HERDR_CALL_MS);
+    await terminalsOf(ctx).press(pane, keys);
   } catch (error) {
     throw new PaneInputRefusalError(502, clean(`herdr did not take the keys for ${key}'s pane: ${herdrRefusal(error)}`));
   }

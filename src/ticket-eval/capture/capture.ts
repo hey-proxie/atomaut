@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync
 import { basename, dirname, join } from "node:path";
 
 import type { LeakPattern } from "../../lib/guards/generic-leak-patterns.types.ts";
-import type { Captured, CaptureDependencies, CaseFile, CaseRecord, Found, HeldOut, Writing } from "./case.types.ts";
+import type { Captured, CaptureDependencies, CaseFile, CaseRecord, Flag, Found, HeldOut, Writing } from "./case.types.ts";
 import { namingAny } from "./naming-any.ts";
 import { readCase, testsOf } from "./read-case.ts";
 import { EMAIL_ADDRESS, leftoverNames, mapStrings, redact } from "./redact.ts";
@@ -16,6 +16,7 @@ import { splitOf } from "./split.ts";
 export const CASE_FILE = "case.json";
 export const BUILDER_DIR = "builder";
 export const HELD_OUT_DIR = "held-out";
+const MERGED_DIFF = `${HELD_OUT_DIR}/merged.diff`;
 const KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 
 export const casesDirectory = (stateDirectory: string): string => join(stateDirectory, "evals", "cases");
@@ -44,16 +45,32 @@ function newCaseFolder(key: string, stateDirectory: string): string {
 /** Redacts and scans every file of what was `found`, and `record` with it, against `patterns` before the first one is written, then puts the case in `folder` in one move. */
 function writeCase({ folder, record, found }: Writing, patterns: readonly LeakPattern[]): Captured {
   const files = Object.entries(filesOf(found)).map(([path, content]) => cleaned(path, content, patterns));
-  const kept = flaggingChangedTests(record, files);
+  const kept = flaggingRedaction(record, files, found.heldOut.mergedDiff);
   putInPlace(folder, [...files, { path: CASE_FILE, text: pretty(kept), count: 0 }]);
   return { folder, record: kept, redactions: files.reduce((total, { count }) => total + count, 0) };
 }
 
-/** Hidden tests that redaction changed may no longer run as they were written, so `record` says so when one of `files` is such a test. */
-function flaggingChangedTests(record: CaseRecord, files: readonly CaseFile[]): CaseRecord {
-  const isChanged = files.some(({ path, count }) => path === `${HELD_OUT_DIR}/tests.diff` && count > 0);
-  return isChanged ? { ...record, incomplete: [...record.incomplete, "held-out-redacted"] } : record;
+/**
+ * `record` with what redaction did to the case's `files`: hidden tests it changed may no longer run as they were written, and a `mergedDiff` it changed may no longer apply.
+ */
+function flaggingRedaction(record: CaseRecord, files: readonly CaseFile[], mergedDiff: string): CaseRecord {
+  const areTestsChanged = files.some(({ path, count }) => path === `${HELD_OUT_DIR}/tests.diff` && count > 0);
+  const isDiffBroken = files.some(({ path, text }) => path === MERGED_DIFF && isApplyingBroken(mergedDiff, text));
+  const flags: Flag[] = [...(areTestsChanged ? ["held-out-redacted" as const] : []), ...(isDiffBroken ? ["merged-diff-redacted" as const] : [])];
+  return { ...record, incomplete: [...record.incomplete, ...flags] };
 }
+
+/**
+ * Whether the `redacted` text of a diff no longer applies where the `original` did: a line git matches against the tree was changed, or a line was lost, which makes a hunk's count wrong. PURE.
+ * A changed line that still starts with `+` was an added one, which git takes as it comes: what stands for a match starts with `<`. A lost line leaves the last of the original's with no partner. A `+++` header passes, and its path is in the `diff --git` line too, which does not.
+ */
+function isApplyingBroken(original: string, redacted: string): boolean {
+  const after = appliedLines(redacted);
+  return appliedLines(original).some((line, at) => line !== after[at] && after[at]?.startsWith("+") !== true);
+}
+
+/** The lines of `diff` that scoring applies: the `.acceptance/` files are left out of it (`isMergedApplied`). */
+const appliedLines = (diff: string): string[] => diff.split(/^(?=diff --git )/m).filter((part) => !/^diff --git a\/\S+ b\/\.acceptance\//.test(part)).join("").split("\n");
 
 /**
  * The file `path`, its `content` redacted of `patterns`. A JSON file is redacted string by string before it is written out: in the written text a line break is a backslash and an `n`, which hides what follows.
@@ -81,7 +98,7 @@ function filesOf(found: Found): Record<string, unknown> {
   const { heldOut } = found;
   return {
     ...builderFiles(found),
-    [`${HELD_OUT_DIR}/merged.diff`]: heldOut.mergedDiff,
+    [MERGED_DIFF]: heldOut.mergedDiff,
     [`${HELD_OUT_DIR}/tests.diff`]: testsOf(heldOut.mergedDiff),
     [`${HELD_OUT_DIR}/pulls.json`]: heldOut.pulls,
     [`${HELD_OUT_DIR}/review-comments.json`]: heldOut.reviewComments,

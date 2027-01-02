@@ -6,7 +6,6 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { agentTargetAsync } from "../pool-resume/agent-pane.ts";
 import { terminalsOf } from "../terminals/terminals-of.ts";
-import { START_READ_MS } from "./agent-pane-start.ts";
 import type { AnswerSend, DialogAnswer, ShownScreen, StartDialog } from "./start-dialogs.types.ts";
 
 /**
@@ -93,19 +92,18 @@ async function didAnswerOnce(context: PoolContext, place: RunPlace): Promise<boo
 }
 
 async function readScreen(context: PoolContext, place: RunPlace): Promise<ShownScreen | null> {
-  const { herdrCall, settings } = context;
   try {
     const target = await agentTargetAsync(context, place);
-    return { target, screen: await herdrCall(["--session", settings.herdrSession, "agent", "read", target, "--source", "visible"], START_READ_MS) };
+    return { target, screen: await terminalsOf(context).read(target, { part: "screen" }) };
   } catch {
     return null;
   }
 }
 
 async function didSendAnswer({ ctx: context, name, target, count }: AnswerSend): Promise<boolean> {
-  const { answered, herdrCall, settings } = context;
+  const { answered } = context;
   try {
-    await herdrCall(["--session", settings.herdrSession, "agent", "send-keys", target, "down", "enter"], START_READ_MS);
+    await terminalsOf(context).press(target, ["down", "enter"]);
     return true;
   } catch (error) {
     answered.set(name, count);

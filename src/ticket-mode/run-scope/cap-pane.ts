@@ -6,12 +6,11 @@
  */
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { defaultHerdrCall, HERDR_CALL_MS } from "../pool/pool-herdr.ts";
+import { defaultHerdrCall } from "../pool/pool-herdr.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { ScopePane } from "../reviewer-gate/reviewer-start-async.types.ts";
-import { shellPidIn } from "../run-environment/pane-process.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
 import type { CapHost, KeyedPane, Problem, RunPane, ScoperParts, StderrCarrier } from "./cap-pane.types.ts";
-import { paneIdsOf } from "./herdr-answers.ts";
 import { liveScopeSeams } from "./live.ts";
 import { PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell } from "./scope.ts";
 import type { ScopeSeams } from "./scope.types.ts";
@@ -84,8 +83,8 @@ function sayOnce(context: CapHost, run: RunPane, { words, level }: Problem): voi
 export async function raisePanes(context: PoolContext): Promise<void> {
   const seams = context.deps.runScopes;
   if (seams === undefined) return;
-  const listed = await context.herdrCall(["--session", context.settings.herdrSession, "pane", "list"], HERDR_CALL_MS);
-  for (const pane of paneIdsOf(listed)) await raisePane(context, seams, pane);
+  const panes = await terminalsOf(context).panes();
+  for (const pane of panes) await raisePane(context, seams, pane);
 }
 
 /**
@@ -124,7 +123,7 @@ export const isPaneGone = (error: unknown): boolean => `${(error as StderrCarrie
  * @param read reads the `stat` that says a kept shell still lives
  */
 export async function shellOf(context: CapHost, pane: string, read: ScopeSeams["read"]): Promise<number> {
-  const shellPid = await shellPidIn({ herdrCall: context.herdrCall, herdrSession: context.settings.herdrSession, pane, read });
+  const shellPid = await terminalsOf(context).shellPid(pane, read);
   if (shellPid === null) throw new Error("herdr names no shell for the pane");
   return shellPid;
 }

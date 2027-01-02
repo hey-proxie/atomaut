@@ -15,7 +15,7 @@ import { saveHeld } from "./held/held.ts";
 import type { HeldEntry } from "./held/held.types.ts";
 import { REAL_HELD } from "./held/held-titles.test.support.ts";
 import { loadMarks, NO_MARKS, saveMarks, withDismissed } from "./held/marks.ts";
-import { filingsRoute } from "./route.ts";
+import { filingsRoute, filingsWithTriageRoute } from "./route.ts";
 import type { ErrorBody, FilingActionView, FilingsView } from "./route.types.ts";
 
 const NOW = Date.UTC(2026, 11, 17, 9);
@@ -62,6 +62,16 @@ test("HEY-160: GET /api/filings lists the 51 held filings as 48 groups, the four
   assert.equal((view as FilingsView).groups.length, 48);
   assert.deepEqual(pnpmGroup(board.list()).members.map(({ runKey }) => runKey).toSorted((left, right) => compareCodeUnits(String(left), String(right))), ["HEY-110", "HEY-128", "HEY-130", "HEY-28"]);
   assert.ok(board.list().groups.every(({ state }) => state === "held"));
+});
+
+test("HEY-675: only GET /api/filings asked with triage is answered with it, in the state asked, and a state there is not is refused", async () => {
+  const board = { stateDir: boardOf().stateDir, now: () => NOW };
+  const asked = (method: string, path: string, query: string) => filingsWithTriageRoute(board, { method, path, query: new URLSearchParams(query) });
+  assert.deepEqual([asked("GET", "/api/board-signals", "triage=1"), asked("POST", "/api/filings", "triage=1"), asked("GET", "/api/filings", "state=held"), asked("GET", "/api/filings", "triage=0")], [undefined, undefined, undefined, undefined]);
+  const [, view] = await asked("GET", "/api/filings", "state=dismissed&triage=1") as [number, FilingsView];
+  assert.deepEqual([view.state, view.triage], ["dismissed", { state: "off" }]);
+  const [status, body] = await asked("GET", "/api/filings", "state=bogus&triage=1") as [number, object];
+  assert.deepEqual([status, "triage" in body], [400, false]);
 });
 
 test("HEY-160: another route, and a method that is not the route's, are not these routes' to answer", () => {

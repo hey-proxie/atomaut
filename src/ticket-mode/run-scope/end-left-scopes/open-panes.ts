@@ -2,11 +2,10 @@
 /** What the open panes show: the run scope each shell is in, with its run's bare scope (HEY-676), or the unit its environment names when it is in none yet. */
 
 import type { PoolContext } from "../../pool/pool-context.types.ts";
-import { HERDR_CALL_MS } from "../../pool/pool-herdr.ts";
+import { terminalsOf } from "../../terminals/terminals-of.ts";
 import { isPaneGone, shellOf } from "../cap-pane.ts";
 import { unitNameOfCgroup } from "../commands-limit.ts";
 import type { OpenPanes } from "../end-left-scopes.types.ts";
-import { paneIdsOf } from "../herdr-answers.ts";
 import { cgroupOf, RUN_UNIT_ENV } from "../scope.ts";
 import type { ScopeSeams } from "../scope.types.ts";
 import type { PaneShell } from "./open-panes.types.ts";
@@ -18,9 +17,9 @@ import { bareScopeName, nameOf } from "./scope-names.ts";
  * @param seams what the machine is read and called through
  */
 export async function openPanes(context: PoolContext, seams: ScopeSeams): Promise<OpenPanes> {
-  const listed = await context.herdrCall(["--session", context.settings.herdrSession, "pane", "list"], HERDR_CALL_MS);
+  const panes = await terminalsOf(context).panes();
   const shells: PaneShell[] = [];
-  for (const pane of paneIdsOf(listed)) {
+  for (const pane of panes) {
     try {
       shells.push(await paneShell(context, seams, pane));
     } catch (error) {

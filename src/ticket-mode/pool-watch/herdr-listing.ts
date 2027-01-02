@@ -6,8 +6,6 @@ import { terminalsOf } from "../terminals/terminals-of.ts";
 import type { Listed } from "./run-state.types.ts";
 import { correctWorkingStatus } from "./run-stops/working-screens.ts";
 
-export { HERDR_READ_MS } from "../terminals/herdr-listings.ts";
-
 /**
  * herdr's two listings of the board's session: its agents, and each run's status by label. The Claude session ids are kept as read. Null when herdr could not be asked.
  * A run herdr calls working whose screen shows a prompt is listed as blocked (`working-screens.ts`).

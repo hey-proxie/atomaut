@@ -93,9 +93,9 @@ export type FakeCiRuns = { runs: Map<string, CiRun>; artifacts: Map<string, read
 
 /**
  * What the fake holds of the merge queue's reads and the hold (contract 1.21), and what a test sets: the failing run behind a removal (`failures`, by `<url>@<groupCommit>`; one it was given none for cannot be found, and is null), why a hold is refused (`holdRefusal`),
- * which pull requests carry the hold label now (`held`), and each hold or lift asked for, in order (`holds`). A pull request the fake does not hold cannot be held: the call throws, as the contract says.
+ * which pull requests carry the hold label now (`held`), each hold or lift asked for, in order (`holds`), and the reason labels each pull request carries now (`reasons`). A pull request the fake does not hold cannot be held: the call throws, as the contract says.
  */
-export type FakeQueues = { failures: Map<string, QueueFailure>; holdRefusal: string | null; held: Set<string>; holds: { url: string; on: boolean }[] };
+export type FakeQueues = { failures: Map<string, QueueFailure>; holdRefusal: string | null; held: Set<string>; holds: { url: string; on: boolean }[]; reasons: Map<string, readonly string[]> };
 
 /** What the fake's wrapper says of a role: the text carries the roles that are Apps, so a role that moves changes the text, and a test sets what the wrapper refuses and what cannot mint. */
 export type FakeWrapperState = { refusal: string | null; mintFailures: Record<string, string> };

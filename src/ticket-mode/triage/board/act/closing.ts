@@ -11,7 +11,8 @@ import type { Standing } from "../standing.types.ts";
 import { isStillWhole } from "../still-whole.ts";
 import { errorOf } from "./answer.ts";
 
-const proofWords = (proof: Proof | undefined): string => {
+/** What `proof` shows that a note no longer holds, in a few words. */
+export const proofWords = (proof: Proof | undefined): string => {
   if (proof === undefined) return "no proof";
   return "pull" in proof ? proof.pull : `${proof.repository} ${proof.path}:${proof.line}`;
 };
