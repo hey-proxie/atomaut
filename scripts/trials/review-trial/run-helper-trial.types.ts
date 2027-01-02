@@ -1,6 +1,6 @@
 import type { SessionAnswer } from "./run-trial.types.ts";
 
-/** The words the brief had for the helper, and the words it has now. */
+/** The words the brief has for the helper, and the words tried in their place. */
 export type HelperArm = "today" | "diff-first";
 
 /** One planted change of behaviour in a case's merged work, and what a helper must say of it. */
@@ -24,14 +24,13 @@ export type HelperPrepared = { root: string; tree: string; folder: string };
 /** One figure of a helper's spend. */
 export type SpendFigure = (spend: HelperSpend) => number;
 
-/** What the helpers of one session spent and read. */
-export type HelperSpend = { helpers: number; units: number; turns: number; wholeReads: number; partReads: number };
+/** What the helpers of one session spent. */
+export type HelperSpend = { helpers: number; units: number; turns: number };
 
 /** One line of a helper's transcript, as far as the trial reads it. */
 export type TranscriptLine = {
   message?: {
     id: string;
     usage?: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number };
-    content?: string | { type: string; name?: string; input?: { offset?: number; limit?: number } }[];
   };
 };

@@ -1,7 +1,7 @@
 /**
  * HEY-678: the helper that reads a diff, tried on past tickets. Each case is its ticket's tree with the merged work applied and one planted change of behaviour
  * the ticket did not mean (`helper-faults.json`), not committed, as the worker's step 2 finds it. The `today` arm asks for the helper in the words the brief
- * has, the `diff-first` arm in words that hand it the diff as a file and have it read that first. The session only starts the helper and repeats what it found, and the helper's tokens and reads
+ * has, the `diff-first` arm in words that hand it the diff as a file and have it read that first. The session only starts the helper and repeats what it found, and the helper's tokens and turns
  * come from its own transcript.
  *
  * `node scripts/trials/review-trial/run-helper-trial.ts --cases <dir> --out <dir> [--case <KEY>]... [--arm today|diff-first]... [--runs <n>] [--jobs <n>]`
@@ -26,7 +26,7 @@ const ALLOWED = ["Agent", "Task", "Read", "Grep", "Glob", ...["git diff", "git -
 const SESSION_MS = 1_800_000;
 const run = promisify(execFile);
 
-/** The words tried in place of the brief's. The first run found fewer faults with them, so the brief does not have them. */
+/** The words tried in place of the brief's. With them a helper found fewer of the planted faults, so the brief does not have them. */
 const DIFF_FIRST_WORDS = "Then, unless your diff changes only `.acceptance/`, `.changeset/` and markdown under `docs/`, start a subagent that has not seen your reasoning. Write your diff, new files included, to a file in your ticket's folder, give it that file and the diff's base, and ask it to find, read only, every behaviour your diff changes that you meant to keep. Tell it to read the diff first, then to open only the lines the diff cannot answer, such as the callers of what changed, never a whole file by habit, and to answer with its findings only.";
 
 /** The words each arm's brief has for the helper. */
@@ -95,7 +95,8 @@ async function session(options: HelperOptions, job: HelperJob): Promise<HelperSe
 }
 
 /** The folders of one session, made afresh under `options`' folder and named after `fault`'s ticket, the place of `arm` among those asked and `nth`: its root, the case's tree and the ticket's folder. The session sees this path, so it never carries the arm's name. */
-function prepare(options: HelperOptions, { fault, arm, nth }: HelperJob): HelperPrepared {  const root = join(options.out, "work", `${fault.ticket}-${options.arms.indexOf(arm)}-${nth}`);
+function prepare(options: HelperOptions, { fault, arm, nth }: HelperJob): HelperPrepared {
+  const root = join(options.out, "work", `${fault.ticket}-${options.arms.indexOf(arm)}-${nth}`);
   rmSync(root, { recursive: true, force: true });
   const folder = join(root, "ticket");
   mkdirSync(folder, { recursive: true });
@@ -131,24 +132,22 @@ ${ticket}
 </ticket>`;
 }
 
-/** What the helpers of the session `id`, run in `tree`, spent and read, from their transcripts; each message counts once, from its last line. */
+/** What the helpers of the session `id`, run in `tree`, spent, from their transcripts; each message counts once, from its last line. */
 function helperSpend(tree: string, id: string): HelperSpend {
   const folder = join(homedir(), ".claude", "projects", tree.replaceAll(/[^\dA-Za-z]/gu, "-"), id, "subagents");
   const files = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(".jsonl")) : [];
   const spends = files.map((name) => spendOf(readFileSync(join(folder, name), "utf8")));
   const total = (of: SpendFigure): number => spends.reduce((sum, spend) => sum + of(spend), 0);
-  return { helpers: files.length, units: total(({ units }) => units), turns: total(({ turns }) => turns), wholeReads: total(({ wholeReads }) => wholeReads), partReads: total(({ partReads }) => partReads) };
+  return { helpers: files.length, units: total(({ units }) => units), turns: total(({ turns }) => turns) };
 }
 
 function spendOf(transcript: string): HelperSpend {
   const lines = transcript.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as TranscriptLine);
   const messages = new Map(lines.flatMap(({ message }) => (message?.usage === undefined ? [] : [[message.id, message.usage] as const]))).values().toArray();
-  const reads = lines.flatMap(({ message }) => (Array.isArray(message?.content) ? message.content : [])).filter(({ type, name }) => type === "tool_use" && name === "Read");
-  const partReads = reads.filter(({ input }) => input?.offset !== undefined || input?.limit !== undefined).length;
   const units = messages.reduce((sum, used) => sum + unitsOf({
     input: used.input_tokens, cacheWrite5m: used.cache_creation_input_tokens, cacheWrite1h: 0, cacheRead: used.cache_read_input_tokens, output: used.output_tokens,
   }), 0);
-  return { helpers: 1, units: Math.round(units), turns: messages.length, wholeReads: reads.length - partReads, partReads };
+  return { helpers: 1, units: Math.round(units), turns: messages.length };
 }
 
 if (import.meta.main) await main(process.argv.slice(2));
