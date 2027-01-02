@@ -58,6 +58,6 @@ function userUnits(): string {
 /** The `hc-` units `verb` lists: all are listed and filtered here, since a pattern that matches none makes `systemctl` exit 1. */
 function listed(verb: string): string {
   const all = execFileSync("systemctl", ["--user", verb, "--all", "--no-legend", "--plain"], { encoding: "utf8", maxBuffer: LISTING_LIMIT });
-  const names = all.split("\n").map((line) => line.trim().split(/\s+/)[0] ?? "");
+  const names = all.split("\n").map((line) => line.trim().split(/\s+/, 1)[0] ?? "");
   return names.filter((name) => name.startsWith("hc-")).join(" ");
 }
