@@ -12,10 +12,10 @@ const ENV_SPLIT_OPTION = /^(?:-(?:(?![uCPafS-])\w)*S|--split-string(?:=|$))/;
 
 /**
  * What `env` reads in its value by rules of its own (HEY-663), tried from left to right: where the value ends (`\c`), a comment from a `#` that opens a word, as one does after `\_` too, an escape, a quoted stretch, a line
- * break `env` splits at, a backtick or `$(`, and a character that is an operator to a shell alone. A comment runs to the end of its line, as uutils' `env` reads it: GNU's drops the rest of the value, so reading on sees no less than either runs.
+ * break `env` splits at, a backtick or `$(`, a quote with no partner, and a character that is an operator to a shell alone. A comment runs to the end of its line, as uutils' `env` reads it: GNU's drops the rest of the value, so reading on sees no less than either runs.
  * A backslash at a line's end joins the next line to it, so a `#` there opens no word.
  */
-const ENV_VALUE_TOKEN = /(?<end>\\c)|(?<comment>(?<separator>\\_|(?<!\S|(?<!\\)\\\n))#[^\n]*\n?)|\\(?<escaped>[\s\S])|'(?<single>[^'\\]*(?:\\[\s\S][^'\\]*)*)'|"(?<double>[^"\\]*(?:\\[\s\S][^"\\]*)*)"|(?<lineBreak>[\n\v\f\r])|(?<substitution>\$\(|`)|(?<operator>[;&|<>()])/g;
+const ENV_VALUE_TOKEN = /(?<end>\\c)|(?<comment>(?<separator>\\_|(?<!\S|(?<!\\)\\\n))#[^\n]*\n?)|\\(?<escaped>[\s\S])|'(?<single>[^'\\]*(?:\\[\s\S][^'\\]*)*)'|"(?<double>[^"\\]*(?:\\[\s\S][^"\\]*)*)"|(?<lineBreak>[\n\v\f\r])|(?<substitution>\$\(|`)|(?<stray>["'])|(?<operator>[;&|<>()])/g;
 
 /** What is read on its own between double quotes: an escape, and what opens a substitution there. */
 const DOUBLE_QUOTED_TOKEN = /\\([\s\S])|\$\(|`/g;
@@ -26,10 +26,16 @@ const CONTROL_ESCAPES: ReadonlyMap<string, string> = new Map([["f", "\f"], ["n",
 /** What the escapes that a shell reads otherwise come to inside double quotes. The rest mean the same to both. */
 const DOUBLE_QUOTED_ESCAPES: ReadonlyMap<string, string> = new Map([...CONTROL_ESCAPES, ["_", " "], ["#", "#"], ["'", "'"]]);
 
-/** The outer shell has still to fill the value in, so its substitutions, line breaks and operators are that shell's to read. */
-const FILLED_LATER: ValueReading = { isShellsToRead: (token) => (token.substitution ?? token.lineBreak ?? token.operator) !== undefined, inQuotes: (opener) => opener };
+/** A value with no substitution: `env`'s rules apply to it, and a quote with no partner, which `env` refuses, stays as written. */
+const PLAIN: ValueReading = { isShellsToRead: (token) => token.stray !== undefined, inQuotes: (opener) => opener };
 
-/** `env`'s rules apply to all of the value, and what would open a substitution is text, between double quotes too. */
+/** The outer shell has still to fill the value in, so its substitutions, line breaks and operators are that shell's to read, as a quote with no partner is. */
+const FILLED_LATER: ValueReading = { isShellsToRead: (token) => (token.substitution ?? token.stray ?? token.lineBreak ?? token.operator) !== undefined, inQuotes: (opener) => opener };
+
+/**
+ * A value that may hold a substitution, taken as text: what would open one is quoted, between double quotes too, and so is a quote with no partner, which would leave a parenthesis after it bare for the reader
+ * to throw on.
+ */
 const LITERAL: ValueReading = { isShellsToRead: () => false, inQuotes: (opener) => `\\${opener}` };
 
 /**
@@ -78,7 +84,7 @@ const handed = (text: string, held: string): Given => (held === text ? { text, r
  * @param value the value of the split option
  */
 function readings(value: string): string[] {
-  const meant = /\$\(|`/.test(value) ? [FILLED_LATER, LITERAL] : [LITERAL];
+  const meant = /\$\(|`/.test(value) ? [FILLED_LATER, LITERAL] : [PLAIN];
   return meant.map((reading) => asShellText(value, reading));
 }
 
@@ -103,12 +109,12 @@ function asShellText(value: string, reading: ValueReading): string {
  * @param reading what the value is taken to mean
  */
 function inShell(written: string, token: EnvironmentValueToken, reading: ValueReading): string {
-  const { comment, separator, escaped, single, double, substitution, operator } = token;
+  const { comment, separator, escaped, single, double, substitution, stray, operator } = token;
   if (comment !== undefined) return separator === "" ? "" : " ";
   if (escaped !== undefined) return unquotedEscape(written, escaped);
   if (single !== undefined) return singleQuoted(single.replaceAll(/\\([\\'])/g, "$1"));
   if (double !== undefined) return inDoubleQuotes(double, reading);
-  const text = substitution ?? operator;
+  const text = substitution ?? stray ?? operator;
   return text === undefined ? " " : singleQuoted(text);
 }
 

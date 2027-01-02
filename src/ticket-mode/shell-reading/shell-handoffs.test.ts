@@ -124,6 +124,11 @@ testEach("HEY-714: a literal backtick or `$(` in env -S's value hides no push", 
   `env -S 'git -c "a=$(;b" push'`,
 ].map((command) => ({ name: command, command })), ({ command }) => assert.deepEqual(pushesOf(command, "/x"), [{ directory: "/x", afterCommit: false }]));
 
+testEach("HEY-714: a quote with no partner beside a literal backtick stops no reading", [
+  `env -S "'(<\`)"; git push`,
+  `env -S '"(<\`)'; git push`,
+].map((command) => ({ name: command, command })), ({ command }) => assert.deepEqual(pushesOf(command, "/x"), [{ directory: "/x", afterCommit: false }]));
+
 test("HEY-663: a long value of escapes is read at once", () => {
   const value = String.raw`a\_\t"\_"'\'';`.repeat(20_000);
   let scripts = 0;

@@ -11,4 +11,4 @@ export type ValueReading = Readonly<{ isShellsToRead: (token: EnvironmentValueTo
 export type WrapperName = (at: number) => string;
 
 /** The group of `ENV_VALUE_TOKEN` that matched one token of `env -S`'s value. The one that ends the value is cut before any is read. */
-export type EnvironmentValueToken = Readonly<Partial<Record<"comment" | "separator" | "escaped" | "single" | "double" | "lineBreak" | "substitution" | "operator", string>>>;
+export type EnvironmentValueToken = Readonly<Partial<Record<"comment" | "separator" | "escaped" | "single" | "double" | "lineBreak" | "substitution" | "stray" | "operator", string>>>;
