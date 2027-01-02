@@ -6,10 +6,10 @@ import type { CoreHost } from "./index.types.ts";
 /** What the proxy does to the next `terminal.run`: refuse it, or lose its answer, having passed it on or not. */
 export type NextRun = "refuse" | "lose-answer" | "lose-request";
 
-export type Proxy = Readonly<{ socket: string; onNextRun: (what: NextRun) => void; cut: () => void }>;
+export type Proxy = Readonly<{ socket: string; onNextRun: (what: NextRun) => void; lost: () => number; cut: () => void }>;
 
 /** What the proxy's connections share. */
-export type Relayed = { run: NextRun | null; open: Set<Socket> };
+export type Relayed = { run: NextRun | null; open: Set<Socket>; lost: number };
 
 /** One connection through the proxy: both ends, and the call whose answer is to be lost. */
 export type Through = { client: Socket; core: Socket; lostId: number | null };

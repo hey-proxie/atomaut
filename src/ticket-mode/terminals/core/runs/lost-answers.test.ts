@@ -68,6 +68,19 @@ test("HEY-698: a removal that finds nothing is done, and any other refusal of it
   await assert.rejects(held.terminals.close(PANE), word("live"));
 });
 
+test("HEY-698: a refused get is not asked again", async () => {
+  const { terminals, asked } = await rig({ "terminal.get": [{ kind: "unavailable" }] });
+  await assert.rejects(terminals.read(PANE, { part: "screen" }));
+  assert.deepEqual(asked(), ["terminal.get"]);
+});
+
+test("HEY-698: a terminal of the board's that names no run is no run", async () => {
+  const { record, state, labels } = await rig({});
+  const unnamed = { ...record, labels: { atomaut: labels.atomaut } };
+  const { terminals } = await rig({ "terminal.list": [{ result: { terminals: [unnamed] } }] }, { stateFolder: state });
+  assert.deepEqual(await terminals.list(), []);
+});
+
 test("HEY-698: closing a run that had ended forgets its record, and says there was no run", async () => {
   const probe = await rig({});
   const ended = { ...probe.record, state: "finished", labels: { ...probe.labels, atomaut: boardLabel(probe.state) } };

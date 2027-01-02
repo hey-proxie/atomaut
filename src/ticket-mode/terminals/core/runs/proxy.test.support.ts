@@ -15,11 +15,11 @@ export async function proxyOf(target: string): Promise<Proxy> {
   const folder = mkdtempSync(path.join(socketSafeBase(), "hc-px-"));
   chmodSync(folder, 0o700);
   const socket = path.join(folder, "s");
-  const relayed: Relayed = { run: null, open: new Set() };
+  const relayed: Relayed = { run: null, open: new Set(), lost: 0 };
   const server = createServer((client) => relay(relayed, client, createConnection(target)));
   server.listen(socket);
   await once(server, "listening");
-  return { socket, onNextRun: (what) => { Object.assign(relayed, { run: what }); }, cut: () => cut(server, relayed, folder) };
+  return { socket, onNextRun: (what) => { Object.assign(relayed, { run: what }); }, lost: () => relayed.lost, cut: () => cut(server, relayed, folder) };
 }
 
 function cut(server: Server, { open }: Relayed, folder: string): void {
@@ -32,7 +32,7 @@ function relay(relayed: Relayed, client: Socket, core: Socket): void {
   const through: Through = { client, core, lostId: null };
   for (const side of [client, core]) join(relayed, through, side);
   createInterface({ input: client }).on("line", (line) => toCore(relayed, through, line));
-  createInterface({ input: core }).on("line", (line) => toClient(through, line));
+  createInterface({ input: core }).on("line", (line) => toClient(relayed, through, line));
 }
 
 /** One end, `side`, closing closes both the `client` and the `core` of its connection, and `open` remembers it. */
@@ -56,9 +56,14 @@ function toCore(relayed: Relayed, through: Through, line: string): void {
   through.core.write(`${line}\n`);
 }
 
-/** Pass `line` on to the client of `through`, unless it is the answer to be lost. */
-function toClient(through: Through, line: string): void {
+/** Pass `line` on to the client of `through`, unless it is the answer to be lost, which `relayed` counts. */
+function toClient(relayed: Relayed, through: Through, line: string): void {
   const { id } = JSON.parse(line) as Message;
-  if (id !== undefined && id === through.lostId) return void through.client.destroy();
+  if (id !== undefined && id === through.lostId) return lose(relayed, through);
   through.client.write(`${line}\n`);
+}
+
+function lose(relayed: Relayed, { client }: Through): void {
+  Object.assign(relayed, { lost: relayed.lost + 1 });
+  client.destroy();
 }

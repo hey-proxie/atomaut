@@ -8,10 +8,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { TerminalUnansweredError } from "../../unanswered.ts";
 import { hcClient } from "./client.ts";
 import { HcRefusedError } from "./errors.ts";
-import { fakeCore } from "./fake-core.test.support.ts";
+import { fakeCore, HELLO } from "./fake-core.test.support.ts";
 import type { Answering, Ending } from "./fake-core.test.support.types.ts";
-import { terminalOf, terminalsIn, textOf } from "./guards.ts";
+import { helloOf, terminalOf, terminalsIn, textOf } from "./guards.ts";
 import type { HcLimits } from "./index.types.ts";
+import { HC_GENERATION } from "./protocol.ts";
 import { HcUnusableError } from "./unusable.ts";
 
 /** What the tests have started, ended after each one. */
@@ -148,6 +149,16 @@ test("HEY-698: a file that is no socket, another user's socket and no socket at 
   await assert.rejects(hcClient({ socket: file }).hello(), HcUnusableError);
   await assert.rejects(hcClient({ socket: core.socket, uid: (process.getuid?.() ?? 0) + 1 }).hello(), HcUnusableError);
   await assert.rejects(hcClient({ socket: path.join(core.folder, "none") }).hello(), (error) => error instanceof TerminalUnansweredError && /owner of the host starts hc/.test(error.message));
+});
+
+test("HEY-698: the greeting states the generation the board speaks", async () => {
+  const { core, client } = await rig(() => ({ result: null }));
+  await client.hello();
+  assert.deepEqual(core.greetings.map(({ params }) => params), [{ generation: HC_GENERATION }]);
+});
+
+test("HEY-698: a greeting whose methods are not names is unanswered", () => {
+  assert.throws(() => helloOf({ ...HELLO, methods: [1] }), TerminalUnansweredError);
 });
 
 test("HEY-698: an answer of another shape is unanswered", () => {

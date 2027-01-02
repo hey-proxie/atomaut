@@ -141,6 +141,15 @@ onRealHc("HEY-698: hc: a program that cannot be found fails the start, and leave
   assert.deepEqual(readdirSync(own.host.runFolder("t-none")), []);
 });
 
+onRealHc("HEY-698: hc: a lost answer to a start is really lost, and the start goes on with its terminal", async () => {
+  const { proxy, terminals } = await onCore();
+  proxy.onNextRun("lose-answer");
+  await terminals.start(order("t-lost"));
+  assert.equal(proxy.lost(), 1);
+  const listed = await terminals.list();
+  assert.equal(listed?.length, 1);
+});
+
 onRealHc("HEY-698: hc: a board hears and closes only its own terminals", async () => {
   const one = await onCore();
   const other = await onCore();

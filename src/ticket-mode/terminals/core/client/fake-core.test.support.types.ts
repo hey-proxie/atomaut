@@ -10,12 +10,14 @@ export type FakeCore = Readonly<{
   folder: string;
   /** Every call that reached it, but for the greeting. */
   calls: FakeCall[];
+  /** Each greeting that reached it. */
+  greetings: FakeCall[];
   connections: () => number;
   stop: () => Promise<void>;
 }>;
 
 /** What a connection of the fake core is served with. */
-export type Served = Readonly<{ answer: Answering; greeting: FakeAnswer; calls: FakeCall[] }>;
+export type Served = Readonly<{ answer: Answering; greeting: FakeAnswer; calls: FakeCall[]; greetings: FakeCall[] }>;
 
 /** Ends what a test started. */
 export type Ending = () => unknown;

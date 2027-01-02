@@ -19,12 +19,12 @@ export async function fakeCore(answer: Answering, greeting: FakeAnswer = GREETED
   const folder = mkdtempSync(path.join(socketSafeBase(), "fc-"));
   chmodSync(folder, 0o700);
   const socket = path.join(folder, "s");
-  const served: Served = { answer, greeting, calls: [] };
+  const served: Served = { answer, greeting, calls: [], greetings: [] };
   const open: Socket[] = [];
   const server = createServer((connection) => serve(served, connection, open));
   server.listen(socket);
   await once(server, "listening");
-  return { socket, folder, calls: served.calls, connections: () => open.length, stop: async () => stop(server, open, folder) };
+  return { socket, folder, calls: served.calls, greetings: served.greetings, connections: () => open.length, stop: async () => stop(server, open, folder) };
 }
 
 function stop(server: Server, open: readonly Socket[], folder: string): void {
@@ -39,10 +39,10 @@ function serve(served: Served, connection: Socket, open: Socket[]): void {
   createInterface({ input: connection }).on("line", (line) => take(served, connection, line));
 }
 
-function take({ answer, greeting, calls }: Served, connection: Socket, line: string): void {
+function take({ answer, greeting, calls, greetings }: Served, connection: Socket, line: string): void {
   const call = JSON.parse(line) as Parameters<Answering>[0];
   const isGreeting = call.method === "hello";
-  if (!isGreeting) calls.push(call);
+  (isGreeting ? greetings : calls).push(call);
   reply(connection, call.id, isGreeting ? greeting : answer(call));
 }
 
