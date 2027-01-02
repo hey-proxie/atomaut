@@ -27,21 +27,23 @@ import { MissingReviewer } from "../reviewer-missing/missing.ts";
 import { doesStartReviewers, reviewerStateOf } from "../reviewer-port/concern-states.ts";
 import type { ReviewerPort, ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import { noReviewerMemory, readReviewerMemory, reviewerLogin, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
-import { livePaneClaudeStart } from "../run-environment/claude-process-start.ts";
+import { claudeStartOn } from "../run-environment/claude-process-start.ts";
 import { defaultTrustDirectories, trustRoots } from "../run-environment/claude-trust.ts";
 import { newHostAlertState } from "../run-environment/host-alerts.ts";
 import { newLegacySweepState } from "../run-environment/legacy-temporary.ts";
-import { livePaneEnvironment } from "../run-environment/run-environment.ts";
+import { paneEnvironmentOn } from "../run-environment/run-environment.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import { hasPlansInBatches } from "../settings/planning-readers.ts";
 import type { StackMergeAsk } from "../stacked-pulls/stack-merge.types.ts";
 import type { RestackDone } from "../stacked-pulls/stack-restack.types.ts";
+import type { PidTerminals, Terminals } from "../terminals/index.types.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
 import { sharedFleetReads } from "../wait-on/fleet-reads.ts";
 import type { FleetReads } from "../wait-on/fleet-reads.types.ts";
 import { fleetJobStatusVia, fleetLeasesVia } from "../wait-on/wait-read/fleet-client.ts";
 import { FirstPass } from "./first-pass.ts";
 import { OwnLogin } from "./own-login.ts";
-import type { Clock, PoolContext, QueueStore, Reseat } from "./pool-context.types.ts";
+import type { BoardSeams, BuiltContext, Clock, PoolContext, QueueStore, Reseat } from "./pool-context.types.ts";
 import { defaultHerdr, defaultHerdrAsync, defaultHerdrCall, defaultHerdrProbe, defaultWait } from "./pool-herdr.ts";
 import type { HerdrAsync } from "./pool-herdr.types.ts";
 import type { AttachRetry, PoolDependencies } from "./pool-seams.types.ts";
@@ -63,15 +65,19 @@ export type { PoolContext } from "./pool-context.types.ts";
 export function newPoolContext(store: QueueStore, dependencies: PoolDependencies): PoolContext {
   const seams = seamsOf(dependencies, store);
   const reviewers = reviewersOf(dependencies, store, seams.settings);
-  return {
-    looks: looksOf(dependencies, log),
-    ...seams,
-    ...reviewers,
-    ...stateOf(dependencies, seams),
-    ...hostStateOf(dependencies),
-    ...boardStateOf(dependencies, store, seams),
+  const terminals = paneTerminalsOf(() => context, terminalsOf(seams));
+  const context: PoolContext = {
+    looks: looksOf(dependencies, log), ...seams, ...reviewers,
+    ...stateOf(dependencies, seams), ...hostStateOf(dependencies),
+    ...boardStateOf(dependencies, store, { settings: seams.settings, terminals }),
   };
+  return context;
 }
+
+/**
+ * The terminals the pane readers of `context` ask: its own when it brings some, and otherwise `builtOn`, which asks herdr at the calls the pool was built with.
+ */
+const paneTerminalsOf = (context: BuiltContext, builtOn: Terminals): PidTerminals => () => context().terminals ?? builtOn;
 
 function seamsOf(dependencies: PoolDependencies, store: QueueStore) {
   const { settings } = dependencies;
@@ -116,13 +122,12 @@ function hostStateOf(dependencies: PoolDependencies) {
   };
 }
 
-function boardStateOf(dependencies: PoolDependencies, store: QueueStore, seams: ReturnType<typeof seamsOf>) {
-  const { settings, herdrCall } = seams;
+function boardStateOf(dependencies: PoolDependencies, store: QueueStore, { settings, terminals }: BoardSeams) {
   return {
     calls: dependencies.calls ?? callOutcomes,
     fleetReads: fleetReadsOf(dependencies, settings),
-    paneEnv: dependencies.paneEnv ?? livePaneEnvironment(herdrCall, settings.herdrSession),
-    paneClaudeStart: dependencies.paneClaudeStart ?? livePaneClaudeStart(herdrCall, settings.herdrSession),
+    paneEnv: dependencies.paneEnv ?? paneEnvironmentOn(terminals),
+    paneClaudeStart: dependencies.paneClaudeStart ?? claudeStartOn(terminals),
     fixes: settings.fixRedMain === true ? fixReadsOf(join(settings.stateDir, "tickets", DEPENDENCY_TICKETS_FILE), store.get, log) : undefined,
   };
 }

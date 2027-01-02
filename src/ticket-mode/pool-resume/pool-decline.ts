@@ -5,11 +5,12 @@ import { levelLine } from "../../lib/text/level-line.ts";
 import { readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
 import { declineMessage } from "../pane-screen/safety-prompt/decline-message.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
+import { herdrRefusal } from "../pool/pool-herdr.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { log, runMembers, updateEach } from "../pool/pool-state.ts";
 import { declinedPrompt, lostDecline, toldDeclined } from "../queue/queue-declined.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
 import { agentTargetAsync } from "./agent-pane.ts";
 import type { DeclineMessageGiven, DeclineSafetyGiven, PaneRead, RetellGiven, SafetyPrompt } from "./pool-decline.types.ts";
 
@@ -35,9 +36,8 @@ const commandNamed = (command: string): string => (command === "" ? "a command t
  * @param place where the run's files are
  */
 export async function readPane(context: PoolContext, place: RunPlace): Promise<PaneRead> {
-  const { herdrCall, settings } = context;
   try {
-    const pane = await herdrCall(["--session", settings.herdrSession, "agent", "read", await agentTargetAsync(context, place), "--source", "visible"], HERDR_CALL_MS);
+    const pane = await terminalsOf(context).read(await agentTargetAsync(context, place), { part: "screen" });
     return { read: "shown", pane, prompt: readSafetyPrompt(pane) };
   } catch (error) {
     return { read: "failed", why: herdrRefusal(error) };
@@ -84,9 +84,8 @@ export async function declineSafetyPrompt(context: PoolContext, entry: Entry, gi
  * @param place where the run's files are
  */
 async function sendEsc(context: PoolContext, place: RunPlace): Promise<string | null> {
-  const { herdrCall, settings } = context;
   try {
-    await herdrCall(["--session", settings.herdrSession, "agent", "send-keys", await agentTargetAsync(context, place), "esc"], HERDR_CALL_MS);
+    await terminalsOf(context).press(await agentTargetAsync(context, place), ["esc"]);
     return null;
   } catch (error) {
     return herdrRefusal(error);
@@ -149,9 +148,8 @@ export async function tellDeclined(context: PoolContext, entry: Entry, place: Ru
 }
 
 async function sendDeclineMessage({ ctx: context, entry, place, declined }: DeclineMessageGiven): Promise<boolean> {
-  const { herdrCall, settings } = context;
   try {
-    await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(context, place), declineMessage(declined)], HERDR_CALL_MS, { resent: true });
+    await terminalsOf(context).prompt(await agentTargetAsync(context, place), declineMessage(declined), { resent: true });
     return true;
   } catch (error) {
     log(untoldLine(entry.batch ?? entry.ticket.key, error));

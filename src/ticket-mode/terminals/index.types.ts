@@ -51,3 +51,6 @@ export type Terminals = Readonly<{
   /** Ends one run's terminal. Nothing here stops the server. */
   close: (workspace: string) => Promise<void>;
 }>;
+
+/** The terminals a reader of a pane's Claude process asks, taken at each read. */
+export type PidTerminals = () => Pick<Terminals, "claudePid">;
