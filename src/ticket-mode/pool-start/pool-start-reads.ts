@@ -13,8 +13,9 @@ import { isSameList } from "../queue/waits/queue-overlap-stack.ts";
 import { dueBlockerKeys, duePaths, recordLinksWritten } from "../queue/waits/queue-start-reads.ts";
 import type { LinkWrite } from "../queue/waits/queue-start-reads.types.ts";
 import { READ_RETRY_MS } from "../queue/waits/start-reads.ts";
-import { isAnyRunAwaitingPushAnswer, repositoriesDueForPushCheck } from "../repo-holds/push-access.ts";
-import { checkTransfers, clonesDueForTransferCheck } from "../repo-holds/transfer-check.ts";
+import { refreshLiveClones } from "../repo-holds/live-clones.ts";
+import { forgetPushAnswer, isAnyRunAwaitingPushAnswer, repositoriesDueForPushCheck } from "../repo-holds/push-access.ts";
+import { checkTransfers, clonesDueForTransferCheck, forgetTransferAnswer } from "../repo-holds/transfer-check.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port/clone-repositories.ts";
 import type { AwaitedWork } from "./index.types.ts";
 import { watchLinkWrites } from "./link-watch.ts";
@@ -79,7 +80,47 @@ function readOtherBeside(context: PoolContext, wake: AwaitedWork): void {
   if (released.length > 0) readBeside(context, { held: [RELEASE_READING], read: () => readReleases(context, released), wake });
   readGeneratedBeside(context, wake);
   readMovedBeside(context, wake);
+  readRepositoriesBeside(context, wake);
+}
+
+/**
+ * Start beside the pass the reads about the repositories themselves: the clones the host file lists now, and then the code host's answers, each one read at a time.
+ *
+ * @param context the pool
+ * @param wake runs the pass
+ */
+function readRepositoriesBeside(context: PoolContext, wake: AwaitedWork): void {
+  readClonesBeside(context, wake);
   readTransfersBeside(context, wake);
+}
+
+/**
+ * Read beside every pass the clones the host file lists now (HEY-705, `repo-holds/live-clones.ts`), one read at a time: a hold of a repository no longer listed is released, and what was heard of it forgotten.
+ * `wake` runs the pass only when a hold was released.
+ *
+ * @param context the pool
+ * @param wake runs the pass
+ */
+function readClonesBeside(context: PoolContext, wake: AwaitedWork): void {
+  if (context.startReads.reading.has(CLONES_READING)) return;
+  let isReleased = false;
+  const read = async (): Promise<void> => {
+    const { newlyGone, released } = await refreshLiveClones(context);
+    for (const repository of newlyGone) forgetAnswers(context, repository);
+    isReleased = released.length > 0;
+  };
+  readBeside(context, { held: [CLONES_READING], read, wake: () => (isReleased ? wake() : Promise.resolve()) });
+}
+
+/**
+ * Forget what the code host was asked and answered about `repository`.
+ *
+ * @param context the pool
+ * @param repository the clone key that left the host file
+ */
+function forgetAnswers(context: PoolContext, repository: string): void {
+  forgetPushAnswer(context, repository);
+  forgetTransferAnswer(context, repository);
 }
 
 /**
@@ -235,6 +276,9 @@ const GENERATED_READING = "generated";
 
 /** What `reading` holds while the clones are being asked which files moved (HEY-444): one read at a time. */
 const MOVED_READING = "moved";
+
+/** What `reading` holds while the host file's clones are being read (HEY-705): one read at a time. */
+const CLONES_READING = "clones";
 
 /** What `reading` holds while the clones' repositories are being asked about (HEY-109): one read at a time. */
 const TRANSFERS_READING = "transfers";

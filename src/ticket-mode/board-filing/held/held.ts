@@ -16,8 +16,8 @@ import { isSamePlace } from "./place.ts";
 /** The file's name in the board's state directory, the pass's to write: a run that names it is refused by the ticket hook. */
 export const HELD_FILE = "held-filings.json";
 
-/** Why a filing is held: the daily cap, a tracker at its issue limit, a finding in an escalation item's area, one that names no rule and was seen on one page or in one reading only (HEY-523), a finding about another board's repository, a try the tracker did not take, which the board makes again, a request the ticket writer has no room for yet (HEY-265), or a finding a rule of `tickets.filing.gather` matches (HEY-609). */
-export const HELD_WHYS = ["cap", "tracker-full", "escalation", "moved", "retry", "writer", "one-page", "one-reading", "gathered"] as const;
+/** Why a filing is held: the daily cap, a tracker at its issue limit, a finding in an escalation item's area, one that names no rule and was seen on one page or in one reading only (HEY-523), a finding about another board's repository, a try the tracker did not take, which the board makes again, a request the ticket writer has no room for yet (HEY-265), a finding a rule of `tickets.filing.gather` matches (HEY-609), or a reason that several places of finished tickets share (HEY-656). */
+export const HELD_WHYS = ["cap", "tracker-full", "escalation", "moved", "retry", "writer", "one-page", "one-reading", "gathered", "same-reason"] as const;
 
 /**
  * Whether a filing held for `why` names no rule and was seen once, so that a person decides it (HEY-523).
@@ -26,10 +26,10 @@ export const HELD_WHYS = ["cap", "tracker-full", "escalation", "moved", "retry",
 export const isSeenOnce = (why: HeldWhy): boolean => why === "one-page" || why === "one-reading";
 
 /**
- * Whether a filing held for `why` is never filed by the daily pass, so it is no backlog: one seen once (HEY-523), or one gathered for a rule (HEY-609).
+ * Whether a filing held for `why` is never filed by the daily pass, so it is no backlog: one seen once (HEY-523), one gathered for a rule (HEY-609), or a shared reason (HEY-656).
  * @param why why it is held
  */
-export const isNeverDrained = (why: HeldWhy): boolean => isSeenOnce(why) || why === "gathered";
+export const isNeverDrained = (why: HeldWhy): boolean => isSeenOnce(why) || why === "gathered" || why === "same-reason";
 
 /** What joins two held titles. A constant, not a setting: tuned on the 51 titles a host held on 2026-12-17 (`held.test.ts`). */
 export const HELD_LIKENESS: Likeness = { sharedTokens: 3, similarity: 0.45 };
@@ -103,13 +103,15 @@ const isSameFinder = (entry: HeldEntry, other: HeldEntry): boolean => entry.runK
 
 /**
  * The class `entry` groups within: a needs-you finding is never folded into a waiting one, nor one sent to another board. A detector's item (two stalled pull requests differ only in a number) and a request to the ticket writer (which
- * no ticket stands for) are each a class of their own, so only workers' findings are ever filed as one (HEY-265). So is each gathered finding: titles that differ only in a page number look alike, and a merge needs every id (HEY-609).
+ * no ticket stands for) are each a class of their own, so only workers' findings are ever filed as one (HEY-265). So is each gathered finding: titles that differ only in a page number look alike, and a merge needs every id (HEY-609). So is a shared reason (HEY-656).
  * @param entry a held filing
  */
 function classOf(entry: HeldEntry): string {
-  if (entry.runKey === null || entry.id.startsWith(WRITER_REQUEST_PREFIX) || entry.why === "gathered") return entry.id;
+  if (entry.runKey === null || entry.id.startsWith(WRITER_REQUEST_PREFIX) || isAlone(entry)) return entry.id;
   return entry.why === "escalation" || entry.why === "moved" || isSeenOnce(entry.why) ? entry.why : "waiting";
 }
+
+const isAlone = ({ why }: HeldEntry): boolean => why === "gathered" || why === "same-reason";
 
 /**
  * Whether the two titles of `pair`, as tokens, are the same finding: they share enough tokens, and the weight they share is enough of the lighter title's. PURE.
@@ -155,7 +157,9 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => type
 /** Whether `value` is one entry as {@link saveHeld} writes it. */
 const isEntry = (value: unknown): value is HeldEntry => isPlainObject(value) && typeof value.id === "string" && typeof value.title === "string" && (value.runKey === null || typeof value.runKey === "string")
   && HELD_WHYS.includes(value.why as HeldWhy) && (value.escalation === null || typeof value.escalation === "string") && (value.since === null || typeof value.since === "number") && (value.severity === undefined || isSeverity(value.severity))
-  && isGatheredPart(value) && (value.place === undefined || isPlace(value.place));
+  && isGatheredPart(value) && areOptionalParts(value);
+
+const areOptionalParts = ({ place, tickets }: Record<string, unknown>): boolean => (place === undefined || isPlace(place)) && (tickets === undefined || isTexts(tickets));
 
 const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === "string");
 

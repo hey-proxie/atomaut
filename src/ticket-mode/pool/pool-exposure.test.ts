@@ -22,13 +22,13 @@ async function assertSaidAsAnError(result: RunResult): Promise<void> {
 }
 
 /**
- * The lines the board's log gets while `body` runs.
+ * The serve lines the board's log gets while `body` runs. The line about the host file is left out: the fixture's pool names one that is not there, which its first pass says once (HEY-705).
  * @param body the work whose log lines are collected
  */
 async function logged(body: AsyncBody): Promise<string[]> {
   const lines: string[] = [];
   await writeCaptured(lines, body);
-  return lines.filter((line) => line.startsWith("ticket:serve: "));
+  return lines.filter((line) => line.startsWith("ticket:serve: ") && !line.includes("was not read for its clones"));
 }
 
 /**

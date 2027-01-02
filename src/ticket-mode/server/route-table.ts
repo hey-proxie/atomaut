@@ -101,7 +101,7 @@ function storeRoute(board: Board, request: RequestParts): [number, unknown] | un
  * @param request the request's method, path and body
  */
 async function heldRepositoryRoutes(board: Board, request: MoveRequest): Promise<[number, unknown] | undefined> {
-  const released = await repositoryHoldRoute({ store: board.store, clones: board.settings.clones, origins: () => warmOrigins(board.settings.clones, realOriginRun, board.now), wake: board.wake, view: () => queueView(board) }, request.method, request.path);
+  const released = await repositoryHoldRoute({ store: board.store, clones: board.settings.clones, hostFile: board.deps.hostPath ?? hostFilePath(), origins: () => warmOrigins(board.settings.clones, realOriginRun, board.now), wake: board.wake, view: () => queueView(board) }, request.method, request.path);
   return released ?? moveRoute(moveDependenciesOf(board), request);
 }
 

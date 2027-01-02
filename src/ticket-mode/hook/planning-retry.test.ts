@@ -11,7 +11,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { stopVerdict, toolVerdict } from "../hook.ts";
 import { lineForm } from "../plan-claims/blocker-findings-check.ts";
 import { isOutcomeWritten } from "../pool-settle/pool-outcome.ts";
-import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, QUESTION_FILE } from "../worker-files/worker-files.ts";
+import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, LEFTOVERS_FILE, QUESTION_FILE } from "../worker-files/worker-files.ts";
 import type { GivenRow, MissingMark, RetriedMark } from "./planning-retry.types.ts";
 import { bash } from "./tool-call-fixture.ts";
 
@@ -28,7 +28,7 @@ const PLAN_WITH = (...urls: string[]): string => `# Plan\n\n${urls.length === 0 
 function planningRun(outcome: object, given: readonly GivenRow[], plans: Record<string, Record<string, string>>) {
   const directory = temporaryDirectory("ticket-hook-findings-");
   writeFileSync(join(directory, "outcome.json"), JSON.stringify(outcome));
-  const rows = given.map(({ key, urls }) => ({ key, planDir: join(directory, "plan", key), urls }));
+  const rows = given.map(({ key, urls, siblings }) => ({ key, planDir: join(directory, "plan", key), urls, ...(siblings !== undefined && { siblings }) }));
   writeFileSync(join(directory, FINDINGS_GIVEN_FILE), JSON.stringify(rows));
   for (const { key, planDir } of rows) writePlanFolder(planDir, plans[key] ?? {});
   return { directory, planDirectory: (key: string) => join(directory, "plan", key) };
@@ -154,7 +154,27 @@ function assertListFileWriteRefused(name: string): void {
 }
 
 test("A11-207: no worker may write the list its plan is checked against or the mark of its retry, by a command or a file tool", () => {
-  for (const name of [FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE]) {
+  for (const name of [FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, LEFTOVERS_FILE]) {
     assertListFileWriteRefused(name);
   }
+});
+
+test("HEY-656: a plan that misses both a blocker and the siblings' leftovers is asked once for both", () => {
+  const { directory, planDirectory } = planningRun(PLANNED, [{ key: "A11-191", urls: [PULL_A], siblings: ["18627 links 51"] }], { "A11-191": { "plan.md": PLAN_WITH() } });
+  const refused = stopVerdict(directory);
+  assert.equal(refused.code, 2);
+  const said = refused.say.join("\n");
+  for (const part of [PULL_A, "## What the siblings left", "None is related: <reason>", "the one automatic retry"]) assert.ok(said.includes(part), `the refusal says ${part}`);
+  writeFileSync(join(planDirectory("A11-191"), "plan.md"), PLAN_WITH(PULL_A).replace("## Paths", "## What the siblings left\n\nNone is related: fonts.\n\n## Paths"));
+  writeOutcomeAgain(directory);
+  assert.equal(stopVerdict(directory).code, 0);
+});
+
+test("HEY-656: siblings' leftovers are asked for in a plan whose blockers have no pull request, and a plan that names one is allowed", () => {
+  const missed = planningRun(PLANNED, [{ key: "A11-191", urls: [], siblings: ["18627 links 51"] }], { "A11-191": { "plan.md": PLAN_WITH() } });
+  const refused = stopVerdict(missed.directory);
+  assert.equal(refused.code, 2);
+  assert.doesNotMatch(refused.say.join("\n"), /blocker pull request:/);
+  const named = planningRun(PLANNED, [{ key: "A11-191", urls: [], siblings: ["18627 links 51"] }], { "A11-191": { "plan.md": `${PLAN_WITH()}\n## What the siblings left\n\n18627 links 51 has this cause.\n` } });
+  assert.equal(stopVerdict(named.directory).code, 0);
 });

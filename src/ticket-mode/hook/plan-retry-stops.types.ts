@@ -6,8 +6,8 @@ export type RetryCall = Readonly<{ ticketDir: string; given: string; retried: st
 /** Where a planning run's findings are given and retried, for a retry that is due. */
 export type RetryPaths = Readonly<{ given: string; retried: string }>;
 
-/** A plan folder's missing findings, by the ticket's key. */
-export type PlanMiss = { key: string; planDir: string; missing: readonly string[] };
+/** A plan folder's missing findings and unanswered sibling leftovers, by the ticket's key. */
+export type PlanMiss = { key: string; planDir: string; missing: readonly string[]; siblings?: string };
 
 /** A ticket's plan folder, by the ticket's key. */
 export type PlanRef = Readonly<{ key: string; planDir: string }>;
