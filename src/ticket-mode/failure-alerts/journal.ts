@@ -5,10 +5,11 @@
  * @module
  */
 import { ROW_PREFIX } from "../doctor-rows/row-line.ts";
+import { HOST_PREFIX } from "../scope-figures/lines.ts";
 import { BOARD_UNIT } from "../units-down/store.ts";
 import { exactFilter, storeRows } from "./errors.ts";
 import type { Reading } from "./errors.types.ts";
-import type { Bucket, Coverage, JournalAsk, JournalGap, JournalLine, JournalRead } from "./journal.types.ts";
+import type { BoardLineAsk, Bucket, Coverage, JournalAsk, JournalGap, JournalLine, JournalRead } from "./journal.types.ts";
 
 /** The longest stretch without a line that a covered window has: the dashboard's "Last line received" turns red after it. */
 export const MAX_QUIET_MS = 10 * 60_000;
@@ -20,8 +21,10 @@ const READ_MS = 15_000;
 const HOSTS_SINCE_MS = 24 * 60 * 60_000;
 /** How the journal line of a board's doctor row starts (HEY-653). */
 const DOCTOR_LINE_START = `ticket:serve: ${ROW_PREFIX}`;
-/** The stretch a host's doctor rows count for: twice the day between two writes, so one missed day loses nothing. */
-const DOCTOR_HOSTS_SINCE_MS = 48 * 60 * 60_000;
+/** How the journal line of a board's host scope figures starts (HEY-717). */
+const FIGURES_LINE_START = `ticket:serve: ${HOST_PREFIX}`;
+/** The stretch a line a board writes of itself counts for: twice the day between two writes of doctor rows, so one missed day loses nothing. */
+const BOARD_LINE_HOSTS_SINCE_MS = 48 * 60 * 60_000;
 
 /** The store has no line to judge the ask by: none of the host, or none of the unit. */
 export class JournalSilenceError extends Error {
@@ -70,9 +73,15 @@ export const readShippingHosts = (logs: string, now: number, readMs: number = RE
   hostsWith({ logs, sinceMs: now - HOSTS_SINCE_MS, signal: AbortSignal.timeout(readMs) }, "*");
 
 /** The hosts whose board wrote a doctor row (HEY-653) to the store at `logs` in the two days before `now`, read within `readMs`. THROWS when it does not answer. */
-export const readDoctorHosts = (logs: string, now: number, readMs: number = READ_MS): Promise<string[]> =>
-  hostsWith({ logs, sinceMs: now - DOCTOR_HOSTS_SINCE_MS, signal: AbortSignal.timeout(readMs) },
-    `unit:=${JSON.stringify(BOARD_UNIT)} _msg:~${JSON.stringify(`^${literalPattern(DOCTOR_LINE_START)}`)}`);
+export const readDoctorHosts = (logs: string, now: number, readMs: number = READ_MS): Promise<string[]> => hostsWithBoardLine({ logs, now, readMs }, DOCTOR_LINE_START);
+
+/** The hosts whose board wrote its scope figures (HEY-717) to the store at `logs` in the two days before `now`, read within `readMs`. THROWS when it does not answer. */
+export const readFigureHosts = (logs: string, now: number, readMs: number = READ_MS): Promise<string[]> => hostsWithBoardLine({ logs, now, readMs }, FIGURES_LINE_START);
+
+/** The hosts whose board unit has a line in the store at `logs` that starts with `start` in the two days before `now`, read within `readMs`. */
+const hostsWithBoardLine = ({ logs, now, readMs }: BoardLineAsk, start: string): Promise<string[]> =>
+  hostsWith({ logs, sinceMs: now - BOARD_LINE_HOSTS_SINCE_MS, signal: AbortSignal.timeout(readMs) },
+    `unit:=${JSON.stringify(BOARD_UNIT)} _msg:~${JSON.stringify(`^${literalPattern(start)}`)}`);
 
 /** The hosts with a line of `reading` that `filter` holds. */
 async function hostsWith(reading: Reading, filter: string): Promise<string[]> {

@@ -15,7 +15,7 @@ export type EvalRowRead = { title: string; body: string };
 /** One comment or review of a past pull request; `path` is the file an inline comment is on. */
 export type PastComment = { author: string; at: string; path: string | null; body: string };
 
-/** A pull request as the ticket eval captures it: `startSha` is the parent of its oldest commit, null when the code host lists none. */
+/** A pull request as the ticket eval captures it: `startSha` is the commit its diff stands on, the merge base of its base commit and its head, null when the code host names none. */
 export type PastPull = { createdAt: string; mergedAt: string | null; startSha: string | null; diff: string; comments: PastComment[] };
 
 /** A commit whose message names what was searched for. */

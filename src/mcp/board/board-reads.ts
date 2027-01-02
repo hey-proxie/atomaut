@@ -50,7 +50,7 @@ export const readBoardSignals = async (board: BoardClient): Promise<BoardSignals
  */
 export const readFilings = async (board: BoardClient, asked: FilingsAsk = {}): Promise<FilingsView> => {
   const named = (asked.ids ?? []).map((id) => `&id=${encodeURIComponent(id)}`).join("");
-  return (await board.read(`/api/filings?state=${asked.state ?? "held"}${asked.text === true ? "&text=1" : ""}${named}`)) as FilingsView;
+  return (await board.read(`/api/filings?state=${asked.state ?? "held"}${asked.text === true ? "&text=1" : ""}${asked.triage === true ? "&triage=1" : ""}${named}`)) as FilingsView;
 };
 /**
  * The board's search of `query`: open tickets only, or with `closed` completed, canceled and duplicate ones too.
