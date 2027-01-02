@@ -73,11 +73,12 @@ test("HEY-697: a listing hands the line about a pane that is gone to the caller'
 });
 
 test("HEY-697: an agent with no session id is not in the sessions, and a workspace with no status is unknown", async () => {
-  const result = { workspaces: [{ label: "t-nbf-1", workspace_id: "w1" }], agents: [{ workspace_id: "w2" }] };
-  const { terminals } = recording({ answers: () => JSON.stringify({ result }) });
-  assert.deepEqual([...(await terminals.sessions())], []);
-  const [first] = present(await terminals.occupants(), "the occupants");
-  assert.equal(first.status, "unknown");
+  const workspaces = [{ label: "t-nbf-1", workspace_id: "w1" }, { label: "t-nbf-3", workspace_id: "w3", agent_status: "idle" }];
+  const agents = [{ workspace_id: "w2" }, { workspace_id: "w4", agent_session: { value: "session-4" } }];
+  const { terminals } = recording({ answers: () => JSON.stringify({ result: { workspaces, agents } }) });
+  assert.deepEqual([...(await terminals.sessions())], [["w4", "session-4"]]);
+  const occupants = present(await terminals.occupants(), "the occupants");
+  assert.deepEqual(occupants.map(({ workspace, status }) => [workspace, status]), [["w1", "unknown"], ["w3", "idle"], ["w2", "unknown"], ["w4", "unknown"]]);
 });
 
 test("HEY-697: occupants are null when herdr's agents are no list", async () => {
