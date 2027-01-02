@@ -113,6 +113,7 @@ testEach("HEY-663: a value is handed on as shell text that means what env makes 
 testEach("HEY-714: a value that may hold a substitution is handed on as the outer shell's to fill in, then as env's literal text", [
   { name: "escapes, but no line break or operator, beside a substitution", value: "$(a\nb;c)\\_d", texts: ["$(a\nb;c) d", "'$('a b';'c')' d"] },
   { name: "a double-quoted stretch with an escaped and a bare backtick and `$(`", value: "\"\\`a`\\$(b$(c\"", texts: ["\"\\`a`\\$(b$(c\"", "\"\\`a\\`\\$(b\\$(c\""] },
+  { name: "a quote with no partner", value: "a`'", texts: ["a`'","a'`'''\\'''"] },
 ], ({ value, texts }) => assert.deepEqual([...handedScripts(["env", "-S", value])].map((given) => given.text), texts));
 
 testEach("HEY-714: a literal backtick or `$(` in env -S's value hides no push", [
