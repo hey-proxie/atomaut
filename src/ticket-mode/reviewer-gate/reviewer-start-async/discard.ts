@@ -10,7 +10,10 @@ import type { DiscardRequest, InTree } from "./discard.types.ts";
 const JOURNALED_LINES = 20;
 
 /** The untracked files that stay: what a verdict or a blocked note is written as, and linked packages. */
-const KEPT = ["node_modules", "*.md", "*.markdown", "*.txt", "*.json"].flatMap((pattern) => ["-e", pattern]);
+const KEPT = ["node_modules", "*.md", "*.markdown", "*.txt", "*.json"];
+
+/** {@link KEPT} as the exclusions of the git command whose exclude flag is `flag`. */
+const keptBy = (flag: "-e" | "-x"): string[] => KEPT.flatMap((pattern) => [flag, pattern]);
 
 /**
  * Whether `path` is the top of a linked worktree, whose `.git` is a file. A clone's is a folder, and a folder with none would have git act on a repository above it.
@@ -43,14 +46,23 @@ export async function discardReviewerChanges({ path, head, git, journal, isLinke
   if (left === "") return;
   journal(`discarding what was changed in the review tree ${path}:\n${cut(left)}`);
   await inTree("checkout", "--quiet", "--force", "--detach", head);
-  await inTree("clean", "-fdq", ...KEPT);
+  await inTree("clean", "-fdq", ...keptBy("-e"));
 }
 
 /** The untracked files that would go and the diff of the tracked ones in the tree `inTree` runs git in, or empty when nothing was changed. */
 async function leftBy(inTree: InTree): Promise<string> {
-  const untracked = await inTree("ls-files", "--others", "--exclude-standard", ...KEPT.map((each) => (each === "-e" ? "-x" : each)));
-  const changed = await inTree("diff", "HEAD");
+  const untracked = await inTree("ls-files", "--others", "--exclude-standard", ...keptBy("-x"));
+  const changed = await diffOf(inTree);
   return [untracked.trim() === "" ? "" : `untracked:\n${untracked.trim()}`, changed.trim()].filter((part) => part !== "").join("\n");
+}
+
+/** The diff of the tracked files, or that it could not be read: a diff too large to hold must not keep the tree from being reset. */
+async function diffOf(inTree: InTree): Promise<string> {
+  try {
+    return await inTree("diff", "HEAD");
+  } catch {
+    return "(the diff could not be read)";
+  }
 }
 
 function cut(text: string): string {

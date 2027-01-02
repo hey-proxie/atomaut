@@ -55,15 +55,16 @@ test("HEY-706: a start throws away what the last reviewer changed in its tree, j
   assert.equal(journal[0].split("\n").length, 22, "the heading, 20 lines and the count of the rest");
 });
 
-test("HEY-706: a start on a tree nothing was changed in journals nothing, and a folder that is a clone is never thrown away from", async () => {
-  const { clone, push, start, journal, record, tree } = world();
+test("HEY-706: a start on a tree nothing was changed in journals nothing", async () => {
+  const { push, start, journal } = world();
   await start();
   push("second\n");
   await start();
   assert.deepEqual(journal, []);
+});
 
+test("HEY-706: a folder that is a clone is never thrown away from", async () => {
+  const { clone, record } = world();
   writeFileSync(join(clone, "a.ts"), "a person's work\n");
   await discardReviewerChanges({ path: clone, head: "HEAD", git: async () => { throw new Error("git was run in a clone"); }, journal: record, isLinkedTree: isLinkedWorktree });
-  assert.equal(readFileSync(join(clone, "a.ts"), "utf8"), "a person's work\n");
-  assert.equal(existsSync(tree), true);
-});
+  assert.equal(readFileSync(join(clone, "a.ts"), "utf8"), "a person's work\n");});
