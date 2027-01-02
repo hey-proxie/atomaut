@@ -2,22 +2,26 @@
  * HEY-675: what `check_in` and the monitoring figures are told of triage: its last run, the notes it left for the owner and the ones it closed
  */
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { testEach } from "../../../lib/test-each.ts";
 import { heldFindingsLine } from "../../../mcp/check-in/held-findings.ts";
 import { triageFigures } from "../../board-figures/figures.ts";
-import { findingsBoard } from "../../board-filing/into-ticket/findings-board.test.support.ts";
+import { findingsBoard, NOW } from "../../board-filing/into-ticket/findings-board.test.support.ts";
 import { filingsRoute, filingsWithTriageRoute } from "../../board-filing/route.ts";
 import type { FilingsView } from "../../board-filing/route.types.ts";
+import { QueueDatabase } from "../../queue-store/database.ts";
+import { emptyQueue } from "../../queue-store/queue.ts";
+import { recordTriage } from "../../queue-store/triage-runs.ts";
+import type { TriageRun } from "../../queue-store/triage-runs.types.ts";
 import type { TriageSettings } from "../../settings/index.types.ts";
 import { MERGED_PULL } from "../triage.test.support.ts";
 import { ACTING, acting, groupOf, HOUR, noted } from "./act.test.support.ts";
 import type { Acted, ActedOver } from "./act.test.types.ts";
 import { triageFigureReads } from "./seen.ts";
-import type { SeenFigure, TriageOn } from "./seen.types.ts";
+import type { RecordedAsk, SeenFigure, Told, TriageOn } from "./seen.types.ts";
 
 const FIXED = noted(1, "The retry loop never ends", { verdict: "fixed", proof: { pull: MERGED_PULL } });
 const FIRST = noted(2, "The export drops its header row", { verdict: "file" });
@@ -34,10 +38,11 @@ async function ran(over: Partial<ActedOver> = {}): Promise<Acted> {
   return made;
 }
 
-/** The triage line `check_in` words three hours after the time of `made`, with its settings as `settings`. */
-async function lineOf(made: Pick<Acted, "board" | "clock">, settings?: TriageSettings): Promise<string | undefined> {
-  const value = await viewOf(made, settings);
-  return heldFindingsLine({ value, failure: null }, made.clock.now + 3 * HOUR)[1];
+/** What `check_in` reads of triage on `made`, with its settings as `settings`, asserted on. */
+async function seenOn(made: Acted, settings?: TriageSettings): Promise<TriageOn> {
+  const { triage } = await viewOf(made, settings);
+  assert.equal(triage?.state, "on");
+  return triage as TriageOn;
 }
 
 /** What `check_in` reads of the `board` of a made run at the time of its `clock`, with its settings as `settings`. */
@@ -45,13 +50,6 @@ async function viewOf({ board, clock }: Pick<Acted, "board" | "clock">, settings
   const filings = { stateDir: board.stateDir, now: () => clock.now, triage: settings };
   const answer = await filingsWithTriageRoute(filings, { method: "GET", path: "/api/filings", query: new URLSearchParams("state=held&triage=1") });
   return (answer as [number, FilingsView])[1];
-}
-
-/** What `check_in` reads of triage on `made`, with its settings as `settings`, asserted on. */
-async function seenOn(made: Acted, settings?: TriageSettings): Promise<TriageOn> {
-  const { triage } = await viewOf(made, settings);
-  assert.equal(triage?.state, "on");
-  return triage as TriageOn;
 }
 
 test("HEY-675: after a run that acted, check_in says what it filed, closed and left, and lists each with what would settle it or its proof", async () => {
@@ -99,6 +97,36 @@ test("HEY-675: an unsure note whose second try is to come is not yet the owner's
   const made = await ran({ notes: [awaited], groups: [] });
   const { forOwner } = await seenOn(made);
   assert.deepEqual(forOwner, []);
+});
+
+/** A run that started at `at`, judged `notes` notes and filed the tickets `filed`, closing those `closed`, with the fields of `over`. */
+const recorded = (at: number, { notes, closed = [], over = {} }: RecordedAsk): TriageRun =>
+  ({ at, state: "done", due: "idle", notes, endedAt: at, found: { groups: [], refusedGroups: 0, closing: [], left: 0, unjudged: [], failures: [], usd: 0, readerTokens: 0, acted: { filed: [], queued: [], closed, added: [] } }, ...over });
+
+/** A board whose record holds `runs`, with what `check_in` says of triage an hour after `NOW`, and its figures. */
+async function toldOf(runs: readonly TriageRun[]): Promise<Told> {
+  const board = findingsBoard();
+  mkdirSync(join(board.stateDir, "tickets"), { recursive: true });
+  QueueDatabase.make(join(board.stateDir, "tickets", "board.db"), emptyQueue(2), () => {}).close();
+  for (const run of runs) recordTriage({ stateDir: board.stateDir }, run);
+  const made = { board, clock: { now: NOW } };
+  return { line: await lineOf(made, ACTING), notes: notesOf(await figuresOf(made, ACTING)) };
+}
+
+/** The triage line `check_in` words three hours after the time of `made`, with its settings as `settings`. */
+async function lineOf(made: Pick<Acted, "board" | "clock">, settings?: TriageSettings): Promise<string | undefined> {
+  const value = await viewOf(made, settings);
+  return heldFindingsLine({ value, failure: null }, made.clock.now + 3 * HOUR)[1];
+}
+
+test("HEY-675: a later run that only did what was left does not hide the counts of the run that judged", async () => {
+  const told = await toldOf([recorded(NOW - HOUR, { notes: 5, closed: ["a", "b"] }), recorded(NOW, { notes: 0 })]);
+  assert.deepEqual(told, { line: "Triage: last ran 4 h 0 min ago: filed 0, closed 2, left 0 for you", notes: [["filed", 0], ["closed", 2], ["left_for_owner", 0]] });
+});
+
+test("HEY-675: a stopped run that closed notes is told with its own counts, the same in check_in and the figures", async () => {
+  const told = await toldOf([recorded(NOW - HOUR, { notes: 5, closed: ["a", "b"] }), recorded(NOW, { notes: 5, closed: ["c"], over: { state: "stopped" } })]);
+  assert.deepEqual(told, { line: "Triage: the last run was stopped 3 h 0 min ago, as starts were held back: filed 0, closed 1, left 0 for you", notes: [["filed", 0], ["closed", 1], ["left_for_owner", 0]] });
 });
 
 testEach("HEY-675: a board where triage is not running says which way", [

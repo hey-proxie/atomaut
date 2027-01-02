@@ -45,7 +45,7 @@ export type TriageVerdict = Readonly<{
   isRetried?: boolean;
 }>;
 
-/** What the record holds: the last run, the last that ended `done`, every verdict kept and every ticket set out to be filed. */
+/** What the record holds: the last run, the last that ended `done` having judged, filed or closed a note, every verdict kept and every ticket set out to be filed. */
 export type TriageRecord = Readonly<{ lastRun: TriageRun | null; lastDone: TriageRun | null; verdicts: readonly TriageVerdict[]; filings: readonly TriageFiling[] }>;
 
 /** The record's calls as the board makes them, each off its thread. */

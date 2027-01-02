@@ -9,7 +9,7 @@ import { heldCounts } from "../../board-filing/into-ticket/counts.ts";
 import { readAll } from "../../board-filing/route/held-read.ts";
 import { REOPEN_DAYS } from "../../board-filing/route/reopen.ts";
 import { record } from "../../queue-store/triage-record.ts";
-import type { TriageRecord, TriageRun, TriageVerdict } from "../../queue-store/triage-runs.types.ts";
+import type { TriageFound, TriageRecord, TriageRun, TriageVerdict } from "../../queue-store/triage-runs.types.ts";
 import { isClosingVerdict, UNASKED, UNCHECKED } from "../proof.ts";
 import { proofWords } from "./act/closing.ts";
 import type { ClosedNote, OwnerNote, RunSeen, SaysLine, SeenAsk, SeenAt, TriageFigureReads, TriageSeen } from "./seen.types.ts";
@@ -60,7 +60,8 @@ export async function triageSeen(ask: SeenAsk): Promise<TriageSeen> {
  * @param at whether the board acts, and the time
  */
 function seenOf(kept: TriageRecord, groups: readonly HeldGroup[], at: SeenAt): TriageSeen {
-  const { lastRun, lastDone, verdicts } = kept;
+  const { lastDone, verdicts } = kept;
+  const lastRun = kept.lastRun !== null && isIdle(kept.lastRun) ? lastDone : kept.lastRun;
   const last = lastRun === null ? null : runSeen(lastRun, kept);
   const good = lastDone === null ? null : runSeen(lastDone, kept);
   return {
@@ -71,13 +72,19 @@ function seenOf(kept: TriageRecord, groups: readonly HeldGroup[], at: SeenAt): T
   };
 }
 
+/** Whether `run` only did what an earlier one left, such as queueing: it is not told as the last run, whose counts it would hide. One with a failed step is. */
+function isIdle(run: TriageRun): boolean {
+  const { state, notes, found } = run;
+  return state === "done" && notes === 0 && closedCount(found) === 0 && (found?.acted?.filed.length ?? 0) === 0 && (found?.failures.length ?? 0) === 0;
+}
+
 /** The run `run` as it is told, its filed notes counted by the filings the record `kept`. */
 function runSeen(run: TriageRun, kept: TriageRecord): RunSeen {
-  const { at, endedAt, state, reason, found } = run;
-  const acted = found?.acted;
+  const { at, endedAt = at, state, reason, found } = run;
+  const { acted, failures = [] }: Partial<TriageFound> = found ?? {};
   return {
-    at: endedAt ?? at, state, hasCounts: found !== undefined, isActed: acted !== undefined, filed: new Set(filedIds(run, kept)).size,
-    closed: closedCount(found), tickets: acted?.filed ?? [], failures: found?.failures ?? [], ...(reason !== undefined && { reason }),
+    at: endedAt, state, hasCounts: found !== undefined, isActed: acted !== undefined, filed: new Set(filedIds(run, kept)).size,
+    closed: closedCount(found), tickets: acted?.filed ?? [], failures, ...(reason !== undefined && { reason }),
   };
 }
 

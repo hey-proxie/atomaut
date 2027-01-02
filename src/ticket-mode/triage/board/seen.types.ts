@@ -1,6 +1,6 @@
 /** Types of `seen.ts`: what `check_in` and the monitoring figures are told of triage. */
 import type { HeldCounts } from "../../board-filing/into-ticket/into-ticket.types.ts";
-import type { TriageRunState } from "../../queue-store/triage-runs.types.ts";
+import type { TriageRun, TriageRunState } from "../../queue-store/triage-runs.types.ts";
 import type { TriageSettings } from "../../settings/index.types.ts";
 
 /** Where triage is read: the board's state directory, its triage settings and the time. */
@@ -14,6 +14,12 @@ export type SaysLine = (line: string) => void;
 
 /** The part of {@link TriageSeen} of a board whose triage is on. */
 export type TriageOn = Extract<TriageSeen, { state: "on" }>;
+
+/** A run as a test records it: the notes it judged, those it closed and what differs. */
+export type RecordedAsk = Readonly<{ notes: number; closed?: readonly string[]; over?: Partial<TriageRun> }>;
+
+/** What a test reads of triage: `check_in`'s line and the figures of the notes. */
+export type Told = Readonly<{ line: string | undefined; notes: readonly unknown[] }>;
 
 /** A figure as the tests read it: its name, its result when it has one, and its value. */
 export type SeenFigure = readonly [string, ...(string | number)[]];

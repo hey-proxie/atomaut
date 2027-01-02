@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS triage_filings (id TEXT PRIMARY KEY, value TEXT NOT N
 export function triageRecord(place: TriagePlace): TriageRecord | null {
   return overTables(place, (database) => {
     const last = database.prepare("SELECT value FROM triage_runs ORDER BY at DESC LIMIT 1").get() as StoredValueRow | undefined;
-    const done = database.prepare("SELECT value FROM triage_runs WHERE json_extract(value, '$.state') = 'done' ORDER BY at DESC LIMIT 1").get() as StoredValueRow | undefined;
+    const done = database.prepare(`SELECT value FROM triage_runs WHERE json_extract(value, '$.state') = 'done' AND (json_extract(value, '$.notes') > 0
+      OR json_array_length(value, '$.found.acted.filed') > 0 OR json_array_length(value, '$.found.acted.closed') > 0) ORDER BY at DESC LIMIT 1`).get() as StoredValueRow | undefined;
     const rows = database.prepare("SELECT value FROM triage_verdicts").all() as StoredValueRow[];
     const filings = database.prepare("SELECT value FROM triage_filings").all() as StoredValueRow[];
     return { lastRun: runIn(last), lastDone: runIn(done), verdicts: parsed<TriageVerdict>(rows), filings: parsed<TriageFiling>(filings) };

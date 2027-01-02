@@ -29,6 +29,7 @@ function triageWords(triage: TriageSeen, now: number): string {
   const { last, good, forOwner } = triage;
   if (last === null) return "on, not run yet";
   if (last.state === "done") return `last ran ${ranWords(last, forOwner.length, now)}`;
+  if (last.hasCounts) return `${endedWords(last, now)}: ${countedWords(last, forOwner.length)}`;
   const before = good === null ? "" : `; the last good run ${ranWords(good, forOwner.length, now)}`;
   return `${endedWords(last, now)}${before}`;
 }
@@ -46,10 +47,15 @@ function endedWords(run: RunSeen, now: number): string {
 
 /** When a `run` with a result ran, told at `now`, and what it did with the notes, `left` of them the owner's now. */
 function ranWords(run: RunSeen, left: number, now: number): string {
-  const { at, isActed, filed, closed, failures } = run;
+  return `${agoWords(run.at, now)} ago: ${countedWords(run, left)}`;
+}
+
+/** What a `run` with a result did with the notes, `left` of them the owner's now. */
+function countedWords(run: RunSeen, left: number): string {
+  const { isActed, filed, closed, failures } = run;
   const did = isActed ? `filed ${filed}, closed ${closed}` : `would file ${filed}, would close ${closed}`;
   const failed = failures.length === 0 ? "" : `; ${failures.length} of its steps failed, the first: ${oneLine(failures[0], 160)}`;
-  return `${agoWords(at, now)} ago: ${did}, left ${left} for you${failed}`;
+  return `${did}, left ${left} for you${failed}`;
 }
 
 function countWords({ findings, serious, seriousSince }: HeldCounts, now: number): string {
