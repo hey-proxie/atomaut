@@ -46,13 +46,13 @@ test("A11-264: a repeat without a new push does not re-arm: the pull request is 
   const entry = run.entry();
   assert.deepEqual([entry.phase, entry.rounds], ["finished", undefined], "no second round");
   assert.deepEqual(run.host.queues.holds, [{ url: URL, on: true }], "the label is put on");
-  assert.equal(queueNote(entry as never), "removed from the merge queue 3 times: middleware", "the card says so");
+  assert.equal(queueNote(entry as never), "Held: removed from the merge queue 3 times, by middleware. To go on, push to it, or end the hold with `release_pr` and a reason.", "the card says so");
   await watching(run.pool);
   assert.equal(run.host.queues.holds.length, 1, "a later watch holds nothing twice");
 });
 
 test("A11-264: the hold lifts when the head changes, and the record goes with it", async () => {
-  const held: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], held: true, note: "removed from the merge queue 3 times: middleware" } };
+  const held: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], held: true, note: "Held: removed from the merge queue 3 times, by middleware. To go on, push to it, or end the hold with `release_pr` and a reason." } };
   const run = finishedRun({
     outcome: readyPr,
     over: { queueHeads: held },

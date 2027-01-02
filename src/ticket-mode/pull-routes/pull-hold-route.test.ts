@@ -10,6 +10,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { Hold } from "../merge-holds/decide.types.ts";
 import { holdEndOf } from "../merge-holds/ends.ts";
 import type { PersonHoldRead } from "../merge-holds/person-read.types.ts";
@@ -17,6 +18,7 @@ import { readHolds, writeHolds } from "../merge-holds/store.ts";
 import { HandReviewRefusalError } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import { readHeldPulls } from "../pull-opening/held-pulls.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { releasedAt } from "../queue-mends/releases.ts";
 import type { ErrorBody } from "./index.types.ts";
 import type { World } from "./pull-hold-route.test.types.ts";
 import { pullHoldRoute } from "./pull-hold-route.ts";
@@ -190,4 +192,72 @@ test("HEY-585: a release whose lift the host refuses records no end", async () =
   world.host.queues.holdRefusal = "HTTP 403";
   await world.release();
   assert.equal(await holdEndOf(world.stateDir, URL), undefined);
+});
+
+const REMOVED: QueueHead = { head: HEAD, step: "held", removals: 3, held: true, jobs: ["unit"], tests: [{ job: "unit", name: "test_shuts_itself (m.C.test_shuts_itself)" }] };
+const heldRun = (over: Partial<Entry> = {}): Entry => ({ ...RUN, queueHeads: { [URL]: REMOVED }, ...over });
+const LABELLED: Partial<PullRecord> = { ...APPROVED, draft: false, labels: ["hold:board"] };
+
+test("HEY-693: release_pr with a reason ends the hold after removals: recorded, the label off, the arm bot asked, and said as released", async () => {
+  const world = board({ record: LABELLED, entries: [heldRun()] });
+  const [status, answer] = await world.release({ why: "the test is mended" });
+  assert.equal(status, 200, JSON.stringify(answer));
+  const { ended, stillHeld, arm } = answer as Released;
+  assert.deepEqual([ended, stillHeld, arm], [["its hold after 3 removals from the merge queue"], null, "asked"]);
+  assert.ok(world.writes().includes(`holdFromQueue ${URL} false`));
+  assert.equal(releasedAt(world.stateDir, URL, HEAD), NOW);
+  assert.match(await world.decisions(), /at 2222222 from its hold after 3 removals from the merge queue: the test is mended/);
+  assert.deepEqual(world.host.pullAt(URL)?.replies.map(({ text }) => text), ["Released from its hold after 3 removals from the merge queue by the owner."]);
+});
+
+test("HEY-693: release_pr with no reason refuses the hold after removals, naming the tests and the ways out, and writes nothing", async () => {
+  const world = board({ record: LABELLED, entries: [heldRun()] });
+  const before = await world.decisions();
+  assert.deepEqual(errorOf(await world.release()), [409, "refused: a11ign/lab#7 is held because the merge queue removed it 3 times, by test_shuts_itself (unit). Give why to end the hold, or push to it: nothing was done"]);
+  assert.deepEqual([world.writes(), await world.decisions(), releasedAt(world.stateDir, URL, HEAD)], [[], before, undefined]);
+});
+
+test("HEY-693: a hold after removals made at another head is gone by the push, and needs no reason", async () => {
+  const world = board({ record: LABELLED, entries: [heldRun({ queueHeads: { [URL]: { ...REMOVED, head: "an older head" } } })] });
+  const [status, answer] = await world.release();
+  assert.deepEqual([status, (answer as Released).ended], [200, []]);
+  assert.equal(releasedAt(world.stateDir, URL, HEAD), undefined);
+});
+
+test("HEY-693: a release that the label outlives is finished by calling again", async () => {
+  const world = board({ record: LABELLED, entries: [heldRun()] });
+  world.host.queues.holdRefusal = "HTTP 403";
+  assert.match(errorOf(await world.release({ why: "mended" }))[1], /its hold did not end: HTTP 403\. Call release_pr again/);
+  world.host.queues.holdRefusal = null;
+  const [status, answer] = await world.release();
+  assert.deepEqual([status, (answer as Released).stillHeld], [200, null]);
+  assert.ok(world.writes().includes(`holdFromQueue ${URL} false`));
+});
+
+test("HEY-693: a hold on purpose ends in the same call, and a person's own label is named as still holding it", async () => {
+  const both = board({ record: LABELLED, entries: [heldRun()], holds: { [URL]: HELD } });
+  const [, answer] = await both.release({ why: "done" });
+  assert.deepEqual((answer as Released).ended, ["its hold after 3 removals from the merge queue", "its hold on purpose"]);
+  assert.equal(readHolds(both.stateDir)[URL], undefined);
+
+  const labelled = board({ record: { ...LABELLED, labels: ["hold:board", "hold:dan"] }, entries: [heldRun()] });
+  const [, said] = await labelled.release({ why: "done" });
+  const { stillHeld, until, arm } = said as Released;
+  assert.deepEqual([stillHeld, until, arm], ["it carries hold:dan", "taking the label off ends", "not asked, since it is still held"]);
+  const [comment] = labelled.host.pullAt(URL)?.replies.map(({ text }) => text) ?? [];
+  assert.equal(comment, "Still held: it carries hold:dan, which taking the label off ends. The owner ended its hold after 3 removals from the merge queue.");
+});
+
+test("HEY-693: a disarm keeps the label through the release, and the answer says arm ends it; a round under way is named", async () => {
+  const byHand = { who: null, at: "2026-12-29T09:00:00.000Z" };
+  const disarmed = board({ record: LABELLED, entries: [heldRun()], holds: { [URL]: { key: "A11-1", since: 1, byHand } } });
+  const [, answer] = await disarmed.release({ why: "done" });
+  assert.match((answer as Released).stillHeld ?? "", /disarm/);
+  assert.equal((answer as Released).until, "`arm` ends");
+  assert.ok(!disarmed.writes().includes(`holdFromQueue ${URL} false`));
+  assert.deepEqual(readHolds(disarmed.stateDir)[URL]?.byHand, byHand);
+
+  const working = board({ record: LABELLED, entries: [heldRun({ phase: "running" })] });
+  const [, during] = await working.release({ why: "done" });
+  assert.equal((during as Released).stillHeld, "a round of A11-1 has not answered");
 });

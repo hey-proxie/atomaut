@@ -29,8 +29,8 @@ export type QueueAnswer = Readonly<{
 /** The run and the pull request whose answer is made, with the record the entry held for it. */
 export type AnswerPullInput = { pull: Pull; kept: QueueHead | undefined };
 
-/** The address of a pull request and the step the queue asks the board to take for it. */
-export type QueueStepInput = { url: string; step: PendingStep & Readonly<{ read?: RunRead }> };
+/** The address of a pull request, its counted removals and the step the queue asks the board to take for it. */
+export type QueueStepInput = { url: string; removals: readonly QueueRemoval[]; step: PendingStep & Readonly<{ read?: RunRead }> };
 
 /** A step the board has to make before the queue's machine answers. */
 export type PendingStep = Exclude<QueueStep, { do: "answer" }>;

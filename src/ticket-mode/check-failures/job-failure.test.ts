@@ -4,9 +4,19 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { TEARDOWN_JOB_LOG } from "./fixture.ts";
-import { jobFailureOf } from "./job-failure.ts";
+import { failedTestsOf, jobFailureOf } from "./job-failure.ts";
 
 const log = (...lines: string[]): string => lines.map((line) => `2026-12-26T12:00:00.000Z ${line}`).join("\n");
+
+test("HEY-693: unittest's and pytest's headings name every failed test once, with its file", () => {
+  const failed = log("ERROR: setUpClass (test_a.OpenClass)", "FAIL: test_x (pkg.test_b.Case.test_x) (i=1)", "FAILED tests/test_c.py::test_y[a b] - AssertionError: no", "FAILED tests/test_c.py::test_y[a b]", "FAILED (failures=2)", "ERROR: could not read the file (ENOENT: no such file)");
+  assert.deepEqual(failedTestsOf(failed), [
+    { name: "setUpClass (test_a.OpenClass)", isReport: false, file: "test_a.py" },
+    { name: "test_x (pkg.test_b.Case.test_x)", isReport: false, file: "pkg/test_b.py" },
+    { name: "tests/test_c.py::test_y[a b]", isReport: false, file: "tests/test_c.py" },
+  ]);
+  assert.deepEqual(failedTestsOf(log("✓ all", "##[error]boom")), []);
+});
 
 test("HEY-435: a job whose tests all passed is named by its global teardown's error, with the file it is about, and by no passed test", () => {
   const failure = present(jobFailureOf(TEARDOWN_JOB_LOG), "the failure named in the teardown job log");

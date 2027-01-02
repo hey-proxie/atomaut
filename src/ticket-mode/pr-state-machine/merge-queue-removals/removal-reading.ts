@@ -39,15 +39,6 @@ export const queueOf = (pull: QueuePull): PullQueue => present(pull.read.queue, 
 export const newestRemovalOf = (pull: QueuePull): QueueRemoval => present(queueOf(pull).removals.at(-1), "the newest removal of the pull request");
 
 /**
- * The card's words for a pull request removed `count` times, naming the jobs that failed, and what is wrong with the hold when something is. PURE.
- * @param count how many removals for failed checks there were
- * @param jobs the names of the failed jobs
- * @param trouble what is wrong with the hold, if anything
- */
-export const removedNote = (count: number, jobs: readonly string[], trouble?: string): string =>
-  `removed from the merge queue ${count} times${jobs.length === 0 ? "" : `: ${jobs.join(", ")}`}${trouble === undefined ? "" : `, and ${trouble}`}`;
-
-/**
  * The card's words for a removal the board does not answer: its reason, and who removed it when that was not the queue. PURE.
  * @param removal the removal the board does not answer
  * @param removal.reason the reason the queue gives for the removal

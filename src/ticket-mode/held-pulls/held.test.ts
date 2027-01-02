@@ -68,7 +68,7 @@ test("HEY-679: a pull request the merge queue removed three times is held and sa
   const removed = { [EMULATOR]: { head: "abcdef0123", step: "held", removals: 3 } };
   const held = board({ queueHeads: removed });
   await held.tell();
-  assert.equal(held.record()[EMULATOR].waits, "waits for a push: the merge queue removed it three times at abcdef0");
+  assert.equal(held.record()[EMULATOR].waits, "waits for a push or `release_pr`: the merge queue removed it 3 times at abcdef0");
   const merged = board({ queueHeads: removed, pullStates: { [EMULATOR]: "merged" } });
   merged.hold();
   await merged.tell();

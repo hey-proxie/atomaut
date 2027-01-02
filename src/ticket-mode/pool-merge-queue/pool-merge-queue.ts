@@ -10,6 +10,7 @@ import { log } from "../pool/pool-state.ts";
 import { queueStep } from "../pr-state-machine/merge-queue-transition.ts";
 import type { QueueEvent, QueuePull, QueueStep } from "../pr-state-machine/merge-queue-types.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { afterRelease } from "../queue-mends/watch-release.ts";
 import type { RunAnswer } from "../queue-returns/queue-returns.types.ts";
 import { answerRunRemoval } from "../queue-returns/run-pulls.ts";
 import type { AnswerPullInput, Gathered, MachineInput, PendingStep, Pull, PullAnswer, QueueAnswer, QueueStepInput } from "./pool-merge-queue.types.ts";
@@ -57,12 +58,13 @@ function addPullAnswer(gathered: Gathered, url: string, answer: PullAnswer): Gat
  * @param target.kept the record the entry holds for the pull request, if any
  */
 async function answerPull(context: PoolContext, entry: Entry, { pull, kept }: AnswerPullInput): Promise<PullAnswer> {
-  const known = kept?.holding === undefined ? kept : kept.holding.before;
+  const recorded = kept?.holding === undefined ? kept : kept.holding.before;
+  const { read, known } = await afterRelease(context, { url: pull.url, read: pull.read, known: recorded });
   const note = holdNoteOf(context.settings.stateDir, pull.url);
-  const unstarted = await answerRunRemoval(context, { entry, url: pull.url, read: pull.read, known, note });
+  const unstarted = await answerRunRemoval(context, { entry, url: pull.url, read, known, note });
   if (note !== null) return { record: heldRecord(pull, note, known) };
   if (unstarted.record !== undefined) return { record: unstarted.record };
-  return machineAnswer(context, entry, { pull, known, read: unstarted.read });
+  return machineAnswer(context, entry, { pull: { url: pull.url, read }, known, read: unstarted.read });
 }
 
 /** The answer of the queue's machine for `pull` of the run `entry` on `context`, its steps made one after the other: `known` is the record the run holds for it, and `read` the run already read for its newest removal. */
@@ -71,7 +73,7 @@ async function machineAnswer(context: PoolContext, entry: Entry, { pull, known, 
   let step = nextQueueStep(entry, seen, { on: "watch", known });
   for (;;) {
     if (step.do === "answer") return { ...briefOf(pull, step.round, generatedOf(context, repositoryOfPull(entry, pull))), record: step.record };
-    step = nextQueueStep(entry, seen, await performQueueStep(context, entry, { url: pull.url, step: withRead(step, read) }));
+    step = nextQueueStep(entry, seen, await performQueueStep(context, entry, { url: pull.url, removals: seen.read.queue?.removals ?? [], step: withRead(step, read) }));
   }
 }
 

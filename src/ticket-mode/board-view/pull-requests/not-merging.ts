@@ -3,7 +3,9 @@ import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, type PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import type { MergeFlow } from "../../../plugins/contracts/code-host/merge-queue.types.ts";
 import { escalationReason } from "../../decisions/escalation.ts";
+import { removalHold } from "../../queue-mends/held-removals.ts";
 import { pullLabel } from "../pull-label.ts";
+import type { QueueHead } from "../queue-head.types.ts";
 import { openPulls, type PullHead, type ViewEntry } from "../view-types-and-filters.ts";
 import { isParked } from "../waits/crashed-blockers.ts";
 import type { HeadMark, MarkWatchFlow } from "./not-merging.types.ts";
@@ -172,8 +174,23 @@ function outOfQueueStampOf(head: PullHead, read: PullFeedback): "armedBlockedSin
  * @param entry the run's card entry
  */
 export function notMergingLine(entry: ViewEntry): string | null {
-  const stuck = isSpeakingOfMerge(entry) ? notMergingPulls(entry) : [];
+  const stuck = isSpeakingOfMerge(entry) ? unheldStuck(entry) : [];
   return stuck.length === 0 ? null : `${NOT_MERGING_LABEL}: ${stuck.map(({ url, head, why }) => `${pullLabel(url)} at ${head.head.slice(0, 8)}, ${why}`).join("; ")}`;
+}
+
+/** The pull requests of `entry` that are not merging and are not held after their removals, whose card says what holds them (HEY-693). PURE. */
+const unheldStuck = (entry: ViewEntry) => notMergingPulls(entry).filter(({ url }) => heldRemovals(entry, url) === undefined);
+
+/**
+ * The record of the hold after removals on the pull request at `url` while it is at the head the hold is of, or undefined: a push since has lifted it. PURE.
+ * @param entry the run's card entry
+ * @param url the address of the pull request
+ */
+export function heldRemovals(entry: ViewEntry, url: string): QueueHead | undefined {
+  const record = removalHold(entry.queueHeads?.[url]);
+  const head = entry.pullHeads?.[url]?.head;
+  const isAtItsHead = head === undefined || head === record?.head;
+  return isAtItsHead ? record : undefined;
 }
 
 /**
@@ -185,14 +202,14 @@ export const mergeNote = (entry: ViewEntry, now: number): string | null => first
 
 /**
  * The note for a finished run that is not parked and has an open pull request approved and green that nothing has merged for more than {@link NOT_MERGING_NEEDS_YOU_MINUTES} minutes, one sentence for each such pull request naming it, its head and the
- * reason, under the escalation list's access item; null when none has. The minutes are not written in it, so the note is the same on every watch and the queue is not rewritten for a clock. The note is a note on the run, not a change of its work, so the board still watches the pull request and answers its feedback. PURE.
+ * reason, under the escalation list's access item; null when none has. One held after its removals from the merge queue is left out (HEY-693): its card says what holds it, and no person is asked about money or access. The minutes are not written in it, so the note is the same on every watch and the queue is not rewritten for a clock. The note is a note on the run, not a change of its work, so the board still watches the pull request and answers its feedback. PURE.
  * @param entry the run's card entry
  * @param now the time of this watch, in milliseconds
  */
 export function stuckForAnHourNote(entry: ViewEntry, now: number): string | null {
   if (!isSpeakingOfMerge(entry) || isParked(entry)) return null;
   const limit = NOT_MERGING_NEEDS_YOU_MINUTES * MINUTE_MS;
-  const stuck = notMergingPulls(entry).filter(({ head }) => head.unmergedSince !== undefined && now - head.unmergedSince > limit);
+  const stuck = unheldStuck(entry).filter(({ head }) => head.unmergedSince !== undefined && now - head.unmergedSince > limit);
   return stuck.length === 0 ? null
     : escalationReason("access", stuck.map(({ url, head, why }) => `${pullLabel(url)} has been approved at \`${head.head.slice(0, 8)}\` with green checks for more than ${NOT_MERGING_NEEDS_YOU_MINUTES} minutes and is not merging (${why}): a person decides`).join("; "));
 }

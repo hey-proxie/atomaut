@@ -10,6 +10,7 @@ import type { Holds } from "../../merge-holds/decide.types.ts";
 import { recordHoldEnd } from "../../merge-holds/ends.ts";
 import { wordsOf } from "../../merge-holds/person.ts";
 import { amendHolds, recordedHolds, without } from "../../merge-holds/store.ts";
+import { releasedAt } from "../../queue-mends/releases.ts";
 import { loadAnswers, sessionAnswersPath } from "../../session-asks/session-answers.ts";
 import type { Arming,HandHeld, PullArmDependencies } from "../pull-arm-route.types.ts";
 import type { UrlHead } from "./hand-hold.types.ts";
@@ -45,7 +46,7 @@ export function otherHolderOf({ queue, held, stateDir }: HandHeld, { url, head }
   if (person !== null) return person;
   const card = current.entries.find((entry) => entry.ticket.key === other.key)?.queueHeads?.[url];
   const queued = card?.holding?.before ?? card;
-  if (queued?.step === "held" && changes.forget.includes(url)) return queued.head === head ? "the merge queue removed it three times, which a new push lifts" : null;
+  if (queued?.step === "held" && changes.forget.includes(url)) return queued.head === head && releasedAt(stateDir, url, head) === undefined ? "the merge queue removed it three times, which a new push lifts" : null;
   return `a round of ${other.key} has not answered`;
 }
 
