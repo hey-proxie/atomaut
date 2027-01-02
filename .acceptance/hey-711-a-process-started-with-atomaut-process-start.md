@@ -5,7 +5,7 @@ A process started with `atomaut process start` is given `GH_CONFIG_DIR`, `ATOMAU
 Acceptance:
 
 ```bash
-for f in command command-environment gh-routing.e2e; do
-  node --import ./src/test-host/test-host-setup.ts --test "src/ticket-mode/ticket-process/$f.test.ts" || exit 1
-done
+node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/ticket-process/command.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/ticket-process/command-environment.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/ticket-process/gh-routing.e2e.test.ts
 ```
