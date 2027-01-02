@@ -35,7 +35,7 @@ test("a changed run gets its new answer, and the others keep theirs", () => {
   assert.deepEqual(others.map((entry) => overlapWait(entry, next)), before);
 });
 
-test("a holder that changes is read again, through a new list", () => {
+test("a list without the holding runs holds nothing, and the whole list still does", () => {
   const { entries } = generatedQueue();
   const waiting = entries.find((entry) => entry.phase === "queued" && overlapWait(entry, entries) !== null) as Entry;
   const none = entries.filter((entry) => entry.phase !== "running" && entry.phase !== "finished");
