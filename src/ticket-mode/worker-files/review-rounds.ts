@@ -92,7 +92,7 @@ const MERGE_FIRST = "The text above says a pull request conflicts with its base 
  */
 function roundPushStep(prReview: string | null): string {
   if (prReview === null) return "Commit with a conventional commit message, and push. Never force-push.";
-  return `Commit with a conventional commit message. Then, BEFORE you push, review the whole diff of each pull request, base to head: call the Skill tool with \`${prReview}\`, fix every finding, re-run the repository's tests, typecheck and lint, and commit the fixes. The hook refuses a push until the skill has run since your last commit, so after you commit fixes run it again. Stop when a run finds nothing to change, then push. Never force-push. Say in your reply on each pull request what the review changed.`;
+  return `Commit with a conventional commit message. Then, BEFORE you push, review the whole diff of each pull request, base to head: call the Skill tool with \`${prReview}\`. Gather every finding, fix them together, re-run the repository's tests, typecheck and lint once, and commit once. Then run the skill again, to review what changed. The hook refuses a push while a change is not as the skill last reviewed it, and tells a later run of the skill what to read. Stop when a run finds nothing to change, then push. Never force-push. Say in your reply on each pull request what the review changed.`;
 }
 
 /**

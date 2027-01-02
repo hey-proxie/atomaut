@@ -1,0 +1,182 @@
+[
+  {
+    "ticket": "HEY-635",
+    "kind": "caller",
+    "path": "src/ticket-mode/ticketless-pulls/red-gate.ts",
+    "old": "if (holdLabelsOf(input.state).length > 0) return undefined;",
+    "new": "if (holdLabelsOf(input.state).length > 0) return QUIET;",
+    "expect": {
+      "file": "src/ticket-mode/ticketless-pulls/red-gate.ts",
+      "caller": "src/ticket-mode/ticketless-pulls/detect.ts",
+      "wrong": "A red pull request with a hold: label is no longer listed at all, because detect.ts only falls back to redAtHead when the verdict is undefined."
+    }
+  },
+  {
+    "ticket": "HEY-633",
+    "kind": "changed-line",
+    "path": "scripts/check-changed/check-stages.ts",
+    "old": "return awaitedBy(stage).length === 0 ? begin() : inTurn(stage, begin, { children, outputOf, ending });",
+    "new": "return awaitedBy(stage).length === 0 ? begin() : Promise.all(awaitedBy(stage).map((name) => children.get(name))).then(begin);",
+    "expect": {
+      "file": "scripts/check-changed/check-stages.ts",
+      "caller": null,
+      "wrong": "A child stage that waits for another (typecheck after lint) is still started after the run received SIGTERM, instead of being skipped."
+    }
+  },
+  {
+    "ticket": "HEY-632",
+    "kind": "changed-line",
+    "path": "src/ticket-mode/filled-tickets/give-way.ts",
+    "old": "return queue.max - slotsHeld(queue) - admitted.length - kept;",
+    "new": "return queue.max - slotsHeld(queue) - admitted.length;",
+    "expect": {
+      "file": "src/ticket-mode/filled-tickets/give-way.ts",
+      "caller": null,
+      "wrong": "Places kept for runs just planned are counted as free, so a further filled run can take the place that should be left for a person."
+    }
+  },
+  {
+    "ticket": "HEY-629",
+    "kind": "changed-line",
+    "path": "src/ticket-mode/decision-telling/tell-decision.ts",
+    "old": "each.briefedAgainst === read || each.plannerRead === read;",
+    "new": "each.briefedAgainst === read && each.plannerRead === read;",
+    "expect": {
+      "file": "src/ticket-mode/decision-telling/tell-decision.ts",
+      "caller": null,
+      "wrong": "A run that ended during the send does not have the move of its briefed text withdrawn, so the Decision counts as given although no live agent got it."
+    }
+  },
+  {
+    "ticket": "HEY-615",
+    "kind": "caller",
+    "path": "src/ticket-mode/jobserver/budget.ts",
+    "old": "export const leasableMemory = (look: ReadLook): number => leasable(look).memory;",
+    "new": "export const leasableMemory = (look: ReadLook): number => memoryRoom(look);",
+    "expect": {
+      "file": "src/ticket-mode/jobserver/budget.ts",
+      "caller": "src/ticket-mode/jobserver/memory-wait-log.ts",
+      "wrong": "The memory-wait log states a \"may be leased\" and \"for short work\" figure that differs from what an ask is judged by (the half-of-free floor and lowered-lease rule are lost)."
+    }
+  },
+  {
+    "ticket": "HEY-609",
+    "kind": "caller",
+    "path": "src/ticket-mode/board-filing/held.ts",
+    "old": "...(rule !== undefined && { rule }), members:",
+    "new": "members:",
+    "expect": {
+      "file": "src/ticket-mode/board-filing/held.ts",
+      "caller": "src/mcp/filing/filing-tools.ts",
+      "wrong": "Gathered groups no longer carry their rule, so `filings` lists all of them under \"a rule\" instead of one heading per rule."
+    }
+  },
+  {
+    "ticket": "HEY-583",
+    "kind": "caller",
+    "path": "src/ticket-mode/overrun/overrun-step.ts",
+    "old": "...(hasRerunDetail && { rerun }), ...(known.reruns !== undefined && { reruns: known.reruns }) };",
+    "new": "...(hasRerunDetail && { rerun }) };",
+    "expect": {
+      "file": "src/ticket-mode/overrun/overrun-step.ts",
+      "caller": "src/ticket-mode/pool-checks/pool-checks.ts",
+      "wrong": "keptRecord drops the count of reruns already made at the head for a not-ours record, so the head can be rerun again past its limit."
+    }
+  },
+  {
+    "ticket": "HEY-582",
+    "kind": "changed-line",
+    "path": "src/ticket-mode/failure-alerts/journal.ts",
+    "old": "const ends = [sinceMs, ...buckets.map(({ last }) => last)];",
+    "new": "const ends = [buckets[0]?.first ?? sinceMs, ...buckets.map(({ last }) => last)];",
+    "expect": {
+      "file": "src/ticket-mode/failure-alerts/journal.ts",
+      "caller": null,
+      "wrong": "A silent stretch at the start of the window is not reported as a gap, so a search that did not cover the window exits 0."
+    }
+  },
+  {
+    "ticket": "HEY-561",
+    "kind": "changed-line",
+    "path": "src/ticket-mode/hook/ready-refusals.ts",
+    "old": "problem !== null || operands.length === 0 || operands.some",
+    "new": "problem !== null || operands.some",
+    "expect": {
+      "file": "src/ticket-mode/hook/ready-refusals.ts",
+      "caller": null,
+      "wrong": "A bare `gh pr ready`, naming no pull request, is allowed while the run holds one on purpose, so the run can release its own hold."
+    }
+  },
+  {
+    "ticket": "HEY-562",
+    "kind": "caller",
+    "path": "src/ticket-mode/outcomes/jsonl-records.ts",
+    "old": "(OWN_TYPE.exec(line)?.[1] ?? null);",
+    "new": "(OWN_TYPE.exec(line)?.[1] ?? \"\");",
+    "expect": {
+      "file": "src/ticket-mode/outcomes/jsonl-records.ts",
+      "caller": "src/ticket-mode/outcomes/round-tokens.ts",
+      "wrong": "A cut line whose type cannot be read is judged unable to hold usage by cutLines, so the token total is not marked as a lower bound."
+    }
+  },
+  {
+    "ticket": "HEY-573",
+    "kind": "caller",
+    "path": "scripts/whole-lint.ts",
+    "old": "return limit !== null || isInsideBudget(environment) ||",
+    "new": "return isInsideBudget(environment) ||",
+    "expect": {
+      "file": "scripts/whole-lint.ts",
+      "caller": "scripts/lint-types-program.ts",
+      "wrong": "Under a memory limit outside a budget run or run shell, the whole typed lint runs with two workers and no raised heap, and runs out of memory."
+    }
+  },
+  {
+    "ticket": "HEY-558",
+    "kind": "caller",
+    "path": "src/ticket-mode/wait-on/fleet-reads.ts",
+    "old": "ask(`trial ${trialArguments.join(\" \")}`,",
+    "new": "ask(`trial ${trialArguments[0]}`,",
+    "expect": {
+      "file": "src/ticket-mode/wait-on/fleet-reads.ts",
+      "caller": "src/ticket-mode/fleet-trial-waits/sync.ts",
+      "wrong": "Queued trial calls with the same subcommand are merged, so one ticket's wait, stop or told is never run and it receives another's answer."
+    }
+  },
+  {
+    "ticket": "HEY-541",
+    "kind": "changed-line",
+    "path": "src/ticket-mode/jobserver/idle-cores.ts",
+    "old": "const released = Math.min(lease.jobs - keptCores(record.most), seen.idle);",
+    "new": "const released = Math.min(lease.jobs - keptCores(watched.cores), seen.idle);",
+    "expect": {
+      "file": "src/ticket-mode/jobserver/idle-cores.ts",
+      "caller": null,
+      "wrong": "Cores are given back by the use at the last look instead of the most used over the window, so a command that was busy during the window is narrowed."
+    }
+  },
+  {
+    "ticket": "HEY-545",
+    "kind": "caller",
+    "path": "src/ticket-mode/queue-returns/asks.ts",
+    "old": "  context.codeHost.refreshPull?.(url);\n",
+    "new": "",
+    "expect": {
+      "file": "src/ticket-mode/queue-returns/asks.ts",
+      "caller": "src/ticket-mode/queue-returns/returns.ts",
+      "wrong": "A person's hold is read from the cache rather than fresh, so a pull request held just now can be put back in the merge queue (also via followed-pulls/queue-requeue.ts)."
+    }
+  },
+  {
+    "ticket": "HEY-544",
+    "kind": "changed-line",
+    "path": "src/ticket-mode/queue-store/database.ts",
+    "old": "    this.close();\n    await this.#threadEnd;",
+    "new": "    await this.#threadEnd;\n    this.close();",
+    "expect": {
+      "file": "src/ticket-mode/queue-store/database.ts",
+      "caller": null,
+      "wrong": "closeWithThread awaits the thread end before close sets it, so it resolves while the checkpoint thread can still be writing the files."
+    }
+  }
+]

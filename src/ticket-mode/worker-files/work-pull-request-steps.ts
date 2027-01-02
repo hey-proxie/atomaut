@@ -77,5 +77,5 @@ export function captureStep(ticketDirectory: string): string {
  */
 export function commitStep(prReview: string | null): string {
   if (prReview === null) return "5. Commit with a conventional commit message.";
-  return `5. Commit with a conventional commit message. Then, BEFORE you push or open a pull request, review your whole diff: call the Skill tool with \`${prReview}\` on \`git diff <the repository's default branch>...HEAD\` and anything uncommitted. Fix every finding, re-run the repository's tests, typecheck and lint, and commit the fixes. The hook refuses a push or a pull request until the skill has run since your last commit, so after you commit fixes run it again. Stop when a run finds nothing to change.`;
+  return `5. Commit with a conventional commit message. Then, BEFORE you push or open a pull request, review your whole diff: call the Skill tool with \`${prReview}\` on \`git diff <the repository's default branch>...HEAD\` and anything uncommitted. Gather every finding, fix them together, re-run the repository's tests, typecheck and lint once, and commit once. Then run the skill again, to review what changed. The hook refuses a push or a pull request while a change is not as the skill last reviewed it, and tells a later run of the skill what to read. Stop when a run finds nothing to change.`;
 }
