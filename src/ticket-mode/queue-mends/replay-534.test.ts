@@ -96,8 +96,22 @@ test("HEY-693: a second hold at the released head is a hold again, which the rel
   assert.equal(record?.step, "held");
   assert.equal(record?.removedAt, later[2].at);
   assert.equal(isReleased(stateDir, URL, present(record, "the second hold")), false);
+  const labelCalls = board.host.queues.holds.length;
   const kept = await board.watch([...REMOVED, ...later], record);
   assert.equal(kept?.step, "held");
+  assert.equal(board.host.queues.holds.length, labelCalls, "the second hold's label is not lifted for the earlier release");
+});
+
+test("HEY-693: a hold asked of the code host again does not read the logs it already read", async () => {
+  const board = replayed();
+  board.host.queues.holdRefusal = "HTTP 403";
+  let record: QueueHead | undefined;
+  for (let n = 1; n <= REMOVED.length; n += 1) record = await board.watch(REMOVED.slice(0, n), record);
+  const reads = () => board.host.calls.filter((call) => call.startsWith("readCheckLog")).length;
+  const before = reads();
+  board.host.queues.holdRefusal = null;
+  const retried = await board.watch(REMOVED, record);
+  assert.deepEqual([retried?.held, reads()], [true, before]);
 });
 
 test("HEY-693: a release whose label cannot be lifted keeps the record, and the next watch lifts it", async () => {

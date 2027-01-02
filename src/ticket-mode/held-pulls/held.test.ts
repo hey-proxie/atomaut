@@ -9,6 +9,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldRoute } from "../pull-routes/held-route.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { checkRound } from "../queue/queue-transitions/feedback-rounds.ts";
+import { recordRelease } from "../queue-mends/releases.ts";
 import { sayingOnStderr } from "../server/board-fixture.ts";
 import { sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { tellHeld } from "./held.ts";
@@ -73,6 +74,15 @@ test("HEY-679: a pull request the merge queue removed three times is held and sa
   merged.hold();
   await merged.tell();
   assert.deepEqual(merged.record(), {});
+});
+
+test("HEY-693: a pull request whose hold after removals the owner released is off the held list at once", async () => {
+  const held = board({ queueHeads: { [EMULATOR]: { head: "abcdef0123", step: "held", removals: 3 } } });
+  await held.tell();
+  assert.ok(held.record()[EMULATOR]);
+  await recordRelease(held.context.settings.stateDir, EMULATOR, { head: "abcdef0123", at: 1 });
+  await held.tell();
+  assert.deepEqual(held.record(), {});
 });
 
 test("HEY-679: changes requested with no round say why, and so does a review no run answers", async () => {

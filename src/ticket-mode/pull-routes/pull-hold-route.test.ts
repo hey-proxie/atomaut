@@ -269,3 +269,9 @@ test("HEY-693: a round that spares the pull request holds nothing of it, so the 
   const { stillHeld, arm } = answer as Released;
   assert.deepEqual([stillHeld, arm], [null, "asked"]);
 });
+
+test("HEY-693: a release of a pull request the run's ask holds says so, and that answering the ask ends it", async () => {
+  const world = board({ record: LABELLED, holds: { [URL]: { key: "A11-1", since: 1, ask: { text: "is it safe?", at: 1 } } } });
+  const [, answer] = await world.release();
+  assert.equal((answer as Released).until, "answering the run's ask ends");
+});
