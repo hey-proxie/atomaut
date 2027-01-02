@@ -5,10 +5,13 @@
  * THE ROUTE `release_repo` (`mcp/host-tools/repository-hold-tool.ts`) POSTS. It has no button on the page: the board's managing agent acts through the MCP server, so no new visual design is needed. A repository with no hold is a 404. A `transfer` hold is
  * refused (409) while the clone's origin still names the repository GitHub moved: the next hourly check (`transfer-check.ts`) would hold it again, and a release over a hold that comes straight back would mislead. An `access` hold is refused too (HEY-392): the board asks again by itself. A `push` hold is released as
  * asked: a person who has fixed the account's access knows more than the board, and a push that is refused again holds the repository again.
+ * A repository that is no longer in the host file's `clones`, read at the request, is released whatever its hold (HEY-705): the board no longer has it.
  */
+import { attemptAsync } from "../../lib/attempt.ts";
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
 import type { RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { releaseRepository } from "./holds.ts";
+import { readCloneKeys } from "./live-clones.ts";
 import type { RepositoryHoldRouteDependencies } from "./release-route.types.ts";
 
 /** The route's own path: the repository is the clone key, which may hold a dot (`.github`). */
@@ -27,8 +30,19 @@ export async function repositoryHoldRoute(dependencies: RepositoryHoldRouteDepen
   const holds = dependencies.store.get().repoHolds ?? {};
   const hold = Object.hasOwn(holds, repository) ? holds[repository] : undefined;
   if (hold === undefined) return [404, { error: `${repository} is not held` }];
-  const refusal = await refusalOf(dependencies, repository, hold);
+  const refusal = (await isRemoved(dependencies.hostFile, repository)) ? null : await refusalOf(dependencies, repository, hold);
   return refusal === null ? release(dependencies, repository) : [409, { error: refusal }];
+}
+
+/**
+ * Whether the host file, read now, no longer lists `repository` in its clones (HEY-705). A file that cannot say lists it still.
+ *
+ * @param hostFile the file that declares this machine's clones
+ * @param repository the clone key
+ */
+async function isRemoved(hostFile: string, repository: string): Promise<boolean> {
+  const read = await attemptAsync(() => readCloneKeys(hostFile));
+  return read.ok && !read.value.has(repository);
 }
 
 /**

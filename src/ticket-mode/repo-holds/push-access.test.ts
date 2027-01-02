@@ -157,7 +157,7 @@ test("HEY-392: a true answer releases no push hold, and a push that works releas
 test("HEY-392: release_repo refuses an access hold, which the board clears itself", async () => {
   const run = context(false);
   await run.check();
-  const [status] = present(await repositoryHoldRoute({ store: run.store, clones: run.ctx.settings.clones, origins: async () => ORIGIN, wake: () => {}, view: () => ({}) }, "POST", `/api/repo-holds/${CLONE}/release`), "the answer to the hold release request");
+  const [status] = present(await repositoryHoldRoute({ store: run.store, clones: run.ctx.settings.clones, hostFile: "/work/no-such-host.json", origins: async () => ORIGIN, wake: () => {}, view: () => ({}) }, "POST", `/api/repo-holds/${CLONE}/release`), "the answer to the hold release request");
   assert.equal(status, 409);
   assert.equal(present(run.holds(), "the holds on the repositories of the run")[CLONE].kind, "access");
 });
