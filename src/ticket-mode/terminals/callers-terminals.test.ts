@@ -1,5 +1,5 @@
 /**
- * HEY-697, step 2: the callers that list, start and close ask the context's terminals and take their pane ids from them. The terminals here are the double, with a pane id herdr would never give, so a caller that
+ * HEY-697, steps 2 and 3: the callers of a run's terminal ask the context's terminals and take their pane ids from them. The terminals here are the double, with a pane id herdr would never give, so a caller that
  * still builds a herdr command line, or a pane id of its own, shows. Nothing here starts a program.
  */
 import assert from "node:assert/strict";
@@ -12,6 +12,9 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { runTemporaryName } from "../../test-host/session-temporary.ts";
 import { agentStarted, shellStarted } from "../background-work/background-transcript-fixture.ts";
 import { transcriptBackground } from "../background-work/transcript-background.ts";
+import { cancelLimitMenu, paneAllowance } from "../claude-account/allowance/limit-menu.ts";
+import { typeIntoPane } from "../pane-screen/pool-pane-input.ts";
+import { readPaneTail } from "../pane-screen/pool-pane-read.ts";
 import { tellPaperworkHold } from "../paperwork/waiting-note.ts";
 import { herdrName } from "../pool/pool.ts";
 import { closesSettled, closeWorkspaceLater } from "../pool/pool-close.ts";
@@ -19,6 +22,7 @@ import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { sendToAgentAsync } from "../pool-resume/agent-pane.ts";
 import { reseatMoved } from "../pool-resume/moved-workspaces.ts";
+import { declineSafetyPrompt, readPane } from "../pool-resume/pool-decline.ts";
 import { reseatRuns } from "../pool-resume/pool-reseat.ts";
 import { close } from "../pool-settle/run-end.ts";
 import { ensureSession, startAgent } from "../pool-start/agent-pane-start.ts";
@@ -26,10 +30,14 @@ import { isClosedOrGone } from "../pool-start/pool-drain.ts";
 import { readoptRuns } from "../pool-start/pool-readopt.ts";
 import { keepRunsCapped } from "../pool-start/pool-readopt/run-caps.ts";
 import { settleSessions } from "../pool-start/pool-sessions.ts";
+import { didAnswerStartDialog } from "../pool-start/start-dialogs.ts";
 import { holdOnBarePane } from "../pool-watch/board-runs/board-run-reseat.ts";
+import { watchStall } from "../pool-watch/run-stops/run-stall.ts";
 import { watch } from "../pool-watch/running-watch.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { sweepRunTemporary } from "../run-environment/run-isolation.ts";
+import { raisePanes } from "../run-scope/cap-pane.ts";
+import { openPanes } from "../run-scope/end-left-scopes/open-panes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { ScopeSeams } from "../run-scope/scope.types.ts";
 import { tellStalledCommand } from "../stalled-commands/pool-tell.ts";
@@ -128,8 +136,67 @@ test("HEY-697: the minute's upkeep lists on the terminals and scopes the pane th
   const held = rig({ deps: { runScopes: scopeSeams() }, listed: listedRun("working") });
   seated(held);
   await keepRunsCapped(held.context);
-  assert.deepEqual(held.asked, [["list"]]);
-  assert.ok(held.herdr.some((call) => call.includes("process-info") && call.includes(PANE)), "the shell of the named pane was asked for");
+  const shell = ["shellPid", PANE];
+  assert.deepEqual(held.asked, [["list"], shell, ["panes"], shell, ["panes"], shell]);
+  assert.deepEqual(held.herdr, []);
+});
+
+test("HEY-697: a safety prompt is read, declined and explained on the terminals", async () => {
+  const held = rig();
+  const entry = seated(held);
+  await readPane(held.context, placeOf(PANE));
+  await declineSafetyPrompt(held.context, entry, { place: placeOf(PANE), prompt: { kind: "safety", command: "rm x", warning: "" } as never });
+  assert.deepEqual(held.asked, [["read", PANE, { part: "screen" }], ["press", PANE, ["esc"]], ["prompt", PANE, "resent"]]);
+  assert.deepEqual(held.herdr, []);
+});
+
+test("HEY-697: the limit menu is read and cancelled on the terminals", async () => {
+  const held = rig({ screen: "You've hit your limit\n1. Stop and wait for limit to reset\n2. Switch to usage credits\n\nEsc to cancel" });
+  await paneAllowance(held.context, seated(held), placeOf(PANE));
+  assert.equal(await cancelLimitMenu(held.context, placeOf(PANE)), true);
+  const screen = ["read", PANE, { part: "screen" }];
+  assert.deepEqual(held.asked, [screen, screen, ["press", PANE, ["esc"]]]);
+  assert.deepEqual(held.herdr, []);
+});
+
+test("HEY-697: what a person types and reads goes through the terminals", async () => {
+  const held = rig();
+  seated(held);
+  await typeIntoPane(held.context, KEY, { kind: "keys", keys: ["down", "enter"] });
+  await readPaneTail(held.context, KEY, 40);
+  assert.deepEqual(held.asked, [["press", PANE, ["down", "enter"]], ["read", PANE, { part: "screen" }], ["read", PANE, { part: "history", lines: 40 }]]);
+  assert.deepEqual(held.herdr, []);
+});
+
+test("HEY-697: a start dialog is read and answered on the terminals", async () => {
+  const held = rig({ screen: "Is this a project you created or one you trust?\n/work/x" });
+  held.context.startedHere.add(NAME);
+  await didAnswerStartDialog(held.context, placeOf(PANE));
+  assert.deepEqual(held.asked, [["read", PANE, { part: "screen" }], ["press", PANE, ["down", "enter"]]]);
+  assert.deepEqual(held.herdr, []);
+});
+
+test("HEY-697: the stall watch reads the screen's last lines on the terminals", async () => {
+  const held = rig();
+  await watchStall(held.context, seated(held, { working: { waiting: true, reason: "the tests run" } as never }), "idle");
+  assert.deepEqual(held.asked, [["read", PANE, { part: "screenTail", lines: 6 }]]);
+  assert.deepEqual(held.herdr, []);
+});
+
+test("HEY-697: the panes raised and read as open, and their shells, are the terminals'", async () => {
+  const held = rig({ deps: { runScopes: scopeSeams() } });
+  await raisePanes(held.context);
+  await openPanes(held.context, scopeSeams());
+  assert.deepEqual(held.asked, [["panes"], ["shellPid", PANE], ["panes"], ["shellPid", PANE]]);
+  assert.deepEqual(held.herdr, []);
+});
+
+test("HEY-697: a pane's environment and its Claude's start ask the terminals for Claude's pid", async () => {
+  const held = rig({ deps: { paneEnv: undefined, paneClaudeStart: undefined } as never });
+  assert.equal(await held.context.paneEnv(PANE), null);
+  assert.equal(await held.context.paneClaudeStart(PANE), null);
+  assert.deepEqual(held.asked, [["claudePid", PANE], ["claudePid", PANE]]);
+  assert.deepEqual(held.herdr, []);
 });
 
 test("HEY-697: runs read again after a restart are listed on the terminals and take their pane id", async () => {
@@ -149,15 +216,15 @@ test("HEY-697: paperwork is told after the terminals say the run is idle, at the
   held.context.reviewerReposts.set(`${url}@${head}`, { blocked: { misses } } as never);
   const entry = seated(held, { pane: undefined, opened: [{ repo: "nbl-ui-netbox", url }] });
   await tellPaperworkHold({ context: held.context, entry, reads: new Map([[url, { state: "open", head } as never]]), isStillWaiting: () => true });
-  assert.deepEqual(held.asked, [["list"], ["list"]]);
-  assert.ok(held.herdr.some((call) => call.includes("prompt") && call.includes(PANE)), "the named pane was prompted");
+  assert.deepEqual(held.asked, [["list"], ["list"], ["read", PANE, { part: "screen" }], ["prompt", PANE, "resent"]]);
+  assert.deepEqual(held.herdr, []);
 });
 
 test("HEY-697: a prompt to a run with no pane on record goes to the pane the terminals name", async () => {
   const held = rig({ listed: listedRun("idle") });
   await sendToAgentAsync(held.context, placeOf(), "hello");
-  assert.deepEqual(held.asked, [["list"]]);
-  assert.ok(held.herdr.some((call) => call.includes("prompt") && call.includes(PANE)), "the named pane was prompted");
+  assert.deepEqual(held.asked, [["list"], ["read", PANE, { part: "screen" }], ["prompt", PANE]]);
+  assert.deepEqual(held.herdr, []);
 });
 
 test("HEY-697: background work and a stalled command ask about the pane the terminals name", async () => {
@@ -190,11 +257,11 @@ const answerOf = (commandArguments: readonly string[]): string =>
   JSON.stringify({ result: commandArguments.includes("process-info") ? { process_info: { shell_pid: 111 } } : { panes: [] } });
 
 /**
- * A context whose terminals are the double, each operation recorded, and whose herdr calls are recorded apart: only what step 3 moves may reach them.
+ * A context whose terminals are the double, each operation recorded, and whose herdr calls are recorded apart: nothing may reach them.
  * @param given what the context is built with
  */
 function rig(given: RigOptions = {}): Rig {
-  const { deps: dependencies = {}, listed = [], occupants = [], sessions = new Map<string, string>() } = given;
+  const { deps: dependencies = {}, listed = [], occupants = [], sessions = new Map<string, string>(), screen = "" } = given;
   const made = poolFixture({ keys: [KEY], max: 1 });
   const double = terminalsFixture();
   const asked: unknown[][] = [];
@@ -207,6 +274,12 @@ function rig(given: RigOptions = {}): Rig {
     sessions: () => noted(["sessions"], Promise.resolve(sessions)),
     occupants: () => noted(["occupants"], Promise.resolve(occupants)),
     close: (workspace) => noted(["close", workspace], Promise.resolve()),
+    panes: () => noted(["panes"], Promise.resolve([PANE])),
+    read: (pane, what) => noted(["read", pane, what], Promise.resolve(screen)),
+    prompt: (pane, _text, options) => noted(["prompt", pane, ...(options?.resent === true ? ["resent"] : [])], Promise.resolve()),
+    press: (pane, keys) => noted(["press", pane, keys], Promise.resolve()),
+    shellPid: (pane) => noted(["shellPid", pane], Promise.resolve(111)),
+    claudePid: (pane) => noted(["claudePid", pane], Promise.resolve(null)),
     start: (order) => noted(["start", order.name, order.folder, order.env, order.agentArguments, order.what], double.terminals.start(order)),
   };
   const herdr: string[][] = [];

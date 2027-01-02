@@ -28,7 +28,7 @@ import type { PaneEnvironment } from "../run-environment/run-environment.types.t
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { StackMergeAsk } from "../stacked-pulls/stack-merge.types.ts";
 import type { RestackDone } from "../stacked-pulls/stack-restack.types.ts";
-import type { Terminals } from "../terminals/index.types.ts";
+import type { PidTerminals, Terminals } from "../terminals/index.types.ts";
 import type { FleetReads } from "../wait-on/fleet-reads.types.ts";
 import type { WaitPolls } from "../wait-on/wait-watch.types.ts";
 import type { HookCommand } from "../worker-files/worker-files.ts";
@@ -224,3 +224,9 @@ export type PoolContext = Readonly<{
 
 /** The time, in ms, the board reads from its clock. */
 export type Clock = () => number;
+
+/** What the board's own reads of a pane are made from. */
+export type BoardSeams = Readonly<{ settings: TicketSettings; terminals: PidTerminals }>;
+
+/** The pool's context once it is built. */
+export type BuiltContext = () => PoolContext;

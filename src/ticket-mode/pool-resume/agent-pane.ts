@@ -10,15 +10,6 @@ import type { Terminals } from "../terminals/index.types.ts";
 import { terminalsOf } from "../terminals/terminals-of.ts";
 import type { Prompting, Sender } from "./agent-pane.types.ts";
 
-/**
- * The arguments of the prompt that sends `text` to the agent at `target`, in the board's session. PURE.
- * @param context The pool context.
- */
-const promptArguments = (context: PoolContext, target: string, text: string): string[] => ["--session", context.settings.herdrSession, "agent", "prompt", target, text];
-
-/** How long the board waits for herdr on a prompt or a listing it asks of a run's agent, in ms: the cut the synchronous call has always had. The wait holds no loop (A11-282). */
-const PROMPT_MS = 30_000;
-
 /** Why a prompt is not sent onto a dialog, in herdr's own word for it, which every sender already reads. */
 const PROMPT_REFUSAL = "agent_blocked: its pane shows a dialog";
 
@@ -62,11 +53,11 @@ async function promptAgent(context: PoolContext, place: Pick<RunPlace, "name" | 
 export async function promptUnlessAsked(context: PoolContext, place: Pick<RunPlace, "name" | "pane">, { text, ...options }: Prompting): Promise<void> {
   const target = await agentTargetAsync(context, place);
   if (readSafetyPrompt(await readScreen(context, { ...place, pane: target })) !== null) throw Object.assign(new Error(PROMPT_REFUSAL), { stderr: PROMPT_REFUSAL });
-  await context.herdrCall(promptArguments(context, target, text), PROMPT_MS, options);
+  await terminalsOf(context).prompt(target, text, options);
 }
 
 /**
- * The herdr target of a run's agent: its pane, or the root pane of the workspace herdr lists under the run's label, asked over `herdrCall` so the board thread's loop goes on while herdr answers (A11-282). Throws when
+ * The herdr target of a run's agent: its pane, or the root pane of the workspace herdr lists under the run's label, asked without holding the board thread, so its loop goes on while herdr answers (A11-282). Throws when
  * herdr lists no workspace for it, so a caller's refusal path says why. A run that has its pane asks herdr nothing. Never the agent's name: herdr 0.9.3 answers `agent_not_found` to it.
  * @param context The pool context.
  * @param place The run's place, with its pane when it has one.
@@ -94,7 +85,7 @@ function rootPaneOfListed(agents: readonly ListedAgent[] | null, name: string, p
  * @param context The pool context.
  * @param place The run's place.
  */
-export async function readScreen(context: PoolContext, place: Pick<RunPlace, "name" | "pane">): Promise<string | null> { try { return await context.herdrCall(["--session", context.settings.herdrSession, "agent", "read", await agentTargetAsync(context, place), "--source", "visible"], PROMPT_MS); } catch { return null; } }
+export async function readScreen(context: PoolContext, place: Pick<RunPlace, "name" | "pane">): Promise<string | null> { try { return await terminalsOf(context).read(await agentTargetAsync(context, place), { part: "screen" }); } catch { return null; } }
 
 /** A sender that sends a refused prompt again (HEY-426): how it prompts, and the level of its own line for a refusal. */
 export const SENT_AGAIN: Sender = { send: offerToAgentAsync, levelled: atRefusalLevel };

@@ -13,9 +13,6 @@ import type { OpenedPane, StartOptions, StartPlace } from "./agent-pane-start.ty
 
 export { isPaneShellNotReady } from "../terminals/herdr-start.ts";
 
-/** How long a start's settling waits for a read or a key it asks of herdr, in ms: the cut a synchronous call had, which holds no loop now (A11-282). */
-export const START_READ_MS = 30_000;
-
 /**
  * Open a workspace of the pool `context` named `place.name` in `place.folder`, with `env` in its shell, and start Claude in it with `tail` after the command. Returns
  * the workspace and its pane, or throws with herdr's reason, naming `what`, after closing anything it opened (`terminals/herdr-start.ts`). The folder and `place.dir`, the one `--add-dir` names, must be

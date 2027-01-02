@@ -7,8 +7,9 @@ import { COMPILE_CACHE_ENV, runTemporaryDirectory, sessionEnvironment, TMPDIR_EN
 import { MEMORY_FOLDER_ENV, NODE_OPTIONS_ENV, SESSION_TMPDIR_ENV } from "../memory-folder/environment.ts";
 import type { HerdrAsync } from "../pool/pool-herdr.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { PidTerminals } from "../terminals/index.types.ts";
+import { terminalsOf } from "../terminals/terminals-of.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
-import { claudePidIn } from "./pane-process.ts";
 import type { PaneProcReads } from "./pane-process.types.ts";
 import type { PaneEnvironment, RunEnvironmentOptions } from "./run-environment.types.ts";
 export { TMPDIR_ENV } from "../../test-host/session-temporary.ts";
@@ -34,17 +35,27 @@ export function runEnvironmentOf({ hostFile, runTmpBase, memory, nodeOptions = p
   };
 }
 /**
- * The machine's own read of a pane's environment: herdr names the pane's foreground `claude` process (`pane process-info`, asked once for a process: `pane-process.ts`), and `/proc/<pid>/environ` (the same
- * user's) holds the variables it started with, read each time. Only reads. `proc` holds the seams for `/proc`.
+ * {@link paneEnvironmentOn} herdr.
  * @param herdr runs a herdr command with its arguments and timeout, and answers its output
  * @param herdrSession the herdr session the pane is in
  * @param proc reads a process's `environ` by its pid and the `stat` of a kept one, from `/proc` unless a test gives its own
  */
-export function livePaneEnvironment(herdr: HerdrAsync, herdrSession: string, proc: PaneProcReads = {}): PaneEnvironment {
+export function livePaneEnvironment(herdr: HerdrAsync, herdrSession: string, proc?: PaneProcReads): PaneEnvironment {
+  const terminals = terminalsOf({ herdrCall: herdr, settings: { herdrSession } });
+  return paneEnvironmentOn(() => terminals, proc);
+}
+
+/**
+ * The machine's own read of a pane's environment: herdr names the pane's foreground `claude` process (`pane process-info`, asked once for a process: `pane-process.ts`), and `/proc/<pid>/environ` (the same
+ * user's) holds the variables it started with, read each time. Only reads. `proc` holds the seams for `/proc`.
+ * @param terminals gives the run's terminals, asked at each read
+ * @param proc reads a process's `environ` by its pid and the `stat` of a kept one, from `/proc` unless a test gives its own
+ */
+export function paneEnvironmentOn(terminals: PidTerminals, proc: PaneProcReads = {}): PaneEnvironment {
   const { environ = (pid: number) => readFileSync(`/proc/${pid}/environ`, "utf8"), file = (path: string) => readFile(path, "utf8") } = proc;
   return async (pane) => {
     try {
-      const pid = await claudePidIn({ herdrCall: herdr, herdrSession, pane, read: file });
+      const pid = await terminals().claudePid(pane, file);
       return pid === null ? null : parseEnviron(environ(pid));
     } catch {
       return null;

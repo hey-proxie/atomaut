@@ -15,6 +15,7 @@ import { BACKGROUND_GONE, BACKGROUND_GONE_MS } from "../../queue/queue-entries-a
 import type { Background } from "../../queue/queue-entries-and-outcomes.types.ts";
 import { watchWorking } from "../../queue/queue-transitions/working-note.ts";
 import { sessionResultsFrom } from "../../session-asks/session-answers.ts";
+import { terminalsOf } from "../../terminals/terminals-of.ts";
 import { keptByOthers } from "../../wait-on/box-wait.ts";
 import type { Wait } from "../../wait-on/index.types.ts";
 import { deadlineOf } from "../../wait-on/wait-note.ts";
@@ -23,7 +24,6 @@ import { FLEET_COMMAND_HINT, isSpawnFailure } from "../../wait-on/wait-text.ts";
 import { isReadingFleetClient, subjectOf, waitKey } from "../../wait-on/wait-types.ts";
 import type { Judged } from "../../wait-on/wait-verdict.types.ts";
 import { judgedWait, judgedWithKept, pollWhenDue } from "../../wait-on/wait-watch.ts";
-import { HERDR_READ_MS } from "../herdr-listing.ts";
 import { isStoppedWorking } from "../run-state.ts";
 import type { BackgroundInput, JudgedForRun, StallNotes, UnreadableSaid, WokenMark } from "./run-stall.types.ts";
 import { promptBackgroundGone, wakeWorker } from "./run-wake.ts";
@@ -180,9 +180,8 @@ async function paneBackground(context: PoolContext, entry: Entry): Promise<Backg
 }
 
 async function paneBackgroundOf(context: PoolContext, paneId: string): Promise<Background> {
-  const { herdrCall, settings } = context;
   try {
-    const pane = await herdrCall(["--session", settings.herdrSession, "pane", "read", paneId, "--source", "visible", "--lines", "6"], HERDR_READ_MS);
+    const pane = await terminalsOf(context).read(paneId, { part: "screenTail", lines: 6 });
     return isBackgroundShown(pane) ? "live" : "none";
   } catch {
     return { unreadable: "herdr cannot read the pane" };

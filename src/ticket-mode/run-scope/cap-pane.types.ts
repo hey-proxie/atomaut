@@ -6,7 +6,7 @@ import type { ScopeSeams } from "./scope.types.ts";
 export type KeyedPane = Readonly<{ run: RunPane; key: string }>;
 
 /** What scoping a pane needs, which the pool's context is and a reviewer's board makes for itself. */
-export type CapHost = Pick<PoolContext, "herdrCall" | "now" | "capSaid"> & Readonly<{ settings: Readonly<{ herdrSession: string }>; deps: Readonly<{ runScopes?: ScopeSeams }> }>;
+export type CapHost = Pick<PoolContext, "herdrCall" | "terminals" | "now" | "capSaid"> & Readonly<{ settings: Readonly<{ herdrSession: string }>; deps: Readonly<{ runScopes?: ScopeSeams }> }>;
 
 /** What a reviewer board's scoping of a pane is made from. */
 export type ScoperParts = Readonly<{ herdrSession: string; herdrCall?: PoolContext["herdrCall"] | undefined; runScopes?: ScopeSeams | undefined; now?: () => number }>;
