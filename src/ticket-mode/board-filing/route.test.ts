@@ -342,3 +342,8 @@ test("HEY-720: a shared reason's own id does not name a later round of it", () =
   assert.equal(board.call("POST", "/api/filings/dismiss", { id: "same-reason:P-1:timing", reason: "no" })[0], 404);
   assert.equal(board.call("POST", "/api/filings/dismiss", { id: "same-reason:P-1:tim", reason: "no" })[0], 200);
 });
+
+test("HEY-720: the start of any other filing's id still names it, whatever number follows", () => {
+  const board = boardOf([{ ...sharedEntry("stalled-pull:o/app:2", []), why: "cap" }]);
+  assert.equal(board.call("POST", "/api/filings/dismiss", { id: "stalled-pull:o/app", reason: "no" })[0], 200);
+});

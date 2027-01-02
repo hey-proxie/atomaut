@@ -219,3 +219,10 @@ test("HEY-720: a file whose earlier reasons are not as the board writes them is 
   const { unread } = await readAllLeftovers(board.stateDir);
   assert.equal(unread.length, 1);
 });
+
+test("HEY-720: the board first asked at 03:41 on 2 January 2027, and a ticket that ended a second before raises nothing", async () => {
+  const board = boardOf([finished("T-1", { finishedAt: Date.parse("2027-01-02T03:40:59Z") })], ABC);
+  await board.sync();
+  assert.deepEqual(board.saved("T-1")?.shared, []);
+  assert.equal(ASKS_SINCE, Date.parse("2027-01-02T03:41:00Z"));
+});

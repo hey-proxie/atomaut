@@ -8,7 +8,7 @@ const sectionIn = (file: string) => ({ body: "", sections: [{ file, heading: "##
 
 testEach("HEY-720: a table in a folder of test data is no leftover", [
   "fixtures", "fixture", "__fixtures__", "replay", "replays", "testdata", "test-data", "test_data", "evals", "Fixtures",
-].map((folder) => ({ name: folder, file: `src/${folder}/case/causes.md` })), ({ file }) => {
+].map((folder) => ({ name: folder, file: `src/${folder}/case/causes.md` })).concat([{ name: "the first folder of the path", file: "fixtures/causes.md" }, { name: "the file's own folder", file: "src/fixtures/causes.md" }]), ({ file }) => {
   assert.deepEqual(leftoversOf(sectionIn(file)), []);
 });
 

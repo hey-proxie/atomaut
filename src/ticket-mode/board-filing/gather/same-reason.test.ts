@@ -162,7 +162,8 @@ test("HEY-720: a dismissed question says that its places are no longer asked abo
   const board = await dismissed();
   await board.pass();
   const texts = await board.text();
-  assert.equal(texts.get(ID)?.textMissing, "its places are no longer asked about");
+  const { text, textMissing, repository } = texts.get(ID) ?? {};
+  assert.deepEqual([text, textMissing, repository], [null, "its places are no longer asked about", null]);
 });
 
 test("HEY-720: a shown place that comes back under an overlapping name or other capitals does not count", async () => {
@@ -304,3 +305,13 @@ for (const { open, asked } of [{ open: ["a", "b"], asked: [] }, { open: ["a", "b
     assert.deepEqual(loadHeld(board.stateDir).map(({ places }) => places), asked);
   });
 }
+
+test("HEY-720: a place that a dismissal was shown under two names is counted once", async () => {
+  const board = await boardOf();
+  await board.pass();
+  board.dismiss(ID, ["a", "A.", "b", "c"]);
+  await board.sibling("X-2", 9, ["d", "e", "f"]);
+  await board.pass();
+  const texts = await board.text();
+  assert.match(texts.get(AGAIN)?.text ?? "", /not listed here: 3\./);
+});
