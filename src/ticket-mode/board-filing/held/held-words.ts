@@ -6,6 +6,9 @@ import type { GroupMemberRun } from "./held-words.types.ts";
 /** What says a finding is gathered for a rule (HEY-609). `laneOf` places an item read from a board that does not serve the held filings by these words. */
 export const GATHERED_WORDS = "gathered for a rule, not filed one by one";
 
+/** What says several places of finished tickets give one reason (HEY-656). `laneOf` places such an item read from a board that does not serve the held filings by these words. */
+export const SAME_REASON_WORDS = "a person decides: several places give the same reason";
+
 /**
  * Why a filing is held, in words.
  * @param why the kind of hold
@@ -20,6 +23,7 @@ export function whyWords(why: HeldWhy, escalation: string | null): string {
   if (why === "one-page") return "a person decides: seen on one page only";
   if (why === "one-reading") return "a person decides: seen in one reading only";
   if (why === "gathered") return GATHERED_WORDS;
+  if (why === "same-reason") return SAME_REASON_WORDS;
   return `a person decides: ${escalation === null ? "an escalation item" : `${escalation} area`}`;
 }
 

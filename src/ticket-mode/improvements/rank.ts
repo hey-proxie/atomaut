@@ -1,5 +1,5 @@
 /**
- * The repeated problems of a period, ranked by frequency and impact (HEY-642). A problem is a reviewer's send-back reason or a daily lesson. The figures are associations, not causes. PURE.
+ * The repeated problems of a period, ranked by frequency and impact (HEY-642). A problem is a reviewer's send-back reason, a daily lesson, or a reason several places of finished tickets share (HEY-656). The figures are associations, not causes. PURE.
  */
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { median } from "../../ticket-eval/statistics.ts";
@@ -49,7 +49,7 @@ function problemsOf(input: RankInput): Problems {
   const byReason = Map.groupBy(named, ({ reason }) => reason).entries().map(([reason, each]): Problem =>
     ({ fingerprint: `send-back:${reason}`, label: `sent back: ${reason}`, tickets: distinct(each.map(({ ticket }) => ticket)) })).toArray();
   const byLesson = input.lessons.map((lesson) => lessonProblem(lesson, input)).filter(({ tickets }) => tickets.length > 0);
-  return { problems: [...byReason, ...byLesson], unattributed: sent.length - named.length };
+  return { problems: [...byReason, ...byLesson, ...(input.causes ?? [])], unattributed: sent.length - named.length };
 }
 
 /** Whether `at` is in the window of `input`. */

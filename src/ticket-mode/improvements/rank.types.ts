@@ -11,6 +11,8 @@ export type RankInput = Readonly<{
   lessons: readonly RepositoryLesson[];
   /** The tickets with work in the window, each with what the scorecard reads of it. */
   tickets: readonly TicketFacts[];
+  /** The reasons several places of finished tickets share, as the filing pass holds them for the owner (HEY-656). */
+  causes?: readonly Problem[];
   /** The ticket of each pull request, by address. */
   ticketByPull: ReadonlyMap<string, string>;
   /** From when the record holds what people did; absent when it holds none. */
