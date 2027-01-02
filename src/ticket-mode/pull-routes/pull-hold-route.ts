@@ -4,7 +4,7 @@
  * A HOLD makes the pull request a draft, records the hold in `merge-holds.json` and in its run's `held-pulls.jsonl`, puts `hold:board` on and records why in the ticket's Decisions. Unlike `disarm`'s, it also keeps a reviewer from starting.
  *
  * A RELEASE, in order, each step stopping the rest when it fails and the answer naming what was done: the decision recorded, the pull request marked ready, the hold ended and the label lifted (unless something else wants it), the run's file told,
- * a comment posted, the arm bot asked when the head is approved, and the review started. Calling it again finishes what was left. THE BOARD NEVER ARMS (A11-506). A draft a person made by hand on GitHub is theirs to undo (HEY-305).
+ * a comment posted, the arm bot asked when the head is approved, and the review started. Calling it again finishes what was left. It ends the hold after removals from the merge queue too (HEY-693), which needs `why`. THE BOARD NEVER ARMS (A11-506). A draft a person made by hand on GitHub is theirs to undo (HEY-305).
  *
  * BOTH LIVE UNDER `/api/pulls/`, AND THE TICKET HOOK REFUSES THEM TO EVERY RUN (`BOARD_PULL_ROUTE_REFUSAL`).
  */

@@ -301,3 +301,10 @@ test("every setting a plugin declares is one its block reports, so none is accep
   assert.deepEqual(checked.filter(({ dropped }) => dropped.length > 0), []);
   assert.ok(checked.some(({ plugin, declared }) => plugin === "atomic" && declared.includes("fallbackEngine")), "the reviewer plugin and its setting are among what was checked");
 });
+
+test("an old key of one block leaves the blocks after it at their defaults, and the old keys keep the blocks' order", () => {
+  const codeHostOnly = resolveProviders({ tickets: {}, gh: OLD_KEYS.gh });
+  assert.deepEqual([codeHostOnly.blocks.codeHost.from, codeHostOnly.blocks.publish.from, codeHostOnly.blocks.exposure.from], ["aliases", "default", "default"]);
+  const both = resolveProviders({ tickets: { port: 4800, linearKey: OLD_KEYS.tickets.linearKey }, gh: OLD_KEYS.gh });
+  assert.deepEqual(both.aliases.map(({ old }) => old), ["tickets.linearKey", "gh", "tickets.port"]);
+});

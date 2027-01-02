@@ -18,6 +18,10 @@ const TIMESTAMP = /^\u{FEFF}?\d{4}-\d\d-\d\dT[\d:.]+Z ?/u;
 const REPORT_HEADING = /^### \[F\d+\] (.+)$/;
 /** A TAP `not ok N - name`, or a runner's `FAIL <name>` and its crosses. */
 const FAILED_LINE = /^\s*(?:not ok\s+\d+\s+-\s+(.+)|(?:FAIL|✖|✗|×)\s+(.+))$/;
+/** unittest's heading of a failed test, `FAIL: test_x (module.Class.test_x)`, with what a subtest adds. The parentheses keep out any other line that starts with `ERROR:`. */
+const UNITTEST_LINE = /^(?:FAIL|ERROR): (\S+) \(([\w.]+)\)(?: .*)?$/;
+/** pytest's line of its short summary, `FAILED path::name - why`. */
+const PYTEST_LINE = /^FAILED (\S+\.py)::(.+?)(?: - .*)?$/;
 /** What follows a cross or `not ok` without being a failed test: a reporter's heading, a linter's count, a TAP directive. */
 const NOT_A_TEST = /^(?:failing tests:$|\d+ problems?\b)|# (?:TODO|SKIP)\b/i;
 /** The time a reporter prints after a test's name, which differs from run to run. */
@@ -80,15 +84,42 @@ function redactedTestOf(lines: readonly string[]): NamedTest | null {
 }
 
 /**
+ * Every test the log names as failed, each once, in the log's order, with their lines' secrets replaced. PURE.
+ * @param log the job's log, as the runner printed it
+ */
+export function failedTestsOf(log: string): readonly NamedTest[] {
+  const named = plainLines(log).filter((line) => testNamedBy(line) !== null).flatMap((line) => testNamedBy(redacted(line)) ?? []);
+  return new Map(named.map((test) => [test.name, test])).values().toArray();
+}
+
+/**
  * The test `line` names as failed, or null. PURE.
  * @param line a plain line of a log
  */
 export function testNamedBy(line: string): NamedTest | null {
   const heading = REPORT_HEADING.exec(line)?.[1];
   if (heading !== undefined) return { name: heading, isReport: true };
+  const python = pythonTestNamedBy(line);
+  if (python !== null) return python;
   const found = FAILED_LINE.exec(line);
   const name = (found?.[1] ?? found?.[2])?.trim();
   return name === undefined || NOT_A_TEST.test(name) ? null : { name: name.replace(DURATION, ""), isReport: false };
+}
+
+/** The test `line` names when it is a heading of unittest or a line of pytest's summary, or null. PURE. */
+function pythonTestNamedBy(line: string): NamedTest | null {
+  const pytest = PYTEST_LINE.exec(line);
+  if (pytest !== null) return { name: `${pytest[1]}::${pytest[2]}`, isReport: false, file: pytest[1] };
+  const unittest = UNITTEST_LINE.exec(line);
+  if (unittest === null) return null;
+  const [, name, dotted] = unittest;
+  return { name: `${name} (${dotted})`, isReport: false, file: moduleFile(name, dotted) };
+}
+
+/** The file of the module of the test `name` in `dotted`: `module.Class.name`, or the `module.Class` an older Python prints. PURE. */
+function moduleFile(name: string, dotted: string): string {
+  const parts = dotted.split(".");
+  return `${parts.slice(0, parts.at(-1) === name ? -2 : -1).join("/")}.py`;
 }
 
 /**

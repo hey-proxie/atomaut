@@ -6,7 +6,9 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -26,29 +28,6 @@ const CLONE = "agent-org";
 const OLD = "a11ign/agent-org";
 const NEW = "hey-proxie/atomaut";
 const ORIGIN: OriginReader = () => `https://github.com/${OLD}.git`;
-
-/**
- * A pool over one clone and one queued run.
- *
- * @param can what the host answers for the name it now has
- * @param current the name the clone's repository has now
- */
-function context(can: boolean | null, current: string = OLD) {
-  const host = createFakeCodeHost();
-  host.seedRepositoryName(OLD, current);
-  host.seedPushAccess(current, can);
-  const at = { now: 1000 };
-  const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: `/repos/${CLONE}` }, now: () => at.now });
-  const poolContext: PoolContext = newPoolContext(made.store, { settings: made.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => at.now, codeHost: host } as unknown as PoolDependencies);
-  const queueRun = (over: Partial<Entry>): Entry => {
-    const queue = made.store.get();
-    const entry = { ...queue.entries[0], plannedRepo: CLONE, ...over } as Entry;
-    made.store.set({ ...queue, entries: [entry] });
-    return entry;
-  };
-  const asked = () => host.calls.filter((call) => call.startsWith("canPushTo"));
-  return { ...made, ctx: poolContext, host, at, queueRun, asked, check: () => checkTransfers(poolContext, ORIGIN), holds: () => made.store.get().repoHolds };
-}
 
 test("HEY-392: a repository the board can push to is not held, and is asked about once an hour", async () => {
   const run = context(true);
@@ -229,4 +208,114 @@ test("HEY-392: one read asks a clone's current name once, for the transfer check
   const run = context(true);
   await run.check();
   assert.deepEqual(run.host.calls.filter((call) => call.startsWith("currentRepositoryName")), [`currentRepositoryName ${OLD}`]);
+});
+
+/** The lines that say a repository is held, of those the board logged while `run` checked. */
+async function heldLines(run: ReturnType<typeof context>): Promise<string[]> {
+  const lines = await boardLogOf(run.check);
+  return lines.filter((line) => line.includes("is held"));
+}
+
+/**
+ * A pool over one clone and one queued run.
+ *
+ * @param can what the host answers for the name it now has
+ * @param current the name the clone's repository has now
+ */
+function context(can: boolean | null, current: string = OLD) {
+  const host = createFakeCodeHost();
+  host.seedRepositoryName(OLD, current);
+  host.seedPushAccess(current, can);
+  host.seedArchiveState(current, { archived: false, openPulls: 0 });
+  const at = { now: 1000 };
+  const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: `/repos/${CLONE}` }, now: () => at.now });
+  const poolContext: PoolContext = newPoolContext(made.store, { settings: made.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => at.now, codeHost: host } as unknown as PoolDependencies);
+  const queueRun = (over: Partial<Entry>): Entry => {
+    const queue = made.store.get();
+    const entry = { ...queue.entries[0], plannedRepo: CLONE, ...over } as Entry;
+    made.store.set({ ...queue, entries: [entry] });
+    return entry;
+  };
+  const asked = () => host.calls.filter((call) => call.startsWith("canPushTo"));
+  return { ...made, ctx: poolContext, host, at, queueRun, asked, check: () => checkTransfers(poolContext, ORIGIN), holds: () => made.store.get().repoHolds };
+}
+
+/** What the clone of `run` is held as, archived or not. */
+const heldArchive = (run: ReturnType<typeof context>) => present(run.holds(), "the holds")[CLONE].archived;
+
+/** An archive read that fails. */
+const failedRead = async (): Promise<never> => {
+  throw new Error("boom");
+};
+
+test("HEY-705: a refused repository that is archived is held as archived, and one log line says so over two hourly checks", async () => {
+  const run = context(false);
+  run.host.seedArchiveState(OLD, { archived: true, openPulls: 0 });
+  const first = await heldLines(run);
+  assert.equal(first.length, 1);
+  assert.match(first[0], /agent-org is held: a11ign\/agent-org is archived, so nothing can be pushed to it/);
+  run.at.now += PUSH_CHECK_EVERY_MS;
+  run.host.seedArchiveState(OLD, { archived: true, openPulls: 2 });
+  assert.deepEqual(await heldLines(run), []);
+  assert.deepEqual(heldArchive(run), { openPulls: 2 });
+});
+
+test("HEY-705: a hold keeps what it said when the archive read gets no answer or fails, and says it again when the repository is unarchived", async () => {
+  const run = context(false);
+  run.host.seedArchiveState(OLD, { archived: true, openPulls: 1 });
+  await run.check();
+  run.host.seedArchiveState(OLD, null);
+  run.at.now += PUSH_CHECK_EVERY_MS;
+  assert.deepEqual(await heldLines(run), []);
+  assert.deepEqual(heldArchive(run), { openPulls: 1 });
+  run.host.readArchiveState = failedRead;
+  run.at.now += PUSH_CHECK_EVERY_MS;
+  await run.check();
+  assert.deepEqual(heldArchive(run), { openPulls: 1 });
+  run.host.readArchiveState = async () => ({ archived: false, openPulls: 1 });
+  run.at.now += PUSH_CHECK_EVERY_MS;
+  const again = await heldLines(run);
+  assert.equal(again.length, 1);
+  assert.match(again[0], /has no push access/);
+  assert.equal(heldArchive(run), undefined);
+});
+
+test("HEY-705: an archive read that fails still holds the repository, and the hold says archived once it is read", async () => {
+  const run = context(false);
+  run.host.readArchiveState = failedRead;
+  const before = await heldLines(run);
+  assert.equal(before.length, 1);
+  assert.equal(heldArchive(run), undefined);
+  run.host.readArchiveState = async () => ({ archived: true, openPulls: 0 });
+  run.at.now += PUSH_CHECK_EVERY_MS;
+  const said = await heldLines(run);
+  assert.equal(said.length, 1);
+});
+
+test("HEY-705: a refusal whose archive read got no answer is held, is not fresh enough to move a ticket, and is asked again after ten minutes", async () => {
+  const run = context(false);
+  run.host.seedArchiveState(OLD, null);
+  await run.check();
+  assert.equal(present(run.holds(), "the holds")[CLONE].kind, "access");
+  assert.equal(isRefusalFresh(run.ctx, CLONE), false);
+  run.host.seedArchiveState(OLD, { archived: false, openPulls: 0 });
+  run.at.now += PUSH_CHECK_RETRY_MS;
+  await run.check();
+  assert.equal(run.asked().length, 2);
+  assert.equal(isRefusalFresh(run.ctx, CLONE), true);
+});
+
+test("HEY-705: a host with no archive read answers a refusal as it did, fresh enough to move a ticket", async () => {
+  const run = context(false);
+  Object.assign(run.host, { readArchiveState: undefined });
+  await run.check();
+  assert.equal(isRefusalFresh(run.ctx, CLONE), true);
+});
+
+const NO_REFUSAL = [{ name: "can push there", can: true }, { name: "cannot ask", can: null }];
+
+testEach("HEY-705: no archive read for a repository the board", NO_REFUSAL, async ({ can }) => {
+  const run = context(can);
+  await run.check();
+  assert.deepEqual(run.host.calls.filter((call) => call.startsWith("readArchiveState")), []);
 });

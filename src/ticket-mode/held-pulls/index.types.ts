@@ -1,3 +1,4 @@
+import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { Hold } from "../merge-holds/decide.types.ts";
 import type { UrlRead } from "../pool-watch/index.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -15,12 +16,12 @@ export type RoundOwed = Readonly<{ state: "queued" | "running" | "answered" }> |
 /** What {@link roundOwed} decides from: the run, its pull request, the record that holds it, and whether a round already answered the review at its head. */
 export type RoundFacts = Readonly<{ entry: Entry; url: string; hold: Hold | undefined; isAnswered: boolean }>;
 
-/** What {@link waitsFor} decides from. `queueHead` is the head the merge queue removed three times, `head` what the board last read of the pull request, and `place` the queued run's place in line. */
+/** What {@link waitsFor} decides from. `removed` is the record of the hold after the merge queue's removals, `head` what the board last read of the pull request, and `place` the queued run's place in line. */
 export type WaitFacts = Readonly<{
   hold: Hold | undefined;
   entry: Entry | undefined;
   head: Readonly<{ head?: string; review?: string; red?: readonly string[]; pending?: readonly string[] }> | undefined;
-  queueHead: string | undefined;
+  removed: QueueHead | undefined;
   cause: string;
   place: number | undefined;
   isPaused: boolean;

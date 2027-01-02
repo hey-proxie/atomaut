@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { notMergingItems } from "../../../mcp/attention/finished-pull-items.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import { isWatched } from "../pull-status-and-notes/pull-watch.ts";
 import { runActions } from "../pull-status-and-notes/run-actions.ts";
 import { shownStatus } from "../pull-status-and-notes/shown-status.ts";
 import { runStatus, WAITS_ON_REVIEW, workStatus } from "../pull-status-and-notes/status-and-holds.ts";
-import { reasonOf } from "../run-reason.ts";
+import type { QueueHead } from "../queue-head.types.ts";
+import { queueNote, reasonOf } from "../run-reason.ts";
 import { type PullHead, RUN_STATUSES, type ViewEntry } from "../view-types-and-filters.ts";
 import { APPROVED, ARM, FIRST_FLOW_NOTE, flowOf, FULL_FLOW, HEAD, HOUR_NOTE, LINE, MINUTE, never, NO_FLOW, NOW, PR, PRS, read, REPO, runWith, STUCK } from "./not-merging.test.support.ts";
 import { firstFlowNote, markedHeads, mergeNote, NOT_MERGING_MINUTES, NOT_MERGING_NEEDS_YOU_MINUTES, notMergingLine, stuckForAnHourNote, whyNotMerging } from "./not-merging.ts";
@@ -270,4 +272,21 @@ test("A11-481: the flow is asked only once a stamp is older than 15 minutes, and
   assert.equal(intoMain.armedBlockedSince, NOW, "into main it stays");
   const unknownBase = await markedHeads({ [PR]: WAITING }, { [PR]: stacked }, { before: stamped, now: NOW + 16 * MINUTE, flowOf: async () => null });
   assert.equal(unknownBase[PR].armedBlockedSince, NOW, "the card's count does the same");
+});
+
+test("HEY-693: a pull request held after its removals is no person's money, access or security matter, and its card says what it is", () => {
+  const record: QueueHead = { head: HEAD, step: "held", removals: 3, jobs: ["runtime-browser (4)"], tests: [{ job: "runtime-browser (4)", name: "test_shuts_itself (m.C.test_shuts_itself)" }], note: "Held: removed from the merge queue 3 times, by test_shuts_itself (runtime-browser (4))." };
+  const held = runWith({ ...STUCK, unmergedSince: NOW - 90 * MINUTE }, { queueHeads: { [PR]: record } });
+  assert.equal(stuckForAnHourNote(held, NOW), null);
+  assert.equal(mergeNote(held, NOW), null);
+  assert.equal(queueNote(held), record.note, "the card's line of the queue");
+  assert.doesNotMatch(reasonOf(held).line ?? "", /money, access or security|Approved, not merging/);
+  assert.equal(runStatus(held), "not-merging");
+  assert.equal(stuckForAnHourNote(runWith({ ...STUCK, unmergedSince: NOW - 90 * MINUTE }, { queueHeads: { [PR]: { ...record, head: "an older head" } } }), NOW), HOUR_NOTE, "a push since lifts the hold");
+  assert.equal(stuckForAnHourNote(runWith({ ...STUCK, unmergedSince: NOW - 90 * MINUTE }, { queueHeads: { [PR]: { ...record, held: false } } }), NOW), HOUR_NOTE, "a label that could not be put on holds nothing");
+
+  const [item] = notMergingItems([held], NOW);
+  assert.match(item.reason, /^a11ign\/plugin #10: Held: removed from the merge queue 3 times, by test_shuts_itself \(runtime-browser \(4\)\)/);
+  assert.doesNotMatch(item.reason, /money|Approved, not merging/);
+  assert.equal(item.act, "no board action is needed: push to it, or end the hold with `release_pr` and a reason");
 });

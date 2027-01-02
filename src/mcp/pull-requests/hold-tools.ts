@@ -33,7 +33,7 @@ function holdTool(dependencies: HoldToolDependencies): Tool {
 function releaseTool(dependencies: HoldToolDependencies): Tool {
   return actionTool({ name: "release_pr", title: "Release a held pull request", annotations: WRITES_ON_HOST,
     inputSchema: objectSchema({ pull: PULL_SCHEMA, why: { type: "string", description: "why it is released; recorded in the ticket's Decisions" }, who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["pull", "confirm"]),
-    description: "Release a pull request held on purpose: it is marked ready, the hold ends, the review starts and the arm bot arms it once it is approved and green. The board never merges. Refused for one a person made a draft by hand on GitHub. Needs confirm: true." },
+    description: "Release a pull request held on purpose, or held after three removals from the merge queue (which needs why): it is marked ready, the hold ends, the review starts and the arm bot arms it once it is approved and green. The board never merges. Refused for one a person made a draft by hand on GitHub. Needs confirm: true." },
   (toolArguments) => releasePull(dependencies, toolArguments));
 }
 
@@ -66,8 +66,16 @@ async function asked({ board }: HoldToolDependencies, toolArguments: Arguments, 
 const decisionWords = (key: string, recorded: Recorded): string =>
   ("heading" in recorded ? `Why is recorded in ${key}'s Decisions under "${recorded.heading}"` : `Why was NOT recorded in ${key}'s Decisions: ${recorded.notRecorded}`);
 
-/** The answer for a release of `url`, of the ticket `key`: its `heading`, what `stillHeld` it, and what became of the `comment`, the ask of the `arm` bot and the `review`. PURE. */
-function releasedText({ url, key, heading, stillHeld, comment, arm, review }: Released): string {
-  const held = stillHeld === null ? "nothing else holds it" : `it is still held: ${stillHeld}`;
-  return `${url} (${key}) is released from its hold on purpose and ready for review; ${held}. Recorded under "${heading}". Comment: ${comment}. Arm bot: ${arm}. Review: ${review}`;
+/** The answer for a release, as the board `answered` it: the holds it `ended`, what `stillHeld` it, and what became of the `comment`, the ask of the `arm` bot and the `review`. A pull request still held is never called released. PURE. */
+function releasedText(answered: Released): string {
+  const { heading, comment, arm, review } = answered;
+  return `${holdsText(answered)} Recorded under "${heading}". Comment: ${comment}. Arm bot: ${arm}. Review: ${review}`;
+}
+
+/** What the answer says of the holds of the pull request at `url` of the ticket `key`: those `ended`, what `stillHeld` it and what ends that (`until`). A board before HEY-693 names no `ended`: its release was of a hold on purpose. PURE. */
+function holdsText({ url, key, ended = ["its hold on purpose"], stillHeld, until }: Released): string {
+  const from = ended.join(" and ") || "its hold on purpose";
+  if (stillHeld === null) return `${url} (${key}) is released from ${from} and ready for review; nothing else holds it.`;
+  const which = until === undefined ? "" : `, which ${until}`;
+  return `Still held: ${stillHeld}${which}. ${url} (${key}): ${ended.length === 0 ? "no hold was ended" : `${from} ended`}.`;
 }

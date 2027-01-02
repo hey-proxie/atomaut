@@ -6,6 +6,7 @@
 import type { DefaultBranchRed, JobLine } from "../../contracts/code-host/ci.types.ts";
 import type { MergeFlow } from "../../contracts/code-host/merge-queue.types.ts";
 import type { PullListener } from "../../contracts/code-host/pull-reads.types.ts";
+import type { ArchiveState } from "../../contracts/code-host/repository-access.types.ts";
 import type { FakeBranchCi, FakeWorkflowRuns, FakeWorkflowStandings } from "../checks/code-host-ci.types.ts";
 import { emptyRowsWorld } from "../code-host-rows.ts";
 import type { FakeMergedPulls } from "../pulls/code-host-merged-pulls.types.ts";
@@ -30,12 +31,13 @@ function pullsWorldOf(login: string | null) {
     pulls: new Map<string, FakePull>(),
     repositories: new Set<string>(),
     defaultBranches: new Map<string, DefaultBranchRed>(),
-    mergeFlows: new Map<string, MergeFlow>(),
-    names: new Map<string, string | null>(),
+    ...repositoryFactsOf(),
     listeners: new Map<string, PullListener>(),
     repositoriesWorld: repositoriesWorldOf(login),
   };
 }
+
+const repositoryFactsOf = () => ({ mergeFlows: new Map<string, MergeFlow>(), names: new Map<string, string | null>(), archives: new Map<string, ArchiveState | null>() });
 
 const unqueuedWorldOf = () => ({ mergedPulls: new Map() as FakeMergedPulls, unqueued: new Map() as FakeUnqueued, queuedHeads: new Map() as FakeQueuedHeads });
 
