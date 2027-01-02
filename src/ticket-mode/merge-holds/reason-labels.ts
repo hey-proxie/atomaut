@@ -11,8 +11,10 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { HoldReasonChange } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Holds } from "./decide.types.ts";
 import { reasonsOf } from "./reason.ts";
 import type { LabelDue, LabelledBoard, LabellingContext, MergeReads, PutLabel, PutLabels } from "./reason-labels.types.ts";
@@ -50,8 +52,14 @@ function labelsDue({ context, put, held, merges }: LabelledBoard): LabelDue[] {
   const urls = new Set([...Object.keys(put), ...wanted.keys()]);
   return [...urls].flatMap((url): LabelDue[] => {
     if (merges.isKnownMerged(url)) return put[url] === undefined ? [] : [{ url, change: null }];
-    return put[url] === wanted.get(url) ? [] : [{ url, change: changeFrom(put[url], wanted.get(url)) }];
+    const isAsPut = put[url] === wanted.get(url) || (!wanted.has(url) && isLeftHeld(context.store.get(), url, put[url]));
+    return isAsPut ? [] : [{ url, change: changeFrom(put[url], wanted.get(url)) }];
   });
+}
+
+/** Whether the `known` label of the pull request at `url` is of a hold that stays: the one for three removals, once no run of the `queue` has the pull request, so nothing takes `hold:board` off it. */
+function isLeftHeld(queue: Queue, url: string, known: PutLabel | undefined): boolean {
+  return known === "kept failing in the queue" && queue.entries.every((entry) => openPulls(entry).every((pull) => pull.url !== url));
 }
 
 /** The change to the `wanted` label from what is `known` of a pull request: every other label that may be on comes off. */

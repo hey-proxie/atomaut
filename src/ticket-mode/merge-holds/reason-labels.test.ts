@@ -166,3 +166,14 @@ test("HEY-694: the fake code host keeps a pull request's other labels through a 
   await board.host.labelHoldReason?.(CONTROL, { put: "worker stopped" });
   assert.deepEqual(board.host.queues.reasons.get(CONTROL), ["waits for review", "worker stopped"]);
 });
+
+test("HEY-694: a pull request held for three removals keeps its reason when its ticket leaves the queue, as it keeps hold:board", async () => {
+  const board = labelled();
+  await board.calls();
+  const removed = { head: "c1", step: "held", removals: 3, held: true } as const;
+  board.change((queue) => replace(queue, KEY, (entry) => ({ ...entry, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "control", url: CONTROL }] }, queueHeads: { [CONTROL]: removed } })));
+  assert.deepEqual(await board.calls(), [call("kept failing in the queue", "worker is fixing")]);
+  board.change((queue) => ({ ...queue, entries: [] }));
+  assert.deepEqual(await board.calls(), []);
+  assert.equal(board.put()[CONTROL], "kept failing in the queue");
+});
