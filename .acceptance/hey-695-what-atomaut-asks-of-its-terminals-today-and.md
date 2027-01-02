@@ -9,7 +9,7 @@ The suite's config covers `src/` and `plugins/`, so the tests beside the command
 Acceptance:
 
 ```bash
-test -z "$(git diff --name-only origin/main...HEAD | grep -vE '^(scripts/herdr-core/|\.acceptance/)')"
+git diff --exit-code --stat origin/main...HEAD -- . ':(exclude)scripts/herdr-core' ':(exclude).acceptance'
 node --import ./src/test-host/test-host-setup.ts --test scripts/herdr-core/*.test.ts
 node scripts/herdr-core/check.ts
 ```

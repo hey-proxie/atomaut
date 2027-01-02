@@ -61,10 +61,11 @@ async function tooLong(signal: AbortSignal): Promise<never> {
   throw new Error("the check ran past its 5 minutes");
 }
 
-/** Fails on Ctrl-C or a terminate, so that the clean-up still runs; `signal` stops listening. */
+/** Fails on Ctrl-C, a terminate or an error nothing caught, so that the clean-up still runs; `signal` stops listening. */
 async function interrupted(signal: AbortSignal): Promise<never> {
-  await Promise.race([once(process, "SIGINT", { signal }), once(process, "SIGTERM", { signal }), once(process, "SIGHUP", { signal })]);
-  throw new Error("the check was interrupted");
+  const ends = ["SIGINT", "SIGTERM", "SIGHUP", "uncaughtException"].map((name) => once(process, name, { signal }));
+  const [cause] = await Promise.race(ends);
+  throw new Error(`the check was interrupted by ${cause}`);
 }
 
 /** Start `core` and ask every case of it; each fixture started is added to `programs`. */

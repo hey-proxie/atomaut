@@ -15,9 +15,12 @@ export class HcConnection {
   private readonly waiting = new Map<number, Answer>();
   private lastId = 0;
 
+  /** `readline` passes the errors of `socket` on, and one with no listener would end the process: both are listened to. */
   private constructor(socket: Socket) {
     this.socket = socket;
-    createInterface({ input: socket }).on("line", (line) => this.take(JSON.parse(line) as HcReply));
+    const lines = createInterface({ input: socket });
+    lines.on("line", (line) => this.take(JSON.parse(line) as HcReply));
+    lines.on("error", () => this.abandon());
     socket.on("error", () => this.abandon());
     socket.on("close", () => this.abandon());
   }
