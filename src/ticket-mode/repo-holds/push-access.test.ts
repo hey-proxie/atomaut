@@ -144,6 +144,19 @@ test("HEY-392: no push access replaces a push and a transfer hold, and neither r
   assert.deepEqual(kinds, [["access", "access"], ["access", "access"]]);
 });
 
+test("HEY-392: a redirected owner/name with no clone here is held as no transfer when access returns", async () => {
+  const run = context(true);
+  run.host.seedRepositoryName("hey-proxie/other", "hey-proxie/moved");
+  run.host.seedPushAccess("hey-proxie/moved", false);
+  run.queueRun({ plannedRepo: "hey-proxie/other" });
+  await run.check();
+  assert.equal(run.holds()?.["hey-proxie/other"]?.movedTo, "hey-proxie/moved");
+  run.host.seedPushAccess("hey-proxie/moved", true);
+  run.at.now += PUSH_CHECK_EVERY_MS;
+  await run.check();
+  assert.equal(run.holds()?.["hey-proxie/other"], undefined);
+});
+
 test("HEY-392: a true answer releases no push hold, and a push that works releases an access hold", async () => {
   const run = context(true);
   run.store.set(holdRepository(run.store.get(), CLONE, { kind: "push", reason: "r", since: 1 }));

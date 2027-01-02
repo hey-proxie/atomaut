@@ -2,7 +2,7 @@
  * HEY-705: a held repository whose line leaves the host file's clones stops being held without a restart, its card with it.
  */
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
@@ -12,13 +12,17 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { repositoryHeldItems } from "../../mcp/attention/repository-held.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
+import type { Release } from "../pool/index.types.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { refreshStartReads, startReadsSettled } from "../pool-start/pool-start-reads.ts";
 import type { RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import { saveQueue } from "../queue-store/queue.ts";
+import { createBoard } from "../server.ts";
 import { clonesInForce } from "./live-clones.ts";
-import type { Happened, HeldCase } from "./live-clones.types.ts";
+import type { Happened, HeldCase, Question } from "./live-clones.types.ts";
 import { recordPushCheck } from "./push-hold.ts";
 import { repositoryHoldRoute } from "./release-route.ts";
 
@@ -81,19 +85,22 @@ test("HEY-705: a hold kept from before a restart, of a clone the board started w
 });
 
 testEach("HEY-705: a host file that cannot say releases nothing and is said once:", [
-  { name: "not JSON", text: "{" },
-  { name: "no clones", text: "{}" },
-  { name: "clones that is a list", text: `{ "clones": [] }` },
-  { name: "clones that is null", text: `{ "clones": null }` },
-  { name: "a file that is null", text: "null" },
-], async ({ text }) => {
+  { name: "not JSON", text: "{", reason: /JSON/ },
+  { name: "no clones", text: "{}", reason: /it has no clones object/ },
+  { name: "clones that is a list", text: `{ "clones": [] }`, reason: /it has no clones object/ },
+  { name: "clones that is text", text: `{ "clones": "agent-org" }`, reason: /it has no clones object/ },
+  { name: "clones that is null", text: `{ "clones": null }`, reason: /it has no clones object/ },
+  { name: "a file that is null", text: "null", reason: /it has no clones object/ },
+], async ({ text, reason }) => {
   const hold = present(HOLDS[2], "the push hold").hold;
   const run = board({ [CLONE]: hold });
   run.codeHost.seedPushAccess(NAME, null);
   run.write(text);
   const said = await boardLogOf(async () => { await run.pass(); await run.pass(); });
   assert.deepEqual(run.holds(), { [CLONE]: hold });
-  assert.equal(said.filter((line) => line.includes("was not read for its clones")).length, 1);
+  const unread = said.filter((line) => line.includes("was not read for its clones"));
+  assert.equal(unread.length, 1);
+  assert.match(unread[0], reason);
   run.list(CLONE, KEPT);
   await run.pass();
   run.write(text);
@@ -113,35 +120,45 @@ test("HEY-705: a removed clone is not asked about, and a line put back is asked 
   await run.pass();
   assert.equal(run.asked(), 1);
   assert.equal(run.holds()?.[CLONE]?.kind, "access");
+  const named = () => run.codeHost.calls.filter((call) => call === `currentRepositoryName ${NAME}`).length;
+  const namedBefore = named();
   run.list(KEPT);
   await run.pass();
-  run.at.now += HOUR_MS;
-  await run.pass();
-  assert.equal(run.asked(), 1);
   assert.deepEqual(Object.keys(clonesInForce(run.context)), [KEPT]);
   assert.deepEqual(Object.keys(run.context.settings.clones), [CLONE, KEPT], "the board's own clones are not changed");
   run.list(CLONE, KEPT);
   await run.pass();
   await run.pass();
   assert.equal(run.asked(), 2);
+  assert.ok(named() > namedBefore, "the transfer check asks it again too");
   assert.equal(run.holds()?.[CLONE]?.kind, "access");
 });
 
+test("HEY-705: a removed clone is not asked about when the hour has passed", async () => {
+  const run = board();
+  await run.pass();
+  run.list(KEPT);
+  await run.pass();
+  run.at.now += HOUR_MS;
+  await run.pass();
+  assert.equal(run.asked(), 1);
+});
+
 testEach("HEY-705: an answer under way when the line went records no hold:", [
-  { name: "push access", moved: false },
-  { name: "a transfer", moved: true },
-], async ({ moved }) => {
+  { name: "the name, for a transfer", question: "currentRepositoryName", answered: NEW },
+  { name: "whether the board can push", question: "canPushTo", answered: false },
+], async ({ question, answered }) => {
   const run = board();
   const asked = Promise.withResolvers<undefined>();
   const answer = Promise.withResolvers<undefined>();
-  const host = run.context.codeHost;
-  const named = host.currentRepositoryName?.bind(host);
-  Object.assign(host, { currentRepositoryName: async (name: string) => {
-    if (name !== NAME) return named?.(name);
+  const host = run.codeHost as unknown as Record<string, Question>;
+  const real = host[question].bind(host);
+  host[question] = async (name, ...rest) => {
+    if (name !== NAME) return real(name, ...rest);
     asked.resolve(undefined);
     await answer.promise;
-    return moved ? NEW : NAME;
-  } });
+    return answered;
+  };
   refreshStartReads(run.context, async () => {});
   await asked.promise;
   await until(() => !run.context.startReads.reading.has("clones"));
@@ -161,6 +178,45 @@ test("HEY-705: a push refused for a run still working in a removed clone holds n
   assert.deepEqual(Object.keys(run.holds() ?? {}), []);
   recordPushCheck(run.context, "NBF-1", { ok: false, repo: KEPT, error: "remote: Permission denied: The requested URL returned error: 403" });
   assert.deepEqual(Object.keys(run.holds() ?? {}), [KEPT], "a listed clone is held as before");
+});
+
+test("HEY-705: a release by the clones read alone wakes the pool, and one read is out at a time", async () => {
+  const run = board();
+  await run.pass();
+  run.store.set({ ...run.store.get(), repoHolds: { [CLONE]: present(HOLDS[2], "the push hold").hold } });
+  run.list(KEPT);
+  const before = run.wakes.length;
+  await run.pass();
+  assert.equal(run.wakes.length, before + 1);
+  refreshStartReads(run.context, async () => {});
+  const out = run.context.startReads.pending.size;
+  refreshStartReads(run.context, async () => {});
+  assert.equal(run.context.startReads.pending.size, out);
+  await startReadsSettled(run.context);
+});
+
+test("HEY-705: a pool given no host file, with none named, reads the one under the home directory", async () => {
+  const home = temporaryDirectory("live-clones-home-");
+  mkdirSync(join(home, ".atomaut"));
+  writeFileSync(join(home, ".atomaut", "host.json"), `{ "clones": {} }`);
+  const putBack = setEnvironment({ HOME: home, ATOMAUT_HOST: "" });
+  const run = board({ [CLONE]: present(HOLDS[2], "the push hold").hold });
+  const context = newPoolContext(run.store, run.deps({ hostFile: undefined, codeHost: run.codeHost, originRun }));
+  refreshStartReads(context, async () => {});
+  await startReadsSettled(context);
+  putBack();
+  assert.equal(run.holds()?.[CLONE], undefined);
+});
+
+test("HEY-705: the board's release route reads the host file the board was given", async () => {
+  const run = board();
+  run.list(KEPT);
+  const queuePath = join(temporaryDirectory("live-clones-route-"), "queue.json");
+  const hold = present(HOLDS[0], "the access hold").hold;
+  saveQueue(queuePath, { entries: [], max: 3, paused: false, repoHolds: { [CLONE]: hold } });
+  const served = createBoard({ settings: run.settings, source: createFakeTracker(), codeHost: run.codeHost, key: "a".repeat(48), queuePath, choicePath: `${queuePath}.choice`, hostPath: run.hostFile, pool: run.pool, now: () => 100 });
+  const [status] = await served.api("POST", `/api/repo-holds/${CLONE}/release`, { body: {} });
+  assert.equal(status, 200);
 });
 
 testEach("HEY-705: release_repo clears, for a clone the host file no longer lists,", HOLDS, async ({ hold }) => {
@@ -190,6 +246,19 @@ test("HEY-705: release_repo keeps its refusal when the host file cannot be read"
 function release(run: ReturnType<typeof board>) {
   const dependencies = { store: run.store, clones: run.context.settings.clones, hostFile: run.hostFile, origins: readsOrigins, wake: ignore, view: nothing };
   return repositoryHoldRoute(dependencies, "POST", `/api/repo-holds/${CLONE}/release`);
+}
+
+/** Set the environment variables `values`, and answer the function that puts the earlier ones back. */
+function setEnvironment(values: Readonly<Record<string, string>>): Release {
+  const before = Object.keys(values).map((name) => [name, process.env[name]] as const);
+  Object.assign(process.env, values);
+  return () => { for (const [name, value] of before) restore(name, value); };
+}
+
+/** Put the environment variable `name` back to `value`, unset when it had none. */
+function restore(name: string, value: string | undefined): void {
+  if (value === undefined) Reflect.deleteProperty(process.env, name);
+  else process.env[name] = value;
 }
 
 /** Give the event loop turns until `isDone`, and fail rather than wait for good. */

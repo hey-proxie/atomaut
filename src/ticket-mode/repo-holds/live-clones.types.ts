@@ -12,5 +12,8 @@ export type ClonesRefresh = Readonly<{ newlyGone: readonly string[]; released: r
 /** A test's case: one kind of hold, and what to call it. */
 export type HeldCase = Readonly<{ name: string; hold: RepositoryHold }>;
 
+/** One of a fake code host's questions about a repository, by its name. */
+export type Question = (name: string, ...rest: readonly unknown[]) => Promise<unknown>;
+
 /** A test's question whether what it waits for has happened. */
 export type Happened = () => boolean;
