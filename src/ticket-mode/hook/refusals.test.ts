@@ -156,3 +156,8 @@ test("A11-440: the local review's mark and its record are not a worker's to writ
   assert.equal(bash(`rm ${directory}/${LOCAL_REVIEW_FILE}`), 2, "nor lift the check by removing the mark");
   assert.equal(bash("atomaut ticket:review-local --base main"), 0, "POSITIVE CONTROL: running the review is allowed");
 });
+
+test("HEY-707: a line the shell reader once threw on lets no refused command before it through", () => {
+  const payload = JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr merge 1\n(&`);!" } });
+  assert.equal(main(payload, ["pre-tool-use", temporaryDirectory("ticket-hook-unread-")]).code, 2);
+});

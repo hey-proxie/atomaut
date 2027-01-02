@@ -101,10 +101,10 @@ function budgetOf(size: number): Budget {
 
 const gitCalls = (command: string): Call[] => callsOf(command).filter(({ program }) => program === "git");
 
-/** The calls the shell makes running `script` under `outer`. A `cd` inside parentheses ends with them, as does one in a part of a pipeline or in a function's body. */
+/** The calls the shell makes running `script` under `outer`. A `cd` inside parentheses ends with them, as does one in a part of a pipeline or in a function's body. A `)` the script did not open closes nothing, whatever brackets it stands in. */
 function callsIn(script: ShellScript, outer: Scope): Call[] {
   const scopes: Scope[] = [];
-  openScope(scopes, outer);
+  openScope(scopes, { ...outer, bracketed: false });
   const calls = callsOfScript(script, scopes);
   while (scopes.length > 0) closeScope(scopes);
   return calls;
@@ -117,7 +117,7 @@ function callsOfScript(script: ShellScript, scopes: Scope[]): Call[] {
   const reader = script[readerAt] as ShellCommand | undefined;
   return script.flatMap((step, at) => {
     enterSpans(scopes, spans, at);
-    const found = callsOfStep(step, { scopes, reader: at < readerAt ? reader : undefined, upstream: () => upstreamOf(script, at) });
+    const found = spans.patternEnds.has(at) ? [] : callsOfStep(step, { scopes, reader: at < readerAt ? reader : undefined, upstream: () => upstreamOf(script, at) });
     leaveSpans(scopes, spans, at);
     return found;
   });
