@@ -177,3 +177,17 @@ test("HEY-694: a pull request held for three removals keeps its reason when its 
   assert.deepEqual(await board.calls(), []);
   assert.equal(board.put()[CONTROL], "kept failing in the queue");
 });
+
+test("HEY-694: a change left unasked because the record could not be written is asked once it can be, a label put and a label taken off alike", async () => {
+  const board = labelled();
+  const blocked = `${reasonLabelsPath(board.context.settings.stateDir)}.tmp`;
+  mkdirSync(blocked, { recursive: true });
+  assert.deepEqual(await board.calls(), []);
+  rmSync(blocked, { recursive: true });
+  assert.deepEqual(await board.calls(), [call("worker is fixing", "")], "the next pass asks for the label");
+  mkdirSync(blocked);
+  board.change((queue) => roundEnded(queue, [CONTROL], 30));
+  assert.deepEqual(await board.calls(), []);
+  rmSync(blocked, { recursive: true });
+  assert.deepEqual(await board.calls(), [call("", "worker is fixing")], "and for the take-off");
+});
