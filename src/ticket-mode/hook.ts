@@ -19,6 +19,7 @@ import { writerGrants } from "./hook/created-tickets.ts";
 import { mcpToolCallVerdict } from "./hook/mcp-tool-verdicts.ts";
 import { planFileNames } from "./hook/plan-retry-stops.ts";
 import { reviewedVerdict } from "./hook/pre-pr-review.ts";
+import type { GitGiven } from "./hook/pre-pr-review/reviewed-content.types.ts";
 import { ALLOW, errorLine, refuse } from "./hook/refusal.ts";
 import type { HookResult } from "./hook/refusal.types.ts";
 import { releasedRefusal } from "./hook/released-files.ts";
@@ -46,6 +47,9 @@ export { MAX_STOP_REFUSALS } from "./hook/stop-types.ts";
 export type { OutcomeRead } from "./hook/stop-types.types.ts";
 export { approvedPulls, machineConnectors, machineRefusals, protectedFiles, publishConnectors, resolveWritePath } from "./hook/ticket-folder-settings.ts";
 export { publisherSkills } from "./hook/tool-verdicts.ts";
+
+/** The most a git run may answer: a whole diff of a large change. */
+const GIT_BUFFER = 256 * 1024 * 1024;
 
 /** The events the hook answers: the Stop, PreToolUse and PostToolUse hooks a worker's settings name (`worker-files.ts`'s `workerSettings`). */
 const HOOK_EVENTS: ReadonlySet<string> = new Set(["stop", "pre-tool-use", "post-tool-use"]);
@@ -82,13 +86,16 @@ function preToolVerdict(ticketDirectory: string, tool: string, payload: ToolPayl
   const input = payload.tool_input ?? {};
   const folder = readFolderSettings(ticketDirectory);
   const resolved = resolvedInput(input);
-  const released = releasedRefusal({ ticketDirectory, tool, input: resolved, cwd: typeof payload.cwd === "string" ? payload.cwd : undefined, git: gitIn });
+  const released = releasedRefusal({ ticketDirectory, tool, input: resolved, cwd: cwdOf(payload), git: gitIn });
   if (released !== null) return withNotes(refuse(`refused, because ${released}`), folder.notes);
   const verdict = toolVerdict(tool, resolved, toolOptions(ticketDirectory, payload, folder));
-  const reviewed = reviewedVerdict({ toolName: tool, input: resolved, ticketDir: ticketDirectory, verdict });
+  const reviewed = reviewedVerdict({ toolName: tool, input: resolved, ticketDir: ticketDirectory, cwd: cwdOf(payload), git: gitIn, verdict });
   const gated = tool === "Bash" && reviewed.code === 0 ? checkVerdict(input, payload.cwd) : reviewed;
   return withNotes(gated, folder.notes);
 }
+
+/** The folder a call is made in, when the payload's `cwd` names one. */
+const cwdOf = ({ cwd }: ToolPayload): string | undefined => (typeof cwd === "string" ? cwd : undefined);
 
 function readFolderSettings(ticketDirectory: string): FolderSettings {
   const machine = machineRefusals(ticketDirectory);
@@ -109,7 +116,7 @@ function toolOptions(ticketDirectory: string, payload: ToolPayload, folder: Fold
   return {
     machine: folder.refusals, connectors: folder.connectors, approved: approvedPulls(ticketDirectory), publish: publishConnectors(ticketDirectory) ?? undefined,
     searchRoots: folder.searchRoots, held: folder.held, ready: existsSync(join(ticketDirectory, READY_FILE)), opened: folder.opened, hostPrograms: folder.hostPrograms, writer: existsSync(join(ticketDirectory, WRITER_FILE)),
-    grants: writerGrants(ticketDirectory), ...createdRecord(ticketDirectory), ticketDir: ticketDirectory, cwd: typeof payload.cwd === "string" ? payload.cwd : undefined,
+    grants: writerGrants(ticketDirectory), ...createdRecord(ticketDirectory), ticketDir: ticketDirectory, cwd: cwdOf(payload),
     defaultBranch: () => defaultBranchOf((commandArguments) => gitIn(payload.cwd, commandArguments)),
   };
 }
@@ -212,9 +219,9 @@ function pullNowOf(out: string): PullNow | null {
   return typeof head === "string" ? { head, body: typeof body === "string" ? body : "" } : null;
 }
 
-/** `git` run with `commandArguments` in `cwd` (the tree the command runs in, else the hook's own), its output; throws when git cannot answer. */
-function gitIn(cwd: unknown, commandArguments: string[]): string {
-  return execFileSync("git", commandArguments, { encoding: "utf8", cwd: typeof cwd === "string" && cwd !== "" ? cwd : undefined, timeout: 10_000, stdio: ["ignore", "pipe", "ignore"], env: sandboxGitEnvironment() });
+/** `git` run with `commandArguments` in `cwd` (the tree the command runs in, else the hook's own), fed `input` and with `env` added, its output; throws when git cannot answer. */
+function gitIn(cwd: unknown, commandArguments: string[], { input, env }: GitGiven = {}): string {
+  return execFileSync("git", commandArguments, { encoding: "utf8", cwd: typeof cwd === "string" && cwd !== "" ? cwd : undefined, input, timeout: 10_000, maxBuffer: GIT_BUFFER, stdio: ["pipe", "pipe", "ignore"], env: sandboxGitEnvironment(env) });
 }
 
 /** The `check:changed` gate's verdict for a Bash call the others allowed (`check-gate.ts`) on the command in `input`, run in `cwd`: refused with its reason, or allowed, saying which pushes it could not check. */
@@ -261,11 +268,13 @@ function mcpToolVerdict(toolName: string, input: Record<string, unknown>, option
 }
 
 /**
- * Says what `result` says, and answers the code the hook ends with.
+ * Says what `result` says, and answers the code the hook ends with. Claude Code shows the model nothing an allowed call writes to stderr, so its context goes
+ * to stdout in the shape a PreToolUse hook answers with.
  * @param result the verdict on one event
  */
 export function sayResult(result: HookResult): number {
   if (result.say.length > 0) process.stderr.write(`${result.say.join("\n")}\n`);
+  if (result.context !== undefined) process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: result.context } })}\n`);
   return result.code;
 }
 

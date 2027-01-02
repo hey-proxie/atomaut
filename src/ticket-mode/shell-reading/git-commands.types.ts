@@ -22,6 +22,9 @@ export type Follower = Readonly<{ command: (command: ShellCommand, upstream: () 
 /** One push a command makes: the directory it runs in, undefined when that cannot be told, and whether the command commits before it. */
 export type Push = Readonly<{ directory: string | undefined; afterCommit: boolean }>;
 
+/** What one `git push` sends: from where, and the source of each refspec it names. */
+export type Sent = Readonly<{ directory: string | undefined; sources: readonly string[] }>;
+
 /** Where a step of a script stands: the scopes it is in, and the shell further down a pipe that may read what it writes. */
 export type Place = Readonly<{ scopes: Scope[]; reader: ShellCommand | undefined; upstream: () => readonly ShellCommand[] }>;
 
