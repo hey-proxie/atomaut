@@ -35,6 +35,7 @@ import type { LegacyTemporary } from "../run-environment/legacy-temporary.types.
 import type { PaneEnvironment } from "../run-environment/run-environment.types.ts";
 import type { ProcessSeams } from "../run-scope/end-left-processes.types.ts";
 import type { ScopeSeams } from "../run-scope/scope.types.ts";
+import type { ScopeFiguresReads } from "../scope-figures/write.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { UnitsDownSeams } from "../units-down/own-host.types.ts";
 import type { WaitSeams } from "../wait-on/wait-read.types.ts";
@@ -142,6 +143,8 @@ export type PoolDependencies = Readonly<{
   claudeLoginReads?: ClaudeLoginReads;
   /** The host's doctor, whose rows the board writes to its journal once a day (HEY-653, `doctor-rows/write.ts`). The instance passes the one `/api/doctor` shares. Absent: no row is written, as in every test that does not give one. */
   doctorRows?: DoctorRun;
+  /** What the board writes its run scopes' CPU figures from, every 5 minutes (HEY-717, `scope-figures/write.ts`). The instance passes the machine's. Absent: no figure is written, as in every test that does not give them. */
+  scopeFigures?: ScopeFiguresReads;
   /** The longest any one read of the host is waited for (A11-279, `host-alerts.ts`); five seconds when absent. A test gives a short one. */
   hostReadMs?: number;
   /** The directory each run's private `TMPDIR` is made under (A11-279, `run-isolation.ts`); the instance passes `privateBase()`. Absent: runs get no `TMPDIR` and nothing is swept, as in every test that does not give one. */
