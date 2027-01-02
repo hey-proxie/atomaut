@@ -14,3 +14,12 @@ test("A11-360: the repositories the pool sweeps are the clones' real repositorie
   assert.deepEqual(listed.filter((repository) => ["a11ign/github", "a11ign/site"].includes(repository)), [], "no repository is made from an alias key whose clone says what it is");
   assert.ok(listed.includes("a11ign/gone"), "a clone whose remote cannot be read is listed under its key, as a repository name");
 });
+
+test("HEY-706: two keys for one clone list its repository once, by its origin", async () => {
+  await loadReviewerGate();
+  const listed = reviewedRepositoriesOf({ "announcement-emulator": "/c/a", foresay: "/c/a" }, () => "https://github.com/a11ign/foresay.git");
+  assert.equal(listed.filter((repository) => repository === "a11ign/foresay").length, 1);
+  assert.equal(listed.includes("a11ign/announcement-emulator"), false);
+  const respelt = reviewedRepositoriesOf({ foresay: "/c/a" }, () => "https://github.com/A11IGN/Agent-Org.git");
+  assert.equal(respelt.filter((repository) => repository.toLowerCase() === "a11ign/agent-org").length, 1, "one repository, however its origin spells it");
+});

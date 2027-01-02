@@ -16,8 +16,9 @@ import type { LookStarts } from "../reviewer-look.types.ts";
 import { restartRefusalsOf } from "../reviewer-start-attempts.ts";
 import type { ReviewedHead, StartAnswer } from "../reviewer-start-attempts.types.ts";
 import { rememberReviewers } from "../reviewer-start-attempts/memory-file.ts";
-import type { DecisionPart, PullFound, ReviewingAt } from "./pull-read.types.ts";
+import type { ClockLook, DecisionPart, PullFound, ReviewingAt } from "./pull-read.types.ts";
 import { showStartRefusals } from "./refusal-card.ts";
+import { noteRefusal } from "./standing-refusal.ts";
 import { dialogOf } from "./stuck-dialog.ts";
 
 /** The prefix of the `refusedHeads` key under which a claim problem is said, by its reason (A11-172). A reason is not a `url@head`, so no head's key can clash with it. */
@@ -48,15 +49,27 @@ async function sayOfLook({ ctx: context, url, state }: ReviewedHead, unclaimed: 
  */
 async function pullReadOf(on: ReviewedHead, found: PullFound): Promise<PullRead> {
   const { ctx: context, url, state } = on;
-  const head = state.head;
-  const { reviewing, carried, started, unposted, tookOver, unclaimed, dialog } = found;
-  const key = `${url}@${head}`;
-  const rereviewed = reviewing && context.reviewerRereviewed.has(key) && canBeAnswered(reviewVerdict(state.reviews, head));
+  const { head } = state, { reviewing, carried, started, unposted, tookOver, unclaimed, dialog } = found;
+  const word = reviewWordAt(state.reviews, head) ?? (carried ? "approved" : null);
+  const refused = keepRefusalClock(on, { started, isReviewedOrReviewing: reviewing || word !== null });
+  const rereviewed = reviewing && context.reviewerRereviewed.has(`${url}@${head}`) && canBeAnswered(reviewVerdict(state.reviews, head));
   return {
-    head, settled: state.settled, reviewing, verdict: reviewWordAt(state.reviews, head) ?? (carried ? "approved" : null),
-    ...whyUnreviewed(on, started?.refusal ?? restartRefusalsOf(context).get(url) ?? null), unposted, ...(tookOver !== undefined && { tookOver }), ...(unclaimed !== undefined && { unclaimed }),
-    ...(dialog !== null && { dialog }), ...(rereviewed && { rereview: true }), ...(await decisionOwed(context, { url, state, reviewing })),
-  };
+    head, settled: state.settled, reviewing, verdict: word,
+    ...whyUnreviewed(on, refused), unposted, ...(tookOver !== undefined && { tookOver }), ...(unclaimed !== undefined && { unclaimed }),
+    ...(dialog !== null && { dialog }), ...(rereviewed && { rereview: true }), ...(await decisionOwed(context, { url, state, reviewing })) };
+}
+
+/**
+ * What the start of the reviewer of the head of `on` is refused with, if anything, noted on the refusal clock. A start that waits for room, or for paperwork, neither refused nor went ahead, so it says nothing of a refusal that stands.
+ * @param on the reviewed head, in the pool
+ * @param found the start this look made, and whether the head has its verdict or a live reviewer
+ */
+function keepRefusalClock(on: ReviewedHead, found: ClockLook): string | null {
+  const { ctx: context, url, state } = on;
+  const { started, isReviewedOrReviewing } = found;
+  const refusal = started?.refusal ?? restartRefusalsOf(context).get(url) ?? null;
+  if (started?.skipped === undefined) noteRefusal(context, { url, head: state.head }, { refusal, isOver: isReviewedOrReviewing || started !== null });
+  return refusal;
 }
 
 /** Why the head of `on` has no review yet, as a part of the pool's read: the start that was `refused`, or the block its reviewer reported (HEY-275), said in place of a review an earlier commit had, since nothing is about to review it. */

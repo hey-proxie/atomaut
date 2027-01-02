@@ -12,10 +12,13 @@ export type CloneListingReader = () => CloneListing;
 export type DeclaredOrWhy = { code: readonly DeclaredRepository[] } | { why: string };
 
 /** One declared repository as the clone row checks it: the repository, the repositories it is declared in, the host's clones and the answers the doctor gives. */
-export type CloneCheckInput = { declared: DeclaredRepository; code: readonly DeclaredRepository[]; clones: TicketSettings["clones"]; dependencies: Pick<DoctorDependencies, "repairs" | "currentRepositoryName"> };
+export type CloneCheckInput = { declared: DeclaredRepository; code: readonly DeclaredRepository[]; clones: TicketSettings["clones"]; remote: (path: string) => string | undefined; dependencies: Pick<DoctorDependencies, "repairs" | "currentRepositoryName"> };
 
 /** A declared repository with no clone, and the keys its clone was looked for under. */
 export type MissingClone = { repo: string; tried: readonly string[] };
 
 /** The host file as the clone tests read it back: its `tickets` block, when it has one. */
 export type HostFileWithTickets = { tickets?: object };
+
+/** What says whether a clone is still the repository declared for it: the reader of a clone's origin, and what the project declares. */
+export type DeclaredClones = Readonly<{ remote: (path: string) => string | undefined; code: readonly DeclaredRepository[] }>;

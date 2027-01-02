@@ -1,13 +1,15 @@
 // @ts-check
 /** Lists the files of a real conflict in the repository's clone, then decides it: a round, the cap, or held for a person. */
+import { cloneOfRepository } from "../../../project/declared-clone.ts";
 import { doesResumeOnConflict } from "../../board-view/pull-status-and-notes/pull-watch.ts";
-import { parsePull } from "../../board-view/pull-url.ts";
+import { parsePull, repositorySlugOf } from "../../board-view/pull-url.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log, messageOf } from "../../pool/pool-state.ts";
 import { underWay } from "../../pool/work-under-way.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { find } from "../../queue/queue-entries-and-outcomes.ts";
 import { isConflictRoundLeft as conflictRoundLeft } from "../../queue/rounds/queue-conflict-rounds.ts";
+import { keptOriginOf } from "../../reviewer-port/reviewer-port/clone-repositories.ts";
 import { listedWithin } from "../pool-base-merge-listing.ts";
 import { rememberBase } from "./base-record.ts";
 import type { ConflictListing, DecideAfterListingInput, DecideRoundInput, ExecFailure, HeadedPull, Listing, ListingPlace } from "./conflict-decision.types.ts";
@@ -90,8 +92,19 @@ function conflictStep(entry: Entry, url: string, baseSha?: string): "held" | "ro
  */
 function listingPlace(context: PoolContext, url: string, base: string | null): ListingPlace | null {
   const pull = parsePull(url);
-  const clone = pull === null ? undefined : context.settings.clones[pull.repo];
+  const clone = pull === null ? undefined : cloneOfPull(context, url);
   return pull === null || clone === undefined || base === null ? null : { clone, repo: pull.repo, number: pull.number, base };
+}
+
+/**
+ * The path of the clone of the repository of the pull request at `url`, found by the clones' origins, so a renamed repository's conflict is listed in the clone its local key names (HEY-706).
+ * @param context the pool's context, with its clones
+ * @param context.settings the pool's settings, which name the clones and the primary's owner
+ * @param url the pull request's address
+ */
+function cloneOfPull({ settings }: PoolContext, url: string): string | undefined {
+  const repository = repositorySlugOf(url);
+  return repository === null ? undefined : cloneOfRepository(settings.clones, repository, { code: [], owner: repository.split("/", 1)[0], remote: keptOriginOf })?.path;
 }
 
 /**
