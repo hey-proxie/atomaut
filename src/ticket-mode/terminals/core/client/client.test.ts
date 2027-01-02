@@ -2,22 +2,28 @@
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { test, type TestContext } from "node:test";
+import { afterEach, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { TerminalUnansweredError } from "../../unanswered.ts";
 import { hcClient } from "./client.ts";
 import { HcRefusedError } from "./errors.ts";
 import { fakeCore } from "./fake-core.test.support.ts";
-import type { Answering } from "./fake-core.test.support.types.ts";
+import type { Answering, Ending } from "./fake-core.test.support.types.ts";
 import { terminalOf, terminalsIn, textOf } from "./guards.ts";
 import type { HcLimits } from "./index.types.ts";
 import { HcUnusableError } from "./unusable.ts";
 
-async function rig(context: TestContext, answer: Answering, limits?: Partial<HcLimits>) {
+/** What the tests have started, ended after each one. */
+const ends: Ending[] = [];
+afterEach(async () => {
+  for (const end of ends.splice(0)) await end();
+});
+
+async function rig(answer: Answering, limits?: Partial<HcLimits>) {
   const core = await fakeCore(answer);
   const client = hcClient({ socket: core.socket, ...(limits !== undefined && { limits }) });
-  context.after(async () => {
+  ends.push(async () => {
     client.close();
     await core.stop();
   });
@@ -30,9 +36,9 @@ const pipes = (): number => process.getActiveResourcesInfo().filter((resource) =
 
 const line = (id: number, result: unknown): string => `${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`;
 
-test("HEY-698: answers that come out of order reach the calls that asked, on one connection", async (context) => {
+test("HEY-698: answers that come out of order reach the calls that asked, on one connection", async () => {
   const held: number[] = [];
-  const { core, client } = await rig(context, ({ id }) => {
+  const { core, client } = await rig(({ id }) => {
     held.push(id);
     return held.length < 2 ? { silent: true } : { chunks: () => [line(held[1] as number, "second"), line(held[0] as number, "first")] };
   });
@@ -41,9 +47,9 @@ test("HEY-698: answers that come out of order reach the calls that asked, on one
   assert.equal(core.connections(), 1);
 });
 
-test("HEY-698: calls made together share one connection, at first and after it is lost", async (context) => {
+test("HEY-698: calls made together share one connection, at first and after it is lost", async () => {
   let asked = 0;
-  const { core, client } = await rig(context, () => {
+  const { core, client } = await rig(() => {
     asked += 1;
     return asked === 3 ? { hangUp: true } : { result: "ok" };
   });
@@ -54,21 +60,21 @@ test("HEY-698: calls made together share one connection, at first and after it i
   assert.equal(core.connections(), 2);
 });
 
-test("HEY-698: an answer whose error is null is an answer", async (context) => {
-  const { client } = await rig(context, () => ({ chunks: (id) => [`${JSON.stringify({ jsonrpc: "2.0", id, result: "ok", error: null })}\n`] }));
+test("HEY-698: an answer whose error is null is an answer", async () => {
+  const { client } = await rig(() => ({ chunks: (id) => [`${JSON.stringify({ jsonrpc: "2.0", id, result: "ok", error: null })}\n`] }));
   assert.equal(await client.call("terminal.list", {}), "ok");
 });
 
-test("HEY-698: an idle connection does not keep the process up", async (context) => {
-  const { client } = await rig(context, () => ({ result: "ok" }));
+test("HEY-698: an idle connection does not keep the process up", async () => {
+  const { client } = await rig(() => ({ result: "ok" }));
   await sleep(CLOSING_MS);
   const before = pipes();
   await client.call("terminal.list", {});
   assert.equal(pipes() - before, 1, "only the fake core's end of the connection holds the loop");
 });
 
-test("HEY-698: an answer cut inside a UTF-8 character is put together", async (context) => {
-  const { client } = await rig(context, () => ({
+test("HEY-698: an answer cut inside a UTF-8 character is put together", async () => {
+  const { client } = await rig(() => ({
     chunks: (id) => {
       const bytes = Buffer.from(line(id, "é€"));
       const cut = bytes.indexOf(Buffer.from("€")) + 1;
@@ -78,10 +84,10 @@ test("HEY-698: an answer cut inside a UTF-8 character is put together", async (c
   assert.equal(await client.call("terminal.read", {}), "é€");
 });
 
-test("HEY-698: two messages in one chunk are both read, and a notification between them is passed over", async (context) => {
+test("HEY-698: two messages in one chunk are both read, and a notification between them is passed over", async () => {
   const held: number[] = [];
   const note = `${JSON.stringify({ jsonrpc: "2.0", method: "surprise", params: {} })}\n`;
-  const { client } = await rig(context, ({ id }) => {
+  const { client } = await rig(({ id }) => {
     held.push(id);
     return held.length < 2 ? { silent: true } : { chunks: () => [line(held[0] as number, 1) + note + line(held[1] as number, 2)] };
   });
@@ -89,28 +95,28 @@ test("HEY-698: two messages in one chunk are both read, and a notification betwe
   assert.deepEqual(await Promise.all([client.call("terminal.list", {}), client.call("terminal.list", {})]), [1, 2]);
 });
 
-test("HEY-698: an error answer is a refusal of its kind, and the connection goes on", async (context) => {
-  const { core, client } = await rig(context, ({ method }) => (method === "terminal.get" ? { kind: "not_found" } : { result: "ok" }));
+test("HEY-698: an error answer is a refusal of its kind, and the connection goes on", async () => {
+  const { core, client } = await rig(({ method }) => (method === "terminal.get" ? { kind: "not_found" } : { result: "ok" }));
   await assert.rejects(client.call("terminal.get", {}), (error) => error instanceof HcRefusedError && error.kind === "not_found");
   assert.equal(await client.call("terminal.list", {}), "ok");
   assert.equal(core.connections(), 1);
 });
 
-test("HEY-698: a line over the limit closes the connection and the call is unanswered, whole or not", async (context) => {
+test("HEY-698: a line over the limit closes the connection and the call is unanswered, whole or not", async () => {
   for (const ending of ["\n", ""]) {
-    const { client } = await rig(context, () => ({ chunks: () => [`${"x".repeat(2000)}${ending}`] }), { lineBytes: 1000, answerMs: 60_000 });
+    const { client } = await rig(() => ({ chunks: () => [`${"x".repeat(2000)}${ending}`] }), { lineBytes: 1000, answerMs: 60_000 });
     await assert.rejects(client.call("terminal.list", {}), (error) => error instanceof TerminalUnansweredError && /passed 1000 bytes/.test(error.message));
   }
 });
 
-test("HEY-698: a line that is no message closes the connection", async (context) => {
-  const { client } = await rig(context, () => ({ chunks: () => ["nonsense\n"] }));
+test("HEY-698: a line that is no message closes the connection", async () => {
+  const { client } = await rig(() => ({ chunks: () => ["nonsense\n"] }));
   await assert.rejects(client.call("terminal.list", {}), /no message/);
 });
 
-test("HEY-698: a closed connection fails every call out on it, and the next call connects again", async (context) => {
+test("HEY-698: a closed connection fails every call out on it, and the next call connects again", async () => {
   let asked = 0;
-  const { core, client } = await rig(context, () => {
+  const { core, client } = await rig(() => {
     asked += 1;
     if (asked === 1) return { silent: true };
     return asked === 2 ? { hangUp: true } : { result: "back" };
@@ -122,21 +128,21 @@ test("HEY-698: a closed connection fails every call out on it, and the next call
   assert.equal(core.connections(), 2);
 });
 
-test("HEY-698: an answer over its time is unanswered, and a send is given longer", async (context) => {
-  const { client } = await rig(context, ({ method, id }) => (method === "terminal.send" ? { chunks: () => ["", "", "", "", "", "", line(id, "sent")] } : { silent: true }), { answerMs: 50, sendMs: 5000 });
+test("HEY-698: an answer over its time is unanswered, and a send is given longer", async () => {
+  const { client } = await rig(({ method, id }) => (method === "terminal.send" ? { chunks: () => ["", "", "", "", "", "", line(id, "sent")] } : { silent: true }), { answerMs: 50, sendMs: 5000 });
   assert.equal(await client.call("terminal.send", {}), "sent");
   await assert.rejects(client.call("terminal.list", {}), /no answer in 50 ms/);
 });
 
-test("HEY-698: a socket whose folder others can write to is not connected to", async (context) => {
-  const { core, client } = await rig(context, () => ({ result: null }));
+test("HEY-698: a socket whose folder others can write to is not connected to", async () => {
+  const { core, client } = await rig(() => ({ result: null }));
   chmodSync(core.folder, 0o722);
   await assert.rejects(client.hello(), HcUnusableError);
   assert.equal(core.connections(), 0);
 });
 
-test("HEY-698: a file that is no socket, another user's socket and no socket at all are refused", async (context) => {
-  const { core } = await rig(context, () => ({ result: null }));
+test("HEY-698: a file that is no socket, another user's socket and no socket at all are refused", async () => {
+  const { core } = await rig(() => ({ result: null }));
   const file = path.join(core.folder, "file");
   writeFileSync(file, "");
   await assert.rejects(hcClient({ socket: file }).hello(), HcUnusableError);

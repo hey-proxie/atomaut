@@ -16,3 +16,6 @@ export type FakeCore = Readonly<{
 
 /** What a connection of the fake core is served with. */
 export type Served = Readonly<{ answer: Answering; greeting: FakeAnswer; calls: FakeCall[] }>;
+
+/** Ends what a test started. */
+export type Ending = () => unknown;

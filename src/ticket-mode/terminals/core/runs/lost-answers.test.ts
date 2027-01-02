@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test, type TestContext } from "node:test";
+import { afterEach, test } from "node:test";
 
 import type { StartOrder } from "../../index.types.ts";
 import { isUnanswered } from "../../unanswered.ts";
 import { fakeCore } from "../client/fake-core.test.support.ts";
-import type { FakeAnswer, FakeCall } from "../client/fake-core.test.support.types.ts";
+import type { Ending, FakeAnswer, FakeCall } from "../client/fake-core.test.support.types.ts";
 import { coreTerminals } from "./core-terminals.ts";
 import { boardLabel } from "./ids.ts";
 import type { CoreHost } from "./index.types.ts";
@@ -18,8 +18,14 @@ import { turnFile } from "./turns.ts";
 const PANE = "core:t1:41";
 const NOW = 1000;
 
-/** A fake core, ended with the test of `context`, whose host is changed by `over` and whose `answers` are given by method, each call taking the next one and the last one staying. */
-async function rig(context: TestContext, answers: Record<string, FakeAnswer[]>, over: Partial<CoreHost> = {}) {
+/** A fake core, ended with its test, whose host is changed by `over` and whose `answers` are given by method, each call taking the next one and the last one staying. */
+/** What the tests have started, ended after each one. */
+const ends: Ending[] = [];
+afterEach(async () => {
+  for (const end of ends.splice(0)) await end();
+});
+
+async function rig(answers: Record<string, FakeAnswer[]>, over: Partial<CoreHost> = {}) {
   const state = mkdtempSync(path.join(tmpdir(), "hc-state-"));
   const labels = { atomaut: boardLabel(over.stateFolder ?? state), "atomaut-run": "t-1" };
   const record = { address: "t1", state: "live", pid: 41, labels };
@@ -29,7 +35,7 @@ async function rig(context: TestContext, answers: Record<string, FakeAnswer[]>, 
     return (queue.length > 1 ? queue.shift() : queue[0]) as FakeAnswer;
   });
   const terminals = coreTerminals({ socket: core.socket, stateFolder: state, runFolder: (name) => path.join(state, name), environment: { PATH: "/bin", SECRET_KEY: "no" }, waits: { gateMs: 100, takenMs: 100, lookMs: 10 }, now: undefined, ...over });
-  context.after(async () => {
+  ends.push(async () => {
     await core.stop();
     rmSync(state, { recursive: true, force: true });
   });
@@ -46,47 +52,47 @@ function writeTurn(state: string, turn: object): void {
   writeFileSync(turnFile(state, "t-1"), JSON.stringify(turn));
 }
 
-test("HEY-698: a lost get, read, kill and rm are each asked once more", async (context) => {
-  const probe = await rig(context, {});
-  const again = await rig(context, { "terminal.read": [LOST, { result: { text: "a\nb" } }], "terminal.kill": [LOST, { result: {} }], "terminal.rm": [LOST, { result: {} }] });
+test("HEY-698: a lost get, read, kill and rm are each asked once more", async () => {
+  const probe = await rig({});
+  const again = await rig({ "terminal.read": [LOST, { result: { text: "a\nb" } }], "terminal.kill": [LOST, { result: {} }], "terminal.rm": [LOST, { result: {} }] });
   const record = { ...probe.record, labels: { ...probe.labels, atomaut: boardLabel(again.state) } };
-  const { terminals, asked } = await rig(context, { "terminal.get": [LOST, { result: record }], "terminal.read": [LOST, { result: { text: "a\nb" } }], "terminal.kill": [LOST, { result: record }], "terminal.rm": [LOST, { result: {} }] }, { stateFolder: again.state });
+  const { terminals, asked } = await rig({ "terminal.get": [LOST, { result: record }], "terminal.read": [LOST, { result: { text: "a\nb" } }], "terminal.kill": [LOST, { result: record }], "terminal.rm": [LOST, { result: {} }] }, { stateFolder: again.state });
   assert.equal(await terminals.read(PANE, { part: "screenTail", lines: 1 }), "b");
   await terminals.close(PANE);
   assert.deepEqual(asked(), ["terminal.get", "terminal.get", "terminal.read", "terminal.read", "terminal.get", "terminal.kill", "terminal.kill", "terminal.rm", "terminal.rm"]);
 });
 
-test("HEY-698: a removal that finds nothing is done, and any other refusal of it is passed on", async (context) => {
-  const gone = await rig(context, { "terminal.rm": [{ kind: "not_found" }] });
+test("HEY-698: a removal that finds nothing is done, and any other refusal of it is passed on", async () => {
+  const gone = await rig({ "terminal.rm": [{ kind: "not_found" }] });
   await gone.terminals.close(PANE);
-  const held = await rig(context, { "terminal.rm": [{ kind: "live" }] });
+  const held = await rig({ "terminal.rm": [{ kind: "live" }] });
   await assert.rejects(held.terminals.close(PANE), word("live"));
 });
 
-test("HEY-698: closing a run that had ended forgets its record, and says there was no run", async (context) => {
-  const probe = await rig(context, {});
+test("HEY-698: closing a run that had ended forgets its record, and says there was no run", async () => {
+  const probe = await rig({});
   const ended = { ...probe.record, state: "finished", labels: { ...probe.labels, atomaut: boardLabel(probe.state) } };
-  const { terminals, asked } = await rig(context, { "terminal.get": [{ result: ended }] }, { stateFolder: probe.state });
+  const { terminals, asked } = await rig({ "terminal.get": [{ result: ended }] }, { stateFolder: probe.state });
   await assert.rejects(terminals.close(PANE), word("workspace_not_found"));
   assert.deepEqual(asked(), ["terminal.get", "terminal.rm"]);
 });
 
-test("HEY-698: another process's terminal is not closed", async (context) => {
-  const { terminals, asked } = await rig(context, {});
+test("HEY-698: another process's terminal is not closed", async () => {
+  const { terminals, asked } = await rig({});
   for (const id of ["core:t1:42", "w1", "core:t1:0"]) await assert.rejects(terminals.close(id), word("workspace_not_found"));
   assert.deepEqual(asked(), ["terminal.get"]);
 });
 
-test("HEY-698: a lost listing is asked once more, and one lost twice is null", async (context) => {
-  const once = await rig(context, { "terminal.list": [LOST, { result: { terminals: [] } }] });
+test("HEY-698: a lost listing is asked once more, and one lost twice is null", async () => {
+  const once = await rig({ "terminal.list": [LOST, { result: { terminals: [] } }] });
   assert.deepEqual(await once.terminals.list(), []);
-  const never = await rig(context, { "terminal.list": [LOST] });
+  const never = await rig({ "terminal.list": [LOST] });
   assert.equal(await never.terminals.list(), null);
   assert.deepEqual(never.asked(), ["terminal.list", "terminal.list"]);
 });
 
-test("HEY-698: a lost send counts when the run's turn shows a prompt taken since", async (context) => {
-  const { terminals, state, asked } = await rig(context, { "terminal.send": [LOST] }, { now: () => NOW });
+test("HEY-698: a lost send counts when the run's turn shows a prompt taken since", async () => {
+  const { terminals, state, asked } = await rig({ "terminal.send": [LOST] }, { now: () => NOW });
   writeTurn(state, { state: "working", session: "s", at: NOW, promptedAt: NOW });
   await terminals.prompt(PANE, "go on");
   assert.equal(asked().filter((method) => method === "terminal.send").length, 1);
@@ -95,16 +101,16 @@ test("HEY-698: a lost send counts when the run's turn shows a prompt taken since
 const NO_TURN_SINCE = { "no turn file": null, "no prompt in it": { state: "idle", session: null, at: 1, promptedAt: null }, "an older prompt": { state: "working", session: null, at: 1, promptedAt: 1 } };
 
 for (const [why, turn] of Object.entries(NO_TURN_SINCE)) {
-  test(`HEY-698: a lost send with ${why} is unanswered, and is not sent again`, async (context) => {
-    const { terminals, state, asked } = await rig(context, { "terminal.send": [LOST] });
+  test(`HEY-698: a lost send with ${why} is unanswered, and is not sent again`, async () => {
+    const { terminals, state, asked } = await rig({ "terminal.send": [LOST] });
     if (turn !== null) writeTurn(state, turn);
     await assert.rejects(terminals.prompt(PANE, "go on"), isUnanswered);
     assert.deepEqual(asked(), ["terminal.get", "terminal.read", "terminal.send"]);
   });
 }
 
-test("HEY-698: lost keys are unanswered and never sent again", async (context) => {
-  const { terminals, asked } = await rig(context, { "terminal.keys": [LOST] });
+test("HEY-698: lost keys are unanswered and never sent again", async () => {
+  const { terminals, asked } = await rig({ "terminal.keys": [LOST] });
   await assert.rejects(terminals.press(PANE, ["enter"]), isUnanswered);
   assert.deepEqual(asked(), ["terminal.get", "terminal.keys"]);
 });
@@ -112,8 +118,8 @@ test("HEY-698: lost keys are unanswered and never sent again", async (context) =
 const REFUSALS = [["blocked", "agent_blocked"], ["finished", "pane_not_found"], ["not_found", "pane_not_found"], ["unavailable", "unavailable"]] as const;
 
 for (const [kind, said] of REFUSALS) {
-  test(`HEY-698: a send and keys refused as ${kind} carry herdr's word ${said}`, async (context) => {
-    const { terminals } = await rig(context, { "terminal.send": [{ kind }], "terminal.keys": [{ kind }] });
+  test(`HEY-698: a send and keys refused as ${kind} carry herdr's word ${said}`, async () => {
+    const { terminals } = await rig({ "terminal.send": [{ kind }], "terminal.keys": [{ kind }] });
     await assert.rejects(terminals.prompt(PANE, "go"), word(said));
     await assert.rejects(terminals.press(PANE, ["enter"]), word(said));
   });
@@ -122,35 +128,35 @@ for (const [kind, said] of REFUSALS) {
 const NOT_THE_RUN: Readonly<Record<string, object>> = { "another process": { pid: 42 }, "a finished record": { state: "finished" }, "a kept terminal": { keep: true }, "no process": { pid: null }, "no run label": { labels: {} }, "another machine's": { address: "machine/t1" } };
 
 for (const [what, over] of Object.entries(NOT_THE_RUN)) {
-  test(`HEY-698: ${what} is typed at by nothing and has no pid`, async (context) => {
-    const { record, state } = await rig(context, {});
-    const { terminals, asked } = await rig(context, { "terminal.get": [{ result: { ...record, ...over } }] }, { stateFolder: state });
+  test(`HEY-698: ${what} is typed at by nothing and has no pid`, async () => {
+    const { record, state } = await rig({});
+    const { terminals, asked } = await rig({ "terminal.get": [{ result: { ...record, ...over } }] }, { stateFolder: state });
     await assert.rejects(terminals.prompt(PANE, "go"), word("pane_not_found"));
     assert.equal(await terminals.claudePid(PANE, () => ""), null);
     assert.deepEqual(asked(), ["terminal.get", "terminal.get"]);
   });
 }
 
-test("HEY-698: another board's terminal is typed at by nothing", async (context) => {
-  const { record } = await rig(context, {});
-  const other = await rig(context, { "terminal.get": [{ result: record }] });
+test("HEY-698: another board's terminal is typed at by nothing", async () => {
+  const { record } = await rig({});
+  const other = await rig({ "terminal.get": [{ result: record }] });
   await assert.rejects(other.terminals.prompt(PANE, "go"), word("pane_not_found"));
   assert.deepEqual(other.asked(), ["terminal.get"]);
 });
 
-test("HEY-698: a pid that cannot be asked for rejects, and is not null", async (context) => {
-  const { terminals } = await rig(context, { "terminal.get": [LOST] });
+test("HEY-698: a pid that cannot be asked for rejects, and is not null", async () => {
+  const { terminals } = await rig({ "terminal.get": [LOST] });
   await assert.rejects(terminals.shellPid(PANE, () => ""), isUnanswered);
 });
 
-test("HEY-698: a lost answer to terminal.run with no terminal to show for it fails the start, run once", async (context) => {
-  const { terminals, asked } = await rig(context, { "terminal.run": [LOST], "terminal.list": [{ result: { terminals: [] } }] });
+test("HEY-698: a lost answer to terminal.run with no terminal to show for it fails the start, run once", async () => {
+  const { terminals, asked } = await rig({ "terminal.run": [LOST], "terminal.list": [{ result: { terminals: [] } }] });
   await assert.rejects(terminals.start(order()), (error) => isUnanswered(error) && /could not start Claude for NBF-1/.test(String(error)));
   assert.deepEqual(asked(), ["terminal.run", "terminal.list"]);
 });
 
-test("HEY-698: a lost answer to terminal.run goes on with the one terminal of that start", async (context) => {
-  const { terminals, asked, core } = await rig(context, { "terminal.run": [LOST], "terminal.list": [{ result: { terminals: [{ address: "t1", state: "live", pid: 41, labels: {} }] } }] });
+test("HEY-698: a lost answer to terminal.run goes on with the one terminal of that start", async () => {
+  const { terminals, asked, core } = await rig({ "terminal.run": [LOST], "terminal.list": [{ result: { terminals: [{ address: "t1", state: "live", pid: 41, labels: {} }] } }] });
   const panes: string[] = [];
   await assert.rejects(terminals.start(order({ beforeAgent: async (pane) => { panes.push(pane); } })), /did not take its environment/);
   assert.deepEqual(panes, [PANE]);
@@ -159,11 +165,11 @@ test("HEY-698: a lost answer to terminal.run goes on with the one terminal of th
   assert.deepEqual(list?.params.labels, run?.params.labels, "the lookup is by this start's own labels");
 });
 
-test("HEY-698: a gate nobody takes ends the terminal and removes the gate file", async (context) => {
-  const probe = await rig(context, {});
+test("HEY-698: a gate nobody takes ends the terminal and removes the gate file", async () => {
+  const probe = await rig({});
   const { record } = probe;
   const gateAtKill: string[] = [];
-  const other = await rig(context, { "terminal.run": [{ result: record }], "terminal.kill": [{ chunks: (id) => { gateAtKill.push(...readdirSync(folder)); return [`${JSON.stringify({ jsonrpc: "2.0", id, result: {} })}\n`]; } }] });
+  const other = await rig({ "terminal.run": [{ result: record }], "terminal.kill": [{ chunks: (id) => { gateAtKill.push(...readdirSync(folder)); return [`${JSON.stringify({ jsonrpc: "2.0", id, result: {} })}\n`]; } }] });
   let written = "";
   let mode = 0;
   const folder = path.join(other.state, "t-1");
@@ -187,19 +193,19 @@ test("HEY-698: a gate nobody takes ends the terminal and removes the gate file",
 const NO_LIVE_PROCESS = { "no pid": { pid: null }, "a finished record": { state: "finished" } };
 
 for (const [what, over] of Object.entries(NO_LIVE_PROCESS)) {
-  test(`HEY-698: a start answered with ${what} fails and ends the terminal`, async (context) => {
-    const { record } = await rig(context, {});
-    const { terminals, asked } = await rig(context, { "terminal.run": [{ result: { ...record, ...over } }] });
+  test(`HEY-698: a start answered with ${what} fails and ends the terminal`, async () => {
+    const { record } = await rig({});
+    const { terminals, asked } = await rig({ "terminal.run": [{ result: { ...record, ...over } }] });
     await assert.rejects(terminals.start(order()), /has no live process/);
     assert.deepEqual(asked(), ["terminal.run", "terminal.kill", "terminal.rm"]);
   });
 }
 
-test("HEY-698: a run that is started reads as working until it says otherwise, and not as its last process did", async (context) => {
-  const probe = await rig(context, {});
-  const again = await rig(context, {});
+test("HEY-698: a run that is started reads as working until it says otherwise, and not as its last process did", async () => {
+  const probe = await rig({});
+  const again = await rig({});
   const record = { ...probe.record, labels: { ...probe.labels, atomaut: boardLabel(again.state) } };
-  const { terminals } = await rig(context, { "terminal.run": [{ result: record }], "terminal.list": [{ result: { terminals: [record] } }] }, { stateFolder: again.state });
+  const { terminals } = await rig({ "terminal.run": [{ result: record }], "terminal.list": [{ result: { terminals: [record] } }] }, { stateFolder: again.state });
   writeTurn(again.state, { state: "idle", session: "old", at: 1, promptedAt: null });
   const seen: unknown[] = [];
   const listed = async () => { const runs = await terminals.list(); return runs?.map(({ status }) => status); };
@@ -208,21 +214,23 @@ test("HEY-698: a run that is started reads as working until it says otherwise, a
   assert.deepEqual(seen, [["unknown"], ["working"], []]);
 });
 
-test("HEY-698: a pass of the watch says why hc could not be asked, and no other listing does", async (context) => {
-  const { terminals } = await rig(context, { "terminal.list": [LOST] });
+test("HEY-698: a pass of the watch says why hc could not be asked, and no other listing does", async () => {
+  const { terminals } = await rig({ "terminal.list": [LOST] });
   const said: string[] = [];
-  context.mock.method(process.stderr, "write", (line: string) => {
+  const write = process.stderr.write;
+  ends.push(() => Object.assign(process.stderr, { write }));
+  Object.assign(process.stderr, { write: (line: string) => {
     said.push(line);
     return true;
-  });
+  } });
   await terminals.list();
   assert.deepEqual(said, []);
   await terminals.list({ watch: true });
   assert.match(said.join(""), /could not be asked for its runs: terminal\.list/);
 });
 
-test("HEY-698: a terminal that cannot be ended does not replace the start's own reason", async (context) => {
-  const { record } = await rig(context, {});
-  const { terminals } = await rig(context, { "terminal.run": [{ result: record }], "terminal.kill": [{ kind: "unavailable" }] });
+test("HEY-698: a terminal that cannot be ended does not replace the start's own reason", async () => {
+  const { record } = await rig({});
+  const { terminals } = await rig({ "terminal.run": [{ result: record }], "terminal.kill": [{ kind: "unavailable" }] });
   await assert.rejects(terminals.start(order({ beforeAgent: async () => { throw new Error("no scope"); } })), /no scope/);
 });
