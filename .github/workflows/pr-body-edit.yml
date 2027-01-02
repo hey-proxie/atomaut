@@ -5,8 +5,9 @@ name: pr-body-edit
 # (a11ign/agent-org#2017, runs 41399910129 and 41399933489, 2026-11-02). Two runs of one head are two `gate` checks, and a cancelled one keeps the pull request BLOCKED with nothing left to act on.
 #
 # THIS WORKFLOW KEEPS THE REPAIR AND DROPS THE SECOND RUN. It runs only when the BODY changed (`github.event.changes.body`: a title edit or a retarget is an `edited` event too, and neither can change what the body checks read). It starts no suite.
-# It finds the `ci` run of the head, waits for that run to complete, and reruns its failed jobs only when the body is the ONLY thing that failed: the `changeset` job, the `test-titles` job, or the Closes check, which is a step of `suite (1)` (and `gate`, which
-# follows them). THE LIST OF THOSE CHECKS IS `.github/body-checks.json` (HEY-369), which the step reads at its own commit and the board reads too, so the two cannot differ: a new body check is added there alone.
+# It finds the `ci` run of the head, waits for that run to complete, and reruns it only when the body is the ONLY thing that failed: the `changeset` job, the `test-titles` job, or the Closes check, which is a step of `suite (1)` (and `gate` and the `end-` jobs, which
+# follow them). THE LIST OF THOSE CHECKS IS `.github/body-checks.json` (HEY-369), which the step reads at its own commit and the board reads too, so the two cannot differ: a new body check is added there alone.
+# A RUN THAT ENDED AT ITS FIRST FAILURE (HEY-680) concluded `cancelled`, and the jobs the end cut short have not run: it is rerun WHOLE, not with `--failed`.
 # A run with any other red job is left alone: a body edit cannot turn that green, a rerun would repeat a real failure (and read to the board as a failure again at the same head), and the push that fixes it starts a run
 # of its own. The rerun reads the body live (`changeset-required.yml`, `test-titles` and the Closes step fetch it; a rerun replays the event payload it started with, so the payload's body would still be the old one).
 #
@@ -76,15 +77,16 @@ jobs:
             fi
             sleep "$POLL_SECONDS"
           done
-          if [ "$conclusion" != failure ]; then
-            echo "pr-body-edit: ci run $run_id of ${head:0:8} concluded $conclusion, so a body edit has nothing to repair (a cancelled run is the board's to rerun)"
+          if [ "$conclusion" != failure ] && [ "$conclusion" != cancelled ]; then
+            echo "pr-body-edit: ci run $run_id of ${head:0:8} concluded $conclusion, so a body edit has nothing to repair"
             exit 0
           fi
           # The jobs a body edit can turn green are the list's `checks`, a job or one `step` of it. Its `follows` fail with them and are not counted. Rerun only when at least one check failed AND nothing else did, because
-          # `--failed` reruns every failed job. No checkout: the list is read from the API at this run's commit, and a failed read fails the step.
+          # a rerun repeats every other failure. A cancelled job failed when a step of it did; one with none was cut short, and a cancelled run with no failed check is the board's.
+          # No checkout: the list is read from the API at this run's commit, and a failed read fails the step.
           list=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/$REPOSITORY/contents/.github/body-checks.json?ref=$GITHUB_SHA")
           failed=$(gh api "repos/$REPOSITORY/actions/runs/$run_id/jobs?per_page=100" | jq -r --argjson list "$list" '
-            [.jobs[] | select(.conclusion == "failure") | . as $job
+            [.jobs[] | select(.conclusion == "failure" or (.conclusion == "cancelled" and any(.steps[]?; .conclusion == "failure"))) | . as $job
               | if any($list.checks[]; .job == $job.name and (.step as $step | $step == null or any($job.steps[]?; .conclusion == "failure" and (.name | startswith($step))))) then "body"
                 elif any($list.follows[]; . == $job.name) then empty
                 else "other" end] | "\(map(select(. == "body")) | length) \(map(select(. == "other")) | length)"')
@@ -103,5 +105,10 @@ jobs:
             echo "pr-body-edit: the branch moved on to ${head:0:8} while waiting, so ci run $run_id is not rerun"
             exit 0
           fi
-          echo "pr-body-edit: ci run $run_id of ${head:0:8} failed in body checks alone; rerunning its failed jobs, which read the body live"
-          gh run rerun "$run_id" --repo "$REPOSITORY" --failed
+          if [ "$conclusion" = cancelled ]; then
+            echo "pr-body-edit: ci run $run_id of ${head:0:8} was ended by body checks alone; rerunning all of it, and the body checks read the body live"
+            gh run rerun "$run_id" --repo "$REPOSITORY"
+          else
+            echo "pr-body-edit: ci run $run_id of ${head:0:8} failed in body checks alone; rerunning its failed jobs, which read the body live"
+            gh run rerun "$run_id" --repo "$REPOSITORY" --failed
+          fi

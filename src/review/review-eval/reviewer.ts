@@ -9,9 +9,7 @@ import { join } from "node:path";
 
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { toolEntryOf } from "../../install/tool-copy/tool-versions.ts";
-
-/** The reviewer's own model and effort (`cause-declaration/pull-request-causes.ts`, `draft-awaiting-verdict`): the eval measures the reviewer, not another model. */
-export const REVIEWER_MODEL = "gpt-5.6-luna";
+export { REVIEWER_MODEL } from "./reviewer-model.ts";
 
 export const REVIEWER_EFFORT = "medium";
 

@@ -6,6 +6,7 @@ import { countStandoffSettled } from "../interventions.ts";
 import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
 import { find, replace } from "../queue-entries-and-outcomes.ts";
 import { reviewRound } from "../queue-entries-and-outcomes/resumed-rounds.ts";
+import { scopedRound } from "../rounds/round-scope.ts";
 import { logEvent, REREVIEW_REASONS_MAX, shortReason } from "../run-log.ts";
 import type { Contest, PlannerDecisionAt, RereviewRecord, Standoff, StandoffEntry, StandoffRound } from "./queue-standoff.types.ts";
 
@@ -76,7 +77,7 @@ export function standoffRound(queue: Queue, key: string, { stage, feedback, now 
   const entry = find(queue, key);
   if (!canRoute(entry, stage)) return queue;
   const { standoff } = entry;
-  const round: Entry = { ...reviewRound(entry, openPulls(entry), now), feedback, ...(entry.rounds !== undefined && { rounds: entry.rounds }), standoff: { ...standoff, stage } };
+  const round: Entry = scopedRound({ ...reviewRound(entry, openPulls(entry), now), feedback, ...(entry.rounds !== undefined && { rounds: entry.rounds }), standoff: { ...standoff, stage } }, entry, standoff.url);
   const queued = { ...queue, entries: [...queue.entries.filter((each) => each.ticket.key !== key), round] };
   const routed = logEvent(queued, key, { at: now, body: { kind: "round", cause: stage === "planner" ? "standoff-planner" : "standoff-worker", reason: shortReason(feedback) } });
   return logEvent(routed, key, { at: now, body: { kind: "standoff", url: standoff.url, head: standoff.head, step: stage, detail: stage === "worker" && standoff.planner !== undefined ? `the planner ${standoff.planner.decision} the decision` : null } });

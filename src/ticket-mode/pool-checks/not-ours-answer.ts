@@ -3,7 +3,7 @@
  * Who owns each red check a held pull request waits on: the ticket its body or its log names, else the board's fix ticket for it, and the record the
  * hold is kept in at the pull request's head (A11-179, A11-428).
  */
-import { isRollUpCheck } from "../../ci/newest-check-run.ts";
+import { isEndJobAmong, isRollUpCheck } from "../../ci/newest-check-run.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { type CheckHead } from "../board-view/view-types-and-filters.ts";
 import { MAX_LINES } from "../dependency-updates/ticket-request.ts";
@@ -22,7 +22,7 @@ import type { HeldCheckInput, HeldOwners, HeldOwnersPr, HeldRead, HeldReadsInput
  * nothing is rerun. The card is told so, with the ticket that owns each check when one is named. Made again on every watch, and said in the log when it changes. It records which of the checks are red on
  * the default branch (`waitingOnMain`, A11-215), and keeps those an earlier record at this head recorded, so a watch that cannot read main does not forget what the pull request waits on. When the board files
  * fixes (A11-428), the checks no ticket owns are recorded with their error lines (`unowned`), which the dependency sweep asks the writer to fix, and the card names the board's fix ticket for each (`fixes`).
- * A roll-up that failed is red for the same reason as the jobs behind it, so it takes their ticket.
+ * A roll-up that failed, and a job that ended the run, are red for the same reason as the jobs behind them, so they take their ticket.
 
  * @param given the pool's context, the run, the pull request, the outside checks, the record at this head, and the readings of red on main
  * @param given.ctx the pool's context: the code host, the clock and the log
@@ -39,12 +39,15 @@ export async function notOursAnswer({ ctx: context, entry, pull, head, outside, 
   const reads = context.fixes?.();
   const { owners, unowned } = await heldOwnersOf({ ctx: context, key: entry.ticket.key, body: read.body ?? "", outside, previous: isSameHead ? known : undefined, reads });
   const owner = Object.values(owners).find((name) => name !== null) ?? null;
-  for (const name of read.failing) if (isRollUpCheck(name) && !Object.hasOwn(owners, name)) owners[name] = owner;
+  for (const name of read.failing) if (isFollower(name, read.failing) && !Object.hasOwn(owners, name)) owners[name] = owner;
   const answer = notOursHead({ url, head, outside, known, reds, owners, unowned, reads, sameHead: isSameHead });
   const before = known === undefined ? undefined : withoutKeys(known, "rerun", "reruns", "redAgain");
   if (JSON.stringify(before) !== JSON.stringify(answer)) log(`${entry.ticket.key}: ${answer.note}`);
   return answer;
 }
+
+/** Whether the red check `name` follows others of `failing`: the roll-up `gate`, or the job that ended the run for one of them. PURE. */
+const isFollower = (name: string, failing: readonly string[]): boolean => isRollUpCheck(name) || isEndJobAmong(name, failing);
 
 /**
  * The owner of each check outside the run's files, read at this head -- the record at `previous` answers a check again when the head is the same one -- and the error

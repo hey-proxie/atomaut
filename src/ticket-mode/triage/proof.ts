@@ -8,6 +8,8 @@ import type { Checked, Judgement, LineProof } from "./triage.types.ts";
 
 /** How a refusal opens when the code host gave no answer, which a run lists among its failures: it refuses every proof by pull request, and reads as a judge that proved little. */
 export const UNASKED = "the code host could not be asked about";
+/** How a refusal starts when the proof's check failed rather than the proof. */
+export const UNCHECKED = "the proof could not be checked";
 
 /** The least a proof's line must say, so that a brace or a blank line proves nothing. */
 const LEAST_LINE = 12;
@@ -33,7 +35,7 @@ export async function checkProof(ask: ProofAsk, judgement: Judgement): Promise<C
   if (proof === undefined) return refused(judgement, "it gives no proof");
   if (verdict === "out-of-date" && replacedBy === undefined) return refused(judgement, "it does not say what replaced the thing");
   const found = await attemptAsync(() => ("pull" in proof ? checkPull(ask, proof.pull) : checkLine(ask, proof)));
-  if (!found.ok) return refused(judgement, `the proof could not be checked: ${messageOf(found.error)}`);
+  if (!found.ok) return refused(judgement, `${UNCHECKED}: ${messageOf(found.error)}`);
   if (found.value.why !== undefined) return refused(judgement, found.value.why);
   return found.value.mergedAt === undefined ? judgement : { ...judgement, mergedAt: found.value.mergedAt };
 }

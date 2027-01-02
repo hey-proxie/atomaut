@@ -79,6 +79,26 @@ describe("A11-420: a request's queueing, read from the live queue", () => {
   });
 });
 
+describe("a failed request its retry mended (HEY-691)", () => {
+  const mended = done("w1", 1, { failure: "no label", mendedBy: "w1-retry", tickets: [{ key: "A11-917", url: null, inPick: null }] });
+
+  it("is not counted as failed, and its Done item holds the key", () => {
+    const items = notificationsOf([mended], new Set());
+    expect(countsOf(items)).toEqual({ all: 1, succeeded: 1, failed: 0 });
+    expect(filtered(items, "succeeded").flatMap((item) => item.tickets.map(({ key }) => key))).toEqual(["A11-917"]);
+    expect(items[0]).toMatchObject({ failure: null, note: "Failed first, then filed on its retry" });
+  });
+
+  it("says so when the retry found nothing to file", () => {
+    const item = writerNotificationOf(done("w1", 1, { mendedBy: "w1-retry", nothingToFile: { reason: "fixed already", tickets: ["HEY-579"] } }));
+    expect(item.note).toBe("Failed first; its retry found nothing to file: fixed already Existing: HEY-579");
+  });
+
+  it("is the only Done request with the line", () => {
+    expect(writerNotificationOf(done("w1", 1)).note).toBeNull();
+  });
+});
+
 const noteOf = (tickets: readonly string[]) => writerNotificationOf(done("w1", 1, { nothingToFile: { reason: "fixed already,\nby the last release ", tickets } }));
 
 describe("a request that found nothing to file (HEY-555)", () => {

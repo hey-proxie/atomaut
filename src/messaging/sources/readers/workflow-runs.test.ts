@@ -48,6 +48,12 @@ describe("readCiRuns", () => {
     ]);
   });
 
+  test("HEY-680: a run that ended at its first failure concludes `cancelled`, and its failed job's annotations are read", async () => {
+    const ended = { ...failedRun(3), conclusion: "cancelled" };
+    const runs = await readCiRuns({ github: fakeGithub(routes([ended])), repo: REPO, stateDir: freshDirectory() });
+    assert.equal(present(runs[0].annotations, "the annotations of the ended run").length, 1);
+  });
+
   test("through the source: a permission annotation is one incident:ci-permission event, and the same run with a different annotation is none", async () => {
     const cases: [string, number][] = [["Error: Resource not accessible by integration", 1], ["Error: process exited with code 1", 0]];
     for (const [message, expected] of cases) assert.equal(await permissionEventsRaisedBy(message), expected, message);

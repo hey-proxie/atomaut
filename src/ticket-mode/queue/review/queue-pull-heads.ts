@@ -3,6 +3,7 @@ import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { isStaleBlockNote } from "../../board-view/pull-reviews/stale-block.ts";
 import { WAITS_ON_REVIEW, workStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { type Entry, find, type Queue, replace } from "../queue-entries-and-outcomes.ts";
+import { movedScope } from "../rounds/round-scope.ts";
 import { logEvent, logOf, shortReason } from "../run-log.ts";
 import type { HandedBackNoteAt, NoteAt, NoteWrite, OutcomeHeadsMove, PullHeadsAt, VerdictEvent } from "./queue-pull-heads.types.ts";
 import { settleStandoff } from "./queue-standoff.ts";
@@ -30,7 +31,7 @@ export function recordOutcomeBlocks(queue: Queue, key: string, blocks: Readonly<
 
 /**
  * Agent-org pushed a merge to a finished run's branch, moving it from `from` to `to`: each outcome head at `from` moves with it. That push is not a person's
- * answer, so it must not read as one (A11-153). An outcome head at another commit was already moved on by someone else, and stays. PURE.
+ * answer, so it must not read as one (A11-153). An outcome head at another commit was already moved on by someone else, and stays. Nor is it the push of a round, whose record of heads moves too (HEY-694). PURE.
  * @param queue the queue holding the finished run
  * @param key the ticket key of the finished run
  * @param options the commit the branch was at before the merge, and the commit it is at after
@@ -39,8 +40,10 @@ export function recordOutcomeBlocks(queue: Queue, key: string, blocks: Readonly<
  */
 export function moveOutcomeHeads(queue: Queue, key: string, { from, to }: OutcomeHeadsMove): Queue {
   return replace(queue, key, (entry) => {
-    if (entry.outcomeHeads === undefined) return entry;
-    return { ...entry, outcomeHeads: Object.fromEntries(Object.entries(entry.outcomeHeads).map(([url, head]) => [url, head === from ? to : head])) };
+    const { outcomeHeads, roundScope } = entry;
+    const scoped = roundScope === undefined ? entry : { ...entry, roundScope: movedScope(roundScope, { from, to }) };
+    if (outcomeHeads === undefined) return scoped;
+    return { ...scoped, outcomeHeads: Object.fromEntries(Object.entries(outcomeHeads).map(([url, head]) => [url, head === from ? to : head])) };
   });
 }
 

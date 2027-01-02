@@ -10,6 +10,7 @@ import { dirname } from "node:path";
 
 import { isCheckRun } from "../after-merge/verify/check-runs.ts";
 import { hasLoginHold } from "../claude-account/claude-login.ts";
+import { keptWriters } from "../queue/mended-request.ts";
 import { notQueued } from "../queue/queue-after-writing.ts";
 import type { Queue, WriterRun, WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
 import { MAX_WRITER_RUNS, replace } from "../queue/queue-entries-and-outcomes.ts";
@@ -216,7 +217,7 @@ export function dismissWriter(queue: Queue, id: string): Queue {
   const run = findWriter(queue, id);
   if (run === undefined) return queue;
   if (run.phase !== "finished") throw new Error("stop the new-ticket request before you dismiss it");
-  return { ...queue, writers: (queue.writers ?? []).filter((other) => other.id !== id) };
+  return { ...queue, writers: keptWriters(queue.writers ?? [], (other) => other.id !== id) };
 }
 
 /**
@@ -227,7 +228,7 @@ export function dismissWriter(queue: Queue, id: string): Queue {
  */
 export function dismissFinishedWriters(queue: Queue, ids?: readonly string[]): Queue {
   const isNamed = (run: WriterRun): boolean => ids === undefined || ids.includes(run.id);
-  const kept = (queue.writers ?? []).filter((run) => run.phase !== "finished" || isCheckRun(run.mode) || !isNamed(run));
+  const kept = keptWriters(queue.writers ?? [], (run) => run.phase !== "finished" || isCheckRun(run.mode) || !isNamed(run));
   return { ...queue, writers: kept };
 }
 

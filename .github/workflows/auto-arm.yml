@@ -55,6 +55,7 @@ name: auto-arm
 # request, carrying the head it was given at, which the board reads onto the run's card and which goes stale when the head moves. Unstacking is not an
 # option: it removes every unmerged member, so the members above lose their link.
 
+# workflow-check: keeps older runs: only `relay` runs on a pull-request event, in a group of its own; the other jobs are a dispatch's or a schedule's, and a newer push must not end them
 on:
   pull_request:
     branches: [main]

@@ -9,7 +9,9 @@ import { doesWaitEndIn } from "../board-view/waits-on.ts";
 import { ciViewOf } from "../ci-spend/view.ts";
 import { idleFillQueueView } from "../idle-fill/figures.ts";
 import { liveRunsOf } from "../queue/live-runs.ts";
-import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { mendedResult } from "../queue/mended-request.ts";
+import type { MendableRun, ShownRun } from "../queue/mended-request.types.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import { isTicketWriter } from "../queue/writer-modes.ts";
 import { repositoryHoldOf } from "../repo-holds/holds.ts";
@@ -91,7 +93,7 @@ export function queueView(board: ViewBoard) {
   const places = startPlaces(stored, now);
   const shortRuns = shortRunTurns(stored, now);
   const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repositoryHoldField(entry, stored), ...rereviewingField(entry, pulls), ...startPlaceField(places.get(entry.ticket.key)) }));
-  return { ...queue, entries, shortRuns, live: liveRunsOf(board.store.get()), publishWhen: board.settings.publishWhen, openedPullLog: openedPullLog(stored.runLog), writers: (queue.writers ?? []).filter(isTicketWriter).map(shownWriter), held: board.pool.held?.() ?? null, pulls, claimWarning: board.pool.claimWarning?.() ?? null, hostAlerts: board.pool.hostAlerts?.() ?? [], update: board.update(),
+  return { ...queue, entries, shortRuns, live: liveRunsOf(board.store.get()), publishWhen: board.settings.publishWhen, openedPullLog: openedPullLog(stored.runLog), writers: (queue.writers ?? []).filter(isTicketWriter).map((run, _, runs) => shownWriter(run, runs)), held: board.pool.held?.() ?? null, pulls, claimWarning: board.pool.claimWarning?.() ?? null, hostAlerts: board.pool.hostAlerts?.() ?? [], update: board.update(),
     ...afterMergeQueueView(board.settings.stateDir, (board.now ?? Date.now)()), ...idleFillQueueView(board.settings, (board.now ?? Date.now)()) };
 }
 
@@ -136,12 +138,17 @@ function openedPullLog(runLog: Queue["runLog"] = {}): Readonly<Record<string, re
 }
 
 /**
- * A new-ticket run without its Grill's ticket text and the entries the board wrote into it: the board keeps them to compare, and the page is not sent them (A11-134, HEY-406).
+ * A new-ticket run as the board sends it: without its Grill's ticket text and the entries the board wrote into it, which the board keeps to compare (A11-134, HEY-406), and without what it keeps to read a mended request.
+ * One a retry mended carries the retry's result and names the retry as `mendedBy` (HEY-691).
  * @param run the writer run as the board holds it
+ * @param runs every new-ticket request of the board, `run` among them
  */
-export function shownWriter<Run extends WriterRun>(run: Run): Omit<Run, "startedFrom" | "boardRecords"> {
-  const shown = withoutKeys(run, "startedFrom", "boardRecords");
-  return shown;
+export function shownWriter<Run extends MendableRun>(run: Run, runs: readonly MendableRun[]): ShownRun<Run> {
+  const shown = withoutKeys(run, "startedFrom", "boardRecords", "mended", "retriedBefore");
+  const mended = mendedResult(run, runs);
+  if (mended === undefined) return shown;
+  const { by, ...result } = mended;
+  return { ...shown, ...result, mendedBy: by };
 }
 
 /** A run as the list is sent it: its list fields without those it is not read for (see {@link unreadFields}), its ticket's key, title and address, its last ticket change, and its CI. PURE.
