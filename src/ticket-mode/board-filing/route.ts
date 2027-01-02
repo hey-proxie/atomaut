@@ -5,7 +5,7 @@
  */
 import type { Answer, Body, FilingsBoard, FilingsRequest } from "./route.types.ts";
 import { dismiss } from "./route/dismiss.ts";
-import { list } from "./route/listing.ts";
+import { list, listWithTriage } from "./route/listing.ts";
 import { merge } from "./route/merge.ts";
 import { release } from "./route/release.ts";
 
@@ -18,6 +18,16 @@ export function filingsRoute(board: FilingsBoard, request: FilingsRequest): Answ
   const { method, path } = request;
   if (method === "GET" && path === "/api/filings") return list(board, request.query?.get("state") ?? "held");
   return method === "POST" ? act(board, path, (request.body ?? {}) as Body) : undefined;
+}
+
+/**
+ * `GET /api/filings?triage=1` (HEY-675), or undefined for any other request. It is apart from {@link filingsRoute}, whose routes answer at once: the triage record is read on a thread, so only a caller that asks pays for it.
+ * @param board the board's state, clock and triage settings
+ * @param request the request's method, path and query
+ */
+export function filingsWithTriageRoute(board: FilingsBoard, request: FilingsRequest): Promise<Answer> | undefined {
+  const { method, path, query } = request;
+  return method === "GET" && path === "/api/filings" && query?.has("triage") === true ? listWithTriage(board, query.get("state") ?? "held") : undefined;
 }
 
 /**

@@ -21,3 +21,5 @@ export type WaitingRoundsJson = Readonly<{ waitingRounds: unknown; queued: unkno
 
 /** The check-in with detail: true when the board counts the held findings (HEY-674). */
 export type HeldFindingsJson = { heldFindings: unknown };
+/** The part of the `detail: true` record that says what triage did. */
+export type TriageJson = { triage: unknown };

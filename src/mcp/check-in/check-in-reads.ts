@@ -34,7 +34,7 @@ export async function readCheckIn(board: BoardClient, window: CheckInWindow): Pr
   const { since } = window;
   const [queue, asks, health, signals, filings, host, changes, errors, budget, unqueued, retro, checksHere] = await Promise.all([
     part(readQueue(board)), part(readAsks(board)), part(readHealth(board)), part(readBoardSignals(board)),
-    part(readFilings(board)), part(readHost(board)), part(readChanges(board, window)), part(askErrors(board, { sinceMs: since })), part(readBudget(board)), part(readUnqueued(board)), part(readRetroNews(board)), part(readChecksHere(board)),
+    part(readFilings(board, { triage: true })), part(readHost(board)), part(readChanges(board, window)), part(askErrors(board, { sinceMs: since })), part(readBudget(board)), part(readUnqueued(board)), part(readRetroNews(board)), part(readChecksHere(board)),
   ]);
   return { queue, asks, health, signals, filings, host, changes, errors, budget, unqueued, retro, checksHere };
 }

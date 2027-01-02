@@ -2,6 +2,7 @@
 /**
  * `GET /api/filings` (HEY-160): the held filings, the released and the dismissed, as groups.
  */
+import { triageSeen } from "../../triage/board/seen.ts";
 import { chainsOf } from "../descent/chains.ts";
 import { groupHeld, groupOf } from "../held/held.ts";
 import type { HeldEntry } from "../held/held.types.ts";
@@ -15,6 +16,18 @@ import { readAll } from "./held-read.ts";
 export const FILING_STATES = ["held", "released", "dismissed", "all", "gathered"] as const;
 
 export type FilingState = (typeof FILING_STATES)[number];
+
+/**
+ * {@link list}, with what is seen of triage (HEY-675) beside the counts.
+ * @param board the board's state, clock and triage settings
+ * @param state the word the caller asked for
+ */
+export async function listWithTriage(board: FilingsBoard, state: string): Promise<Answer> {
+  const [status, body] = list(board, state);
+  if (status !== 200) return [status, body];
+  const triage = await triageSeen({ stateDir: board.stateDir, settings: board.triage, now: board.now() });
+  return [status, { ...(body as FilingsView), triage } satisfies FilingsView];
+}
 
 /**
  * The filings in `state`, as groups.

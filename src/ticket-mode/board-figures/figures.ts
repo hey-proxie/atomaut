@@ -19,6 +19,7 @@ import { keptSlots } from "../queue-store/queue/held-back.ts";
 import { nextStarts } from "../queue-store/queue/starts.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { isHeldByWait } from "../stalls/detect.ts";
+import type { TriageFigureReads, TriageOn } from "../triage/board/seen.types.ts";
 import { budgetSamples } from "./budget-figures.ts";
 import type { FigureReads, MakeSample, NextPass, QueuedHold } from "./figures.types.ts";
 import { bottleneck, countTicketWaits } from "./ticket-waits.ts";
@@ -42,6 +43,30 @@ export function boardFigures(host: string, reads: FigureReads): Sample[] {
   return [
     sample("atomaut_slots_used", slotsHeld(queue)), sample("atomaut_slots_total", queue.max), ...runSamples(sample, reads), ...queueSamples(sample, held),
     ...budgetSamples(sample, { ...reads, teams }), ...waitSamples(sample, queue, held), sample("atomaut_bottleneck", bottleneck(held, reads.waits)),
+  ];
+}
+
+/**
+ * The figures of triage (HEY-675) of the board on `host`, from `held` and what is `seen`: how many `findings` are held and since when the oldest serious one (`seriousSince`), and, once a run is recorded, when the last one was and what it did. A run's counts are those of the last that has any, so a run that failed does
+ * not read as one that found nothing. No title or key is in them. PURE.
+ */
+export function triageFigures(host: string, { held: { findings, seriousSince }, seen }: TriageFigureReads): Sample[] {
+  const sample: MakeSample = (name, value, labels = {}) => ({ labels: { __name__: name, host, ...labels }, value });
+  return [
+    sample("atomaut_triage_held_findings", findings),
+    ...(seriousSince === null ? [] : [sample("atomaut_triage_oldest_serious_at_seconds", seriousSince / 1000)]),
+    ...(seen.state === "on" ? lastRunSamples(sample, seen) : []),
+  ];
+}
+
+function lastRunSamples(sample: MakeSample, { last, good, forOwner }: TriageOn): Sample[] {
+  if (last === null) return [];
+  const counted = last.hasCounts ? last : good;
+  const [filed, closed] = counted?.isActed === false ? ["would_file", "would_close"] : ["filed", "closed"];
+  return [
+    sample("atomaut_triage_last_run_at_seconds", last.at / 1000),
+    ...(counted === null ? [] : [sample("atomaut_triage_notes", counted.filed, { result: filed }), sample("atomaut_triage_notes", counted.closed, { result: closed })]),
+    sample("atomaut_triage_notes", forOwner.length, { result: "left_for_owner" }),
   ];
 }
 

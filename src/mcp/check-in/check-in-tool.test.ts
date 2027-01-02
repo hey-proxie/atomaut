@@ -11,7 +11,7 @@ import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes, Work } from "../board/fake-board.test.support.types.ts";
 import { oneLine } from "../cap.ts";
 import { checkInTools, PART_MS } from "./check-in-tool.ts";
-import type { AsksJson, CheckInRecordJson, HeldFindingsJson,PaperworkHoldsJson, TimedWork, TimerDone, WaitingRoundsJson } from "./check-in-tool.types.ts";
+import type { AsksJson, CheckInRecordJson, HeldFindingsJson,PaperworkHoldsJson, TimedWork, TimerDone, TriageJson, WaitingRoundsJson } from "./check-in-tool.types.ts";
 
 const GB = 1024 ** 3;
 const SINCE = NOW - 20 * MINUTE;
@@ -39,7 +39,7 @@ const ROUTES: Routes = {
   "GET /api/health": healthOf({}),
   "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK] },
   "GET /api/board-signals": { at: NOW, signals: [] },
-  "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
+  "GET /api/filings?state=held&triage=1": { at: NOW, state: "held", groups: [] },
   "GET /api/host": HOST,
   [`GET /api/run-changes?since=${SINCE}`]: CHANGES,
   [`GET /api/monitoring/errors?since=${SINCE}`]: ERRORS,
@@ -133,7 +133,7 @@ test("a quiet board answers the lanes and the host, and leaves the empty parts o
 
 test("HEY-609: the check-in counts the gathered findings beside the held filings, and only when there are some", async () => {
   const gathered = { id: "found:A11-1:aa", title: "page 18141", why: "gathered", rule: "saved page", escalation: null, since: NOW, state: "held", members: [{ id: "found:A11-1:aa", runKey: "A11-1", title: "page 18141" }] };
-  const text = await textOf({ ...ROUTES, "GET /api/filings?state=held": { at: NOW, state: "held", groups: [gathered] } });
+  const text = await textOf({ ...ROUTES, "GET /api/filings?state=held&triage=1": { at: NOW, state: "held", groups: [gathered] } });
   assert.match(text.split("\n", 1)[0], / · held filings: 0 · gathered: 1$/);
   assert.doesNotMatch(await textOf(ROUTES), /gathered:/);
 });
@@ -422,9 +422,18 @@ test("HEY-523: the line under Cannot start says that the ticket gives way, and t
   assert.match(text, /Cannot start \(1\):\n- HEY-30: gives way to HEY-12, which is queued/);
 });
 
+test("HEY-675: detail: true carries what triage left for the owner and closed, and the words say its last run under the held findings", async () => {
+  const run = { at: NOW - MINUTE, state: "done", hasCounts: true, isActed: true, filed: 4, closed: 9, tickets: ["A11-1"], failures: [] };
+  const triage = { state: "on", last: run, good: run, forOwner: [{ id: "a", title: "slow login", settles: "one trace" }], closed: [{ id: "b", title: "retry loop", proof: "acme/app#7" }], wouldClose: [] };
+  const counts = { findings: 1, serious: 0, seriousSince: null };
+  const routes = { ...ROUTES, "GET /api/filings?state=held&triage=1": { at: NOW, state: "held", groups: [], counts, triage } };
+  assert.match(await textOf(routes), /^Held findings: 1, none of them a silent failure or a defect\nTriage: last ran 1 min ago: filed 4, closed 9, left 1 for you$/m);
+  assert.deepEqual((JSON.parse(await textOf(routes, { detail: true })) as TriageJson).triage, triage);
+});
+
 test("HEY-674: detail: true carries the held findings' counts", async () => {
   const counts = { findings: 3, serious: 1, seriousSince: NOW - MINUTE };
-  const routes = { ...ROUTES, "GET /api/filings?state=held": { at: NOW, state: "held", groups: [], counts } };
+  const routes = { ...ROUTES, "GET /api/filings?state=held&triage=1": { at: NOW, state: "held", groups: [], counts } };
   const record = JSON.parse(await textOf(routes, { detail: true })) as HeldFindingsJson;
   assert.deepEqual(record.heldFindings, counts);
   assert.match(await textOf(routes), /^Held findings: 3, of them 1 silent failure or defect, the oldest 1 min old$/m);

@@ -5,6 +5,7 @@ import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.type
 import type { PaperworkHold } from "../../ticket-mode/paperwork/held-now.types.ts";
 import type { SendBackCounts } from "../../ticket-mode/paperwork/send-backs.types.ts";
 import type { ToldRepository } from "../../ticket-mode/pull-routes/unqueued-route.types.ts";
+import type { TriageSeen } from "../../ticket-mode/triage/board/seen.types.ts";
 import type { AttentionLane } from "../attention/lanes.types.ts";
 import type { LanedItem } from "../needs-attention.types.ts";
 
@@ -32,6 +33,8 @@ export type CheckIn = Readonly<{
   asks: readonly AskRow[];
   /** How many findings are held (HEY-674), null when the filings were not read or the board gives no counts. */
   heldFindings: HeldCounts | null;
+  /** What triage did (HEY-675), null when the filings were not read or the board says nothing of it. */
+  triage: TriageSeen | null;
   /** The longest wait first; such a round is in no other list. */
   waitingRounds: readonly WaitingRoundRow[];
   slotIdle: readonly SlotIdleRow[];
