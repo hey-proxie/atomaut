@@ -60,14 +60,15 @@ const DEFAULT_CLONES = { "nbl-ui-netbox": "/repos/nbl-ui-netbox", "nbl-ui-platfo
  * @param given.queueWritten the callback run once the queue is written
  * @param given.trustDirs the function that pre-trusts a run's folders
  * @param given.git the git the pool asks, by default the stand-in outside any repository
+ * @param given.competition what a competition of two builds is run with, none by default
  */
-export function setup({ max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], tickets = {}, source: tracker = source, parents = {}, planFirst = [], batch = false, pluginRecord, gh, codeHost, reviewerPort, preflight, now = () => 100, clones = DEFAULT_CLONES, wait, queueWritten, trustDirs, git }: SetupGiven = {}) {
+export function setup({ max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], tickets = {}, source: tracker = source, parents = {}, planFirst = [], batch = false, pluginRecord, gh, codeHost, reviewerPort, preflight, now = () => 100, clones = DEFAULT_CLONES, wait, queueWritten, trustDirs, git, competition }: SetupGiven = {}) {
   const root = temporaryDirectory("ticket-pool-");
   const settings = parseTicketSettings({ clones, stateDir: join(root, "state"), tickets });
   const store = queueStoreOf(initialQueue(max, keys, { parents, planFirst, batch }));
   const { status, screen, fakeHerdr, trusted, recordTrust } = herdrAndTrust();
   const extras = extrasOf({ root, settings, pluginRecord, gh, codeHost, reviewerPort, preflight, wait, queueWritten, git });
-  const dependencies = { trustDirs: trustDirs ?? recordTrust, settings, source: tracker, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr.run, hostFile: "/work/.agent-org/host.json", now, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {}, ...extras };
+  const dependencies = { trustDirs: trustDirs ?? recordTrust, settings, source: tracker, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr.run, hostFile: "/work/.agent-org/host.json", now, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {}, ...extras, ...(competition && { competition }) };
   const pool = createSettledPool(store, dependencies);
   return { settings, pool, restart: () => createSettledPool(store, dependencies), status, fakeHerdr, entry: entryOf(store), store, root, screen, trusted };
 }

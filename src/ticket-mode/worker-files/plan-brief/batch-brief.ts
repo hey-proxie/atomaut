@@ -7,6 +7,7 @@ import { PLANNER_SCOPE_RULE } from "../../brief-text/brief-scope.ts";
 import { findingsText,readLine } from "../../brief-text/brief-ticket-text.ts";
 import { closedWorkText } from "../../brief-text/closed-work-account.ts";
 import { PLANNER_EVIDENCE_BUDGET_RULE } from "../../brief-text/worker-rules/evidence-budget.ts";
+import { STRATEGY_RULE } from "../../competition/board/brief-text.ts";
 import { MOVE_RULE } from "../../pool-ticket-text/after-merge-move.ts";
 import { lessonsText } from "../../retro/lessons-brief.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../../ticket-source/outcome.ts";
@@ -33,6 +34,7 @@ import { claimsSection, cloneNames, plannerInstruction, projectRepositoryLine,un
  * @param brief.claims the paths other tickets hold
  * @param brief.lessons the lessons of the repositories the batch's tickets are planned for, read as the run starts while tickets.lessons is on; none otherwise
  * @param brief.guidance the project guidance of those repositories, or empty
+ * @param brief.competitive whether a plan may ask for two builds
  */
 export function batchPlanBriefText(brief: BatchBriefInputs): string {
   return `${batchHeadText(brief)}${batchRepositoriesText(brief)}${batchInstructionText(brief)}${batchRulesText()}${batchPlansText(brief)}${batchOutcomeText(brief)}`;
@@ -58,7 +60,7 @@ ${claimsSection(claims, BATCH_CLAIMS_BULLET)}${guidance}${lessonsText(lessons, "
 `;
 }
 
-function batchInstructionText({ tickets, run, planDir }: BatchBriefInputs): string {
+function batchInstructionText({ tickets, run, planDir, competitive = false }: BatchBriefInputs): string {
   const keys = tickets.map(({ ticket }) => ticket.key);
   return `## What to do
 
@@ -66,7 +68,7 @@ ${plannerInstruction(run, keys, planDir)}
 
 ${PARENT_ONLY_PLAN}
 
-${PLANNER_DECISIONS}
+${competitive ? `${STRATEGY_RULE}\n\n` : ""}${PLANNER_DECISIONS}
 
 ${PLANNER_SCOPE_RULE}
 

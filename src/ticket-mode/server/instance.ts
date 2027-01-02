@@ -16,6 +16,7 @@ import { defaultDoctor } from "../board-routes/doctor-route.ts";
 import { pressureRead } from "../board-routes/host-route.ts";
 import type { PressureReader } from "../board-routes/host-route.types.ts";
 import { liveClaudeLoginReads } from "../claude-account/claude-login.ts";
+import { liveCompetitionSeams } from "../competition/board/live-seams.ts";
 import { doctorRowsSeam } from "../doctor-rows/write.ts";
 import { fleetStatusVia } from "../fleet-boxes/read.ts";
 import { fleetTrialVia } from "../fleet-trial-waits/call.ts";
@@ -180,7 +181,7 @@ function poolDependenciesOf({ publisher, reviewer, reviewerHeads, reviewerSeen }
 function hostSeams() {
   return {
     serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(),
-    privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable: isHostFileReadable, strayProcesses: liveProcessSeams(),
+    privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable: isHostFileReadable, strayProcesses: liveProcessSeams(), competition: liveCompetitionSeams(),
   };
 }
 

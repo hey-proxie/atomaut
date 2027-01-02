@@ -2,6 +2,7 @@
 import { availableParallelism, loadavg } from "node:os";
 
 import { startsAfterLoginCheck } from "../claude-account/claude-login-hold.ts";
+import { watchCompetitions } from "../competition/board/watching.ts";
 import { markApprovedRounds } from "../decision-rounds/approved-rounds.ts";
 import { fitGate, forgetBoardWaits, recordFitWaits } from "../host-pressure/pool-fit.ts";
 import { lostLine } from "../outside-calls/outage-lines.ts";
@@ -59,7 +60,7 @@ async function stoppedPass(context: PoolContext): Promise<void> {
 }
 
 async function fillPass(context: PoolContext): Promise<void> {
-  await Promise.resolve();
+  await watchCompetitions(context);
   if (hasClosesOut(context)) await closesSettled(context);
   const settling = settleSessions(context);
   if (settling !== null) await settling;

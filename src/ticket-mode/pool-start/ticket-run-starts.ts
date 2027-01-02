@@ -8,6 +8,7 @@ import { join } from "node:path";
 
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { isParked } from "../board-view/waits/crashed-blockers.ts";
+import { isTakenByCompetition } from "../competition/board/competing.ts";
 import { lostLine } from "../outside-calls/outage-lines.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isPlanning, log, messageOf, phaseOf, runPlace, update, updateEach } from "../pool/pool-state.ts";
@@ -255,6 +256,7 @@ async function startRoundOf(context: PoolContext, entry: Entry): Promise<void> {
   const started = await roundToStart(context, entry);
   if (started === null) return;
   const { round, queuedRun } = started;
+  if (await isTakenByCompetition(context, round)) return;
   const writing = writeUnderWay(join(runPlace(context, round).dir, OUTCOME_FILE));
   if (writing !== null) await writing;
   const { folder, dir, resume } = await prepare(context, round);

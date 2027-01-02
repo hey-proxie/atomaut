@@ -1,3 +1,5 @@
+import type { CompetitionCost } from "../competition/board/board.types.ts";
+
 /** Token counts of one turn or round: input, output, cache reads and the two kinds of cache write. */
 export type Tokens = { input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number };
 
@@ -66,6 +68,8 @@ export type OutcomeRecord = Readonly<{
   final: string;
   /** How many of its rounds ended handing it to a person. */
   needsYou: number;
+  /** What the run's competition of two builds used, the loser's included (HEY-641); absent for a run that had none. */
+  competition?: CompetitionCost;
   /** The time its rounds ran, added up: the waits between rounds are not the run's. */
   wallMs: number;
   /** Set when a round or review skipped a line that could have held a usage figure: its tokens are then at least these. */
@@ -77,4 +81,4 @@ export type OutcomeRecord = Readonly<{
 }>;
 
 /** What a run is known by apart from its rounds. */
-export type OutcomeSubject = Readonly<{ ticket: string; model: string; effort: string; repos: readonly string[]; labels: readonly string[]; prs: readonly string[] }>;
+export type OutcomeSubject = Readonly<{ ticket: string; model: string; effort: string; repos: readonly string[]; labels: readonly string[]; prs: readonly string[]; competition?: CompetitionCost }>;

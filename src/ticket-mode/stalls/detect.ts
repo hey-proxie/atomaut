@@ -164,7 +164,7 @@ const newest = (events: readonly LastEvent[]): LastEvent | null => {
  * @param reads the queue, the pull requests' last events, the time now and the timeouts
  */
 function isOwned(entry: Entry, reads: StallReads): boolean {
-  if (isOnWait(entry, reads.now)) return true;
+  if (entry.competing !== undefined || isOnWait(entry, reads.now)) return true;
   return entry.phase === "queued" && (entry.fitWait !== undefined || roundKeptFor(entry, reads.queue.entries) !== null || isHeldOnPurpose(reads.queue) || isHeldByWait(entry, reads.queue) || heldRepositoryOf(entry, reads.queue) !== undefined);
 }
 

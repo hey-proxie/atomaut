@@ -21,6 +21,8 @@ export type WorkBriefInputs = {
   replaced?: string;
   localReviewCommand?: string;
   lessons?: readonly RepositoryLessons[];
+  /** The section on the competition this run had, empty when it had none. */
+  competition?: string;
   /** The project guidance section, empty when the repositories have none. */
   guidance?: string;
 };

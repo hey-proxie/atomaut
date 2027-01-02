@@ -269,7 +269,7 @@ export function unpark(queue: Queue, key: string): Queue {
  * @param queue the board's queue
  */
 export const slotsHeld = (queue: Queue): number =>
-  new Set(queue.entries.filter((entry) => isLive(entry) && !isSlotFree(entry)).map(runOf)).size + (queue.publish !== undefined && LIVE.has(queue.publish.phase) ? 1 : 0) + (queue.writers ?? []).filter(isWriterLive).length;
+  new Set(queue.entries.filter((entry) => (isLive(entry) && !isSlotFree(entry)) || entry.competing !== undefined).map(runOf)).size + (queue.publish !== undefined && LIVE.has(queue.publish.phase) ? 1 : 0) + (queue.writers ?? []).filter(isWriterLive).length;
 
 /**
  * The places of `queue` free to what a person waits for, a due short run or a talk session: a run that started above the limit (HEY-679) takes none of them, so the place that comes free beside it is theirs. PURE.
