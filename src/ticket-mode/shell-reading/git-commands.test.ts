@@ -200,3 +200,14 @@ test("HEY-645: the calls env -S runs are listed", () => {
 test("HEY-645: git's own -S behind env hides no commit", () => {
   assert.deepEqual(commits("env git commit -S -m x"), ["commit"]);
 });
+
+testEach("HEY-707: a ) a nested script did not open closes nothing, inside brackets too, so the reader does not throw and reads on", [
+  { name: "a push before the line with an unclosed backtick", command: "git push\n(`);!", expected: [ONE_PUSH] },
+  { name: "the unclosed backtick alone", command: "(`);!", expected: [] },
+  { name: "a push after the ) in an unclosed backtick", command: "(`);git push`)", expected: [ONE_PUSH] },
+  { name: "bash -c in brackets", command: "(bash -c ');git push')", expected: [ONE_PUSH] },
+  { name: "bash -c in a substitution in brackets", command: "(echo $(bash -c ');git push'))", expected: [ONE_PUSH] },
+  { name: "the directory before eval's )", command: "(cd /a; eval ');git push'); git push", expected: [{ directory: "/a", afterCommit: false }, ONE_PUSH] },
+  { name: "the directory the script moved to", command: "(cd /a; bash -c 'cd /b); git push'); git push", expected: [{ directory: "/b", afterCommit: false }, ONE_PUSH] },
+  { name: "a function and a pipe after the )", command: "&&!(f()&&`||)|!", expected: [] },
+], ({ command, expected }) => assert.deepEqual(pushesOf(command, "/x"), expected));
