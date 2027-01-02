@@ -19,6 +19,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { SAME_REASON_PREFIX } from "../sibling-results/proposal.ts";
 import type { Descent, Dropped, Filing, FilingLedger } from "./ledger.types.ts";
 
 /** The ledger's file name, the board's to write: a run that writes it is refused by the ticket hook. */
@@ -38,8 +39,8 @@ export const FOUND_PREFIX = "found:";
 /** The prefix of the id of an entry of a run's `writer-request.json` (`writer-request:<run key>:<sha256 of the request>`, HEY-161). Like a finding's, it is kept: the file stays in the run's folder and would be queued again. */
 export const WRITER_REQUEST_PREFIX = "writer-request:";
 
-/** Whether the filing `id` is kept whenever it was made, because the file that names it stays: a worker's finding or a run's writer request. */
-const isKeptAlways = (id: string): boolean => id.startsWith(FOUND_PREFIX) || id.startsWith(WRITER_REQUEST_PREFIX);
+/** Whether the filing `id` is kept whenever it was made, because the file that names it stays: a worker's finding, a run's writer request or a finished ticket's shared reason. */
+const isKeptAlways = (id: string): boolean => [FOUND_PREFIX, WRITER_REQUEST_PREFIX, SAME_REASON_PREFIX].some((prefix) => id.startsWith(prefix));
 
 /**
  * The id of the detector item `kind` about `target`. PURE.

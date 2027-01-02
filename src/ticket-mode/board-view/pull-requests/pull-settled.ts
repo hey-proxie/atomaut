@@ -37,13 +37,13 @@ export const isCompletedWithPartialOpen = (entry: ViewEntry): boolean =>
  * @param entry the run, whose own pull requests are read
  */
 export function settledByPulls(entry: ViewEntry): RunStatus | null {
-  const states = pullsOf(entry).map(({ url }) => stateOf(entry, url));
+  const states = pullsOf(entry).map(({ url }) => recordedPullState(entry, url));
   if (states.length === 0 || states.some((state) => !(state === "merged" || state === "closed"))) return null;
   return states.includes("merged") ? "completed" : "cancelled";
 }
 
 /** The state `entry` recorded for the pull request at `url`: by its address as recorded, else by its canonical one, so a record made under another spelling of the address still reads. PURE. */
-function stateOf(entry: ViewEntry, url: string): string | undefined {
+export function recordedPullState(entry: ViewEntry, url: string): string | undefined {
   const exact = entry.pullStates?.[url];
   if (exact !== undefined || entry.pullStates === undefined) return exact;
   const canonical = canonicalPull(url);

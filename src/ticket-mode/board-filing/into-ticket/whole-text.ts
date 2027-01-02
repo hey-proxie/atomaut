@@ -6,6 +6,8 @@ import { join } from "node:path";
 
 import { loadSignals } from "../../board-signals/store.ts";
 import { reposOfEntry } from "../../repo-holds/holds.ts";
+import { readAllLeftovers } from "../../sibling-results/file.ts";
+import { proposalsOf, SAME_REASON_PREFIX } from "../../sibling-results/proposal.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { findingHash, FOUND_FILE } from "../agent-filing/found.ts";
 import { WRITER_REQUEST_FILE, writerRequestId } from "../agent-filing/writer-requests.ts";
@@ -34,11 +36,21 @@ async function sourcesOf(board: FindingsBoard, entries: readonly AskedText[]): P
   const keys = [...new Set(entries.flatMap(({ runKey }) => runKey ?? []))];
   const files = await filesOf(keys.map((key) => ({ key, entry: undefined, dir: ticketDirectory(board, key) })));
   const detected = candidatesOf(loadSignals(board.stateDir));
-  return { runs: new Map(files.map((file) => [file.run.key, file])), detected: new Map(detected.map((each) => [each.id, each])) };
+  const shared = await sharedReasonsOf(board, entries);
+  return { runs: new Map(files.map((file) => [file.run.key, file])), detected: new Map(detected.map((each) => [each.id, each])), shared };
 }
 
-function textOf(board: FindingsBoard, { runs, detected }: Sources, { id, runKey, severity = undefined }: AskedText): WholeText {
+/** What each shared reason of the board in `stateDir` says, by its id, read only when one of `entries` is one. */
+async function sharedReasonsOf({ stateDir }: FindingsBoard, entries: readonly AskedText[]): Promise<ReadonlyMap<string, string>> {
+  if (entries.every(({ id }) => !id.startsWith(SAME_REASON_PREFIX))) return new Map();
+  const { files } = await readAllLeftovers(stateDir);
+  return new Map(proposalsOf(files).map(({ id, description }) => [id, description]));
+}
+
+function textOf(board: FindingsBoard, { runs, detected, shared }: Sources, { id, runKey, severity = undefined }: AskedText): WholeText {
   const recorded = severity ?? null;
+  const reason = shared.get(id);
+  if (reason !== undefined) return { text: reason, severity: recorded, repository: null };
   if (runKey !== null) return ofRun({ id, runKey, file: runs.get(runKey) as RunFiles, severity: recorded, queued: queuedRepository(board, runKey) });
   const candidate = detected.get(id);
   if (candidate === undefined) return missing("the board's signals no longer have this item", recorded, null);

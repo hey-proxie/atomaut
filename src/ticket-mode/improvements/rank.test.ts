@@ -57,6 +57,14 @@ test("problems in three tickets or more are ranked by tickets times extra human 
   ]);
 });
 
+const cause = (id: string, tickets: string[]) => ({ fingerprint: `cause:${id}`, label: "is it one cause?", tickets });
+
+test("HEY-656: a shared reason is a problem of its tickets, ranked from three and shown below", () => {
+  const { ranked, notRanked } = rankingOf({ ...INPUT, causes: [cause("P-1:timing", ["T-1", "T-2", "T-3"]), cause("P-2:timing", ["T-1"])] });
+  assert.deepEqual(ranked.find(({ fingerprint }) => fingerprint === "cause:P-1:timing")?.score, 36);
+  assert.deepEqual(notRanked.find(({ fingerprint }) => fingerprint === "cause:P-2:timing")?.why, "in fewer than 3 tickets");
+});
+
 test("two problems that share tickets are both listed, with the number shared", () => {
   assert.deepEqual(rankingOf(INPUT).ranked[0].shares, [{ fingerprint: "send-back:untested", tickets: 3 }]);
 });

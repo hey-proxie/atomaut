@@ -10,6 +10,7 @@ import { REAL_HELD } from "../../ticket-mode/board-filing/held/held-titles.test.
 import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
 import { withGroupedFilings } from "./filing-items.ts";
+import { laneOf } from "./lanes.ts";
 
 const viewOf = (entries: readonly HeldEntry[]): FilingsView => ({ at: 0, state: "held", groups: groupHeld(entries).map((group): FilingGroupView => ({ ...group, state: "held" })) });
 const raw = (target: string): AttentionItem => ({ kind: "filing-held", key: null, target, reason: "held by the daily cap", since: null, act: "no board action" });
@@ -60,4 +61,13 @@ test("HEY-609: a gathered finding is in the gathered lane, and its act names the
   assert.equal(item.lane, "gathered");
   assert.match(item.reason, /^gathered for a rule, not filed one by one: would file "page 18141"$/);
   assert.match(item.act, /^filing_merge\(ids: \["found:A11-1:aa", …\], into: .*filing_release\(id: "found:A11-1:aa".*filing_dismiss\(id: "found:A11-1:aa"/);
+});
+
+test("HEY-656: a shared reason is in needs you, with the tools that release or dismiss it", () => {
+  const entry: HeldEntry = { id: "same-reason:P-1:timing", title: "3 places give timing as the reason", runKey: null, why: "same-reason", escalation: null, since: 5, tickets: ["T-1"] };
+  const [item] = withGroupedFilings([], viewOf([entry]));
+  assert.equal(item.lane, "needs-you");
+  assert.match(item.reason, /^a person decides: several places give the same reason: would file/);
+  assert.match(item.act, /^filing_release\(id: "same-reason:P-1:timing", confirm: true\) files it now; filing_dismiss/);
+  assert.equal(laneOf({ kind: "filing-held", reason: item.reason }), "needs-you", "from a board that serves only the signals");
 });

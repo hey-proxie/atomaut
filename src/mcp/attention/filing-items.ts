@@ -19,7 +19,7 @@ export function withGroupedFilings(items: readonly AttentionItem[], filings: Fil
 }
 
 /**
- * The item for one group of held filings: in needs you when it is held for an escalation item, else findings waiting. PURE.
+ * The item for one group of held filings: in needs you when only the owner can move it (an escalation item, or a shared reason), else findings waiting. PURE.
  * @param group the held filings that say one thing
  */
 const itemOf = (group: FilingGroupView): AttentionItem => ({
@@ -32,7 +32,7 @@ const itemOf = (group: FilingGroupView): AttentionItem => ({
  * @param group the held filings that say one thing
  */
 function laneOfGroup(group: FilingGroupView): AttentionLane {
-  if (group.why === "escalation") return "needs-you";
+  if (group.why === "escalation" || group.why === "same-reason") return "needs-you";
   return group.why === "gathered" ? "gathered" : "findings-waiting";
 }
 
