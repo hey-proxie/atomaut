@@ -1,0 +1,69 @@
+/**
+ * HEY-706: a reviewer left a one-line fault in its review tree, put in to try the tests, and every later start failed with "Your local changes to the following files would be overwritten by checkout". Asked of real git.
+ */
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { reviewCheckoutPath } from "./reviewer-environment.ts";
+import { prepareReviewCheckoutAsync } from "./reviewer-start-async/checkout.ts";
+import { discardReviewerChanges, isLinkedWorktree } from "./reviewer-start-async/discard.ts";
+
+const PR = 7;
+const SESSION = `reviewer-${PR}`;
+
+/** An origin with pull request 7, a clone of it, and a way to push the pull request's next head. */
+function world() {
+  const root = temporaryDirectory("review-discard-");
+  const origin = join(root, "origin");
+  const clone = join(root, "clone");
+  const push = (text: string) => {
+    writeFileSync(join(origin, "a.ts"), text);
+    fixtureGit(origin, "add", "--", "a.ts");
+    fixtureGit(origin, "commit", "--quiet", "-m", "a");
+    fixtureGit(origin, "update-ref", `refs/pull/${PR}/head`, "HEAD");
+  };
+  fixtureGit(root, "init", "--quiet", "--initial-branch=main", origin);
+  push("first\n");
+  fixtureGit(root, "clone", "--quiet", origin, clone);
+  const journal: string[] = [];
+  const record = (line: string): void => { journal.push(line); };
+  const start = async () => prepareReviewCheckoutAsync({ pr: PR, session: SESSION, root, repoRoot: clone, link: () => null, journal: record });
+  return { clone, push, start, journal, record, tree: reviewCheckoutPath(SESSION, root) };
+}
+
+test("HEY-706: a start throws away what the last reviewer changed in its tree, journals 20 lines of it, and keeps the verdict file", async () => {
+  const { push, start, journal, tree } = world();
+  await start();
+  writeFileSync(join(tree, "a.ts"), Array.from({ length: 40 }, (_, line) => `fault ${line}\n`).join(""));
+  writeFileSync(join(tree, "probe.ts"), "left behind\n");
+  writeFileSync(join(tree, "review-verdict.md"), "verdict\n");
+  push("second\n");
+
+  const answer = await start();
+
+  assert.ok("head" in answer, JSON.stringify(answer));
+  assert.equal(readFileSync(join(tree, "a.ts"), "utf8"), "second\n");
+  assert.equal(existsSync(join(tree, "probe.ts")), false);
+  assert.equal(readFileSync(join(tree, "review-verdict.md"), "utf8"), "verdict\n");
+  assert.equal(journal.length, 1);
+  assert.match(journal[0], /probe\.ts/);
+  assert.match(journal[0], /\+fault 0\n/);
+  assert.equal(journal[0].split("\n").length, 22, "the heading, 20 lines and the count of the rest");
+});
+
+test("HEY-706: a start on a tree nothing was changed in journals nothing, and a folder that is a clone is never thrown away from", async () => {
+  const { clone, push, start, journal, record, tree } = world();
+  await start();
+  push("second\n");
+  await start();
+  assert.deepEqual(journal, []);
+
+  writeFileSync(join(clone, "a.ts"), "a person's work\n");
+  await discardReviewerChanges({ path: clone, head: "HEAD", git: async () => { throw new Error("git was run in a clone"); }, journal: record, isLinkedTree: isLinkedWorktree });
+  assert.equal(readFileSync(join(clone, "a.ts"), "utf8"), "a person's work\n");
+  assert.equal(existsSync(tree), true);
+});

@@ -832,6 +832,8 @@ repository. So after a rename, pointing the clone's origin at the new name is en
 **A reviewer that cannot start is said (HEY-706).** From 10 minutes of refusals at one head, the card reads `review: none yet at <head>, no reviewer since <time>: <why>`. The run is Needs you at once from then when no later try
 can help (the reviewer has no seat for the pull request, or Codex's config cannot be used), and after 60 minutes otherwise. A spent usage limit never asks anyone: its words say when reviews start again.
 
+**A review tree is reset before a start (HEY-706).** A review tree is the board's own and holds nobody's work. Before a start, what the last reviewer changed in it is thrown away, and the board log keeps the first 20 lines of the diff. Untracked `.md`, `.markdown`, `.txt` and `.json` files stay, so a verdict file is not lost. A clone listed in `clones` is never touched.
+
 When the blocker's branch moves (a rebase, review fixes, or a force-push), atomaut merges it into the stacked run's branch. It does that once the worker
 has stopped, for a finished run with its workspace closed, and never while a live worker or a parked run's workspace is open. A run a person stopped, one that
 concluded with nothing more to do, and one whose ticket the tracker settled are left alone, as the base merge and the restack leave them. The merge is plain: atomaut
