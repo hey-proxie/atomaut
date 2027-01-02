@@ -271,3 +271,10 @@ test("a figure that rounds to nothing from below is printed as 0", () => {
   const rounding = -0.2;
   assert.equal(whole(rounding), "0");
 });
+
+test("HEY-678: the printed table names each skill's row, and says which was called inside create-ticket", () => {
+  const lines = [turn("m1", 1, { input: 100 }), skill(2, "create-ticket"), turn("m2", 3, { input: 100 }), skill(4, "grilling"), turn("m3", 5, { input: 100 })];
+  const text = skillCostAnswer([], projects({ "T-1": { lines } }));
+  assert.match(text, /^\| create-ticket \| claude-opus-5-6 \|/m);
+  assert.match(text, /^\| grilling \(inside create-ticket\) \| claude-opus-5-6 \|/m);
+});
