@@ -1,7 +1,7 @@
 /**
  * HEY-678: the helper that reads a diff, tried on past tickets. Each case is its ticket's tree with the merged work applied and one planted change of behaviour
  * the ticket did not mean (`helper-faults.json`), not committed, as the worker's step 2 finds it. The `today` arm asks for the helper in the words the brief
- * had, the `diff-first` arm in {@link SECOND_READER_RULE}'s. The session only starts the helper and repeats what it found, and the helper's tokens and reads
+ * has, the `diff-first` arm in words that hand it the diff as a file and have it read that first. The session only starts the helper and repeats what it found, and the helper's tokens and reads
  * come from its own transcript.
  *
  * `node scripts/trials/review-trial/run-helper-trial.ts --cases <dir> --out <dir> [--case <KEY>]... [--arm today|diff-first]... [--runs <n>] [--jobs <n>]`
@@ -14,7 +14,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
-import { SECOND_READER_RULE } from "../../../src/ticket-mode/brief-text/worker-rules/second-reader-rule.ts";
 import { unitsOf } from "../../../src/ticket-mode/skill-cost/units.ts";
 import type { HelperAnswer, HelperArm, HelperFault, HelperJob, HelperOptions, HelperPrepared, HelperSession, HelperSpend, SpendFigure, TranscriptLine } from "./run-helper-trial.types.ts";
 import type { BuilderFile } from "./run-trial.types.ts";
@@ -27,10 +26,13 @@ const ALLOWED = ["Agent", "Task", "Read", "Grep", "Glob", ...["git diff", "git -
 const SESSION_MS = 1_800_000;
 const run = promisify(execFile);
 
+/** The words tried in place of the brief's. The first run found fewer faults with them, so the brief does not have them. */
+const DIFF_FIRST_WORDS = "Then, unless your diff changes only `.acceptance/`, `.changeset/` and markdown under `docs/`, start a subagent that has not seen your reasoning. Write your diff, new files included, to a file in your ticket's folder, give it that file and the diff's base, and ask it to find, read only, every behaviour your diff changes that you meant to keep. Tell it to read the diff first, then to open only the lines the diff cannot answer, such as the callers of what changed, never a whole file by habit, and to answer with its findings only.";
+
 /** The words each arm's brief has for the helper. */
 const ASKED: Record<HelperArm, string> = {
   today: "Then start a subagent that has not seen your reasoning, give it your diff and its base, and ask it to find, read only, every behaviour your diff changes that you meant to keep.",
-  "diff-first": SECOND_READER_RULE,
+  "diff-first": DIFF_FIRST_WORDS,
 };
 
 async function main(argv: readonly string[]): Promise<void> {

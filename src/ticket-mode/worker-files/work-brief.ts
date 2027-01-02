@@ -14,7 +14,6 @@ import { BREAK_CHECK_RULE } from "../brief-text/worker-rules/break-check-rule.ts
 import { EVIDENCE_BUDGET_RULE } from "../brief-text/worker-rules/evidence-budget.ts";
 import { LIVE_HOST_RULE } from "../brief-text/worker-rules/live-host-rule.ts";
 import { ONE_CALL_LINE } from "../brief-text/worker-rules/one-call-line.ts";
-import { SECOND_READER_RULE } from "../brief-text/worker-rules/second-reader-rule.ts";
 import { CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "../ci-spend/rules.ts";
 import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { localReviewStep } from "../pull-opening/local-review-record.ts";
@@ -158,7 +157,7 @@ function workStepsText({ planned = false, ticket, prReview, keywords = DEFAULT_K
   return `## What to do
 
 ${plannedText({ planned })}1. Find the cause in the code. Fix it, with a test that fails without the fix.
-2. Run the repository's checks on what you changed. ${SECOND_READER_RULE} Fix each real finding with a test that fails without the fix.${prReview === undefined ? " Then run the clean-code-review skill on your diff and fix what it finds." : ""}
+2. Run the repository's checks on what you changed. Then start a subagent that has not seen your reasoning, give it your diff and its base, and ask it to find, read only, every behaviour your diff changes that you meant to keep. Fix each real finding with a test that fails without the fix.${prReview === undefined ? " Then run the clean-code-review skill on your diff and fix what it finds." : ""}
 3. Check your diff against what was asked. List each acceptance criterion in the ticket. Add each decision in its files, its parent's description and its parent's files that applies to this ticket. Find where your diff meets each one, and finish any it misses. If you leave one unmet on purpose, say which and why in the pull request body.
 4. Check what your pull request body will claim. For each behaviour it says you fixed, kept or changed, name the test assertion that checks exactly that behaviour, not a neighbouring value. Run it on the base: a fix must fail there, and a kept behaviour must pass there too. Claim nothing you have no such assertion for, or say it is unchecked. ${BREAK_CHECK_RULE}
 ${commitStep(prReview ?? null)}
