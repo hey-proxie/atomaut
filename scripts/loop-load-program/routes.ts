@@ -25,6 +25,9 @@ const RUN_CHANGES_READ = `/api/run-changes?since=${Date.now() - 3_600_000}`;
 /** The pull requests a person handed the board, as `follow_pr` lists them. */
 const FOLLOWED_READ = "/api/pulls/followed";
 
+/** The pull requests the board holds and what each waits for (HEY-679), from its record. */
+const HELD_READ = "/api/pulls/held";
+
 /** The approved pull requests the queue will not take (HEY-396), as `check_in` reads them. The throwaway host's `gh` refuses, and the refusal is timed like any answer. */
 const UNQUEUED_READ = "/api/pulls/unqueued";
 
@@ -53,11 +56,11 @@ const REPO_FILE_READ = "/api/repo-file?repo=lab&path=README.md";
  */
 export const ROUTES = ["/api/config", "/api/settings", "/api/plugins", "/api/pick", "/api/people", "/api/projects", "/api/search?q=queue", "/api/tickets", "/api/tickets?assignee=me", "/api/tickets?project=web", "/api/parents", "/api/queue", "/api/writer",
   "/api/session-asks", "/api/board-signals", "/api/filings", "/api/unrouted-waits", "/api/health", "/api/interventions", "/api/flakes", "/api/ci-weeks", "/api/outcomes", "/api/suggestion?keys=NBF-1",
-  PULL_RECORD_READ, BOARD_LOG_READ, HOST_READ, BUDGET_READ, PANE_READ, PAGE_ADDRESS_READ, SETTINGS_KEYS_READ, DOCTOR_READ, REPO_FILE_READ, ERRORS_READ, JOURNAL_READ, MONITORING_READ, RUN_CHANGES_READ, FOLLOWED_READ, UNQUEUED_READ];
+  PULL_RECORD_READ, BOARD_LOG_READ, HOST_READ, BUDGET_READ, PANE_READ, PAGE_ADDRESS_READ, SETTINGS_KEYS_READ, DOCTOR_READ, REPO_FILE_READ, ERRORS_READ, JOURNAL_READ, MONITORING_READ, RUN_CHANGES_READ, FOLLOWED_READ, HELD_READ, UNQUEUED_READ];
 
 /**
  * The GET routes the board thread answers (A11-282): `/api/session-asks` marks each check it lists as sent, a change to the checks file, whose one writer is the board thread, and `/api/board-signals` (A11-533) and `/api/filings` (HEY-160) are answered beside it; and
- * `/api/pulls/record` (A11-477) reads one pull request through the board's code host, whose plugins are the board thread's (`mcp-routes.ts`), and `/api/board-log` and `/api/host` (A11-478) and `/api/pane` (A11-479) and `/api/page-address` (A11-480) and `/api/settings/keys` and `/api/doctor` (A11-504) and `/api/repo-file` (A11-505) and `/api/budget` (HEY-143) and `/api/monitoring/errors` (HEY-289) and `/api/monitoring/journal` (HEY-582) and `/api/monitoring/read` (HEY-592) and `/api/run-changes` and `/api/pulls/unqueued` (`check_in`) are answered there too. They are
+ * `/api/pulls/record` (A11-477) reads one pull request through the board's code host, whose plugins are the board thread's (`mcp-routes.ts`), and `/api/board-log` and `/api/host` (A11-478) and `/api/pane` (A11-479) and `/api/page-address` (A11-480) and `/api/settings/keys` and `/api/doctor` (A11-504) and `/api/repo-file` (A11-505) and `/api/budget` (HEY-143) and `/api/monitoring/errors` (HEY-289) and `/api/monitoring/journal` (HEY-582) and `/api/monitoring/read` (HEY-592) and `/api/run-changes` and `/api/pulls/held` (HEY-679) and `/api/pulls/unqueued` (`check_in`) are answered there too. They are
  * timed and shown, and held to no bound: they wait while the board thread is held, as every write does. A session reads them, never a board page.
  */
-export const BOARD_THREAD_ROUTES: readonly string[] = ["/api/session-asks", "/api/board-signals", "/api/filings", PULL_RECORD_READ, BOARD_LOG_READ, HOST_READ, BUDGET_READ, PANE_READ, PAGE_ADDRESS_READ, SETTINGS_KEYS_READ, DOCTOR_READ, REPO_FILE_READ, ERRORS_READ, JOURNAL_READ, MONITORING_READ, RUN_CHANGES_READ, FOLLOWED_READ, UNQUEUED_READ];
+export const BOARD_THREAD_ROUTES: readonly string[] = ["/api/session-asks", "/api/board-signals", "/api/filings", PULL_RECORD_READ, BOARD_LOG_READ, HOST_READ, BUDGET_READ, PANE_READ, PAGE_ADDRESS_READ, SETTINGS_KEYS_READ, DOCTOR_READ, REPO_FILE_READ, ERRORS_READ, JOURNAL_READ, MONITORING_READ, RUN_CHANGES_READ, FOLLOWED_READ, HELD_READ, UNQUEUED_READ];
