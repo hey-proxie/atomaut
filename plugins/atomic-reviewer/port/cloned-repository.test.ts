@@ -5,6 +5,7 @@ import { cloneKeys } from "../../../src/herdr-agents/derived-name.ts";
 import { HOST_CONFIG_ENV, hostConfigPath } from "../../../src/host/host-config.ts";
 import { present } from "../../../src/lib/present.ts";
 import type { ReviewerPort } from "../../../src/plugins/contracts/reviewer.types.ts";
+import { cloneOfRepository } from "../../../src/project/declared-clone.ts";
 import { homeProjectDeclaration } from "../../../src/project/project-config.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
 import { INSIDE } from "../../../src/review/review-trust.ts";
@@ -98,11 +99,16 @@ test("a declared repository whose name is also a clone keeps its declared key, w
   assert.deepEqual(made.spawned[0].env, { ATOMAUT_INSTANCE: "work" }, "the spawn names this instance for the door's claim, and no repository, as it did not before");
 });
 
+/** An origin reader for clones none of whose origins can be read. */
+const noOrigin = (): undefined => undefined;
+
 test("clonedSeatOf takes a clone only of the primary's owner, gives it the key `cloneKeys` made, and refuses a clone named as a declared key, which is that repository's checkout", () => {
   const clones = { plugin: "/repos/plugin", ".github": "/repos/github", github: "/repos/github-clone" };
   const codes = [{ key: "", repo: `${OWNER}/${OWNER}` }, { key: "github", repo: `${OWNER}/.github` }];
   const keys = cloneKeys(clones, codes.map((code) => code.key));
-  const seat = (repository: string) => clonedSeatOf(repository, { owner: OWNER, clones, codes, keys });
+  const originOf = noOrigin;
+  const cloneOf = (repository: string) => cloneOfRepository(clones, repository, { code: codes, owner: OWNER, remote: originOf });
+  const seat = (repository: string) => clonedSeatOf(repository, { owner: OWNER, clones, code: codes, keys, cloneOf, originOf });
   assert.deepEqual(seat(`${OWNER}/plugin`), { key: "plugin", clone: "/repos/plugin" });
   assert.equal(seat("someone-else/plugin"), null, "another owner's repository is no clone of this org's");
   assert.equal(seat(`${OWNER}/not-cloned`), null, "a repository the host does not clone is no seat");

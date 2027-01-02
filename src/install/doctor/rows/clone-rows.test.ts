@@ -116,3 +116,22 @@ test("A11-292: doctor asks the project's repositories only of a host that has a 
   const unread = await diagnose(dependencies({ readFile: () => withClones({ netbox: "/src/netbox" }), declaredRepositories: async () => { throw new Error("ENOENT: project.json\nsecond line"); } }));
   assertRow(byName(unread), "repository clones", { ok: false, detail: "the project's repositories cannot be read (ENOENT: project.json)" });
 });
+
+const FORESAY_ORIGIN = "https://github.com/a11ign/foresay.git";
+const renamedHost = (clones: Record<string, string>, repository: string, key = "announcement-emulator") => dependencies({ readFile: () => withClones(clones), cloneRemotes: remoteReaderOf({ "/c/a": FORESAY_ORIGIN }),
+  declaredRepositories: async () => [{ key: "", repo: "a11ign/a11ign" }, { key, repo: repository }] });
+
+test("HEY-706: doctor warns once when project.json still declares the old name of a clone, and says what to change", async () => {
+  const checks = await diagnose(renamedHost({ "announcement-emulator": "/c/a", foresay: "/c/a" }, "a11ign/announcement-emulator"));
+  const rows = checks.filter((check) => check.name.startsWith("declaration of "));
+  assert.deepEqual(rows.map((row) => [row.name, row.warning, row.detail, row.fix]), [["declaration of a11ign/foresay", true,
+    "project.json declares a11ign/announcement-emulator for a clone whose origin is a11ign/foresay", "change a11ign/announcement-emulator to a11ign/foresay in `code` of project.json"]]);
+});
+
+test("HEY-706: a renamed clone the board can review has no row, whether declared by its new name or not declared", async () => {
+  const declared = await diagnose(renamedHost({ "old-name": "/c/a" }, "a11ign/foresay", "emulator"));
+  assert.deepEqual(declared.filter((check) => check.name === "clone of a11ign/foresay").map((row) => [row.ok, row.detail]), [[true, "/c/a, found from the reviewer label `reviewer-emulator-1`"]]);
+  assert.deepEqual(declared.filter((check) => check.name.startsWith("declaration of ")), []);
+  const undeclared = await diagnose(renamedHost({ "announcement-emulator": "/c/a" }, "a11ign/lab", "lab"));
+  assert.deepEqual(undeclared.filter((check) => check.name.includes("foresay") || check.name === "clone announcement-emulator"), []);
+});

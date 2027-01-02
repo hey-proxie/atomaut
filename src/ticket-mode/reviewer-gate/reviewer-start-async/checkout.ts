@@ -4,6 +4,7 @@
 import { existsSync } from "node:fs";
 
 import { INSIDE, OUTSIDE } from "../../../review/review-trust.ts";
+import { log } from "../../pool/journal-entry.ts";
 import { reviewTreeLocation } from "../review-tree/review-checkout.ts";
 import type { ReviewRefusal } from "../review-tree/review-checkout.types.ts";
 import { fetchReviewHead } from "../review-tree/review-head-fetch.ts";
@@ -12,6 +13,8 @@ import type { CheckoutDependenciesAsync } from "../reviewer-start-async.types.ts
 import { checkoutMismatch,checkoutRefusal, checkoutRefusedBecause, linkedCheckout, OUTSIDE_CHECKOUT_NOTE, REVIEW_GIT } from "../reviewer-start-steps.ts";
 import type { CheckoutAnswer } from "../reviewer-start-steps.types.ts";
 import type { PlaceCheckoutRequest,PrepareCheckoutRequest, TreeCheckout } from "./checkout.types.ts";
+import { discardReviewerChanges, isLinkedWorktree } from "./discard.ts";
+import type { DiscardRequest } from "./discard.types.ts";
 import { defaultGitAsync } from "./real-programs.ts";
 import { linkReviewTreeAsync } from "./tree-dependencies.ts";
 
@@ -37,6 +40,7 @@ import { linkReviewTreeAsync } from "./tree-dependencies.ts";
  * #1311: AN OUTSIDE TREE GETS NO DEPENDENCIES. The dependency step puts the host's `node_modules` under the tree, and a stranger's pull request
  * has no business being run against them: the outside reviewer reads the text and runs nothing, so nothing here is linked for it.
  *
+ * HEY-706: what the last reviewer left changed in a tree that is there is thrown away first ({@link discardReviewerChanges}); only this start does so, not the re-point of a live reviewer.
  * Given `expected` (HEY-262), a head whose pull reference cannot be fetched is fetched from its branch ({@link fetchReviewHead}).
  *
  * @param request the pull request, its session and the checkout's dependencies
@@ -49,14 +53,16 @@ import { linkReviewTreeAsync } from "./tree-dependencies.ts";
  * @param request.repoRoot the clone the tree is made from, when the caller names one
  * @param request.link links the tree's dependencies; the async step by default
  * @param request.expected the head the port expects the pull request to be at, when given
+ * @param request.journal writes a line to the board's journal
+ * @param request.isLinkedTree tells whether a folder is a linked worktree
  */
-export async function prepareReviewCheckoutAsync({ pr, session, trust = INSIDE, git = defaultGitAsync, exists = existsSync, root = REVIEW_CHECKOUT_ROOT, repoRoot: given, link, expected }:
+export async function prepareReviewCheckoutAsync({ pr, session, trust = INSIDE, git = defaultGitAsync, exists = existsSync, root = REVIEW_CHECKOUT_ROOT, repoRoot: given, link, expected, journal = log, isLinkedTree = isLinkedWorktree }:
   PrepareCheckoutRequest & CheckoutDependenciesAsync): Promise<CheckoutAnswer> {
   const path = reviewCheckoutPath(session, root);
   const where = reviewTreeLocation(session, given);
   if ("refusal" in where) return where;
   const { repoRoot, ref: refOf } = where;
-  return checkoutOrRefusalAsync({ pr, path, repoRoot, ref: refOf(pr), trust, git, exists, link, expected });
+  return checkoutOrRefusalAsync({ pr, path, repoRoot, ref: refOf(pr), trust, git, exists, link, expected, journal, isLinkedTree });
 }
 
 async function checkoutOrRefusalAsync(request: TreeCheckout): Promise<CheckoutAnswer> {
@@ -67,21 +73,26 @@ async function checkoutOrRefusalAsync(request: TreeCheckout): Promise<CheckoutAn
   }
 }
 
-async function checkoutTreeAsync({ pr, path, repoRoot, ref, trust, git, exists, link = linkReviewTreeAsync, expected }: TreeCheckout): Promise<CheckoutAnswer> {
+async function checkoutTreeAsync({ pr, path, repoRoot, ref, trust, git, exists, link = linkReviewTreeAsync, expected, journal, isLinkedTree }: TreeCheckout): Promise<CheckoutAnswer> {
   const unfetched = await fetchReviewHead({ run: (arguments_) => git("git", ["-C", repoRoot, ...arguments_]), pr, ref, expected });
   if (unfetched !== null) return checkoutRefusedBecause(pr, path, unfetched);
   const headOutput = await git("git", ["-C", repoRoot, ...REVIEW_GIT.head(ref)]);
   const head = headOutput.trim();
-  const moved = await placeCheckoutAsync({ pr, path, repoRoot, head, git, exists });
+  const moved = await placeCheckoutAsync({ pr, path, repoRoot, head, git, exists, journal, isLinkedTree });
   if (moved !== null) return moved;
   if (trust === OUTSIDE) return { path, head, note: OUTSIDE_CHECKOUT_NOTE };
   return linkedCheckout({ pr, path, head }, await link({ path, repoRoot }));
 }
 
-async function placeCheckoutAsync({ pr, path, repoRoot, head, git, exists }: PlaceCheckoutRequest): Promise<ReviewRefusal | null> {
-  if (exists(path)) await git("git", ["-C", path, ...REVIEW_GIT.detach(head)]);
-  else await git("git", ["-C", repoRoot, ...REVIEW_GIT.add(path, head)]);
+async function placeCheckoutAsync({ pr, path, repoRoot, head, git, exists, journal, isLinkedTree }: PlaceCheckoutRequest): Promise<ReviewRefusal | null> {
+  await (exists(path) ? moveTreeAsync({ path, head, git, journal, isLinkedTree }) : git("git", ["-C", repoRoot, ...REVIEW_GIT.add(path, head)]));
   const atOutput = await git("git", ["-C", path, ...REVIEW_GIT.at()]);
   const at = atOutput.trim();
   return checkoutMismatch({ pr, path, head, at, present: () => exists(path) });
+}
+
+/** Moves the tree that is there to the head `request` names, with what was changed in it thrown away. */
+async function moveTreeAsync(request: DiscardRequest): Promise<string> {
+  await discardReviewerChanges(request);
+  return request.git("git", ["-C", request.path, ...REVIEW_GIT.detach(request.head)]);
 }

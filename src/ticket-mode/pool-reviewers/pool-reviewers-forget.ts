@@ -2,6 +2,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { splitHeadKey } from "../reviewer-port/reviewer-port.ts";
 import { CLAIM_PROBLEM } from "./reviewer-look/pull-read.ts";
 import { showStartRefusals } from "./reviewer-look/refusal-card.ts";
+import { forgetStandingRefusals } from "./reviewer-look/standing-refusal.ts";
 import { reviewLabel } from "./reviewer-start-attempts/fit-wait.ts";
 import { rememberReviewers } from "./reviewer-start-attempts/memory-file.ts";
 
@@ -14,6 +15,7 @@ export function forgetUnlistedReads(context: PoolContext, listed: Set<string>): 
   for (const url of pullReads.keys()) if (!listed.has(url)) pullReads.delete(url);
   forgetReviewWaits(context, listed);
   forgetClosedRefusals(context, listed);
+  for (const url of forgetStandingRefusals(context, listed)) showStartRefusals(context, url);
   for (const key of context.greenSeen.keys()) if (!listed.has(splitHeadKey(key).url)) context.greenSeen.delete(key);
 }
 

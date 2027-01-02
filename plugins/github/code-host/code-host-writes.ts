@@ -7,6 +7,7 @@ import { isPullRequestHeldAsync, isPullRequestReleasedAsync } from "../merge-flo
 import { updateBranchAsync } from "../merge-flow/update-branch.ts";
 import { closePullAsync, commentOnPullAsync } from "../pulls/close-pull.ts";
 import { pullOf as pullAt } from "../pulls/pull-feedback/pull-address.ts";
+import { setPullNoticeAsync } from "../pulls/pull-notice.ts";
 import { isNowDraftAsync, isNowUndraftedAsync } from "../pulls/set-draft.ts";
 import { readReviewClaims, writeReviewClaim } from "../reviews/review-claims.ts";
 import { requestStackMergeAsync } from "../stack/stack-merge.ts";
@@ -32,6 +33,18 @@ export function pullWritesOf({ ghAsync, writingAsync, snapshots }: HostSeams) {
     commentOnPull: (url, comment) => writingAsync(repositoriesOf(url), () => commentOnPullAsync(url, comment, ghAsync)),
     setDraft: (url, isDraft) => writingAsync(repositoriesOf(url), () => (isDraft ? isNowDraftAsync(url, ghAsync) : isNowUndraftedAsync(url, ghAsync))),
     refreshPull: (url, options) => forgetOne(snapshots, url, options),
+  } satisfies Partial<CodeHost>;
+}
+
+/**
+ * The board's one notice on a pull request, edited in place.
+ * @param seams what the operations are made over
+ * @param seams.ghAsync the runner that does not hold the process still
+ * @param seams.writingAsync the same, for a write that answers a promise
+ */
+export function noticeWritesOf({ ghAsync, writingAsync }: HostSeams) {
+  return {
+    setPullNotice: (url, notice) => writingAsync(repositoriesOf(url), () => setPullNoticeAsync(url, notice, ghAsync)),
   } satisfies Partial<CodeHost>;
 }
 

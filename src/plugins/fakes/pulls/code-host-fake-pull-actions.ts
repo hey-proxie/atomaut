@@ -71,17 +71,41 @@ function subscribeOf(subscribers: Subscriber[]): Required<Pick<CodeHost, "subscr
  * @param scope.calls where each read is recorded
  * @param scope.login the account the fake acts as, or null
  */
-export function commentsOf(scope: CommentsScope): Required<Pick<CodeHost, "commentOnPull">> {
+export function commentsOf(scope: CommentsScope): Required<Pick<CodeHost, "commentOnPull" | "setPullNotice">> {
   return {
+    ...noticesOf(scope),
     async commentOnPull(url, comment) {
       scope.calls.push(`commentOnPull ${url}`);
-      const pull = scope.pulls.get(url);
-      if (pull === undefined) throw new Error(`fake code host: no pull request ${url}`);
-      if (scope.state.refusals.has(url)) throw new Error(scope.state.refusals.get(url));
-      scope.state.posted.push({ url, comment });
-      if (scope.login !== null) pull.replies = [...pull.replies, { author: scope.login, at: Date.now(), url: `${url}#comment-${scope.state.posted.length}`, text: comment }];
+      writeComment(scope, url, comment);
     },
   };
+}
+
+function writeComment({ pulls, state, login }: CommentsScope, url: string, comment: string): void {
+  const pull = pulls.get(url);
+  if (pull === undefined) throw new Error(`fake code host: no pull request ${url}`);
+  if (state.refusals.has(url)) throw new Error(state.refusals.get(url));
+  state.posted.push({ url, comment });
+  if (login !== null) pull.replies = [...pull.replies, { author: login, at: Date.now(), url: `${url}#comment-${state.posted.length}`, text: comment }];
+}
+
+/** The one notice of the account on a pull request, over what a test seeded for the comments (`scope`): it is edited in place. */
+function noticesOf(scope: CommentsScope): Required<Pick<CodeHost, "setPullNotice">> {
+  return {
+    async setPullNotice(url, notice) {
+      scope.calls.push(`setPullNotice ${url}`);
+      writeNotice(scope, url, notice);
+    },
+  };
+}
+
+function writeNotice({ pulls, state, login }: CommentsScope, url: string, { marker, body }: Parameters<Required<CodeHost>["setPullNotice"]>[1]): void {
+  const pull = pulls.get(url);
+  if (pull === undefined) throw new Error(`fake code host: no pull request ${url}`);
+  if (state.refusals.has(url)) throw new Error(state.refusals.get(url));
+  const own = pull.replies.findLast((reply) => reply.author === login && reply.text.startsWith(marker));
+  const written = { author: login ?? "", at: Date.now(), url: `${url}#comment-notice`, text: body };
+  pull.replies = own === undefined ? [...pull.replies, written] : pull.replies.map((reply) => (reply === own ? { ...reply, text: body } : reply));
 }
 
 /**

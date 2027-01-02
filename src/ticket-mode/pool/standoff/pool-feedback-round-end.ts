@@ -13,7 +13,7 @@ import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { replyAuthorsOf, standingBlock } from "../../reviewer-port/reviewer-port.ts";
 import { stoppedRoundStop } from "../../round-limits/feedback-round-end.ts";
 import type { BlockedPull } from "../../round-limits/feedback-round-end.types.ts";
-import { isRereviewComment } from "../../round-limits/standoff-words.ts";
+import { isBoardsOwnComment } from "../../round-limits/standoff-words.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { blockTextOf } from "./pool-deciding.ts";
@@ -68,7 +68,7 @@ async function blockedPull(context: PoolContext, url: string, round: Round): Pro
 async function repliesSince(context: PoolContext, url: string, { since, self }: ReplyWindow): Promise<number> {
   const replies = await context.codeHost.readReplies(url, { since, authors: replyAuthorsOf(self) });
   if (replies === null) throw new Error("its replies could not be read");
-  return replies.filter(({ text }) => !isRereviewComment(text)).length;
+  return replies.filter(({ text }) => !isBoardsOwnComment(text)).length;
 }
 
 /** The findings a round about to start on the blocks of the pull requests `urls` answers. `context` is the pool. */

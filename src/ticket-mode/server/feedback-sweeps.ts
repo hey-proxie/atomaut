@@ -2,6 +2,7 @@
  * The cadences of the board's timers (A11-106, A11-306) and the sweeps `serve` schedules on them: each sweep, the line its failure is said as, and the interval it runs on.
  */
 import { CLONE_INSTALL_MS } from "../clone-install/sweep.ts";
+import { REVIEW_LOOK_MS } from "../held-pulls/review-look.ts";
 import { isBoardStopping } from "../pool/board-stop.ts";
 import { log } from "../pool/pool-state.ts";
 import type { BoardSweeps, EverySchedule, FeedbackPool, FeedbackSweep, LedgerSweepsGiven, Settled, StalledReviewersGiven, SweepRun, TurnRun } from "./feedback-sweeps.types.ts";
@@ -69,6 +70,7 @@ function optionalPoolSweeps(pool: FeedbackPool): FeedbackSweep[] {
     ...(pool.cloneMissing === undefined ? [] : [{ sweep: () => pool.cloneMissing?.(), failure: "the organisation's repositories could not be cloned" }]),
     ...(pool.startGreenReviewers === undefined ? [] : [{ sweep: () => pool.startGreenReviewers?.(), failure: "the reviewers of green pull requests could not be started", ms: REVIEW_START_MS }]),
     ...stalledReviewerSweeps(pool),
+    ...(pool.lookForReviews === undefined ? [] : [{ sweep: () => pool.lookForReviews?.(), failure: "the requested changes that wait for a round could not be looked for", ms: REVIEW_LOOK_MS }]),
     ...(pool.keepRunsCapped === undefined ? [] : [{ sweep: () => pool.keepRunsCapped?.(), failure: "the panes' run scopes and OOM scores could not be checked", ms: REVIEW_START_MS }]),
   ];
 }

@@ -5,6 +5,7 @@
 import { ciDaysPath } from "../../ci-spend/ledger.ts";
 import { ciLedgerSweep } from "../../ci-spend/ledger-sweep.ts";
 import { CLONE_INSTALL_MS, cloneInstallSweep } from "../../clone-install/sweep.ts";
+import { REVIEW_LOOK_MS } from "../../held-pulls/review-look.ts";
 import { operatorOf } from "../../operator/sweep.ts";
 import { historySweep } from "../../queue-store/history.ts";
 import type { IsStopping, ScheduledRun } from "../../server.types.ts";
@@ -36,7 +37,7 @@ function scheduleSweep(run: ScheduledRun, ms: number): void {
 
 /** The setting that overrides the interval `ms` of a sweep. */
 export function overrideOf(ms: number): string {
-  const named = new Map([[REVIEW_START_MS, "REVIEW_START_MS"], [STALL_LOOK_MS, "STALL_LOOK_MS"], [CLONE_INSTALL_MS, "CLONE_INSTALL_MS"]]);
+  const named = new Map([[REVIEW_START_MS, "REVIEW_START_MS"], [STALL_LOOK_MS, "STALL_LOOK_MS"], [CLONE_INSTALL_MS, "CLONE_INSTALL_MS"], [REVIEW_LOOK_MS, "REVIEW_LOOK_MS"]]);
   return named.get(ms) ?? "FEEDBACK_MS";
 }
 

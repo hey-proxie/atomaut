@@ -19,7 +19,7 @@ export const NOTICE_FILE = "clone-organisation-notice";
 export const STOPPED_WORDS = "the board no longer clones the repositories of the organisation by itself: it clones only the ones a person picked. To have it clone them all again, set `tickets.cloneOrganisation` to true in the host file";
 
 /** How a person allows one repository that has no clone here. */
-const ALLOW = "Add it to `clones` (run `atomaut onboard` and pick it, then restart the board), or set `tickets.cloneOrganisation` to true in the host file.";
+const ALLOW = "Add it to `clones` (run `atomaut onboard` and pick it; the board reads `clones` again within a minute), or set `tickets.cloneOrganisation` to true in the host file.";
 
 /** Why a repository was not cloned while the setting is off, with how to allow it. */
 export const NOT_PICKED_WORDS = `it has no clone on this machine, and the board clones only the repositories a person picked. ${ALLOW}`;

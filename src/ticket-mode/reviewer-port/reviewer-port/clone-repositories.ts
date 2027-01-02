@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 
 import { sandboxGitEnvironment } from "../../../lib/git-environment.ts";
 import { realExecAsync } from "../../../plugins/programs/real-seams.ts";
-import { repositoryOfClone } from "../../../project/declared-clone.ts";
+import { cloneOfRepository, repositoryOfClone } from "../../../project/declared-clone.ts";
 import { isReviewerGateLoaded, reviewerGate } from "../gate-modules.ts";
 import type { Clock, OriginReader,OriginRun } from "../reviewer-port.types.ts";
 import type { ClonedRepository,Clones, KeptOrigin, OriginAnswer, OriginReads } from "./clone-repositories.types.ts";
@@ -73,26 +73,14 @@ function originIn({ status, stdout }: OriginAnswer, before: string | undefined):
  * The `origin` URL of the clone at `path` as {@link warmOrigins} last read it. IT SPAWNS NOTHING (A11-433): it once read a clone the cache missed with a synchronous `git`, on the board thread. An answer older than
  * {@link ORIGIN_KEPT_MS} is still the last one read, since a clone's remote does not change under the board.
  */
-function keptOriginOf(path: string): string | undefined {
+export function keptOriginOf(path: string): string | undefined {
   return origins.get(path)?.url;
 }
 
-/** The key under which `clones` lists the clone of `repository` (`owner/name`), or undefined when it lists none: a writer places a ticket by this key. `remote` is the reader {@link warmOrigins} answers. */
+/** The key under which `clones` lists the clone of `repository` (`owner/name`), or undefined when it lists none: a writer places a ticket by this key, and two keys for one repository answer one (HEY-706). `remote` is the reader {@link warmOrigins} answers. */
 export function cloneKeyForRepository(clones: Clones, repository: string, remote: OriginReader): string | undefined {
-  return repositoriesOfClones(clones, remote).find((cloned) => cloned.repository === repository)?.key;
-}
-
-/**
- * Each clone of `clones` with the repository it is the checkout of: the declaration's, else its remote's, else its key taken as a name under the primary's owner (A11-360).
- *
- * @param clones the host's clones, by key
- * @param remote the reader {@link warmOrigins} answers
- */
-function repositoriesOfClones(clones: Clones, remote: OriginReader): ClonedRepository[] {
   const { config, identity } = reviewerGate();
-  const owner = identity.REPO.split("/", 1)[0];
-  const code = config.homeProjectDeclaration().code;
-  return Object.entries(clones).map(([key, path]) => ({ key, repository: repositoryOfClone(key, path, { code, remote }) ?? `${owner}/${key}` }));
+  return cloneOfRepository(clones, repository, { code: config.homeProjectDeclaration().code, owner: identity.REPO.split("/", 1)[0], remote })?.key;
 }
 
 /**
@@ -120,5 +108,21 @@ function remoteRepositoryOf(key: string, path: string, remote: OriginReader): st
  */
 export function reviewedRepositoriesOf(clones: Clones, remote: OriginReader): string[] {
   const { config, identity } = reviewerGate();
-  return [...new Set([identity.REPO, ...config.homeProjectDeclaration().code.map((declared) => declared.repo), ...repositoriesOfClones(clones, remote).map(({ repository }) => repository)])];
+  return oncePerRepository([identity.REPO, ...config.homeProjectDeclaration().code.map((declared) => declared.repo), ...repositoriesOfClones(clones, remote).map(({ repository }) => repository)]);
+}
+
+/** `repositories` with each listed once, in its first spelling: GitHub's names are the same in any case, and an origin may spell one unlike the declaration. PURE. */
+const oncePerRepository = (repositories: readonly string[]): string[] => new Map(repositories.toReversed().map((repository) => [repository.toLowerCase(), repository])).values().toArray().toReversed();
+
+/**
+ * Each clone of `clones` with the repository it is the checkout of: its remote's, else the declaration's, else its key taken as a name under the primary's owner (A11-360).
+ *
+ * @param clones the host's clones, by key
+ * @param remote the reader {@link warmOrigins} answers
+ */
+function repositoriesOfClones(clones: Clones, remote: OriginReader): ClonedRepository[] {
+  const { config, identity } = reviewerGate();
+  const owner = identity.REPO.split("/", 1)[0];
+  const code = config.homeProjectDeclaration().code;
+  return Object.entries(clones).map(([key, path]) => ({ key, repository: repositoryOfClone(key, path, { code, remote }) ?? `${owner}/${key}` }));
 }

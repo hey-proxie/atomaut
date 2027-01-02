@@ -17,7 +17,7 @@ import { boardFiguresWhenRunning, boardHealthChecks, drawChecks, flakyTestsCheck
 import { ok, withRepair } from "./rows/check-row.ts";
 import type { Check } from "./rows/check-row.types.ts";
 import { pluginChecks, pluginsOf } from "./rows/claude-plugin-rows.ts";
-import { cloneKeyChecks, organisationCloneCheck, repositoryCloneChecks } from "./rows/clone-rows.ts";
+import { cloneKeyChecks, organisationCloneCheck, repositoryCloneChecks, staleDeclarationChecks } from "./rows/clone-rows.ts";
 import { standingFolderChecks } from "./rows/folder-rows.ts";
 import { herdrPlaceOf, herdrRow, herdrScopeChecks, herdrUpkeepChecks } from "./rows/herdr-rows.ts";
 import { aliasChecks, hostCheck, hostText } from "./rows/host-file-rows.ts";
@@ -102,6 +102,7 @@ async function cloneRows({ settings, noProject }: Services, dependencies: Doctor
     ...organisationCloneCheck(settings, dependencies),
     ...(await originChecks(settings, dependencies)),
     ...(noProject ? [] : await cloneKeyChecks(settings, dependencies)),
+    ...(noProject ? [] : await staleDeclarationChecks(settings, dependencies)),
   ];
 }
 
