@@ -19,6 +19,7 @@ import { tellDecision } from "../decision-telling/tell-decision.ts";
 import { followingOf } from "../followed-pulls/following.ts";
 import { lookAtFollowed } from "../followed-pulls/look.ts";
 import { refreshLine } from "../github-line/live.ts";
+import { lookForReviews } from "../held-pulls/review-look.ts";
 import { heldForFit, isWaitingOnFleetJob, phaseOfRun, tellRun } from "../host-pressure/pool-fit.ts";
 import { noteCommandStopped } from "../host-pressure/pressure-watch/pool-stopped.ts";
 import type { CommandStoppedBody } from "../host-pressure/pressure-watch/pool-stopped.types.ts";
@@ -160,6 +161,7 @@ function watchActions(context: PoolContext) {
   return {
     tick: () => runPass(context),
     watchFeedback: () => restackThenWatch(context),
+    lookForReviews: () => lookForReviews(context, (repository) => watchFeedback(context, repository)),
     keptWatchDone: () => context.keptSweep.settled(),
     reconcile: async () => { await refreshLine(context); return readoptRuns(context); },
     keepRunsCapped: () => keepRunsCapped(context),

@@ -131,6 +131,14 @@ test("HEY-495: a reply by the worker's account starts the count of moves over, a
   assert.equal(run.run().outcome?.kind, "needs-human");
 });
 
+test("HEY-679: the board's comment on why it holds the pull request starts no count of moves over", async () => {
+  const run = await movedThreeTimes();
+  const author = present(await run.host.readOwnLogin(), "the login of the worker's own account");
+  run.pull.replies = [{ author, at: T0 + 65 * MIN, url: `${run.url}#comment-1`, text: "<!-- board-hold -->\nHeld by the board since 14:04Z." }];
+  await run.declare(230);
+  assert.equal(run.run().outcome?.kind, "needs-human");
+});
+
 test("HEY-495: replies that cannot be read escalate nothing, and the next read asks again", async () => {
   const run = await movedThreeTimes();
   const read = run.host.readReplies.bind(run.host);

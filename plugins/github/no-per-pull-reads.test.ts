@@ -20,6 +20,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
   "pulls/merged-findings.ts": "the diff of a merged pull request: the REST read of `pulls/<n>` asked for a diff, through the conditional reads, so it costs nothing after the first (a diff is content, not state, and is not in a snapshot)",
   "pulls/pull-merge.ts": "`readPullMerge` (HEY-171), done on an event: one `gh pr view` for the state, the merge time and the merge commit of a finished run's pull request, at most every ten minutes for each pull request and once for each merge the run log holds, where the snapshot holds neither the time nor the commit",
   "pulls/set-draft.ts": "`setDraft` (HEY-561), done on an event: one `gh pr view` for the draft state right after it was changed, which a snapshot taken before the write cannot answer",
+  "pulls/pull-notice.ts": "`setPullNotice` (HEY-679), done on an event: one `gh pr view` for the comments when what a held pull request waits for changes, to edit the notice already there; the snapshot holds no comment's id",
   "pulls/past-pull.ts": "`pastPullOf` (HEY-637), asked by `atomaut eval capture`, a command a person runs on a finished ticket: its commits, diff and comments, once, which no snapshot holds",
   "closed-work.ts": "`readClosedWork`, done on an event: read once for a pull request that was closed",
   "stack/stack-merge.ts": "`stackMergeFactsOf`, done on an event: read for the approved and green pull requests of a stack",

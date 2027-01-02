@@ -12,7 +12,7 @@ import type { Entry } from "../../../queue/queue-entries-and-outcomes.ts";
 import { recordRereview } from "../../../queue/review/queue-standoff.ts";
 import { hasLogEvent } from "../../../queue/run-log.ts";
 import { isSamePullMoved } from "../../../repo-moves/moves.ts";
-import { isRereviewComment, rereviewComment } from "../../../round-limits/standoff-words.ts";
+import { isBoardsOwnComment, isRereviewComment, rereviewComment } from "../../../round-limits/standoff-words.ts";
 import type { PoolContext } from "../../pool-context.types.ts";
 import { log, messageOf, update } from "../../pool-state.ts";
 import { blockTextOf,REPLIES_KEPT } from "../pool-deciding.ts";
@@ -76,7 +76,7 @@ export async function recordAnswered(rereview: Pending, found: Found): Promise<v
  */
 async function recordNew(rereview: Pending, found: Found): Promise<void> {
   const { held, refused, said } = found;
-  const replies = said.filter(({ text }) => !isRereviewComment(text));
+  const replies = said.filter(({ text }) => !isBoardsOwnComment(text));
   const reply = replies.length === 0 ? null : replies.map(({ text }) => text.trim()).join("\n\n").slice(-REPLIES_KEPT);
   log(`${rereview.url}: the re-review at ${rereview.state.head.slice(0, 8)} ended ${ENDED_AS[refused.verdict]}; recorded`);
   const blockAt = rereview.block.over === undefined ? {} : { blockAt: rereview.block.over };

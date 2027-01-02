@@ -36,6 +36,11 @@ export interface CodeHostPullWrites {
    */
   commentOnPull?(url: string, comment: string): Promise<void>;
   /**
+   * Writes the account's one notice on the pull request at `url` (contract 5.21, HEY-679): edits its own comment that opens with the marker of `notice` to read its body, or posts the body when it has none. The body opens with the marker. REJECTS (4.0), with the host's own first line, when it
+   * cannot be written, an address that is no pull request of the host included. A host without it cannot edit, and the board then posts one comment when a hold starts and one when it ends, through `commentOnPull`.
+   */
+  setPullNotice?(url: string, notice: Readonly<{ marker: string; body: string }>): Promise<void>;
+  /**
    * The note each open pull request of the sweep needs, by URL, after the retargets that are due are made: a merged base is moved to the default branch, a base whose
    * branch is gone with nothing merged from it is moved too (A11-501), and a retarget that fails is said. A pull request that cannot be read keeps the note it had, and its head is never touched.
    * @param sweep the retargets the sweep makes due

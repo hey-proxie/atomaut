@@ -26,7 +26,7 @@ import { checkReadsOf, lineReadsOf, mergedReadsOf, nameReadsOf, pullReadsOf, rep
 import type { HostSeams } from "./code-host-seams.ts";
 import { hostSeamsOf } from "./code-host-seams.ts";
 import type { Clock } from "./code-host-seams.types.ts";
-import { checkWritesOf, pullWritesOf, reviewClaimsOf } from "./code-host-writes.ts";
+import { checkWritesOf, noticeWritesOf, pullWritesOf, reviewClaimsOf } from "./code-host-writes.ts";
 
 /** The verdict door and the program that installs it, shipped beside this file. */
 const VERDICT_DOOR: VerdictDoor = {
@@ -51,7 +51,7 @@ export function createCodeHost(rawDependencies: PluginDependencies, settle: Code
   const seams = hostSeamsOf(rawDependencies, now);
   return {
     ...pullReadsOf(seams), ...workReadsOf(seams), ...mergedReadsOf(seams), ...repositoryReadsOf(seams), ...nameReadsOf(seams, settle.listingDir), ...runReadsOf(seams), ...checkReadsOf(seams), ...lineReadsOf(seams),
-    ...pullWritesOf(seams), ...checkWritesOf(seams), ...reviewClaimsOf(seams),
+    ...pullWritesOf(seams), ...noticeWritesOf(seams), ...checkWritesOf(seams), ...reviewClaimsOf(seams),
     ...changePortOf(seams, settle), ...listeningOf(seams, settle.listenSpawn), ...hostPartsOf(seams, settle.listingDir),
   };
 }

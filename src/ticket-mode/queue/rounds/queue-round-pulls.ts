@@ -210,7 +210,7 @@ const doesQueueWorker = (event: RunEvent): event is RoundEvent => event.kind ===
  * @param queue the queue holding the rounds
  * @param key the ticket's key
  */
-function queuedRoundCause(queue: Queue, key: string): DroppedRoundCause {
+export function queuedRoundCause(queue: Queue, key: string): DroppedRoundCause {
   const queued = waitingRoundOf(queue, key);
   return queued === undefined ? { cause: null, reason: null } : { cause: queued.cause, reason: queued.reason };
 }

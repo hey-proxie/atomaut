@@ -23,4 +23,7 @@ export const PULL_WRITE_CHECKS: Readonly<Record<string, Conditional<Subject>>> =
   "commentOnPull throws for an address that is no pull request, so no caller reads a refusal as a post": withFeature("commentOnPull", "the code host has no commentOnPull, which is optional (contract 1.26)", async ({ host }) => {
     expect(await rejects(() => host.commentOnPull("not a pull request", "posted by the conformance suite")), "commentOnPull must reject for what is no pull request of the host, not answer as if it had posted");
   }),
+  "setPullNotice throws for an address that is no pull request, so no caller reads a refusal as written": withFeature("setPullNotice", "the code host has no setPullNotice, which is optional (contract 5.21)", async ({ host }) => {
+    expect(await rejects(() => host.setPullNotice("not a pull request", { marker: "<!-- suite -->", body: "<!-- suite -->" })), "setPullNotice must reject for what is no pull request of the host, not answer as if it had written it");
+  }),
 };

@@ -12,7 +12,7 @@ import { moveBriefing, recordAnswer } from "../../queue/ticket-reads/queue-answe
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { isReviewerAuthor, replyAuthorsOf } from "../../reviewer-port/reviewer-port.ts";
 import { overrideRefusal } from "../../round-limits/standoff-override.ts";
-import { isRereviewComment, standoffDecisionText } from "../../round-limits/standoff-words.ts";
+import { isBoardsOwnComment, standoffDecisionText } from "../../round-limits/standoff-words.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import { dateOf } from "../pool-answer.ts";
 import type { PoolContext } from "../pool-context.types.ts";
@@ -142,7 +142,7 @@ async function repliesSince(context: PoolContext, url: string, since: number): P
   const login = ownLogin.value;
   if (login === null) return null;
   const read = await attemptAsync(() => codeHost.readReplies(url, { since, authors: replyAuthorsOf(login) }));
-  return read.ok && read.value !== null ? read.value.filter(({ text }) => !isRereviewComment(text)) : null;
+  return read.ok && read.value !== null ? read.value.filter(({ text }) => !isBoardsOwnComment(text)) : null;
 }
 
 /** The text of the reviewer's newest block in the pull request `state` as the host gave it (its `view.reviews`, the gate's read), or null when the read carries none. */
