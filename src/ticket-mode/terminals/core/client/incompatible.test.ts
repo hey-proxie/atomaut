@@ -1,10 +1,8 @@
 /** HEY-698: a core the board does not speak to is refused before any work starts. */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { afterEach, test } from "node:test";
 
+import { temporaryDirectory } from "../../../../lib/temporary-fixture.ts";
 import { coreTerminals } from "../runs/core-terminals.ts";
 import { fakeCore, HELLO } from "./fake-core.test.support.ts";
 import type { Ending, FakeAnswer } from "./fake-core.test.support.types.ts";
@@ -21,10 +19,9 @@ afterEach(async () => {
 
 async function startOn(greeting: FakeAnswer) {
   const core = await fakeCore(() => ({ result: null }), greeting);
-  const state = mkdtempSync(path.join(tmpdir(), "hc-state-"));
+  const state = temporaryDirectory("hc-state-");
   ends.push(async () => {
     await core.stop();
-    rmSync(state, { recursive: true, force: true });
   });
   const terminals = coreTerminals({ socket: core.socket, stateFolder: state, runFolder: () => state, environment: {} });
   const [start] = await Promise.allSettled([terminals.start(order)]);

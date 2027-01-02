@@ -1,10 +1,10 @@
 /** HEY-698: what each operation does when hc's answer never comes, and when the terminal is no longer the run's; on a fake socket. */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, test } from "node:test";
 
+import { temporaryDirectory } from "../../../../lib/temporary-fixture.ts";
 import type { StartOrder } from "../../index.types.ts";
 import { isUnanswered } from "../../unanswered.ts";
 import { fakeCore } from "../client/fake-core.test.support.ts";
@@ -26,7 +26,7 @@ afterEach(async () => {
 });
 
 async function rig(answers: Record<string, FakeAnswer[]>, over: Partial<CoreHost> = {}) {
-  const state = mkdtempSync(path.join(tmpdir(), "hc-state-"));
+  const state = temporaryDirectory("hc-state-");
   const labels = { atomaut: boardLabel(over.stateFolder ?? state), "atomaut-run": "t-1" };
   const record = { address: "t1", state: "live", pid: 41, labels };
   const given: Record<string, FakeAnswer[]> = { "terminal.get": [{ result: record }], "terminal.read": [{ result: { text: "> " } }], ...answers };
@@ -37,7 +37,6 @@ async function rig(answers: Record<string, FakeAnswer[]>, over: Partial<CoreHost
   const terminals = coreTerminals({ socket: core.socket, stateFolder: state, runFolder: (name) => path.join(state, name), environment: { PATH: "/bin", SECRET_KEY: "no" }, waits: { gateMs: 100, takenMs: 100, lookMs: 10 }, now: undefined, ...over });
   ends.push(async () => {
     await core.stop();
-    rmSync(state, { recursive: true, force: true });
   });
   const asked = () => core.calls.map(({ method }) => method);
   return { core, terminals, state, record, labels, asked };
