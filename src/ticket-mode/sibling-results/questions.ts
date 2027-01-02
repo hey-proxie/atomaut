@@ -1,5 +1,5 @@
 /**
- * The one question to ask now for each shared reason (HEY-720). A dismissal covers the places it was shown: the same parent and kind is asked again, under a numbered id, once {@link MIN_PLACES} open places that no dismissal covers give the reason. PURE.
+ * The one question to ask now for each shared reason (HEY-720). It counts and quotes open places alone, and is asked once {@link MIN_PLACES} of them give the reason. A dismissal covers the places it was shown: the same parent and kind is asked again, under a numbered id, once as many open places that no dismissal covers give it. PURE.
  */
 import { releasedIds } from "../board-filing/held/marks.ts";
 import type { Dismissal, FilingMarks } from "../board-filing/held/marks.types.ts";
@@ -25,13 +25,12 @@ function questionOf({ asked, saved, files, marks }: Rounds): Proposal | null {
   const isDecided = releasedIds(marks).has(id) || Object.hasOwn(marks.merged, id);
   const reason = isDecided ? everyPlaceOf(saved, dismissals.length === 0 ? files : files.filter(canAsk)) : asked;
   if (reason === undefined) return null;
-  if (dismissals.length === 0) return proposalOf(reason);
   const shown = dismissals.flatMap(({ at, places }) => places ?? savedBy(files, saved.id, at));
   const places = unshownPlaces(reason, shown, { isDecided });
-  return places === null ? null : proposalOf({ ...reason, id, places }, distinctPlaces(shown));
+  return places === null ? null : proposalOf({ ...reason, id, places }, dismissals.length === 0 ? undefined : distinctPlaces(shown));
 }
 
-/** The places of `reason` that a later round asks about, no dismissal having `shown` them: the open ones, once there are enough; for a round a person `isDecided` on, whatever is left. */
+/** The places of `reason` that a round asks about, no dismissal having `shown` them: the open ones, once there are enough; for a round a person `isDecided` on, whatever is left. */
 function unshownPlaces(reason: Reason, shown: readonly string[], { isDecided }: Decided): readonly SharedPlace[] | null {
   const isShown = coveredBy(shown);
   const unshown = reason.places.filter(({ name }) => !isShown(name));

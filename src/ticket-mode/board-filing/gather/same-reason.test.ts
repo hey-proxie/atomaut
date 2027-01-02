@@ -294,3 +294,13 @@ test("HEY-720: a shared reason that waits for another try keeps the places it wa
   await board.pass();
   assert.deepEqual(loadHeld(board.stateDir).map(({ why, places }) => [why, places]), [["retry", ["a", "b", "c"]]]);
 });
+
+for (const { open, asked } of [{ open: ["a", "b"], asked: [] }, { open: ["a", "b", "c"], asked: [["a", "b", "c"]] }]) {
+  test(`HEY-720: of places with one reason, ${open.length} open ones beside explained ones ask ${asked.length} question`, async () => {
+    const board = await boardOf();
+    const explained = ["x", "y", "z"].map((place) => leftover("X-1", place, "a race of 30 ms"));
+    await saveSibling(board.stateDir, { ticket: "X-1", parent: "X-9", at: 5, leftovers: [...open.map((place) => leftover("X-1", place)), ...explained] });
+    await board.pass();
+    assert.deepEqual(loadHeld(board.stateDir).map(({ places }) => places), asked);
+  });
+}

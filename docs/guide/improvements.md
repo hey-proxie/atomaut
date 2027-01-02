@@ -49,6 +49,7 @@ When a ticket's pull requests have merged, the board saves what they left unfixe
 - **The planner** of a ticket with the same parent is shown them, at most 3,000 characters with all of them in `siblings/leftovers.md`, and its plan answers under `## What the siblings left`.
 - **Three places or more with one reason** (timing, or the same words) are held as one filing that asks whether it is one cause. It is a person's: `filing_release` files one ticket and queues nothing, and no later sibling brings it back. A ticket with no parent is compared only with itself.
 - **Only new work asks.** A ticket raises a question only when its last pull request merged at or after 2027-01-02 03:41 UTC (the run's finish where the log holds no merge). Older ones are still read for the planner.
+- **Explained places do not count.** A question is asked once three open places give the reason, and counts and quotes those alone. Explained ones are still saved and shown to the planner.
 - **A dismissal covers the places it was shown** (`filing_dismiss`). The same parent and kind is asked again once three open places that no dismissal covers give the reason, and the question lists those alone. One made before the board kept the places covers those saved by then.
 
 `propose` takes no `cause:` problem: a fault in a product is not mended by a line in the worker's brief.

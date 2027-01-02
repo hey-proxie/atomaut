@@ -145,6 +145,16 @@ test("HEY-720: a ticket that ended before the board first asked is saved with it
   assert.deepEqual([file.leftovers.length, file.endedAt, file.shared], [3, ASKS_SINCE - 1, []]);
 });
 
+const rows = (reason: string, ...places: string[]): string => `| Row | Cause |\n|---|---|\n${places.map((place) => `| ${place} | ${reason} |`).join("\n")}`;
+
+test("HEY-720: rows that are right, as A11-1027 wrote them, are saved as explained and raise nothing", async () => {
+  const board = boardOf([finished("T-1")], { "T-1": rows(String.raw`agree \| agree`, "a", "b", "c") });
+  await board.sync();
+  const file = board.saved("T-1") as LeftoversFile;
+  assert.deepEqual([file.leftovers.map(({ reason, open }) => [reason, open]), file.shared.length], [Array.from({ length: 3 }, () => ["agree | agree", false]), 1]);
+  assert.deepEqual(questionsOf([file], NO_MARKS), []);
+});
+
 test("HEY-720: a ticket merged at that minute raises a question", async () => {
   const board = boardOf([finished("T-1")], ABC);
   await board.sync();
