@@ -118,7 +118,7 @@ test("a parent's own shared reason and its children's are one proposal that hide
 test("the board's refresh saves what a finished ticket left", async () => {
   const host = createFakeCodeHost();
   host.seedPull("o/app", 1, { state: "merged", findings: { title: "t", number: 1, body: table("one"), sections: [] } });
-  const made = setup({ max: 1, keys: ["NBF-1"], gh: { run: () => "", calls: [], codeHost: host, host } });
+  const made = setup({ max: 1, keys: ["NBF-1"], codeHost: host });
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "o/app", url: pullOf("T-1") }] }, pullStates: { [pullOf("T-1")]: "merged" } }) as Entry) });
   await made.pool.refreshTracker();
   await settled();
