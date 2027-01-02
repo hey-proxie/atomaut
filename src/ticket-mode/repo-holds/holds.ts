@@ -148,9 +148,21 @@ const repositoryOfPath = (path: string): string | null => {
  */
 export function holdWords(repository: string, hold: RepositoryHold): string {
   if (hold.kind === "push") return `${repository} is held: a run's push was refused twice (${hold.reason}); a passing push check or release_repo clears it${hold.by === undefined ? "" : `, and so does ${hold.by} being Done or its pull request merging`}`;
-  if (hold.kind === "access") return `${repository} is held: this board has no push access to ${heldName(repository, hold)}${hold.movedTo === undefined ? "" : ` (its origin ${hold.configured} now redirects there)`}`;
+  if (hold.kind === "access") return accessWords(repository, hold);
   const to = hold.movedTo ?? "another owner";
   return `${repository} is held: its origin ${hold.configured ?? "(as configured)"} now redirects to ${to}; move its tickets to the board that owns ${to}, or point the clone's origin at it`;
+}
+
+/**
+ * {@link holdWords} of an `access` hold: an archived repository (HEY-705) says so, since no access would let the board push there. PURE.
+ *
+ * @param repository the held key
+ * @param hold an `access` hold of it
+ */
+function accessWords(repository: string, hold: RepositoryHold): string {
+  const redirected = hold.movedTo === undefined ? "" : ` (its origin ${hold.configured} now redirects there)`;
+  const name = heldName(repository, hold);
+  return hold.archived === undefined ? `${repository} is held: this board has no push access to ${name}${redirected}` : `${repository} is held: ${name} is archived, so nothing can be pushed to it${redirected}`;
 }
 
 /**

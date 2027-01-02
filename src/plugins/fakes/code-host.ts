@@ -9,7 +9,7 @@ import { checksAndClaimsOf } from "./checks/code-host-fake-checks.ts";
 import type { FakeHost } from "./code-host.types.ts";
 import { ciRunsOf, jobLineReadsOf, runArtifactsOf } from "./code-host/ci-run-reads.ts";
 import { closedWorkOf } from "./code-host/closed-work.ts";
-import { mergeFlowsOf, repositoryNamesOf } from "./code-host/repository-reads.ts";
+import { archiveStatesOf, mergeFlowsOf, repositoryNamesOf } from "./code-host/repository-reads.ts";
 import { sweepOf } from "./code-host/retarget-sweep.ts";
 import { wrapperOf } from "./code-host/routing-wrapper.ts";
 import { testControlsOf } from "./code-host/test-controls.ts";
@@ -59,7 +59,7 @@ function listenerHostOf(listeners: Map<string, PullListener>): Required<Pick<Cod
 function pullHostOf(world: FakeWorld) {
   return {
     ...readsOf({ pulls: world.pulls, repositories: world.repositories, defaultBranches: world.defaultBranches, login: world.login, calls: world.calls }),
-    ...repositoryNamesOf(world.names, world.calls), ...closedWorkOf(world.pulls, world.calls), ...pullRecordsOf(world.pulls, world.calls),
+    ...repositoryNamesOf(world.names, world.calls), ...archiveStatesOf(world.archives, world.calls), ...closedWorkOf(world.pulls, world.calls), ...pullRecordsOf(world.pulls, world.calls),
     ...mergedPullsOf(world.mergedPulls, world), ...unqueuedOf(world.unqueued, world), ...queuedHeadsOf(world.queuedHeads, world.calls),
     ...equalPatchesOf(world.pulls, world.calls), ...mergeFlowsOf(world.mergeFlows, world.calls),
   };

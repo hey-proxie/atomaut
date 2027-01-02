@@ -15,6 +15,7 @@ import { log, update } from "../pool/pool-state.ts";
 import type { StartReadsState } from "../pool-start/pool-start-reads.types.ts";
 import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
+import { archivedOf, readArchiveOf } from "./archive-state.ts";
 import { holdRepository, holdWords, isExemptFromHolds, releaseRepository, reposOfEntry, transferHold } from "./holds.ts";
 import { clonesInForce, isCloneGone } from "./live-clones.ts";
 import type { Heard, NameReading, Reading } from "./push-access.types.ts";
@@ -209,7 +210,7 @@ async function ask(context: PoolContext, repository: string, remote: OriginReade
   const current = await currentNameOf(context, configured);
   if (current === null) return null;
   const can = (await context.codeHost.canPushTo?.(current, { checkout, origin })) ?? null;
-  return can === null ? null : { configured, current, can };
+  return can === null ? null : { configured, current, can, archive: can ? undefined : await readArchiveOf(context, current) };
 }
 
 /**
@@ -220,7 +221,7 @@ async function ask(context: PoolContext, repository: string, remote: OriginReade
 const movedOf = (heard: Heard): string | undefined => (heard.current.toLowerCase() === heard.configured.toLowerCase() ? undefined : heard.current);
 
 /**
- * Hold `repo`, and say so in the log when that is new.
+ * Hold `repo`, and say so in the log when the hold is new, or the repository moved, or it became archived or stopped being so.
  *
  * @param context the pool
  * @param repository the key to hold
@@ -228,10 +229,12 @@ const movedOf = (heard: Heard): string | undefined => (heard.current.toLowerCase
  */
 function hold(context: PoolContext, repository: string, heard: Heard): void {
   const movedTo = movedOf(heard);
-  const next: RepositoryHold = { kind: "access", reason: `no push access to ${heard.current}`, since: context.now(), configured: heard.configured, ...(movedTo !== undefined && { movedTo }) };
   const standing = context.store.get().repoHolds?.[repository];
+  const archived = archivedOf(heard.archive, standing);
+  const next: RepositoryHold = { kind: "access", reason: `no push access to ${heard.current}`, since: context.now(), configured: heard.configured, ...(movedTo !== undefined && { movedTo }), ...(archived !== undefined && { archived }) };
   update(context, (queue) => holdRepository(queue, repository, next));
-  if (standing?.kind !== "access" || standing.movedTo !== movedTo) log(holdWords(repository, next));
+  const isNews = standing?.kind !== "access" || standing.movedTo !== movedTo || (standing.archived === undefined) !== (archived === undefined);
+  if (isNews) log(holdWords(repository, next));
 }
 
 /**

@@ -63,6 +63,7 @@ const ASYNCHRONOUS_EVENT_OPERATIONS: Readonly<Record<string, HostOperation>> = {
   holdFromQueue: (host) => host.holdFromQueue(PULL, true),
   labelHoldReason: (host) => host.labelHoldReason(PULL, { put: "waits for review", takeOff: ["worker stopped"] }),
   readDefaultBranchRed: (host) => host.readDefaultBranchRed("owner/repo"),
+  readArchiveState: (host) => host.readArchiveState?.("owner/repo") ?? Promise.resolve(null),
   readMergeFlow: (host) => host.readMergeFlow("owner/repo"),
   readClosedWork: (host) => host.readClosedWork(PULL),
   pullsNaming: (host) => host.pullsNaming("NBF-1", ["owner/repo"]),
