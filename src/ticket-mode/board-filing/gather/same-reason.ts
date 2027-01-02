@@ -1,9 +1,9 @@
 // @ts-check
 /**
- * The shared reasons of finished tickets (HEY-656): each is held as one filing for the owner, and filed by the pass only once a person released it. Nothing else files it, and it takes no place under the daily cap until then.
+ * The shared reasons of finished tickets (HEY-656, and `questions.ts` for which are asked): each is held as one filing for the owner, and filed by the pass only once a person released it. Nothing else files it, and it takes no place under the daily cap until then.
  */
 import { readAllLeftovers } from "../../sibling-results/file.ts";
-import { proposalsOf } from "../../sibling-results/proposal.ts";
+import { questionsOf } from "../../sibling-results/questions.ts";
 import type { Proposal } from "../../sibling-results/sibling-results.types.ts";
 import { whyWords } from "../held/held-words.ts";
 import type { PassState } from "../pass-state.ts";
@@ -17,7 +17,7 @@ import { lastHeldAs } from "./gather-reads.ts";
 export async function pendingSharedReasons(state: PassState): Promise<PendingDetector[]> {
   const { files, unread } = await readAllLeftovers(state.ctx.settings.stateDir);
   for (const { path, why } of unread) state.say(`board filing: ${path} could not be read (${why}): what it holds is not put to anyone`);
-  return proposalsOf(files).filter(({ id }) => !state.isDone(id)).flatMap((proposal) => settle(state, proposal));
+  return questionsOf(files, state.marked.marks).filter(({ id }) => !state.isDone(id)).flatMap((proposal) => settle(state, proposal));
 }
 
 function settle(state: PassState, proposal: Proposal): PendingDetector[] {
@@ -28,9 +28,9 @@ function settle(state: PassState, proposal: Proposal): PendingDetector[] {
   return [];
 }
 
-function holdForOwner(state: PassState, { id, title, tickets }: Proposal, since: number): void {
+function holdForOwner(state: PassState, { id, title, tickets, places }: Proposal, since: number): void {
   const act = "a person decides whether it is filed: filing_release(id, confirm: true) files one ticket and queues nothing, filing_dismiss(id, reason, confirm: true) drops it";
-  state.holdAside(id, { key: null, since, reason: `${whyWords("same-reason", null)}: ${title}`, act }, { title, runKey: null, why: "same-reason", escalation: null, tickets });
+  state.holdAside(id, { key: null, since, reason: `${whyWords("same-reason", null)}: ${title}`, act }, { title, runKey: null, why: "same-reason", escalation: null, tickets, places });
 }
 
 function holdForNextTry(state: PassState, { id, title }: Proposal, since: number): void {

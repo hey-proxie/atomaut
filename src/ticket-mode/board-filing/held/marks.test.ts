@@ -36,3 +36,14 @@ test("HEY-160: an id is marked when it is released, dismissed or merged away, an
   assert.deepEqual(["r", "d", "m", "other"].map((id) => isMarked(marks, id)), [true, true, true, false]);
   assert.deepEqual(["HEY-160", "A11-9", "found:HEY-1:aa", "HEY-", "160"].map(isTicketKey), [true, true, false, false, false]);
 });
+
+test("HEY-720: a dismissal keeps a list of places, and any other value there is no marks file", () => {
+  const directory = temporaryDirectory("filing-marks-places-");
+  const marks = withDismissed(NO_MARKS, ["same-reason:P-1:timing"], { at: 1, reason: "r", places: ["a"] });
+  saveMarks(directory, marks);
+  assert.deepEqual(loadMarks(directory), marks);
+  for (const places of ["a", [5], null]) {
+    writeFileSync(marksPath(directory), JSON.stringify({ released: {}, dismissed: { x: { at: 1, reason: "r", places } }, merged: {} }));
+    assert.throws(() => loadMarks(directory), /is not the board's record of marked filings/, JSON.stringify(places));
+  }
+});

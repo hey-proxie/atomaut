@@ -1,4 +1,5 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { FilingMarks } from "../board-filing/held/marks.types.ts";
 
 /** One place a finished ticket named and did not fix, as its merged pull requests wrote it. */
 export type Found = Readonly<{ place: string; reason: string }>;
@@ -21,6 +22,8 @@ export type LeftoversFile = Readonly<{
   ticket: string;
   parent: string | null;
   at: number;
+  /** When the ticket's last pull request merged (ms), or its run finished where the log holds no merge (HEY-720). A file saved before that has none. */
+  endedAt?: number;
   pulls: readonly string[];
   leftovers: readonly Leftover[];
   shared: readonly Shared[];
@@ -32,7 +35,7 @@ export type UnreadFile = Readonly<{ path: string; why: string; text: string | nu
 export type AllLeftovers = Readonly<{ files: readonly LeftoversFile[]; unread: readonly UnreadFile[] }>;
 
 /** A shared reason as the one filing it is held as. */
-export type Proposal = Readonly<{ id: string; at: number; title: string; description: string; tickets: readonly string[] }>;
+export type Proposal = Readonly<{ id: string; at: number; title: string; description: string; tickets: readonly string[]; places: readonly string[] }>;
 
 /** The read of a merged pull request's findings. */
 export type FindingsRead = NonNullable<CodeHost["readMergedFindings"]>;
@@ -62,7 +65,7 @@ export type Asked = Readonly<{ key: string; parent: string; full: string; title:
 export type Reading = Readonly<{ read: FindingsRead; behind: Set<string> }>;
 
 /** A ticket, its parent and what it left. */
-export type OwnLeftovers = Readonly<{ key: string; parent: string | null; leftovers: readonly Leftover[] }>;
+export type OwnLeftovers = Readonly<{ key: string; parent: string | null; endedAt?: number; leftovers: readonly Leftover[] }>;
 
 /** A brief's section, and the places it lists. */
 export type Fitted = Readonly<{ text: string; listed: readonly Place[] }>;
@@ -84,3 +87,12 @@ export type Groups = { join(one: number, two: number): void; rootOf(index: numbe
 
 /** One file's shared reason, under the id it is held as; `isOwn` for a ticket with no parent. */
 export type SharedFound = Readonly<{ id: string; isOwn: boolean; kind: string; places: readonly SharedPlace[]; at: number }>;
+
+/** The places that give one reason for one parent, as the files put them together. */
+export type Reason = Readonly<{ id: string; kind: string; places: readonly SharedPlace[]; at: number }>;
+
+/** What one round of a shared reason is decided from: what may ask, what is saved at all, every file, and the marks. */
+export type Rounds = Readonly<{ asked: Reason | undefined; saved: Reason; files: readonly LeftoversFile[]; marks: FilingMarks }>;
+
+/** Says whether the place called `name` is among those covered. */
+export type NameCheck = (name: string) => boolean;

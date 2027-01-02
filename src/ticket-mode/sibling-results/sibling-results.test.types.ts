@@ -1,7 +1,10 @@
-import type { Leftover } from "./sibling-results.types.ts";
+import type { Leftover, LeftoversFile } from "./sibling-results.types.ts";
 
 /** A finished sibling's leftovers, as the tests save them. */
-export type SavedSibling = Readonly<{ ticket: string; parent: string | null; at?: number; leftovers: readonly Leftover[] }>;
+export type SavedSibling = Readonly<{ ticket: string; parent: string | null; at?: number; endedAt?: number; hasNoEnd?: true; leftovers: readonly Leftover[] }>;
+
+/** What a test says of a sibling's file beside its ticket, its time and its places: the reason they all give, and that it says no end. */
+export type SiblingGiven = Readonly<{ at: number; places: readonly string[]; reason?: string; hasNoEnd?: true }>;
 
 /** What a test sets up before a planning run: what the siblings left in the state directory, and each ticket's parent. */
 export type PlannedGiven = { save?: SaveLeft; parents?: Record<string, string> };
@@ -14,3 +17,6 @@ export type SaveLeft = (stateDirectory: string) => Promise<void> | void;
 
 /** What a test reads of where a row of the findings given has its plan. */
 export type PlanDirectoryRow = { planDir: string };
+
+/** What `fixtures/saved-boards.json` holds of a board's saved files. */
+export type SavedBoards = Readonly<{ aiServer: Readonly<{ files: readonly Pick<LeftoversFile, "ticket" | "parent" | "at" | "shared">[] }> }>;

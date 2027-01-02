@@ -1,7 +1,7 @@
 /**
  * The leftovers a merged pull request wrote, in its body and in the markdown sections it added (HEY-656). A leftover is a table row, when a column after the first is headed with a word such as cause or reason; under a heading such as
  * "Left" or "Open", a list item that starts with a bold label, or a `###` section. Nothing under a heading that starts with "Fixed", "Moved" or "Break check" is one, nor a row of a table of faults
- * put in on purpose, nor a row that says there is nothing to fix. PURE.
+ * put in on purpose, nor a row that says there is nothing to fix. Nor anything in a file added as test data (HEY-720). PURE.
  */
 import type { FindingsSection, MergedFindings } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import type { Found, Heading, Open } from "./sibling-results.types.ts";
@@ -15,16 +15,21 @@ const NOTHING_TO_FIX = /\bnothing to fix\b/i;
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const BOLD_ITEM = /^\s{0,3}[*+-]\s+\*\*(.+?)\*\*(.*)$/;
 const FENCE = /^\s*(?:```|~~~)/;
+/** A folder that holds test data, by its whole name: what is written there is copied, and left by nobody. */
+const TEST_DATA_FOLDER = /^(?:fixtures?|__fixtures__|replays?|test[-_]?data|evals)$/i;
 
 /** The most characters kept of a place and of a reason. */
 const PLACE_CHARS = 200;
 export const REASON_CHARS = 2000;
 
-/** The leftovers of a merged pull request: those of its `body`, then those of the `sections` it added, file by file. */
+/** The leftovers of a merged pull request: those of its `body`, then those of the `sections` it added, file by file, test data left out. */
 export function leftoversOf({ body, sections }: Pick<MergedFindings, "body" | "sections">): Found[] {
-  const files = Map.groupBy(sections, ({ file }) => file).values().toArray();
+  const written = sections.filter(({ file }) => !isTestData(file));
+  const files = Map.groupBy(written, ({ file }) => file).values().toArray();
   return [body, ...files.map(textOf)].flatMap(leftoversIn);
 }
+
+const isTestData = (path: string): boolean => path.split("/").slice(0, -1).some((folder) => TEST_DATA_FOLDER.test(folder));
 
 const textOf = (sections: readonly FindingsSection[]): string => sections.map(({ heading, text }) => `${heading}\n\n${text}`).join("\n\n");
 

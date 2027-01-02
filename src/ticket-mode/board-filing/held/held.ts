@@ -159,7 +159,7 @@ const isEntry = (value: unknown): value is HeldEntry => isPlainObject(value) && 
   && HELD_WHYS.includes(value.why as HeldWhy) && (value.escalation === null || typeof value.escalation === "string") && (value.since === null || typeof value.since === "number") && (value.severity === undefined || isSeverity(value.severity))
   && isGatheredPart(value) && areOptionalParts(value);
 
-const areOptionalParts = ({ place, tickets }: Record<string, unknown>): boolean => (place === undefined || isPlace(place)) && (tickets === undefined || isTexts(tickets));
+const areOptionalParts = ({ place, tickets, places }: Record<string, unknown>): boolean => (place === undefined || isPlace(place)) && [tickets, places].every((each) => each === undefined || isTexts(each));
 
 const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === "string");
 

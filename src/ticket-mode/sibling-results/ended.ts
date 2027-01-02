@@ -1,14 +1,16 @@
 /**
- * When a ticket ends (HEY-656): the first refresh that sees a finished ticket's pull requests merged saves its leftovers, its parent and the reasons it shares with its siblings, and saves them again when the ticket has merged another. A read that fails writes nothing and is tried again.
+ * When a ticket ends (HEY-656): the first refresh that sees a finished ticket's pull requests merged saves its leftovers, its parent and the reasons it shares with its siblings, with when it ended, and saves them again when the ticket has merged another. A read that fails writes nothing and is tried again.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
 import { recordedPullState, settledByPulls } from "../board-view/pull-requests/pull-settled.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
+import { mergedSince } from "../queue/merge/queue-declaration-unread.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { readAllLeftovers, savedPulls,saveLeftovers } from "./file.ts";
 import { placesOf } from "./places.ts";
+import { canAsk } from "./proposal.ts";
 import { leftoversOf } from "./read.ts";
 import { marked, sharedReasons } from "./reasons.ts";
 import type { FindingsRead, Leftover, OwnLeftovers, Reading, Shared } from "./sibling-results.types.ts";
@@ -81,8 +83,9 @@ async function saveEnded(context: PoolContext, entry: Entry, read: FindingsRead)
   const { ticket: { key, parent = null } } = entry;
   const pulls = mergedPulls(entry);
   const leftovers = await leftoversRead(pulls, read, key);
-  const shared = await sharedWith(context.settings.stateDir, { key, parent, leftovers });
-  await saveLeftovers(context.settings.stateDir, { v: 1, ticket: key, parent, at: context.now(), pulls, leftovers, shared });
+  const endedAt = mergedSince(context.store.get(), entry);
+  const shared = await sharedWith(context.settings.stateDir, { key, parent, endedAt, leftovers });
+  await saveLeftovers(context.settings.stateDir, { v: 1, ticket: key, parent, at: context.now(), ...(endedAt !== undefined && { endedAt }), pulls, leftovers, shared });
 }
 
 async function leftoversRead(pulls: readonly string[], read: FindingsRead, key: string): Promise<Leftover[]> {
@@ -98,9 +101,10 @@ async function leftoversAt(url: string, read: FindingsRead, key: string): Promis
   return leftoversOf(found).map((each) => marked(each, key));
 }
 
-/** The reasons the `leftovers` of the ticket `key` share with those the siblings of its `parent` saved in `stateDirectory`. */
-async function sharedWith(stateDirectory: string, { key, parent, leftovers }: OwnLeftovers): Promise<Shared[]> {
+/** The reasons the `leftovers` of the ticket `key`, which `endedAt` a time, share with those the siblings of its `parent` saved in `stateDirectory`. Only tickets that may raise a question are compared (HEY-720). */
+async function sharedWith(stateDirectory: string, { key, parent, endedAt, leftovers }: OwnLeftovers): Promise<Shared[]> {
+  if (!canAsk({ endedAt })) return [];
   const { files } = parent === null ? { files: [] } : await readAllLeftovers(stateDirectory);
-  const siblings = files.filter((file) => file.parent === parent && file.ticket !== key);
+  const siblings = files.filter((file) => file.parent === parent && file.ticket !== key && canAsk(file));
   return sharedReasons(placesOf([...siblings.flatMap((file) => file.leftovers), ...leftovers]));
 }

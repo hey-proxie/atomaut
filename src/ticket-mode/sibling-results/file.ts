@@ -39,7 +39,7 @@ const isSharedPlace = (value: unknown): boolean => isRecord(value) && typeof val
 
 const isShared = (value: unknown): boolean => isRecord(value) && typeof value.kind === "string" && Array.isArray(value.places) && value.places.every(isSharedPlace);
 
-const isFile = (value: unknown): value is LeftoversFile => isRecord(value) && value.v === 1 && typeof value.ticket === "string" && (value.parent === null || typeof value.parent === "string") && typeof value.at === "number"
+const isFile = (value: unknown): value is LeftoversFile => isRecord(value) && value.v === 1 && typeof value.ticket === "string" && (value.parent === null || typeof value.parent === "string") && typeof value.at === "number" && (value.endedAt === undefined || typeof value.endedAt === "number")
   && isTexts(value.pulls) && Array.isArray(value.leftovers) && value.leftovers.every(isLeftover) && Array.isArray(value.shared) && value.shared.every(isShared);
 
 /** Every ticket's leftovers in `stateDirectory`, and the files that could not be read. A ticket with no file has none. */
