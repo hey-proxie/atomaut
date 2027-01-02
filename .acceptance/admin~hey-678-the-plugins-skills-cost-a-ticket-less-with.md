@@ -1,9 +1,7 @@
-# The figures per skill on Grafana (HEY-678, step 4)
-
-"How work flows" ends with a row that says what each skill costs a ticket session, read by the board once an hour from the transcripts on its host.
+`atomaut skill-cost` says what each skill costs a ticket session, from the transcripts on the host. Step 1 of 5 of HEY-678.
 
 Acceptance:
-
 ```bash
-node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/skill-cost/weekly/week.test.ts src/ticket-mode/skill-cost/command.test.ts src/ticket-mode/board-figures/flow-figures.test.ts src/ticket-mode/board-figures/flow-reads.test.ts src/monitoring/how-work-flows.test.ts src/lib/thread-answer.test.ts
+A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/skill-cost src/ticket-mode/published-defaults/readme-pages.test.ts
+node src/bin.ts skill-cost --sessions 5
 ```
