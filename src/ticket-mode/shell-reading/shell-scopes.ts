@@ -32,16 +32,20 @@ function placed(spans: readonly Span[], end: "first" | "last"): ReadonlyMap<numb
  * {@link groupsOf}, where a `for` over a word spelled `case` opens one and a pattern spelled `done` ends one.
  */
 function patternEndsOf(script: ShellScript): ReadonlySet<number> {
-  const open: number[] = [];
   const ends = new Set<number>();
-  for (const [at, step] of script.entries()) {
-    if (typeof step === "string") continue;
+  for (const stretch of casesOf(script)) addUnopened(script, stretch, ends);
+  return ends;
+}
+
+/** The places of each `case` of `script` and of its `esac`, an inner one before the one around it: that one must not count the inner patterns' `)` as closing a `(` of its own. */
+function casesOf(script: ShellScript): (readonly [number, number])[] {
+  const open: number[] = [];
+  return script.flatMap((step, at) => {
+    if (typeof step === "string") return [];
     if (isCaseHead(step)) open.push(at);
     const first = step.words[0] === "esac" ? open.pop() : undefined;
-    // An inner `case` ends first, so the one around it does not count its patterns' `)` as closing a `(` of its own.
-    if (first !== undefined) addUnopened(script, [first, at], ends);
-  }
-  return ends;
+    return first === undefined ? [] : [[first, at] as const];
+  });
 }
 
 /** Whether the command of `words` opens a `case` that a later command ends: `case WORD in`, after nothing but words that open a command. */
@@ -52,12 +56,10 @@ export function isCaseHead({ words }: ShellCommand): boolean {
 
 /** Add to `ends` the place of each `)` from `first` to `last` of `script` that no `(` between them opened, passing over those already there. */
 function addUnopened(script: ShellScript, [first, last]: readonly [number, number], ends: Set<number>): void {
-  let depth = 0;
+  const opened: number[] = [];
   for (let at = first; at <= last; at += 1) {
-    if (script[at] === "(") depth += 1;
-    if (script[at] !== ")" || ends.has(at)) continue;
-    if (depth > 0) depth -= 1;
-    else ends.add(at);
+    if (script[at] === "(") opened.push(at);
+    else if (script[at] === ")" && !ends.has(at) && opened.pop() === undefined) ends.add(at);
   }
 }
 
