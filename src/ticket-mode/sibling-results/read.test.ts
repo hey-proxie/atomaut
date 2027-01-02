@@ -6,9 +6,13 @@ import { leftoversOf } from "./read.ts";
 
 const sectionIn = (file: string) => ({ body: "", sections: [{ file, heading: "## Causes", text: "| Place | Cause |\n|---|---|\n| a | a race |" }] });
 
+const FOLDERS = ["fixtures", "fixture", "__fixtures__", "replay", "replays", "testdata", "test-data", "test_data", "evals", "Fixtures"];
+
 testEach("HEY-720: a table in a folder of test data is no leftover", [
-  "fixtures", "fixture", "__fixtures__", "replay", "replays", "testdata", "test-data", "test_data", "evals", "Fixtures",
-].map((folder) => ({ name: folder, file: `src/${folder}/case/causes.md` })).concat([{ name: "the first folder of the path", file: "fixtures/causes.md" }, { name: "the file's own folder", file: "src/fixtures/causes.md" }]), ({ file }) => {
+  ...FOLDERS.map((folder) => ({ name: folder, file: `src/${folder}/case/causes.md` })),
+  { name: "the first folder of the path", file: "fixtures/causes.md" },
+  { name: "the file's own folder", file: "src/fixtures/causes.md" },
+], ({ file }) => {
   assert.deepEqual(leftoversOf(sectionIn(file)), []);
 });
 
