@@ -59,7 +59,7 @@ function changeFrom(known: PutLabel | undefined, wanted: string | undefined): Ho
   return { put: wanted, takeOff: mayBeOn(known).filter((label) => label !== wanted) };
 }
 
-const mayBeOn = (known: PutLabel | undefined): readonly string[] => [known ?? []].flat();
+const mayBeOn = (known: PutLabel = []): readonly string[] => [known].flat();
 
 /** Make the `change` to the pull request at `url` on the code host of `context`. One that takes a label off is not asked for a pull request `merges` reads as merged. */
 async function applyDue(context: LabellingContext, { url, change }: LabelDue, merges: MergeReads): Promise<void> {
@@ -96,9 +96,10 @@ async function recordPut(context: PoolContext, url: string, known: PutLabel | un
   return written.ok;
 }
 
-/** Write `put` to `path` whole, through a temporary file renamed over the last one. */
+/** Write `put` to `path` whole, through a temporary file renamed over the last one. The state directory is not made: no pass waits for this write, so it must not bring back one that is gone. */
 async function writeWhole(path: string, put: PutLabels): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
+  const made = await attemptAsync(() => mkdir(dirname(path)));
+  if (!made.ok && (made.error as NodeJS.ErrnoException).code !== "EEXIST") throw made.error;
   await writeFile(`${path}.tmp`, JSON.stringify(put, null, 1));
   await rename(`${path}.tmp`, path);
 }

@@ -2,7 +2,7 @@
  * HEY-694: the reason label follows the reason, on a board and a fake code host: a steady board makes no call, a lift takes it off, a refusal leaves the hold and is asked again, and a restart keeps what was put.
  */
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
@@ -134,4 +134,15 @@ test("HEY-694: a change the code host may have half made is taken off when the r
   board.change((queue) => roundEnded(queue, [CONTROL], 30));
   assert.deepEqual(await board.calls(), [call("", "worker is fixing,worker stopped")]);
   assert.deepEqual([board.host.queues.reasons.get(CONTROL), board.put()], [[], {}]);
+});
+
+test("HEY-694: a label written after its board's state directory is gone does not bring the directory back", async () => {
+  const board = labelled();
+  const label = Promise.withResolvers<boolean>();
+  board.host.labelHoldReason = () => label.promise;
+  await sweepMergeHolds(board.context);
+  rmSync(board.context.settings.stateDir, { recursive: true });
+  label.resolve(true);
+  await labellingOf(board.context);
+  assert.equal(existsSync(board.context.settings.stateDir), false);
 });
