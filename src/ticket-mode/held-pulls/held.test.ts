@@ -198,8 +198,10 @@ test("HEY-679: while the holds cannot be read the route gives no list, not the l
   await held.tell();
   assert.equal(await served(held.context.settings.stateDir), 200);
   writeFileSync(mergeHoldsPath(held.context.settings.stateDir), "{");
-  await held.tell();
-  assert.equal(await served(held.context.settings.stateDir), 503);
+  const said: string[] = [];
+  await sayingOnStderr(said, () => held.tell());
+  assert.doesNotMatch(said.join(""), /could not be written/, "nothing was written, so nothing failed to be");
+  assert.deepEqual(await heldRoute(held.context.settings.stateDir), [503, { error: "the record of held pull requests is out of date: the board could not work out or write what is held now" }]);
   writeFileSync(mergeHoldsPath(held.context.settings.stateDir), "{}");
   await held.tell();
   assert.equal(await served(held.context.settings.stateDir), 200);

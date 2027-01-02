@@ -47,8 +47,14 @@ test("a list that was not read says why, and never reads as none held", () => {
   assert.deepEqual(heldPart(rows, { value: null, failure: null }), ["Held pull requests: not read (not served)"]);
 });
 
-test("a long reason is cut on one line", () => {
-  const reason = `a person's hold:\n${"x".repeat(900)}`;
-  const [, line] = heldPart(rowsOf(pull(1, MINUTE, reason)), READ);
-  assert.ok(!line.includes("\n") && line.length < 500, line);
+test("a long reason is cut on one line, at 400 characters, and a long failure at 160", () => {
+  const [, line] = heldPart(rowsOf(pull(1, MINUTE, `${"x".repeat(900)}\nmore`)), READ);
+  assert.ok(line.endsWith(`: ${"x".repeat(399)}…`), line);
+  const [unread] = heldPart(null, { value: null, failure: "y".repeat(900) });
+  assert.equal(unread, `Held pull requests: not read (${"y".repeat(159)}…)`);
+});
+
+test("a hold whose time is ahead of this clock is held for no time, not less than none", () => {
+  const ahead = pull(1, -MINUTE);
+  assert.deepEqual(rowsOf(ahead)?.map(({ heldMs }) => heldMs), [0]);
 });

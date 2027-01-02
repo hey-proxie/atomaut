@@ -11,7 +11,7 @@ import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes, Work } from "../board/fake-board.test.support.types.ts";
 import { oneLine } from "../cap.ts";
 import { checkInTools, PART_MS } from "./check-in-tool.ts";
-import type { AsksJson, CheckInRecordJson, HeldFindingsJson, HeldPullsJson,PaperworkHoldsJson, TimedWork, TimerDone, WaitingRoundsJson } from "./check-in-tool.types.ts";
+import type { AsksJson, CheckInRecordJson, HeldFindingsJson, HeldPullsJson,PaperworkHoldsJson, TimedWork, TimerDone, TrimmedHeldPullsJson, WaitingRoundsJson } from "./check-in-tool.types.ts";
 
 const GB = 1024 ** 3;
 const SINCE = NOW - 20 * MINUTE;
@@ -447,4 +447,12 @@ test("HEY-679: detail: true names the held pull requests, the longest first, and
   assert.deepEqual(record.heldPulls?.map(({ key, heldMs }) => [key, heldMs]), [["A11-2", 31 * MINUTE], ["A11-1", 29 * MINUTE]]);
   const unread = JSON.parse(await textOf({ ...ROUTES, "GET /api/pulls/held": undefined }, { detail: true })) as HeldPullsJson;
   assert.equal(unread.heldPulls, null);
+});
+
+test("HEY-679: a detail: true answer too large for its cap drops held pull requests and says how to read them", async () => {
+  const pulls = Array.from({ length: 900 }, (_, at) => ({ ...heldFor(at, 40), waits: "z".repeat(300) }));
+  const { heldPulls, omitted } = JSON.parse(await textOf({ ...ROUTES, "GET /api/pulls/held": { pulls } }, { detail: true })) as TrimmedHeldPullsJson;
+  assert.equal(omitted.heldPulls.get, "check_in without detail");
+  assert.equal(heldPulls.length + omitted.heldPulls.dropped, 900);
+  assert.equal(heldPulls[0].key, "A11-0", "the shortest held are the ones dropped");
 });
