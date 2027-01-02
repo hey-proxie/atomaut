@@ -68,10 +68,18 @@ test("before it commits, a fresh subagent reviews the diff for changed behaviour
   assert.ok(review > 0 && review < commit, "the review comes before the commit");
   assert.ok(review < brief.indexOf("run the clean-code-review skill"), "behaviour first, then structure");
   assert.ok(claims > 0 && claims < commit);
-  for (const part of ["read only", "give it your diff and its base", "a test that fails without the fix", "not a neighbouring value", "Run it on the base", "a fix must fail there", "a kept behaviour must pass there too", "say it is unchecked"]) {
+  for (const part of ["read only", "give it that file and the diff's base", "a test that fails without the fix", "not a neighbouring value", "Run it on the base", "a fix must fail there", "a kept behaviour must pass there too", "say it is unchecked"]) {
     assert.ok(brief.includes(part), `the brief says ${part}`);
   }
   assert.match(brief, /\n5\. Commit with a conventional commit message\.\n6\. Push the branch/, "the steps stay numbered in order");
+});
+
+test("HEY-678: the subagent is given the diff as a file and reads it first, and a diff of records and docs alone starts none", () => {
+  const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
+  for (const part of ["unless your diff changes only `.acceptance/`, `.changeset/` and markdown under `docs/`, start a subagent", "Write your diff, new files included, to a file in your ticket's folder",
+    "give it that file and the diff's base", "read the diff first", "only the lines the diff cannot answer, such as the callers of what changed", "never a whole file by habit", "answer with its findings only"]) {
+    assert.ok(brief.includes(part), `the brief says ${part}`);
+  }
 });
 
 test("HEY-439: the step on the body's claims asks for break-check, before the commit and the pull request", () => {

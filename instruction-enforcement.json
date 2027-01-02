@@ -1335,12 +1335,30 @@
       }
     },
     {
-      "id": "brief-then-start-a-subagent-that-has",
-      "source": "src/ticket-mode/worker-files/work-brief.ts",
-      "quote": "Then start a subagent that has not seen your reasoning, give it your diff and its base, and ask it to find, read only, every behaviour your diff changes that you meant to keep.",
+      "id": "brief-then-unless-your-diff-changes-only",
+      "source": "src/ticket-mode/brief-text/worker-rules/second-reader-rule.ts",
+      "quote": "Then, unless your diff changes only `.acceptance/`, `.changeset/` and markdown under `docs/`, start a subagent that has not seen your reasoning.",
       "enforcer": {
         "kind": "none",
         "reason": "nothing checks that a subagent read the diff"
+      }
+    },
+    {
+      "id": "brief-write-your-diff-new-files-included",
+      "source": "src/ticket-mode/brief-text/worker-rules/second-reader-rule.ts",
+      "quote": "Write your diff, new files included, to a file in your ticket's folder, give it that file and the diff's base, and ask it to find, read only, every behaviour your diff changes that you meant to keep.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "nothing checks what a subagent is given"
+      }
+    },
+    {
+      "id": "brief-tell-it-to-read-the-diff",
+      "source": "src/ticket-mode/brief-text/worker-rules/second-reader-rule.ts",
+      "quote": "Tell it to read the diff first, then to open only the lines the diff cannot answer, such as the callers of what changed, never a whole file by habit, and to answer with its findings only.",
+      "enforcer": {
+        "kind": "none",
+        "reason": "nothing checks how much a subagent reads"
       }
     },
     {

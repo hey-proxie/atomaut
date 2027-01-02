@@ -16,9 +16,9 @@ import { parseArgs, promisify } from "node:util";
 
 import { SECOND_READER_RULE } from "../../../src/ticket-mode/brief-text/worker-rules/second-reader-rule.ts";
 import { unitsOf } from "../../../src/ticket-mode/skill-cost/units.ts";
-import type { HelperArm, HelperFault, HelperJob, HelperOptions, HelperSpend, TranscriptLine } from "./run-helper-trial.types.ts";
-import { checkOutBase, gitIn, replaceOnce, unitsIn } from "./run-trial.ts";
-import type { BuilderFile, SessionAnswer } from "./run-trial.types.ts";
+import type { HelperAnswer, HelperArm, HelperFault, HelperJob, HelperOptions, HelperPrepared, HelperSession, HelperSpend, SpendFigure, TranscriptLine } from "./run-helper-trial.types.ts";
+import type { BuilderFile } from "./run-trial.types.ts";
+import { checkOutBase, gitIn, replaceOnce, unitsIn } from "./trial-tree.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The model and effort the workers build with; a helper inherits them. */
@@ -76,24 +76,28 @@ async function make(options: HelperOptions, job: HelperJob): Promise<void> {
   if (existsSync(file)) return;
   const { answer, tree } = await session(options, job);
   const helper = helperSpend(tree, answer.session_id);
+  if (helper.helpers === 0) throw new Error("no helper's transcript was found, so the run is not recorded");
   writeFileSync(file, `${JSON.stringify({ ticket, arm, nth, units: unitsIn(answer), helper, result: answer.result }, null, 2)}\n`);
   process.stdout.write(`${ticket} ${arm} ${nth}: ${helper.helpers} helper, ${helper.units} units, ${helper.turns} turns\n`);
 }
 
-async function session(options: HelperOptions, job: HelperJob): Promise<{ answer: SessionAnswer & { session_id: string }; tree: string }> {
-  const { fault, arm, nth } = job;
-  const root = join(options.out, "work", `${fault.ticket}-${arm}-${nth}`);
-  rmSync(root, { recursive: true, force: true });
-  const tree = buildTree(options.cases, fault, root);
-  const folder = join(root, "ticket");
-  mkdirSync(folder, { recursive: true });
+async function session(options: HelperOptions, job: HelperJob): Promise<HelperSession> {
+  const { root, tree, folder } = prepare(options, job);
   const flags = ["-p", promptOf(options, job, folder), ...MODEL, "--setting-sources", "project", "--strict-mcp-config", "--add-dir", folder,
     "--permission-mode", "acceptEdits", "--allowedTools", ...ALLOWED, "--disallowedTools", "NotebookEdit", "--output-format", "json"];
   const child = run("claude", flags, { cwd: tree, timeout: SESSION_MS, maxBuffer: 64 * 1024 * 1024 });
   child.child.stdin?.end();
   const { stdout } = await child;
   writeFileSync(join(root, "answer.json"), stdout);
-  return { answer: JSON.parse(stdout) as SessionAnswer & { session_id: string }, tree };
+  return { answer: JSON.parse(stdout) as HelperAnswer, tree };
+}
+
+/** The folders of one session, made afresh under `options`' folder and named after `fault`'s ticket, the place of `arm` among those asked and `nth`: its root, the case's tree and the ticket's folder. The session sees this path, so it never carries the arm's name. */
+function prepare(options: HelperOptions, { fault, arm, nth }: HelperJob): HelperPrepared {  const root = join(options.out, "work", `${fault.ticket}-${options.arms.indexOf(arm)}-${nth}`);
+  rmSync(root, { recursive: true, force: true });
+  const folder = join(root, "ticket");
+  mkdirSync(folder, { recursive: true });
+  return { root, folder, tree: buildTree(options.cases, fault, root) };
 }
 
 /** The tree of `fault`'s case of `cases` in `root`: `main` at the pre-work commit, `work` with the merged work and the fault staged, and no remote. */
@@ -130,13 +134,13 @@ function helperSpend(tree: string, id: string): HelperSpend {
   const folder = join(homedir(), ".claude", "projects", tree.replaceAll(/[^\dA-Za-z]/gu, "-"), id, "subagents");
   const files = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(".jsonl")) : [];
   const spends = files.map((name) => spendOf(readFileSync(join(folder, name), "utf8")));
-  const total = (of: (spend: HelperSpend) => number): number => spends.reduce((sum, spend) => sum + of(spend), 0);
+  const total = (of: SpendFigure): number => spends.reduce((sum, spend) => sum + of(spend), 0);
   return { helpers: files.length, units: total(({ units }) => units), turns: total(({ turns }) => turns), wholeReads: total(({ wholeReads }) => wholeReads), partReads: total(({ partReads }) => partReads) };
 }
 
 function spendOf(transcript: string): HelperSpend {
   const lines = transcript.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as TranscriptLine);
-  const messages = [...new Map(lines.flatMap(({ message }) => (message?.usage === undefined ? [] : [[message.id, message.usage] as const]))).values()];
+  const messages = new Map(lines.flatMap(({ message }) => (message?.usage === undefined ? [] : [[message.id, message.usage] as const]))).values().toArray();
   const reads = lines.flatMap(({ message }) => (Array.isArray(message?.content) ? message.content : [])).filter(({ type, name }) => type === "tool_use" && name === "Read");
   const partReads = reads.filter(({ input }) => input?.offset !== undefined || input?.limit !== undefined).length;
   const units = messages.reduce((sum, used) => sum + unitsOf({
