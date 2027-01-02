@@ -50,8 +50,7 @@ function casesOf(script: ShellScript): (readonly [number, number])[] {
 
 /** Whether the command of `words` opens a `case` that a later command ends: `case WORD in`, after nothing but words that open a command. */
 export function isCaseHead({ words }: ShellCommand): boolean {
-  const at = words.indexOf("case");
-  return at !== -1 && words[at + 2] === "in" && words[at + 3] !== "esac" && words.slice(0, at).every(isLeading);
+  return words.some((word, at) => word === "case" && words[at + 2] === "in" && words[at + 3] !== "esac" && words.slice(0, at).every(isLeading));
 }
 
 /** Add to `ends` the place of each `)` from `first` to `last` of `script` that no `(` between them opened, passing over those already there. */
