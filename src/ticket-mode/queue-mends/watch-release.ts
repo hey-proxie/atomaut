@@ -2,7 +2,7 @@
 /** What a watch reads of a pull request whose hold after removals the owner released (HEY-693). */
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { releaseUnlessHeld } from "../pool-merge-queue/pool-merge-queue/hold-label.ts";
-import { releasedAt } from "./releases.ts";
+import { isReleased, releasedAt } from "./releases.ts";
 import type { Watched } from "./watch-release.types.ts";
 
 /**
@@ -19,7 +19,7 @@ export async function afterRelease(context: PoolContext, watched: Watched): Prom
   if (at === undefined) return watched;
   const since = { ...queue, removals: queue.removals.filter((removal) => removal.at > at) };
   const after = { url, read: { ...read, queue: since }, known };
-  const isEnded = known?.step === "held" && known.head === head && (known.removedAt ?? 0) <= at;
+  const isEnded = known?.step === "held" && known.head === head && isReleased(context.settings.stateDir, url, known);
   if (!isEnded) return after;
   return (await releaseUnlessHeld(context, url)) === null ? { ...after, known: undefined } : watched;
 }

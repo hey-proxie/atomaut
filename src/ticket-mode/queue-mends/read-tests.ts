@@ -44,6 +44,7 @@ function added(known: Reading, next: RemovalTests): Reading {
 const merged = (known: readonly FailedTest[], read: readonly FailedTest[]): readonly FailedTest[] =>
   new Map([...known, ...read].map((test) => [JSON.stringify([test.job, test.name]), test])).values().toArray();
 
+/** The failed tests of the jobs of the `removal` of the pull request at `url`, by the code host of `context`, and whether every read answered. */
 async function testsOfRemoval(context: PoolContext, url: string, removal: QueueRemoval): Promise<JobRead> {
   const failure = await readRemovalFailure(context, url, removal);
   if (failure === null) return { tests: [], isWhole: false };
