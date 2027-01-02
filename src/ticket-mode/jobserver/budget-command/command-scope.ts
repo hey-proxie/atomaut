@@ -8,7 +8,7 @@ import type { CommandDependencies } from "../index.types.ts";
 import { capArguments, capOf, verbatimArguments } from "../leased-command/command-cap.ts";
 
 /**
- * The unit of the run `dependencies` is in, or null for none. A pane `openCappedPane` opened names it in `env`, and an empty name means no run. A reviewer's pane names none, so its `cgroup` is asked.
+ * The unit of the run `dependencies` is in, or null for none. A pane `openCappedTerminal` opened names it in `env`, and an empty name means no run. A reviewer's pane names none, so its `cgroup` is asked.
  */
 export function runUnitOf({ env, cgroup }: CommandDependencies): string | null {
   const named = env[RUN_UNIT_ENV];

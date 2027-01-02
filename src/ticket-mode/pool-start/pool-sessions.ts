@@ -14,10 +14,6 @@ import type { LeftoverClosing, Occupant, Refusal, SessionHold, SessionHolding, S
 /** An agent's statuses that mean it is not doing anything: its workspace is a leftover, and is closed. Any other status (working, blocked on a person) holds the start back. */
 const LEFTOVER: ReadonlySet<string> = new Set(["idle", "done", "unknown"]);
 
-/** One herdr workspace and the agent in it: its id, its label, its agent's name and Claude session, and what its agent is doing. */
-
-/** A workspace herdr would not close, and why. */
-
 /**
  * Whether the run is one that resumes a Claude session when it starts: a review round, or a talk session.
  *

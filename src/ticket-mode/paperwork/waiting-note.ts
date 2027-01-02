@@ -20,7 +20,6 @@ import { readTold, recordTold, setDigest, takeBackTold, wasToldSet } from "./tol
 import type { Told, ToldSet } from "./told.types.ts";
 import type { Due, PullHeadQuery, RecordWrite, TellOutcome, UntoldHoldQuery, WaitingRead } from "./waiting-note.types.ts";
 
-
 /**
  * Tells the worker, with one prompt, of every gap set on the run's own open pull requests that it was not yet told, when its session is still idle.
  * @param read the pool, the run, and what this pass read of its pull requests
