@@ -10,9 +10,9 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { fetchPinnedHc } from "./fetch.ts";
+import { fetchPinnedHc, OWN_STEPS } from "./fetch.ts";
 import { HcConnection } from "./hc-connection.ts";
-import type { Listing, ServerStatus } from "./index.types.ts";
+import type { FetchSteps, Listing, ServerStatus } from "./index.types.ts";
 import { end, startedUnder } from "./processes.ts";
 import { until } from "./until.ts";
 
@@ -21,21 +21,21 @@ const STOP_LIMIT = 10_000;
 const LONGEST_SOCKET_SAFE_BASE = 45;
 const NOTHING_LISTENS = "http://127.0.0.1:9";
 
-/** Fetch the pinned `hc` into a new folder and describe the core that folder holds; nothing runs until `start`. */
-export async function scratchCore(): Promise<ScratchCore> {
+/** Fetch the pinned `hc` into a new folder and describe the core that folder holds; nothing runs until `start`. `steps` are how it is downloaded and unpacked. */
+export async function scratchCore(steps: FetchSteps = OWN_STEPS): Promise<ScratchCore> {
   const root = mkdtempSync(path.join(socketSafeBase(), "hc-"));
   try {
-    return await preparedIn(root);
+    return await preparedIn(root, steps);
   } catch (error) {
     rmSync(root, { recursive: true, force: true });
     throw error;
   }
 }
 
-async function preparedIn(root: string): Promise<ScratchCore> {
+async function preparedIn(root: string, steps: FetchSteps): Promise<ScratchCore> {
   const environment = scratchEnvironment(root, process.getuid?.() ?? 0);
   for (const folder of ["h", "r", "s", "f", "bin"]) mkdirSync(path.join(root, folder), { mode: 0o700 });
-  const binary = await fetchPinnedHc(path.join(root, "bin"));
+  const binary = await fetchPinnedHc(path.join(root, "bin"), steps);
   return new ScratchCore(root, environment, binary);
 }
 

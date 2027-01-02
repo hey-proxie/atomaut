@@ -30,6 +30,13 @@ ATOMAUT_HOST_TESTS=1 node --import ./src/test-host/test-host-setup.ts --test src
 
 The file's header says what it needs. The two files of the `memory` group (`ramp`, `memory-replay`) fill the machine's memory: run them only on a machine nobody uses. A new host test goes in a group of `scripts/host-tests/groups.ts`.
 
+The tests on the real Herdr Core (`src/ticket-mode/terminals/core/**/*.host.e2e.test.ts`) are in no group: `herdr-core.yml` runs them on a pull request that changes that code, and each night. They start a core of their own, in a temporary folder with its own home, state and socket, from the pinned archive. By hand:
+
+```bash
+node scripts/herdr-core/download.ts /tmp/hc.tar.gz
+ATOMAUT_HC_ARCHIVE=/tmp/hc.tar.gz ATOMAUT_HOST_TESTS=1 node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/terminals/core/runs/contract.host.e2e.test.ts
+```
+
 ## Break check: what no test notices
 
 `atomaut break-check [--base origin/main]` (HEY-439) makes small faults in the lines a branch adds or changes, one at a time, runs the tests that reach the file, and prints a Markdown table of the faults that no test caught, for a pull request's body. A worker's brief asks it to run this before it opens the pull request and to put the table under `## Break check`; it holds nothing back. The faults are: a condition inverted; an early `return`, `throw` or `continue` dropped; one operand of `&&`, `||` or `??` dropped; the last argument of a call dropped; a parameter or destructured default made to apply always; a boolean flipped or a number moved by one; and one member of an array or property of an object dropped. In a `*.test.ts` file only conditions outside a test's body are broken. A change of only types or comments, and a file moved as git sees it, give none, and then nothing is run.

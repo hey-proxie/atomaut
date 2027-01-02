@@ -30,7 +30,7 @@ const CASES: readonly Case[] = [
  * @param contract.subject makes a fresh one
  */
 export function contractCases({ implementation, subject }: Contract): void {
-  for (const [what, holds] of CASES) test(`HEY-697: ${implementation}: ${what}`, () => holds(subject()));
+  for (const [what, holds] of CASES) test(`HEY-697: ${implementation}: ${what}`, async () => holds(await subject()));
 }
 
 const order = (over: Partial<StartOrder> = {}): StartOrder =>
@@ -89,12 +89,12 @@ async function nothingAnswers({ terminals, cutOff }: Subject): Promise<void> {
   await assert.rejects(terminals.panes(), isUnanswered);
 }
 
-async function readsEachPart({ terminals, show }: Subject): Promise<void> {
+async function readsEachPart({ terminals, show, keepsHistory }: Subject): Promise<void> {
   const { pane } = await terminals.start(order());
-  show(pane, "one\ntwo", "zero\none\ntwo");
+  await show(pane, "one\ntwo", "zero\none\ntwo");
   assert.equal(await terminals.read(pane, { part: "screen" }), "one\ntwo");
   assert.equal(await terminals.read(pane, { part: "screenTail", lines: 1 }), "two");
-  assert.equal(await terminals.read(pane, { part: "history", lines: 3 }), "zero\none\ntwo");
+  assert.equal(await terminals.read(pane, { part: "history", lines: 3 }), keepsHistory ? "zero\none\ntwo" : "one\ntwo");
 }
 
 async function readsNoPane({ terminals }: Subject): Promise<void> {
@@ -105,20 +105,21 @@ async function typingReaches({ terminals, typed }: Subject): Promise<void> {
   const { pane } = await terminals.start(order());
   await terminals.prompt(pane, "go on");
   await terminals.press(pane, ["down", "enter"]);
-  assert.deepEqual(typed(pane), { prompts: ["go on"], keys: ["down", "enter"] });
+  assert.deepEqual(await typed(pane), { prompts: ["go on"], keys: ["down", "enter"] });
 }
 
 async function dialogRefuses({ terminals, typed, showDialog }: Subject): Promise<void> {
   const { pane } = await terminals.start(order());
-  showDialog(pane);
+  await showDialog(pane);
   await assert.rejects(terminals.prompt(pane, "again"), said("agent_blocked"));
-  assert.deepEqual(typed(pane).prompts, []);
+  const { prompts } = await typed(pane);
+  assert.deepEqual(prompts, []);
 }
 
-async function namesPids({ terminals, read, pids }: Subject): Promise<void> {
+async function namesPids({ terminals, read, pidsOf }: Subject): Promise<void> {
   const { pane } = await terminals.start(order());
-  assert.equal(await terminals.shellPid(pane, read), pids.shell);
-  assert.equal(await terminals.claudePid(pane, read), pids.claude);
+  assert.equal(await terminals.shellPid(pane, read), pidsOf(pane).shell);
+  assert.equal(await terminals.claudePid(pane, read), pidsOf(pane).claude);
 }
 
 async function closesOnce({ terminals }: Subject): Promise<void> {

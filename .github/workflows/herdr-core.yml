@@ -1,0 +1,63 @@
+name: herdr-core
+
+# THE BOARD'S TERMINALS ON THE PINNED REAL HERDR CORE (HEY-698). A workflow of its own, behind `paths`, so the ordinary pull request does not pay for it and the required check
+# (`gate` in ci.yml) is not touched; each night on `main` besides, which catches what no diff shows, such as a new runner image. A draft pull request does not run it.
+# The archive is downloaded before the tests start, since the suite's setup takes every test off the network, and its sum is checked at both ends.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - src/ticket-mode/terminals/core/**
+      - src/ticket-mode/terminals/contract-cases.test.support.ts
+      - src/ticket-mode/terminals/contract-cases.test.support.types.ts
+      - src/ticket-mode/terminals/index.types.ts
+      - src/ticket-mode/terminals/unanswered.ts
+      - src/ticket-mode/pane-screen/safety-prompt.ts
+      - src/ticket-mode/pane-screen/safety-prompt/**
+      - src/lib/text/single-quoted.ts
+      - scripts/herdr-core/**
+      - .github/workflows/herdr-core.yml
+  schedule:
+    - cron: "47 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: herdr-core-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+  npm_config_fetch_retries: 5
+
+jobs:
+  contract:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.21.0
+      - name: The pinned hc, its sum checked
+        run: node scripts/herdr-core/download.ts "$RUNNER_TEMP/hc.tar.gz"
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.34.5
+      - name: Install from the lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      # A skipped test, or none at all, is red: on the runner it means the tests did not run.
+      - name: Every test on the real hc
+        shell: bash
+        env:
+          ATOMAUT_HOST_TESTS: "1"
+        run: |
+          export ATOMAUT_HC_ARCHIVE="$RUNNER_TEMP/hc.tar.gz"
+          node --import ./src/test-host/test-host-setup.ts --test --test-timeout=60000 --test-reporter=tap "src/ticket-mode/terminals/core/**/*.host.e2e.test.ts" | tee "$RUNNER_TEMP/tests.log"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/tests.log"
+          ! grep -qx '# tests 0' "$RUNNER_TEMP/tests.log"

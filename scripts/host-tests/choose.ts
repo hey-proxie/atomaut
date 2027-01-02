@@ -27,7 +27,7 @@ export function chooseFiles(group: GroupName, input: ChooseInput): string[] {
  */
 export function hostOnlyReached(input: ChooseInput, hostOnly: Readonly<Record<string, string>> = HOST_ONLY): string[] {
   const isReached = reachedBy(input);
-  return Object.entries(hostOnly).filter(([file]) => isReached(file)).map(([file, reason]) => `${file}: not run in CI, ${reason}`);
+  return Object.entries(hostOnly).filter(([file]) => isReached(file)).map(([file, reason]) => `${file}: no host group runs it, ${reason}`);
 }
 
 function reachedBy({ changed, sources, importers }: ChooseInput): IsChosen {
