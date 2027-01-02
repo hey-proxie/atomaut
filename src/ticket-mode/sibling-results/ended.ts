@@ -8,12 +8,12 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { mergedSince } from "../queue/merge/queue-declaration-unread.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { readAllLeftovers, savedPulls,saveLeftovers } from "./file.ts";
+import { readAllLeftovers, savedFile, savedPulls, saveLeftovers } from "./file.ts";
 import { placesOf } from "./places.ts";
 import { canAsk } from "./proposal.ts";
 import { leftoversOf } from "./read.ts";
 import { marked, sharedReasons } from "./reasons.ts";
-import type { FindingsRead, Leftover, OwnLeftovers, Reading, Shared } from "./sibling-results.types.ts";
+import type { FindingsRead, Leftover, LeftoversFile, OwnLeftovers, Reading, Shared } from "./sibling-results.types.ts";
 
 /** The most tickets read in one refresh: the first refresh after an update would otherwise read every finished ticket at once. */
 export const READ_PER_PASS = 5;
@@ -85,7 +85,14 @@ async function saveEnded(context: PoolContext, entry: Entry, read: FindingsRead)
   const leftovers = await leftoversRead(pulls, read, key);
   const endedAt = mergedSince(context.store.get(), entry);
   const shared = await sharedWith(context.settings.stateDir, { key, parent, endedAt, leftovers });
-  await saveLeftovers(context.settings.stateDir, { v: 1, ticket: key, parent, at: context.now(), ...(endedAt !== undefined && { endedAt }), pulls, leftovers, shared });
+  const earlier = earlierOf(await savedFile(context.settings.stateDir, key));
+  await saveLeftovers(context.settings.stateDir, { v: 1, ticket: key, parent, at: context.now(), ...(endedAt !== undefined && { endedAt }), pulls, leftovers, shared, ...(earlier !== undefined && { earlier }) });
+}
+
+/** What the file saved before, `previous`, leaves to keep: what it held when it said no end. */
+function earlierOf(previous: LeftoversFile | null): LeftoversFile["earlier"] {
+  if (previous === null || previous.endedAt !== undefined) return previous?.earlier;
+  return { at: previous.at, shared: previous.shared };
 }
 
 async function leftoversRead(pulls: readonly string[], read: FindingsRead, key: string): Promise<Leftover[]> {

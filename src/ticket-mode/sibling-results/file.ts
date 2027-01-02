@@ -21,6 +21,12 @@ export async function savedPulls(stateDirectory: string, key: string): Promise<r
   return "v" in saved ? saved.pulls : [];
 }
 
+/** The saved leftovers of the ticket `key` in `stateDirectory`, or null when none are saved that can be read. */
+export async function savedFile(stateDirectory: string, key: string): Promise<LeftoversFile | null> {
+  const saved = await readOne(leftoversPath(stateDirectory, key));
+  return saved !== null && "v" in saved ? saved : null;
+}
+
 /** Write `file` in its ticket's folder under `stateDirectory`, beside the old one and renamed over it. */
 export async function saveLeftovers(stateDirectory: string, file: LeftoversFile): Promise<void> {
   const path = leftoversPath(stateDirectory, file.ticket);
@@ -39,7 +45,9 @@ const isSharedPlace = (value: unknown): boolean => isRecord(value) && typeof val
 
 const isShared = (value: unknown): boolean => isRecord(value) && typeof value.kind === "string" && Array.isArray(value.places) && value.places.every(isSharedPlace);
 
-const isFile = (value: unknown): value is LeftoversFile => isRecord(value) && value.v === 1 && typeof value.ticket === "string" && (value.parent === null || typeof value.parent === "string") && typeof value.at === "number" && (value.endedAt === undefined || typeof value.endedAt === "number")
+const isEarlier = (value: unknown): boolean => isRecord(value) && typeof value.at === "number" && Array.isArray(value.shared) && value.shared.every(isShared);
+
+const isFile = (value: unknown): value is LeftoversFile => isRecord(value) && value.v === 1 && typeof value.ticket === "string" && (value.parent === null || typeof value.parent === "string") && typeof value.at === "number" && (value.endedAt === undefined || typeof value.endedAt === "number") && (value.earlier === undefined || isEarlier(value.earlier))
   && isTexts(value.pulls) && Array.isArray(value.leftovers) && value.leftovers.every(isLeftover) && Array.isArray(value.shared) && value.shared.every(isShared);
 
 /** Every ticket's leftovers in `stateDirectory`, and the files that could not be read. A ticket with no file has none. */

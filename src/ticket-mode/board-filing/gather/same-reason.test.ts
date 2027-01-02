@@ -9,12 +9,14 @@ import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../../board-signals/store.ts";
 import type { PoolContext } from "../../pool/pool-context.ts";
-import { leftoversPath } from "../../sibling-results/file.ts";
+import { leftoversPath, saveLeftovers } from "../../sibling-results/file.ts";
 import { leftover, saveSibling } from "../../sibling-results/sibling-results.test.support.ts";
 import type { SiblingGiven } from "../../sibling-results/sibling-results.test.types.ts";
 import { heldPath, loadHeld } from "../held/held.ts";
 import { loadMarks, saveMarks, withDismissed, withMerged, withReleased } from "../held/marks.ts";
 import { wholeTexts } from "../into-ticket/whole-text.ts";
+import { loadLedger, saveLedger } from "../ledger.ts";
+import { QUIET_MS } from "../pass-state.ts";
 import { syncBoardFiling } from "../sweep.ts";
 
 const NOW = Date.UTC(2027, 0, 2, 8);
@@ -246,4 +248,49 @@ test("HEY-720: a merged round asks nothing later, and its text can still be read
   const texts = await board.text();
   assert.match(texts.get(ID)?.text ?? "", /- a \(X-1\)/);
   assert.equal(board.signals().length, 0);
+});
+
+for (const { decision, decide } of [
+  { decision: "released", decide: (stateDirectory: string) => { saveMarks(stateDirectory, withReleased(loadMarks(stateDirectory), ID, NOW)); } },
+  { decision: "merged into", decide: (stateDirectory: string) => { saveMarks(stateDirectory, withMerged(loadMarks(stateDirectory), ["found:X-5:aa"], ID)); } },
+]) {
+  test(`HEY-720: a question that was ${decision} keeps its old places when a new sibling adds its own`, async () => {
+    const board = await boardOf();
+    await board.other("X-1", { at: 5, places: ["a", "b", "c"], hasNoEnd: true });
+    decide(board.stateDir);
+    await board.sibling("X-2", 9, ["d", "e", "f"]);
+    await board.pass();
+    const description = board.filed()?.description ?? "";
+    assert.deepEqual(["a", "d"].map((place) => description.includes(`- ${place} (`)), [true, true]);
+  });
+}
+
+test("HEY-720: a released later round that is explained since is still filed", async () => {
+  const board = await dismissed();
+  await board.sibling("X-2", 9, ["d", "e", "f"]);
+  await board.pass();
+  saveMarks(board.stateDir, withReleased(loadMarks(board.stateDir), AGAIN, NOW));
+  await board.other("X-2", { at: 10, places: ["d", "e", "f"], reason: "a race of 30 ms" });
+  await board.pass();
+  assert.match(board.filed()?.description ?? "", /- d \(X-2\), explained/);
+});
+
+test("HEY-720: a dismissal that kept no places still covers them after their ticket is read again", async () => {
+  const board = await boardOf();
+  await board.pass();
+  board.dismiss();
+  const shared = [{ kind: "timing", places: ["a", "b", "c"].map((name) => ({ name, tickets: ["X-1"], reason: "a race", open: true })) }];
+  await saveLeftovers(board.stateDir, { v: 1, ticket: "X-1", parent: "X-9", at: NOW + 1, endedAt: NOW, pulls: [], leftovers: [], shared, earlier: { at: 5, shared } });
+  await board.pass();
+  assert.deepEqual(board.asked(), []);
+});
+
+test("HEY-720: a shared reason that waits for another try keeps the places it was shown", async () => {
+  const board = await boardOf();
+  await board.pass();
+  board.release();
+  const ledger = { ...loadLedger(board.stateDir), quiet: { [ID]: NOW + 2 * QUIET_MS } };
+  saveLedger(board.stateDir, ledger);
+  await board.pass();
+  assert.deepEqual(loadHeld(board.stateDir).map(({ why, places }) => [why, places]), [["retry", ["a", "b", "c"]]]);
 });

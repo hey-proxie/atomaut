@@ -2,6 +2,7 @@
 /**
  * `POST /api/filings/dismiss`: a person drops a held filing, with one reason. A dismissal also takes a detector item `needs_attention` lists that is not held yet (`listed-detectors.ts`, HEY-327). It is dismissed alone. It takes one `id` or several `ids` (HEY-265), all or nothing. A shared reason's dismissal keeps the places it was shown, and covers no others (HEY-720).
  */
+import { SAME_REASON_PREFIX } from "../../sibling-results/proposal.ts";
 import { MIN_PLACES } from "../../sibling-results/reasons.ts";
 import type { HeldEntry, HeldGroup } from "../held/held.types.ts";
 import { saveMarks, withDismissed } from "../held/marks.ts";
@@ -61,7 +62,7 @@ function unheldIn(board: FilingsBoard, marks: FilingMarks, held: readonly HeldEn
  */
 const dismissedWords = (group: HeldGroup): string => `dismissed "${group.title}"${group.members.length === 1 ? "" : ` and ${group.members.length - 1} more like it`}: ${afterWords(group)}, and is listed under dismissed`;
 
-const afterWords = ({ why }: HeldGroup): string => (why === "same-reason" ? `the same reason is asked again once ${MIN_PLACES} new open places give it` : "it is never filed");
+const afterWords = ({ id }: HeldGroup): string => (id.startsWith(SAME_REASON_PREFIX) ? `the same reason is asked again once ${MIN_PLACES} new open places give it` : "it is never filed");
 
 /**
  * Whether `reason` is one line of text, not empty, and no longer than a dismissal takes.

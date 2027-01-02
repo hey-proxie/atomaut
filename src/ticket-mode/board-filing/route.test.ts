@@ -336,3 +336,9 @@ test("HEY-720: a dismissal of shared reasons keeps the places of each id, and sa
   assert.deepEqual(Object.values(board.marks().dismissed).map(({ places }) => places), [["a", "b"], ["c"]]);
   assert.match((answer as FilingActionView).sentence, /: the same reason is asked again once 3 new open places give it, and is listed under dismissed/);
 });
+
+test("HEY-720: a shared reason's own id does not name a later round of it", () => {
+  const board = boardOf([sharedEntry("same-reason:P-1:timing:2", ["d"])]);
+  assert.equal(board.call("POST", "/api/filings/dismiss", { id: "same-reason:P-1:timing", reason: "no" })[0], 404);
+  assert.equal(board.call("POST", "/api/filings/dismiss", { id: "same-reason:P-1:tim", reason: "no" })[0], 200);
+});

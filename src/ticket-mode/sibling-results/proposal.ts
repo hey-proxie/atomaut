@@ -16,9 +16,6 @@ export const ASKS_SINCE = Date.UTC(2027, 0, 2, 3, 41);
 /** Whether what a ticket left may raise a question: its file says when it `endedAt`, and that was not before the board first asked. */
 export const canAsk = ({ endedAt }: Pick<LeftoversFile, "endedAt">): boolean => endedAt !== undefined && endedAt >= ASKS_SINCE;
 
-/** The proposals of the `files` that may ask, one for each id. */
-export const proposalsOf = (files: readonly LeftoversFile[]): Proposal[] => reasonsOf(files.filter(canAsk)).values().map((reason) => proposalOf(reason)).toArray();
-
 /**
  * The shared reasons of `files` by id. When several siblings' files hold one, the newest counts. A parent's own shared reason has the id of its children's, and the two are put together so that neither hides the other.
  */

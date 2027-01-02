@@ -27,6 +27,8 @@ export type LeftoversFile = Readonly<{
   pulls: readonly string[];
   leftovers: readonly Leftover[];
   shared: readonly Shared[];
+  /** What a file saved without an end time held, and when, kept when its ticket is read again: a dismissal made by then covers it (HEY-720). */
+  earlier?: Readonly<{ at: number; shared: readonly Shared[] }>;
 }>;
 
 /** A file that holds leftovers and could not be read, and why. */
@@ -96,3 +98,6 @@ export type Rounds = Readonly<{ asked: Reason | undefined; saved: Reason; files:
 
 /** Says whether the place called `name` is among those covered. */
 export type NameCheck = (name: string) => boolean;
+
+/** Whether a person released or merged a round, so that it is theirs whatever is left of it. */
+export type Decided = Readonly<{ isDecided: boolean }>;

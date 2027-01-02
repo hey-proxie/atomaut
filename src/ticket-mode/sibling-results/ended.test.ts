@@ -5,12 +5,14 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { NO_MARKS } from "../board-filing/held/marks.ts";
 import { settled, setup } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { READ_PER_PASS, syncSiblingResults } from "./ended.ts";
 import { leftoversPath, readAllLeftovers } from "./file.ts";
-import { ASKS_SINCE, proposalsOf } from "./proposal.ts";
+import { ASKS_SINCE } from "./proposal.ts";
+import { questionsOf } from "./questions.ts";
 import type { LeftoversFile } from "./sibling-results.types.ts";
 
 const pullOf = (key: string): string => `https://github.com/o/app/pull/${key.slice(2)}`;
@@ -85,7 +87,7 @@ test("a later sibling updates the one filing and adds no second", async () => {
   await board.sync();
   const files = ["T-1", "T-2", "T-3"].map((key) => board.saved(key) as LeftoversFile);
   assert.deepEqual(files.map(({ shared }) => shared.map(({ places }) => places.length)), [[], [3], [4]]);
-  const proposals = proposalsOf(files.toReversed());
+  const proposals = questionsOf(files.toReversed(), NO_MARKS);
   assert.deepEqual(proposals.map(({ id, title }) => [id, title]), [["same-reason:P-1:timing", "4 places give timing as the reason (T-1, T-2, T-3): is it one cause?"]]);
 });
 
@@ -110,7 +112,7 @@ test("a ticket that merges another pull request later is read again", async () =
 test("a parent's own shared reason and its children's are one proposal that hides neither", async () => {
   const board = boardOf([finished("T-1", { ticket: { key: "P-1" } }), finished("T-2")], { "T-1": table("a", "b", "c"), "T-2": table("d", "e", "f") });
   await board.sync();
-  const [proposal, ...others] = proposalsOf([board.saved("P-1") as LeftoversFile, board.saved("T-2") as LeftoversFile]);
+  const [proposal, ...others] = questionsOf([board.saved("P-1") as LeftoversFile, board.saved("T-2") as LeftoversFile], NO_MARKS);
   assert.deepEqual(others, []);
   assert.match(proposal.title, /^6 places /);
 });
@@ -146,7 +148,7 @@ test("HEY-720: a ticket that ended before the board first asked is saved with it
 test("HEY-720: a ticket merged at that minute raises a question", async () => {
   const board = boardOf([finished("T-1")], ABC);
   await board.sync();
-  assert.equal(proposalsOf([board.saved("T-1") as LeftoversFile]).length, 1);
+  assert.equal(questionsOf([board.saved("T-1") as LeftoversFile], NO_MARKS).length, 1);
 });
 
 test("HEY-720: three old siblings' places and one new place raise none", async () => {
@@ -161,7 +163,7 @@ test("HEY-720: a file that says no end raises nothing, whatever it holds as shar
   await board.sync();
   const file = { ...(board.saved("T-1") as LeftoversFile), endedAt: undefined };
   assert.equal(file.shared.length, 1);
-  assert.deepEqual(proposalsOf([file]), []);
+  assert.deepEqual(questionsOf([file], NO_MARKS), []);
 });
 
 test("HEY-720: the merge's time says when a ticket ended, not when its run finished", async () => {
@@ -178,6 +180,32 @@ test("HEY-720: a run that says no end at all is saved with none, and one whose e
   assert.equal(Object.hasOwn(board.saved("T-1") as LeftoversFile, "endedAt"), false);
   const path = leftoversPath(board.stateDir, "T-1");
   writeFileSync(path, readFileSync(path, "utf8").replace('"v": 1,', '"v": 1, "endedAt": "then",'));
+  const { unread } = await readAllLeftovers(board.stateDir);
+  assert.equal(unread.length, 1);
+});
+
+test("HEY-720: a ticket read again keeps what its file held while it said no end", async () => {
+  const entries = [finished("T-1")];
+  const board = boardOf(entries, { "T-1": table("a", "b", "c"), "T-2": table("d"), "T-3": table("e") });
+  await board.sync();
+  const old = { ...(board.saved("T-1") as LeftoversFile), endedAt: undefined };
+  writeFileSync(leftoversPath(board.stateDir, "T-1"), JSON.stringify(old));
+  const readAgain = async (...keys: string[]) => {
+    const prs = keys.map((key) => ({ repo: "o/app", url: pullOf(key) }));
+    entries[0] = finished("T-1", { outcome: { kind: "ready-pr", prs }, pullStates: Object.fromEntries(prs.map(({ url }) => [url, "merged"])) });
+    await syncSiblingResults({ ...board.context });
+    return board.saved("T-1") as LeftoversFile;
+  };
+  const again = await readAgain("T-1", "T-2");
+  assert.deepEqual(again.earlier, { at: old.at, shared: old.shared });
+  const onceMore = await readAgain("T-1", "T-2", "T-3");
+  assert.deepEqual(onceMore.earlier, again.earlier);
+});
+
+test("HEY-720: a file whose earlier reasons are not as the board writes them is named as unread", async () => {
+  const board = boardOf([finished("T-1")], { "T-1": table("a") });
+  await board.sync();
+  writeFileSync(leftoversPath(board.stateDir, "T-1"), JSON.stringify({ ...board.saved("T-1"), earlier: { at: 1 } }));
   const { unread } = await readAllLeftovers(board.stateDir);
   assert.equal(unread.length, 1);
 });
