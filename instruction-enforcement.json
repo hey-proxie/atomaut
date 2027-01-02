@@ -1836,9 +1836,9 @@
       }
     },
     {
-      "id": "brief-a-run-tries-at-most-60",
+      "id": "brief-a-run-tries-at-most-15",
       "source": "src/ticket-mode/brief-text/worker-rules/break-check-rule.ts",
-      "quote": "A run tries at most 60 faults (a project sets the number as `atomaut.breakCheckFaults` in its `package.json`), spread over the changed files, and the set it chose is complete: do not run the rest of the change's faults, raise the limit or split the change to reach it.",
+      "quote": "A run tries at most 15 faults (a project sets the number as `atomaut.breakCheckFaults` in its `package.json`), spread over the changed files, and the set it chose is complete: do not run the rest of the change's faults, raise the limit or split the change to reach it.",
       "enforcer": {
         "kind": "judgment",
         "reason": "it says how much of a change the run tries and asks the worker not to work around it"

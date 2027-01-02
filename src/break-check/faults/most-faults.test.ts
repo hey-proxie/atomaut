@@ -1,4 +1,4 @@
-/** HEY-575: the number of faults a run tries is 60, or what the checkout's package.json says */
+/** HEY-575: the number of faults a run tries is 15, or what the checkout's package.json says */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -6,8 +6,8 @@ import { mostFaultsIn } from "./most-faults.ts";
 
 const BYTE_ORDER_MARK = "\u{FEFF}";
 
-test("HEY-575: with no package.json, and with one that does not name the key, a run tries 60", () => {
-  for (const manifest of [null, "{}", "null", '{"atomaut":{}}', '{"atomaut":{"shipsUiBuild":true}}']) assert.equal(mostFaultsIn(manifest), 60, String(manifest));
+test("HEY-575: with no package.json, and with one that does not name the key, a run tries 15", () => {
+  for (const manifest of [null, "{}", "null", '{"atomaut":{}}', '{"atomaut":{"shipsUiBuild":true}}']) assert.equal(mostFaultsIn(manifest), 15, String(manifest));
 });
 
 test("HEY-575: a whole number of at least 1 is the limit", () => {
@@ -23,6 +23,6 @@ test("HEY-575: any other value is refused, and the answer names the key and the 
 });
 
 test("HEY-575: a package.json that is not JSON sets nothing, and a byte order mark does not hide what one sets", () => {
-  for (const manifest of ["", "{", "<<<<<<< HEAD"]) assert.equal(mostFaultsIn(manifest), 60, manifest);
+  for (const manifest of ["", "{", "<<<<<<< HEAD"]) assert.equal(mostFaultsIn(manifest), 15, manifest);
   assert.equal(mostFaultsIn(`${BYTE_ORDER_MARK}{"atomaut":{"breakCheckFaults":5}}`), 5);
 });

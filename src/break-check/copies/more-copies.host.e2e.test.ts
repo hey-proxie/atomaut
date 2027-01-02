@@ -64,7 +64,8 @@ async function checked(context: TestContext, { wait, functions, isLooked }: Host
   const marks = join(temporaryDirectory("hosttest533-"), "marks");
   const sizes = Array.from({ length: functions }, (_, at) => `export const isSmall${at} = (n: number): boolean => n < 5;\n`).join("");
   const check = `import { appendFileSync } from "node:fs";\nimport * as size from "./size.ts";\nappendFileSync("${marks}", "+");\n${wait}\nappendFileSync("${marks}", "-");\nif (!Object.values(size).every((isSmall) => isSmall(1))) process.exit(1);\n`;
-  const root = bareRepository({ "check.mjs": check, "size.ts": sizes.replaceAll("n < 5", "true") }, { "size.ts": sizes });
+  const everyFault = JSON.stringify({ atomaut: { breakCheckFaults: 100 } });
+  const root = bareRepository({ "package.json": everyFault, "check.mjs": check, "size.ts": sizes.replaceAll("n < 5", "true") }, { "size.ts": sizes });
   const { lines, print } = listening();
   const { canScope, cgroup, systemctl } = liveDependencies();
   const environment = { ATOMAUT_BUDGET_JOBS: String(LEASE), ATOMAUT_BUDGET_MEMORY: String(3 * GB) };
