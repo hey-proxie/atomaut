@@ -181,6 +181,18 @@ On `agents` the board thread was held over 1 s 29 times in the hour to 00:33Z on
 | A run's claim as a holder, worked out | 6,930 | 41 |
 | `otherTicketFolder` | 3,048 | 69 |
 
+**Counts on `agents`**, by the same tool on a copy of its board at 03:50Z on 2 January 2027 (998 entries: 968 finished, 23 queued, 7 running; 13,124 planned paths, 11,317 pull request files), `main` at 68043f9898 against the change, with the same answers from both. One turn, as the queue read / with free places / with every run reserving:
+
+| | Before | After |
+|---|---|---|
+| Time, ms | 988 / 1,050 / 1,058 | 96 / 75 / 89 |
+| `pullsOf` | 176,271 / 208,925 / 209,217 | 2,538 / 4,176 / 4,176 |
+| Whether a run holds, worked out | 143,568 / 169,548 / 169,548 | 998 / 1,003 / 1,003 |
+| A run's claim as a holder, worked out | 774 / 943 / 943 | 11 / 16 / 16 |
+| `otherTicketFolder` | 16,822 / 20,433 / 23,652 | 383 / 459 / 459 |
+
+The generated board has far fewer planned paths than `agents`, so it shows the shape of the work, not its time.
+
 To read a host's own board, which writes nothing to it:
 
 ```sh
