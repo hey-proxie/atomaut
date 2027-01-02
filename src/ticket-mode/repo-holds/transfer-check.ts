@@ -22,6 +22,7 @@ import { applyMoves } from "../repo-moves/apply.ts";
 import { forgetMove, recordMove } from "../repo-moves/moves.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import { holdRepository, holdWords, releaseRepository, transferHold } from "./holds.ts";
+import { clonesInForce, isCloneGone } from "./live-clones.ts";
 import { checkPushAccess, noteRepositoryName } from "./push-access.ts";
 import type { Answer } from "./transfer-check.types.ts";
 
@@ -54,6 +55,17 @@ export async function checkTransfers(context: PoolContext, remote: OriginReader)
 }
 
 /**
+ * Forget when `clone` was asked about and what its origin named, so a line put back in the host file is asked about at once.
+ *
+ * @param context the pool
+ * @param clone the clone key that left the host file
+ */
+export function forgetTransferAnswer(context: PoolContext, clone: string): void {
+  lastAsked(context).delete(clone);
+  originsKept(context).delete(clone);
+}
+
+/**
  * Ask the code host about each repository a held pull request names that is due, which is judged after the clones were asked: they record the names their origins carry, and a repository one of them names was asked with it.
  *
  * @param context the pool
@@ -72,7 +84,7 @@ async function checkRepositories(context: PoolContext): Promise<void> {
 export function clonesDueForTransferCheck(context: PoolContext): string[] {
   if (context.codeHost.currentRepositoryName === undefined) return [];
   const asked = lastAsked(context);
-  return Object.keys(context.settings.clones).filter((clone) => context.now() - (asked.get(clone) ?? -Infinity) >= TRANSFER_CHECK_EVERY_MS);
+  return Object.keys(clonesInForce(context)).filter((clone) => context.now() - (asked.get(clone) ?? -Infinity) >= TRANSFER_CHECK_EVERY_MS);
 }
 
 /**
@@ -197,13 +209,14 @@ function releaseTransfer(context: PoolContext, answer: Answer): void {
 }
 
 /**
- * Hold the clone whose origin names a repository that moved, and say where it went in the log when that is new.
+ * Hold the clone whose origin names a repository that moved, and say where it went in the log when that is new. A clone whose line left the host file while the question was out is not held (HEY-705).
  *
  * @param context the pool
  * @param answer what the host answered
  */
 function holdTransfer(context: PoolContext, answer: Answer): void {
   const { clone, configured, current } = answer;
+  if (isCloneGone(context, clone)) return;
   const hold = transferHold(configured, current as string, context.now());
   const standing = context.store.get().repoHolds?.[clone];
   update(context, (queue) => holdRepository(queue, clone, hold));
