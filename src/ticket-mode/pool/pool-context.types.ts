@@ -28,6 +28,7 @@ import type { PaneEnvironment } from "../run-environment/run-environment.types.t
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { StackMergeAsk } from "../stacked-pulls/stack-merge.types.ts";
 import type { RestackDone } from "../stacked-pulls/stack-restack.types.ts";
+import type { Terminals } from "../terminals/index.types.ts";
 import type { FleetReads } from "../wait-on/fleet-reads.types.ts";
 import type { WaitPolls } from "../wait-on/wait-watch.types.ts";
 import type { HookCommand } from "../worker-files/worker-files.ts";
@@ -204,6 +205,8 @@ export type PoolContext = Readonly<{
   startReads: StartReadsState;
   /** The `herdr workspace close` calls that are out, which a start waits for (A11-282). */
   workspaceCloses: WorkspaceCloses;
+  /** The runs' terminals when a pool brings its own (HEY-697). Absent, `terminalsOf` makes herdr's over this context's herdr calls; `newPoolContext` must not fill it, or a replaced call would not be asked. */
+  terminals?: Terminals;
   /** Asks for a pass now (A11-364): `createPool` sets it to its tick, and work that queues a run after the pass decided calls it (a plan attached, a run moved to the repository its worker named). Nothing until then, as in a context no pool made. */
   wake: { run: () => void };
   /** Told when a run ends with pull requests the board has read as merged (HEY-530). */

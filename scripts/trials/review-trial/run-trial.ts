@@ -6,16 +6,15 @@
  * `node scripts/trials/review-trial/run-trial.ts --cases <dir> --plugin <dir> --out <dir> [--case <KEY>]... [--arm full|scoped]... [--runs <n>] [--jobs <n>]`
  * It calls the model. A run whose result is already in `--out` is not made again.
  */
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
-import { sandboxGitEnvironment } from "../../../src/lib/git-environment.ts";
 import { main as hook } from "../../../src/ticket-mode/hook.ts";
-import { unitsOf } from "../../../src/ticket-mode/skill-cost/units.ts";
 import type { Arm, BuilderFile, Fault, Git, Job, Options, Prepared, SessionAnswer } from "./run-trial.types.ts";
+import { checkOutBase, gitIn, replaceOnce, unitsIn } from "./trial-tree.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPOSITORY = resolve(HERE, "../../..");
@@ -26,19 +25,11 @@ const READING = ["Read", "Grep", "Glob", "Skill", ...["git diff", "git -C", "git
 const SESSION_MS = 900_000;
 const run = promisify(execFile);
 
-const gitIn = (folder: string): Git => (...commandArguments: string[]): string =>
-  execFileSync("git", ["-c", "user.name=trial", "-c", "user.email=trial@example.com", "-c", "core.hooksPath=/dev/null", ...commandArguments], { cwd: folder, encoding: "utf8", env: sandboxGitEnvironment() });
-
 /** What the brief of a later review asked: the whole diff before, and what changed now. */
 const ASKED: Record<Arm, string> = {
   full: `Before you push, review your whole diff: call the Skill tool with \`${SKILL}\` on \`git diff main...HEAD\` and anything uncommitted.`,
   scoped: `Before you push, run the skill again, to review what changed: call the Skill tool with \`${SKILL}\`.`,
 };
-
-/** The units of a session, its helpers included, from its `modelUsage`. */
-const unitsIn = ({ modelUsage }: SessionAnswer): number => Math.round(Object.values(modelUsage).reduce((sum, used) => sum + unitsOf({
-  input: used.inputTokens, cacheWrite5m: 0, cacheWrite1h: used.cacheCreationInputTokens, cacheRead: used.cacheReadInputTokens, output: used.outputTokens,
-}), 0));
 
 const resultFile = (options: Options, { fault, arm, nth }: Job): string => join(options.out, `${fault.ticket}-${arm}-${nth}.json`);
 
@@ -140,13 +131,6 @@ function buildTree(cases: string, ticket: string, root: string): string {
   return tree;
 }
 
-function checkOutBase(git: Git, commit: string): void {
-  git("init", "--quiet", "--initial-branch=main");
-  git("fetch", "--quiet", "--depth=1", `file://${REPOSITORY}`, commit);
-  git("reset", "--quiet", "--hard", "FETCH_HEAD");
-  git("update-ref", "refs/remotes/origin/main", "main");
-}
-
 function commitWork(git: Git, diff: string): void {
   git("checkout", "--quiet", "-b", "work");
   git("apply", "--index", "--whitespace=nowarn", diff);
@@ -165,10 +149,7 @@ function reviewedRun(root: string, ticket: string, tree: string): string {
 }
 
 function plant(tree: string, fault: Fault): void {
-  const path = join(tree, fault.path);
-  const text = readFileSync(path, "utf8");
-  if (text.split(fault.old).length !== 2) throw new Error(`${fault.ticket}: the fault's text is not found exactly once in ${fault.path}`);
-  writeFileSync(path, text.replace(fault.old, () => fault.new));
+  replaceOnce(tree, fault);
   gitIn(tree)("commit", "--quiet", "--all", "--message", "fix: answer the review");
 }
 

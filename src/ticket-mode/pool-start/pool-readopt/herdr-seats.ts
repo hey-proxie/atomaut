@@ -4,9 +4,8 @@
  */
 
 import type { ListedAgent } from "../../../agents/herdr-agents.ts";
-import { readAgentsAsync, rootPaneOf } from "../../../agents/herdr-agents.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
-import { HERDR_CALL_MS } from "../../pool/pool-herdr.ts";
+import { terminalsOf } from "../../terminals/terminals-of.ts";
 import type { PaneSeat } from "../pool-readopt.types.ts";
 
 /**
@@ -15,7 +14,7 @@ import type { PaneSeat } from "../pool-readopt.types.ts";
  * @param context the pool whose herdr agents are read
  */
 export async function listedByName(context: PoolContext): Promise<ReadonlyMap<string, ListedAgent> | null> {
-  const agents = await readAgentsAsync({ run: (arguments_) => context.herdrCall(arguments_, HERDR_CALL_MS), ...context.session });
+  const agents = await terminalsOf(context).list();
   return agents === null ? null : new Map(agents.map((agent) => [agent.label, agent]));
 }
 
@@ -27,8 +26,9 @@ export const panesIn = (listed: ReadonlyMap<string, ListedAgent>) => (name: stri
 
 /**
  * The workspace herdr lists for a run and its root pane, or null when herdr lists the run with no workspace id (it always gives one, so this is only a listing that cannot be used).
+ * @param context the pool whose terminals name the pane
  * @param agent the agent herdr lists
  */
-export function seatOf(agent: ListedAgent): PaneSeat | null {
-  return agent.workspace === undefined ? null : { workspace: agent.workspace, pane: rootPaneOf(agent.workspace) };
+export function seatOf(context: PoolContext, agent: ListedAgent): PaneSeat | null {
+  return agent.workspace === undefined ? null : { workspace: agent.workspace, pane: terminalsOf(context).paneOf(agent.workspace) };
 }
