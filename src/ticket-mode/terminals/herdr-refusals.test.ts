@@ -16,11 +16,19 @@ import { terminalsOf } from "./terminals-of.ts";
 /** What `act` writes on stderr. */
 async function writtenBy(act: Act): Promise<string[]> {
   const written: string[] = [];
-  const original = process.stderr.write;
-  const restored = () => { process.stderr.write = original; };
-  process.stderr.write = ((chunk: unknown) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  await act().finally(restored);
+  await actCapturing(act, written);
   return written;
+}
+
+/** Do `act` with stderr written into `written`, and give stderr back whatever happens. */
+async function actCapturing(act: Act, written: string[]): Promise<void> {
+  const original = process.stderr.write;
+  try {
+    process.stderr.write = ((chunk: unknown) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+    await act();
+  } finally {
+    process.stderr.write = original;
+  }
 }
 
 /** herdr's terminals, every call refused with `refusal`. */
