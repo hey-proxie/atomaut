@@ -1,9 +1,11 @@
 // @ts-check
 /** The lines the board shows of its reviewer: one warning, and each open pull request's review state. */
-import { AWAITING_PERSON_LINE, claimWarning, NOT_READ_LINE, pullReviewText,REVIEWER_OFF_LINE } from "../../board-view/pull-reviews/pull-review-state.ts";
+import { AWAITING_PERSON_LINE, claimWarning, noReviewerLine, NOT_READ_LINE, pullReviewText,REVIEWER_OFF_LINE } from "../../board-view/pull-reviews/pull-review-state.ts";
+import type { PullRead } from "../../board-view/pull-reviews/pull-review-state.types.ts";
 import { withBoardHolds } from "../../merge-holds/review.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { boardPullsOf } from "../../pull-reading/kept-pulls.ts";
+import { standingRefusalOf } from "../reviewer-look/standing-refusal.ts";
 
 /**
  * The one warning line the board shows of its reviewer, or null: that a reviewer which should start is missing (HEY-66), else that some pull request cannot be claimed for review, or runs without a claim (A11-172).
@@ -29,8 +31,14 @@ const queueLines = (context: PoolContext, text: string): [string, string][] => b
  */
 export function pullReviewsOf(context: PoolContext): Record<string, string> {
   switch (context.reviewerState) {
-    case "on": { return Object.fromEntries(withBoardHolds(context, [...queueLines(context, NOT_READ_LINE), ...[...context.pullReads].map(([url, read]): [string, string] => [url, pullReviewText(read)])])); }
+    case "on": { return Object.fromEntries(withBoardHolds(context, [...queueLines(context, NOT_READ_LINE), ...[...context.pullReads].map(([url, read]): [string, string] => [url, lineOf(context, url, read)])])); }
     case "off-required": { return Object.fromEntries([...[...context.offPulls].map((url): [string, string] => [url, REVIEWER_OFF_LINE]), ...queueLines(context, REVIEWER_OFF_LINE)]); }
     case "none": { return Object.fromEntries(queueLines(context, AWAITING_PERSON_LINE)); }
   }
+}
+
+/** What the pull request at `url` of the pool `context`, read as `read`, says: that its reviewer has long been refused (HEY-706), unless one is live or stopped on a dialog, else what its read says. Worked out as the board is served, so it is said on time. */
+function lineOf(context: PoolContext, url: string, read: PullRead): string {
+  const refused = read.reviewing || read.dialog !== undefined ? null : standingRefusalOf(context, url);
+  return refused === null ? pullReviewText(read) : noReviewerLine(refused.since, refused.words);
 }

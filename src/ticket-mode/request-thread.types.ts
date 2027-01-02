@@ -2,6 +2,7 @@
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 
 import type { TicketSource } from "../plugins/contracts/tracker.types.ts";
+import type { RereadEvery } from "./host-clones/host-clones.types.ts";
 import type { RequestHealthDependencies } from "./instance-health/health-route.types.ts";
 import type { LoopRecorder } from "./instance-health/loop-minutes.types.ts";
 import type { PluginsApi } from "./plugin-settings/plugins-api.ts";
@@ -57,7 +58,7 @@ export type TerminalAddressRead = () => Promise<BoardSnapshot["terminal"]>;
 export type RequestListener = (request: IncomingMessage, response: ServerResponse) => Promise<void>;
 
 /** What a test may drive in place of a real interval and of the plugins' checks. */
-export type ServeSeams = Pick<RequestHealthDependencies, "every"> & Readonly<{ plugins?: ServedPlugins; tracker?: ReadBoard["source"] }>;
+export type ServeSeams = Pick<RequestHealthDependencies, "every"> & Readonly<{ plugins?: ServedPlugins; tracker?: ReadBoard["source"]; rereadEvery?: RereadEvery }>;
 
 /** The Plugins section as this thread serves it: its reads, and the check of a secret the board thread stored. */
 export type ServedPlugins = Pick<PluginsApi, "read" | "secretChecks">;

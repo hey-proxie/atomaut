@@ -47,7 +47,8 @@ function swept({ settings = SETTINGS, fakes = {}, changed = {}, hasNoDatabase = 
   const clock = { now: NOW };
   const dependencies: TriageSweepDependencies = {
     settings: () => settings, stateDir: board.stateDir, queue: () => ({ ...emptyQueue(2), paused: false }), held: () => false, load: () => ({ load: 0, cores: 8 }), now: () => clock.now,
-    log: (line) => { lines.push(line); }, code: async () => ({ repositories: [REPOSITORY], merged: [], failures: [] }), openTickets: async () => [], seams: () => faked.seams, ...changed,
+    log: (line) => { lines.push(line); }, code: async () => ({ repositories: [REPOSITORY], merged: [], failures: [] }), openTickets: async () => [], seams: () => faked.seams, evidence: { pullCommit: async () => "", readTicket: async () => null },
+    post: async () => { throw new Error("nothing is acted on with act off"); }, queueTicket: async () => "nothing is queued with act off", room: () => null, ...changed,
   };
   return { board, lines, clock, asked: faked.asked, dependencies, sweep: triageSweep(dependencies), record: () => triageRecord({ stateDir: board.stateDir }) };
 }

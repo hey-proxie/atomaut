@@ -57,8 +57,8 @@ describe("the Timeline's rows", () => {
   });
 
   it("say why the board queued a run (HEY-324)", () => {
-    const rows = rowsOf((["unblocked", "operator", "something-new"] as const).map((reason, at) => ({ at: NOW - (30 - at) * MINUTE, kind: "queued", model: "opus", effort: "high", planFirst: false, by: "board", reason }) as never), { phase: "queued" });
-    expect(rows.map(({ text }) => text)).toEqual(["Queued by the board", "Queued by the operator run", "Queued by the board: its blockers are done"]);
+    const rows = rowsOf((["unblocked", "operator", "something-new", "triage"] as const).map((reason, at) => ({ at: NOW - (30 - at) * MINUTE, kind: "queued", model: "opus", effort: "high", planFirst: false, by: "board", reason }) as never), { phase: "queued" });
+    expect(rows.map(({ text }) => text)).toEqual(["Queued by the board: triage filed it", "Queued by the board", "Queued by the operator run", "Queued by the board: its blockers are done"]);
   });
 
   it("word a resume and a talk session that did not happen, amber for a resume only while it is the newest of a run still going (HEY-418)", () => {

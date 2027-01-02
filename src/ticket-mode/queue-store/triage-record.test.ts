@@ -22,5 +22,5 @@ test("each call answers what the record holds, and one that throws there throws 
   await record.recordTriage(place, run);
   assert.equal(await record.interruptRuns(place, 5), 1);
   await record.dropVerdicts(place, ["none"]);
-  assert.deepEqual(await record.triageRecord(place), { lastRun: { ...run, state: "interrupted", endedAt: 5 }, verdicts: [] });
+  assert.deepEqual(await record.triageRecord(place), { lastRun: { ...run, state: "interrupted", endedAt: 5 }, verdicts: [], filings: [] });
 });

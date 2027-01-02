@@ -171,9 +171,10 @@ function openedWorkspace(next: number): string {
  * @param options.codeHost the code host the helpers read pull requests from
  * @param options.heads the commit each reviewer was started at
  * @param options.clones the clones the board knows, by name
+ * @param options.originOf the reader of a clone's origin, the sweeps' kept answers when absent
  * @param options.instance the board's instance name
  * @param options.seams the port's other seams, passed on unchanged
  */
-export function atomicReviewerPort({ session, run, codeHost, heads = new Map<string, string>(), clones = {}, instance, ...seams }: PortOptions): Required<ReviewerPort> {
-  return portOver(reviewingHelpers({ session, run, runAsync: async (arguments_) => run(arguments_), codeHost: () => codeHost, clones, instance, heads }), { reviewDiff: answeredReviewDiff().reviewDiff, ...seams });
+export function atomicReviewerPort({ session, run, codeHost, heads = new Map<string, string>(), clones = {}, instance, originOf, ...seams }: PortOptions): Required<ReviewerPort> {
+  return portOver(reviewingHelpers({ session, run, runAsync: async (arguments_) => run(arguments_), codeHost: () => codeHost, clones, instance, heads, ...(originOf !== undefined && { originOf }) }), { reviewDiff: answeredReviewDiff().reviewDiff, ...seams });
 }

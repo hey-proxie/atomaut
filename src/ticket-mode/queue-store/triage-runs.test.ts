@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { QueueDatabase } from "./database.ts";
 import { emptyQueue } from "./queue.ts";
-import { dropVerdicts, interruptRuns, recordTriage, RUN_KEEP_DAYS, triageRecord } from "./triage-runs.ts";
+import { dropFiling, dropVerdicts, interruptRuns, recordTriage, RUN_KEEP_DAYS, saveFiling, saveVerdicts, triageRecord } from "./triage-runs.ts";
 import type { TriageRun, TriageVerdict } from "./triage-runs.types.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -34,11 +34,11 @@ function bare() {
 
 test("the last run and every verdict are read back, a run or verdict of the same key replacing its record", () => {
   const at = place();
-  assert.deepEqual(triageRecord(at), { lastRun: null, verdicts: [] });
+  assert.deepEqual(triageRecord(at), { lastRun: null, verdicts: [], filings: [] });
   recordTriage(at, run(NOW - DAY));
   recordTriage(at, run(NOW, "running"), [verdict("a", NOW - DAY), verdict("b")]);
   recordTriage(at, run(NOW), [verdict("a")]);
-  assert.deepEqual(triageRecord(at), { lastRun: run(NOW), verdicts: [verdict("a"), verdict("b")] });
+  assert.deepEqual(triageRecord(at), { lastRun: run(NOW), verdicts: [verdict("a"), verdict("b")], filings: [] });
   dropVerdicts(at, ["a"]);
   assert.deepEqual(triageRecord(at)?.verdicts, [verdict("b")]);
 });
@@ -66,4 +66,27 @@ test("a board that never ran triage gets no table from the look for an interrupt
   assert.equal(interruptRuns(at, NOW), 0);
   using database = new DatabaseSync(at.path, { readOnly: true });
   assert.deepEqual(database.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'triage%'").all(), []);
+});
+
+const filing = (id: string, at: number) => ({ id, at, ids: [id], importance: "low", serves: true }) as const;
+
+test("a filing is replaced by its id and dropped by it; closed notes and filings are kept for 35 days", () => {
+  const at = place();
+  const old = NOW - RUN_KEEP_DAYS * DAY;
+  recordTriage(at, run(old), [verdict("open", old), { ...verdict("closed", old), closed: { at: old, reason: "r" } }]);
+  saveFiling(at, filing("old", old));
+  saveFiling(at, filing("new", NOW));
+  saveFiling(at, { ...filing("new", NOW), key: "A-1" });
+  saveFiling(at, filing("refused", NOW));
+  dropFiling(at, "refused");
+  recordTriage(at, run(NOW));
+  assert.deepEqual([triageRecord(at)?.verdicts.map(({ id }) => id), triageRecord(at)?.filings], [["open"], [{ ...filing("new", NOW), key: "A-1" }]]);
+});
+
+test("a new verdict on a note a person opened again still says so", () => {
+  const at = place();
+  recordTriage(at, run(NOW - DAY), [verdict("a")]);
+  saveVerdicts(at, [{ ...verdict("a"), reopened: NOW }]);
+  recordTriage(at, run(NOW), [verdict("a")]);
+  assert.equal(triageRecord(at)?.verdicts[0].reopened, NOW);
 });

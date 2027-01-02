@@ -12,14 +12,14 @@ import { defaultCatalog } from "../plugins/registry.ts";
 import { privateBase } from "../test-host/private-temporary.ts";
 import { memoryPlaceOf } from "./memory-folder/place.ts";
 import type { Providers } from "./providers/providers.types.ts";
-import type { HeldGiven, OnDemandGiven, PostedReviewGiven, ReviewAnswer, ReviewCommandArguments, ReviewerChoice, StartGiven } from "./review-command.types.ts";
+import type { HeldGiven, OnDemandGiven, PostedReviewGiven, ReviewActivationSeams, ReviewAnswer, ReviewCommandArguments, ReviewerChoice, StartGiven } from "./review-command.types.ts";
 import { enableReviewerCommand } from "./reviewer-port/concern-states.ts";
 import { gateReviewJudge } from "./reviewer-port/gate-modules.ts";
 import type { ReviewerMemory } from "./reviewer-port/reviewer-memory-file.types.ts";
 import { isReviewPostedAt, readReviewerMemory, reviewerMemoryPath, reviewWordAt, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
+import { realOriginRun, warmOrigins } from "./reviewer-port/reviewer-port/clone-repositories.ts";
 import { startedWords } from "./reviewer-port/started-words.ts";
 import { paneScoper } from "./run-scope/cap-pane.ts";
-import type { ActivationSeams } from "./server/instance.types.ts";
 import { readTicketSettings } from "./settings/host-file-reading.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
 import { claimantOf } from "./settings/instance-identity.ts";
@@ -62,8 +62,10 @@ async function reviewFromSettings({ url, head }: ReviewCommandArguments): Promis
  * @param seams.memoryHost what the memory place is read through
  * @param seams.runScopes what a reviewer's pane is scoped through
  * @param seams.herdrCall how herdr is asked for that pane's shell
+ * @param seams.originRun how each clone is asked for its origin, which the reviewer finds a pull request's clone by (HEY-706): this command is a process of its own, with none kept yet
  */
-export async function activateForReview(settings: TicketSettings, memory: ReviewerMemory, { activate = activatePlugins, memoryHost, runScopes, herdrCall }: ActivationSeams = {}) {
+export async function activateForReview(settings: TicketSettings, memory: ReviewerMemory, { activate = activatePlugins, memoryHost, runScopes, herdrCall, originRun = realOriginRun }: ReviewActivationSeams = {}) {
+  await warmOrigins(settings.clones, originRun);
   const memoryFolders = memoryPlaceOf({ stateDir: settings.stateDir, say: (line) => process.stderr.write(`${line}\n`), seams: memoryHost?.place });
   const scopePane = paneScoper({ herdrSession: settings.herdrSession, runScopes, herdrCall });
   const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: (a) => herdrRun(a, 30_000), clones: settings.clones, instance: claimantOf(settings), heads: memory.heads, seen: memory.seen, scopePane, tmpBase: privateBase(), memoryFolders });

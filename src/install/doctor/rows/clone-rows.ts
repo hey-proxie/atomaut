@@ -9,7 +9,7 @@ import { isUnreadable } from "../../../lib/unreadable.ts";
 import type { Unreadable } from "../../../lib/unreadable.types.ts";
 import type { CurrentName } from "../../../plugins/contracts/code-host/repository-access.types.ts";
 import type { Repair } from "../../../plugins/manifest/doctor.types.ts";
-import { cloneOfDeclared, repositoryOfClone } from "../../../project/declared-clone.ts";
+import { cloneOfDeclared, cloneOfRepository, repositoryOfClone, repositoryOfRemoteUrl } from "../../../project/declared-clone.ts";
 import type { DeclaredRepository } from "../../../project/declared-clone.types.ts";
 import { reviewerInstance } from "../../../review/review-attribution/reviewer-instance.ts";
 import { reviewerSeat } from "../../../review/review-attribution/seat-names.ts";
@@ -20,7 +20,7 @@ import type { RepairSeams } from "../doctor-repair.types.ts";
 import { messageOf } from "../doctor-repair/repair-makers.ts";
 import { failed, ok, rateLimitedRow, warned, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
-import type { CloneCheckInput, CloneListing, CloneListingReader, DeclaredOrWhy, MissingClone } from "./clone-rows.types.ts";
+import type { CloneCheckInput, CloneListing, CloneListingReader, DeclaredClones, DeclaredOrWhy, MissingClone } from "./clone-rows.types.ts";
 
 /**
  * The repair of a declared repository with no clone (A11-500): cloned beside the others and recorded in `clones`, as the board clones one a plan names when it may. A clone the code host refuses is the account's to grant, so that
@@ -94,6 +94,28 @@ export async function cloneKeyChecks(settings: TicketSettings | null, dependenci
 }
 
 /**
+ * A warning for each repository the project declares that a clone under its key or name is no longer the checkout of: the clone's origin names another, as after a rename (HEY-706). The board reviews the origin's
+ * repository, and the declaration is a person's to change.
+ * @param settings The host file's ticket settings, or null when there are none.
+ * @param dependencies The doctor's dependencies, with the declared repositories and the clones' remotes.
+ */
+export async function staleDeclarationChecks(settings: TicketSettings | null, dependencies: DoctorDependencies): Promise<Check[]> {
+  if (settings === null || dependencies.cloneRemotes === undefined) return [];
+  const read = await declaredOrWhy(dependencies);
+  if ("why" in read || read.code === null) return [];
+  const clones = { remote: await dependencies.cloneRemotes(settings.clones), code: read.code };
+  return new Map(Object.entries(settings.clones).flatMap((clone) => staleDeclarationOf(clone, clones))).values().toArray();
+}
+
+/** The warning for the clone `key` names at `path`, beside the repository declared under an old name, or nothing: `remote` reads the clone's origin and `code` is what the project declares. */
+function staleDeclarationOf([key, path]: [string, string], { remote, code }: DeclaredClones): [string, Check][] {
+  const named = repositoryOfRemoteUrl(remote(path) ?? "");
+  const declared = code.find((repository) => repository.key === key) ?? code.find((repository) => repository.repo.split("/", 2)[1] === key);
+  if (named === undefined || declared === undefined || declared.repo.toLowerCase() === named.toLowerCase()) return [];
+  return [[declared.repo, warned(`declaration of ${named}`, `project.json declares ${declared.repo} for a clone whose origin is ${named}`, `change ${declared.repo} to ${named} in \`code\` of project.json`)]];
+}
+
+/**
  * One row for each repository the project declares (A11-292): a reviewer of its pull requests must find its clone. The reviewer's seat is named for the repository's KEY (`reviewer-<key>-<n>`) and
  * the clone is found from what that label reads back as, so a key the label cannot carry (`.github`, a key ending in `-<digits>`) is a repository whose pull requests are never reviewed, and a
  * declared repository with no clone under its key or its name is the same. The primary is reviewed from the tick's own checkout and needs no clone, so it has no row. A machine with no project
@@ -108,7 +130,8 @@ export async function repositoryCloneChecks(settings: TicketSettings | null, dep
   const { code } = read;
   const rows: Check[] = [];
   const withKey = code.filter(({ key }) => key !== "");
-  for (const declared of withKey) rows.push(await cloneCheckOf({ declared, code, clones: settings.clones, dependencies }));
+  const remote = (await dependencies.cloneRemotes?.(settings.clones)) ?? (() => undefined);
+  for (const declared of withKey) rows.push(await cloneCheckOf({ declared, code, clones: settings.clones, remote, dependencies }));
   return rows;
 }
 
@@ -121,15 +144,16 @@ async function declaredOrWhy(dependencies: DoctorDependencies): Promise<Declared
 }
 
 /**
- * The row for one declared repository (`declared`, with the `code` it is declared in, the host's `clones` and the `dependencies` that answer for its name): its key must read back from the reviewer's label, and a clone must be listed under the key or the repository's name.
+ * The row for one declared repository (`declared`, with the `code` it is declared in, the host's `clones`, `remote` which reads their origins, and the `dependencies` that answer for its name): its key must read back from the reviewer's label, and a clone must have it as its origin, or be listed under the key or the repository's name.
  */
-async function cloneCheckOf({ declared, code, clones, dependencies }: CloneCheckInput): Promise<Check> {
+async function cloneCheckOf({ declared, code, clones, remote, dependencies }: CloneCheckInput): Promise<Check> {
   const { key, repo } = declared;
   const name = `clone of ${repo}`;
   const label = reviewerSeat({ repoKey: key, number: 1 });
   const read = reviewerInstance(label)?.key;
   if (read !== key) return unreadableKeyRow(declared, label, read);
-  const found = cloneOfDeclared(clones, key, code);
+  const byOrigin = cloneOfRepository(clones, repo, { code, remote, owner: repo.split("/", 1)[0] });
+  const found = byOrigin === undefined ? cloneOfDeclared(clones, key, code) : { clone: byOrigin.path };
   if ("tried" in found) return missingCloneCheck({ repo, tried: found.tried }, clones, dependencies);
   if (!isAbsolute(found.clone)) return failed(name, `${found.clone} is not an absolute path`, "name the clone by its absolute path in `clones` of the host file");
   return ok(name, `${found.clone}, found from the reviewer label \`${label}\``);

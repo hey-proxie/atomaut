@@ -1,8 +1,12 @@
 /** What a reviewer plugin needs of core at run time: the loader of the gate, and what only a board has. */
+import type { DeclaredRepository } from "../../project/declared-clone.types.ts";
 import type { MemoryFolderPlace } from "../../ticket-mode/memory-folder/place.types.ts";
 import type { CodexLimitHelpers } from "../../ticket-mode/review-limits/review-limits.ts";
 import type { CodeHost } from "../contracts/code-host.types.ts";
 import type { ReviewerGate } from "./reviewer-gate.types.ts";
+
+/** What a clone's repository is found with beside its origin: the project's declared code repositories, and the owner a clone with no readable origin is listed under (HEY-706). */
+export type CloneReads = Readonly<{ code: readonly DeclaredRepository[]; owner: string }>;
 
 /** An agent herdr lists in a session: its label (the seat's) and its status. */
 export type ListedReviewer = { label: string; status: string; paneless?: boolean };
@@ -22,6 +26,12 @@ export type ReviewerBoard = Readonly<{
   codeHost: () => CodeHost;
   /** The host's checkouts by repository name (`host.json`'s `clones`). */
   clones: Readonly<Record<string, string>>;
+  /** The URL of the `origin` of the clone at `path`, as the board's sweeps last read it, or undefined (HEY-706). It runs no program. */
+  originOf: (path: string) => string | undefined;
+  /** The clone of `repository` (`owner/name`) by the clones' origins, whatever key lists it, or undefined (HEY-706). */
+  cloneOf: (repository: string, reads: CloneReads) => Readonly<{ key: string; path: string }> | undefined;
+  /** The repository the clone listed as `key` is the checkout of, by its origin, or undefined when neither that nor the declaration says (HEY-706). */
+  repositoryOf: (key: string, reads: CloneReads) => string | undefined;
   /** This instance's name (`tickets.instance`): the holder a head's claim names. */
   instance: string;
   /** The head each seat's reviewer was started for, by seat label, which the pool keeps across a restart. */
