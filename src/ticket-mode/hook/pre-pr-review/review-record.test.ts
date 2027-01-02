@@ -11,7 +11,7 @@ const CHECKOUT = "/trees/HEY-1/web";
 const NOW: Content = { [CHECKOUT]: { branch: "work", commit: "c", tree: "t", head: {}, working: {} } };
 
 test("HEY-678: a push of the checkout's own branch, from the checkout, sends what the gate compares", () => {
-  const commands = ["git push", "git push origin work", "git push -u origin HEAD", "git push origin refs/heads/work 2>&1 | tail -3", "git fetch && git push", `git -C ${CHECKOUT} push`, "gh pr create --draft"];
+  const commands = ["git push", "git push origin work", "git push origin +work", "git push -u origin HEAD", "git push origin refs/heads/work 2>&1 | tail -3", "git fetch && git push", `git -C ${CHECKOUT} push`, "gh pr create --draft"];
   for (const command of commands) assert.equal(doesSendComparedContent(command, CHECKOUT, NOW), true, command);
 });
 

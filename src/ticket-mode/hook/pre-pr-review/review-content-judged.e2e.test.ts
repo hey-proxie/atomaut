@@ -11,6 +11,6 @@ test("HEY-678: a git failure asks for the review", () => {
   it.git("update-ref", "-d", "refs/remotes/origin/main");
   it.bash("git commit -m x");
   assertRefused(it.bash("git push origin work"), /it has not run since your last commit/);
-  it.review();
+  assert.deepEqual(it.review(), { code: 0, say: it.bash("ls").say }, "a review git cannot read is recorded, and told no scope");
   assert.equal(it.bash("git push origin work").code, 0);
 });
