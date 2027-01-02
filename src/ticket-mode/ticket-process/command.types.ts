@@ -11,8 +11,8 @@ export type Call = Readonly<{ deps: ProcessDependencies; argv: readonly string[]
 /** A verb of the command: it does what the call asks and answers the exit code. */
 export type Verb = (call: Call) => Promise<number>;
 
-/** A process to start: its folder, and what is recorded of it. */
-export type Startable = Readonly<{ dir: string; spec: ProcessSpec }>;
+/** A process to start: its folder, what is recorded of it, and the refusal of a folder the caller named. */
+export type Startable = Readonly<{ dir: string; spec: ProcessSpec; refuseFolder?: () => void }>;
 
 /** The options of one run of the command in a test: what the machine, the start and the environment are changed to. */
 export type RunOptions = Readonly<{ over?: Partial<ProcessMachine>; launchedAs?: "running" | "failed"; env?: NodeJS.ProcessEnv }>;

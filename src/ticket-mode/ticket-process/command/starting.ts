@@ -32,7 +32,7 @@ const SUPERVISOR = fileURLToPath(new URL("../supervise-main.ts", import.meta.url
  */
 export async function startNew(dependencies: ProcessDependencies, owned: Owned, startable: Startable): Promise<void> {
   const { dir: directory, spec } = startable;
-  await refuseUnstartable(dependencies, owned, spec);
+  await refuseUnstartable(dependencies, owned, startable);
   moveLogAside(directory);
   writeSpec(directory, spec);
   await launch(dependencies, owned.key, { dir: directory, spec });
@@ -45,13 +45,14 @@ export function specOf({ limitMs, dir, ...asked }: StartRequest, { cwd, machine 
 }
 
 /**
- * THROWS {@link RefusalError} when `spec` may not be started over `deps` for the ticket `key` now.
+ * THROWS {@link RefusalError} when `spec` may not be started over `deps` for the ticket `key` now. A start of the board's own names no folder of a caller's, and has none to refuse.
  * @param dependencies the machine and the streams the command uses
  */
-async function refuseUnstartable(dependencies: ProcessDependencies, { key }: Owned, spec: ProcessSpec): Promise<void> {
+async function refuseUnstartable(dependencies: ProcessDependencies, { key }: Owned, { spec, refuseFolder }: Startable): Promise<void> {
   const live = await liveUnits(dependencies);
   if (live.includes(processUnit(key, spec.name))) throw new RefusalError(`${key} already has a live process ${spec.name}: use \`atomaut process restart ${spec.name}\`, or stop it first`);
   refuseTooMany(live, key);
+  refuseFolder?.();
   refuseMissingEnvironment(dependencies, spec);
   for (const port of spec.ports) await refuseTakenPort(dependencies, port, live);
 }

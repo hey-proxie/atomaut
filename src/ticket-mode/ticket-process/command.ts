@@ -76,8 +76,7 @@ async function start({ deps, argv, owned }: Call): Promise<number> {
   const request = startRequestOf(argv);
   if (typeof request === "string") throw new RefusalError(`${request}\n${USAGE}`, USAGE_EXIT);
   const spec = specOf(request, deps);
-  refuseNoFolder(spec.dir);
-  const startable = { dir: processDirectory(owned.ticketDir, spec.name), spec };
+  const startable = { dir: processDirectory(owned.ticketDir, spec.name), spec, refuseFolder: () => refuseNoFolder(spec.dir) };
   await withTicketLock(deps, owned, () => startNew(deps, owned, startable));
   return untilReady(deps, owned.key, startable);
 }
