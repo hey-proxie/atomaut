@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import type { Release, Releases } from "./releases.types.ts";
+import type { HeldAt, Release, Releases } from "./releases.types.ts";
 
 const recordPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "queue-mends.json");
 
@@ -19,6 +19,12 @@ export async function recordRelease(stateDirectory: string, url: string, release
 function readReleases(stateDirectory: string): Releases {
   const text = readKept(recordPath(stateDirectory));
   return text === null ? {} : (JSON.parse(text.toString()) as Releases);
+}
+
+/** Whether the hold of the pull request at `url` at `head` has been released, by the record in `stateDirectory`: a release at that head made since the newest removal it counts (`removedAt`). */
+export function isReleased(stateDirectory: string, url: string, { head, removedAt = 0 }: HeldAt): boolean {
+  const at = releasedAt(stateDirectory, url, head);
+  return at !== undefined && removedAt <= at;
 }
 
 /** When the pull request at `url` was released at `head`, by the record in `stateDirectory`; undefined when it was not, or the record cannot be read, which is said: then the hold stands. */

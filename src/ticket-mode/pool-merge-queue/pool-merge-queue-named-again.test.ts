@@ -51,7 +51,7 @@ test("A11-437: a re-armed pull request the queue then removes for a conflict say
 test("A11-437: a pull request whose round was started, removed a third time for failed checks and then for a conflict, is still counted and held, as before", async () => {
   const known: QueueHead = { head: HEAD, step: "rearmed", removals: 2, jobs: ["ui"], roundStarted: true, rearms: 1 };
   const answer = await answeredFrom(known, [FAILED, FAILED, FAILED, { at: LATER, reason: "merge_conflict", actor: "github-merge-queue", groupCommit: null }]);
-  assert.deepEqual(answer.heads[URL], { ...known, step: "held", removals: 3, held: true, note: "Held: removed from the merge queue 3 times, by ui. To go on, push to it, or end the hold with `release_pr` and a reason." });
+  assert.deepEqual(answer.heads[URL], { ...known, step: "held", removals: 3, removedAt: FAILED.at, held: true, note: "Held: removed from the merge queue 3 times, by ui. To go on, push to it, or end the hold with `release_pr` and a reason." });
 });
 
 test("A11-437: a re-armed pull request whose round was started is counted before the card names a removal by a person", async () => {

@@ -6,13 +6,14 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { failedTestsOf, jobFailureOf } from "../check-failures/job-failure.ts";
 import { entryWith, feedback, GROUPS, HEAD, removedFrom, URL, world } from "../pool-merge-queue/merge-queue-fixture.ts";
 import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
-import { recordRelease, releasedAt } from "./releases.ts";
+import { isReleased, recordRelease, releasedAt } from "./releases.ts";
 import { FIRST_LOG, SECOND_LOG, THIRD_LOG } from "./replay-534-fixture.ts";
 
 const JOB = "runtime-browser (4)";
@@ -82,6 +83,21 @@ test("HEY-693: once released, #534's three removals count for nothing at this he
   assert.deepEqual([record?.removals, record?.step === "held"], [1, false]);
   const counted = await board.watch([...REMOVED, again], record);
   assert.equal(counted?.removals, 1, "a record made after the release stays");
+});
+
+test("HEY-693: a second hold at the released head is a hold again, which the released one's release does not cover", async () => {
+  const board = await held();
+  const { stateDir } = board.ctx.settings;
+  await recordRelease(stateDir, URL, { head: HEAD, at: REMOVED[2].at + 1 });
+  assert.equal(isReleased(stateDir, URL, present(board.record, "the held record")), true);
+  assert.equal(await board.watch(REMOVED, board.record), undefined);
+  const later = REMOVED.map((removal) => ({ ...removal, at: removal.at + 86_400_000 }));
+  const record = await board.watch([...REMOVED, ...later], undefined);
+  assert.equal(record?.step, "held");
+  assert.equal(record?.removedAt, later[2].at);
+  assert.equal(isReleased(stateDir, URL, present(record, "the second hold")), false);
+  const kept = await board.watch([...REMOVED, ...later], record);
+  assert.equal(kept?.step, "held");
 });
 
 test("HEY-693: a release whose label cannot be lifted keeps the record, and the next watch lifts it", async () => {

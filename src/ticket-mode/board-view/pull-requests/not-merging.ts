@@ -182,12 +182,13 @@ export function notMergingLine(entry: ViewEntry): string | null {
 const unheldStuck = (entry: ViewEntry) => notMergingPulls(entry).filter(({ url }) => heldRemovals(entry, url) === undefined);
 
 /**
- * The record of the hold after removals on the pull request at `url` while it is at the head the hold is of, or undefined: a push since has lifted it. PURE.
+ * The record of the hold after removals on the pull request at `url` while it is at the head the hold is of, or undefined: a push since has lifted it, and one whose label could not be put on holds nothing. PURE.
  * @param entry the run's card entry
  * @param url the address of the pull request
  */
 export function heldRemovals(entry: ViewEntry, url: string): QueueHead | undefined {
-  const record = removalHold(entry.queueHeads?.[url]);
+  const found = removalHold(entry.queueHeads?.[url]);
+  const record = found?.held === false ? undefined : found;
   const head = entry.pullHeads?.[url]?.head;
   const isAtItsHead = head === undefined || head === record?.head;
   return isAtItsHead ? record : undefined;

@@ -15,7 +15,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { queuedRoundCause } from "../queue/rounds/queue-round-pulls.ts";
 import { SAID_ONCE, startReadHold } from "../queue/waits/start-reads.ts";
 import { removalHold } from "../queue-mends/held-removals.ts";
-import { releasedAt } from "../queue-mends/releases.ts";
+import { isReleased } from "../queue-mends/releases.ts";
 import { startPlaces } from "../start-order/start-place.ts";
 import type { Held, HeldOnBoard, HeldPull, HeldRecord, OwedOf, WaitFacts } from "./index.types.ts";
 import { endedNoticeOf, noticeOf, postNotices } from "./notice.ts";
@@ -110,7 +110,7 @@ function removedThrice(stateDirectory: string, queue: Queue): (readonly [string,
 /** The record of the hold after removals on `url` of the run `entry` that the owner has not released, by the record in `stateDirectory`, or undefined. */
 function standingHold(stateDirectory: string, entry: Entry, url: string): QueueHead | undefined {
   const record = removalHold(entry.queueHeads?.[url]);
-  return record === undefined || releasedAt(stateDirectory, url, record.head) !== undefined ? undefined : record;
+  return record === undefined || isReleased(stateDirectory, url, record) ? undefined : record;
 }
 
 function factsOf(context: PoolContext, { queue, entry, url, hold, place }: HeldOnBoard): WaitFacts {

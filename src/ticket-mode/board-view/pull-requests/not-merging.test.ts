@@ -283,6 +283,7 @@ test("HEY-693: a pull request held after its removals is no person's money, acce
   assert.doesNotMatch(reasonOf(held).line ?? "", /money, access or security|Approved, not merging/);
   assert.equal(runStatus(held), "not-merging");
   assert.equal(stuckForAnHourNote(runWith({ ...STUCK, unmergedSince: NOW - 90 * MINUTE }, { queueHeads: { [PR]: { ...record, head: "an older head" } } }), NOW), HOUR_NOTE, "a push since lifts the hold");
+  assert.equal(stuckForAnHourNote(runWith({ ...STUCK, unmergedSince: NOW - 90 * MINUTE }, { queueHeads: { [PR]: { ...record, held: false } } }), NOW), HOUR_NOTE, "a label that could not be put on holds nothing");
 
   const [item] = notMergingItems([held], NOW);
   assert.match(item.reason, /^a11ign\/plugin #10: Held: removed from the merge queue 3 times, by test_shuts_itself \(runtime-browser \(4\)\)/);

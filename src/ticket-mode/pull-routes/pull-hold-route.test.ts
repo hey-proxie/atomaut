@@ -261,3 +261,11 @@ test("HEY-693: a disarm keeps the label through the release, and the answer says
   const [, during] = await working.release({ why: "done" });
   assert.equal((during as Released).stillHeld, "a round of A11-1 has not answered");
 });
+
+test("HEY-693: a round that spares the pull request holds nothing of it, so the release is said and the arm bot asked", async () => {
+  const sparing = heldRun({ phase: "running", roundScope: { spares: { [URL]: HEAD }, unapproved: {} } as unknown as Entry["roundScope"] });
+  const world = board({ record: LABELLED, entries: [sparing] });
+  const [, answer] = await world.release({ why: "done" });
+  const { stillHeld, arm } = answer as Released;
+  assert.deepEqual([stillHeld, arm], [null, "asked"]);
+});

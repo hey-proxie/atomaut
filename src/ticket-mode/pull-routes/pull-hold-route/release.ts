@@ -4,7 +4,7 @@ import { personHoldWords } from "../../../holds/person-hold.ts";
 import type { QueueHead } from "../../board-view/queue-head.types.ts";
 import { recordedHolds } from "../../merge-holds/store.ts";
 import { byFailed, removalHold } from "../../queue-mends/held-removals.ts";
-import { releasedAt } from "../../queue-mends/releases.ts";
+import { isReleased } from "../../queue-mends/releases.ts";
 import type { Answer } from "../index.types.ts";
 import type { HoldTarget } from "../pull-hold-route.types.ts";
 import { released } from "./after-release.ts";
@@ -19,7 +19,7 @@ export async function release(target: HoldTarget): Promise<Answer> {
   if (person !== null) return refuse(person.status, person.error);
   const removed = removedHoldOf(target);
   const why = typeof target.body.why === "string" ? `: ${target.body.why.trim()}` : "";
-  if (removed !== undefined && why === "" && isStanding(target)) return refuse(409, unreasonedRefusal(target, removed));
+  if (removed !== undefined && why === "" && !isReleased(target.dependencies.stateDir, target.pull.url, removed)) return refuse(409, unreasonedRefusal(target, removed));
   const from = endedWords(target, removed).join(" and ") || "its hold on purpose";
   const decided = await decisionRecorded(target, `Release ${target.pull.url} at ${short(target.record.head)} from ${from}${why}`);
   if ("notRecorded" in decided) return refuse(409, `refused: ${target.pull.short} is not released, because the decision could not be recorded: ${decided.notRecorded}: ${NOTHING_DONE}`);
@@ -32,9 +32,6 @@ function removedHoldOf({ dependencies, pull, key, record }: HoldTarget): QueueHe
   const held = removalHold(entry?.queueHeads?.[pull.url]);
   return held?.head === record.head ? held : undefined;
 }
-
-/** Whether the hold after removals of `pull`, at the head of its `record`, has no release yet by the state of `dependencies`. */
-const isStanding = ({ dependencies, pull, record }: HoldTarget): boolean => releasedAt(dependencies.stateDir, pull.url, record.head) === undefined;
 
 /** Why a release of `pull` with no reason does not end the hold after removals (`removed`), and what does. PURE. */
 const unreasonedRefusal = ({ pull }: HoldTarget, removed: QueueHead): string =>

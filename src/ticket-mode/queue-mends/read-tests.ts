@@ -23,7 +23,8 @@ import type { HeldRead, JobRead, Reading, RemovalTests } from "./read-tests.type
 export async function withFailedTests(context: PoolContext, { url, removals, record }: HeldRead): Promise<QueueHead> {
   const unread = removals.filter((each) => isFailedChecks(each) && each.at > (record.testsTo ?? 0));
   const { tests, testsTo } = await readInOrder(context, { url, removals: unread, record });
-  return { ...record, ...(tests.length > 0 && { tests }), ...(testsTo > 0 && { testsTo }) };
+  const removedAt = removals.findLast(isFailedChecks)?.at;
+  return { ...record, ...(tests.length > 0 && { tests }), ...(testsTo > 0 && { testsTo }), ...(removedAt !== undefined && { removedAt }) };
 }
 
 /** The tests and the time read once the `removals` of the pull request at `url` are read on `context`, oldest first, onto what the `record` holds. */

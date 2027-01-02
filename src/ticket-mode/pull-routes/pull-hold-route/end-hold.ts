@@ -4,13 +4,14 @@ import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../../holds/hold-label.
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { QueueHead } from "../../board-view/queue-head.types.ts";
 import { firstLine } from "../../decisions/decision-route.ts";
+import { holdChanges } from "../../merge-holds/decide.ts";
 import type { Hold } from "../../merge-holds/decide.types.ts";
 import { recordHoldEnd } from "../../merge-holds/ends.ts";
 import { wordsOf } from "../../merge-holds/person.ts";
 import { amendHolds, readHolds, recordedHolds, without } from "../../merge-holds/store.ts";
 import { appendHeldPull } from "../../pull-opening/held-pulls.ts";
-import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { recordRelease } from "../../queue-mends/releases.ts";
+import { loadAnswers, sessionAnswersPath } from "../../session-asks/session-answers.ts";
 import { otherHolderOf } from "../pull-arm-route/hand-hold.ts";
 import type { HoldTarget } from "../pull-hold-route.types.ts";
 import type { EndedHold, Holder } from "./end-hold.types.ts";
@@ -55,15 +56,12 @@ async function liftedHold(target: HoldTarget): Promise<Holder> {
 
 /** What holds the pull request of `target` all the same once the label of the board is off: a round of its ticket, or a person's own label. */
 function othersHolding(target: HoldTarget): Holder {
-  const { dependencies: { queue }, key, record } = target;
-  const entry = queue().entries.find((each) => each.ticket.key === key);
-  if (entry !== undefined && isAtARound(entry)) return { stillHeld: `a round of ${key} has not answered`, until: "its answer ends" };
+  const { dependencies: { stateDir, queue }, key, pull, record } = target;
+  const wanted = holdChanges(queue(), {}, loadAnswers(sessionAnswersPath(stateDir))).place;
+  if (wanted.some(({ url }) => url === pull.url)) return { stillHeld: `a round of ${key} has not answered`, until: "its answer ends" };
   const labels = holdersOf([...(record.labels ?? [])]).filter((label) => label !== BOARD_LABEL);
   return labels.length === 0 ? { stillHeld: null } : { stillHeld: `it carries ${labels.join(", ")}`, until: "taking the label off ends" };
 }
-
-/** Whether a round of a run, by its `phase`, its `review` and whether it is a `talk` session, is queued or under way. PURE. */
-const isAtARound = ({ phase, review, talk }: Entry): boolean => phase !== "finished" && review !== undefined && talk !== true;
 
 /** The run's file told that the hold of `target` is over, and what holds the pull request all the same. THROWS when the record of holds cannot be read. */
 function leftAsItIs(target: HoldTarget): Holder {
