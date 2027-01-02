@@ -40,6 +40,7 @@ test("HEY-706: a start throws away what the last reviewer changed in its tree, j
   const { push, start, journal, tree } = world();
   await start();
   writeFileSync(join(tree, "a.ts"), Array.from({ length: 40 }, (_, line) => `fault ${line}\n`).join(""));
+  fixtureGit(tree, "add", "--", "a.ts");
   writeFileSync(join(tree, "probe.ts"), "left behind\n");
   writeFileSync(join(tree, "review-verdict.md"), "verdict\n");
   push("second\n");
