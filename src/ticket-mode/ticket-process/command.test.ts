@@ -17,6 +17,14 @@ import { processDirectory, readSpec, readState, ticketFilesDirectory, writeKill,
 const WEB = "atomaut-ticket-HEY_1-web.service";
 const START_WEB = ["start", "--name=web", "--limit=6h", "--port=8080", "--", "node", "server.mjs", "--name=inner"];
 
+/** A start and then a restart of `web` from a shell with `environment`. */
+async function startedAndRestarted(environment: Record<string, string>) {
+  const made = runOf({ env: environment });
+  assert.equal(await made.run(...START_WEB), 0, made.said.join("\n"));
+  assert.equal(await made.run("restart", "web"), 0, made.said.join("\n"));
+  return made;
+}
+
 /**
  * The command for a run of HEY-1, on a machine changed by `over`, with `env` in its shell, whose supervisor writes `launchedAs` as it starts; HEY-2 is a ticket of the same board.
  * @param options what the machine, the start and the environment are changed to
@@ -332,6 +340,22 @@ test("HEY-387: the unit is given the runtime directory by name", async () => {
   const made = runOf({ env: { XDG_RUNTIME_DIR: "/run/user/7" } });
   await made.run("start", "--name=web", "--limit=30m", "--", "node", "x.mjs");
   assert.ok(made.launched[0].includes("--setenv=XDG_RUNTIME_DIR"));
+});
+
+const GH_ROUTING = { GH_CONFIG_DIR: "/home/me/workers/gh", ATOMAUT_GH_ROLE: "workers", HERDR_WORKSPACE_ID: "w9", HERDR_SOCKET_PATH: "/run/herdr/own.sock" };
+
+test("HEY-711: a start and a restart give the unit the gh routing variables by name, and no value of them is written", async () => {
+  const made = await startedAndRestarted(GH_ROUTING);
+  assert.equal(made.launched.length, 2);
+  for (const launched of made.launched) assert.deepEqual(Object.keys(GH_ROUTING).filter((name) => !launched.includes(`--setenv=${name}`)), []);
+  const written = [...made.launched.flat(), readFileSync(join(made.directoryOf("web"), "spec.json"), "utf8"), ...made.said].join("\n");
+  assert.deepEqual(Object.values(GH_ROUTING).filter((value) => value !== "workers" && written.includes(value)), []);
+  assert.equal(written.includes("=workers"), false);
+});
+
+test("HEY-711: a gh routing variable the caller's shell does not have is left out, and nothing is refused for it", async () => {
+  const made = await startedAndRestarted({});
+  assert.deepEqual(made.launched.flat().filter((argument) => Object.keys(GH_ROUTING).some((name) => argument.includes(name))), []);
 });
 
 test("HEY-521: a command reaches the supervisor through spec.json alone, on a start and on a restart", async () => {

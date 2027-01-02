@@ -19,3 +19,8 @@ test("HEY-387: a named session bus is the caller's own value", () => {
 test("HEY-387: a unit with no session bus variable still gives the command one that is off", () => {
   assert.deepEqual(commandEnvironment(specWith({ env: ["DBUS_SESSION_BUS_ADDRESS"] }), { PATH: "/bin" }), { PATH: "/bin", DBUS_SESSION_BUS_ADDRESS: "disabled:" });
 });
+
+test("HEY-711: the command gets the gh routing variables its unit has", () => {
+  const routing = { GH_CONFIG_DIR: "/home/me/workers/gh", ATOMAUT_GH_ROLE: "workers", HERDR_WORKSPACE_ID: "w9", HERDR_SOCKET_PATH: "/run/herdr/own.sock" };
+  assert.deepEqual(commandEnvironment(specWith(), { ...UNIT, ...routing }), { ...commandEnvironment(specWith(), UNIT), ...routing });
+});
