@@ -1,5 +1,5 @@
 /** Cases 2 and 3: what a program is started with, and under which name. */
-import { globSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import { type Bench, goesOn, starts, verdict } from "./bench.ts";
@@ -13,8 +13,8 @@ export async function start(bench: Bench): Promise<Verdict> {
   const marker = `marker-${process.pid}-${Date.now()}`;
   const program = await bench.run({ programArguments: ARGUMENTS, parameters: { env: { HC_CHECK_MARKER: marker }, size: SIZE } });
   const wrong = notAsAsked(program, { argv: ARGUMENTS, cwd: program.folder, marker, columns: SIZE.cols, rows: SIZE.rows });
-  const kept = writtenTo(bench.core.environment.XDG_STATE_HOME ?? "", marker);
-  const value = kept.length === 0 ? "the env value is in no state file or log" : `the env value is written in ${kept.join(", ")}`;
+  const kept = writtenTo(bench.core.root, marker);
+  const value = kept.length === 0 ? "the env value is in no file or log of the core's folders" : `the env value is written in ${kept.join(", ")}`;
   if (wrong.length > 0) return verdict("stops us", `not as asked: ${wrong.join(", ")}; ${value}`);
   return verdict(kept.length === 0 ? "ok" : "differs", `argv, cwd, env, cols and rows arrived as asked; ${value}`);
 }
@@ -26,11 +26,15 @@ function notAsAsked(program: Program, asked: Record<string, unknown>): string[] 
   return differing.map(([key]) => `${key} ${JSON.stringify(report[key])}`);
 }
 
-/** The files under `folder` that hold `text`, each with its mode. */
-function writtenTo(folder: string, text: string): string[] {
-  const files = globSync("**/*", { cwd: folder }).map((name) => ({ name, file: path.join(folder, name) }));
-  const holding = files.filter(({ file }) => statSync(file).isFile() && readFileSync(file).includes(text));
-  return holding.map(({ name, file }) => `${name} (mode ${(statSync(file).mode & 0o777).toString(8)})`);
+/** The files of the core's state, runtime, config and home folders in `root` that hold `text`, each with its mode. */
+function writtenTo(root: string, text: string): string[] {
+  const holding = ["s", "r", "f", "h"].flatMap((folder) => filesIn(path.join(root, folder))).filter((file) => readFileSync(file).includes(text));
+  return holding.map((file) => `${path.relative(root, file)} (mode ${(statSync(file).mode & 0o777).toString(8)})`);
+}
+
+function filesIn(folder: string): string[] {
+  const entries = readdirSync(folder, { recursive: true, withFileTypes: true });
+  return entries.filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name));
 }
 
 export async function sameName(bench: Bench): Promise<Verdict> {

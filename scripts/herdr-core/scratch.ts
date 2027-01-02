@@ -12,8 +12,8 @@ import path from "node:path";
 
 import { fetchPinnedHc } from "./fetch.ts";
 import { HcConnection } from "./hc-connection.ts";
-import type { ServerPids, ServerStatus } from "./index.types.ts";
-import { end, isAlive, processParts } from "./processes.ts";
+import type { ServerStatus } from "./index.types.ts";
+import { end, processesUnder } from "./processes.ts";
 
 const SESSION = "c";
 const LONGEST_SOCKET_SAFE_BASE = 45;
@@ -22,6 +22,15 @@ const NOTHING_LISTENS = "http://127.0.0.1:9";
 /** Fetch the pinned `hc` into a new folder and describe the core that folder holds; nothing runs until `start`. */
 export async function scratchCore(): Promise<ScratchCore> {
   const root = mkdtempSync(path.join(socketSafeBase(), "hc-"));
+  try {
+    return await preparedIn(root);
+  } catch (error) {
+    rmSync(root, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+async function preparedIn(root: string): Promise<ScratchCore> {
   const environment = scratchEnvironment(root, process.getuid?.() ?? 0);
   for (const folder of ["h", "r", "s", "f", "bin"]) mkdirSync(path.join(root, folder), { mode: 0o700 });
   const binary = await fetchPinnedHc(path.join(root, "bin"));
@@ -58,7 +67,7 @@ export class ScratchCore {
   readonly root: string;
   readonly environment: Record<string, string>;
   private readonly binary: string;
-  private readonly seen = new Set<number>();
+  private isDestroyed = false;
 
   constructor(root: string, environment: Record<string, string>, binary: string) {
     this.root = root;
@@ -67,41 +76,41 @@ export class ScratchCore {
     this.socket = path.join(root, "r", "herdr-core", `${SESSION}.sock`);
   }
 
-  /** Run `hc server start`, the only `hc` command ever run. */
+  /** Run `hc server start`, the only `hc` command ever run; never once the core is destroyed. */
   async start(): Promise<void> {
+    if (this.isDestroyed) throw new Error("this core is destroyed: nothing starts in it again");
     execFileSync(this.binary, ["server", "start"], { env: this.environment, cwd: this.root, stdio: "ignore", timeout: 30_000 });
-    await this.pids();
+    await this.status();
   }
 
   /** SIGKILL the core alone: its holders and their programs are left. */
   async killCore(): Promise<void> {
-    const { core } = await this.pids();
-    await end(core);
+    const { pid } = await this.status();
+    await end(pid);
   }
 
-  async killHolder(): Promise<void> {
-    const { holders } = await this.pids();
-    const [holder] = holders;
-    if (holder === undefined) throw new Error("the core names no holder");
-    await end(holder);
+  /** SIGKILL every holder of this core. */
+  async killHolders(): Promise<void> {
+    const { holders } = await this.status();
+    if (holders.length === 0) throw new Error("the core names no holder");
+    await Promise.all(holders.map((holder) => end(holder.pid)));
   }
 
-  /** Stop the core, end what is left of it and of `programs`, and remove the folder. Gives the pids that would not end. */
-  async destroy(programs: readonly number[]): Promise<number[]> {
+  /** Stop the core, end every process still running from this folder, and remove it. Gives the pids that would not end. */
+  async destroy(): Promise<number[]> {
+    this.isDestroyed = true;
     await this.stop();
-    const ours = [...this.seen, ...programs].filter((pid) => this.isOurs(pid));
-    await Promise.allSettled(ours.map((pid) => end(pid)));
+    await Promise.allSettled(processesUnder(this.root).map((pid) => end(pid)));
+    const left = processesUnder(this.root);
     rmSync(this.root, { recursive: true, force: true });
-    return ours.filter((pid) => isAlive(pid));
+    return left;
   }
 
-  private async pids(): Promise<ServerPids> {
+  private async status(): Promise<ServerStatus> {
     const connection = await this.connect();
     const status = await connection.call<ServerStatus>("server.status");
     connection.close();
-    const pids = { core: status.pid, holders: status.holders.map((holder) => holder.pid) };
-    for (const pid of [pids.core, ...pids.holders]) this.seen.add(pid);
-    return pids;
+    return status;
   }
 
   connect(): Promise<HcConnection> {
@@ -117,14 +126,8 @@ export class ScratchCore {
   }
 
   private async askToStop(): Promise<void> {
-    await this.pids();
     const connection = await this.connect();
     await connection.call("server.stop");
     connection.close();
-  }
-
-  /** Whether `pid` runs with this folder in its environment: the proof this core started it, so a reused pid is never ended. */
-  private isOurs(pid: number): boolean {
-    return processParts(pid, "environ").some((variable) => variable.includes(this.root));
   }
 }

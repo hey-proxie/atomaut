@@ -9,6 +9,8 @@ import type { Verdict } from "./index.types.ts";
 import { processParts } from "./processes.ts";
 import type { ScratchCore } from "./scratch.ts";
 
+const NOT_READ = "no user manager";
+const LISTING_LIMIT = 16_000_000;
 const OWN_FOLDERS = ["HOME", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME"];
 
 
@@ -23,7 +25,8 @@ export function isolation(stray: string[], before: Record<string, string>): Verd
   const after = hostState();
   const changed = Object.keys(before).filter((key) => before[key] !== after[key]);
   const own = stray.length === 0 ? "the core runs with the scratch HOME and XDG folders" : `the core does not have its own ${stray.join(", ")}`;
-  const host = changed.length === 0 ? "the user's hc folders, hc-* units and lingering are as they were" : `changed on the host: ${changed.join(", ")}`;
+  const units = after["hc-* user units"] === NOT_READ ? "lingering (user units could not be read)" : "hc-* units and lingering";
+  const host = changed.length === 0 ? `the user's hc folders, ${units} are as they were` : `changed on the host: ${changed.join(", ")}`;
   const isIsolated = stray.length === 0 && changed.length === 0;
   return verdict(isIsolated ? "ok" : "stops us", `${own}; ${host}`);
 }
@@ -48,10 +51,13 @@ function userUnits(): string {
   try {
     return listed("list-units") + listed("list-unit-files");
   } catch {
-    return "no user manager";
+    return NOT_READ;
   }
 }
 
+/** The `hc-` units `verb` lists: all are listed and filtered here, since a pattern that matches none makes `systemctl` exit 1. */
 function listed(verb: string): string {
-  return execFileSync("systemctl", ["--user", verb, "--all", "--no-legend", "--plain", "hc*"], { encoding: "utf8" });
+  const all = execFileSync("systemctl", ["--user", verb, "--all", "--no-legend", "--plain"], { encoding: "utf8", maxBuffer: LISTING_LIMIT });
+  const names = all.split("\n").map((line) => line.trim().split(/\s+/)[0] ?? "");
+  return names.filter((name) => name.startsWith("hc-")).join(" ");
 }

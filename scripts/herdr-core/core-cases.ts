@@ -75,7 +75,7 @@ async function adopted(bench: Bench, program: Program): Promise<Adoption> {
 export async function holderGone(bench: Bench): Promise<Verdict> {
   const plain = await bench.run();
   const kept = await bench.run({ parameters: { keep: true } });
-  await bench.core.killHolder();
+  await bench.core.killHolders();
   const holding = await afterHolder(bench, plain, kept);
   return judged(holding, plain, kept);
 }
@@ -88,7 +88,7 @@ function judged(holding: Holding, plain: Program, kept: Program): Verdict {
   const again = isOnce ? "not run again" : "RUN AGAIN";
   const seen = `without keep: ${lost.state}/${lost.reason}; with keep: pid ${kept.pid} became ${shell.pid} (${running}) in ${kept.address}, the program was ${again}`;
   if (!isOnce) return verdict("stops us", seen);
-  const isShell = lost.reason === "holder_lost" && !running.includes("fixture.ts");
+  const isShell = lost.reason === "holder_lost" && running !== "" && !running.includes("fixture.ts");
   return verdict(isShell ? "ok" : "differs", seen);
 }
 

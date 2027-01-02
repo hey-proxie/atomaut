@@ -20,8 +20,6 @@ export type HcReply = {
 
 export type ServerStatus = { pid: number; uptime_ms: number; holders: { pid: number }[] };
 
-export type ServerPids = { core: number; holders: number[] };
-
 /** A terminal's record, as far as the cases read it. */
 export type Terminal = {
   address: string;

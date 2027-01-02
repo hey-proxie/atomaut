@@ -2,9 +2,12 @@
 import { once } from "node:events";
 import { createConnection, type Socket } from "node:net";
 import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { HcError } from "./hc-error.ts";
 import type { Answer, HcEvent, HcReply } from "./index.types.ts";
+
+const ANSWER_LIMIT = 60_000;
 
 export class HcConnection {
   readonly events: HcEvent[] = [];
@@ -25,17 +28,25 @@ export class HcConnection {
     return new HcConnection(socket);
   }
 
+  /** The result of `method` with `parameters`; a closed connection fails at once, and a core that does not answer fails after a minute. */
   async call<Result = Record<string, unknown>>(method: string, parameters: Record<string, unknown> = {}): Promise<Result> {
-    const id = ++this.lastId;
-    const answered = new Promise<HcReply>((resolve) => this.waiting.set(id, resolve));
-    this.socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params: parameters })}\n`);
-    const { error, result } = await answered;
+    if (this.socket.destroyed) throw new HcError(`${method}: the connection is closed`, { kind: "closed" });
+    const answered = new AbortController();
+    const { error, result } = await Promise.race([this.send(method, parameters), unanswered(method, answered.signal)]);
+    answered.abort();
     if (error) throw new HcError(`${method}: ${error.message}`, { kind: error.data?.kind ?? "unknown" });
     return result as Result;
   }
 
   close(): void {
     this.socket.destroy();
+  }
+
+  private send(method: string, parameters: Record<string, unknown>): Promise<HcReply> {
+    const id = ++this.lastId;
+    const reply = new Promise<HcReply>((resolve) => this.waiting.set(id, resolve));
+    this.socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params: parameters })}\n`);
+    return reply;
   }
 
   private take(reply: HcReply): void {
@@ -49,4 +60,10 @@ export class HcConnection {
     for (const [id, answer] of this.waiting) answer({ id, error: { message: "the connection closed" } });
     this.waiting.clear();
   }
+}
+
+/** Fails after the limit unless `answered` says the answer to `method` came first. */
+async function unanswered(method: string, answered: AbortSignal): Promise<never> {
+  await sleep(ANSWER_LIMIT, undefined, { signal: answered });
+  throw new HcError(`${method}: no answer`, { kind: "timeout" });
 }

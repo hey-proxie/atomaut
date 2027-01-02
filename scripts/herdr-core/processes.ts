@@ -1,7 +1,13 @@
 /** What Linux's `/proc` says of a process, and ending one. */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 import { until } from "./until.ts";
+
+/** The running processes whose environment names a path under `folder`: the proof that what runs in that folder started them. */
+export function processesUnder(folder: string): number[] {
+  const pids = readdirSync("/proc").map(Number).filter((pid) => Number.isSafeInteger(pid) && pid !== process.pid);
+  return pids.filter((pid) => processParts(pid, "environ").some((variable) => variable.includes(`${folder}/`)) && isAlive(pid));
+}
 
 /** SIGKILL `pid` and wait until it has ended. */
 export async function end(pid: number): Promise<void> {

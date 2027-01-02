@@ -50,5 +50,6 @@ export async function clientGone(bench: Bench): Promise<Verdict> {
   const record = await bench.get(program.address);
   const { text } = await bench.connection.call<ReadAnswer>("terminal.read", { terminal: program.address });
   const isLive = record.state === "live" && record.pid === program.pid && text.includes("fixture ready");
-  return verdict(isLive ? "ok" : "stops us", `the socket closed: the program kept pid ${program.pid} and counted on; a new connection read its screen`);
+  if (!isLive) return verdict("stops us", `the socket closed: the terminal is ${record.state} with pid ${record.pid}, not live with ${program.pid}, or its screen was not read`);
+  return verdict("ok", `the socket closed: the program kept pid ${program.pid} and counted on; a new connection read its screen`);
 }
