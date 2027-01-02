@@ -12,6 +12,7 @@ import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { whyNothingStarts } from "../../pool-start/start-holds.ts";
 import { watchedKeys } from "../../pool-ticket-text/pool-ticket-text/watched-runs.ts";
 import { retry } from "../../queue/person-actions/queue-retry.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { runStall } from "../../stalls/detect.ts";
 import { HOUR, NOW, queuedEvent, queueOf, run } from "../../stalls/stall-cases.test.support.ts";
 import type { Program } from "../competition.types.ts";
@@ -233,4 +234,17 @@ test("HEY-641: a run removed while its stage is being started leaves no stage ru
 
   assert.deepEqual([...made.live], []);
   assert.deepEqual(made.store.get().entries, []);
+});
+
+test("HEY-641: a later step of a plan competes in its own folder, is asked for that step only, and its worker is given that winner", async () => {
+  const made = await board();
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, steps: [{ step: 1 }] as unknown as Entry["steps"] })) });
+  await made.pool.tick();
+  const folder = folderOf(made);
+  assert.match(folder, /competition\/2$/);
+  assert.match(JSON.parse(readFileSync(made.launches[0].request, "utf8")).ticket.description, /Build step 2 of the plan only/);
+  stageEnds(folder, WINNER, [BUILT]);
+  await made.pool.tick();
+
+  assert.match(briefOf(made, "NBF-1"), /## Start from the winning build/);
 });
