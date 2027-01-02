@@ -1,13 +1,16 @@
 /**
  * The leftovers a merged pull request wrote, in its body and in the markdown sections it added (HEY-656). A leftover is a table row, when a column after the first is headed with a word such as cause or reason; under a heading such as
- * "Left" or "Open", a list item that starts with a bold label, or a `###` section. Nothing under a heading that starts with "Fixed" or "Moved" is one, nor a row that says there is nothing to fix. PURE.
+ * "Left" or "Open", a list item that starts with a bold label, or a `###` section. Nothing under a heading that starts with "Fixed", "Moved" or "Break check" is one, nor a row of a table of faults
+ * put in on purpose, nor a row that says there is nothing to fix. PURE.
  */
 import type { FindingsSection, MergedFindings } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import type { Found, Heading, Open } from "./sibling-results.types.ts";
 
-const LEFT_OUT = /^(?:fixed|moved)\b/i;
+const LEFT_OUT = /^(?:fixed|moved|break[- ]check)\b/i;
 const LEFT_OPEN = /^(?:left|open|not fixed|still|remaining|unexplained)\b/i;
 const REASON_COLUMN = /\b(?:cause|reason|why|seen|lead|ruled out)\b/i;
+/** The heading of a column of faults a break check put in: why one was not caught is no leftover. */
+const FAULT_COLUMN = /^(?:fault\b|not caught\b)/i;
 const NOTHING_TO_FIX = /\bnothing to fix\b/i;
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const BOLD_ITEM = /^\s{0,3}[*+-]\s+\*\*(.+?)\*\*(.*)$/;
@@ -95,7 +98,7 @@ class Reading {
   private endTable(): void {
     const [head, rule, ...rows] = this.table;
     this.table = [];
-    if (rule === undefined || this.isLeftOut() || cellsOf(head).slice(1).every((cell) => !REASON_COLUMN.test(cell))) return;
+    if (rule === undefined || this.isLeftOut() || !isOfLeftovers(cellsOf(head))) return;
     for (const row of rows) {
       const [place, ...reason] = cellsOf(row);
       if (!NOTHING_TO_FIX.test(row)) this.add(place, reason.filter((cell) => cell !== "").join(" | "));
@@ -112,6 +115,9 @@ class Reading {
     if (leftover.place !== "" && leftover.reason !== "" && !NOTHING_TO_FIX.test(leftover.reason)) this.found.push(leftover);
   }
 }
+
+/** Whether a table with these column `headings` lists leftovers: one after the first asks for a reason, and none names a fault put in on purpose. */
+const isOfLeftovers = (headings: readonly string[]): boolean => headings.slice(1).some((heading) => REASON_COLUMN.test(heading)) && headings.every((heading) => !FAULT_COLUMN.test(heading));
 
 /** The cells of one table `row`, a `\|` being a pipe within a cell. */
 const cellsOf = (row: string): string[] => row.replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((cell) => oneLine(cell.replaceAll(String.raw`\|`, "|")));
