@@ -1,18 +1,37 @@
 import assert from "node:assert/strict";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { keptIdle, startBackgroundWrites, stopBackgroundWrites } from "../../lib/state-files/kept-writes.ts";
 import { approvedAt, CONTROL, EMULATOR, entryIn, finishedRun, holdingBoard, KEY, unapprovedAt } from "../merge-holds/round-scope-fixture.ts";
-import { amendHolds } from "../merge-holds/store.ts";
+import { amendHolds, mergeHoldsPath } from "../merge-holds/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { heldRoute } from "../pull-routes/held-route.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { checkRound } from "../queue/queue-transitions/feedback-rounds.ts";
 import { sayingOnStderr } from "../server/board-fixture.ts";
+import { sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { tellHeld } from "./held.ts";
 import { lookForReviews } from "./review-look.ts";
-import { readHeld } from "./store.ts";
+import { heldPullsPath, readHeld } from "./store.ts";
 
 /** Lets the comments the board does not wait for be written. */
 const posted = async (): Promise<void> => new Promise((resolve) => { setImmediate(resolve); });
+
+/** What `held` tells, with the state files written in the background as the board writes them, until each write has ended. */
+async function toldInTheBackground(held: ReturnType<typeof board>): Promise<void> {
+  try {
+    await toldAndWritten(held);
+  } finally {
+    stopBackgroundWrites();
+  }
+}
+
+async function toldAndWritten({ tell }: ReturnType<typeof board>): Promise<void> {
+  startBackgroundWrites(() => {});
+  await tell();
+  await keptIdle();
+}
 
 /** A board whose finished run has `over` on its entry, and the comments its host was given. */
 function board(over: Record<string, unknown> = {}) {
@@ -166,4 +185,50 @@ test("HEY-679: a queued round is named by what queued it", async () => {
   held.hold();
   await held.tell();
   assert.match(held.record()[EMULATOR].waits, /\(red checks\)/);
+});
+
+const served = async (stateDirectory: string): Promise<number> => {
+  const [status] = await heldRoute(stateDirectory);
+  return status;
+};
+
+test("HEY-679: while the holds cannot be read the route gives no list, not the last one, and gives it again once they can", async () => {
+  const held = board();
+  held.hold();
+  await held.tell();
+  assert.equal(await served(held.context.settings.stateDir), 200);
+  writeFileSync(mergeHoldsPath(held.context.settings.stateDir), "{");
+  const said: string[] = [];
+  await sayingOnStderr(said, () => held.tell());
+  assert.doesNotMatch(said.join(""), /could not be written/, "nothing was written, so nothing failed to be");
+  assert.deepEqual(await heldRoute(held.context.settings.stateDir), [503, { error: "the record of held pull requests is out of date: the board could not work out or write what is held now" }]);
+  writeFileSync(mergeHoldsPath(held.context.settings.stateDir), "{}");
+  await held.tell();
+  assert.equal(await served(held.context.settings.stateDir), 200);
+});
+
+test("HEY-679: a record that cannot be written is not served as current", async () => {
+  const held = board();
+  held.hold();
+  mkdirSync(heldPullsPath(held.context.settings.stateDir), { recursive: true });
+  await held.tell();
+  rmSync(heldPullsPath(held.context.settings.stateDir), { recursive: true });
+  assert.equal(await served(held.context.settings.stateDir), 503);
+});
+
+test("HEY-679: a write that fails in the background is not served as current either", async () => {
+  const held = board();
+  held.hold();
+  mkdirSync(`${heldPullsPath(held.context.settings.stateDir)}.next`, { recursive: true });
+  await toldInTheBackground(held);
+  assert.equal(await served(held.context.settings.stateDir), 503);
+});
+
+test("HEY-679: a sweep that cannot read the session's answers leaves the route with no list", async () => {
+  const held = board();
+  held.hold();
+  await held.tell();
+  writeFileSync(sessionAnswersPath(held.context.settings.stateDir), "not json");
+  await held.pass(1_000_000);
+  assert.equal(await served(held.context.settings.stateDir), 503);
 });

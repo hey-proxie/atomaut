@@ -9,8 +9,8 @@ export type Groups = ReadonlyMap<number, number>;
 /** The compound commands of a script, each way round. */
 export type Compounds = Readonly<{ groups: Groups; openers: Groups }>;
 
-/** The shells of a script under the places of their first and last steps, and the places where its directory turns uncertain. */
-export type Scopes = Readonly<{ opening: ReadonlyMap<number, readonly Span[]>; closing: ReadonlyMap<number, readonly Span[]>; uncertain: ReadonlySet<number> }>;
+/** The shells of a script under the places of their first and last steps, the places where its directory turns uncertain, and those of each `)` that ends a `case` pattern. */
+export type Scopes = Readonly<{ opening: ReadonlyMap<number, readonly Span[]>; closing: ReadonlyMap<number, readonly Span[]>; uncertain: ReadonlySet<number>; patternEnds: ReadonlySet<number> }>;
 
 /** A step of a script, the one after it and its place. */
 export type Standing = Readonly<{ step: ShellScript[number]; next: ShellScript[number] | undefined; at: number }>;

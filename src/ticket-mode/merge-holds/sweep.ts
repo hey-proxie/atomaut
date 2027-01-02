@@ -8,6 +8,7 @@ import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
 import { tellHeld } from "../held-pulls/held.ts";
+import { fallBehind } from "../held-pulls/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { joinRunning } from "../pool-settle/pool-reads.ts";
@@ -65,7 +66,7 @@ export function sweepMergeHolds(context: PoolContext): Promise<void> | null {
   takeInHeldPulls(context);
   const held = recordedHolds(context.settings.stateDir);
   const answers = readAnswers(context.settings.stateDir);
-  if (held === null || answers === null) return null;
+  if (held === null || answers === null) return leftBehind(context.settings.stateDir);
   const changes = dueChanges(context, held, answers);
   const count = changes.place.length + changes.lift.length + changes.forget.length + changes.claim.length + changes.asks.length;
   if (count > 0) return joinRunning(SWEEPING, context, () => applyThenTell(context, changes, answers));
@@ -92,6 +93,12 @@ const mergeReadsOf = (context: PoolContext): MergeReads => ({
   isKnownMerged: (url) => MERGED.get(context)?.has(url) === true || context.store.get().entries.some((entry) => entry.pullStates?.[url] === "merged"),
   hasMerged: (url) => hasMerged(context, url),
 });
+
+/** Say that what is held on the board at `stateDirectory` was not worked out this pass (HEY-679). */
+function leftBehind(stateDirectory: string): null {
+  fallBehind(stateDirectory);
+  return null;
+}
 
 /** {@link applyLogged} of the `changes` worked out from `answers` on `context`, then the record and the comments of what is held (HEY-679) and the reason labels, neither of which the pass waits for. */
 async function applyThenTell(context: HoldingContext, changes: HoldChanges, answers: AnswersFile): Promise<void> {
