@@ -48,8 +48,8 @@ export type Ended = Readonly<{ result: Result; cost: Omit<CompetitionCost, "resu
 /** What a run is chosen by: its current plan's text, null with none, and how its earlier runs ended, oldest first. */
 export type Choosing = Readonly<{ plan: string | null; finals: readonly string[] }>;
 
-/** One run a person is asked about: the pool, its ticket and when its competition began. */
-export type Asked = Readonly<{ context: PoolContext; key: string; since: number }>;
+/** One run a person is asked about: the pool, its ticket, when its competition began and what the run keeps of it. */
+export type Asked = Readonly<{ context: PoolContext; key: string; since: number; competed: Competed }>;
 
 /** The result of a competition that a candidate won. */
 export type WinnerResult = Extract<Result, { kind: "winner" }>;

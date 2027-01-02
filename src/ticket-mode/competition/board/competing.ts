@@ -14,11 +14,10 @@ import { markCompeting } from "../../queue/queue-competing.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import type { Candidate, Competing, Taking, Watched } from "./board.types.ts";
+import { REQUEST_FILE } from "./folder-files.ts";
 import { ineligibility, isFirstWorkRound, isSelected } from "./selection.ts";
 import { startStage, stopStage } from "./stage-calls.ts";
 import { requestOf, stepOf } from "./stage-request.ts";
-
-const REQUEST_FILE = "request.json";
 
 /**
  * Whether the run `entry`, about to start, is built twice first: it is then queued again, marked, and its stage is started. False for every run while the

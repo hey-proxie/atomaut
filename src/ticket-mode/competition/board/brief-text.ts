@@ -11,6 +11,7 @@ import type { Result } from "../competition.types.ts";
 import { readRecord } from "../record.ts";
 import type { Base } from "../stage.types.ts";
 import type { Competed, WinnerResult } from "./board.types.ts";
+import { BASE_FILE, RECORD_FILE } from "./folder-files.ts";
 
 /** Offered to a planner only while the setting is on. */
 export const STRATEGY_RULE = "This board can build a hard ticket twice and publish the better build. It costs at least twice as much, so leave it for work that is ambiguous, high-risk or has failed before, in one repository. To ask for it, give the plan the line `**Strategy:** competitive -- <reason>` on a line of its own. Without that line the ticket is built once.";
@@ -38,12 +39,12 @@ export async function competitionText(competed: Competed | undefined, step: numb
 
 /** The result the record in `folder` holds, or null when it holds none or cannot be read. */
 function resultIn(folder: string): Result | null {
-  const read = attempt(() => readRecord(join(folder, "record.json"), 0).result);
+  const read = attempt(() => readRecord(join(folder, RECORD_FILE), 0).result);
   return read.ok ? read.value : null;
 }
 
 async function winnerText(folder: string, { patch, reason }: WinnerResult): Promise<string> {
-  const path = join(folder, "base.json");
+  const path = join(folder, BASE_FILE);
   const { sha } = jsonOf(await readFile(path, "utf8"), path) as Base;
   return `## Start from the winning build
 

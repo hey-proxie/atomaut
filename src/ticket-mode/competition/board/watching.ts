@@ -17,6 +17,7 @@ import type { Result, StageRecord } from "../competition.types.ts";
 import { costOf, readRecord } from "../record.ts";
 import type { Competing, CompetitionSeams, Ended, Liveness, Watched } from "./board.types.ts";
 import { ended } from "./ended.ts";
+import { RECORD_FILE } from "./folder-files.ts";
 import { isStageLive, startStage, stopStage } from "./stage-calls.ts";
 
 /** The stage is started once more when its process is lost, and not a third time. */
@@ -45,7 +46,7 @@ async function watchOne(watched: Watched): Promise<void> {
   await dropUnwanted(watched);
   const isLive = await isStageLive(watched);
   if (isRemoved(watched)) return;
-  const record = readRecord(join(watched.competing.folder, "record.json"), watched.competing.since);
+  const record = readRecord(join(watched.competing.folder, RECORD_FILE), watched.competing.since);
   if (record.result !== null) return ended(watched, { result: asResultOnTheBoard(record.result), cost: costOf(record) });
   await unfinished(watched, record, { isLive });
 }

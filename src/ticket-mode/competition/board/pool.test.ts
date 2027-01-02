@@ -222,3 +222,15 @@ test("HEY-641: a competing run is not listed as stalled, is not said to be held 
   assert.equal(whyNothingStarts(queue, { load: 0, cores: 8, now: NOW }), "1 queued with free slots, and none starts: A11-1 (two builds compete: building)");
   assert.deepEqual(watchedKeys({ store: { get: () => queue } } as unknown as PoolContext), []);
 });
+
+test("HEY-641: a run removed while its stage is being started leaves no stage running", async () => {
+  const made = await board();
+  made.stage.start = async ({ key }) => {
+    await made.pool.remove(key);
+    made.live.add(key);
+  };
+  await made.pool.tick();
+
+  assert.deepEqual([...made.live], []);
+  assert.deepEqual(made.store.get().entries, []);
+});

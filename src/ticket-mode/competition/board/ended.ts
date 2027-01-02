@@ -19,16 +19,15 @@ export function ended(watched: Watched, outcome: Ended): void {
   const logged = { at: context.now(), body: { kind: "ticket-process", name: "competition", step: "ended", detail: shortReason(result.reason) ?? "" } } as const;
   update(context, (queue) => logEvent(markCompeted(queue, key, competed), key, logged));
   log(`${key}: its competition ended: ${result.kind} (${result.reason})`);
-  if (result.kind === "person") askPerson({ context, key, since: competing.since }, result.reason);
+  if (result.kind === "person") askPerson({ context, key, since: competing.since, competed }, result.reason);
 }
 
 function askPerson(asked: Asked, reason: string): void {
-  const { context, key } = asked;
+  const { context, key, competed } = asked;
   const entry = find(context.store.get(), key) as Entry;
   recordCost(asked, entry);
   const question = `Two builds competed and neither was chosen: ${reason}. Retry starts an ordinary run, which uses a patch only if a Decision on the ticket names it`;
-  const counted: Competed = { ...(entry.competition as Competed), isCounted: true };
-  update(context, (queue) => markCompeted(finish(queue, key, { outcome: { kind: "needs-human", reason: question }, now: context.now() }), key, counted));
+  update(context, (queue) => markCompeted(finish(queue, key, { outcome: { kind: "needs-human", reason: question }, now: context.now() }), key, { ...competed, isCounted: true }));
 }
 
 function recordCost({ context, since }: Asked, entry: Entry): void {

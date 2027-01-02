@@ -3,16 +3,19 @@ import { join } from "node:path";
 
 import { attemptAsync, messageOf } from "../../../lib/attempt.ts";
 import { log } from "../../pool/pool-state.ts";
+import { find } from "../../queue/queue-entries-and-outcomes.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import type { Watched } from "./board.types.ts";
+import { REQUEST_FILE } from "./folder-files.ts";
 
-/** Starts the stage of the marked run `watched`, for at most `minutes`. One that does not start is found lost at the next pass. */
+/** Starts the stage of the marked run `watched`, for at most `minutes`. One that does not start is found lost at the next pass. One whose run was taken off the board meanwhile is stopped again. */
 export async function startStage(watched: Watched, minutes: number): Promise<void> {
   const { context, entry, seams, competing } = watched;
   const { key } = entry.ticket;
-  const launch = { key, ticketDir: ticketDirectory(context.settings, key), request: join(competing.folder, "request.json"), minutes };
+  const launch = { key, ticketDir: ticketDirectory(context.settings, key), request: join(competing.folder, REQUEST_FILE), minutes };
   const started = await attemptAsync(() => seams.stage.start(launch));
   if (!started.ok) log(`${key}: its competition did not start (${messageOf(started.error)})`);
+  if (find(context.store.get(), key)?.competing === undefined) await stopStage(watched);
 }
 
 /** Ends the stage of the run `watched` with everything it started. */
