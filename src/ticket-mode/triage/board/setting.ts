@@ -1,42 +1,46 @@
 /**
  * `tickets.triage` (HEY-675): whether the board judges its held findings by itself, against what goal, when it starts and what a run may spend. Absent is off, and so is every run with no goal.
  */
-import type { NumberRule, TriageSettings } from "../../settings/index.types.ts";
+import type { NumberKey, NumberRule, TriageSettings } from "../../settings/index.types.ts";
 import { TicketSettingsRefusalError } from "../../settings/settings-refusal.ts";
 import { isObject } from "../../settings/value-readers.ts";
 
 const FIELD = "tickets.triage";
-const KEYS: readonly string[] = ["enabled", "act", "goal", "afterHours", "heldNotes", "whenIdle", "minHoursBetween", "maxUsd"];
+const KEYS: readonly string[] = ["enabled", "act", "goal", "afterHours", "heldNotes", "whenIdle", "minHoursBetween", "maxUsd", "filePerDay", "queuePerDay"];
 /** The most characters a goal holds: a few plain sentences, which every session of a run is shown. */
 export const GOAL_LIMIT = 2000;
 /** What each key is when the block leaves it out. `maxUsd` is one and a half times the \$7.62 the trial of 1 January 2027 cost, rounded up. */
-export const TRIAGE_DEFAULTS: TriageSettings = Object.freeze({ enabled: false, goal: "", afterHours: 12, heldNotes: 20, whenIdle: true, minHoursBetween: 4, maxUsd: 12 });
+export const TRIAGE_DEFAULTS: TriageSettings = Object.freeze({ enabled: false, act: false, goal: "", afterHours: 12, heldNotes: 20, whenIdle: true, minHoursBetween: 4, maxUsd: 12, filePerDay: 12, queuePerDay: 8 });
+
+const CEILING: NumberRule = { holds: (tickets) => Number.isSafeInteger(tickets) && tickets >= 0, wants: "must be a whole number of 0 or more" };
 
 const refusal = (key: string, wants: string, value: unknown) => new TicketSettingsRefusalError(`${FIELD}.${key}`, `${wants}, not ${JSON.stringify(value)}`);
 
 /**
- * The setting as the host file holds it, or nothing when it is absent. Any other key or value is refused by name, and so is `act` true until the board can act.
+ * The setting as the host file holds it, or nothing when it is absent. Any other key or value is refused by name.
  * @param value `tickets.triage`
  */
 export function triageOf(value: unknown): TriageSettings | undefined {
   if (value === undefined) return undefined;
   const given = blockOf(value);
-  refuseActing(given.act);
   return Object.freeze({
     enabled: switchOf(given, "enabled"),
+    act: switchOf(given, "act"),
     goal: goalOf(given.goal),
     whenIdle: switchOf(given, "whenIdle"),
     ...numbersOf(given),
   });
 }
 
-/** The times, the count and the spend of the block, as `given` holds them. */
-function numbersOf(given: Readonly<Record<string, unknown>>): Pick<TriageSettings, "afterHours" | "heldNotes" | "minHoursBetween" | "maxUsd"> {
+/** The times, the counts and the spend of the block, as `given` holds them. */
+function numbersOf(given: Readonly<Record<string, unknown>>): Pick<TriageSettings, NumberKey> {
   return {
     afterHours: numberOf(given, "afterHours", { holds: (hours) => hours > 0, wants: "must be a number of hours above 0" }),
     heldNotes: numberOf(given, "heldNotes", { holds: (notes) => Number.isSafeInteger(notes) && notes > 0, wants: "must be a whole number of 1 or more" }),
     minHoursBetween: numberOf(given, "minHoursBetween", { holds: (hours) => hours >= 0, wants: "must be a number of hours of 0 or more" }),
     maxUsd: numberOf(given, "maxUsd", { holds: (dollars) => dollars > 0, wants: "must be a number of dollars above 0" }),
+    filePerDay: numberOf(given, "filePerDay", CEILING),
+    queuePerDay: numberOf(given, "queuePerDay", CEILING),
   };
 }
 
@@ -47,12 +51,7 @@ function blockOf(value: unknown): Readonly<Record<string, unknown>> {
   return value;
 }
 
-function refuseActing(act: unknown): void {
-  if (act === undefined || act === false) return;
-  throw refusal("act", "must be false or left out, since a triage run only records what it would do until HEY-675 builds the acting", act);
-}
-
-function switchOf(given: Readonly<Record<string, unknown>>, key: "enabled" | "whenIdle"): boolean {
+function switchOf(given: Readonly<Record<string, unknown>>, key: "enabled" | "act" | "whenIdle"): boolean {
   const value = given[key] ?? TRIAGE_DEFAULTS[key];
   if (typeof value !== "boolean") throw refusal(key, "must be true or false", value);
   return value;
@@ -63,7 +62,7 @@ function goalOf(value: unknown = TRIAGE_DEFAULTS.goal): string {
   return value.trim();
 }
 
-function numberOf(given: Readonly<Record<string, unknown>>, key: "afterHours" | "heldNotes" | "minHoursBetween" | "maxUsd", { holds, wants }: NumberRule): number {
+function numberOf(given: Readonly<Record<string, unknown>>, key: NumberKey, { holds, wants }: NumberRule): number {
   const value = given[key] ?? TRIAGE_DEFAULTS[key];
   if (typeof value !== "number" || !Number.isFinite(value) || !holds(value)) throw refusal(key, wants, value);
   return value;

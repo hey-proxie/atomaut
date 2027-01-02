@@ -17,4 +17,5 @@ const onThread = <Name extends keyof RecordCalls>(name: Name): RecordCalls[Name]
 
 export const record: RecordCalls = {
   triageRecord: onThread("triageRecord"), recordTriage: onThread("recordTriage"), dropVerdicts: onThread("dropVerdicts"), interruptRuns: onThread("interruptRuns"),
+  saveVerdicts: onThread("saveVerdicts"), saveFiling: onThread("saveFiling"), dropFiling: onThread("dropFiling"),
 };

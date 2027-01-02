@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * `atomaut mcp`'s tools for held filings (HEY-160): filings, filing_release, filing_dismiss and filing_merge.
+ * `atomaut mcp`'s tools for held filings (HEY-160): filings, filing_release, filing_dismiss, filing_merge and filing_reopen.
  *
  * A FILING IS HELD when a guard rail stops the board filing what a worker found: the daily cap of agent-filed tickets, a tracker at its issue limit, a finding in an escalation item's area, or a finding about another board's repository
  * (`ticket-mode/board-filing/`). These tools are the person's way to act on one. They call the board's routes (`board-filing/route.ts`), which only write the person's marks: THE BOARD'S FILING PASS IS THE ONE FILER, and files what was
@@ -33,7 +33,7 @@ const FILTER_SCHEMA = { type: "array", items: ID_SCHEMA, minItems: 1, maxItems: 
  */
 export function filingTools(dependencies: FilingDependencies): Tool[] {
   const now = dependencies.now ?? Date.now;
-  return [filingsTool(dependencies, now), releaseTool(dependencies), dismissTool(dependencies), mergeTool(dependencies)];
+  return [filingsTool(dependencies, now), releaseTool(dependencies), dismissTool(dependencies), mergeTool(dependencies), reopenTool(dependencies)];
 }
 
 /**
@@ -76,6 +76,28 @@ function mergeTool(dependencies: FilingDependencies): Tool {
     inputSchema: objectSchema({ ids: { type: "array", items: ID_SCHEMA, minItems: 1, maxItems: 20 }, into: { type: "string", description: "one of ids, which is then filed with a line for each of the others, or the key of a ticket that already covers them, such as HEY-160" } }, ["ids", "into"]),
     description: "File one ticket for held filings that say the same thing, which the board's own grouping missed. With `into` one of ids, that filing is filed (past the daily cap) with a line for each of the others; with `into` a ticket's key, nothing new is "
       + "filed and each is recorded as filed there, and one id is then enough. Each one's run ticket is related to it. This files only what you name, at the board's next tracker refresh." }, (commandArguments) => merge(dependencies, commandArguments));
+}
+
+/**
+ * The tool that opens a note triage closed.
+ * @param dependencies the board
+ */
+function reopenTool(dependencies: FilingDependencies): Tool {
+  return actionTool({ name: "filing_reopen", title: "Reopen a note triage closed", annotations: CHANGES, inputSchema: objectSchema({ id: ID_SCHEMA, confirm: CONFIRM_SCHEMA }, ["id", "confirm"]),
+    description: "Open again a note the board's triage closed in the last 30 days; `filings` with state dismissed lists it with a reason that starts `triage`. It is held again at the board's next tracker refresh, and triage does not close it a second time. A person's own dismissal "
+      + "is refused. When the run's files are gone, the answer gives the note's stored text to file with file_ticket. Needs confirm: true." }, (commandArguments) => reopen(dependencies, commandArguments));
+}
+
+/**
+ * `filing_reopen(id, confirm)`: the route's sentence.
+ * @param dependencies the board
+ * @param commandArguments the call's arguments
+ */
+async function reopen(dependencies: FilingDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
+  const id = textArgument(commandArguments, "id");
+  const unconfirmed = confirmRefusal(commandArguments, `reopening the note ${id}`);
+  if (unconfirmed !== null) return unconfirmed;
+  return { text: ((await dependencies.board.send("/api/filings/reopen", { id, confirm: true })) as FilingActionView).sentence };
 }
 
 /**
