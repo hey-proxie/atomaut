@@ -18,7 +18,7 @@ import type { Held, HeldOnBoard, HeldPull, HeldRecord, OwedOf, WaitFacts } from 
 import { endedNoticeOf, noticeOf, postNotices } from "./notice.ts";
 import { reviewSeen } from "./review-look.ts";
 import { roundOwed } from "./round-owed.ts";
-import { readHeld, writeHeld } from "./store.ts";
+import { catchUp, fallBehind, readHeld, writeHeld } from "./store.ts";
 import { causeWords, waitsFor } from "./waits-for.ts";
 
 const POSTING = new WeakMap<object, Promise<void>>();
@@ -37,7 +37,9 @@ export function tellHeld(context: PoolContext): void {
 /** Write the record of `context`, and answer whether it holds anything: not when it cannot be written, which is said. */
 function didRecordHeld(context: PoolContext): boolean {
   const recorded = attempt(() => recordHeld(context));
-  if (recorded.ok) return recorded.value;
+  const isCurrent = recorded.ok && recorded.value !== null;
+  (isCurrent ? catchUp : fallBehind)(context.settings.stateDir);
+  if (recorded.ok) return recorded.value === true;
   log(`the record of what held pull requests wait for could not be written: ${messageOf(recorded.error)}`);
   return false;
 }
@@ -47,10 +49,10 @@ async function say(context: PoolContext): Promise<void> {
   if (!said.ok) log(`the comments on held pull requests could not be written: ${messageOf(said.error)}`);
 }
 
-/** Write the record of `context` as the holds are now, and answer whether it holds anything. */
-function recordHeld(context: PoolContext): boolean {
+/** Write the record of `context` as the holds are now, and answer whether it holds anything, or null when the holds cannot be read. */
+function recordHeld(context: PoolContext): boolean | null {
   const holds = recordedHolds(context.settings.stateDir);
-  if (holds === null) return false;
+  if (holds === null) return null;
   const before = readHeld(context.settings.stateDir);
   const after = heldAfter(before, heldNow(context, holds), context.now());
   sayUnknown(before, after);
