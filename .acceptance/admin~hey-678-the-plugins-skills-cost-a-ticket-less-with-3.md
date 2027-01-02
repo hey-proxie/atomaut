@@ -8,5 +8,5 @@ Acceptance:
 node --input-type=module -e 'await import("./scripts/trials/review-trial/run-trial.ts"); await import("./scripts/trials/review-trial/run-helper-trial.ts")'
 node -e 'const f = require("./scripts/trials/review-trial/helper-faults.json"); if (f.length !== 15 || f.some(({ path, expect }) => path !== expect.file)) process.exit(1)'
 grep -c "Then start a subagent that has not seen your reasoning, give it your diff and its base" src/ticket-mode/worker-files/work-brief.ts
-git diff --exit-code origin/main -- src instruction-enforcement.json
+git diff --exit-code origin/main...HEAD -- src instruction-enforcement.json
 ```
