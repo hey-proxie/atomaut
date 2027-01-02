@@ -35,6 +35,18 @@ test("A11-106: the feedback sweeps are each scheduled on the feedback cadence, a
   assert.deepEqual(said, ["ticket:serve: the pull requests' feedback could not be read: the feed is down\n"]);
 });
 
+test("HEY-679: the look for requested changes is scheduled every 30 s, with its own override", () => {
+  const calls: string[] = [];
+  const pool = { watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, reviewNewHeads: () => {}, lookForReviews: () => { calls.push("lookForReviews"); } };
+  const scheduled: ScheduledSweep[] = [];
+  startFeedbackSweeps(pool, (run, ms) => { scheduled.push({ run, ms }); });
+  const own = scheduled.filter(({ ms }) => ms === 30_000);
+  assert.equal(own.length, 1);
+  own[0].run();
+  assert.deepEqual(calls, ["lookForReviews"]);
+  assert.equal(overrideOf(30_000), "REVIEW_LOOK_MS");
+});
+
 test("A11-106: the stacked pull requests' sweep is the one scheduled with retargetStacked, not another", () => {
   const retargeted: string[] = [];
   const scheduled: TurnRun[] = [];
