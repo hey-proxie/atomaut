@@ -116,6 +116,14 @@ test("each line is at info level and under 300 characters, and a line with no ro
   assert.match(long, /run_wait_us=999999999999 run_throttled_us=999999999999 bare_wait_us=999999999999 bare_throttled_us=999999999999 level=info$/);
 });
 
+test("a line keeps the quota periods up to 299 characters with the board's name, and drops them at 300", () => {
+  const figures = { periods: 1 };
+  const lengthOf = (unit: string): number => `ticket:serve: ${runLine({ unit, since: 1, run: figures, bare: figures })}`.length;
+  const fits = "u".repeat(299 - lengthOf(""));
+  assert.equal(lengthOf(fits), 299);
+  assert.doesNotMatch(runLine({ unit: `${fits}u`, since: 1, run: figures, bare: figures }), /periods/);
+});
+
 test("a run with no bare scope has its run scope's figures and no bare figure", async () => {
   const written = await board({ made: without(slice(1), "-bare-") }).pass();
   assert.equal(written[1], "ticket:serve: scope figures: run agent-org-run-HEY_1 since=1001 run_wait_us=10 run_throttled_us=1 run_periods=40 run_stopped=3 level=info");
