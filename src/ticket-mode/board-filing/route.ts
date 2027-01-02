@@ -27,7 +27,7 @@ export function filingsRoute(board: FilingsBoard, request: FilingsRequest): Answ
  */
 export function filingsWithTriageRoute(board: FilingsBoard, request: FilingsRequest): Promise<Answer> | undefined {
   const { method, path, query } = request;
-  return method === "GET" && path === "/api/filings" && query?.has("triage") === true ? listWithTriage(board, query.get("state") ?? "held") : undefined;
+  return method === "GET" && path === "/api/filings" && query?.get("triage") === "1" ? listWithTriage(board, query.get("state") ?? "held") : undefined;
 }
 
 /**

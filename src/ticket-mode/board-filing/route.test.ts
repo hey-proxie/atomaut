@@ -67,7 +67,7 @@ test("HEY-160: GET /api/filings lists the 51 held filings as 48 groups, the four
 test("HEY-675: only GET /api/filings asked with triage is answered with it, in the state asked, and a state there is not is refused", async () => {
   const board = { stateDir: boardOf().stateDir, now: () => NOW };
   const asked = (method: string, path: string, query: string) => filingsWithTriageRoute(board, { method, path, query: new URLSearchParams(query) });
-  assert.deepEqual([asked("GET", "/api/board-signals", "triage=1"), asked("POST", "/api/filings", "triage=1"), asked("GET", "/api/filings", "state=held")], [undefined, undefined, undefined]);
+  assert.deepEqual([asked("GET", "/api/board-signals", "triage=1"), asked("POST", "/api/filings", "triage=1"), asked("GET", "/api/filings", "state=held"), asked("GET", "/api/filings", "triage=0")], [undefined, undefined, undefined, undefined]);
   const [, view] = await asked("GET", "/api/filings", "state=dismissed&triage=1") as [number, FilingsView];
   assert.deepEqual([view.state, view.triage], ["dismissed", { state: "off" }]);
   const [status, body] = await asked("GET", "/api/filings", "state=bogus&triage=1") as [number, object];
