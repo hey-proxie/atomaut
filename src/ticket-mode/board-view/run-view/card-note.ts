@@ -62,16 +62,22 @@ function stackedLine(entry: QueueListEntry, entries: readonly ViewEntry[]): stri
   return stacked.length > 0 ? stackNote(stacked, entry.overlapStack) : null;
 }
 
-/**
- * The keys of the tickets of `entries` that wait on a crashed run of ticket `key`, or none when the run is not a crashed one (A11-399): the queued ones it holds back, and the starting or running ones whose worker declared a wait
- * on it (HEY-666). A blocker that will never finish (canceled, a duplicate) holds no queued ticket (A11-497). The card's line and the `crashed` item both read it. PURE.
- */
+/** The keys of the tickets a crashed run's card names: the queued and the running ones that wait on the crash of ticket `key`, or none when its run is not a crashed one, as `entries` has them. PURE. */
 export function waitingOnCrashed(key: string, entries: readonly ViewEntry[]): string[] {
   if (crashedRunOf(key, entries) === null) return [];
+  return [...new Set([...queuedOnCrashed(key, entries), ...declaredWaiters(key, entries)])];
+}
+
+/** The keys of the queued tickets of `entries` that wait on a crashed run of ticket `key`, or none when the run is not a crashed one (A11-399). A ticket whose blocker `key` will never finish (canceled, a duplicate: it holds nothing, A11-497) or that its worker stopped for does not wait on the crash. PURE. */
+function queuedOnCrashed(key: string, entries: readonly ViewEntry[]): string[] {
+  const doesWait = (other: ViewEntry): boolean => waitsOn(other, entries).some((blocker) => blocker.key === key && isCrashedBlocker(other, blocker, entries));
+  return entries.filter((other) => other.phase === "queued" && doesWait(other)).map((other) => other.ticket.key);
+}
+
+/** The keys of the starting or running tickets of `entries` whose worker declared a wait on ticket `key` (HEY-666). PURE. */
+export function declaredWaiters(key: string, entries: readonly ViewEntry[]): string[] {
   const declared = declaredWaits(entries);
-  const doesWait = (other: ViewEntry): boolean =>
-    other.phase === "queued" ? waitsOn(other, entries).some((blocker) => blocker.key === key) : (declared.get(other.ticket.key) ?? []).includes(key);
-  return [...new Set(entries.filter(doesWait).map((other) => other.ticket.key))];
+  return entries.filter((other) => other.phase !== "queued" && (declared.get(other.ticket.key) ?? []).includes(key)).map((other) => other.ticket.key);
 }
 
 /** What the board did with the run `entry` and why it stands where it does, as `context` has the board. PURE. */

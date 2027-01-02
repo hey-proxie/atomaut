@@ -83,6 +83,7 @@ test("a crashed run nothing waits on has no line", () => {
 test("HEY-666: the crashed run's card also names a running ticket whose worker declared a wait on it", () => {
   const running = { ticket: { key: "A11-240" }, phase: "running", working: { reason: "w", at: AT, waiting: true, waits: [{ kind: "ticket", key: "A11-231", until: "merged" }] } } as unknown as ViewEntry;
   const woken = { ticket: { key: "A11-241" }, phase: "running", working: { reason: "w", at: AT, waits: [{ kind: "ticket", key: "A11-231", until: "merged" }] } } as unknown as ViewEntry;
-  assert.deepEqual(waitingOnCrashed("A11-231", [crashed(), behind(), running, woken]), ["A11-232", "A11-240"]);
+  const stopped = behind({ ticket: { key: "A11-242" } as ViewEntry["ticket"], stoppedForBlocker: { at: AT, keys: ["A11-231"] } });
+  assert.deepEqual(waitingOnCrashed("A11-231", [crashed(), behind(), running, woken, stopped]), ["A11-232", "A11-240"], "a queued ticket whose worker stopped for the blocker is not named (A11-399)");
   assert.deepEqual(waitingOnCrashed("A11-231", [{ ticket: { key: "A11-231" }, phase: "running" } as unknown as ViewEntry, running]), [], "a ticket that did not crash holds nobody on a crash");
 });
