@@ -44,6 +44,11 @@ test("HEY-109: a repository the board does not hold is the board's 404, unchange
   assert.deepEqual({ text: answer.text, isError: answer.isError }, { text: "atomaut is not held", isError: true });
 });
 
+test("HEY-705: the tool says a repository no longer in the host file's clones is released whatever its hold", async () => {
+  const { tool } = await call({});
+  assert.match(tool.description ?? "", /no longer in the host file's clones is released whatever its hold/);
+});
+
 test("HEY-109: the tool changes the board without stopping or removing work, and its input requires the repo and confirm", async () => {
   const { tool } = await call({});
   assert.deepEqual(tool.annotations, { readOnlyHint: false, destructiveHint: false, openWorldHint: false });
