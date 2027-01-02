@@ -104,6 +104,13 @@ async function assertEndsReviewed(act: RunAction): Promise<void> {
   assert.equal(hasNeedsYou(run), false);
 }
 
+test("HEY-679: the board's comment on why it holds the pull request is no reply of the worker", async () => {
+  const run = await feedbackRun();
+  run.reply("<!-- board-hold -->\nHeld by the board since 00:00Z. It waits for a review of aaaaaaa.", 41.5);
+  await workerStops(run, { kind: "reviewed" });
+  assert.equal(run.entry().outcome?.kind, "needs-human");
+});
+
 test("HEY-83: a finding that has had two rounds starts no third: the run reads Needs you, quoting it", async () => {
   const run = await twoRoundsOnOneFinding();
   block(run, "aaaaaaa4", FINDING.replace(":12", ":19"));

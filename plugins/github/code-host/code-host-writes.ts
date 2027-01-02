@@ -7,6 +7,7 @@ import { isPullRequestHeldAsync, isPullRequestReleasedAsync } from "../merge-flo
 import { updateBranchAsync } from "../merge-flow/update-branch.ts";
 import { closePullAsync, commentOnPullAsync } from "../pulls/close-pull.ts";
 import { pullOf as pullAt } from "../pulls/pull-feedback/pull-address.ts";
+import { setPullNoticeAsync } from "../pulls/pull-notice.ts";
 import { isNowDraftAsync, isNowUndraftedAsync } from "../pulls/set-draft.ts";
 import { readReviewClaims, writeReviewClaim } from "../reviews/review-claims.ts";
 import { requestStackMergeAsync } from "../stack/stack-merge.ts";
@@ -28,10 +29,23 @@ export function pullWritesOf({ ghAsync, writingAsync, snapshots }: HostSeams) {
     sweepRetargets: (sweep) => writingAsync(sweep.urls.flatMap(repositoriesOf), () => sweepRetargetsAsync(sweep, ghAsync)),
     requestStackMerge: (request) => writingAsync([request.repo], () => requestStackMergeAsync(request, ghAsync)),
     updateBranch: (url, expectedHead) => writingAsync(repositoriesOf(url), () => updateBranchAsync(url, expectedHead, ghAsync)),
-    closePull: (url, comment) => writingAsync(repositoriesOf(url), () => closePullAsync(url, comment, ghAsync)),
-    commentOnPull: (url, comment) => writingAsync(repositoriesOf(url), () => commentOnPullAsync(url, comment, ghAsync)),
+    ...commentWritesOf({ ghAsync, writingAsync }),
     setDraft: (url, isDraft) => writingAsync(repositoriesOf(url), () => (isDraft ? isNowDraftAsync(url, ghAsync) : isNowUndraftedAsync(url, ghAsync))),
     refreshPull: (url, options) => forgetOne(snapshots, url, options),
+  } satisfies Partial<CodeHost>;
+}
+
+/**
+ * The writes that say something on a pull request.
+ * @param seams what the operations are made over
+ * @param seams.ghAsync the runner that does not hold the process still
+ * @param seams.writingAsync the same, for a write that answers a promise
+ */
+function commentWritesOf({ ghAsync, writingAsync }: Pick<HostSeams, "ghAsync" | "writingAsync">) {
+  return {
+    closePull: (url, comment) => writingAsync(repositoriesOf(url), () => closePullAsync(url, comment, ghAsync)),
+    commentOnPull: (url, comment) => writingAsync(repositoriesOf(url), () => commentOnPullAsync(url, comment, ghAsync)),
+    setPullNotice: (url, notice) => writingAsync(repositoriesOf(url), () => setPullNoticeAsync(url, notice, ghAsync)),
   } satisfies Partial<CodeHost>;
 }
 
