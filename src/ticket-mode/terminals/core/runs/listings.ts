@@ -1,12 +1,12 @@
 /** What hc has of the board's runs (HEY-698). hc is asked only about this board's terminals. Its `status`, `turn` and exit code decide nothing. */
-import type { ListedAgent, Occupant } from "../../index.types.ts";
+import type { ListedAgent, ListOptions, Occupant } from "../../index.types.ts";
 import { listTerminals } from "./asks.ts";
 import { isRunOf, LABEL, runIdOf } from "./ids.ts";
 import type { Core, RunTerminal, Turn } from "./index.types.ts";
 import { readTurn } from "./turns.ts";
 
-export async function listRuns(core: Core): Promise<readonly ListedAgent[] | null> {
-  const runs = await runsOrNull(core);
+export async function listRuns(core: Core, options?: ListOptions): Promise<readonly ListedAgent[] | null> {
+  const runs = await runsOrNull(core, options);
   return runs?.map((run) => ({ label: runName(run), status: turnOf(core, run)?.state ?? "unknown", workspace: runIdOf(run) })) ?? null;
 }
 
@@ -31,11 +31,12 @@ function occupantOf(core: Core, run: RunTerminal): Occupant {
   return { workspace: runIdOf(run), label: runName(run), name: null, session: turn?.session ?? null, status: turn?.state ?? "unknown" };
 }
 
-/** The runs on `core`, and null when hc could not be asked, which is never "none". */
-async function runsOrNull(core: Core): Promise<readonly RunTerminal[] | null> {
+/** The runs on `core`, and null when hc could not be asked, which is never "none". A pass of the watch, said by `options`, notes why. */
+async function runsOrNull(core: Core, options?: ListOptions): Promise<readonly RunTerminal[] | null> {
   try {
     return await runTerminals(core);
-  } catch {
+  } catch (error) {
+    if (options?.watch === true) process.stderr.write(`hc could not be asked for its runs: ${(error as Error).message}\n`);
     return null;
   }
 }

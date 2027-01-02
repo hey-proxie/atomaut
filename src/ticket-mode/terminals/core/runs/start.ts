@@ -17,7 +17,7 @@ import { killTerminal, listTerminals, removeTerminal } from "./asks.ts";
 import { exportLines } from "./export-lines.ts";
 import { LABEL, runIdOf } from "./ids.ts";
 import type { Core, Launch, RunTerminal } from "./index.types.ts";
-import { forgetTurn } from "./turns.ts";
+import { forgetTurn, writeFreshTurn } from "./turns.ts";
 
 const GATE_SCRIPT = fileURLToPath(new URL("gate.sh", import.meta.url));
 const SIZE = { cols: 200, rows: 50 };
@@ -62,15 +62,19 @@ async function admit(launch: Launch, terminal: RunTerminal, pane: string): Promi
   }
 }
 
+/** Take the `gate` away and end the `terminal` on `core`. The gate goes first: while ending takes its time, the script must find nothing to take. */
 async function undo({ core, gate }: Launch, terminal: HcTerminal): Promise<void> {
+  for (const file of [gate, unfinishedGate(gate)]) rmSync(file, { force: true });
   await discard(core, terminal);
-  rmSync(gate, { force: true });
 }
+
+const unfinishedGate = (gate: string): string => `${gate}.new`;
 
 async function seeThenOpen(launch: Launch, pane: string): Promise<void> {
   const { core, order } = launch;
-  await order.beforeAgent(pane);
   forgetTurn(core.host.stateFolder, order.name);
+  await order.beforeAgent(pane);
+  writeFreshTurn(core, order.name);
   await openGate(launch);
 }
 
@@ -105,7 +109,7 @@ const labelsOf = ({ core, order, mark }: Launch): Record<string, string> => ({ [
 /** Write the environment of `order` to the `gate` file in one step, and wait until the script on `core` has taken it. */
 async function openGate({ core, order, gate }: Launch): Promise<void> {
   mkdirSync(path.dirname(gate), { recursive: true });
-  const unfinished = `${gate}.new`;
+  const unfinished = unfinishedGate(gate);
   writeFileSync(unfinished, exportLines(core.host.environment, order.env), { mode: ONLY_OWNER, flag: "wx" });
   renameSync(unfinished, gate);
   await untilTaken(core, gate);

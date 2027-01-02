@@ -10,5 +10,7 @@ while [ ! -f "$gate" ]; do
   /bin/sleep 0.1
 done
 . "$gate"
+# A program that cannot be found leaves the gate where it is, so the start fails and is not reported as a run.
+command -v "$1" > /dev/null || exit 127
 /bin/rm -f "$gate"
 exec "$@"

@@ -15,6 +15,7 @@ on:
       - src/ticket-mode/terminals/unanswered.ts
       - src/ticket-mode/pane-screen/safety-prompt.ts
       - src/ticket-mode/pane-screen/safety-prompt/**
+      - src/sessions/pane-dialog-read.ts
       - src/lib/text/single-quoted.ts
       - scripts/herdr-core/**
       - .github/workflows/herdr-core.yml

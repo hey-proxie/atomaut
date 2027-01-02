@@ -25,7 +25,7 @@ export function coreTerminals(host: CoreHost): Terminals {
 }
 
 const runListings = (core: Core): Pick<Terminals, "list" | "sessions" | "occupants" | "panes"> => ({
-  list: () => listRuns(core),
+  list: (options) => listRuns(core, options),
   sessions: () => sessionsOfRuns(core),
   occupants: () => occupantsOfRuns(core),
   panes: () => panesOfRuns(core),

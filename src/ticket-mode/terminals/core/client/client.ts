@@ -10,6 +10,8 @@ import { HC_GENERATION } from "./protocol.ts";
 import { assertOwnSocket } from "./socket.ts";
 import { HcUnusableError } from "./unusable.ts";
 
+const SPOKEN = `the board speaks protocol generation ${HC_GENERATION}`;
+
 const LIMITS: HcLimits = {
   answerMs: 30_000,
   /** A send may wait 60 s for a person's draft. */
@@ -38,13 +40,16 @@ const overConnection = (held: Held, connection: Connection): HcClient => ({
   close: () => void closeHeld(held),
 });
 
-/** The connection of `held` while it is open, and otherwise a new one made with `options`. */
-async function connectionOf(held: Held, options: HcClientOptions): Promise<Connected> {
-  const open = await openOrNull(held);
-  if (open !== null) return open;
-  const connected = connect(options);
+/** The connection of `held` while it is open, and otherwise a new one made with `options`. Held at once, so that calls made together share it. */
+function connectionOf(held: Held, options: HcClientOptions): Promise<Connected> {
+  const connected = openOrConnect({ ...held }, options);
   Object.assign(held, { connected });
   return connected;
+}
+
+async function openOrConnect(previous: Held, options: HcClientOptions): Promise<Connected> {
+  const open = await openOrNull(previous);
+  return open ?? connect(options);
 }
 
 /** The `connected` one of `held`, when it still is open; one that failed to open is none. */
@@ -81,7 +86,7 @@ async function greetOrClose(line: Line, socket: string): Promise<HcHello> {
 async function greet(line: Line, socket: string): Promise<HcHello> {
   const hello = helloOf(await askHello(line, socket));
   if (hello.generation === HC_GENERATION) return hello;
-  throw new HcUnusableError(`hc at ${socket} speaks protocol generation ${hello.generation}, and the board speaks protocol generation ${HC_GENERATION}`);
+  throw new HcUnusableError(`hc at ${socket} speaks protocol generation ${hello.generation}, and ${SPOKEN}`);
 }
 
 async function askHello(line: Line, socket: string): Promise<unknown> {
@@ -89,6 +94,6 @@ async function askHello(line: Line, socket: string): Promise<unknown> {
     return await line.call("hello", { generation: HC_GENERATION });
   } catch (error) {
     if (!(error instanceof HcRefusedError)) throw error;
-    throw new HcUnusableError(`hc at ${socket} refused the greeting (${error.kind}), and the board speaks protocol generation ${HC_GENERATION}`, { cause: error });
+    throw new HcUnusableError(`hc at ${socket} refused the greeting (${error.kind}), and ${SPOKEN}`, { cause: error });
   }
 }

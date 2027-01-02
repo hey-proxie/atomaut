@@ -162,7 +162,8 @@ test("HEY-698: a lost answer to terminal.run goes on with the one terminal of th
 test("HEY-698: a gate nobody takes ends the terminal and removes the gate file", async (context) => {
   const probe = await rig(context, {});
   const { record } = probe;
-  const other = await rig(context, { "terminal.run": [{ result: record }] });
+  const gateAtKill: string[] = [];
+  const other = await rig(context, { "terminal.run": [{ result: record }], "terminal.kill": [{ chunks: (id) => { gateAtKill.push(...readdirSync(folder)); return [`${JSON.stringify({ jsonrpc: "2.0", id, result: {} })}\n`]; } }] });
   let written = "";
   let mode = 0;
   const folder = path.join(other.state, "t-1");
@@ -177,6 +178,7 @@ test("HEY-698: a gate nobody takes ends the terminal and removes the gate file",
   assert.deepEqual([written, mode], ["export PATH='/bin'\nexport KEY='NBF-1'\nexport TERM='xterm-256color'\nexport COLORTERM='truecolor'\n", 0o600]);
   assert.deepEqual(readdirSync(folder), []);
   assert.deepEqual(other.asked(), ["terminal.run", "terminal.kill", "terminal.rm"]);
+  assert.deepEqual(gateAtKill, [], "the gate is gone before the terminal is ended");
   const [run] = other.core.calls;
   assert.deepEqual([run?.params.no_parent, run?.params.keep, run?.params.env, run?.params.rm, run?.params.name], [true, undefined, undefined, undefined, undefined]);
   assert.deepEqual(probe.asked(), []);
@@ -192,6 +194,32 @@ for (const [what, over] of Object.entries(NO_LIVE_PROCESS)) {
     assert.deepEqual(asked(), ["terminal.run", "terminal.kill", "terminal.rm"]);
   });
 }
+
+test("HEY-698: a run that is started reads as working until it says otherwise, and not as its last process did", async (context) => {
+  const probe = await rig(context, {});
+  const again = await rig(context, {});
+  const record = { ...probe.record, labels: { ...probe.labels, atomaut: boardLabel(again.state) } };
+  const { terminals } = await rig(context, { "terminal.run": [{ result: record }], "terminal.list": [{ result: { terminals: [record] } }] }, { stateFolder: again.state });
+  writeTurn(again.state, { state: "idle", session: "old", at: 1, promptedAt: null });
+  const seen: unknown[] = [];
+  const listed = async () => { const runs = await terminals.list(); return runs?.map(({ status }) => status); };
+  await assert.rejects(terminals.start(order({ beforeAgent: async () => { seen.push(await listed()); } })), /did not take its environment/);
+  seen.push(await listed(), [...(await terminals.sessions())]);
+  assert.deepEqual(seen, [["unknown"], ["working"], []]);
+});
+
+test("HEY-698: a pass of the watch says why hc could not be asked, and no other listing does", async (context) => {
+  const { terminals } = await rig(context, { "terminal.list": [LOST] });
+  const said: string[] = [];
+  context.mock.method(process.stderr, "write", (line: string) => {
+    said.push(line);
+    return true;
+  });
+  await terminals.list();
+  assert.deepEqual(said, []);
+  await terminals.list({ watch: true });
+  assert.match(said.join(""), /could not be asked for its runs: terminal\.list/);
+});
 
 test("HEY-698: a terminal that cannot be ended does not replace the start's own reason", async (context) => {
   const { record } = await rig(context, {});

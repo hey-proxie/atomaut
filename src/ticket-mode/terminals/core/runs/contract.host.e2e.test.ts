@@ -13,6 +13,7 @@ import { contractCases } from "../../contract-cases.test.support.ts";
 import type { Subject, Typed } from "../../contract-cases.test.support.types.ts";
 import type { StartOrder, Terminals } from "../../index.types.ts";
 import { coreTerminals } from "./core-terminals.ts";
+import type { CoreHost } from "./index.types.ts";
 import { proxyOf } from "./proxy.test.support.ts";
 import { board, realCore, waitFor } from "./real-core.test.support.ts";
 import type { Holds, Report, Undo } from "./real-core.test.support.types.ts";
@@ -58,11 +59,11 @@ async function coreSubject(): Promise<Subject> {
   };
 }
 
-/** A board on the core, its terminals, and a start that returns once the program in Claude's place is up. */
-async function onCore() {
+/** A board on the core, its terminals with `waits` shortened, and a start that returns once the program in Claude's place is up. */
+async function onCore(waits?: CoreHost["waits"]) {
   const proxy = await proxyOf(present(real, "the real core").core.socket);
   const own = board(proxy.socket);
-  const terminals = coreTerminals(own.host);
+  const terminals = coreTerminals({ ...own.host, ...(waits !== undefined && { waits }) });
   made.push(() => {
     proxy.cut();
     own.remove();
@@ -73,7 +74,7 @@ async function onCore() {
     await waitFor("the program's first turn", async () => isUp(await terminals.list()));
     return opened;
   };
-  return { proxy, own, terminals: { ...terminals, start } };
+  return { proxy, own, bare: terminals, terminals: { ...terminals, start } };
 }
 
 const inputOf = (folder: string): string => readFileSync(path.join(folder, "input"), "utf8");
@@ -130,6 +131,14 @@ onRealHc("HEY-698: hc: a start that fails before the gate opens launches nothing
   assert.deepEqual(listed, []);
   await sleep(SETTLE_MS);
   assert.equal(existsSync(path.join(own.folder, "report.json")), false);
+});
+
+onRealHc("HEY-698: hc: a program that cannot be found fails the start, and leaves no terminal and no gate", async () => {
+  const { own, bare } = await onCore({ gateMs: 2000 });
+  await assert.rejects(bare.start(order("t-none", { folder: own.worktree })), /did not take its environment/);
+  const listed = await bare.list();
+  assert.deepEqual(listed, []);
+  assert.deepEqual(readdirSync(own.host.runFolder("t-none")), []);
 });
 
 onRealHc("HEY-698: hc: a board hears and closes only its own terminals", async () => {

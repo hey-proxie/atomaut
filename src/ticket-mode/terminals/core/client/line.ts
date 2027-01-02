@@ -11,13 +11,14 @@ import { HcRefusedError } from "./errors.ts";
 import type { HcLimits, HcMessage, HcMethod, Line, Waiting } from "./index.types.ts";
 
 /**
- * Connect to `socket`.
+ * Connect to `socket`. The connection does not keep the process up, so a command that has its answers ends; the timer of a call that is out does.
  * @param socket the core's socket
  * @param limits the times and the longest line
  */
 export async function openLine(socket: string, limits: HcLimits): Promise<Line> {
   const connection = createConnection(socket);
   await connected(connection, socket, limits.answerMs);
+  connection.unref();
   return lineOver(connection, limits);
 }
 
@@ -70,7 +71,7 @@ class PendingCalls {
     const id = ++this.lastId;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => this.abandon(`no answer in ${limitMs} ms`), limitMs);
-      const answer = (message: HcMessage): void => (message.error === undefined ? resolve(message.result) : reject(refusalOf(method, message.error.data?.kind ?? "unknown")));
+      const answer = (message: HcMessage): void => (message.error ? reject(refusalOf(method, message.error.data?.kind ?? "unknown")) : resolve(message.result));
       this.waiting.set(id, { method, answer, fail: reject, timer });
       this.connection.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params: parameters })}\n`);
     });

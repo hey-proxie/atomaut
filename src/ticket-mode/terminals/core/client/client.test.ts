@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { TerminalUnansweredError } from "../../unanswered.ts";
 import { hcClient } from "./client.ts";
@@ -23,6 +24,10 @@ async function rig(context: TestContext, answer: Answering, limits?: Partial<HcL
   return { core, client };
 }
 
+/** Long enough for the handles of the tests before to have closed. */
+const CLOSING_MS = 100;
+const pipes = (): number => process.getActiveResourcesInfo().filter((resource) => resource === "PipeWrap").length;
+
 const line = (id: number, result: unknown): string => `${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`;
 
 test("HEY-698: answers that come out of order reach the calls that asked, on one connection", async (context) => {
@@ -34,6 +39,32 @@ test("HEY-698: answers that come out of order reach the calls that asked, on one
   await client.hello();
   assert.deepEqual(await Promise.all([client.call("terminal.list", {}), client.call("terminal.get", {})]), ["first", "second"]);
   assert.equal(core.connections(), 1);
+});
+
+test("HEY-698: calls made together share one connection, at first and after it is lost", async (context) => {
+  let asked = 0;
+  const { core, client } = await rig(context, () => {
+    asked += 1;
+    return asked === 3 ? { hangUp: true } : { result: "ok" };
+  });
+  await Promise.all([client.call("terminal.list", {}), client.call("terminal.get", {})]);
+  assert.equal(core.connections(), 1);
+  await assert.rejects(client.call("terminal.list", {}), TerminalUnansweredError);
+  await Promise.all([client.call("terminal.list", {}), client.call("terminal.get", {})]);
+  assert.equal(core.connections(), 2);
+});
+
+test("HEY-698: an answer whose error is null is an answer", async (context) => {
+  const { client } = await rig(context, () => ({ chunks: (id) => [`${JSON.stringify({ jsonrpc: "2.0", id, result: "ok", error: null })}\n`] }));
+  assert.equal(await client.call("terminal.list", {}), "ok");
+});
+
+test("HEY-698: an idle connection does not keep the process up", async (context) => {
+  const { client } = await rig(context, () => ({ result: "ok" }));
+  await sleep(CLOSING_MS);
+  const before = pipes();
+  await client.call("terminal.list", {});
+  assert.equal(pipes() - before, 1, "only the fake core's end of the connection holds the loop");
 });
 
 test("HEY-698: an answer cut inside a UTF-8 character is put together", async (context) => {
