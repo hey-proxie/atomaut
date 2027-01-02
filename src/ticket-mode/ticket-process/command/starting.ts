@@ -45,7 +45,7 @@ export function specOf({ limitMs, dir, ...asked }: StartRequest, { cwd, machine 
 }
 
 /**
- * THROWS {@link RefusalError} when `spec` may not be started over `deps` for the ticket `key` now. A start of the board's own names no folder of a caller's, and has none to refuse.
+ * THROWS {@link RefusalError} when `spec` may not be started over `deps` for the ticket `key` now. `refuseFolder` refuses a folder the caller named: a start of the board's own names none.
  * @param dependencies the machine and the streams the command uses
  */
 async function refuseUnstartable(dependencies: ProcessDependencies, { key }: Owned, { spec, refuseFolder }: Startable): Promise<void> {
