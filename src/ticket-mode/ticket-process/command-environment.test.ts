@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { commandEnvironment } from "./command-environment.ts";
-import { specWith } from "./process.test.support.ts";
+import { GH_ROUTING, specWith } from "./process.test.support.ts";
 
 const UNIT = { PATH: "/bin", HOME: "/home/me", LANG: "C", XDG_RUNTIME_DIR: "/run/user/7", DBUS_SESSION_BUS_ADDRESS: "disabled:", INVOCATION_ID: "abc" };
 
@@ -21,6 +21,5 @@ test("HEY-387: a unit with no session bus variable still gives the command one t
 });
 
 test("HEY-711: the command gets the gh routing variables its unit has", () => {
-  const routing = { GH_CONFIG_DIR: "/home/me/workers/gh", ATOMAUT_GH_ROLE: "workers", HERDR_WORKSPACE_ID: "w9", HERDR_SOCKET_PATH: "/run/herdr/own.sock" };
-  assert.deepEqual(commandEnvironment(specWith(), { ...UNIT, ...routing }), { ...commandEnvironment(specWith(), UNIT), ...routing });
+  assert.deepEqual(commandEnvironment(specWith(), { ...UNIT, ...GH_ROUTING }), { ...commandEnvironment(specWith(), UNIT), ...GH_ROUTING });
 });

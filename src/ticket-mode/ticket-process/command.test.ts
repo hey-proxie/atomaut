@@ -11,7 +11,7 @@ import { main } from "./command.ts";
 import type { ListedProcess, RunOptions } from "./command.types.ts";
 import { KILLED } from "./end-others.ts";
 import type { ProcessMachine } from "./machine.types.ts";
-import { fakeMachine, HOUR, MINUTE, recorded, specWith, START, stateWith } from "./process.test.support.ts";
+import { fakeMachine, GH_ROUTING, HOUR, MINUTE, recorded, specWith, START, stateWith } from "./process.test.support.ts";
 import { processDirectory, readSpec, readState, ticketFilesDirectory, writeKill, writeState } from "./record.ts";
 
 const WEB = "atomaut-ticket-HEY_1-web.service";
@@ -342,15 +342,12 @@ test("HEY-387: the unit is given the runtime directory by name", async () => {
   assert.ok(made.launched[0].includes("--setenv=XDG_RUNTIME_DIR"));
 });
 
-const GH_ROUTING = { GH_CONFIG_DIR: "/home/me/workers/gh", ATOMAUT_GH_ROLE: "workers", HERDR_WORKSPACE_ID: "w9", HERDR_SOCKET_PATH: "/run/herdr/own.sock" };
-
 test("HEY-711: a start and a restart give the unit the gh routing variables by name, and no value of them is written", async () => {
   const made = await startedAndRestarted(GH_ROUTING);
   assert.equal(made.launched.length, 2);
   for (const launched of made.launched) assert.deepEqual(Object.keys(GH_ROUTING).filter((name) => !launched.includes(`--setenv=${name}`)), []);
   const written = [...made.launched.flat(), readFileSync(join(made.directoryOf("web"), "spec.json"), "utf8"), ...made.said].join("\n");
-  assert.deepEqual(Object.values(GH_ROUTING).filter((value) => value !== "workers" && written.includes(value)), []);
-  assert.equal(written.includes("=workers"), false);
+  assert.deepEqual(Object.values(GH_ROUTING).filter((value) => written.includes(value)), []);
 });
 
 test("HEY-711: a gh routing variable the caller's shell does not have is left out, and nothing is refused for it", async () => {
