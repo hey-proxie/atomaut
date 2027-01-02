@@ -2,6 +2,7 @@
 import { homedir } from "node:os";
 
 import { attempt, messageOf } from "../../lib/attempt.ts";
+import { loadHeld } from "../board-filing/held/held.ts";
 import { HOST_FILE_ENV, hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import type { PriceRow } from "../outcomes/index.types.ts";
 import { latestOutcomes } from "../outcomes/outcome-record.ts";
@@ -10,9 +11,13 @@ import { readLessons, reposWithLessons } from "../retro/lessons-store.ts";
 import type { OwnSources, Window } from "../retro-figures/figures.types.ts";
 import { readOwnSources } from "../retro-figures/sources.ts";
 import { ticketsOf } from "../scorecard/tickets.ts";
+import { SAME_REASON_PREFIX } from "../sibling-results/proposal.ts";
 import { hostSettingsOf, TICKET_ENV } from "../worktree-command.ts";
-import type { RankInput, RepositoryLesson } from "./rank.types.ts";
+import type { Problem, RankInput, RepositoryLesson } from "./rank.types.ts";
 import type { Board, Read } from "./sources.types.ts";
+
+/** What the fingerprint of a shared reason starts with. */
+export const CAUSE_PREFIX = "cause:";
 
 /** The board the variables of `environment` name: its state directory, and the host file its settings were read from. */
 export function boardOf(environment: Readonly<Record<string, string | undefined>>): Board {
@@ -26,11 +31,23 @@ export async function readRankInput({ stateDir, hostPath }: Board, since: number
   const notRead = [...own.notRead];
   const lessons = lessonsOf(stateDir, notRead);
   const prices = pricesOrNone(hostPath, notRead);
+  const causes = causesOf(stateDir, notRead);
   const input: RankInput = {
-    sendBacks: own.sendBacks ?? [], lessons, tickets: activeTickets(own, prices, { since, until }), ticketByPull: ticketsByPull(own),
+    sendBacks: own.sendBacks ?? [], lessons, causes, tickets: activeTickets(own, prices, { since, until }), ticketByPull: ticketsByPull(own),
     personSince: own.record?.personSince, since, until,
   };
   return { input, notRead };
+}
+
+/** Each shared reason the board of `stateDirectory` holds, as a problem of the tickets whose places give it; what cannot be read is added to `notRead`. */
+function causesOf(stateDirectory: string, notRead: string[]): Problem[] {
+  const read = attempt(() => loadHeld(stateDirectory));
+  if (!read.ok) {
+    notRead.push(`shared reasons: not read (${messageOf(read.error)})`);
+    return [];
+  }
+  return read.value.filter(({ why }) => why === "same-reason")
+    .map(({ id, title, tickets = [] }) => ({ fingerprint: `${CAUSE_PREFIX}${id.slice(SAME_REASON_PREFIX.length)}`, label: title, tickets }));
 }
 
 function lessonsOf(stateDirectory: string, notRead: string[]): RepositoryLesson[] {

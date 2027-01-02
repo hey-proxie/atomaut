@@ -10,7 +10,7 @@ import { attemptsOf, readLedger } from "./ledger.ts";
 import type { ProposalAsk } from "./propose.types.ts";
 import type { PublishAsk } from "./publish/publish.types.ts";
 import { rankingOf } from "./rank.ts";
-import { readRankInput } from "./sources.ts";
+import { CAUSE_PREFIX, readRankInput } from "./sources.ts";
 import type { AnswerOptions, Board, BoardOf, Proposing, Publishing, SpendWords } from "./sources.types.ts";
 import { listText, rankText } from "./text.ts";
 
@@ -73,6 +73,7 @@ export function proposalOf(argv: string[]): ProposalAsk {
   const { values } = parseArgs({ args: argv, options: { problem: text, patch: text, hypothesis: text, days: text, plan: text, repo: text, live: { type: "boolean" }, "max-usd": text } });
   const { problem, patch = null, hypothesis = "", plan = null, repo: repository = null } = values;
   if (problem === undefined || (patch === null) !== (hypothesis.trim() === "")) throw new Error(`propose needs --problem, and --patch with --hypothesis, or neither for a model to write both\n${USAGE}`);
+  if (problem.startsWith(CAUSE_PREFIX)) throw new Error(`${problem} is a reason that places of a product share: a line in the worker's brief does not mend it, so propose takes no ${CAUSE_PREFIX} problem`);
   return { fingerprint: problem, patch, hypothesis: hypothesis.trim(), days: daysFrom(values.days), plan, repo: repository, maxUsd: spendOf({ isLive: values.live === true, asked: values["max-usd"] }) };
 }
 

@@ -27,6 +27,7 @@ import { earlyCompletions } from "../queue/steps/queue-next-step/early-completio
 import { releaseMergedSteps } from "../queue/steps/queue-step-release.ts";
 import { recordClosedByBoard } from "../queue-store/queue.ts";
 import { syncReliabilityWatches } from "../reliability/sweep.ts";
+import { syncSiblingResults } from "../sibling-results/ended.ts";
 import { beginTrackerPass } from "../tracker-changes/changed-tickets.ts";
 import type { TrackerPass } from "../tracker-changes/changed-tickets.types.ts";
 import { adoptNamedBlockers, adoptNamingPulls, releaseMergedBlockers } from "./pool-blocker-cleared.ts";
@@ -98,11 +99,11 @@ async function settleAndHeads(context: PoolContext, pass: TrackerPass): Promise<
 }
 
 /**
- * The After-merge lines become checks of their own, which outlive their runs, and each close is posted on its ticket (A11-277). The board-reliability tickets are each watched on the figure it names and reopened once when it does not hold (A11-366). Last, the board's signals for `needs_attention` (A11-533), and the tickets filed for them (A11-554). A close waiting to be posted delays none of the reads above.
+ * The After-merge lines become checks of their own, which outlive their runs, and each close is posted on its ticket (A11-277). The board-reliability tickets are each watched on the figure it names and reopened once when it does not hold (A11-366). Last, the board's signals for `needs_attention` (A11-533), what each finished ticket left, for its siblings (HEY-656), and the tickets filed for the signals (A11-554). A close waiting to be posted delays none of the reads above.
  * @param context the pool's context
  */
 async function syncChecks(context: PoolContext): Promise<void> {
-  for (const step of untilStop([syncAfterMergeChecks, syncReliabilityWatches, syncBoardSignals, syncBoardFiling])) await step(context);
+  for (const step of untilStop([syncAfterMergeChecks, syncReliabilityWatches, syncBoardSignals, syncSiblingResults, syncBoardFiling])) await step(context);
 }
 
 /**
