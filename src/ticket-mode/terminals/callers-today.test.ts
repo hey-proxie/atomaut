@@ -40,7 +40,7 @@ import { watchStall } from "../pool-watch/run-stops/run-stall.ts";
 import { watch } from "../pool-watch/running-watch.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { sweepRunTemporary } from "../run-environment/run-isolation.ts";
-import { paneScoper,raisePanes } from "../run-scope/cap-pane.ts";
+import { paneScoper, raisePanes } from "../run-scope/cap-pane.ts";
 import { openPanes } from "../run-scope/end-left-scopes/open-panes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { ScopeSeams } from "../run-scope/scope.types.ts";
