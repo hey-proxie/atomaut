@@ -12,7 +12,7 @@ import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { whyNothingStarts } from "../../pool-start/start-holds.ts";
 import { watchedKeys } from "../../pool-ticket-text/pool-ticket-text/watched-runs.ts";
 import { retry } from "../../queue/person-actions/queue-retry.ts";
-import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { runStall } from "../../stalls/detect.ts";
 import { HOUR, NOW, queuedEvent, queueOf, run } from "../../stalls/stall-cases.test.support.ts";
 import type { Program } from "../competition.types.ts";
@@ -161,11 +161,16 @@ test("HEY-641: a stage that does not start is tried once more, and then the ordi
 
 test("HEY-641: a run stopped while its request is made starts no stage", async () => {
   const made = await board();
+  const { download } = made.source;
+  let isStopped = false;
   made.source.download = async (ticket, directory) => {
-    if (directory.endsWith("files")) made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, phase: "finished" as const })) });
+    if (!directory.endsWith("files")) return download(ticket, directory);
+    isStopped = true;
+    made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, phase: "finished" as const })) });
     return [];
   };
   await made.pool.tick();
+  assert.equal(isStopped, true, "the stop came while the request was made");
   assert.deepEqual(made.launches, []);
   const request = join(ticketDirectory(made.settings, "NBF-1"), "competition", "1", "request.json");
   assert.equal(existsSync(request), false, "the step has not competed");
@@ -200,7 +205,11 @@ test("HEY-641: a paused board does not start a lost stage again, and one that is
   await made.pool.tick();
   assert.equal(made.launches.length, 1);
 
-  made.store.set({ ...made.store.get(), paused: false });
+  made.store.set({ ...made.store.get(), paused: false, allowance: { until: Date.now() + 10 ** 9 } as unknown as Queue["allowance"] });
+  await made.pool.tick();
+  assert.equal(made.launches.length, 1, "nor while the Claude allowance is spent");
+
+  made.store.set({ ...made.store.get(), allowance: undefined });
   await made.pool.tick();
   assert.equal(made.launches.length, 2);
 });
