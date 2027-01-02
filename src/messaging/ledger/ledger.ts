@@ -43,16 +43,6 @@ const LONG_RUN = /\b[A-Za-z0-9_-]{32,}\b/g;
 const isPresent = (value: unknown): boolean => value !== null && value !== undefined;
 
 /**
- * The `code` of an error, and of each error an `AggregateError` holds: Node raises one with an empty message when every address of a host failed, so the codes are all it says.
- * @param error the error whose codes are read
- */
-function codesOf(error: Error): string {
-  const held = error instanceof AggregateError ? [error, ...error.errors] : [error];
-  const codes = new Set(held.flatMap((each: { code?: unknown } | null | undefined) => (typeof each?.code === "string" ? [each.code] : [])));
-  return codes.size === 0 ? "" : ` [${[...codes].join(", ")}]`;
-}
-
-/**
  * An error as one redacted line, its `cause` chain included: `fetch` failures keep the URL (and so the token) in the cause.
  * @param error the error to describe
  */
@@ -64,6 +54,25 @@ export function describeError(error: unknown): string {
     current = Error.isError(current) ? current.cause : undefined;
   }
   return redact(parts.join(" <- "));
+}
+
+/**
+ * The `code` of an error, and of each error an `AggregateError` holds: Node raises one with an empty message when every address of a host failed, so the codes are all it says.
+ * @param error the error whose codes are read
+ */
+function codesOf(error: Error): string {
+  const held = error instanceof AggregateError ? [error, ...error.errors] : [error];
+  const codes = new Set(held.flatMap(codeOf));
+  return codes.size === 0 ? "" : ` [${[...codes].join(", ")}]`;
+}
+
+/**
+ * An error's `code`, in a list of one, or an empty list when it has none in words.
+ * @param error what may carry a code
+ */
+function codeOf(error: unknown): string[] {
+  const code = Error.isError(error) && "code" in error ? error.code : undefined;
+  return typeof code === "string" ? [code] : [];
 }
 
 /**

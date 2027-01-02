@@ -2,7 +2,7 @@
  * Which of the exposure's served addresses leads to the trace pages. A host may serve other things on other ports, so the first address is not it.
  */
 import type { Exposure } from "../plugins/contracts/exposure.types.ts";
-import { TRACE_PAGES_PORT } from "../trace-publish-serve/trace-publish-serve-program.ts";
+import { TRACE_PAGES_PORT } from "../trace-publish-serve/trace-pages-port.ts";
 
 /**
  * The served address whose port proxies to the trace pages' server.

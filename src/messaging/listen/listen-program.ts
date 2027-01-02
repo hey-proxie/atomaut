@@ -41,9 +41,9 @@ import type { Readers } from "../placeholders.types.ts";
 import { messagingListener } from "../providers/plugin.ts";
 import type { MessagingProvider } from "../providers/provider-contract.types.ts";
 import { listenUntilReplaced, loadedRoot } from "../watch/release-watch.ts";
+import { raiseConnectLimit } from "./connect-limit.ts";
 import { EXIT, exitForFlags, exitRefusing, exitSaying, reportFailure } from "./exit-codes.ts";
 import { clearKeyboardOf, createForwarder } from "./forwarder.ts";
-import { raiseConnectLimit } from "./connect-limit.ts";
 import { listenerGithub, NO_ACCOUNT, verifyingReaders } from "./github-access.ts";
 import { createIntentHandler } from "./intent.ts";
 import { acquireLock } from "./listener-lock.ts";
@@ -247,8 +247,8 @@ export async function main(dependencies: MainDependencies = {}): Promise<number>
  * @param resolved the same with the defaults in
  */
 async function listenOrReport(dependencies: Parameters<typeof main>[0], resolved: ListenerDependencies): Promise<number> {
-  raiseConnectLimit();
   try {
+    raiseConnectLimit();
     return await listenWhenConfigured(dependencies, resolved);
   } catch (error) {
     return reportFailure(error, resolved);

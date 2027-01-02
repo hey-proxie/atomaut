@@ -72,10 +72,12 @@ describe("every attempt is one ledger line (done-when 4)", () => {
 
   test("describeError names the codes of an `AggregateError` with an empty message, and no token", () => {
     const token = `555555555:${"Z".repeat(35)}`;
-    const addresses = [Object.assign(new Error(`GET /bot${token}/getUpdates`), { code: "ETIMEDOUT" }), Object.assign(new Error("b"), { code: "ENETUNREACH" })];
-    const described = describeError(new TypeError("fetch failed", { cause: Object.assign(new AggregateError(addresses, ""), { code: "ETIMEDOUT" }) }));
+    const coded = (message: string, code: string) => Object.assign(new Error(message), { code });
+    const aggregate = new AggregateError([coded(`GET /bot${token}/getUpdates`, "ETIMEDOUT"), coded("b", "ENETUNREACH")], "emptied below");
+    Object.assign(aggregate, { code: "ETIMEDOUT", message: "" });
+    const described = describeError(new TypeError("fetch failed", { cause: aggregate }));
     assert.equal(described, "TypeError: fetch failed <- AggregateError:  [ETIMEDOUT, ENETUNREACH]");
-    assert.equal(describeError(Object.assign(new Error("reset"), { code: "ECONNRESET" })), "Error: reset [ECONNRESET]");
+    assert.equal(describeError(coded("reset", "ECONNRESET")), "Error: reset [ECONNRESET]");
     assert.equal(describeError(new DOMException("stopped", "AbortError")), "AbortError: stopped", "a code that is a number says nothing the name does not");
   });
 

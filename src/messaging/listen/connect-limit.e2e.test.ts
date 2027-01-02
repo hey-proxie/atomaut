@@ -7,6 +7,7 @@ import { connect, getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelect
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
 
+import type { Answer, Arrange, BusyServer } from "./connect-limit.e2e.types.ts";
 import { raiseConnectLimit } from "./connect-limit.ts";
 
 const BUSY_MS = 600;
@@ -21,16 +22,35 @@ const SERVER = `
 `;
 
 /**
- * A server on 127.0.0.1 that accepts nothing for {@link BUSY_MS}, with its backlog full.
- * @returns the server's port, and what stops it
+ * The body of a `fetch` of `localhost`, looked up as two addresses: the first is the busy server, and nothing listens on the last. The limit and the lookup are put back.
+ * @param arrange sets the limit the call is made under, over Node's 250 ms
  */
-async function busyServer(): Promise<{ port: number; stop: () => Promise<number> }> {
+async function fetchFromTwoAddresses(arrange: Arrange): Promise<string> {
+  const restore = keptSettings();
+  const server = await busyServer();
+  try {
+    return await fetchUnder(arrange, server.port);
+  } finally {
+    restore();
+    await server.stop();
+  }
+}
+
+/** What puts back the process's connect limit and its lookup, as they are now. */
+function keptSettings(): Arrange {
+  const limit = getDefaultAutoSelectFamilyAttemptTimeout();
+  const { lookup } = dns;
+  return () => {
+    Object.assign(dns, { lookup });
+    setDefaultAutoSelectFamilyAttemptTimeout(limit);
+  };
+}
+
+/** A server on 127.0.0.1 that accepts nothing for {@link BUSY_MS}, with its backlog full. */
+async function busyServer(): Promise<BusyServer> {
   const worker = new Worker(SERVER, { eval: true, workerData: BUSY_MS });
   const port = await new Promise<number>((resolve) => { worker.once("message", resolve); });
-  const fillers: Socket[] = [];
-  for (let each = 0; each < 2; each += 1) {
-    await new Promise<void>((resolve) => { fillers.push(connect(port, "127.0.0.1", () => resolve())); });
-  }
+  const fillers = [await connected(port), await connected(port)];
   return {
     port,
     stop: () => {
@@ -40,27 +60,20 @@ async function busyServer(): Promise<{ port: number; stop: () => Promise<number>
   };
 }
 
-/**
- * The body of a `fetch`, under `arrange`'s limit, of `localhost`, looked up as two addresses, whose first address is the busy server and whose last has nothing listening. The limit and the lookup are put back.
- * @param arrange sets the limit the call is made under
- */
-async function fetchFromTwoAddresses(arrange: () => void): Promise<string> {
-  const limit = getDefaultAutoSelectFamilyAttemptTimeout();
-  const { lookup } = dns;
-  const server = await busyServer();
-  try {
-    setDefaultAutoSelectFamilyAttemptTimeout(250);
-    arrange();
-    Object.assign(dns, { lookup: (_host: string, _options: unknown, answer: (error: null, addresses: { address: string; family: number }[]) => void) => {
-      answer(null, [{ address: "127.0.0.1", family: 4 }, { address: "127.0.0.2", family: 4 }]);
-    } });
-    const response = await fetch(`http://localhost:${server.port}/`, { signal: AbortSignal.timeout(10_000) });
-    return await response.text();
-  } finally {
-    Object.assign(dns, { lookup });
-    setDefaultAutoSelectFamilyAttemptTimeout(limit);
-    await server.stop();
-  }
+const connected = (port: number) => new Promise<Socket>((resolve) => {
+  const socket: Socket = connect(port, "127.0.0.1", () => resolve(socket));
+});
+
+async function fetchUnder(arrange: Arrange, port: number): Promise<string> {
+  setDefaultAutoSelectFamilyAttemptTimeout(250);
+  arrange();
+  Object.assign(dns, { lookup: twoAddresses });
+  const response = await fetch(`http://localhost:${port}/`, { signal: AbortSignal.timeout(10_000) });
+  return response.text();
+}
+
+function twoAddresses(_host: string, _options: unknown, answer: Answer): void {
+  answer(null, [{ address: "127.0.0.1", family: 4 }, { address: "127.0.0.2", family: 4 }]);
 }
 
 const linuxOnly = { skip: process.platform !== "linux" };

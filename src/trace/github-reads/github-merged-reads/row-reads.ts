@@ -60,12 +60,21 @@ function trackerClassOf(body: string | null, declaration: ProjectDeclaration): T
   if (typeof body !== "string") return "unclassified";
   const entries = declaredRegionFiles(body);
   const toolRepository = toolRepositoryIn(declaration.tracker);
-  // With no tracker of the tool's own, every row is filed in the home tracker, so only the Region tells the two classes apart.
-  if (toolRepository === null) {
-    const { kind, unreadable } = rowKind(entries, productRegionsOf(declaration));
-    return unreadable ? "unclassified" : kind;
-  }
+  if (toolRepository === null) return classByRegion(entries, declaration);
   const { tracker, unreadable } = rowTracker(entries, declaration, declaration.tracker);
   if (unreadable) return "unclassified";
   return tracker.repo === toolRepository ? "org" : "product";
+}
+
+/**
+ * The class of a row where the tool has no tracker of its own: every row is filed in the home tracker then, so only the Region tells the two classes apart.
+ * A declaration with no releasable path says nothing about which rows are org, and no row is read as org by default.
+ * @param entries the row's Region entries
+ * @param declaration the project's declaration
+ */
+function classByRegion(entries: string[] | null, declaration: ProjectDeclaration): TrackerClass {
+  const regions = productRegionsOf(declaration);
+  const { kind, unreadable } = rowKind(entries, regions);
+  if (unreadable) return "unclassified";
+  return regions.length === 0 ? "product" : kind;
 }

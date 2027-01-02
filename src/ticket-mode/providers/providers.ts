@@ -87,7 +87,6 @@ export function resolveKnownProviders(host: unknown, catalog: Catalog = defaultC
 export function resolveProviders(host: unknown, catalog: Catalog = defaultCatalog()): Providers {
   const root = isObject(host) ? host : {};
   const tickets = isObject(root.tickets) ? root.tickets : {};
-  // A list of old keys for each block, so that one block's old key never reads as another's (`sourceOf`).
   const reads: Record<ProviderBlock, AliasRead[]> = { tracker: [], codeHost: [], publish: [], reviewer: [], exposure: [] };
   const reports = reportsOf({ root, tickets, blocks: blocksOf(tickets), reads, catalog });
   return Object.freeze({ blocks: Object.freeze(reports), aliases: Object.freeze(Object.values(reads).flat()) });
@@ -99,7 +98,7 @@ export function resolveProviders(host: unknown, catalog: Catalog = defaultCatalo
  * @param options.root the host file's root
  * @param options.tickets the host file's tickets
  * @param options.blocks the blocks under `tickets.providers`, by name
- * @param options.reads each block's own list of the old keys it reads, which its read adds to
+ * @param options.reads each block's own list of the old keys it reads, which its read adds to, so that one block's old key never reads as another's (`sourceOf`)
  * @param options.catalog the registry the plugins are named in
  */
 function reportsOf({ root, tickets, blocks, reads, catalog }: ReportsInputs): Record<ProviderBlock, BlockReport> {
