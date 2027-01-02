@@ -1,7 +1,7 @@
 /** Types of `seen.ts`: what `check_in` and the monitoring figures are told of triage. */
-import type { HeldCounts } from "../../board-filing/into-ticket/into-ticket.types.ts";
-import type { TriageRun, TriageRunState } from "../../queue-store/triage-runs.types.ts";
-import type { TriageSettings } from "../../settings/index.types.ts";
+import type { HeldCounts } from "../../../board-filing/into-ticket/into-ticket.types.ts";
+import type { TriageRun, TriageRunState } from "../../../queue-store/triage-runs.types.ts";
+import type { TriageSettings } from "../../../settings/index.types.ts";
 
 /** Where triage is read: the board's state directory, its triage settings and the time. */
 export type SeenAsk = Readonly<{ stateDir: string; settings: TriageSettings | undefined; now: number }>;

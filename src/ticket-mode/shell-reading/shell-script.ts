@@ -3,17 +3,18 @@
  *
  * @module
  */
+import { isCaseHead } from "./shell-scopes.ts";
 import type { HeredocMarker, PendingHeredoc, ShellCommand, ShellScript } from "./shell-script.types.ts";
 
 const emptyCommand = (): ShellCommand => ({ words: [], substituted: [], heredocs: [], hereStrings: [], writes: [], reads: [], unfollowed: [] });
 
 /**
- * How many `case`s a command opens, less those it closes, as its `first` word says.
+ * How many `case`s a command opens, less those it closes: one opens where `case` is its first word, or where it heads a `case` after words such as `{` and `if`.
  * @param command the command read
  */
 function casesOpened(command: ShellCommand): number {
   const [first] = command.words;
-  if (first === "case") return 1;
+  if (first === "case" || isCaseHead(command)) return 1;
   return first === "esac" ? -1 : 0;
 }
 

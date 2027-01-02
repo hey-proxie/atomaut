@@ -19,7 +19,7 @@ import { keptSlots } from "../queue-store/queue/held-back.ts";
 import { nextStarts } from "../queue-store/queue/starts.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { isHeldByWait } from "../stalls/detect.ts";
-import type { TriageFigureReads, TriageOn } from "../triage/board/seen.types.ts";
+import type { TriageFigureReads, TriageOn } from "../triage/board/seen/seen.types.ts";
 import { budgetSamples } from "./budget-figures.ts";
 import type { FigureReads, MakeSample, NextPass, QueuedHold } from "./figures.types.ts";
 import { bottleneck, countTicketWaits } from "./ticket-waits.ts";

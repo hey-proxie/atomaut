@@ -5,9 +5,10 @@ import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.type
 import type { PaperworkHold } from "../../ticket-mode/paperwork/held-now.types.ts";
 import type { SendBackCounts } from "../../ticket-mode/paperwork/send-backs.types.ts";
 import type { ToldRepository } from "../../ticket-mode/pull-routes/unqueued-route.types.ts";
-import type { TriageSeen } from "../../ticket-mode/triage/board/seen.types.ts";
+import type { TriageSeen } from "../../ticket-mode/triage/board/seen/seen.types.ts";
 import type { AttentionLane } from "../attention/lanes.types.ts";
 import type { LanedItem } from "../needs-attention.types.ts";
+import type { HeldPullRow } from "./held-pulls.types.ts";
 
 /** A starting or running run: how long ago it last did something (null when that is unread) and what it waits for (null for nothing). */
 export type RunningRow = Readonly<{ key: string; title: string; status: string; quietMs: number | null; waitsFor: string | null }>;
@@ -31,6 +32,8 @@ export type Attention = Readonly<{ items: readonly LanedItem[]; counts: Readonly
 export type CheckIn = Readonly<{
   since: number; attention: Attention | null; changes: readonly RunChange[]; running: readonly RunningRow[]; queued: readonly QueuedRow[];
   asks: readonly AskRow[];
+  /** The pull requests the board holds (HEY-679), the longest held first, null when the list was not read. */
+  heldPulls: readonly HeldPullRow[] | null;
   /** How many findings are held (HEY-674), null when the filings were not read or the board gives no counts. */
   heldFindings: HeldCounts | null;
   /** What triage did (HEY-675), null when the filings were not read or the board says nothing of it. */

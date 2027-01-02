@@ -2,7 +2,7 @@
 /**
  * `GET /api/filings` (HEY-160): the held filings, the released and the dismissed, as groups.
  */
-import { triageSeen } from "../../triage/board/seen.ts";
+import { triageSeen } from "../../triage/board/seen/seen.ts";
 import { chainsOf } from "../descent/chains.ts";
 import { groupHeld, groupOf } from "../held/held.ts";
 import type { HeldEntry } from "../held/held.types.ts";

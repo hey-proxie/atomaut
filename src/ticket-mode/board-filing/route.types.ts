@@ -1,5 +1,5 @@
 import type { TriageSettings } from "../settings/index.types.ts";
-import type { TriageSeen } from "../triage/board/seen.types.ts";
+import type { TriageSeen } from "../triage/board/seen/seen.types.ts";
 import type { Chain } from "./descent/chains.types.ts";
 import type { HeldEntry, HeldGroup } from "./held/held.types.ts";
 import type { FilingMarks } from "./held/marks.types.ts";

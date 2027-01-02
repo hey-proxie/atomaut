@@ -11,7 +11,7 @@ import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes, Work } from "../board/fake-board.test.support.types.ts";
 import { oneLine } from "../cap.ts";
 import { checkInTools, PART_MS } from "./check-in-tool.ts";
-import type { AsksJson, CheckInRecordJson, HeldFindingsJson,PaperworkHoldsJson, TimedWork, TimerDone, TriageJson, WaitingRoundsJson } from "./check-in-tool.types.ts";
+import type { AsksJson, CheckInRecordJson, HeldFindingsJson, HeldPullsJson,PaperworkHoldsJson, TimedWork, TimerDone, TriageJson, TrimmedHeldPullsJson, WaitingRoundsJson } from "./check-in-tool.types.ts";
 
 const GB = 1024 ** 3;
 const SINCE = NOW - 20 * MINUTE;
@@ -45,6 +45,7 @@ const ROUTES: Routes = {
   [`GET /api/monitoring/errors?since=${SINCE}`]: ERRORS,
   "GET /api/budget": { runs: 1, leases: [] },
   "GET /api/pulls/unqueued": { repositories: [] },
+  "GET /api/pulls/held": { pulls: [] },
   "GET /api/checks-here": { checks: [] },
 };
 
@@ -164,6 +165,7 @@ testEach("a source that fails costs only its part, which says so", [
   { name: "the changes", path: `GET /api/run-changes?since=${SINCE}`, says: /Changes: not read \(/, keeps: /Under way \(1\)/ },
   { name: "the host", path: "GET /api/host", says: /Host: unknown \(\/api\/host: /, keeps: /needs you: 1/ },
   { name: "the errors", path: `GET /api/monitoring/errors?since=${SINCE}`, says: /Errors: not read \(/, keeps: /needs you: 1/ },
+  { name: "the held pull requests", path: "GET /api/pulls/held", says: /^Held pull requests: not read \(no route GET \/api\/pulls\/held\)$/m, keeps: /needs you: 1/ },
   { name: "the checks run here", path: "GET /api/checks-here", says: /Checks run here: not read \(no route GET \/api\/checks-here\)/, keeps: /needs you: 1/ },
   { name: "the health", path: "GET /api/health", says: /board health unread/, keeps: /Since 17:40Z/ },
 ], async ({ path, says, keeps }) => {
@@ -437,4 +439,29 @@ test("HEY-674: detail: true carries the held findings' counts", async () => {
   const record = JSON.parse(await textOf(routes, { detail: true })) as HeldFindingsJson;
   assert.deepEqual(record.heldFindings, counts);
   assert.match(await textOf(routes), /^Held findings: 3, of them 1 silent failure or defect, the oldest 1 min old$/m);
+});
+
+const heldFor = (number: number, minutes: number) => ({ url: `https://github.com/a11ign/lab/pull/${number}`, key: `A11-${number}`, since: NOW - minutes * MINUTE, waits: "waits for its checks at 564cac6" });
+
+test("HEY-679: a pull request held over 30 minutes stands at the top, before the lanes, and one held for less in its own list", async () => {
+  const text = await textOf({ ...ROUTES, "GET /api/pulls/held": { pulls: [heldFor(1, 29), heldFor(2, 31)] } });
+  assert.ok(text.startsWith("Held by the board for over 30 min (1):\n- lab#2 (A11-2), 31 min: waits for its checks at 564cac6\nneeds you: "), text);
+  assert.ok(text.includes("\nHeld by the board (1):\n- lab#1 (A11-1), 29 min: waits for its checks at 564cac6\n"), text);
+  assert.ok(text.indexOf("Under way (1):") < text.indexOf("Held by the board (1):"), text);
+  assert.doesNotMatch(await textOf(ROUTES), /Held by the board|Held pull requests/);
+});
+
+test("HEY-679: detail: true names the held pull requests, the longest first, and says when they were not read", async () => {
+  const record = JSON.parse(await textOf({ ...ROUTES, "GET /api/pulls/held": { pulls: [heldFor(1, 29), heldFor(2, 31)] } }, { detail: true })) as HeldPullsJson;
+  assert.deepEqual(record.heldPulls?.map(({ key, heldMs }) => [key, heldMs]), [["A11-2", 31 * MINUTE], ["A11-1", 29 * MINUTE]]);
+  const unread = JSON.parse(await textOf({ ...ROUTES, "GET /api/pulls/held": undefined }, { detail: true })) as HeldPullsJson;
+  assert.equal(unread.heldPulls, null);
+});
+
+test("HEY-679: a detail: true answer too large for its cap drops held pull requests and says how to read them", async () => {
+  const pulls = Array.from({ length: 900 }, (_, at) => ({ ...heldFor(at, 40), waits: "z".repeat(300) }));
+  const { heldPulls, omitted } = JSON.parse(await textOf({ ...ROUTES, "GET /api/pulls/held": { pulls } }, { detail: true })) as TrimmedHeldPullsJson;
+  assert.equal(omitted.heldPulls.get, "check_in without detail");
+  assert.equal(heldPulls.length + omitted.heldPulls.dropped, 900);
+  assert.equal(heldPulls[0].key, "A11-0", "the shortest held are the ones dropped");
 });

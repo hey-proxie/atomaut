@@ -19,12 +19,47 @@ export function scopesOf(script: ShellScript): Scopes {
   const openers = new Map([...groups].map(([first, last]) => [last, first]));
   const functions = script.flatMap((_, at) => definitionAt(script, at, groups));
   const spans = [...functions, ...script.flatMap((step, at) => apartAt({ step, next: script[at + 1], at }, { groups, openers }))];
-  return { opening: placed(spans, "first"), closing: placed(spans, "last"), uncertain: uncertainEndsOf(script, groups) };
+  return { opening: placed(spans, "first"), closing: placed(spans, "last"), uncertain: uncertainEndsOf(script, groups), patternEnds: patternEndsOf(script) };
 }
 
 /** The `spans` under the place of their `end`. */
 function placed(spans: readonly Span[], end: "first" | "last"): ReadonlyMap<number, readonly Span[]> {
   return Map.groupBy(spans, (span) => span[end]);
+}
+
+/**
+ * The places of each `)` in `script` that ends a pattern of a `case`: one no `(` between the `case` and its `esac` opened, so it closes no shell. Each `case` is paired with its `esac` here, not by
+ * {@link groupsOf}, where a `for` over a word spelled `case` opens one and a pattern spelled `done` ends one.
+ */
+function patternEndsOf(script: ShellScript): ReadonlySet<number> {
+  const ends = new Set<number>();
+  for (const stretch of casesOf(script)) addUnopened(script, stretch, ends);
+  return ends;
+}
+
+/** The places of each `case` of `script` and of its `esac`, an inner one before the one around it: that one must not count the inner patterns' `)` as closing a `(` of its own. */
+function casesOf(script: ShellScript): (readonly [number, number])[] {
+  const open: number[] = [];
+  return script.flatMap((step, at) => {
+    if (typeof step === "string") return [];
+    if (isCaseHead(step)) open.push(at);
+    const first = step.words[0] === "esac" ? open.pop() : undefined;
+    return first === undefined ? [] : [[first, at] as const];
+  });
+}
+
+/** Whether the command of `words` opens a `case` that a later command ends: `case WORD in`, after nothing but words that open a command. */
+export function isCaseHead({ words }: ShellCommand): boolean {
+  return words.some((word, at) => word === "case" && words[at + 2] === "in" && words[at + 3] !== "esac" && words.slice(0, at).every(isLeading));
+}
+
+/** Add to `ends` the place of each `)` from `first` to `last` of `script` that no `(` between them opened, passing over those already there. */
+function addUnopened(script: ShellScript, [first, last]: readonly [number, number], ends: Set<number>): void {
+  const opened: number[] = [];
+  for (let at = first; at <= last; at += 1) {
+    if (script[at] === "(") opened.push(at);
+    else if (script[at] === ")" && !ends.has(at) && opened.pop() === undefined) ends.add(at);
+  }
 }
 
 /** The words of a compound command whose body may not run. */

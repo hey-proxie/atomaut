@@ -200,3 +200,35 @@ test("HEY-645: the calls env -S runs are listed", () => {
 test("HEY-645: git's own -S behind env hides no commit", () => {
   assert.deepEqual(commits("env git commit -S -m x"), ["commit"]);
 });
+
+testEach("HEY-707: a ) a nested script did not open closes nothing, inside brackets too, so the reader does not throw and reads on", [
+  { name: "a push before the line with an unclosed backtick", command: "git push\n(`);!", expected: [ONE_PUSH] },
+  { name: "the unclosed backtick alone", command: "(`);!", expected: [] },
+  { name: "a push after the ) in an unclosed backtick", command: "(`);git push`)", expected: [ONE_PUSH] },
+  { name: "bash -c in brackets", command: "(bash -c ');git push')", expected: [ONE_PUSH] },
+  { name: "bash -c in a substitution in brackets", command: "(echo $(bash -c ');git push'))", expected: [ONE_PUSH] },
+  { name: "the directory before eval's )", command: "(cd /a; eval ');git push'); git push", expected: [{ directory: "/a", afterCommit: false }, ONE_PUSH] },
+  { name: "the directory the script moved to", command: "(cd /a; bash -c 'cd /b); git push'); git push", expected: [{ directory: "/b", afterCommit: false }, ONE_PUSH] },
+  { name: "a function and a pipe after the )", command: "&&!(f()&&`||)|!", expected: [] },
+], ({ command, expected }) => assert.deepEqual(pushesOf(command, "/x"), expected));
+
+testEach("HEY-707: a case pattern's ) closes no bracket around the case, so a cd inside the bracket stays in it", [
+  { name: "one pattern", command: "(case x in x) cd /b;; esac); git push" },
+  { name: "a later pattern", command: "(case x in y) :;; x) cd /b;; esac); git push" },
+  { name: "a case inside a case", command: "(case x in x) case y in y) cd /b;; esac;; esac); git push" },
+  { name: "a case inside braces inside brackets", command: "({ case x in x) cd /b;; esac; }); git push" },
+  { name: "a pattern in its own brackets", command: "(case x in (x) cd /b;; esac); git push" },
+  { name: "a bare pattern after one in its own brackets", command: "(case x in (y) :;; x) cd /b;; esac); git push" },
+  { name: "brackets inside brackets inside a case", command: "case x in x) ( (cd /a); cd /b); git push;; esac" },
+  { name: "a loop over a word spelled case", command: "{ (for case in 1; do cd /b; done); git push; }" },
+  { name: "an empty case on one command", command: "if true; then (case x in esac; cd /b); git push; fi" },
+  { name: "a pattern spelled done", command: "(case x in x) :;; done) :;; esac; cd /b); git push" },
+  { name: "a case in braces in a substitution", command: "(echo $({ case x in z) :;; esac; }); cd /b); git push" },
+  { name: "a case after if in a substitution", command: "(echo $(if case x in z) :;; esac; then :; fi); cd /b); git push" },
+  { name: "an empty case inside another", command: "case a in a) (case x in esac; cd /b); git push;; esac" },
+  { name: "a case only named as an argument, in a substitution", command: "(echo $(echo case x in); cd /b); git push" },
+  { name: "a loop over a word spelled case, in a substitution", command: "(echo $(for case in 1; do :; done); cd /b); git push" },
+  { name: "a case in a bracket inside a case", command: "case a in a) (cd /b; case b in b) :;; esac); git push;; esac" },
+  { name: "a case in a bracket inside braces that open with a case", command: "{ case x in y) :;; esac; (cd /b; case b in b) :;; esac); git push; }" },
+  { name: "a case in a bracket inside braces that only name one", command: "{ echo case; (cd /b; case b in b) :;; esac); git push; }" },
+], ({ command }) => assert.deepEqual(pushesOf(command, "/x"), [ONE_PUSH]));

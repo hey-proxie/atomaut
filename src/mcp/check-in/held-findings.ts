@@ -1,7 +1,7 @@
 /** `check_in`'s lines of the held findings (HEY-674), and of what triage did with them (HEY-675). PURE. */
 import type { HeldCounts } from "../../ticket-mode/board-filing/into-ticket/into-ticket.types.ts";
 import type { FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
-import type { RunSeen, TriageSeen } from "../../ticket-mode/triage/board/seen.types.ts";
+import type { RunSeen, TriageSeen } from "../../ticket-mode/triage/board/seen/seen.types.ts";
 import { agoWords, oneLine } from "../cap.ts";
 import type { FilingsRead, FindingsTold } from "./held-findings.types.ts";
 

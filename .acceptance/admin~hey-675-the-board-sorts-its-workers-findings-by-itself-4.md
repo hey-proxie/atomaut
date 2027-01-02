@@ -5,5 +5,5 @@
 Acceptance:
 
 ```bash
-node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/triage/board/seen.test.ts src/ticket-mode/triage/board/act.test.ts src/ticket-mode/triage/board/sweep.test.ts src/ticket-mode/triage/board/setting.test.ts src/ticket-mode/triage/run.test.ts src/mcp/check-in/held-findings.test.ts src/mcp/check-in/check-in-tool.test.ts src/monitoring/how-work-flows.test.ts src/ticket-mode/server/route-table-triage.test.ts src/ticket-mode/board-filing/route.test.ts src/ticket-mode/queue-store/triage-runs.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/triage/board/seen/seen.test.ts src/ticket-mode/triage/board/act.test.ts src/ticket-mode/triage/board/sweep.test.ts src/ticket-mode/triage/board/setting.test.ts src/ticket-mode/triage/run.test.ts src/mcp/check-in/held-findings.test.ts src/mcp/check-in/check-in-tool.test.ts src/monitoring/how-work-flows.test.ts src/ticket-mode/server/route-table-triage.test.ts src/ticket-mode/board-filing/route.test.ts src/ticket-mode/queue-store/triage-runs.test.ts
 ```

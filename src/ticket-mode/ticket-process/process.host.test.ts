@@ -79,7 +79,10 @@ if (skip === false) layOut();
 /** What has the run's scope pass a command's words as they are, where the host takes the flag. */
 const verbatim = skip === false ? await verbatimArguments(liveDependencies().canScope) : [];
 
-const environment = { ...process.env, ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_HOST: join(root, "host.json") };
+/** Values of this file's own for what the `gh` wrapper routes by (HEY-711). */
+const GH_ROUTING = { GH_CONFIG_DIR: join(root, "gh"), ATOMAUT_GH_ROLE: "workers", HERDR_WORKSPACE_ID: "w-test", HERDR_SOCKET_PATH: join(root, "herdr.sock") };
+
+const environment = { ...process.env, ...GH_ROUTING, ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_HOST: join(root, "host.json") };
 
 after(async function endWhatThisFileMade() {
   if (skip !== false) return;
@@ -251,6 +254,12 @@ test("HEY-387: a command gets the runtime directory with the session bus off, an
   assert.match(log, /^DBUS_SESSION_BUS_ADDRESS=disabled:$/m);
   assert.match(log, /^scope made$/m);
   assert.deepEqual([status, detail], ["ended", "exit 0"]);
+});
+
+test("HEY-711: a command gets the gh routing variables of the shell that started it", { skip }, async () => {
+  const { log } = await outputOf("routing", "env");
+  const given = new Set(log.split("\n"));
+  assert.deepEqual(Object.entries(GH_ROUTING).filter(([name, value]) => !given.has(`${name}=${value}`)), []);
 });
 
 test("HEY-387: a command that writes to stderr and exits 0 is recorded with that line", { skip }, async () => {

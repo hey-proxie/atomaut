@@ -2,19 +2,19 @@
 /**
  * What is seen of triage (HEY-675): its last run, the notes it left to the owner and the ones it closed, as `check_in` and the monitoring figures tell them. It reads the record and the held list, and changes nothing.
  */
-import { attemptAsync, messageOf } from "../../../lib/attempt.ts";
-import { groupHeld } from "../../board-filing/held/held.ts";
-import type { HeldGroup } from "../../board-filing/held/held.types.ts";
-import { heldCounts } from "../../board-filing/into-ticket/counts.ts";
-import { readAll } from "../../board-filing/route/held-read.ts";
-import { REOPEN_DAYS } from "../../board-filing/route/reopen.ts";
-import { record } from "../../queue-store/triage-record.ts";
-import type { TriageFound, TriageRecord, TriageRun, TriageVerdict } from "../../queue-store/triage-runs.types.ts";
-import { isClosingVerdict, UNASKED, UNCHECKED } from "../proof.ts";
-import { proofWords } from "./act/closing.ts";
+import { attemptAsync, messageOf } from "../../../../lib/attempt.ts";
+import { groupHeld } from "../../../board-filing/held/held.ts";
+import type { HeldGroup } from "../../../board-filing/held/held.types.ts";
+import { heldCounts } from "../../../board-filing/into-ticket/counts.ts";
+import { readAll } from "../../../board-filing/route/held-read.ts";
+import { REOPEN_DAYS } from "../../../board-filing/route/reopen.ts";
+import { record } from "../../../queue-store/triage-record.ts";
+import type { TriageFound, TriageRecord, TriageRun, TriageVerdict } from "../../../queue-store/triage-runs.types.ts";
+import { isClosingVerdict, UNASKED, UNCHECKED } from "../../proof.ts";
+import { proofWords } from "../act/closing.ts";
+import { standingOf } from "../standing.ts";
+import type { Standing } from "../standing.types.ts";
 import type { ClosedNote, OwnerNote, RunSeen, SaysLine, SeenAsk, SeenAt, TriageFigureReads, TriageSeen } from "./seen.types.ts";
-import { standingOf } from "./standing.ts";
-import type { Standing } from "./standing.types.ts";
 
 const REOPEN_MS = REOPEN_DAYS * 24 * 60 * 60 * 1000;
 

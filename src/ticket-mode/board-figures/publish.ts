@@ -11,7 +11,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { isDraining, isRebootHeld } from "../pool-start/pool-drain.ts";
 import { PREFLIGHT_FAILING } from "../pool-start/pool-start.ts";
-import { triageFigureReads } from "../triage/board/seen.ts";
+import { triageFigureReads } from "../triage/board/seen/seen.ts";
 import { boardUseFigures } from "./board-use-figures.ts";
 import { sentNames } from "./budget-figures.ts";
 import { boardFigures, triageFigures } from "./figures.ts";
