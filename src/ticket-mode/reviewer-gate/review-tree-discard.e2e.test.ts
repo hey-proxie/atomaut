@@ -11,6 +11,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { reviewCheckoutPath } from "./reviewer-environment.ts";
 import { prepareReviewCheckoutAsync } from "./reviewer-start-async/checkout.ts";
 import { discardReviewerChanges, isLinkedWorktree } from "./reviewer-start-async/discard.ts";
+import { defaultGitAsync } from "./reviewer-start-async/real-programs.ts";
 
 const PR = 7;
 const SESSION = `reviewer-${PR}`;
@@ -31,7 +32,7 @@ function world() {
   fixtureGit(root, "clone", "--quiet", origin, clone);
   const journal: string[] = [];
   const record = (line: string): void => { journal.push(line); };
-  const start = async () => prepareReviewCheckoutAsync({ pr: PR, session: SESSION, root, repoRoot: clone, link: () => null, journal: record });
+  const start = async () => prepareReviewCheckoutAsync({ pr: PR, session: SESSION, root, repoRoot: clone, git: defaultGitAsync, link: () => null, journal: record });
   return { clone, push, start, journal, record, tree: reviewCheckoutPath(SESSION, root) };
 }
 
