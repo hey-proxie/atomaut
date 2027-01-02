@@ -105,6 +105,15 @@ describe("an item", () => {
     expect(textOf(items()[0]?.querySelector(".notification-failure"))).toBe("stopped on the board");
   });
 
+  it("of a failed request its retry mended reads Done, with the retry's ticket linked and no red box (HEY-691)", async () => {
+    await panelOver([finished({ failure: "team A11 has no label named Goal › Ticket mode", mendedBy: "w1-retry" })]);
+    const item = items()[0] as HTMLElement;
+    expect(textOf(item.querySelector(".notification-label"))).toBe("Done");
+    expect(within(item).getByRole("link").getAttribute("href")).toBe("https://tracker.example/A11-143");
+    expect(item.querySelector(".notification-failure")).toBeNull();
+    expect(item.textContent).toContain("Failed first, then filed on its retry");
+  });
+
   it("lists the newest finished first", async () => {
     await panelOver([finished({ id: "old", minutes: 90, request: "Older" }), finished({ id: "new", minutes: 1, request: "Newer" }), failedRun({ id: "mid", minutes: 30, request: "Middle" })]);
     expect(items().map((item) => [textOf(item.querySelector(".notification-text")), textOf(item.querySelector(".notification-when"))])).toEqual([["Newer", "1 min ago"], ["Middle", "30 min ago"], ["Older", "1 h ago"]]);
