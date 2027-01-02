@@ -25,6 +25,17 @@ free -m
 swapon --show
 journalctl --user -n 1 --no-pager || missing "a journal the user can read"
 
+if [ "$group" = "alerts" ] || [ "$group" = "stores" ]; then
+  # Docker Hub limits what an address may pull without an account, and a runner shares its address: on 2 January 2027 that failed every test of `alerts` within
+  # a second. Docker asks this mirror first and Docker Hub only for what the mirror lacks. The images are pinned by digest, so both give the same bytes.
+  settings=/etc/docker/daemon.json
+  [ -s "$settings" ] || echo '{}' | sudo tee "$settings" > /dev/null
+  jq '."registry-mirrors" = ["https://mirror.gcr.io"]' "$settings" > "$RUNNER_TEMP/daemon.json"
+  sudo install -m 644 "$RUNNER_TEMP/daemon.json" "$settings"
+  sudo systemctl restart docker
+  docker info --format '{{.RegistryConfig.Mirrors}}' | grep -F mirror.gcr.io || missing "the Docker mirror"
+fi
+
 if [ "$group" = "memory" ]; then
   # `ramp` asserts these are active and unchanged; `memory-replay` asks the board on 4747.
   for unit in atomaut-herdr atomaut-instance atomaut-ui; do systemd-run --user --quiet --unit="$unit" -- sleep infinity; done
