@@ -83,6 +83,7 @@ const ASYNCHRONOUS_EVENT_OPERATIONS: Readonly<Record<string, HostOperation>> = {
   updateBranch: (host) => host.updateBranch(PULL, "abc"),
   closePull: (host) => host.closePull(PULL, "closed"),
   commentOnPull: (host) => host.commentOnPull(PULL, "a comment"),
+  setPullNotice: (host) => host.setPullNotice(PULL, { marker: "<!-- m -->", body: "<!-- m -->" }),
 };
 
 

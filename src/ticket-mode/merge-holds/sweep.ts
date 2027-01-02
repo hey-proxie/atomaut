@@ -7,6 +7,7 @@ import type { PersonHold } from "../../holds/person-hold.types.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
+import { tellHeld } from "../held-pulls/held.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { joinRunning } from "../pool-settle/pool-reads.ts";
@@ -62,7 +63,15 @@ export function sweepMergeHolds(context: PoolContext): Promise<void> | null {
   if (held === null || answers === null) return null;
   const changes = dueChanges(context, held, answers);
   const count = changes.place.length + changes.lift.length + changes.forget.length + changes.claim.length + changes.asks.length;
-  return count === 0 ? null : joinRunning(SWEEPING, context, () => applyLogged(context, changes, answers));
+  if (count > 0) return joinRunning(SWEEPING, context, () => applyThenTell(context, changes, answers));
+  tellHeld(context);
+  return null;
+}
+
+/** {@link applyLogged} of the `changes` worked out from `answers` on `context`, then the record and the comments of what is held, which the pass does not wait for (HEY-679). */
+async function applyThenTell(context: HoldingContext, changes: HoldChanges, answers: AnswersFile): Promise<void> {
+  await applyLogged(context, changes, answers);
+  tellHeld(context);
 }
 
 /** What {@link holdChanges} finds to change on `context`, by what is `held` and the session's `answers`, that is to be done now: nothing on a pull request known to have merged, and no hold {@link isTooSoonToHold}. */

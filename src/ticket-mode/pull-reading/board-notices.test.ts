@@ -10,6 +10,7 @@ test("HEY-327: the board's record, a Not armed comment and a comment labelled no
     "**Mutation (non-blocking): 7 survivors.**",
     "<!-- mutation-report -->\n\n**Mutation (non-blocking): 7 survivors.**",
     "  nit (non-blocking): rename this",
+    "<!-- board-hold -->\nHeld by the board since 14:04Z.",
     "**nit (non-blocking)**: rename this",
   ]) assert.equal(isNotice(text), true, text);
 });
